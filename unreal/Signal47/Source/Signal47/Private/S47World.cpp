@@ -1902,6 +1902,18 @@ double US47World::LandY(double X, double Z)
 		if (FMath::IsFinite(Access)) return Access;
 	}
 	if (!bLegsMade || InZone(X, Z)) return None;
+	if (Area == TEXT("diner"))
+	{
+		if (const auto* SaroRec = Legs.Find(TEXT("saro")))
+		{
+			const auto* Drive = static_cast<const FArrivalSaroDrive*>(SaroRec->Area.Get());
+			if (Drive && (Drive->CountyActive() || Drive->County.Scene.IsValid()))
+			{
+				FCountyGround::FSample Ground;
+				return Drive->County.Sample(X, Z, Ground, M && M->Player ? M->Player->FloorY : -500.) ? Ground.Height : None;
+			}
+		}
+	}
 	if (Lands.IsEmpty()) MakeLands();
 	const FLand* L = Lands.Find(Area);
 	return L && L->Y && L->In && L->In(X, Z) ? L->Y(X, Z) : None;
@@ -1923,12 +1935,13 @@ bool US47World::OnLand(double X, double Z, const FString& InArea)
 	// meshes under it (never into the void at an area's edge).
 	const FString& A = InArea.IsEmpty() ? Area : InArea;
 	if (!M || !M->Player || !bLegsMade) return false;
-	if (A == TEXT("saro") && !S47SaroSave::OnStationGround(X,Z))
+	if ((A == TEXT("saro") && !S47SaroSave::OnStationGround(X,Z)) || A == TEXT("diner"))
 	{
-		if (const auto* Rec = Legs.Find(A))
+		if (const auto* Rec = Legs.Find(TEXT("saro")))
 		{
 			const auto* Drive = static_cast<const FArrivalSaroDrive*>(Rec->Area.Get());
-			if (Drive && Drive->CountyActive())
+			const bool bUseCounty = Drive && (Drive->CountyActive() || (A == TEXT("diner") && Drive->County.Scene.IsValid()));
+			if (bUseCounty)
 			{
 				FCountyGround::FSample Ground;
 				if (!Drive->County.Sample(X,Z,Ground,M->Player->FloorY) || Ground.Up < .8) return false;
@@ -1939,8 +1952,12 @@ bool US47World::OnLand(double X, double Z, const FString& InArea)
 					FCountyGround::FSample Side;
 					if (!Drive->County.Sample(X+D.X,Z+D.Y,Side,Ground.Height) || Side.Up < .8 || FMath::Abs(Side.Height-Ground.Height) > .301) return false;
 				}
-				for (const FS47Obstacle& O : Drive->Obstacles)
-					if (S47OpenLand::ObstacleHoldsOnFoot(A,O,X,Z,Radius,false,FVector::ZeroVector,M->Web.Get())) return false;
+				const FLegRec* ObsRec = A == TEXT("saro") ? Rec : Legs.Find(TEXT("road"));
+				if (ObsRec && ObsRec->Area.IsValid())
+				{
+					for (const FS47Obstacle& O : ObsRec->Area->Obstacles)
+						if (S47OpenLand::ObstacleHoldsOnFoot(A,O,X,Z,Radius,false,FVector::ZeroVector,M->Web.Get())) return false;
+				}
 				return true;
 			}
 		}

@@ -1,4 +1,5 @@
 #include "S47StationGrime.h"
+#include "S47CountyMap.h"
 #include "S47OneStation.h"
 
 #include "CollisionQueryParams.h"
@@ -613,6 +614,14 @@ void S47StationGrime::Step(US47Main* M)
 	if (!M) return;
 	S47SGrL::FState& S = S47SGrL::State();
 	AS47Web* W = M->Web.Get();
+	if (!W || !S47CountyMap::IsFuelOrigin(W->GetWorld()))
+	{
+		if (S.bBuilt || S.Made.Num()) S47SGrL::TearDown(S, TEXT("not Fuel origin"));
+		S.Web.Reset();
+		S.Station.Reset();
+		S.Mode = 0;
+		return;
+	}
 	// ONE-STATION-20261208 (s47.look.OneStation.Gate): one build for every mode (1 wherever the station stands: no teardown when the mode
 	// changes); 0 as before, 2 the Night Shift, 1 Freeform, 0 neither
 	const int32 Mode = S47OneStation::Wants(S47OneStation::EPart::Gate) ? 1 : M->Midnight.IsValid() ? 2 : M->IsFreeform() ? 1 : 0;

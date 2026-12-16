@@ -475,11 +475,10 @@ namespace
 	bool PrepareCountyWorld(UWorld* World)
 	{
 		if (!World->IsGameWorld() || World->HasBegunPlay() || !World->PersistentLevel) return false;
-		ULevel* Station = S47CountyMap::FindLayer(World, S47CountyMap::Saro);
-		ULevel* Radio = S47CountyMap::FindLayer(World, S47CountyMap::Radio);
-		if (!Station || !S47CountyMap::FindLayer(World, S47CountyMap::Art)
+		if (!S47CountyMap::FindLayer(World, S47CountyMap::Saro)
+			|| !S47CountyMap::FindLayer(World, S47CountyMap::Art)
 			|| !S47CountyMap::FindLayer(World, S47CountyMap::Fuel)
-			|| !Radio) return false;
+			|| !S47CountyMap::FindLayer(World, S47CountyMap::Radio)) return false;
 
 		ATargetPoint* Pivot = nullptr;
 		TArray<AActor*> Preview;
@@ -498,64 +497,14 @@ namespace
 		if (!Pivot || !Pivot->GetRootComponent() || !Pivot->GetActorTransform().IsValid()
 			|| !Pivot->GetActorQuat().Equals(FQuat::Identity, .0001)
 			|| !Pivot->GetActorScale3D().Equals(FVector::OneVector, .0001)) return false;
-		const FVector Offset = Pivot->GetActorLocation();
-		// World origin is integral centimetres. Never round an unsupported authoring edit silently.
-		const FVector Absolute = FVector(World->OriginLocation) + Offset;
-		if (Absolute.GetAbsMax() > double(MAX_int32) || !Absolute.Equals(Absolute.GridSnap(1.), .00001)) return false;
-		const FIntVector Origin(Absolute.GridSnap(1.));
-		if (!World->SetNewWorldOrigin(Origin) || !Pivot->GetActorLocation().IsNearlyZero(.00001)) return false;
-#if PLATFORM_LINUX
-		// AP4 GB18: cooked Vulkan loses the original Nanite shell and rooms while
-		// their lights and collision remain. Use their own fallback LODs, never
-		// change the asset, the reference town or a replacement mesh in the editor.
-		int32 RadioFallbacks = 0;
-		for (AActor* Actor : Radio->Actors)
-		{
-			if (!IsValid(Actor)) continue;
-			auto* Component = Cast<UStaticMeshComponent>(Actor->GetRootComponent());
-			UStaticMesh* Mesh = Component ? Component->GetStaticMesh() : nullptr;
-			if (!IsValid(Mesh) || !Mesh->HasValidNaniteData()) continue;
-			const FString Name = Mesh->GetName();
-			if (!Name.StartsWith(TEXT("SM_TR_Radio_")) ||
-				!Actor->ActorHasTag(FName(*(TEXT("S47TownPart.radio.") + Name))) ||
-				Mesh->GetOutermost()->GetName() != TEXT("/Game/TownRemodel/Radio/") + Name) continue;
-			Component->SetForceDisableNanite(true);
-			++RadioFallbacks;
-		}
-		UE_LOG(LogTemp, Display, TEXT("S47 County AM1420: %d local fallback meshes"), RadioFallbacks);
-#endif
-		// Only the survey height lookup needs the pre-rebase coordinates. Keep
-		// material projection in the same world space as the active Landscape.
-		const FName GroundOrigin(TEXT("CountySurveyOriginCm"));
-		int32 GroundMeshes = 0;
-		for (ULevel* Level : World->GetLevels())
-		{
-			if (!IsValid(Level)) continue;
-			for (AActor* Actor : Level->Actors)
-			{
-				if (!IsValid(Actor)) continue;
-				for (UActorComponent* Part : Actor->GetComponents())
-				{
-					auto* Mesh = Cast<UStaticMeshComponent>(Part);
-					if (!Mesh || !Mesh->ComponentHasTag(TEXT("S47.County.GroundBlend"))) continue;
-					const int32 Slot = Mesh->GetCustomPrimitiveDataIndexForVectorParameter(GroundOrigin);
-					if (Slot == INDEX_NONE)
-					{
-						UE_LOG(LogTemp, Warning, TEXT("S47 GroundBlend missing origin parameter on %s"), *Mesh->GetPathName());
-						continue;
-					}
-					Mesh->SetCustomPrimitiveDataVector3(Slot, FVector(Origin));
-					++GroundMeshes;
-				}
-			}
-		}
-		UE_LOG(LogTemp, Display, TEXT("S47 GroundBlend rebased %d components"), GroundMeshes);
+		if (!S47CountyMap::RebaseOrigin(World, nullptr, S47CountyMap::Saro)
+			|| !Pivot->GetActorLocation().IsNearlyZero(.00001)) return false;
 		for (AActor* Actor : Preview)
 		{
 			Actor->SetActorHiddenInGame(true);
 			if (USceneComponent* Root = Actor->GetRootComponent()) Root->SetVisibility(false, true);
 		}
-		UE_LOG(LogTemp, Display, TEXT("S47 County: gameplay origin %s, preview lights/sky hidden %d"), *Origin.ToString(), Preview.Num());
+		UE_LOG(LogTemp, Display, TEXT("S47 County: gameplay origin %s, preview lights/sky hidden %d"), *World->OriginLocation.ToString(), Preview.Num());
 		return true;
 	}
 }

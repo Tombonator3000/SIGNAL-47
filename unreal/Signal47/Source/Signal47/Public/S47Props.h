@@ -89,6 +89,7 @@ public:
 	 *  prop has that door (the exported thing answers as before). */
 	static bool UseDoor(const FString& Use);
 	static bool IsDoorOpen(const FString& Use);
+	static void RebaseCountyDoors(const FVector& ShiftUE);
 	/** A story-opened swing (a prop's "swing", by prop id: patrolCarDoor) shut by the player with
 	 *  the use key. It eases closed and stays shut until the story hides its open node again. */
 	static bool ShutSwing(const FString& PropId);

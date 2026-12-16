@@ -22,6 +22,7 @@ struct FS47TownLevel
  enum class EProp { None, Home, Sign, Store, Access, FrontWalk, Boundary };
  void Load(UWorld* World);
  void BindCountyLights(UWorld* World, bool bFuel);
+ void SetCountyServiceVisible(bool bVisible);
  UStaticMeshComponent* CountyFixture(FName Key);
  UStaticMeshComponent* RadioFrame() const { return CountyGlass.Get(); }
  void SetArea(const FString& Area, bool bVisible);
@@ -116,6 +117,13 @@ private:
  TSet<FName> Claimed;
  TSet<FName> QueryProps;
  bool bShow = false;
+ struct FCountyServiceActor
+ {
+  TWeakObjectPtr<AActor> Actor;
+  bool bHadCollision = false;
+ };
+ TArray<FCountyServiceActor> CountyServiceActors;
+ bool bCountyServiceShown = true;
 };
 
 namespace S47TownRemodel { void ReleaseTownLights(const FS47TownLevel* Owner); }

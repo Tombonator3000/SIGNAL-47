@@ -1,6 +1,7 @@
 // TOWN-REMODEL-20261118: the four rebuilt Caliche buildings stood up from their contracts (S47TownRemodel.h, S47TownRemodelPlan.h).
 #include "S47TownRemodel.h"
 #include "S47TownRemodelPlan.h"
+#include "S47CountyMap.h"
 #include "S47Startup.h"
 #include "Async/Async.h"
 #include "S47Audio.h"
@@ -251,14 +252,89 @@ namespace
 
  FString MeshPath(const FPlan& P, const FString& Part) { return FString::Printf(TEXT("/Game/TownRemodel/%s%s/%s.%s"), P.bSide ? TEXT("_Forced_") : TEXT(""), P.D->Access, *Part, *Part); }
 
- FS47Rect WalkRect(const FPlan& P, const FBox4& R, double Z0, double Z1, const FString& Id)
+ FVector PlanWorld(const FBuilt& B, double BX, double BY, double BZ)
+ {
+  if (const UStaticMeshComponent* Frame = B.CountyFrame.Get())
+   return S47Three::ToThree(Frame->GetComponentTransform().TransformPosition(FVector(BX * 100., -BY * 100., BZ * 100.)));
+  return B.Plan.World(BX, BY, BZ);
+ }
+ FVector PlanDirUE(const FBuilt& B, const FVector& LocalB)
+ {
+  const FVector LocalUE(LocalB.X, -LocalB.Y, LocalB.Z);
+  if (const UStaticMeshComponent* Frame = B.CountyFrame.Get())
+   return Frame->GetComponentTransform().TransformVectorNoScale(LocalUE);
+  return LocalUE;
+ }
+ FVector ToLocalB(const FBuilt& B, const FVector& WorldThree)
+ {
+  if (const UStaticMeshComponent* Frame = B.CountyFrame.Get())
+  {
+   const FVector Local = Frame->GetComponentTransform().InverseTransformPosition(S47Three::ToUE(WorldThree)) / 100.;
+   return FVector(Local.X, -Local.Y, Local.Z);
+  }
+  return FVector(WorldThree.X - B.Plan.Root.X, B.Plan.Root.Z - WorldThree.Z, WorldThree.Y - B.Plan.Root.Y);
+ }
+ double PlanBaseY(const FBuilt& B)
+ {
+  if (const UStaticMeshComponent* Frame = B.CountyFrame.Get())
+   return Frame->GetComponentLocation().Z / 100.;
+  return B.Plan.Root.Y;
+ }
+ void PlanBounds(const FBuilt& B, const FBox4& R, double& OutMinX, double& OutMaxX, double& OutMinZ, double& OutMaxZ)
+ {
+  if (!B.CountyFrame.IsValid())
+  {
+   OutMinX = B.Plan.Root.X + R.X0; OutMaxX = B.Plan.Root.X + R.X1;
+   OutMinZ = B.Plan.Root.Z - R.Y1; OutMaxZ = B.Plan.Root.Z - R.Y0;
+   return;
+  }
+  OutMinX = OutMinZ = 1e12;
+  OutMaxX = OutMaxZ = -1e12;
+  for (const double BX : { R.X0, R.X1 })
+   for (const double BY : { R.Y0, R.Y1 })
+   {
+    const FVector W = PlanWorld(B, BX, BY, 0.);
+    OutMinX = FMath::Min(OutMinX, W.X); OutMaxX = FMath::Max(OutMaxX, W.X);
+    OutMinZ = FMath::Min(OutMinZ, W.Z); OutMaxZ = FMath::Max(OutMaxZ, W.Z);
+   }
+ }
+ FS47Rect WalkRect(const FBuilt& B, const FBox4& R, double Z0, double Z1, const FString& Id)
  {
   FS47Rect C;
-  C.MinX = P.Root.X + R.X0; C.MaxX = P.Root.X + R.X1; C.MinZ = P.Root.Z - R.Y1; C.MaxZ = P.Root.Z - R.Y0;
-  C.MinY = P.Root.Y + Z0; C.MaxY = P.Root.Y + Z1; C.Id = Id;
+  PlanBounds(B, R, C.MinX, C.MaxX, C.MinZ, C.MaxZ);
+  const double BaseY = PlanBaseY(B);
+  C.MinY = BaseY + Z0; C.MaxY = BaseY + Z1; C.Id = Id;
   return C;
  }
- FS47Rect Zone(const FPlan& P, const FBox4& R, const FString& Id) { return WalkRect(P, R, -1e9 - P.Root.Y, 1e9 - P.Root.Y, Id); }
+ void AddWalkRects(TArray<FS47Rect>& Out, const FBuilt& B, const FBox4& R, double Z0, double Z1, const FString& Id)
+ {
+  if (const UStaticMeshComponent* Frame = B.CountyFrame.Get())
+  {
+   const FVector Ex = Frame->GetComponentTransform().GetUnitAxis(EAxis::X);
+   const bool bRotated = FMath::Abs(Ex.X) > .02 && FMath::Abs(Ex.Y) > .02;
+   const double SpanX = R.X1 - R.X0, SpanY = R.Y1 - R.Y0;
+   if (bRotated && FMath::Max(SpanX, SpanY) > .6)
+   {
+    const bool bLongX = SpanX >= SpanY;
+    const int32 Slices = FMath::Clamp(FMath::CeilToInt32((bLongX ? SpanX : SpanY) / .35), 1, 64);
+    for (int32 K = 0; K < Slices; ++K)
+    {
+     const double T0 = double(K) / Slices, T1 = double(K + 1) / Slices;
+     const FBox4 Sub = bLongX
+      ? FBox4{ FMath::Lerp(R.X0, R.X1, T0), FMath::Lerp(R.X0, R.X1, T1), R.Y0, R.Y1 }
+      : FBox4{ R.X0, R.X1, FMath::Lerp(R.Y0, R.Y1, T0), FMath::Lerp(R.Y0, R.Y1, T1) };
+     Out.Add(WalkRect(B, Sub, Z0, Z1, Id));
+    }
+    return;
+   }
+  }
+  Out.Add(WalkRect(B, R, Z0, Z1, Id));
+ }
+ FS47Rect Zone(const FBuilt& B, const FBox4& R, const FString& Id)
+ {
+  const double BaseY = PlanBaseY(B);
+  return WalkRect(B, R, -1e9 - BaseY, 1e9 - BaseY, Id);
+ }
  void Park(FS47Rect& C) { C.bEnabled = false; C.MinX = C.MinZ = 1e9; C.MaxX = C.MaxZ = 1e9 + .01; }
 
  // The descent from a slab to the ground: which way, how wide, how far.
@@ -296,12 +372,30 @@ namespace
 
  void AddFloor(FBuilt& B, const FBox4& R, double Za, double Zb, bool bAxisX)
  {
-  const FPlan& P = B.Plan;
   FFloorRt F;
-  F.MinX = P.Root.X + R.X0; F.MaxX = P.Root.X + R.X1; F.MinZ = P.Root.Z - R.Y1; F.MaxZ = P.Root.Z - R.Y0;
-  // Along x the frame and the world run the same way; along y the world's z runs the other way: the low end of z is the high end of y.
-  F.bAxisZ = !bAxisX;
-  F.Y0 = P.Root.Y + (bAxisX ? Za : Zb); F.Y1 = P.Root.Y + (bAxisX ? Zb : Za);
+  PlanBounds(B, R, F.MinX, F.MaxX, F.MinZ, F.MaxZ);
+  const double BaseY = PlanBaseY(B);
+  if (FMath::IsNearlyEqual(Za, Zb, 1e-6))
+  {
+   F.bAxisZ = false;
+   F.Y0 = F.Y1 = BaseY + Za;
+  }
+  else
+  {
+   const FVector Dir = PlanDirUE(B, bAxisX ? FVector(1, 0, 0) : FVector(0, 1, 0));
+   if (FMath::Abs(Dir.X) >= FMath::Abs(Dir.Y))
+   {
+    F.bAxisZ = false;
+    F.Y0 = BaseY + (Dir.X >= 0 ? Za : Zb);
+    F.Y1 = BaseY + (Dir.X >= 0 ? Zb : Za);
+   }
+   else
+   {
+    F.bAxisZ = true;
+    F.Y0 = BaseY + (Dir.Y >= 0 ? Za : Zb);
+    F.Y1 = BaseY + (Dir.Y >= 0 ? Zb : Za);
+   }
+  }
   B.Floors.Add(F);
  }
 
@@ -358,23 +452,25 @@ namespace
   return bCheek ? (Cheek.IsEmpty() ? Tread : Cheek) : Tread;
  }
 
- void PoseDoor(const FPlan& P, FDoorRt& Dr)
+ void PoseDoor(const FBuilt& B, FDoorRt& Dr)
  {
-  const FDoor& Pd = P.Doors[Dr.Plan];
+  const FDoor& Pd = B.Plan.Doors[Dr.Plan];
+  const UStaticMeshComponent* Frame = B.CountyFrame.Get();
+  const FQuat FrameQuat = Frame ? Frame->GetComponentQuat() : FQuat::Identity;
   for (int32 I = 0; I < Dr.Leaves.Num(); ++I)
    if (UStaticMeshComponent* C = Dr.Leaves[I].Get())
    {
     const FDoorLeaf& L = Pd.Leaves[I];
-    C->SetWorldLocation(S47Three::ToUE(P.World(L.HX, L.HY, Pd.Floor)));
+    C->SetWorldLocation(S47Three::ToUE(PlanWorld(B, L.HX, L.HY, Pd.Floor)));
     // The contract's swing turns counter-clockwise seen from above in its frame (y north); Unreal's y runs south: the yaw is the other way.
-    C->SetWorldRotation(FRotator(0, -L.Swing * Dr.K, 0));
+    C->SetWorldRotation((FrameQuat * FQuat(FRotator(0, -L.Swing * Dr.K, 0))).Rotator());
    }
  }
  FString DoorCollider(const FBuilt& B, const FDoor& Dr) { return Dr.Use.IsEmpty() ? FString::Printf(TEXT("access:door:%s:%s"), B.Plan.D->Access, *Dr.Id) : FString(TEXT("access:door:")) + B.Plan.D->Access; }
  void SyncDoor(FBuilt& B, FDoorRt& Dr)
  {
   Dr.K = Dr.bOpen ? 1 : 0;
-  PoseDoor(B.Plan, Dr);
+  PoseDoor(B, Dr);
   if (!Main.IsValid() || !Main->Web) return;
   const FString Id = DoorCollider(B, B.Plan.Doors[Dr.Plan]);
   for (const TCHAR* Area : { TEXT("road"), TEXT("diner") }) for (FS47Rect& C : Main->Web->CollidersMutable(Area)) if (C.Id == Id) C.bEnabled = !Dr.bOpen;
@@ -386,7 +482,9 @@ namespace
   const FPlan& P = B.Plan;
   if (B.bOpenNow || !B.bHoursKnown || !Dr.bExterior || Dr.Leaves.IsEmpty() || P.ClosedEntry.IsEmpty() || Dr.Id == P.ClosedEntry) return false;
   const US47Main* M = Main.Get();
-  return !(M && M->Player && P.Foot.In(M->Player->Pos.X - P.Root.X, P.Root.Z - M->Player->Pos.Z));
+  if (!M || !M->Player) return true;
+  const FVector Local = ToLocalB(B, FVector(M->Player->Pos.X, 0., M->Player->Pos.Z));
+  return !P.Foot.In(Local.X, Local.Y);
  }
  // One of this module's own doors used (not the main one: that is S47CalicheAccess's).
  void UseOwnDoor(const FString& Building, int32 Index)
@@ -1319,8 +1417,24 @@ namespace
     return false;
    }
   }
+  ULevel* const RadioLevel = bCountyRadio ? S47CountyMap::FindLayer(W->GetWorld(), S47CountyMap::Radio) : nullptr;
+  TMap<FName, UStaticMeshComponent*> CountyParts;
+  if (RadioLevel)
+  {
+   for (AActor* RadioActor : RadioLevel->Actors)
+   {
+    if (!IsValid(RadioActor)) continue;
+    for (const FName ActorTag : RadioActor->Tags)
+    {
+     if (!ActorTag.ToString().StartsWith(TEXT("S47TownPart.radio."))) continue;
+     UStaticMeshComponent* RadioComp = Cast<UStaticMeshComponent>(RadioActor->GetRootComponent());
+     if (!RadioComp) RadioComp = RadioActor->FindComponentByClass<UStaticMeshComponent>();
+     if (RadioComp && !CountyParts.Contains(ActorTag)) CountyParts.Add(ActorTag, RadioComp);
+    }
+   }
+  }
   // CALICHE-GROUND: the land set to the building before anything of it measures the land (s47.town.GroundFeedSheriff)
-  GroundPad(W, P);
+  if (!bCountyRadio) GroundPad(W, P);
 
   // ---- what was there
   RetireOld(B);
@@ -1332,10 +1446,10 @@ namespace
    if (const FAnchor* A = P.Anchors.FindByPredicate([](const FAnchor& K) { return K.Id == TEXT("buzzer"); }))
    {
     FS47Obj Buzzer = W->Obj(TEXT("world.town.proxies.amDoor"));
-    if (Buzzer) { FVector At = Buzzer.Position(); At.X += P.World(A->At.X, A->At.Y, 0).X - Buzzer.WorldPosition().X; At.Z += P.World(A->At.X, A->At.Y, 0).Z - Buzzer.WorldPosition().Z; Buzzer.SetPosition(At); }
+    if (Buzzer) { const FVector NewAt = PlanWorld(B, A->At.X, A->At.Y, 0); FVector At = Buzzer.Position(); At.X += NewAt.X - Buzzer.WorldPosition().X; At.Z += NewAt.Z - Buzzer.WorldPosition().Z; Buzzer.SetPosition(At); }
    }
   }
-  const int32 Gone = ClearOld(W, P);
+  const int32 Gone = bCountyRadio ? 0 : ClearOld(W, P);
 
   // ---- the parts
   TMap<FString, UStaticMeshComponent*> Comps;
@@ -1344,6 +1458,20 @@ namespace
   {
    if (Pt.Role == TEXT("door") || Pt.Role == TEXT("ground")) continue;
    const FName PartKey = FS47TownLevel::RemodelKey(P.Id, Pt.Name);
+   if (bCountyRadio)
+   {
+    if (UStaticMeshComponent* Existing = CountyParts.FindRef(PartKey))
+    {
+     NaniteGuard(Existing, P.Id, Pt.Name);
+     Comps.Add(Pt.Name, Existing);
+     FrontIgnore.Add(Existing);
+    }
+    else
+    {
+     UE_LOG(LogS47TownRemodel, Warning, TEXT("S47 County AM1420: missing part %s in level"), *PartKey.ToString());
+    }
+    continue;
+   }
    if (W->TownLevel)
    {
     if (auto* Baked = W->TownLevel->Claim(PartKey))
@@ -1375,7 +1503,8 @@ namespace
     UMaterialInterface* Mat = Slot != INDEX_NONE ? C->GetMaterial(Slot) : nullptr;
     FLinearColor Base = FLinearColor::Black;
     if (!Mat || !Mat->GetVectorParameterValue(FMaterialParameterInfo(TEXT("EmissiveFactor")), Base)) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s: glow %s/%s has no EmissiveFactor; left as imported"), *P.Id, *G.Part, *G.Slot); continue; }
-    if (UMaterialInstanceDynamic* Mid = W->TownLevel ? W->TownLevel->UseMid(C, Slot) : C->CreateDynamicMaterialInstance(Slot))
+    FS47TownLevel* MidOwner = bCountyRadio ? W->CountyRadio.Get() : W->TownLevel.Get();
+    if (UMaterialInstanceDynamic* Mid = MidOwner ? MidOwner->UseMid(C, Slot) : C->CreateDynamicMaterialInstance(Slot))
     {
      FGlowRt& R = B.Glows.Add_GetRef({ G.Group, Mid, Base, G.Slot, Base });
      R.Part = G.Part;
@@ -1418,7 +1547,7 @@ namespace
     { const float Pk = FMath::Max3(Hue.R, Hue.G, Hue.B); Hue = Pk > 1e-4f ? Hue / Pk : FLinearColor::Red; Hue.A = 1; }
     const FVector N3(A->NX, 0, -A->NY);
     R.Sign.Name = FString(S.Building) + TEXT("_") + S.Anchor;
-    R.Sign.Centre = S47Three::ToUE(P.World(A->At.X, A->At.Y, A->At.Z)); R.Sign.Normal = S47Three::DirToUE(N3).GetSafeNormal();
+    R.Sign.Centre = S47Three::ToUE(PlanWorld(B, A->At.X, A->At.Y, A->At.Z)); R.Sign.Normal = PlanDirUE(B, FVector(A->NX, A->NY, 0)).GetSafeNormal();
     R.Sign.Size = FVector2D((A->W + S.PadW) * 100, (A->H + S.PadH) * 100);
     R.Sign.Colour = Hue; R.Sign.HaloShare = S.Share; R.Sign.SpillLumens = S.Lumens; R.Sign.SpillOut = S.Out * 100; R.Sign.Reach = S.Reach; R.Sign.bTwoSided = S.bTwoSided; R.Sign.bBillboard = S.bTwoSided;
     if (R.Sign.Make(W)) B.Neon.Add(MoveTemp(R));
@@ -1430,19 +1559,19 @@ namespace
   for (const TCHAR* Area : { TEXT("road"), TEXT("diner") })
   {
    TArray<FS47Rect>& Cs = W->CollidersMutable(Area);
-   for (const FWall& Wl : P.Walls) Cs.Add(WalkRect(P, Wl.R, Wl.Z0, Wl.Z1, Tag + TEXT(":wall:") + Wl.Id));
-   for (const FFurniture& Fu : P.Furniture) if (!Fu.bSeat) Cs.Add(WalkRect(P, Fu.R, Fu.Floor - .4, Fu.Floor + .9, Tag + TEXT(":furniture:") + Fu.Id));
+   for (const FWall& Wl : P.Walls) AddWalkRects(Cs, B, Wl.R, Wl.Z0, Wl.Z1, Tag + TEXT(":wall:") + Wl.Id);
+   for (const FFurniture& Fu : P.Furniture) if (!Fu.bSeat) AddWalkRects(Cs, B, Fu.R, Fu.Floor - .4, Fu.Floor + .9, Tag + TEXT(":furniture:") + Fu.Id);
    for (const FDoor& Dr : P.Doors)
     if (!Dr.Leaves.IsEmpty() || Dr.Locked())
     {
      FBox4 R = Dr.Blocker();
      (Dr.bAxisX ? R.X0 : R.Y0) += .04; (Dr.bAxisX ? R.X1 : R.Y1) -= .04;
-     Cs.Add(WalkRect(P, R, Dr.Floor - .4, Dr.Floor + .9, DoorCollider(B, Dr)));
+     AddWalkRects(Cs, B, R, Dr.Floor - .4, Dr.Floor + .9, DoorCollider(B, Dr));
     }
    TArray<FS47Rect>& Zs = W->ZonesMutable(Area);
-   Zs.Add(Zone(P, P.Foot, Tag + TEXT(":zone")));
-   for (const FDoor& Dr : P.Doors) if (Dr.bExterior) Zs.Add(Zone(P, Dr.Passage(1.5).Grown(.4), Tag + TEXT(":zone:") + Dr.Id));
-   for (const FPlatform& Pl : P.Platforms) Zs.Add(Zone(P, Pl.R.Grown(WalkR), Tag + TEXT(":zone:") + Pl.Id));
+   Zs.Add(Zone(B, P.Foot, Tag + TEXT(":zone")));
+   for (const FDoor& Dr : P.Doors) if (Dr.bExterior) Zs.Add(Zone(B, Dr.Passage(1.5).Grown(.4), Tag + TEXT(":zone:") + Dr.Id));
+   for (const FPlatform& Pl : P.Platforms) Zs.Add(Zone(B, Pl.R.Grown(WalkR), Tag + TEXT(":zone:") + Pl.Id));
   }
 
   // ---- the floors, low to high (the highest is asked first)
@@ -1452,13 +1581,21 @@ namespace
   for (const FPlatform& Pl : P.Platforms) AddFloor(B, Pl.R.Grown(WalkR), Pl.Z, Pl.Z, true);
   for (const FFlight& Fl : P.Flights) AddFloor(B, Fl.R, Fl.Za, Fl.Zb, Fl.bAxisX);
   for (const FLanding& La : P.Landings) AddFloor(B, La.R, La.Z, La.Z, true);
-  B.Truck.Add(FS47Obstacle::Box(P.Root.X + P.Foot.X0, P.Root.X + P.Foot.X1, P.Root.Z - P.Foot.Y1, P.Root.Z - P.Foot.Y0));
-  for (const FPlatform& Pl : P.Platforms) B.Truck.Add(FS47Obstacle::Box(P.Root.X + Pl.R.X0, P.Root.X + Pl.R.X1, P.Root.Z - Pl.R.Y1, P.Root.Z - Pl.R.Y0));
+  {
+   double MinX = 0, MaxX = 0, MinZ = 0, MaxZ = 0;
+   PlanBounds(B, P.Foot, MinX, MaxX, MinZ, MaxZ);
+   B.Truck.Add(FS47Obstacle::Box(MinX, MaxX, MinZ, MaxZ));
+   for (const FPlatform& Pl : P.Platforms)
+   {
+    PlanBounds(B, Pl.R, MinX, MaxX, MinZ, MaxZ);
+    B.Truck.Add(FS47Obstacle::Box(MinX, MaxX, MinZ, MaxZ));
+   }
+  }
 
   // ---- down to the ground at each link: steps or a ramp of the measured height
   UMaterialInstanceDynamic* Stone = nullptr;
-  if (CubeMesh && Lit) { Stone = UMaterialInstanceDynamic::Create(Lit, W); Stone->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(0x777366)); Stone->SetScalarParameterValue(TEXT("Roughness"), .95f); }
-  for (const FLink& L : P.Links)
+  if (!bCountyRadio && CubeMesh && Lit) { Stone = UMaterialInstanceDynamic::Create(Lit, W); Stone->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(0x777366)); Stone->SetScalarParameterValue(TEXT("Roughness"), .95f); }
+  if (!bCountyRadio) for (const FLink& L : P.Links)
   {
    const FDescent Ds = DescentOf(W, P, L);
    const double TopZ = Ds.Top - P.Root.Y, GroundZ = Ds.Ground - P.Root.Y;
@@ -1467,7 +1604,7 @@ namespace
    FBox4 Reach = Ds.R;
    (Ds.bAxisX ? (bPlus ? Reach.X1 : Reach.X0) : (bPlus ? Reach.Y1 : Reach.Y0)) += bPlus ? 1.2 : -1.2;
    (Ds.bAxisX ? (bPlus ? Reach.X0 : Reach.X1) : (bPlus ? Reach.Y0 : Reach.Y1)) += bPlus ? -.9 : .9;
-   for (const TCHAR* Area : { TEXT("road"), TEXT("diner") }) W->ZonesMutable(Area).Add(Zone(P, Reach.Grown(.1), Tag + TEXT(":zone:") + L.Id));
+   for (const TCHAR* Area : { TEXT("road"), TEXT("diner") }) W->ZonesMutable(Area).Add(Zone(B, Reach.Grown(.1), Tag + TEXT(":zone:") + L.Id));
    AddFloor(B, L.Top.Grown(WalkR), TopZ, TopZ, true);
    if (Ds.Run <= 0) continue;
    if (!Ds.bDown) UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s: the ground at %s is %.2f m OVER the floor; the door is below the land there"), *P.Id, *L.Id, Ds.Ground - Ds.Top);
@@ -1510,7 +1647,7 @@ namespace
       FrontIgnore.Add(Cube(W, ParentComp, Parent, CubeMesh, CheekMat, At, Ds.bAxisX ? FVector(Len, Deep, .2) : FVector(.2, Deep, Len), TEXT("town-remodel:cheek:") + P.Id + TEXT(":") + L.Id, Fall, Ds.bAxisX));
       // the top step's end is level: a short block there so the cheek meets the slab without a gap
       FBox4 Cheek = Ds.bAxisX ? FBox4{ Ds.R.X0, Ds.R.X1, MidY + Off - .1, MidY + Off + .1 } : FBox4{ MidX + Off - .1, MidX + Off + .1, Ds.R.Y0, Ds.R.Y1 };
-      for (const TCHAR* Area : { TEXT("road"), TEXT("diner") }) W->CollidersMutable(Area).Add(WalkRect(P, Cheek, FMath::Min(TopZ, GroundZ) - .4, FMath::Max(TopZ, GroundZ) + .9, Tag + TEXT(":cheek:") + L.Id));
+      for (const TCHAR* Area : { TEXT("road"), TEXT("diner") }) AddWalkRects(W->CollidersMutable(Area), B, Cheek, FMath::Min(TopZ, GroundZ) - .4, FMath::Max(TopZ, GroundZ) + .9, Tag + TEXT(":cheek:") + L.Id);
      }
          }
    }
@@ -1520,7 +1657,7 @@ namespace
   LayFloors(B);
 
   // ---- what stands on the ground beside it: each seated on the land where it is, with what it holds of the walk and the truck
-  for (const FGroundProp& G : P.Ground)
+  if (!bCountyRadio) for (const FGroundProp& G : P.Ground)
   {
    UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
    C->SetupAttachment(ParentComp); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Meshes.FindRef(G.Part));
@@ -1535,12 +1672,12 @@ namespace
    W->AdoptNode(C, Parent, TEXT("town-remodel:ground:") + P.Id + TEXT(":") + G.Id);
    FrontIgnore.Add(C);
    if (!G.bRect) continue;
-   for (const TCHAR* Area : { TEXT("road"), TEXT("diner") }) W->CollidersMutable(Area).Add(WalkRect(P, G.R, -1e9 - P.Root.Y, 1e9 - P.Root.Y, Tag + TEXT(":ground:") + G.Id));
+   for (const TCHAR* Area : { TEXT("road"), TEXT("diner") }) AddWalkRects(W->CollidersMutable(Area), B, G.R, -1e9 - P.Root.Y, 1e9 - P.Root.Y, Tag + TEXT(":ground:") + G.Id);
    B.Truck.Add(FS47Obstacle::Box(P.Root.X + G.R.X0, P.Root.X + G.R.X1, P.Root.Z - G.R.Y1, P.Root.Z - G.R.Y0));
   }
 
   // ---- look4: the front's walk, kerb, landings, paths, lot edges and oil (s47.TownRemodelGround 0: none)
-  if (CVarTownRemodelGround.GetValueOnGameThread() && Stone)
+  if (!bCountyRadio && CVarTownRemodelGround.GetValueOnGameThread() && Stone)
   {
    int32 Decals = 0; LotLift = 0;
    const int32 Pieces = FrontKit(W, P, ParentComp, Parent, CubeMesh, Stone, Decals, &FrontIgnore);
@@ -1570,13 +1707,23 @@ namespace
    FDoorRt Dr; Dr.Plan = I; Dr.bOpen = Pd.Start == TEXT("open") || (Pd.Leaves.IsEmpty() && !Pd.Locked());
    for (const FDoorLeaf& L : Pd.Leaves)
    {
-    UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
-    C->SetupAttachment(ParentComp); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Meshes.FindRef(L.Part));
-    C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore);
-    C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
-    C->SetReceivesDecals(false);
-    C->RegisterComponent();
-    const int32 Node = W->AdoptNode(C, Parent, TEXT("town-remodel:") + L.Part);
+    UStaticMeshComponent* C = bCountyRadio ? CountyParts.FindRef(FS47TownLevel::RemodelKey(P.Id, L.Part)) : nullptr;
+    if (C)
+    {
+     C->SetMobility(EComponentMobility::Movable);
+     C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore);
+     C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+    }
+    else
+    {
+     C = NewObject<UStaticMeshComponent>(W);
+     C->SetupAttachment(bCountyRadio ? W->GetRootComponent() : ParentComp); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Meshes.FindRef(L.Part));
+     C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore);
+     C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+     C->SetReceivesDecals(false);
+     C->RegisterComponent();
+    }
+    const int32 Node = W->AdoptNode(C, bCountyRadio ? INDEX_NONE : Parent, TEXT("town-remodel:") + L.Part);
     if (Dr.Node < 0) Dr.Node = Node;
     Dr.Leaves.Add(C);
    }
@@ -1694,10 +1841,10 @@ namespace
     C->SetIntensity(0);
     C->RegisterComponent();
     // (a fixture's glowing face is the point given: the light hangs a hand under it so the fixture does not shadow its own room)
-    C->SetWorldLocation(S47Three::ToUE(P.World(L.At.X, L.At.Y, L.At.Z - .08)));
+    C->SetWorldLocation(S47Three::ToUE(PlanWorld(B, L.At.X, L.At.Y, L.At.Z - .08)));
     if (!C->IsA<UPointLightComponent>() || C->IsA<USpotLightComponent>())
     {
-     const FVector Aim = L.bAim ? P.World(L.Aim.X, L.Aim.Y, L.Aim.Z) : P.World(L.At.X, L.At.Y, L.At.Z - 1);
+     const FVector Aim = L.bAim ? PlanWorld(B, L.Aim.X, L.Aim.Y, L.Aim.Z) : PlanWorld(B, L.At.X, L.At.Y, L.At.Z - 1);
      C->SetWorldRotation((S47Three::ToUE(Aim) - C->GetComponentLocation()).Rotation());
     }
    }
@@ -1715,7 +1862,7 @@ namespace
     if (Li < 0 || !P.Lights[Li].Room.StartsWith(TEXT("outside"))) continue;
     const FLight& L = P.Lights[Li];
     const FVector Ext = S47Moths::LampExtent(false);
-    UNiagaraComponent* C = S47Moths::Attach(W, ParentComp, S47Three::ToUE(P.World(L.At.X, L.At.Y, L.At.Z)) + FVector(0, 0, Ext.Z * .45 - 25), Ext, *FString::Printf(TEXT("TownRemodelMoths_%s_%s"), *P.Id, *X.Id));
+    UNiagaraComponent* C = S47Moths::Attach(W, ParentComp, S47Three::ToUE(PlanWorld(B, L.At.X, L.At.Y, L.At.Z)) + FVector(0, 0, Ext.Z * .45 - 25), Ext, *FString::Printf(TEXT("TownRemodelMoths_%s_%s"), *P.Id, *X.Id));
     if (!C) break; // (S47Fx::Make has said why: -S47FxOff or no system)
     const int32 Rt = B.Lights.IndexOfByPredicate([Li](const FLightRt& R) { return R.Plan == Li; });
     B.Fx.Add({ Rt, C, false });
@@ -1726,8 +1873,8 @@ namespace
    for (const FFx& X : P.Fx)
    {
     FFx2Rt R; R.Id = X.Id; R.Kind = X.Kind; R.Room = X.Room;
-    const auto AnchorAt = [&](const FString& Id, FVector& Out) { const FAnchor* A = P.Anchors.FindByPredicate([&](const FAnchor& K) { return K.Id == Id; }); if (A) Out = S47Three::ToUE(P.World(A->At.X, A->At.Y, A->At.Z)); return A != nullptr; };
-    if (X.bAt) R.At = S47Three::ToUE(P.World(X.At.X, X.At.Y, X.At.Z));
+    const auto AnchorAt = [&](const FString& Id, FVector& Out) { const FAnchor* A = P.Anchors.FindByPredicate([&](const FAnchor& K) { return K.Id == Id; }); if (A) Out = S47Three::ToUE(PlanWorld(B, A->At.X, A->At.Y, A->At.Z)); return A != nullptr; };
+    if (X.bAt) R.At = S47Three::ToUE(PlanWorld(B, X.At.X, X.At.Y, X.At.Z));
     if (X.Extent.X > 0) R.Ext = FVector(X.Extent.X, X.Extent.Y, X.Extent.Z) * 100;
     const TCHAR* Sys = nullptr;
     if (X.Kind == TEXT("projector_beam")) { if (!AnchorAt(X.From, R.At) || !AnchorAt(X.To, R.To)) continue; Sys = S47FxPass::BeamDust; }
@@ -1739,7 +1886,7 @@ namespace
       const int32 Li = P.Lights.IndexOfByPredicate([&](const FLight& L) { return L.Id == X.Light; });
       if (Li < 0) continue;
       R.Light = B.Lights.IndexOfByPredicate([Li](const FLightRt& K) { return K.Plan == Li; });
-      R.At = S47Three::ToUE(P.World(P.Lights[Li].At.X, P.Lights[Li].At.Y, P.Lights[Li].At.Z - .9)); R.Ext = FVector(90, 90, 80);
+      R.At = S47Three::ToUE(PlanWorld(B, P.Lights[Li].At.X, P.Lights[Li].At.Y, P.Lights[Li].At.Z - .9)); R.Ext = FVector(90, 90, 80);
      }
      else if (!X.bAt) continue;
     }
@@ -1808,7 +1955,8 @@ namespace
    ULocalFogVolumeComponent* F = NewObject<ULocalFogVolumeComponent>(W, *FString::Printf(TEXT("TownRemodelHaze_%s"), *P.Id));
    F->SetupAttachment(ParentComp); F->RegisterComponent();
    const double CX = (P.Foot.X0 + P.Foot.X1) / 2, CY = (P.Foot.Y0 + P.Foot.Y1) / 2, R = .5 * FMath::Sqrt(FMath::Square(P.Foot.X1 - P.Foot.X0) + FMath::Square(P.Foot.Y1 - P.Foot.Y0)) + 9;
-   F->SetWorldLocation(S47Three::ToUE(FVector(P.Root.X + CX, GroundAt(W, P, CX, CY) + .3, P.Root.Z - CY)));
+   const FVector HazeAt = bCountyRadio ? PlanWorld(B, CX, CY, .3) : FVector(P.Root.X + CX, GroundAt(W, P, CX, CY) + .3, P.Root.Z - CY);
+   F->SetWorldLocation(S47Three::ToUE(HazeAt));
    F->SetWorldScale3D(FVector(R / 5, R / 5, .7));
    F->SetFogPhaseG(.6f); F->SetHeightFogFalloff(400.f); F->SetFogAlbedo(FLinearColor(.62f, .64f, .72f));
    F->SetRadialFogExtinction(0.f); F->SetHeightFogExtinction(0.f); F->SetVisibility(false);
@@ -1836,7 +1984,8 @@ namespace
      UBoxComponent* Box = NewObject<UBoxComponent>(W, *FString::Printf(TEXT("TownRemodelExposureBox_%s_%s"), *P.Id, *Key));
      Box->SetupAttachment(ParentComp); Box->SetMobility(EComponentMobility::Movable); Box->SetCollisionEnabled(ECollisionEnabled::NoCollision); Box->SetGenerateOverlapEvents(false);
      Box->SetBoxExtent(FVector((Bx.X1 - Bx.X0) * 50, (Bx.Y1 - Bx.Y0) * 50, (Z1 - Z0) * 50)); Box->RegisterComponent();
-     Box->SetWorldLocation(S47Three::ToUE(P.World((Bx.X0 + Bx.X1) / 2, (Bx.Y0 + Bx.Y1) / 2, (Z0 + Z1) / 2)));
+     Box->SetWorldLocation(S47Three::ToUE(PlanWorld(B, (Bx.X0 + Bx.X1) / 2, (Bx.Y0 + Bx.Y1) / 2, (Z0 + Z1) / 2)));
+     if (const UStaticMeshComponent* Frame = B.CountyFrame.Get()) Box->SetWorldRotation(Frame->GetComponentQuat());
      UPostProcessComponent* Pp = NewObject<UPostProcessComponent>(W, *FString::Printf(TEXT("TownRemodelExposure_%s_%s"), *P.Id, *Key));
      Pp->SetupAttachment(Box); Pp->bUnbound = false; Pp->bEnabled = true; Pp->Priority = Rm ? 11.f : 10.f; Pp->BlendRadius = 70.f; Pp->BlendWeight = 1.f;
      Pp->Settings.bOverride_AutoExposureBias = true; Pp->Settings.AutoExposureBias = Global + float(Ev);
@@ -1859,7 +2008,7 @@ namespace
        : PPSwitch(P.Id) ? TEXT("; M_StationLook with SkyKeep is not here: never drawn, as before") : TEXT("; no switch for this building: never drawn, as before"));
     }
    }
-  const int32 Strips = CVarTownRemodelGround.GetValueOnGameThread() ? GroundStrips(W, P, ParentComp) : 0;
+  const int32 Strips = !bCountyRadio && CVarTownRemodelGround.GetValueOnGameThread() ? GroundStrips(W, P, ParentComp) : 0;
   if (Strips) UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: %d ground decals at the footing (soil band, corners, doors)"), *P.Id, Strips);
   UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s ON (contract %s): %d parts, %d rooms, %d walls, %d furniture, %d doors, %d floors, %d lights, %d glows; %d old walk boxes taken out"),
    *P.Id, *P.Revision, P.Parts.Num(), P.Rooms.Num(), P.Walls.Num(), P.Furniture.Num(), P.Doors.Num(), B.Floors.Num(), B.Lights.Num(), B.Glows.Num(), Gone);
@@ -2069,7 +2218,8 @@ namespace
      }
     }
    }
-   const bool bIn = M->Player && F.Hall.In(Me.X - B.Plan.Root.X, B.Plan.Root.Z - Me.Z);
+   const FVector MeB = ToLocalB(B, Me);
+   const bool bIn = M->Player && F.Hall.In(MeB.X, MeB.Y);
    const double Level = FVector::Dist(Me, F.At) < 30 ? S47J::Num(S47J::Obj(Look(), TEXT("film")), TEXT("level"), .5) : 0;
    F.Tv.Update(Dt, M->Audio.Get(), F.At, Level, !bIn);
    // Gate CPU frame decode and GPU texture upload to Caliche within 65 m once the initial texture exists (TOWN-MEASURE L32).
@@ -2161,8 +2311,9 @@ namespace
     if (B.WaveLamp < 0)
     {
      const TArray<FVector> Order = Town->WaveOrder();
+     const FVector Mid = PlanWorld(B, (B.Plan.Foot.X0 + B.Plan.Foot.X1) / 2, (B.Plan.Foot.Y0 + B.Plan.Foot.Y1) / 2, 0);
      double Best = 1e9;
-     for (int32 I = 0; I < Order.Num(); ++I) { const double D = FMath::Abs(Order[I].Z - (B.Plan.Root.Z - (B.Plan.Foot.Y0 + B.Plan.Foot.Y1) / 2)); if (D < Best) { Best = D; B.WaveLamp = I; } }
+     for (int32 I = 0; I < Order.Num(); ++I) { const double D = FMath::Abs(Order[I].Z - Mid.Z); if (D < Best) { Best = D; B.WaveLamp = I; } }
     }
     const double W = M->T - Town->WaveStart() - B.WaveLamp * FS47Town::WAVE_STEP - .4;
     bWave = B.WaveLamp >= 0 && W >= 0 && W < FS47Town::WAVE_HOLD - .8;
@@ -2252,7 +2403,8 @@ namespace
    {
     const double D = FVector::Dist(F->GetComponentLocation(), Eye) / 100;
     // (outside only: the haze is the street's, and a volume round the eye inside a room fills the room and costs the whole screen)
-    const bool bIn = M->Player && B.Plan.Foot.Grown(1).In(M->Player->Pos.X - B.Plan.Root.X, B.Plan.Root.Z - M->Player->Pos.Z);
+    const FVector PlayerB = M->Player ? ToLocalB(B, M->Player->Pos) : FVector::ZeroVector;
+    const bool bIn = M->Player && B.Plan.Foot.Grown(1).In(PlayerB.X, PlayerB.Y);
     const double K = bIn ? 0 : Dark * FMath::Clamp((160 - D) / 60, 0., 1.) * CVarTownRemodelHaze.GetValueOnGameThread();
     F->SetVisibility(K > .01);
     if (K > .01)
@@ -2364,8 +2516,8 @@ bool CameraView(const FString& Building,const FString& Id,FVector& Eye,FVector& 
  for (const FView& View : B->Plan.Views)
  {
   if (View.Name != Id) continue;
-  Eye = B->Plan.World(View.At.X,View.At.Y,View.At.Z);
-  Target = B->Plan.World(View.Look.X,View.Look.Y,View.Look.Z);
+  Eye = PlanWorld(*B, View.At.X, View.At.Y, View.At.Z);
+  Target = PlanWorld(*B, View.Look.X, View.Look.Y, View.Look.Z);
   return true;
  }
  return false;
@@ -2405,9 +2557,12 @@ bool Held(double X, double Z, double Pad, FString* Which)
 {
  for (const auto& Pair : Built)
  {
-  const FPlan& P = Pair.Value.Plan;
-  if (!Pair.Value.bOn || !P.Foot.Grown(3).In(X - P.Root.X, P.Root.Z - Z)) continue;
-  if (P.HeldAt(X - P.Root.X, P.Root.Z - Z, 0, Pad, Which)) { if (Which) *Which = P.Id + TEXT("'s ") + *Which; return true; }
+  const FBuilt& B = Pair.Value;
+  const FPlan& P = B.Plan;
+  if (!B.bOn) continue;
+  const FVector Local = ToLocalB(B, FVector(X, PlanBaseY(B), Z));
+  if (!P.Foot.Grown(3).In(Local.X, Local.Y)) continue;
+  if (P.HeldAt(Local.X, Local.Y, 0, Pad, Which)) { if (Which) *Which = P.Id + TEXT("'s ") + *Which; return true; }
  }
  return false;
 }
@@ -2417,7 +2572,8 @@ bool MainDoorAt(const FString& Building, double& X, double& Z)
  const FBuilt* B = FindOn(Building);
  const FDoor* Dr = B ? B->Plan.MainDoor() : nullptr;
  if (!Dr) return false;
- X = B->Plan.Root.X + Dr->X; Z = B->Plan.Root.Z - Dr->Y;
+ const FVector W = PlanWorld(*B, Dr->X, Dr->Y, Dr->Floor);
+ X = W.X; Z = W.Z;
  return true;
 }
 
@@ -2443,7 +2599,7 @@ bool DoorMiddle(const FString& Building, const FString& DoorId, FVector& OutAt)
  const FDoorRt* Dr = B ? DoorOf(*B, DoorId) : nullptr;
  if (!Dr) return false;
  const FDoor& Pd = B->Plan.Doors[Dr->Plan];
- OutAt = B->Plan.World(Pd.X, Pd.Y, Pd.Floor);
+ OutAt = PlanWorld(*B, Pd.X, Pd.Y, Pd.Floor);
  return true;
 }
 bool RoomSpot(const FString& Building, const FString& RoomId, FVector& OutAt)
@@ -2461,7 +2617,7 @@ bool RoomSpot(const FString& Building, const FString& RoomId, FVector& OutAt)
    if (D < Best && P.Clear(X, Y, X, Y, R->Floor, .3)) { Best = D; Bx = X; By = Y; }
   }
  if (Best > 1e8) return false;
- OutAt = P.World(Bx, By, R->Floor);
+ OutAt = PlanWorld(*B, Bx, By, R->Floor);
  return true;
 }
 bool SetDoor(const FString& Building, const FString& DoorId, bool bOpen)
@@ -3128,7 +3284,7 @@ void Update(US47Main* M)
   }
   // (the old studio's photograph is shown and hidden by the town's own night: kept out each frame; a handful of nodes)
   for (FS47Obj& O : B.HiddenObjs) if (O) O.SetVisible(false);
-  if (!B.bLotMoved && CVarTownRemodelGround.GetValueOnGameThread()) B.bLotMoved = MoveLot(M->Web, B.Plan);
+  if (!B.bLotMoved && !B.CountyFrame.IsValid() && CVarTownRemodelGround.GetValueOnGameThread()) B.bLotMoved = MoveLot(M->Web, B.Plan);
   // look2 + perf-b16a + perf-b17a + perf-b18a: outside* lights use an 80 m footprint gate (suppressed past 16/18 m on other buildings while indoors);
   // interior lights gate per 3D room (+1 m XY margin, [-0.5, +0.5] Z slab) with 5.5/7.0 m cross-room proximity and ShadowRank-prioritized cap (4) while within s47.TownRemodelShadowNear. Switched on state change only.
   if (M->Player) UpdateShadowGating(B, PlayerPos, InsideBuilding);
@@ -3151,10 +3307,13 @@ void Update(US47Main* M)
    {
     const FBuilt& B = Pair.Value;
     if (!B.bOn) continue;
-    const FDecided& D = *B.Plan.D;
-    for (FS47Obstacle& O : Area->Obstacles)
-     if (!O.bCircle && O.MaxX - O.MinX > 4 && O.MaxZ - O.MinZ > 4 && O.MinX >= D.OldX0 - 1.5 && O.MaxX <= D.OldX1 + 1.5 && O.MinZ >= D.OldZ0 - 1.5 && O.MaxZ <= D.OldZ1 + 1.5)
-     { O.MinX = O.MinZ = 1e9; O.MaxX = O.MaxZ = 1e9 + 1; }
+    if (!B.CountyFrame.IsValid())
+    {
+     const FDecided& D = *B.Plan.D;
+     for (FS47Obstacle& O : Area->Obstacles)
+      if (!O.bCircle && O.MaxX - O.MinX > 4 && O.MaxZ - O.MinZ > 4 && O.MinX >= D.OldX0 - 1.5 && O.MaxX <= D.OldX1 + 1.5 && O.MinZ >= D.OldZ0 - 1.5 && O.MaxZ <= D.OldZ1 + 1.5)
+      { O.MinX = O.MinZ = 1e9; O.MaxX = O.MaxZ = 1e9 + 1; }
+    }
     for (const FS47Obstacle& Mine : B.Truck)
      if (!Area->Obstacles.ContainsByPredicate([&Mine](const FS47Obstacle& O) { return !O.bCircle && FMath::IsNearlyEqual(O.MinX, Mine.MinX, 1e-6) && FMath::IsNearlyEqual(O.MaxX, Mine.MaxX, 1e-6) && FMath::IsNearlyEqual(O.MinZ, Mine.MinZ, 1e-6) && FMath::IsNearlyEqual(O.MaxZ, Mine.MaxZ, 1e-6); }))
       Area->Obstacles.Add(Mine);
@@ -3186,7 +3345,8 @@ void Update(US47Main* M)
     const FDoor& Pd = P.Doors[Dr.Plan];
     if (!Pd.bExterior || Dr.Leaves.IsEmpty() || Pd.Locked()) continue;
     const bool bWant = bNow && Pd.Start == TEXT("open");
-    if (!bNow && M->Player && FVector2D::Distance(FVector2D(M->Player->Pos.X, M->Player->Pos.Z), FVector2D(P.Root.X + Pd.X, P.Root.Z - Pd.Y)) < 2.5) continue;
+    const FVector DoorW = PlanWorld(B, Pd.X, Pd.Y, Pd.Floor);
+    if (!bNow && M->Player && FVector2D::Distance(FVector2D(M->Player->Pos.X, M->Player->Pos.Z), FVector2D(DoorW.X, DoorW.Z)) < 2.5) continue;
     if (bNow && !bWant) continue; // (opening time opens only what starts open)
     if (I == B.Main) { if (S47CalicheAccess::IsOpen(P.D->Access) != bWant) { S47CalicheAccess::SetOpenQuietly(P.D->Access, bWant); PoseMainDoor(P.D->Access, bWant ? 1 : 0); } }
     else if (Dr.bOpen != bWant) { Dr.bOpen = bWant; SyncDoor(B, Dr); }
@@ -3218,7 +3378,7 @@ bool AccessRoom(const FString& AccessId, FAccessRoom& Out)
  if (!B || !B->Doors.IsValidIndex(B->Main)) return false;
  const FPlan& P = B->Plan;
  const FDoor& Dr = P.Doors[B->Doors[B->Main].Plan];
- Out.Id = P.D->Access; Out.Use = P.D->Use; Out.Root = P.Root; Out.X0 = P.Foot.X0; Out.X1 = P.Foot.X1; Out.Y0 = P.Foot.Y0; Out.Y1 = P.Foot.Y1;
+ Out.Id = P.D->Access; Out.Use = P.D->Use; Out.Root = B->CountyFrame.IsValid() ? S47Three::ToThree(B->CountyFrame->GetComponentLocation()) : P.Root; Out.X0 = P.Foot.X0; Out.X1 = P.Foot.X1; Out.Y0 = P.Foot.Y0; Out.Y1 = P.Foot.Y1;
  Out.Front = P.Front; Out.DoorY = Dr.Y; Out.Width = Dr.Width; Out.Height = Dr.Height; Out.bOpen = B->Doors[B->Main].bOpen; Out.DoorNode = B->Doors[B->Main].Node;
  return true;
 }
@@ -3254,9 +3414,10 @@ bool WorldTest(US47Main* M, TArray<FString>& Lines)
  if (PreVerdict.bRan)
   Check(PreVerdict.Missing == 0, FString::Printf(TEXT("async town: Init loaded %d assets by name, %d not on the preload list (the first: %s)"), PreVerdict.Noted, PreVerdict.Missing, *PreVerdict.FirstMissing));
  // The walker put down at a point of a floor: there, and on that floor.
- const auto Stands = [&](const FPlan& P, double BX, double BY, double BZ, const FString& What)
+ const auto Stands = [&](const FBuilt& BuiltB, double BX, double BY, double BZ, const FString& What)
  {
-  const FVector At = P.World(BX, BY, BZ);
+  const FPlan& P = BuiltB.Plan;
+  const FVector At = PlanWorld(BuiltB, BX, BY, BZ);
   Pl->FloorY = At.Y; Pl->Place(At.X, At.Z, 0);
   Check(FMath::Abs(Pl->Pos.X - At.X) < .06 && FMath::Abs(Pl->Pos.Z - At.Z) < .06, FString::Printf(TEXT("%s %s: put down at %.2f %.2f the walker was pushed to %.2f %.2f (in a wall or furniture)"), *P.Id, *What, At.X, At.Z, Pl->Pos.X, Pl->Pos.Z));
   Check(FMath::Abs(Pl->FloorY - At.Y) < .03, FString::Printf(TEXT("%s %s: the floor under the feet is %.3f, the contract's is %.3f"), *P.Id, *What, Pl->FloorY, At.Y));
@@ -3274,28 +3435,28 @@ bool WorldTest(US47Main* M, TArray<FString>& Lines)
    double X = (R.R.X0 + R.R.X1) / 2, Y = (R.R.Y0 + R.R.Y1) / 2; bool bFree = !P.HeldAt(X, Y, R.Floor, .33);
    for (double GX = R.R.X0 + .5; !bFree && GX < R.R.X1 - .4; GX += .5) for (double GY = R.R.Y0 + .5; !bFree && GY < R.R.Y1 - .4; GY += .5) if (!P.HeldAt(GX, GY, R.Floor, .33)) { X = GX; Y = GY; bFree = true; }
    Check(bFree, FString::Printf(TEXT("%s room %s has no free point"), *P.Id, *R.Id));
-   if (bFree) Stands(P, X, Y, R.Floor, TEXT("room ") + R.Id);
+   if (bFree) Stands(B, X, Y, R.Floor, TEXT("room ") + R.Id);
   }
   for (const FFlight& Fl : P.Flights)
    for (const double K : { .1, .3, .5, .7, .9 })
    {
     const double X = Fl.bAxisX ? FMath::Lerp(Fl.R.X0, Fl.R.X1, K) : (Fl.R.X0 + Fl.R.X1) / 2, Y = Fl.bAxisX ? (Fl.R.Y0 + Fl.R.Y1) / 2 : FMath::Lerp(Fl.R.Y0, Fl.R.Y1, K);
-    Stands(P, X, Y, FMath::Lerp(Fl.Za, Fl.Zb, K), FString::Printf(TEXT("stair %s flight at %.0f%%"), *Fl.Stair, K * 100));
+    Stands(B, X, Y, FMath::Lerp(Fl.Za, Fl.Zb, K), FString::Printf(TEXT("stair %s flight at %.0f%%"), *Fl.Stair, K * 100));
    }
-  for (const FLanding& La : P.Landings) Stands(P, (La.R.X0 + La.R.X1) / 2, (La.R.Y0 + La.R.Y1) / 2, La.Z, TEXT("stair ") + La.Stair + TEXT(" landing"));
+  for (const FLanding& La : P.Landings) Stands(B, (La.R.X0 + La.R.X1) / 2, (La.R.Y0 + La.R.Y1) / 2, La.Z, TEXT("stair ") + La.Stair + TEXT(" landing"));
   // Under an upper floor the ground storey is still the ground storey: from the ground, in the middle of each upper room's rect.
   for (const FRoom& Up : P.Rooms)
    if (Up.Floor > 2)
     for (const FRoom& Under : P.Rooms)
      if (Under.Floor < .3 && Under.R.In((Up.R.X0 + Up.R.X1) / 2, (Up.R.Y0 + Up.R.Y1) / 2) && !P.HeldAt((Up.R.X0 + Up.R.X1) / 2, (Up.R.Y0 + Up.R.Y1) / 2, Under.Floor, .33))
-      Stands(P, (Up.R.X0 + Up.R.X1) / 2, (Up.R.Y0 + Up.R.Y1) / 2, Under.Floor, TEXT("room ") + Under.Id + TEXT(" under ") + Up.Id);
+      Stands(B, (Up.R.X0 + Up.R.X1) / 2, (Up.R.Y0 + Up.R.Y1) / 2, Under.Floor, TEXT("room ") + Under.Id + TEXT(" under ") + Up.Id);
   for (const FSpot& S : P.Spots)
   {
    const FRoom* R = P.Room(S.Room);
-   if (R && !S.bSit) Stands(P, S.X, S.Y, R->Floor, (S.bNpc ? TEXT("NPC spot ") : TEXT("use spot ")) + S.Id);
+   if (R && !S.bSit) Stands(B, S.X, S.Y, R->Floor, (S.bNpc ? TEXT("NPC spot ") : TEXT("use spot ")) + S.Id);
   }
   // Each door with a leaf opens and shuts, its walk box with it (the player out of every doorway first).
-  if (P.bStreetView) { const FVector Out = P.World(P.StreetView.X, P.StreetView.Y, 0); Pl->Place(Out.X, Out.Z, 0); }
+  if (P.bStreetView) { const FVector Out = PlanWorld(B, P.StreetView.X, P.StreetView.Y, 0); Pl->Place(Out.X, Out.Z, 0); }
   const auto BoxOn = [&](const FString& ColliderId) { int32 N = 0, On = 0; for (const FS47Rect& C : M->Web->CollidersMutable(M->World->Area)) if (C.Id == ColliderId) { ++N; On += C.bEnabled ? 1 : 0; } return N == 1 ? On : -1; };
   for (int32 I = 0; I < B.Doors.Num(); ++I)
   {
@@ -3419,13 +3580,13 @@ void PoseMainDoor(const FString& AccessId, double K)
  if (!B || !B->Doors.IsValidIndex(B->Main)) return;
  FDoorRt& Dr = B->Doors[B->Main];
  Dr.K = FMath::Clamp(K, 0., 1.); Dr.bOpen = Dr.K > .5;
- PoseDoor(B->Plan, Dr);
+ PoseDoor(*B, Dr);
 }
 
 TArray<FVector> PeekSpots(const FString& AccessId)
 {
  TArray<FVector> Out;
- if (const FBuilt* B = FindOn(AccessId)) for (const FWindow& W : B->Plan.Windows) if (W.bPeek) Out.Add(B->Plan.World(W.PX, W.PY, 0));
+ if (const FBuilt* B = FindOn(AccessId)) for (const FWindow& W : B->Plan.Windows) if (W.bPeek) Out.Add(PlanWorld(*B, W.PX, W.PY, 0));
  return Out;
 }
 
@@ -3455,14 +3616,14 @@ bool Point(const FString& Building, const FString& PointId, FVector& Out, FVecto
  if (const FSpot* S = P.Spots.FindByPredicate([&](const FSpot& K) { return K.Id == PointId; }))
  {
   const FRoom* R = P.Room(S->Room);
-  Out = P.World(S->X, S->Y, R ? R->Floor : 0);
-  if (OutFace) *OutFace = P.World(S->Look.X, S->Look.Y, (R ? R->Floor : 0) + (S->bNpc ? 1.5 : S->Look.Z - (R ? R->Floor : 0)));
+  Out = PlanWorld(*B, S->X, S->Y, R ? R->Floor : 0);
+  if (OutFace) *OutFace = PlanWorld(*B, S->Look.X, S->Look.Y, (R ? R->Floor : 0) + (S->bNpc ? 1.5 : S->Look.Z - (R ? R->Floor : 0)));
   return true;
  }
  if (const FAnchor* A = P.Anchors.FindByPredicate([&](const FAnchor& K) { return K.Id == PointId; }))
  {
-  Out = P.World(A->At.X, A->At.Y, A->At.Z);
-  if (OutFace) *OutFace = P.World(A->At.X + A->NX, A->At.Y + A->NY, A->At.Z);
+  Out = PlanWorld(*B, A->At.X, A->At.Y, A->At.Z);
+  if (OutFace) *OutFace = PlanWorld(*B, A->At.X + A->NX, A->At.Y + A->NY, A->At.Z);
   return true;
  }
  return false;
@@ -3473,8 +3634,8 @@ bool Anchor(const FString& Building, const FString& AnchorId, FVector& OutAt, FV
  const FBuilt* B = FindOn(Building);
  const FAnchor* A = B ? B->Plan.Anchors.FindByPredicate([&](const FAnchor& K) { return K.Id == AnchorId; }) : nullptr;
  if (!A) return false;
- OutAt = B->Plan.World(A->At.X, A->At.Y, A->At.Z);
- OutNormal = FVector(A->NX, 0, -A->NY).GetSafeNormal();
+ OutAt = PlanWorld(*B, A->At.X, A->At.Y, A->At.Z);
+ OutNormal = S47Three::ToThree(PlanDirUE(*B, FVector(A->NX, A->NY, 0)).GetSafeNormal() * 100.).GetSafeNormal();
  return true;
 }
 
@@ -3537,7 +3698,7 @@ bool DayGraph(const FString& Building, TArray<FDayNode>& Nodes, TArray<FDayEdge>
  if (!B) return false;
  const FPlan& P = B->Plan;
  const TArray<FWalkNode> Ns = WalkNodes(P);
- for (const FWalkNode& N : Ns) Nodes.Add({ N.Id, P.Root.X + N.X, P.Root.Z - N.Y });
+ for (const FWalkNode& N : Ns) { const FVector W = PlanWorld(*B, N.X, N.Y, N.Floor); Nodes.Add({ N.Id, W.X, W.Z }); }
  // Through each door, and across each room where the straight walk is clear.
  for (const FDoor& Dr : P.Doors) if (!Dr.Locked()) Edges.Add({ FString::Printf(TEXT("%s:%s:a"), *P.Id, *Dr.Id), FString::Printf(TEXT("%s:%s:b"), *P.Id, *Dr.Id) });
  for (int32 I = 0; I < Ns.Num(); ++I)
@@ -3554,18 +3715,21 @@ bool DaySpot(const FString& Building, const FString& NpcSpot, FDaySpot& Out)
  const FPlan& P = B->Plan;
  const FSpot* S = P.Spots.FindByPredicate([&](const FSpot& K) { return K.bNpc && K.Id == NpcSpot; });
  if (!S) return false;
+ const FVector AtW = PlanWorld(*B, S->X, S->Y, 0);
+ const FVector LookW = PlanWorld(*B, S->Look.X, S->Look.Y, 0);
+ const double Yaw = FMath::Atan2(LookW.X - AtW.X, LookW.Z - AtW.Z);
  // A spot outside (the stoop, by the car, on a platform): where and facing only; the day keeps the way to it that it has.
  if (!P.Room(S->Room))
  {
   if (!S->Room.StartsWith(TEXT("outside")) && !S->Room.StartsWith(TEXT("platform:"))) return false;
-  Out.X = P.Root.X + S->X; Out.Z = P.Root.Z - S->Y; Out.bSit = S->bSit; Out.Yaw = FMath::Atan2(S->Look.X - S->X, -(S->Look.Y - S->Y)); Out.Via.Reset();
+  Out.X = AtW.X; Out.Z = AtW.Z; Out.bSit = S->bSit; Out.Yaw = Yaw; Out.Via.Reset();
   return true;
  }
  // (a spot on an upper floor is not the day's: the day's people keep to the ground storey, where their heights are right)
  if (FMath::Abs(P.Room(S->Room)->Floor) > .3) return false;
- Out.X = P.Root.X + S->X; Out.Z = P.Root.Z - S->Y; Out.bSit = S->bSit;
+ Out.X = AtW.X; Out.Z = AtW.Z; Out.bSit = S->bSit;
  // The day's yaw: atan2(dx, dz) in three-space (east is a quarter turn); the frame's y is the world's -z.
- Out.Yaw = FMath::Atan2(S->Look.X - S->X, -(S->Look.Y - S->Y));
+ Out.Yaw = Yaw;
  const FRoom* R = P.Room(S->Room);
  double Best = 1e9, BestAny = 1e9; FString Any;
  for (const FWalkNode& N : WalkNodes(P))
@@ -3623,11 +3787,11 @@ TArray<FTourView> GroundViews(const FString& Building)
  const FPlan& P = B->Plan;
  const FBox4& F = P.Foot;
  const double FX = P.Front > 0 ? F.X1 : F.X0, BX = P.Front > 0 ? F.X0 : F.X1;
- const auto Add = [&](const TCHAR* Name, const FVector2D& At, const FVector& Look) { FTourView V; V.Name = P.Id + TEXT("-ground-") + Name; V.Feet = P.World(At.X, At.Y, 0); V.Feet.Y = std::numeric_limits<double>::quiet_NaN(); V.Look = Look; V.Hour = 11; Out.Add(V); };
+ const auto Add = [&](const TCHAR* Name, const FVector2D& At, const FVector& Look) { FTourView V; V.Name = P.Id + TEXT("-ground-") + Name; V.Feet = PlanWorld(*B, At.X, At.Y, 0); V.Feet.Y = std::numeric_limits<double>::quiet_NaN(); V.Look = Look; V.Hour = 11; Out.Add(V); };
  const FVector2D Street = P.bStreetView ? P.StreetView : FVector2D(FX + P.Front * 14, (F.Y0 + F.Y1) / 2);
- Add(TEXT("street"), Street, P.World((F.X0 + F.X1) / 2, (F.Y0 + F.Y1) / 2, .6));
- Add(TEXT("front-corner"), FVector2D(FX + P.Front * 7, F.Y0 - 7), P.World(FX, F.Y0, .2));
- Add(TEXT("back-corner"), FVector2D(BX - P.Front * 7, F.Y1 + 7), P.World(BX, F.Y1, .2));
+ Add(TEXT("street"), Street, PlanWorld(*B, (F.X0 + F.X1) / 2, (F.Y0 + F.Y1) / 2, .6));
+ Add(TEXT("front-corner"), FVector2D(FX + P.Front * 7, F.Y0 - 7), PlanWorld(*B, FX, F.Y0, .2));
+ Add(TEXT("back-corner"), FVector2D(BX - P.Front * 7, F.Y1 + 7), PlanWorld(*B, BX, F.Y1, .2));
  return Out;
 }
 
@@ -3642,9 +3806,10 @@ FString GroundReport(const FString& Building, bool& bOk)
  // each corner of the footprint: how far the land lies under the floor (more than the skirt's 2 m: a corner in the air; under 0: the
  // land over the floor); each exterior door: the land 1 m out from it against its floor (under 0.05: the door is under the land)
  double Lo = 1e9, Hi = -1e9, DoorWorst = 1e9; FString Corners, Doors;
+ const double BaseY = PlanBaseY(*B);
  for (const double X : { F.X0, F.X1 }) for (const double Y : { F.Y0, F.Y1 })
  {
-  const double Under = P.Root.Y - GroundAt(M->Web, P, X + (X > F.X0 ? .3 : -.3), Y + (Y > F.Y0 ? .3 : -.3));
+  const double Under = BaseY - GroundAt(M->Web, P, X + (X > F.X0 ? .3 : -.3), Y + (Y > F.Y0 ? .3 : -.3));
   Lo = FMath::Min(Lo, Under); Hi = FMath::Max(Hi, Under); Corners += FString::Printf(TEXT(" %.2f"), Under);
  }
  for (const FDoor& Dr : P.Doors)
@@ -3654,7 +3819,7 @@ FString GroundReport(const FString& Building, bool& bOk)
   // (past a platform the door opens onto: its own edge, then a metre)
   FVector2D At(Dr.X + N.X, Dr.Y + N.Y);
   for (const FPlatform& Pl : P.Platforms) if (Pl.R.In(Dr.X + N.X * .3, Dr.Y + N.Y * .3)) { At = N.X > 0 ? FVector2D(Pl.R.X1 + 1, Dr.Y) : N.X < 0 ? FVector2D(Pl.R.X0 - 1, Dr.Y) : N.Y > 0 ? FVector2D(Dr.X, Pl.R.Y1 + 1) : FVector2D(Dr.X, Pl.R.Y0 - 1); break; }
-  const double Under = P.Root.Y + Dr.Floor - GroundAt(M->Web, P, At.X, At.Y);
+  const double Under = BaseY + Dr.Floor - GroundAt(M->Web, P, At.X, At.Y);
   DoorWorst = FMath::Min(DoorWorst, Under); Doors += FString::Printf(TEXT(" %s %.2f"), *Dr.Id, Under);
  }
  const TCHAR* Site = GroundPadSite(P.Id);
@@ -3673,15 +3838,15 @@ TArray<FTourView> TourViews()
   const FBuilt* B = FindOn(Id);
   if (!B) continue;
   const FPlan& P = B->Plan;
-  const FVector Mid = P.World((P.Foot.X0 + P.Foot.X1) / 2, (P.Foot.Y0 + P.Foot.Y1) / 2, P.Height * .4);
+  const FVector Mid = PlanWorld(*B, (P.Foot.X0 + P.Foot.X1) / 2, (P.Foot.Y0 + P.Foot.Y1) / 2, P.Height * .4);
   const FDoor* Dr = P.MainDoor();
   TArray<FTourView> Day;
-  const auto Outside = [&](const TCHAR* Name, const FVector2D& At, const FVector& Look) { FTourView V; V.Name = Id + TEXT("-") + Name; V.Feet = P.World(At.X, At.Y, 0); V.Feet.Y = std::numeric_limits<double>::quiet_NaN(); V.Look = Look; Day.Add(V); };
+  const auto Outside = [&](const TCHAR* Name, const FVector2D& At, const FVector& Look) { FTourView V; V.Name = Id + TEXT("-") + Name; V.Feet = PlanWorld(*B, At.X, At.Y, 0); V.Feet.Y = std::numeric_limits<double>::quiet_NaN(); V.Look = Look; Day.Add(V); };
   if (P.bStreetView) Outside(TEXT("street"), P.StreetView, Mid);
   // Along the street from each side, and close at the door.
   Outside(TEXT("street-north"), FVector2D(P.Front * 9, P.Foot.Y1 + 9), Mid);
   Outside(TEXT("street-south"), FVector2D(P.Front * 9, P.Foot.Y0 - 9), Mid);
-  if (Dr) Outside(TEXT("door"), FVector2D(Dr->X + P.Front * 4.5, Dr->Y + 1.2), P.World(Dr->X, Dr->Y, 1.4));
+  if (Dr) Outside(TEXT("door"), FVector2D(Dr->X + P.Front * 4.5, Dr->Y + 1.2), PlanWorld(*B, Dr->X, Dr->Y, 1.4));
   if (P.bYardView) Outside(TEXT("yard"), P.YardView, Mid);
   for (const FRoom& R : P.Rooms)
   {
@@ -3696,8 +3861,8 @@ TArray<FTourView> TourViews()
     for (const double K2 : { .3, .38 })
      if (P.Spots.ContainsByPredicate([&](const FSpot& Sp) { return Sp.bNpc && FVector2D::Distance(FVector2D(Sp.X, Sp.Y), FVector2D(FX, FY)) < .6; }))
      { FX = R.R.X0 + W * (Side ? 1 - K2 : K2); FY = R.R.Y0 + H * (Side ? 1 - K2 : K2); }
-    V.Feet = P.World(FX, FY, R.Floor);
-    V.Look = P.World(R.R.X0 + W * (1 - KX), R.R.Y0 + H * (1 - KY), R.Floor + 1.3);
+    V.Feet = PlanWorld(*B, FX, FY, R.Floor);
+    V.Look = PlanWorld(*B, R.R.X0 + W * (1 - KX), R.R.Y0 + H * (1 - KY), R.Floor + 1.3);
     Day.Add(V);
    }
   }
@@ -3711,16 +3876,16 @@ TArray<FTourView> TourViews()
    for (const FVector2D& Try : { Dir * 2., Dir * 1.4, FVector2D(-Dir.Y, Dir.X) * 1.6, FVector2D(Dir.Y, -Dir.X) * 1.6, Dir * -1.6 })
     if (R->R.In(Sp.X + Try.X, Sp.Y + Try.Y, -.3) && !P.HeldAt(Sp.X + Try.X, Sp.Y + Try.Y, R->Floor, .3)) { At += Try; break; }
    if (At.Equals(FVector2D(Sp.X, Sp.Y))) continue;
-   FTourView V; V.Name = Id + TEXT("-npc-") + Sp.Id; V.Feet = P.World(At.X, At.Y, R->Floor); V.Look = P.World(Sp.X, Sp.Y, R->Floor + 1.0); Day.Add(V);
+   FTourView V; V.Name = Id + TEXT("-npc-") + Sp.Id; V.Feet = PlanWorld(*B, At.X, At.Y, R->Floor); V.Look = PlanWorld(*B, Sp.X, Sp.Y, R->Floor + 1.0); Day.Add(V);
    // And from the street through the front windows, where the spot is in a front room: what a passer-by sees of who is there.
    // (look2: where the contract has a window that peeks at this spot, its peek_stand: the line to the chair goes through the glass)
    const FWindow* Peek = P.Windows.FindByPredicate([&](const FWindow& Wi) { return Wi.bPeek && Wi.PeekTarget == Sp.Id; });
-   if (FMath::Abs(Sp.X) < 6 && R->Floor < .3) { FTourView S2; S2.Name = Id + TEXT("-npc-") + Sp.Id + TEXT("-fromstreet"); S2.Feet = P.World(P.Front * 5.5, Sp.Y + 1.2, 0);
+   if (FMath::Abs(Sp.X) < 6 && R->Floor < .3) { FTourView S2; S2.Name = Id + TEXT("-npc-") + Sp.Id + TEXT("-fromstreet"); S2.Feet = PlanWorld(*B, P.Front * 5.5, Sp.Y + 1.2, 0);
     // (the contract's peek_stand: from the line through the window's middle the wall filled the picture, 19 Nov L3)
-    if (Peek) S2.Feet = P.World(Peek->PX, Peek->PY, 0);
-    S2.Feet.Y = std::numeric_limits<double>::quiet_NaN(); S2.Look = P.World(Sp.X, Sp.Y, R->Floor + 1.1); Day.Add(S2); }
+    if (Peek) S2.Feet = PlanWorld(*B, Peek->PX, Peek->PY, 0);
+    S2.Feet.Y = std::numeric_limits<double>::quiet_NaN(); S2.Look = PlanWorld(*B, Sp.X, Sp.Y, R->Floor + 1.1); Day.Add(S2); }
   }
-  for (const FView& Vw : P.Views) { FTourView V; V.Name = Id + TEXT("-view-") + Vw.Name; V.Feet = P.World(Vw.At.X, Vw.At.Y, FMath::Max(0., Vw.At.Z - 1.62)); if (!P.Foot.In(Vw.At.X, Vw.At.Y)) V.Feet.Y = std::numeric_limits<double>::quiet_NaN(); /* (outside: on the ground the game has there) */ V.Look = P.World(Vw.Look.X, Vw.Look.Y, Vw.Look.Z); Day.Add(V); }
+  for (const FView& Vw : P.Views) { FTourView V; V.Name = Id + TEXT("-view-") + Vw.Name; V.Feet = PlanWorld(*B, Vw.At.X, Vw.At.Y, FMath::Max(0., Vw.At.Z - 1.62)); if (!P.Foot.In(Vw.At.X, Vw.At.Y)) V.Feet.Y = std::numeric_limits<double>::quiet_NaN(); /* (outside: on the ground the game has there) */ V.Look = PlanWorld(*B, Vw.Look.X, Vw.Look.Y, Vw.Look.Z); Day.Add(V); }
   for (FTourView V : Day) { V.Hour = 12; V.Name += TEXT("-day"); Out.Add(V); }
  }
  // The night after every day view: the clock only goes forward.
@@ -3985,7 +4150,8 @@ bool SelfTest(TArray<FString>& Lines)
    const bool bRoom = AccessRoom(Pair.Key, R) && S47CalicheAccess::HasDoor(R.Id) && S47CalicheAccess::DoorAt(R.Id, Mid, Normal);
    double Y = 0;
    const FDoor* Dr = B.Plan.MainDoor();
-   const bool bFloor = Dr && FloorAt(B.Plan.Root.X + Dr->X - B.Plan.Front * .8, B.Plan.Root.Z - Dr->Y, B.Plan.Root.Y, Y) && FMath::Abs(Y - (B.Plan.Root.Y + Dr->Floor)) < .01;
+   const FVector Probe = Dr ? PlanWorld(B, Dr->X - B.Plan.Front * .8, Dr->Y, Dr->Floor) : FVector::ZeroVector;
+   const bool bFloor = Dr && FloorAt(Probe.X, Probe.Z, PlanBaseY(B), Y) && FMath::Abs(Y - Probe.Y) < .01;
    Check(bRoom && bFloor, FString::Printf(TEXT("%s stands: its room and main door answer in S47CalicheAccess as %s, its floor is under the feet inside the door"), *Pair.Key, B.Plan.D->Access));
   }
   else Lines.Add(FString::Printf(TEXT("SKIP town remodel: %s does not stand (%s)"), *Pair.Key, *B.Why));

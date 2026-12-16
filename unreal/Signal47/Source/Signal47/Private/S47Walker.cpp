@@ -585,7 +585,19 @@ void AS47Walker::Tick(float DeltaSeconds)
 	FVector2D Size(16, 9);
 	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
 	Camera->SetFieldOfView(HorizontalFov(Fov * FovScale * BodyFov * FMath::Clamp(ViewFovK, 0.2f, 1.5f), float(Size.X / FMath::Max(1.0, Size.Y))));
-	if (Web.IsValid()) Web->SetPlayerEye(ToUE(EyeThree));
+	if (Web.IsValid())
+	{
+		FVector PlayerEyeUE = ToUE(EyeThree);
+		if (const US47Main* TitleMain = US47Main::Get(this); TitleMain && TitleMain->Mode == US47Main::EMode::Title)
+		{
+			const APlayerController* ViewPC = PC ? PC : (GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr);
+			if (const AActor* ViewTarget = ViewPC ? ViewPC->GetViewTarget() : nullptr; ViewTarget && ViewTarget != this)
+			{
+				PlayerEyeUE = ViewTarget->GetActorLocation();
+			}
+		}
+		Web->SetPlayerEye(PlayerEyeUE);
+	}
 
 	// Interaction.update: what the line of sight picks, within its range, with something to offer
 	if (!bInput || !Inter.IsValid()) return;

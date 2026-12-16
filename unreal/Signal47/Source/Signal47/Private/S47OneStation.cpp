@@ -6,6 +6,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Engine/Level.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -16,6 +17,7 @@
 #include "Misc/Parse.h"
 #include "S47BroadcastErrand.h"
 #include "S47CalicheLift.h"
+#include "S47CountyMap.h"
 #include "S47DevWaves.h"
 #include "S47Drive.h"
 #include "S47FabFactory.h"
@@ -145,6 +147,25 @@ namespace S47OneStationLocal
 	}
 
 	bool InTown(const AS47Web* W) { return W && (W->Area() == TEXT("diner") || W->Area() == TEXT("road")); }
+	FTransform FuelTransform(const US47Main*)
+	{
+		return FTransform::Identity;
+	}
+	bool CountyFuelOwnsPumps(const US47Main* M)
+	{
+		const UWorld* World = M && M->Web ? M->Web->GetWorld() : (M ? M->GetWorld() : nullptr);
+		if (!S47CountyMap::IsCountyE(World)) return false;
+		const ULevel* Fuel = S47CountyMap::FindLayer(World, S47CountyMap::Fuel);
+		if (!Fuel) return false;
+		for (const AActor* A : Fuel->Actors)
+		{
+			if (!IsValid(A) || A->IsHidden()) continue;
+			if (!A->ActorHasTag(TEXT("S47County.Service.Pumps.002")) && !A->ActorHasTag(TEXT("S47County.Service.Pumps.007"))) continue;
+			const UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(A->GetRootComponent());
+			if (Mesh && Mesh->IsRegistered() && Mesh->IsVisible() && !Mesh->bHiddenInGame) return true;
+		}
+		return false;
+	}
 	const FVector2D ShopMiddle(7978.0, 2072.0);
 	constexpr double SeenFrom = 60.0;
 
@@ -176,6 +197,7 @@ namespace S47OneStationLocal
 		FFixtures& F = State(M).Fix;
 		AS47Web* W = M->Web.Get();
 		if (F.Station && F.Web.Get() != W) { F.Web.Reset(); F.DriveFor = nullptr; Release(M, F, TEXT("a new world")); }
+		if (!W || !S47CountyMap::IsFuelOrigin(W->GetWorld())) { Release(M, F, TEXT("not Fuel origin")); return; }
 		if (!S47OneStation::Wants(S47OneStation::EPart::Fixtures)) { Release(M, F, TEXT("s47.look.OneStation.Fixtures 0")); return; }
 		if (M->Midnight.IsValid()) { Release(M, F, TEXT("the Night Shift builds its own")); return; }
 		// the goods as units only on the stripped station (the plain one has them baked): built again when the back rooms change it
@@ -247,7 +269,7 @@ namespace S47OneStationLocal
 	// the rack's front: the decks (z 2077.24, .46 deep) and the deepest supply (.28) at 2076.99; figures keep 0.45 m off it
 	constexpr double RackFront = 2076.99, RackWall = 2077.50, Keep = .45;
 
-	UStaticMeshComponent* RackBox(AS47Web* W, const FVector& At, const FVector& Size, uint32 Colour)
+	UStaticMeshComponent* RackBox(AS47Web* W, const FTransform& Frame, const FVector& At, const FVector& Size, uint32 Colour)
 	{
 		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
@@ -259,10 +281,10 @@ namespace S47OneStationLocal
 		C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent()); C->SetStaticMesh(Mesh); C->SetMaterial(0, Mat);
 		C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore); C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 		C->RegisterComponent();
-		C->SetWorldLocation(S47Three::ToUE(At)); C->SetWorldScale3D(S47Three::DirToUE(Size));
+		C->SetWorldLocation(Frame.TransformPosition(S47Three::ToUE(At))); C->SetWorldRotation(Frame.GetRotation()); C->SetWorldScale3D(S47Three::DirToUE(Size));
 		return C;
 	}
-	UTextRenderComponent* RackLabel(AS47Web* W, const FString& Text, const FVector& At, float Size)
+	UTextRenderComponent* RackLabel(AS47Web* W, const FTransform& Frame, const FString& Text, const FVector& At, float Size)
 	{
 		UTextRenderComponent* C = NewObject<UTextRenderComponent>(W);
 		W->AddInstanceComponent(C);
@@ -270,7 +292,7 @@ namespace S47OneStationLocal
 		C->SetText(FText::FromString(Text)); C->SetWorldSize(Size); C->SetHorizontalAlignment(EHTA_Center); C->SetVerticalAlignment(EVRTA_TextCenter);
 		C->SetTextRenderColor(FColor(221, 210, 171)); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->RegisterComponent();
-		C->SetWorldLocation(S47Three::ToUE(At)); C->SetWorldRotation(FRotator(0, -90, 0));
+		C->SetWorldLocation(Frame.TransformPosition(S47Three::ToUE(At))); C->SetWorldRotation((Frame.GetRotation() * FQuat(FRotator(0, -90, 0))).Rotator());
 		return C;
 	}
 	void ReleaseRack(FRack& R)
@@ -284,24 +306,25 @@ namespace S47OneStationLocal
 		FRack& R = State(M).Rack;
 		AS47Web* W = M->Web.Get();
 		if (R.Web.Get() != W) { R.Parts.Reset(); R.Vis = -1; R.Web.Reset(); }
-		if (M->IsFreeform() || !S47OneStation::Wants(S47OneStation::EPart::Shelf)) { if (!R.Parts.IsEmpty()) ReleaseRack(R); return; }
+		if (M->IsFreeform() || !S47OneStation::Wants(S47OneStation::EPart::Shelf) || !W || !S47CountyMap::IsFuelOrigin(W->GetWorld())) { if (!R.Parts.IsEmpty()) ReleaseRack(R); return; }
 		if (R.Parts.IsEmpty())
 		{
 			if (!Station || !W || !InTown(W) || !S47OneStation::ShopSeen(M)) return;
 			const double DX = S47OneStation::ShelfShiftX();
+			const FTransform Frame = FuelTransform(M);
 			R.Web = W;
 			auto Add = [&R](USceneComponent* C) { if (C) R.Parts.Add(C); };
-			Add(RackBox(W, FVector(RackX + DX, 6.30, 2077.487), FVector(2.68, 1.42, .045), 0x534f42));
-			for (double Deck : { 5.645, 6.245, 6.777 }) Add(RackBox(W, FVector(RackX + DX, Deck, 2077.24), FVector(2.68, .038, .46), 0x493f34));
+			Add(RackBox(W, Frame, FVector(RackX + DX, 6.30, 2077.487), FVector(2.68, 1.42, .045), 0x534f42));
+			for (double Deck : { 5.645, 6.245, 6.777 }) Add(RackBox(W, Frame, FVector(RackX + DX, Deck, 2077.24), FVector(2.68, .038, .46), 0x493f34));
 			S47OneStation::ForEachSupplySlot([&](const TCHAR* Label, const FVector& Centre, const FVector& Size, uint32 Colour)
 			{
 				const FVector At = Centre + FVector(DX, 0, 0);
-				Add(RackBox(W, At, Size, Colour));
+				Add(RackBox(W, Frame, At, Size, Colour));
 				const FVector Tag(At.X, At.Y - Size.Y * .5 + .017, 2077.001);
-				Add(RackBox(W, Tag, FVector(FMath::Max(.30, Size.X), .039, .019), 0x3a3730));
-				Add(RackLabel(W, Label, Tag + FVector(0, 0, -.012), 2.2f));
+				Add(RackBox(W, Frame, Tag, FVector(FMath::Max(.30, Size.X), .039, .019), 0x3a3730));
+				Add(RackLabel(W, Frame, Label, Tag + FVector(0, 0, -.012), 2.2f));
 			});
-			Add(RackLabel(W, TEXT("SARO FIELD SUPPLIES"), FVector(RackX + DX, 7.035, 2077.47), 5.1f));
+			Add(RackLabel(W, Frame, TEXT("SARO FIELD SUPPLIES"), FVector(RackX + DX, 7.035, 2077.47), 5.1f));
 			UE_LOG(LogS47OneStation, Display, TEXT("S47: one station: the SARO rack as static dressing in %s, %d parts, %.2f m east of where Freeform first had it (s47.look.OneStation.Shelf)"),
 				*S47OneStation::ModeName(M), R.Parts.Num(), DX);
 		}
@@ -386,7 +409,7 @@ namespace S47OneStationLocal
 		FPump& P = State(M).Pump;
 		if (P.Station.IsValid() && P.Station->GetWorld() != (M->Web ? M->Web->GetWorld() : nullptr)) P = FPump();
 		if (P.bGiveBack) { TakeTripo(P, TEXT("the back rooms gave the trim back")); if (P.bGiveBack) return; }
-		const bool bWant = !M->IsFreeform() && S47OneStation::TripoFor(S47OneStation::RegularPump(), false);
+		const bool bWant = !M->IsFreeform() && !CountyFuelOwnsPumps(M) && S47OneStation::TripoFor(S47OneStation::RegularPump(), false);
 		if (!bWant) { if (P.Model.IsValid()) TakeTripo(P, M->IsFreeform() ? TEXT("Freeform stands its own") : TEXT("s47.look.GasModels.RegularPump 1")); return; }
 		if (InTown(M->Web.Get())) StandTripo(M);
 		// the model follows the station's visibility (the web's areas)
@@ -404,7 +427,8 @@ namespace S47OneStationLocal
 		if (bWant == Wh.bMoved) return;
 		Wh.bMoved = bWant;
 		if (!bWant) { C->SetWorldLocation(Wh.Was); return; }
-		FVector To = S47Three::ToUE(WheelYard.X, Wh.Was.Z / 100., WheelYard.Y);
+		FVector To = FuelTransform(M).TransformPosition(S47Three::ToUE(WheelYard.X, 0., WheelYard.Y));
+		To.Z = Wh.Was.Z;
 		FHitResult Hit;
 		FCollisionQueryParams Q(TEXT("OneStationWheel"), false);
 		Q.AddIgnoredComponent(C);
@@ -521,7 +545,7 @@ void S47OneStation::BeforeRooms(US47Main* M, bool bNightShift)
 	if (!M) return;
 	if (bNightShift) SOS::Release(M, SOS::State(M).Fix, TEXT("the Night Shift opens"));
 	// the REGULAR pump's choice on the plain station before the rooms open it (they pick their own _NoRegularPump mesh from it)
-	if (!M->IsFreeform() && TripoFor(RegularPump(), false)) SOS::StandTripo(M);
+	if (!M->IsFreeform() && !SOS::CountyFuelOwnsPumps(M) && TripoFor(RegularPump(), false)) SOS::StandTripo(M);
 }
 
 bool S47OneStation::Check(US47Main* M, const FString& Mode, TArray<FString>& Parts, TArray<FString>& Missing)
@@ -668,12 +692,14 @@ FVector S47OneStation::AroundRack(const FVector& P)
 bool S47OneStation::ShopSeen(const US47Main* M)
 {
 	if (!M) return false;
-	if (M->Mode != US47Main::EMode::Title) return true;
 	const AS47Web* W = M->Web.Get();
+	const UWorld* World = W ? W->GetWorld() : nullptr;
+	if (!S47CountyMap::IsFuelOrigin(World)) return false;
+	if (M->Mode != US47Main::EMode::Title) return true;
 	if (!SOS::InTown(W)) return false;
-	const UWorld* World = W->GetWorld();
 	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
 	if (!PC || !PC->PlayerCameraManager) return false;
-	const FVector Eye = PC->PlayerCameraManager->GetCameraLocation() / 100.; // (Unreal x, y are three's x, z)
-	return FVector2D::Distance(FVector2D(Eye.X, Eye.Y), SOS::ShopMiddle) <= SOS::SeenFrom;
+	const FVector ShopUE = SOS::FuelTransform(M).TransformPosition(S47Three::ToUE(SOS::ShopMiddle.X, 0., SOS::ShopMiddle.Y));
+	const FVector Eye = PC->PlayerCameraManager->GetCameraLocation();
+	return FVector2D::Distance(FVector2D(Eye.X, Eye.Y) / 100., FVector2D(ShopUE.X, ShopUE.Y) / 100.) <= SOS::SeenFrom;
 }

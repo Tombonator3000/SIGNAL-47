@@ -342,8 +342,15 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 	{
 		const TSharedPtr<FJsonObject> P = V->AsObject();
 		const FString Id = Str(P, TEXT("id"), Str(P, TEXT("model")));
-		// County owns the shell. Never create a legacy station anchor for CalicheLift.
-		if (bCountyTown && Id == TEXT("gasStation")) continue;
+		// County owns the static gasStation shell only (gasDoor/gasRollUp remain Web-owned dynamic meshes from town.json).
+		const bool bCountyStore = bCountyTown && Id == TEXT("gasStation");
+		UStaticMeshComponent* CountyPart = bCountyStore && W->CountyFuel
+			? W->CountyFuel->CountyFixture(FS47TownLevel::RemodelKey(TEXT("store"), Id)) : nullptr;
+		if (bCountyStore && !CountyPart)
+		{
+			UE_LOG(LogS47Props, Error, TEXT("S47 County Fuel: missing fixture %s"), *Id);
+			continue;
+		}
 		if (bCountyTown && (Id == TEXT("gasCanopyTubes") || Id == TEXT("gasInsideTubes") || Id == TEXT("gasSignFaces")))
 		{
 			auto* Fixture = W->CountyFuel ? W->CountyFuel->CountyFixture(FS47TownLevel::RemodelKey(TEXT("store"), Id)) : nullptr;
@@ -355,13 +362,13 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 				UE_LOG(LogS47Props, Error, TEXT("S47 County Fuel: missing or duplicate fixture/light %s"), *Id);
 				continue;
 			}
-			// AddLit reads the last placement for mounts, tube slots and phase. Only the
-			// lighting record survives. No Web node or PlacedMesh for legacy mesh swaps.
+			// AddLit reads the last placement for mounts, tube slots and phase. Keep the Placed
+			// record with Node = INDEX_NONE so PlacedMesh resolves County fixtures without a Web node.
 			FPlaced& Source = Placed.AddDefaulted_GetRef();
 			Source.Id = Id;
 			Source.Comp = Fixture;
+			Source.Node = INDEX_NONE;
 			AddLit(Fixture, INDEX_NONE, *Lit);
-			Placed.Pop(EAllowShrinking::No);
 			Lits.Last().Id = Id;
 			UE_LOG(LogS47Props, Display, TEXT("S47 County Fuel: %s lights=%d slot=%d"), *Id, Lits.Last().Lamps.Num(), Lits.Last().Slot);
 			continue;
@@ -402,7 +409,7 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		const auto OfficeGroup = bStation ? EOfficeGroup::Station : bDesk ? EOfficeGroup::Desk : EOfficeGroup::Dale;
 		UStaticMeshComponent* OfficePart = bOffice && W->SaroLayer ? W->SaroLayer->ClaimOfficePart(W, Id, OfficeGroup) : nullptr;
 		// An editor replacement does not require the old package. Without a usable slot, try the original manifest.
-		UStaticMesh* Mesh = OfficePart ? OfficePart->GetStaticMesh().Get() : bOffice
+		UStaticMesh* Mesh = CountyPart ? CountyPart->GetStaticMesh().Get() : OfficePart ? OfficePart->GetStaticMesh().Get() : bOffice
 			? S47PropCatalogue::LoadIfHere((bStation || Assets.Contains(Model)) ? Assets.FindRef(Model) : S47PropCatalogue::Resolve(Model)) : MeshOf(Model);
 		if (!Mesh || !bAt) { UE_LOG(LogS47Props, Warning, TEXT("S47: props: %s %s: no mesh or no place"), *Name, *Id); continue; }
 		// what it replaces: out of sight, and the first is its parent
@@ -435,9 +442,14 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		const FTransform T = ThreeToUE(Th, Yaw, Scale, Pitch, Roll);
 		const bool bStore = !bLocal && Name == TEXT("town.json") && (Id == TEXT("gasStation") || Id == TEXT("gasCanopyTubes")
 			|| Id == TEXT("gasInsideTubes") || Id == TEXT("gasSignFaces"));
-		UStaticMeshComponent* C = OfficePart;
-		if (bStore && W->TownLevel)
+		UStaticMeshComponent* C = CountyPart ? CountyPart : OfficePart;
+		if (!CountyPart && bStore && W->TownLevel)
 			C = W->TownLevel->Claim(FS47TownLevel::RemodelKey(TEXT("store"), Id), &T, Mesh, FS47TownLevel::EProp::Store);
+		if (CountyPart)
+		{
+			if (AActor* CountyOwner = CountyPart->GetOwner()) CountyOwner->SetActorEnableCollision(true);
+			CountyPart->SetMobility(EComponentMobility::Movable);
+		}
 		const bool bBound = C != nullptr;
 		if (!C)
 		{
@@ -491,7 +503,7 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		FPlaced Pl;
 		Pl.Id = Id;
 		Pl.Comp = C;
-		Pl.Node = W->AdoptNode(C, Parent, TEXT("prop:") + Id);
+		Pl.Node = W->AdoptNode(C, CountyPart ? INDEX_NONE : Parent, TEXT("prop:") + Id);
 		if (bStation) ++StationPlaced;
 		if (bDesk) ++DeskPlaced;
 		else if (bAuditDesk && C->GetOwner() == W && W->NodeOf(C) == Pl.Node && Pl.Node >= 0
@@ -526,7 +538,7 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		if (P->TryGetObjectField(TEXT("swing"), Sub)) AddSwing(C, *Sub);
 		if (P->TryGetObjectField(TEXT("beacon"), Sub)) AddBeacon(C, *Sub);
 		if (P->TryGetObjectField(TEXT("lit"), Sub)) { AddLit(C, Pl.Node, *Sub); if (Lits.Num() && Lits.Last().Comp == C) Lits.Last().Id = Id; }
-		if (P->TryGetObjectField(TEXT("door"), Sub)) AddDoor(C, *Sub, Str(P, TEXT("walk"), Walk), T);
+		if (P->TryGetObjectField(TEXT("door"), Sub)) AddDoor(C, *Sub, Str(P, TEXT("walk"), Walk), CountyPart ? C->GetComponentTransform() : T);
 		if (P->HasField(TEXT("trim"))) ApplyTrim(Str(P, TEXT("trim")));
 		// unblock: the exported colliders of what it opens up (a building one walks into now), moved away
 		const FString UWalk = Str(P, TEXT("walk"), Walk);
@@ -1249,6 +1261,33 @@ bool AS47Props::IsDoorOpen(const FString& Use)
 	return false;
 }
 
+void AS47Props::RebaseCountyDoors(const FVector& ShiftUE)
+{
+	if (!Instance.IsValid()) return;
+	const double ShiftX = ShiftUE.X / 100.0;
+	const double ShiftZ = ShiftUE.Y / 100.0;
+	for (FDoor& D : Instance->Doors)
+	{
+		if (!D.Comp.IsValid() || D.Comp->GetOwner() == Instance->Web.Get()) continue;
+		D.Rest.AddToTranslation(ShiftUE);
+		if (!D.Closed.Id.IsEmpty())
+		{
+			D.Closed.MinX += ShiftX;
+			D.Closed.MaxX += ShiftX;
+			D.Closed.MinZ += ShiftZ;
+			D.Closed.MaxZ += ShiftZ;
+			if (Instance->Web.IsValid())
+			{
+				for (FS47Rect& R : Instance->Web->CollidersMutable(D.Walk))
+				{
+					if (R.Id != D.Closed.Id) continue;
+					if (!D.bOpen) R = D.Closed;
+				}
+			}
+		}
+	}
+}
+
 AS47Props::FSwing* AS47Props::SwingOf(const FString& PropId)
 {
 	const FPlaced* Pl = Placed.FindByPredicate([&](const FPlaced& V) { return V.Id == PropId; });
@@ -1405,8 +1444,9 @@ void AS47Props::UpdateLit(FLit& L, float Dt)
 			}
 		}
 	}
-	const bool bShown = !bRejectedShop && (L.Node >= 0 ? Shown(L.Node) : C->IsVisible()
-		&& (!W->CountyFuel || (C->IsRegistered() && !C->bHiddenInGame && IsValid(C->GetOwner()) && !C->GetOwner()->IsHidden())));
+	const bool bAllowHiddenMesh = W->CountyFuel && L.Id == TEXT("gasCanopyTubes");
+	const bool bShown = !bRejectedShop && (L.Node >= 0 ? Shown(L.Node) : C->GetVisibleFlag()
+		&& (!W->CountyFuel || (C->IsRegistered() && (bAllowHiddenMesh || !C->bHiddenInGame) && IsValid(C->GetOwner()) && !C->GetOwner()->IsHidden())));
 	// The photocell is a render mask, independent of the existing power/event slot.
 	// Constant indoor practicals keep their explicit always-on behaviour.
 	const float DayMask = L.Set < 0 || L.Slot < 0 ? 1.f : W->ExteriorDaylightMask(L.Set, L.Slot);

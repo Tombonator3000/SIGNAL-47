@@ -7,6 +7,8 @@
 #endif
 #include "S47CountyMap.h"
 #include "S47CountySave.h"
+#include "S47TownLevel.h"
+#include "S47WorldLayer.h"
 #include "Engine/GameInstance.h"
 #include "SS47LastBroadcast.h"
 #include "S47ArchiveWalk.h"
@@ -911,6 +913,33 @@ namespace
 	}
 }
 
+void US47Flow::StartSaveCompatTicker()
+{
+	const TWeakObjectPtr<US47Flow> Self = this;
+	const double Until = FPlatformTime::Seconds() + 180;
+	TSharedRef<double> PlayFor = MakeShared<double>(0);
+	TSharedRef<int32> Frames = MakeShared<int32>(0);
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Self, Until, PlayFor, Frames](float Dt)
+	{
+		if (!Self.IsValid() || !Self->M) return false;
+		if (Self->M->Mode == EMode::Play && !Self->bStarting) { *PlayFor += FMath::Min(Dt, .1f); ++*Frames; }
+		if (*PlayFor >= 8 && *Frames >= 240)
+		{
+			UE_LOG(LogS47Flow, Display, TEXT("S47: save compat PASS: %s session, area %s, clock %s, %d frames"), Self->M->IsFreeform() ? TEXT("Freeform") : TEXT("Story"),
+				Self->M->World ? *Self->M->World->Area : TEXT("?"), Self->M->Story ? *Self->M->Story->ClockText(false) : TEXT("?"), *Frames);
+			FPlatformMisc::RequestExit(false, TEXT("S47SaveCompatTest"));
+			return false;
+		}
+		if (FPlatformTime::Seconds() > Until)
+		{
+			UE_LOG(LogS47Flow, Error, TEXT("S47: save compat FAIL: not in play for 8 s within 180 s after opening the save (mode %d)"), int32(Self->M->Mode));
+			FPlatformMisc::RequestExitWithStatus(false, 1);
+			return false;
+		}
+		return true;
+	}));
+}
+
 void US47Flow::Boot()
 {
 	UWorld* Scene = GameWorld();
@@ -935,7 +964,17 @@ void US47Flow::Boot()
 				UE_LOG(LogS47Flow, Display, TEXT("S47 County file: received validated title transfer"));
 			}
 #endif
+			if (Pending.Start.bMidnight)
+			{
+				M->Mode = EMode::Title;
+				StartMidnight(Pending.Start.bCountyFloor);
+				return;
+			}
 			StartGame(Pending.Start);
+			if (FString CompatFile; FParse::Value(FCommandLine::Get(), TEXT("S47SaveCompatTest="), CompatFile))
+			{
+				StartSaveCompatTicker();
+			}
 			return;
 		}
 		UE_LOG(LogS47Flow, Warning, TEXT("S47: discarded stale County travel request"));
@@ -959,30 +998,17 @@ void US47Flow::Boot()
 		const S47J::FObj State = Meta.IsValid() ? S47J::Obj(Meta, TEXT("state")) : S47J::FObj();
 		if (!State.IsValid()) { UE_LOG(LogS47Flow, Error, TEXT("S47: save compat FAIL: no save state in %s (or UserDir not under /tmp)"), *File); FPlatformMisc::RequestExitWithStatus(false, 1); return; }
 		FStart S; S.bDev = true; S.State = State; S.bFreeform = S47J::Str(State, TEXT("sessionMode"), TEXT("story")) == TEXT("freeform");
-		StartGame(S);
-		const TWeakObjectPtr<US47Flow> Self = this;
-		const double Until = FPlatformTime::Seconds() + 180;
-		TSharedRef<double> PlayFor = MakeShared<double>(0);
-		TSharedRef<int32> Frames = MakeShared<int32>(0);
-		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Self, Until, PlayFor, Frames](float Dt)
+		if (CaseMap(State) == ECaseMap::Legacy && S47CountyMap::IsCountyE(Scene))
 		{
-			if (!Self.IsValid() || !Self->M) return false;
-			if (Self->M->Mode == EMode::Play && !Self->bStarting) { *PlayFor += FMath::Min(Dt, .1f); ++*Frames; }
-			if (*PlayFor >= 8 && *Frames >= 240)
+			if (!TravelToCase(Scene, S47CountyMap::Main, S))
 			{
-				UE_LOG(LogS47Flow, Display, TEXT("S47: save compat PASS: %s session, area %s, clock %s, %d frames"), Self->M->IsFreeform() ? TEXT("Freeform") : TEXT("Story"),
-					Self->M->World ? *Self->M->World->Area : TEXT("?"), Self->M->Story ? *Self->M->Story->ClockText(false) : TEXT("?"), *Frames);
-				FPlatformMisc::RequestExit(false, TEXT("S47SaveCompatTest"));
-				return false;
-			}
-			if (FPlatformTime::Seconds() > Until)
-			{
-				UE_LOG(LogS47Flow, Error, TEXT("S47: save compat FAIL: not in play for 8 s within 180 s after opening the save (mode %d)"), int32(Self->M->Mode));
+				UE_LOG(LogS47Flow, Error, TEXT("S47: save compat FAIL: could not travel to %s"), S47CountyMap::Main);
 				FPlatformMisc::RequestExitWithStatus(false, 1);
-				return false;
 			}
-			return true;
-		}));
+			return;
+		}
+		StartGame(S);
+		StartSaveCompatTicker();
 		return;
 	}
 	// D181: a bare -S47SaveCompatTest (no file, as a test chain gives it beside -S47Freeform -S47Relaunched) was not read at all: the run
@@ -1191,6 +1217,7 @@ void US47Flow::TitleCam(double T)
 	if (!MenuShotCam(T, From, Look, ShotFov)) ShotFov = BaseFov;
 	const double Dx = Look.X - From.X, Dy = Look.Y - From.Y, Dz = Look.Z - From.Z;
 	TitleCamera->SetActorLocationAndRotation(S47Three::ToUE(From), S47Three::CameraRotation(FMath::Atan2(-Dx, -Dz), FMath::Atan2(Dy, FMath::Sqrt(Dx * Dx + Dz * Dz))));
+	if (M && M->Web && M->Mode == EMode::Title && !bInRadioStudio) M->Web->SetPlayerEye(TitleCamera->GetActorLocation());
 	FVector2D Size(16, 9);
 	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
 	TitleCamera->GetCameraComponent()->SetFieldOfView(S47Three::HorizontalFov(ShotFov, float(Size.X / FMath::Max(1.0, Size.Y))));
@@ -1288,24 +1315,19 @@ bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 	{
 		// CLOUD-DOTS-20261203: a new shot is a camera cut (the temporal history of the clouds starts over instead of filling the checkerboard)
 		extern bool S47CloudsQualityOn();
-		static int32 LastShot = -1;
-		if (I != LastShot) { if (PCM && S47CloudsQualityOn()) PCM->SetGameCameraCutThisFrame(); LastShot = I; }
+		if (I != MenuShotLastShot) { if (PCM && S47CloudsQualityOn()) PCM->SetGameCameraCutThisFrame(); MenuShotLastShot = I; }
 	}
 	MenuShotLights(S.bInside, I, From, Look, Now);
 	// MENU-TALL-20261203: the Tall One out at the fence in the window shot (s47.menu.TallWatch); placed by the hold's middle view
 	MenuTallWatch(S.bInside, (S.F0 + S.F1) * .5, (S.L0 + S.L1) * .5, S.ShotFov, From, Now, int32(FMath::FloorToDouble(FMath::Max(T, 0.0) / (Hold * Shots.Num()))));
 	// (a tool run, -S47MenuShotsCapture=<dir>: one picture of each shot halfway through its hold, with the menu, then quit)
-	static FString CapDir;
-	static bool bCapRead = false;
-	if (!bCapRead) { bCapRead = true; FParse::Value(FCommandLine::Get(), TEXT("S47MenuShotsCapture="), CapDir); }
-	if (!CapDir.IsEmpty() && T > 20)
+	if (!bMenuShotCapRead) { bMenuShotCapRead = true; FParse::Value(FCommandLine::Get(), TEXT("S47MenuShotsCapture="), MenuShotCapDir); }
+	if (!MenuShotCapDir.IsEmpty() && T > 20)
 	{
-		static TSet<int32> Done;
-		static double Started = -1;
-		if (Started < 0) Started = T;
-		if (Local > Hold * .5 && Local < Hold * .5 + 1.0 && !Done.Contains(I) && T - Started > 2)
+		if (MenuShotCapStarted < 0) MenuShotCapStarted = T;
+		if (Local > Hold * .5 && Local < Hold * .5 + 1.0 && !MenuShotCapDone.Contains(I) && T - MenuShotCapStarted > 2)
 		{
-			Done.Add(I);
+			MenuShotCapDone.Add(I);
 			// MENU-SHOTS5-20261202: where the desk's props stand on the picture, and whether they render
 			if (S.bInside && PC) for (const auto& Wp : MenuDeskProps) if (const UStaticMeshComponent* Pc = Wp.Get())
 			{
@@ -1325,10 +1347,10 @@ bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 				const bool bFaceOn = PC->ProjectWorldLocationToScreen(S47Three::ToUE(MenuTallFeet + FVector(0, 2.15, 0)), FacePx);
 				UE_LOG(LogS47Flow, Display, TEXT("S47: menu tall: in the picture, feet %d at %s, face %d at %s, %d eye glints drawn"), bFeetOn ? 1 : 0, *FeetPx.ToString(), bFaceOn ? 1 : 0, *FacePx.ToString(), S47EyeGlint::Shown());
 			}
-			FScreenshotRequest::RequestScreenshot(FPaths::Combine(CapDir, FString::Printf(TEXT("menushot-%d.png"), I)), true, false);
+			FScreenshotRequest::RequestScreenshot(FPaths::Combine(MenuShotCapDir, FString::Printf(TEXT("menushot-%d.png"), I)), true, false);
 			UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: picture of shot %d at %.1f s"), I, T);
 		}
-		if (Done.Num() >= Shots.Num() && Local > Hold * .5 + 2.0) FPlatformMisc::RequestExit(false);
+		if (MenuShotCapDone.Num() >= Shots.Num() && Local > Hold * .5 + 2.0) FPlatformMisc::RequestExit(false);
 	}
 	return true;
 }
@@ -1359,6 +1381,21 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 			// the desk's top under a point (three metres), or DeskY where nothing is found: the highest top of a piece of furniture (under
 			// 4 m across) whose bounds stand over the point, under the eye (the room's parts have no collision on the title, so no trace)
 			TInlineComponentArray<UStaticMeshComponent*> Parts(W);
+			if (W->SaroLayer)
+			{
+				if (ULevel* Saro = W->SaroLayer->Get())
+				{
+					for (AActor* A : Saro->Actors)
+					{
+						if (!IsValid(A) || A == W || A->IsHidden()) continue;
+						TInlineComponentArray<UStaticMeshComponent*> ActorParts(A);
+						for (UStaticMeshComponent* Pc : ActorParts)
+						{
+							if (Pc && Pc->IsVisible() && !Pc->bHiddenInGame) Parts.Add(Pc);
+						}
+					}
+				}
+			}
 			const auto TopAt = [&Parts, DeskY, &Eye](const FVector& At, FString& What)
 			{
 				const FVector P = S47Three::ToUE(At);
@@ -1366,7 +1403,7 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 				What = TEXT("nothing");
 				for (const UStaticMeshComponent* Pc : Parts)
 				{
-					if (!Pc || !Pc->IsRegistered() || Pc->GetName().StartsWith(TEXT("S47Menu"))) continue;
+					if (!Pc || !Pc->IsRegistered() || !Pc->IsVisible() || Pc->bHiddenInGame || Pc->GetName().StartsWith(TEXT("S47Menu"))) continue;
 					const FBox B = Pc->Bounds.GetBox();
 					if (P.X < B.Min.X || P.X > B.Max.X || P.Y < B.Min.Y || P.Y > B.Max.Y || B.GetSize().X > 400 || B.GetSize().Y > 400) continue;
 					const double Top = S47Three::ToThree(FVector(P.X, P.Y, B.Max.Z)).Y;
@@ -1492,10 +1529,9 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 		}
 		Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
 		// (once per shot: how many lamps stand inside a 25 degree cone of the aim, and the nearest)
-		static int32 BeaconSaidShot = -1;
-		if (BeaconSaidShot != Shot && Near.Num() > 0)
+		if (MenuBeaconSaidShot != Shot && Near.Num() > 0)
 		{
-			BeaconSaidShot = Shot;
+			MenuBeaconSaidShot = Shot;
 			const FVector Dir = (Aim - Eye).GetSafeNormal();
 			int32 InView = 0;
 			for (const TPair<double, int32>& Nr : Near) if (FVector::DotProduct((MenuBeaconAt(*D, Nr.Value) - Eye).GetSafeNormal(), Dir) > FMath::Cos(FMath::DegreesToRadians(25.0))) ++InView;
@@ -1820,8 +1856,26 @@ void US47Flow::MenuShotClear()
 {
 	GMenuShotInside = false;
 	MenuShotClock = 0; MenuShotLastT = -1;
+	MenuShotLastShot = -1;
+	MenuBeaconSaidShot = -1;
+	MenuShotCapDir.Empty();
+	bMenuShotCapRead = false;
+	MenuShotCapDone.Reset();
+	MenuShotCapStarted = -1;
 	if (bMenuShotFade) if (APlayerController* FadePC = M && M->Hud ? M->Hud->GetOwningPlayerController() : nullptr) if (FadePC->PlayerCameraManager) FadePC->PlayerCameraManager->SetManualCameraFade(0.f, FLinearColor::Black, false);
 	bMenuShotFade = false;
+	if (TitleCamera)
+	{
+		if (UCameraComponent* Cam = TitleCamera->GetCameraComponent())
+		{
+			Cam->PostProcessBlendWeight = 0.f;
+			FPostProcessSettings& PP = Cam->PostProcessSettings;
+			PP.bOverride_ColorGainShadows = false;
+			PP.bOverride_ColorGainHighlights = false;
+			PP.bOverride_ColorSaturationShadows = false;
+			PP.bOverride_ColorGainMidtones = false;
+		}
+	}
 	// the menu's own lights never stand in play
 	if (UPointLightComponent* L = MenuDeskLight.Get()) L->DestroyComponent();
 	if (UDirectionalLightComponent* R = MenuRimLight.Get()) R->DestroyComponent();
@@ -2574,9 +2628,9 @@ void US47Flow::StoryTitleTest(double Dt)
 		}
 		if (bNew && StoryTitleTestStage!=4)
 		{
-			if (!bTravel || !FParse::Param(FCommandLine::Get(),TEXT("S47CountyE")))
+			if (!bTravel)
 			{ Fail(TEXT("NEW GAME requires title travel into E")); return; }
-			if (bFromMain)
+			if (bFromMain || M->Mode == EMode::Title)
 			{
 				if (Saves.List().Num() || M->Mode != EMode::Title)
 				{ Fail(TEXT("NEW GAME requires an empty title profile")); return; }
@@ -2586,17 +2640,18 @@ void US47Flow::StoryTitleTest(double Dt)
 					const auto Menu = StaticCastSharedPtr<SS47Title>(TitleEl);
 					if (!Menu->ChooseLineForTest(TEXT("NEW GAME"))) return;
 					StoryTitleTestStage = 2;
-					UE_LOG(LogS47Flow,Display,TEXT("S47 County file: chose NEW GAME on Main"));
+					UE_LOG(LogS47Flow,Display,TEXT("S47 County file: chose NEW GAME on %s"), bFromMain ? TEXT("Main") : TEXT("Caliche_E"));
 					return;
 				}
 				if (!M->UI->Modal()) return;
 				const auto Panel = FSlateApplication::Get().GetKeyboardFocusedWidget();
 				if (!Panel || Panel->GetType() != TEXT("SS47FreeformStart")) return;
-				StoryTitleTestStage = -1;
+				if (bFromMain) StoryTitleTestStage = -1;
+				else { StoryTitleTestStage = 1; StoryTitleTestT = 0.; }
 				Panel->OnKeyDown(Panel->GetCachedGeometry(), FKeyEvent(EKeys::Enter, FModifierKeysState(), 0, false, 0, 0));
 				return;
 			}
-			if (StoryTitleTestStage != 1 || M->Mode != EMode::Play || !M->IsFreeform()
+			if (StoryTitleTestStage != 1 || M->Mode != EMode::Play
 				|| !M->Player || !M->Freeform || !M->Freeform->Field || !M->World || !M->World->SaroTruck()
 				|| bDevRun || CaseId != 1 || !M->Freeform->bMailboxStart || !M->Freeform->StationLocked()
 				|| !M->Player->Walkable(M->Player->Pos.X, M->Player->Pos.Z)
@@ -2608,7 +2663,8 @@ void US47Flow::StoryTitleTest(double Dt)
 				*M->Player->Pos.ToString(), M->Freeform->Budget(), M->Freeform->Field->VehicleFuel());
 			return;
 		}
-		if (bTravel && !bFromMain && StoryTitleTestStage != 1 && !(bCircuit && bNew && StoryTitleTestStage==4))
+		const bool bDirectTitleContinue = StoryTitleTestStage == 0 && S47CountyMap::IsCountyE(GameWorld()) && M->Mode == EMode::Title;
+		if (bTravel && !bFromMain && StoryTitleTestStage != 1 && !bDirectTitleContinue && !(bCircuit && bNew && StoryTitleTestStage==4))
 		{ Fail(TEXT("missing transfer from Main")); return; }
 		if (StoryTitleTestStage == 0)
 		{
@@ -2986,9 +3042,9 @@ void US47Flow::RequestNewFreeform(bool bStory)
   M->UI->Close();
   auto Start = [this,bLethal,bStory](int32 Id,bool bReplace)
   { FStart S; S.CaseId=Id; S.bReplaceCase=bReplace; S.bFreeform=true; S.bLethal=bLethal;
-    // Opt in until the county is approved as the default. Leave the reference world playable.
-    if (FParse::Param(FCommandLine::Get(), TEXT("S47CountyE")) && !S47CountyMap::IsCountyE(GameWorld()))
+    if (!S47CountyMap::IsCountyE(GameWorld()))
     {
+     MenuShotClear();
      if (!TravelToCase(GameWorld(), S47CountyMap::CountyE, S)) ShowTitleAgain();
      else
      {
@@ -3073,6 +3129,7 @@ void US47Flow::OpenSave(const FS47SaveMeta& Meta)
 #endif
 	if (bCounty != S47CountyMap::IsCountyE(GameWorld()))
 	{
+		MenuShotClear();
 		// D335 cases return to their own reference map. Never overwrite them with an inferred position.
 		if (!TravelToCase(GameWorld(), bCounty ? S47CountyMap::CountyE : S47CountyMap::Main, S, Meta.Id))
 		{
@@ -3114,7 +3171,7 @@ bool US47Flow::SelectCountyDeskFromTitleForTest()
 namespace
 {
 // Printed artwork belongs to this shift. The world actor outlives both the broadcast and its walks.
-TArray<TWeakObjectPtr<UWidgetComponent>> HangRadioPrints(AActor* Owner)
+TArray<TWeakObjectPtr<UWidgetComponent>> HangRadioPrints(AActor* Owner, const UStaticMeshComponent* RadioFrame)
 {
  TArray<TWeakObjectPtr<UWidgetComponent>> Prints;
  auto Hang=[&](const TCHAR* File,const FVector& Position,const FRotator& Rotation,FIntPoint Pixels,double WidthCm)
@@ -3142,7 +3199,15 @@ TArray<TWeakObjectPtr<UWidgetComponent>> HangRadioPrints(AActor* Owner)
  if(S47TownRemodel::Point(TEXT("radio"),TEXT("console"),Stand,&Console))
  {
   // The record bin is immediately to the left of the console, within reach of the operator.
-  Hang(TEXT("missing-calf.jpg"),Console+FVector(-1.03,.01,-2.34),FRotator(90,-62,0),{320,320},30.);
+  FVector RecordPos=Console+FVector(-1.03,.01,-2.34);
+  FRotator RecordRot(90,-62,0);
+  if(RadioFrame)
+  {
+   const FTransform& Frame=RadioFrame->GetComponentTransform();
+   RecordPos=Console+S47Three::ToThree(Frame.TransformVectorNoScale(S47Three::ToUE(FVector(-1.03,.01,-2.34))));
+   RecordRot=(Frame.GetRotation()*FQuat(RecordRot)).Rotator();
+  }
+  Hang(TEXT("missing-calf.jpg"),RecordPos,RecordRot,{320,320},30.);
  }
  return Prints;
 }
@@ -3222,7 +3287,8 @@ void US47Flow::StartLastBroadcast()
  const auto Walk=S47ArchiveWalk::MakeStudio(M->Player,TitleCamera,MoveTemp(AtStation),Session->Tape,Session->Objective,Session->TickFloor,Leave);
  Studio->AddSlot()[Walk];
  Studio->AddSlot()[Session->Panel.ToSharedRef()];
- const auto Prints=HangRadioPrints(TitleCamera);
+ const UStaticMeshComponent* RadioFrame=M && M->Web && M->Web->CountyRadio.IsValid() && S47CountyMap::IsCountyE(GameWorld()) ? M->Web->CountyRadio->RadioFrame() : nullptr;
+ const auto Prints=HangRadioPrints(TitleCamera,RadioFrame);
  const TWeakPtr<SWidget> WeakWalk=Walk;
  M->UI->Open(Studio,[Self,PreviousArea,Prints,Session,WeakWalk] {
   if(const auto FloorWidget=WeakWalk.Pin()) S47ArchiveWalk::FinishStudio(FloorWidget.ToSharedRef());
@@ -3248,12 +3314,46 @@ void US47Flow::StartMidnight(bool bCountyFloor)
 {
 	if (bStarting || (M->Mode != EMode::Title && !M->Midnight)) return;
 	if (!M->World || !M->Web || !M->Web->IsLoaded() || !M->Player) return;
+	if (!S47CountyMap::IsCountyE(GameWorld()))
+	{
+		FStart S;
+		S.bMidnight = true;
+		S.bCountyFloor = bCountyFloor;
+		MenuShotClear();
+		if (!TravelToCase(GameWorld(), S47CountyMap::CountyE, S))
+		{
+			if (M->Mode != EMode::Play) ShowTitleAgain();
+			M->UI->Toast(TEXT("Caliche Night Shift map could not be opened."), 5);
+			return;
+		}
+		Opening->Dismiss();
+		if (M->Mode == EMode::Play) LeavePlay();
+		else
+		{
+			M->UI->RemoveScreen(TitleEl);
+			TitleEl.Reset();
+			M->UI->Close(true);
+			StopMusic(0.f);
+		}
+		return;
+	}
 	bStarting = true;
 	RememberTitleErasure();
 	M->UI->RemoveScreen(TitleEl);
 	TitleEl.Reset();
 	M->UI->Close(true);
 	StopMidnight();
+	if (!S47CountyMap::RebaseOrigin(GameWorld(), M->Web, S47CountyMap::Fuel, true))
+	{
+		UE_LOG(LogS47Flow, Error, TEXT("S47: Caliche Night Shift failed to rebase origin to Fuel"));
+		bStarting = false;
+		if (M->Mode != EMode::Title) ToTitle();
+		else ShowTitleAgain();
+		M->UI->Toast(TEXT("Caliche Night Shift could not be opened."), 5);
+		return;
+	}
+	bMidnightRebased = true;
+	M->Web->SetPlayerEye(M->Player->EyeUE());
 	M->UI->ClearToasts();
 	ClearPendingAutosave();
 	CaseId = 0;
@@ -3270,15 +3370,33 @@ void US47Flow::StartMidnight(bool bCountyFloor)
 	M->World->Enter(TEXT("diner"));
 	bStarting = false;
 	if(bCountyFloor) M->Midnight->BeginCountyFloor(); else M->Midnight->Begin();
+	M->Web->SetPlayerEye(M->Player->EyeUE());
 	UE_LOG(LogS47Flow, Display, TEXT("S47: Caliche Night Shift opened"));
 }
 
 void US47Flow::StopMidnight()
 {
-	if (!M->Midnight) return;
-	M->Midnight->Stop();
-	M->Midnight.Reset();
-	M->SessionMode = ES47SessionMode::Story;
+	if (M && M->Midnight)
+	{
+		M->Midnight->Stop();
+		M->Midnight.Reset();
+		M->SessionMode = ES47SessionMode::Story;
+	}
+	if (bMidnightRebased)
+	{
+		if (S47CountyMap::IsCountyE(GameWorld()) && M && M->Web)
+		{
+			if (S47CountyMap::RebaseOrigin(GameWorld(), M->Web, S47CountyMap::Saro))
+			{
+				bMidnightRebased = false;
+				if (M->Player) M->Web->SetPlayerEye(M->Player->EyeUE());
+			}
+		}
+		else
+		{
+			bMidnightRebased = false;
+		}
+	}
 }
 
 void US47Flow::StartGame(const FStart& Request)

@@ -6,8 +6,14 @@
 #include "S47FreeformTerrain.h"
 #include "S47TownLayer.h"
 
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Components/LightComponent.h"
 #include "Dom/JsonObject.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "S47Audio.h"
@@ -131,6 +137,36 @@ namespace
 		TArray<int32> Out;
 		for (const TSharedPtr<FJsonValue>& V : Arr(O, K)) Out.Add(int32(V->AsNumber()));
 		return Out;
+	}
+	FVector DirToThree(const FVector& U) { return FVector(U.X, U.Z, U.Y); }
+	FS47Cam ActiveCam(const US47Main* Main, double FarDist, TOptional<FVector>* OutTitleEyeUE = nullptr)
+	{
+		if (OutTitleEyeUE) OutTitleEyeUE->Reset();
+		FS47Cam Cam = FS47Cam::Of(Main ? Main->Player.Get() : nullptr, FarDist);
+		if (!Main || Main->Mode != US47Main::EMode::Title || !Main->Web) return Cam;
+		const UWorld* World = Main->Web->GetWorld();
+		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		const AActor* ViewTarget = PC ? PC->GetViewTarget() : nullptr;
+		if (!ViewTarget || ViewTarget == Main->Player.Get()) return Cam;
+		const FVector EyeUE = ViewTarget->GetActorLocation();
+		if (OutTitleEyeUE) *OutTitleEyeUE = EyeUE;
+		const FRotationMatrix R(ViewTarget->GetActorRotation());
+		Cam.Pos = S47Three::ToThree(EyeUE);
+		Cam.Forward = DirToThree(R.GetUnitAxis(EAxis::X)).GetSafeNormal();
+		Cam.Right = DirToThree(R.GetUnitAxis(EAxis::Y));
+		Cam.Up = DirToThree(R.GetUnitAxis(EAxis::Z));
+		FVector2D Size(16, 9);
+		if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
+		Cam.Aspect = Size.X / FMath::Max(1.0, Size.Y);
+		if (const ACameraActor* CamActor = Cast<ACameraActor>(ViewTarget))
+		{
+			if (const UCameraComponent* CamComp = CamActor->GetCameraComponent())
+			{
+				const double HalfHorizRad = FMath::DegreesToRadians(CamComp->FieldOfView) * 0.5;
+				Cam.Fov = FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(HalfHorizRad) / FMath::Max(0.1, Cam.Aspect)));
+			}
+		}
+		return Cam;
 	}
 }
 
@@ -314,8 +350,8 @@ void US47WorldLife::BuildFlora(bool bBind)
 
 // ---------- every frame ----------
 
-FVector US47WorldLife::CamPos() const { return FS47Cam::Of(M->Player).Pos; }
-FVector US47WorldLife::CamDir() const { return FS47Cam::Of(M->Player).Forward; }
+FVector US47WorldLife::CamPos() const { return ActiveCam(M, 5000).Pos; }
+FVector US47WorldLife::CamDir() const { return ActiveCam(M, 5000).Forward; }
 
 double US47WorldLife::Dawn() const { return Sky.IsValid() ? Sky->Dawn : 0; }
 
@@ -327,7 +363,9 @@ void US47WorldLife::Step(double Dt)
 	const FString Area = M->World ? M->World->Area : FString(TEXT("saro"));
 	const bool bTitle = M->Mode == US47Main::EMode::Title;
 	const double Clock = M->Story ? M->Story->Clock() : 0;
-	const FS47Cam Cam = FS47Cam::Of(M->Player, Area == TEXT("roswell") ? 12000 : 5000);
+	TOptional<FVector> TitleEyeUE;
+	const FS47Cam Cam = ActiveCam(M, Area == TEXT("roswell") ? 12000 : 5000, &TitleEyeUE);
+	if (TitleEyeUE.IsSet()) W->SetPlayerEye(*TitleEyeUE);
 	TestFlags(Dt);
 	// the world is built before the mode is chosen: the rules of nature follow it (the cells are made again, on the ground
 	// of the new mode, which is why that comes first)
@@ -348,7 +386,7 @@ void US47WorldLife::Step(double Dt)
 	// in the truck the player stays where they got in: the lamps that become real lights are the ones round the truck
 	const FString Quality = M->Flow ? M->Flow->Quality : FString(TEXT("high"));
 	Ultra->Set(Quality == TEXT("ultra"));
-	const FVector LampsAt = M->World && M->World->bDriving ? Cam.Pos : M->Player->Pos;
+	const FVector LampsAt = (TitleEyeUE.IsSet() || (M->World && M->World->bDriving)) ? Cam.Pos : M->Player->Pos;
 	bool bRoomLamps = false;
 	const TArray<FString> Keys = UltraLamps(LampsAt, bRoomLamps);
 	Ultra->Update(Dt, LampsAt, TOptional<TArray<FString>>(Keys), bRoomLamps);
@@ -510,7 +548,7 @@ void US47WorldLife::AirStep(double Dt, double T)
 	const double Light = Sky.IsValid() ? Sky->Daylight() : Dawn();
 	const double Night = 1 - Smoothstep(Light, 0.12, 0.5);
 	for (const TSharedPtr<FS47LightCones>& C : Cones) if (C) C->Update(bOn, AIR_CONES * Night);
-	const FS47Cam Cam = FS47Cam::Of(M->Player);
+	const FS47Cam Cam = ActiveCam(M, 5000);
 	const FVector Cp = Cam.Pos;
 	const FString Area = M->World ? M->World->Area : FString(TEXT("saro"));
 	// World.airOut (main.ts): the title's view, the cab, outdoors

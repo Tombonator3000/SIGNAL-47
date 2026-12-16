@@ -141,6 +141,7 @@ namespace S47Atmos
 	/** B: once a frame (after the ground fog's step): writes the claims' distance if it changed. */
 	SIGNAL47_API void StepStart();
 	SIGNAL47_API void ResetStart();
+	SIGNAL47_API void ResetVolumes();
 	/** C: s47.fog.GroundSmooth (1) (pure): the ground fog's floor one step on toward Want (Unreal cm): taken at once only when the eye
 	 *  moved more than 50 m in one step or the area changed (bOutSnapped then), else at most .75 m a second. */
 	SIGNAL47_API double GroundFloorStep(double Floor, double Want, double Dt, double EyeStepCm, bool bAreaChanged, bool& bOutSnapped);

@@ -1,4 +1,5 @@
 #include "S47BroadcastErrand.h"
+#include "S47CountyMap.h"
 #include "S47MidnightBackrooms.h"
 #include "S47MidnightPaper.h"
 #include "S47OneStation.h"
@@ -9,19 +10,26 @@
 #include "S47Props.h"
 #include "S47Three.h"
 #include "S47ThreatNavigation.h"
+#include "S47TownLevel.h"
 #include "S47TownRemodel.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47TripoCreature.h"
 #include "Camera/CameraActor.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/PointLightComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/SOverlay.h"
@@ -73,6 +81,12 @@ namespace
 			if (Walker.IsValid() && Walker->Web.IsValid() && Camera.IsValid() && S47TownRemodel::Point(TEXT("radio"),TEXT("console"),Desk)
 				&& S47TownRemodel::DoorMiddle(TEXT("radio"),TEXT("E1"),StudioDoor))
 			{
+				bCountyE=S47CountyMap::IsCountyE(Walker->GetWorld());
+				RadioFrame=nullptr;
+				bShopReady=false;
+				bRebasedToFuel=false;
+				bAtFuel=false;
+				if(bCountyE && Walker->Web->CountyRadio.IsValid()) RadioFrame=Walker->Web->CountyRadio->RadioFrame();
 				S47TownRemodel::DoorMiddle(TEXT("radio"),TEXT("D1"),BoothDoor);
 				OldPos=Walker->Pos; OldMoveFrom=Walker->MoveFrom; OldFloor=Walker->FloorY; OldYaw=Walker->Yaw; OldPitch=Walker->Pitch;
 				bFrontOpen=S47CalicheAccess::IsOpen(TEXT("Radio"));
@@ -87,9 +101,9 @@ namespace
 						FVector At;
 						if(S47TownRemodel::DoorMiddle(TEXT("radio"),Id,At)) StudioExits.Emplace(Id,At);
 					}
-					OpenRadioExit(FacingRadioExit());
+					if(const FString* ExitId=FacingRadioExit()) { ChosenExitId=*ExitId; OpenRadioExit(ExitId); }
 				}
-				else
+				else if(!bCountyE)
 				{
 					Walker->FloorY=Desk.Y;
 					Walker->Place(Desk.X,Desk.Z,0.);
@@ -101,8 +115,30 @@ namespace
 				int32 Forced=0;
 				if(FParse::Value(FCommandLine::Get(),TEXT("S47BroadcastErrandVariant="),Forced)) Variant=FMath::Clamp(Forced,0,7);
 #endif
-				ShopSetup();
-				ChangeZone(0);
+				if(bCountyE)
+				{
+					const bool bImmediateFuel=!bFromStudioWalk || FParse::Param(FCommandLine::Get(),TEXT("S47DeadAirShop"));
+					if(bImmediateFuel && EnterFuel(FMath::Atan2(-1.,0.)))
+					{
+						ChangeZone(1);
+					}
+					else
+					{
+						if(bImmediateFuel && !bFromStudioWalk)
+						{
+							Walker->FloorY=Desk.Y;
+							Walker->Place(Desk.X,Desk.Z,0.);
+							Yaw=FMath::Atan2(BoothDoor.X-Desk.X,Desk.Z-BoothDoor.Z);
+						}
+						ChangeZone(0);
+					}
+				}
+				else
+				{
+					ShopSetup();
+					bShopReady=true;
+					ChangeZone(0);
+				}
 				UpdateView();
 				UE_LOG(LogTemp,Display,TEXT("DAC errand began item=%s variant=%d console=%.2f,%.2f"),Item(),Variant,Desk.X,Desk.Z);
 				if(bFromStudioWalk) UE_LOG(LogTemp,Display,TEXT("DAC studio street handoff x=%.3f z=%.3f yaw=%.4f"),Walker->Pos.X,Walker->Pos.Z,Yaw);
@@ -123,6 +159,13 @@ namespace
 			if(TickFloor) TickFloor();
 			const double Step=FMath::Min(double(Dt),.12);
 			StoreRooms.StepFixtures(Step);
+			if(bPortalPending)
+			{
+				PortalFadeLeft-=Step;
+				if(PortalFadeLeft<=0.) CompletePortal();
+				return;
+			}
+			if(PortalCooldown>0.) PortalCooldown-=Step;
 			const auto Look=S47Gamepad::Look(Step,Walker->PadLookSpeed,Walker->bPadInvertY);
 			Yaw+=Look.X+((Keys.Contains(EKeys::Right)?1.:0.)-(Keys.Contains(EKeys::Left)?1.:0.))*Step*1.8;
 			Pitch=FMath::Clamp(Pitch-Look.Y,-1.25,1.15);
@@ -139,12 +182,13 @@ namespace
 				{
 					// The clerk calls the DJ back before the front threshold or the service passage.
 					constexpr double FrontThreshold=7982.63, BackPassage=2077.15;
-					const bool AtFront=Delta.X>0. && From.X+Delta.X>FrontThreshold && FMath::Abs(From.Y-GasDoor.Y)<.8;
-					const bool AtBack=Delta.Y>0. && From.Y+Delta.Y>BackPassage;
+					const FVector2D Next=From+Delta;
+					const bool AtFront=Next.X>From.X && Next.X>FrontThreshold && FMath::Abs(From.Y-GasDoor.Y)<.8;
+					const bool AtBack=Next.Y>From.Y && Next.Y>BackPassage;
 					if(AtFront || AtBack)
 					{
-						if(AtFront) Delta.X=FMath::Max(0.,FrontThreshold-From.X);
-						if(AtBack) Delta.Y=FMath::Max(0.,BackPassage-From.Y);
+						if(AtFront) Delta.X=FMath::Min(Next.X,FrontThreshold)-From.X;
+						if(AtBack) Delta.Y=FMath::Min(Next.Y,BackPassage)-From.Y;
 						Line=TEXT("Clerk: Hold up! Your purchase and the receipt are still on the counter."); LineLeft=3.;
 					}
 				}
@@ -154,16 +198,47 @@ namespace
 			}
 			OpenNearbyDoors();
 			const FVector2D At=Feet();
-			const bool InRadio=InsideRadio(At);
-			const bool InSales=At.X<=GasDoor.X-.08 && At.X>=7973. && At.Y>=2066. && At.Y<=2077.75;
-			const bool InAnnex=At.X>=7966.73 && At.X<=7972.95 && At.Y>=2067.35 && At.Y<=2077.35;
+			const bool InRadio=(!bCountyE || !bAtFuel) && InsideRadio(At);
+			const bool InSales=(!bCountyE || bAtFuel) && At.X<=GasDoor.X-.08 && At.X>=7973. && At.Y>=2066. && At.Y<=2077.75;
+			const bool InAnnex=(!bCountyE || bAtFuel) && At.X>=7966.73 && At.X<=7972.95 && At.Y>=2067.35 && At.Y<=2077.35;
 			const bool InShop=InSales || InAnnex;
-			if(bFromStudioWalk)
+			if(bFromStudioWalk && (!bCountyE || !bAtFuel))
 			{
 				// Allow a little depth into the doorway before switching, so the player emerges on its inner side.
-				const bool InThreshold=At.X>StudioDoor.X+.18 && At.X<StudioDoor.X+11.45 && FMath::Abs(At.Y-(StudioDoor.Z+5.))<6.63;
+				const FVector2D RadioB=WorldToRadioB(At);
+				const bool InThreshold=RadioB.X>0.33 && RadioB.X<11.60 && FMath::Abs(RadioB.Y)<6.63;
 				if(!InRadio) bLeftStation=true;
 				if(bLeftStation && InThreshold && Visit!=EVisit::Paid) { ChangeZone(0); Back(); return; }
+			}
+			if(bCountyE && PortalCooldown<=0.)
+			{
+				if(!bAtFuel && !InRadio)
+				{
+					FString BestExit=ChosenExitId; FVector BestDoorAt=StudioDoor; double BestDist=1e9;
+					if(StudioExits.IsEmpty())
+					{
+						BestDist=FVector2D::Distance(At,FVector2D(StudioDoor.X,StudioDoor.Z));
+					}
+					else
+					{
+						for(const auto& Door:StudioExits)
+						{
+							const double D=FVector2D::Distance(At,FVector2D(Door.Value.X,Door.Value.Z));
+							if(D<BestDist) { BestDist=D; BestExit=Door.Key; BestDoorAt=Door.Value; }
+						}
+					}
+					if(BestDist>2.5)
+					{
+						ChosenExitId=BestExit;
+						BeginPortalToFuel(BestDoorAt);
+						return;
+					}
+				}
+				else if(bAtFuel && !InShop && Visit!=EVisit::Paid && At.X>GasDoor.X+0.2 && FVector2D::Distance(At,GasDoor)>3.8)
+				{
+					BeginPortalToRadio();
+					return;
+				}
 			}
 			if(InShop) ChangeZone(2);
 			else if(InRadio) ChangeZone(0);
@@ -175,7 +250,7 @@ namespace
 				UE_LOG(LogTemp,Display,TEXT("DAC errand customer anticipates ID"));
 			}
 			if(LineLeft>0.) LineLeft-=Step;
-			if(Zone==2 || Visit==EVisit::Coming)
+			if(bShopReady && (Zone==2 || Visit==EVisit::Coming))
 			{
 				StepClerk(Step);
 				DrawPerson(Clerk,ClerkAt,ClerkHeading,Visit==EVisit::Coming);
@@ -225,7 +300,7 @@ namespace
 		TWeakObjectPtr<ACameraActor> Camera;
 		TFunction<void(bool)> Return;
 		TFunction<void(int32)> AudioZone;
-			TFunction<void()> TickFloor;
+		TFunction<void()> TickFloor;
 		TSet<FKey> Keys;
 		TArray<TWeakObjectPtr<USceneComponent>> Parts, Parcel;
 		struct FShopPerson
@@ -237,15 +312,19 @@ namespace
 		};
 		FShopPerson Clerk, Patron;
 		TWeakObjectPtr<UStaticMeshComponent> Tin;
+		TWeakObjectPtr<UStaticMeshComponent> RadioFrame;
 		double ClerkHeading=90.;
 		FVector Desk{},StudioDoor{},BoothDoor{},OldPos{},OldMoveFrom{};
 		TArray<TPair<FString,FVector>> StudioExits;
+		FString ChosenExitId=TEXT("E1");
 		FVector2D ClerkAt=StockShelf;
 		TArray<FVector2D> Route;
 		EVisit Visit=EVisit::Stocking;
 		bool Ready=false,Done=false,Coffee=false,Heard=false,bFrontOpen=false,bBoothOpen=false,bShopOpen=false;
 		bool bFromStudioWalk=false,bBrowseOnly=false,bLeftStation=false;
+		bool bCountyE=false,bShopReady=false,bRebasedToFuel=false,bAtFuel=false,bPortalPending=false,bPortalToFuel=false;
 		double Yaw=0.,Pitch=-.07,OldFloor=0.,OldYaw=0.,OldPitch=0.,Meters=0.,StockTime=0.,LineLeft=0.,NextLog=0.,Started=0.;
+		double PortalFadeLeft=0.,PortalCooldown=0.,PortalDestYaw=0.,PortalRelYaw=0.;
 		int32 Variant=2,Zone=INDEX_NONE;
 		FString Line;
 		FVector2D Feet() const { return {Walker->Pos.X,Walker->Pos.Z}; }
@@ -271,11 +350,173 @@ namespace
 		void UpdateView()
 		{
 			if(bFromStudioWalk) { Walker->Yaw=Yaw; Walker->Pitch=Pitch; }
+			if(Walker->Web.IsValid()) Walker->Web->SetPlayerEye(S47Three::ToUE(EyePosition()));
 			Camera->SetActorLocationAndRotation(S47Three::ToUE(EyePosition()),S47Three::DirToUE(LookDirection()).Rotation());
+		}
+		FVector2D WorldToRadioB(FVector2D At) const
+		{
+			if(const UStaticMeshComponent* RF=RadioFrame.Get())
+			{
+				const FVector Local=RF->GetComponentTransform().InverseTransformPosition(S47Three::ToUE(At.X,Walker->FloorY,At.Y))/100.;
+				return FVector2D(Local.X,-Local.Y);
+			}
+			return FVector2D(At.X-StudioDoor.X+0.15,StudioDoor.Z+5.-At.Y);
 		}
 		bool InsideRadio(FVector2D At) const
 		{
-			return At.X>=StudioDoor.X-.06 && At.X<StudioDoor.X+12.1 && FMath::Abs(At.Y-(StudioDoor.Z+5.))<7.;
+			const FVector2D B=WorldToRadioB(At);
+			return B.X>=0.09 && B.X<12.25 && FMath::Abs(B.Y)<7.;
+		}
+		FVector2D RadioOutwardB(FVector2D ExitB) const
+		{
+			const FVector2D Delta=ExitB-FVector2D(6.,0.);
+			if(FMath::Abs(Delta.X)>=FMath::Abs(Delta.Y)) return FVector2D(Delta.X<0. ? -1. : 1.,0.);
+			return FVector2D(0.,Delta.Y<0. ? -1. : 1.);
+		}
+		double RadioDirYaw(FVector2D DirB) const
+		{
+			if(const UStaticMeshComponent* RF=RadioFrame.Get())
+			{
+				const FVector DirUE=RF->GetComponentTransform().TransformVectorNoScale(FVector(DirB.X,-DirB.Y,0.));
+				return FMath::Atan2(DirUE.X,-DirUE.Y);
+			}
+			return FMath::Atan2(DirB.X,DirB.Y);
+		}
+		APlayerCameraManager* CameraManager() const
+		{
+			UWorld* W=Walker.IsValid() ? Walker->GetWorld() : nullptr;
+			APlayerController* PC=W ? W->GetFirstPlayerController() : nullptr;
+			return PC ? PC->PlayerCameraManager.Get() : nullptr;
+		}
+		static bool InstantPortal()
+		{
+			return FApp::IsUnattended()
+				|| FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))
+				|| FParse::Param(FCommandLine::Get(),TEXT("S47DeadAirShop"))
+				|| FParse::Param(FCommandLine::Get(),TEXT("S47BroadcastErrand"))
+				|| FParse::Param(FCommandLine::Get(),TEXT("S47OneStationCheck"));
+		}
+		bool EnterFuel(double DestYaw)
+		{
+			if(!Walker.IsValid()) return false;
+			if(bCountyE && !bRebasedToFuel)
+			{
+				if(!S47CountyMap::RebaseOrigin(Walker->GetWorld(),Walker->Web.Get(),S47CountyMap::Fuel,true))
+				{
+					UE_LOG(LogTemp,Error,TEXT("DAC errand: failed to rebase origin to Fuel"));
+					return false;
+				}
+				bRebasedToFuel=true;
+			}
+			if(Walker->Web.IsValid() && Walker->Web->CountyFuel)
+				Walker->Web->CountyFuel->SetArea(TEXT("diner"),true);
+			const double ForecourtX=GasDoor.X+2.4;
+			const double ForecourtZ=GasDoor.Y;
+			const double ForecourtY=Walker->GroundAt(ForecourtX,ForecourtZ,5.3);
+			Walker->FloorY=FMath::IsFinite(ForecourtY) ? ForecourtY : 4.69;
+			if(Walker->Web.IsValid()) Walker->Web->SetPlayerEye(S47Three::ToUE(EyePosition()));
+			if(!bShopReady)
+			{
+				ShopSetup();
+				bShopReady=true;
+			}
+			const double SavedPitch=Pitch;
+			Walker->Place(ForecourtX,ForecourtZ,DestYaw);
+			if(FMath::IsFinite(ForecourtY)) Walker->FloorY=ForecourtY;
+			Walker->Pitch=SavedPitch;
+			Pitch=SavedPitch;
+			Yaw=DestYaw;
+			Walker->SettleOnFloor();
+			bAtFuel=true;
+			if(Walker->Web.IsValid()) Walker->Web->SetPlayerEye(S47Three::ToUE(EyePosition()));
+			return true;
+		}
+		void StartPortal(bool bToFuel,double YawArg)
+		{
+			bPortalToFuel=bToFuel;
+			if(bToFuel) PortalDestYaw=YawArg;
+			else PortalRelYaw=YawArg;
+			if(InstantPortal()) { CompletePortal(); return; }
+			bPortalPending=true;
+			PortalFadeLeft=0.30;
+			Keys.Reset();
+			if(APlayerCameraManager* CM=CameraManager())
+				CM->StartCameraFade(0.f,1.f,0.30f,FLinearColor::Black,false,true);
+		}
+		void BeginPortalToFuel(const FVector& ExitWorldAt)
+		{
+			const FVector2D OutB=RadioOutwardB(WorldToRadioB(FVector2D(ExitWorldAt.X,ExitWorldAt.Z)));
+			const double OutYaw=RadioDirYaw(OutB);
+			const double RelYaw=FMath::UnwindRadians(Yaw-OutYaw);
+			const double DestYaw=FMath::UnwindRadians(FMath::Atan2(-1.,0.)+RelYaw);
+			StartPortal(true,DestYaw);
+		}
+		void BeginPortalToRadio()
+		{
+			const double RelYaw=FMath::UnwindRadians(Yaw-FMath::Atan2(1.,0.));
+			StartPortal(false,RelYaw);
+		}
+		void CompletePortal()
+		{
+			bPortalPending=false;
+			PortalCooldown=0.50;
+			if(Walker.IsValid())
+			{
+				if(bPortalToFuel)
+				{
+					if(!EnterFuel(PortalDestYaw))
+					{
+						if(!InstantPortal())
+						{
+							if(APlayerCameraManager* CM=CameraManager()) CM->StartCameraFade(1.f,0.f,0.30f,FLinearColor::Black,false,false);
+						}
+						return;
+					}
+				}
+				else
+				{
+					ShopTeardown();
+					if(Walker->Web.IsValid() && Walker->Web->CountyRadio.IsValid())
+						RadioFrame=Walker->Web->CountyRadio->RadioFrame();
+					FVector ExitAt=StudioDoor;
+					for(const auto& Door:StudioExits) if(Door.Key==ChosenExitId) { ExitAt=Door.Value; break; }
+					S47TownRemodel::DoorMiddle(TEXT("radio"),*ChosenExitId,ExitAt);
+					if(bFromStudioWalk) OpenRadioExit(&ChosenExitId);
+					const FVector2D ExitB=WorldToRadioB(FVector2D(ExitAt.X,ExitAt.Z));
+					const FVector2D OutB=RadioOutwardB(ExitB);
+					const double InRadioYaw=RadioDirYaw(-OutB);
+					const double DestYaw=FMath::UnwindRadians(InRadioYaw+PortalRelYaw);
+					const FVector2D SidewalkB=ExitB+OutB*1.5;
+					FVector Target(ExitAt.X+OutB.X*1.5,ExitAt.Y,ExitAt.Z-OutB.Y*1.5);
+					if(const UStaticMeshComponent* RF=RadioFrame.Get())
+					{
+						Target=S47Three::ToThree(RF->GetComponentTransform().TransformPosition(FVector(SidewalkB.X*100.,-SidewalkB.Y*100.,0.)));
+						Target.Y=ExitAt.Y;
+					}
+					bAtFuel=false;
+					Walker->FloorY=Target.Y;
+					const double ResolvedY=Walker->GroundAt(Target.X,Target.Z,Target.Y);
+					if(FMath::IsFinite(ResolvedY)) Walker->FloorY=ResolvedY;
+					const double SavedPitch=Pitch;
+					Walker->Place(Target.X,Target.Z,DestYaw);
+					if(FMath::IsFinite(ResolvedY)) Walker->FloorY=ResolvedY;
+					Walker->Pitch=SavedPitch;
+					Pitch=SavedPitch;
+					Yaw=DestYaw;
+					Walker->SettleOnFloor();
+				}
+			}
+			ChangeZone(1);
+			UpdateView();
+			if(!InstantPortal())
+			{
+				if(APlayerCameraManager* CM=CameraManager()) CM->StartCameraFade(1.f,0.f,0.30f,FLinearColor::Black,false,false);
+			}
+			if(Walker.IsValid())
+			{
+				UE_LOG(LogTemp,Display,TEXT("DAC portal -> %s x=%.3f y=%.3f z=%.3f yaw=%.4f exit=%s"),
+					bAtFuel?TEXT("Fuel"):TEXT("AM1420"),Walker->Pos.X,Walker->FloorY,Walker->Pos.Z,Yaw,*ChosenExitId);
+			}
 		}
 		const FString* FacingRadioExit() const
 		{
@@ -303,13 +544,16 @@ namespace
 		}
 		void OpenNearbyDoors()
 		{
-			if(!bFromStudioWalk)
+			if(!bCountyE || !bAtFuel)
 			{
-				if(InsideRadio(Feet()) && Range({BoothDoor.X,BoothDoor.Z})<2.) S47TownRemodel::SetDoor(TEXT("radio"),TEXT("D1"),true);
-				const FString Front(TEXT("E1"));
-				if(Range({StudioDoor.X,StudioDoor.Z})<2. && !S47CalicheAccess::IsOpen(TEXT("Radio"))) OpenRadioExit(&Front);
+				if(!bFromStudioWalk)
+				{
+					if(InsideRadio(Feet()) && Range({BoothDoor.X,BoothDoor.Z})<2.) S47TownRemodel::SetDoor(TEXT("radio"),TEXT("D1"),true);
+					const FString Front(TEXT("E1"));
+					if(Range({StudioDoor.X,StudioDoor.Z})<2. && !S47CalicheAccess::IsOpen(TEXT("Radio"))) OpenRadioExit(&Front);
+				}
 			}
-			if(Range(GasDoor)<2.2 && !AS47Props::IsDoorOpen(TEXT("gasDoor"))) AS47Props::UseDoor(TEXT("gasDoor"));
+			if((!bCountyE || bAtFuel) && Range(GasDoor)<2.2 && !AS47Props::IsDoorOpen(TEXT("gasDoor"))) AS47Props::UseDoor(TEXT("gasDoor"));
 		}
 		template<class T> T* Part()
 		{
@@ -328,7 +572,8 @@ namespace
 			const FVector Scale=Size/Bounds.GetSize().ComponentMax(FVector(.01));
 			const FRotator Rotation(0,Angle,0);
 			const FVector Origin=FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z)*Scale;
-			C->SetWorldTransform(FTransform(Rotation,S47Three::ToUE(At)-Rotation.RotateVector(Origin),Scale));
+			const FTransform LocalT(Rotation,S47Three::ToUE(At)-Rotation.RotateVector(Origin),Scale);
+			C->SetWorldTransform(LocalT);
 			if(Finish) if(auto* Mat=Asset<UMaterialInterface>(Finish)) C->SetMaterial(0,Mat);
 			return C;
 		}
@@ -336,23 +581,25 @@ namespace
 		{
 			auto* C=Part<UTextRenderComponent>(); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetText(FText::FromString(Text)); C->SetHorizontalAlignment(EHTA_Center); C->SetWorldSize(Size);
-			C->SetTextRenderColor(FColor(34,55,50)); C->SetWorldLocationAndRotation(S47Three::ToUE(At),Rotation); return C;
+			C->SetTextRenderColor(FColor(34,55,50));
+			C->SetWorldLocationAndRotation(S47Three::ToUE(At),Rotation);
+			return C;
 		}
-		void Person(FShopPerson& Person,const FString& Role,const FVector2D& At,double Heading)
+		void Person(FShopPerson& TargetPerson,const FString& Role,const FVector2D& At,double Heading)
 		{
-			Person.Root=Part<USceneComponent>();
-			Person.Root->SetWorldLocationAndRotation(S47Three::ToUE(At.X,ShopFloor,At.Y),FRotator(0,Heading-90.,0));
+			TargetPerson.Root=Part<USceneComponent>();
+			TargetPerson.Root->SetWorldLocationAndRotation(S47Three::ToUE(At.X,ShopFloor,At.Y),FRotator(0,Heading-90.,0));
 			const FString BakedPath=TEXT("/Game/Licensed/TripoNPC/SM_Tripo_")+Role;
 			if(auto* Skin=Asset<UStaticMesh>(BakedPath))
 			{
 				auto* C=Part<UStaticMeshComponent>();
-				C->AttachToComponent(Person.Root.Get(),FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+				C->AttachToComponent(TargetPerson.Root.Get(),FAttachmentTransformRules::SnapToTargetNotIncludingScale);
 				C->SetStaticMesh(Skin); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				const FBox Box=Skin->GetBoundingBox();
 				const double Scale=175./FMath::Max(1.,Box.GetSize().Z);
 				C->SetRelativeScale3D(FVector(Scale));
 				C->SetRelativeLocation(-FVector(Box.GetCenter().X,Box.GetCenter().Y,Box.Min.Z)*Scale);
-				Person.Bake=C;
+				TargetPerson.Bake=C;
 			}
 			const FString Folder=TEXT("/Game/Licensed/TripoNPC/Rigged/");
 			const FString MeshName=TEXT("SK_Tripo_")+Role;
@@ -361,26 +608,27 @@ namespace
 			if(Mesh && !FParse::Param(FCommandLine::Get(),TEXT("S47RiggedNpcsOff")))
 			{
 				auto* W=Walker->Web.Get();
-				Person.Rig=MakeUnique<FS47TripoCreature>();
+				TargetPerson.Rig=MakeUnique<FS47TripoCreature>();
 				const FName Name=MakeUniqueObjectName(W,UPoseableMeshComponent::StaticClass(),TEXT("BroadcastClerkRig"));
-				if(Person.Rig->Build(W,Person.Root.Get(),Name.ToString(),*FullPath))
+				if(TargetPerson.Rig->Build(W,TargetPerson.Root.Get(),Name.ToString(),*FullPath))
 				{
-					auto* Body=Person.Rig->Mesh.Get();
+					auto* Body=TargetPerson.Rig->Mesh.Get();
 					Parts.Add(Body);
-					for(auto G:Person.Rig->Glints) if(G.IsValid()) Parts.Add(G.Get());
+					for(auto G:TargetPerson.Rig->Glints) if(G.IsValid()) Parts.Add(G.Get());
 					Body->SetRelativeRotation(FRotator::ZeroRotator);
-					Person.Rig->Clips=FS47ClipBank::For(Mesh,*Person.Rig,*(Folder+TEXT("A_Tripo_")+Role+TEXT("_")));
+					TargetPerson.Rig->Clips=FS47ClipBank::For(Mesh,*TargetPerson.Rig,*(Folder+TEXT("A_Tripo_")+Role+TEXT("_")));
 				}
 			}
-			DrawPerson(Person,At,Heading,false);
+			DrawPerson(TargetPerson,At,Heading,false);
 		}
-		void DrawPerson(FShopPerson& Person,const FVector2D& At,double Heading,bool Moving)
+		void DrawPerson(FShopPerson& TargetPerson,const FVector2D& At,double Heading,bool Moving)
 		{
-			const FVector Feet=S47Three::ToUE(At.X,ShopFloor,At.Y);
-			Person.Root->SetWorldTransform(FTransform(FRotator(0,Heading-90.,0),Feet));
-			auto* Rig=Person.Rig.Get();
+			if(!TargetPerson.Root.IsValid()) return;
+			const FVector FeetUE=S47Three::ToUE(At.X,ShopFloor,At.Y);
+			TargetPerson.Root->SetWorldLocationAndRotation(FeetUE,FRotator(0,Heading-90.,0));
+			auto* Rig=TargetPerson.Rig.Get();
 			auto* Skin=Rig?Rig->Mesh.Get():nullptr;
-			Person.bUsingRig=false;
+			TargetPerson.bUsingRig=false;
 			if(Skin && Rig->Clips)
 			{
 				FS47ClipPose Pose;
@@ -389,11 +637,11 @@ namespace
 				Rig->PlayClips(Pose);
 				const FVector Head=Skin->GetSocketLocation(TEXT("head"));
 				const FVector Ankle=Skin->GetSocketLocation(TEXT("foot_l"));
-				Person.bUsingRig=Head.Z-Feet.Z>120. && Head.Z-Feet.Z<225. && FMath::Abs(Ankle.Z-Feet.Z)<45.
-					&& FVector::Dist2D(Head,Feet)<55. && FVector::Dist2D(Ankle,Feet)<80.;
-				if(!Person.bUsingRig) Skin->SetVisibility(false,true);
+				TargetPerson.bUsingRig=Head.Z-FeetUE.Z>120. && Head.Z-FeetUE.Z<225. && FMath::Abs(Ankle.Z-FeetUE.Z)<45.
+					&& FVector::Dist2D(Head,FeetUE)<55. && FVector::Dist2D(Ankle,FeetUE)<80.;
+				if(!TargetPerson.bUsingRig) Skin->SetVisibility(false,true);
 			}
-			if(Person.Bake.IsValid()) Person.Bake->SetVisibility(!Person.bUsingRig);
+			if(TargetPerson.Bake.IsValid()) TargetPerson.Bake->SetVisibility(!TargetPerson.bUsingRig);
 		}
 		void LogClerk(const TCHAR* Phase) const
 		{
@@ -435,7 +683,8 @@ namespace
 					Prop(TEXT("/Engine/BasicShapes/Cube"),Sign,{1.,52.,17.},CreamPaper);
 					Label(TEXT("SARO"),Sign+FVector(.006,.13,0),5.9f,FRotator::ZeroRotator);
 					Label(TEXT("FIELD UNIT 07"),Sign+FVector(.006,.055,0),3.0f,FRotator::ZeroRotator);
-					Walker->Web->CollidersMutable(TEXT("road")).Add({Air.X-.82,Air.X+.82,Air.Y-1.76,Air.Y+1.76,TEXT("broadcast:parked-jeep")});
+					if(Walker.IsValid() && Walker->Web.IsValid())
+						Walker->Web->CollidersMutable(TEXT("road")).Add({Air.X-.82,Air.X+.82,Air.Y-1.76,Air.Y+1.76,TEXT("broadcast:parked-jeep")});
 				}
 			}
 			else if(Variant==1) Person(Patron,TEXT("patron"),Fridge,PatronHeading());
@@ -443,6 +692,31 @@ namespace
 			Lamp->SetWorldLocation(S47Three::ToUE(7981.1,ShopFloor+2.52,2069.85));
 			Lamp->SetIntensityUnits(ELightUnits::Lumens); Lamp->SetIntensity(210.f); Lamp->SetAttenuationRadius(420.f);
 			Lamp->SetLightColor(FLinearColor(.88f,.94f,.77f)); Lamp->SetCastShadows(false);
+		}
+		void ShopTeardown()
+		{
+			if(bShopReady)
+			{
+				WashroomRolls.Stop();
+				StoreRooms.Stop();
+				for(int32 I=Parts.Num()-1;I>=0;--I) if(Parts[I].IsValid()) Parts[I]->DestroyComponent();
+				Parts.Reset();
+				Parcel.Reset();
+				Tin.Reset();
+				Clerk=FShopPerson{};
+				Patron=FShopPerson{};
+				if(Walker.IsValid() && Walker->Web.IsValid())
+					Walker->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& R){ return R.Id==TEXT("broadcast:parked-jeep"); });
+				if(AS47Props::IsDoorOpen(TEXT("gasDoor"))!=bShopOpen) AS47Props::UseDoor(TEXT("gasDoor"));
+				bShopReady=false;
+			}
+			if(bRebasedToFuel)
+			{
+				if(Walker.IsValid() && Walker->GetWorld())
+					S47CountyMap::RebaseOrigin(Walker->GetWorld(),Walker->Web.Get(),S47CountyMap::Saro);
+				bRebasedToFuel=false;
+			}
+			bAtFuel=false;
 		}
 		void StepClerk(double Dt)
 		{
@@ -573,22 +847,31 @@ namespace
 		void Finish()
 		{
 			if(Done) return;
-			Done=true; bErrand=false;
-			WashroomRolls.Stop(); StoreRooms.Stop();
-			for(int32 I=Parts.Num()-1;I>=0;--I) if(Parts[I].IsValid()) Parts[I]->DestroyComponent();
-			Parts.Reset();
+			Done=true; bErrand=false; bPortalPending=false;
+			const bool bWasAtFuel=bAtFuel;
+			if(bCountyE) { if(APlayerCameraManager* CM=CameraManager()) CM->StopCameraFade(); }
+			ShopTeardown();
 			if(!Ready) return;
-			if(Walker.IsValid() && Walker->Web.IsValid())
-				Walker->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& R){ return R.Id==TEXT("broadcast:parked-jeep"); });
-			if(AS47Props::IsDoorOpen(TEXT("gasDoor"))!=bShopOpen) AS47Props::UseDoor(TEXT("gasDoor"));
-			if(bFromStudioWalk) return;
+			if(bFromStudioWalk)
+			{
+				if(bWasAtFuel && Walker.IsValid())
+				{
+					Walker->Pos=OldPos; Walker->MoveFrom=OldMoveFrom; Walker->FloorY=OldFloor; Walker->Yaw=OldYaw; Walker->Pitch=OldPitch;
+				}
+				if(Walker.IsValid() && Walker->Web.IsValid()) Walker->Web->SetPlayerEye(S47Three::ToUE(EyePosition()));
+				return;
+			}
 			S47TownRemodel::SetDoor(TEXT("radio"),TEXT("D1"),bBoothOpen);
 			if(S47CalicheAccess::IsOpen(TEXT("Radio"))!=bFrontOpen)
 			{
 				S47CalicheAccess::SetOpenQuietly(TEXT("Radio"),bFrontOpen);
 				S47TownRemodel::PoseMainDoor(TEXT("Radio"),bFrontOpen?1.:0.);
 			}
-			if(Walker.IsValid()) {Walker->Pos=OldPos; Walker->MoveFrom=OldMoveFrom; Walker->FloorY=OldFloor; Walker->Yaw=OldYaw; Walker->Pitch=OldPitch;}
+			if(Walker.IsValid())
+			{
+				Walker->Pos=OldPos; Walker->MoveFrom=OldMoveFrom; Walker->FloorY=OldFloor; Walker->Yaw=OldYaw; Walker->Pitch=OldPitch;
+				if(Walker->Web.IsValid()) Walker->Web->SetPlayerEye(S47Three::ToUE(EyePosition()));
+			}
 		}
 	};
 }

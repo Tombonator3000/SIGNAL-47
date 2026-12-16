@@ -22,4 +22,10 @@ namespace S47CountyMap
 	TOptional<double> StationStructure(double X, double Z);
 	// Returns only a visible AlwaysLoaded level of the named source in this world.
 	ULevel* FindLayer(const UWorld* World, const TCHAR* Package);
+	// Returns the layer's live transform in the current gameplay world (survey transform shifted by -World->OriginLocation).
+	bool FindLayerTransform(const UWorld* World, const TCHAR* Package, FTransform& OutTransform);
+	// True on non-County maps, or on Caliche_E when World->OriginLocation is rebased to Fuel.
+	bool IsFuelOrigin(const UWorld* World);
+	// Shifts World->OriginLocation to Package's survey coordinates and resets Web, runtime props, fog and atmos claims.
+	bool RebaseOrigin(UWorld* World, AS47Web* Web, const TCHAR* Package, bool bSnapSubCm = false);
 }

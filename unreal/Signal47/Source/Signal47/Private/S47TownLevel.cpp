@@ -133,11 +133,30 @@ void FS47TownLevel::BindCountyLights(UWorld* World, bool bFuel)
    IndexLamp(A, Level, World, Duplicates);
    continue;
   }
+  if (Layer.Borrows(A))
+  {
+   for (FName Tag : A->Tags)
+   {
+    if (Tag.ToString().StartsWith(TEXT("S47County.Service.")))
+    {
+     CountyServiceActors.Add({A, A->GetActorEnableCollision()});
+     break;
+    }
+   }
+  }
   for (FName Key : A->Tags)
   {
-   if (Key != TEXT("S47TownPart.store.gasCanopyTubes") && Key != TEXT("S47TownPart.store.gasInsideTubes")
-       && Key != TEXT("S47TownPart.store.gasSignFaces")) continue;
+   const bool bStoreLightFixture = Key == TEXT("S47TownPart.store.gasCanopyTubes")
+       || Key == TEXT("S47TownPart.store.gasInsideTubes")
+       || Key == TEXT("S47TownPart.store.gasSignFaces");
+   const bool bStorePart = bStoreLightFixture
+       || Key == TEXT("S47TownPart.store.gasStation")
+       || Key == TEXT("S47TownPart.store.gasDoor")
+       || Key == TEXT("S47TownPart.store.gasRollUp");
+   const bool bLiftPart = !bStorePart && Key.ToString().StartsWith(TEXT("S47TownPart.lift."));
+   if (!bStorePart && !bLiftPart) continue;
    auto* C = Cast<UStaticMeshComponent>(A->GetRootComponent());
+   if (!C && bLiftPart) C = A->FindComponentByClass<UStaticMeshComponent>();
    if (!Layer.Borrows(A) || !SingleHallKey(A, Key) || !IsValid(C) || C->GetOwner() != A || !C->IsRegistered()
        || !C->GetStaticMesh() || C->GetComponentTransform().ContainsNaN() || Parts.Contains(Key)) Duplicates.Add(Key);
    else Parts.Add(Key, C);
@@ -150,7 +169,43 @@ void FS47TownLevel::BindCountyLights(UWorld* World, bool bFuel)
   Parts.Remove(Bad);
   UE_LOG(LogTemp, Error, TEXT("S47 County invalid or duplicate light binding %s"), *Bad.ToString());
  }
+ if (bFuel)
+ {
+  for (const TCHAR* TagStr : { TEXT("S47TownPart.store.gasInsideTubes"), TEXT("S47TownPart.store.gasCanopyTubes") })
+  {
+   const FName Key(TagStr);
+   if (UStaticMeshComponent* C = Parts.FindRef(Key).Get(); C && IsValid(C->GetOwner()) && Layer.Borrows(C->GetOwner()))
+   {
+    if (!BorrowedParts.Contains(Key))
+    {
+     BorrowedParts.Add(Key, FPartState{C, C->GetStaticMesh(), C->GetComponentLocation().Z,
+       C->GetComponentScale().Z, C->CachedMaxDrawDistance, C->BodyInstance.GetCollisionEnabled(false),
+       C->GetCollisionResponseToChannels(), bool(C->bHiddenInGame), C->GetVisibleFlag(), false});
+    }
+    C->SetVisibility(true, false);
+    if (Key == TEXT("S47TownPart.store.gasInsideTubes"))
+    {
+     C->SetHiddenInGame(false, false);
+    }
+   }
+  }
+ }
  UE_LOG(LogTemp, Display, TEXT("S47 County %s: %d lamps, %d fixtures"), bFuel ? TEXT("Fuel") : TEXT("AM1420"), Lamps.Num(), Parts.Num());
+}
+
+void FS47TownLevel::SetCountyServiceVisible(bool bVisible)
+{
+ if (bCountyServiceShown == bVisible || CountyServiceActors.IsEmpty()) return;
+ bCountyServiceShown = bVisible;
+ for (const FCountyServiceActor& Entry : CountyServiceActors)
+ {
+  if (AActor* Actor = Entry.Actor.Get(); IsValid(Actor))
+  {
+   Layer.Mask(Actor, !bVisible, bVisible ? Entry.bHadCollision : false);
+  }
+ }
+ UE_LOG(LogTemp, Display, TEXT("S47 County Fuel: %d baked service actors %s"),
+  CountyServiceActors.Num(), bVisible ? TEXT("shown") : TEXT("hidden"));
 }
 
 UStaticMeshComponent* FS47TownLevel::CountyFixture(FName Key)
@@ -878,4 +933,6 @@ void FS47TownLevel::Unload()
  bGrangeMoved = false;
  QueryProps.Reset();
  bShow = false;
+ CountyServiceActors.Reset();
+ bCountyServiceShown = true;
 }

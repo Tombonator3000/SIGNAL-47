@@ -1,8 +1,11 @@
 #include "S47MidnightBackrooms.h"
+#include "S47CountyMap.h"
 #include "S47MidnightWatch.h"
 #include "S47Flora.h"
 #include "S47WorldLife.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
 #include "S47Audio.h"
 #include "S47Main.h"
 #include "S47MidnightStation.h"
@@ -825,17 +828,17 @@ void FS47MidnightBackrooms::ClearGroundCover()
 		RoadFlora=Flora; Flora->SetIndoorFootprint(Slabs); break;
 	}
 	AS47Web* Web=M->Web.Get();
-	for(int32 I=0;I<Web->PartCount();++I)
+	FBox CoverBox(ForceInit);
+	for(const FBox2D& R:Slabs) CoverBox+=FBox(S47Three::ToUE(R.Min.X,0.,R.Min.Y),S47Three::ToUE(R.Max.X,12.,R.Max.Y));
+	TSet<const UHierarchicalInstancedStaticMeshComponent*> SeenBatches;
+	auto CoverBatch=[&](UHierarchicalInstancedStaticMeshComponent* Batch)
 	{
-		const auto* Node=Web->Node(I);
-		if(!Node || !(Node->Name.StartsWith(TEXT("nature:Grass_")) || Node->Name.StartsWith(TEXT("nature:Sage_")) ||
-			Node->Name.StartsWith(TEXT("nature:Yucca_")) || Node->Name.StartsWith(TEXT("nature:Juniper_")))) continue;
-		auto* Batch=Cast<UHierarchicalInstancedStaticMeshComponent>(Node->Comp.Get());
-		if(!Batch) continue;
+		if(!IsValid(Batch) || SeenBatches.Contains(Batch) || !Batch->Bounds.GetBox().Intersect(CoverBox)) return;
+		SeenBatches.Add(Batch);
 		TSet<int32> Selected;
 		for(const FBox2D& R:Slabs)
 		{
-			const FBox Query(S47Three::ToUE(R.Min.X,2.,R.Min.Y),S47Three::ToUE(R.Max.X,10.,R.Max.Y));
+			const FBox Query(S47Three::ToUE(R.Min.X,0.,R.Min.Y),S47Three::ToUE(R.Max.X,12.,R.Max.Y));
 			for(int32 Index:Batch->GetInstancesOverlappingBox(Query,true))
 			{
 				FTransform World;
@@ -844,16 +847,57 @@ void FS47MidnightBackrooms::ClearGroundCover()
 				if(R.IsInsideOrOn(FVector2D(Root.X,Root.Z))) Selected.Add(Index);
 			}
 		}
+		if(Selected.IsEmpty()) return;
+		const bool bAutoTree=Batch->bAutoRebuildTreeOnInstanceChanges;
+		Batch->bAutoRebuildTreeOnInstanceChanges=false;
+		bool bCovered=false;
 		for(int32 Index:Selected)
 		{
 			FTransform Original;
-			if(!Batch->GetInstanceTransform(Index,Original,false)) continue;
+			if(!Batch->GetInstanceTransform(Index,Original,false) || Original.GetScale3D().GetAbsMin()<.001) continue;
 			FTransform Folded=Original;
 			Folded.SetScale3D(Original.GetScale3D()*.0001);
 			if(Batch->UpdateInstanceTransform(Index,Folded,false,false,true))
+			{
 				IndoorPlants.Add({Batch,Index,Original});
+				bCovered=true;
+			}
 		}
-		if(Selected.Num()) { Batch->MarkRenderStateDirty(); Batch->BuildTreeIfOutdated(false,true); }
+		if(bCovered) { Batch->MarkRenderStateDirty(); Batch->BuildTreeIfOutdated(false,true); }
+		Batch->bAutoRebuildTreeOnInstanceChanges=bAutoTree;
+	};
+	for(int32 I=0;I<Web->PartCount();++I)
+	{
+		const auto* Node=Web->Node(I);
+		if(!Node || !(Node->Name.StartsWith(TEXT("nature:Grass_")) || Node->Name.StartsWith(TEXT("nature:Sage_")) ||
+			Node->Name.StartsWith(TEXT("nature:Yucca_")) || Node->Name.StartsWith(TEXT("nature:Juniper_")))) continue;
+		CoverBatch(Cast<UHierarchicalInstancedStaticMeshComponent>(Node->Comp.Get()));
+	}
+	if(UWorld* Scene=Web->GetWorld(); S47CountyMap::IsCountyE(Scene))
+	{
+		for(ULevel* Level:Scene->GetLevels())
+		{
+			if(!IsValid(Level) || !Level->bIsVisible) continue;
+			for(AActor* Actor:Level->Actors)
+			{
+				if(!IsValid(Actor) || Actor==Web || Actor->IsHidden()) continue;
+				const bool bSkipActor=Actor->Tags.ContainsByPredicate([](FName TagName)
+				{
+					const FString Name=TagName.ToString();
+					return Name.StartsWith(TEXT("Caliche6B.Road_")) || Name==TEXT("Caliche6B.SARO_GarageApproach")
+						|| Name.StartsWith(TEXT("Caliche6B.Array.")) || Name.StartsWith(TEXT("S47TownPart."))
+						|| Name.StartsWith(TEXT("S47County.Service."));
+				});
+				if(bSkipActor) continue;
+				TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Batches(Actor);
+				for(UHierarchicalInstancedStaticMeshComponent* Batch:Batches)
+				{
+					if(!IsValid(Batch) || !Batch->IsRegistered() || !Batch->IsVisible() || Batch->bHiddenInGame || !Batch->GetStaticMesh()) continue;
+					if(Batch->GetFName()==TEXT("PilotPavement") || Batch->GetFName()==TEXT("CountyBandShoulder") || Batch->GetFName()==TEXT("GarageGravel")) continue;
+					CoverBatch(Batch);
+				}
+			}
+		}
 	}
 	UE_LOG(LogTemp,Display,TEXT("Caliche backroom: covered %d rooted plants from authored nature batches"),IndoorPlants.Num());
 }
@@ -872,20 +916,31 @@ void FS47MidnightBackrooms::RestoreGroundCover()
 		if(!Batch->GetInstanceTransform(P.Index,Current,false) || !Current.Equals(Folded,.00001)) continue;
 		if(Batch->UpdateInstanceTransform(P.Index,P.Original,false,false,true)) { Touched.Add(Batch); ++Restored; }
 	}
-	for(auto* Batch:Touched) { Batch->MarkRenderStateDirty(); Batch->BuildTreeIfOutdated(false,true); }
+	for(auto* Batch:Touched)
+	{
+		const bool bAutoTree=Batch->bAutoRebuildTreeOnInstanceChanges;
+		Batch->bAutoRebuildTreeOnInstanceChanges=false;
+		Batch->MarkRenderStateDirty();
+		Batch->BuildTreeIfOutdated(false,true);
+		Batch->bAutoRebuildTreeOnInstanceChanges=bAutoTree;
+	}
 	UE_LOG(LogTemp,Display,TEXT("Caliche backroom: restored %d/%d authored plant transforms"),Restored,IndoorPlants.Num());
 	IndoorPlants.Reset();
 }
 
 bool FS47MidnightBackrooms::OpenOriginalWall()
 {
-	for(int32 I=0; I<M->Web->PartCount(); ++I)
+	Station=AS47Props::PlacedMesh(TEXT("gasStation"));
+	if(!Station.IsValid())
 	{
-		const auto* Node=M->Web->Node(I);
-		if(Node && Node->Name==TEXT("prop:gasStation"))
+		for(int32 I=0; I<M->Web->PartCount(); ++I)
 		{
-			Station=Cast<UStaticMeshComponent>(Node->Comp.Get());
-			break;
+			const auto* Node=M->Web->Node(I);
+			if(Node && Node->Name==TEXT("prop:gasStation"))
+			{
+				Station=Cast<UStaticMeshComponent>(Node->Comp.Get());
+				break;
+			}
 		}
 	}
 	auto* Comp=Station.Get();
@@ -921,6 +976,7 @@ bool FS47MidnightBackrooms::OpenOriginalWall()
 	}
 	if(!bCompatible) return false;
 	OriginalStation.Reset(Old);
+	OriginalMaterials.Reset();
 	for(int32 I=0;I<Comp->GetNumMaterials();++I) OriginalMaterials.Emplace(Comp->GetMaterial(I));
 	Comp->SetStaticMesh(New);
 	Comp->EmptyOverrideMaterials();
@@ -928,6 +984,7 @@ bool FS47MidnightBackrooms::OpenOriginalWall()
 
 	// The walking solver uses authored rectangles as well as the native mesh.
 	// Cut just the wall sections that correspond to the three physical openings.
+	ReplacedWalls.Reset();
 	auto& Colliders=M->Web->CollidersMutable(Road);
 	TArray<FS47Rect> Remainder;
 	Colliders.RemoveAll([&](const FS47Rect& R)
@@ -968,7 +1025,10 @@ void FS47MidnightBackrooms::RestoreOriginalWall()
 	{
 		Comp->SetStaticMesh(OriginalStation.Get());
 		Comp->EmptyOverrideMaterials();
-		for(int32 I=0;I<OriginalMaterials.Num();++I) Comp->SetMaterial(I,OriginalMaterials[I].Get());
+		for(int32 I=0;I<OriginalMaterials.Num();++I)
+			if(OriginalMaterials[I].IsValid() && OriginalMaterials[I].Get()!=OriginalStation->GetMaterial(I))
+				Comp->SetMaterial(I,OriginalMaterials[I].Get());
+		Comp->MarkRenderStateDirty();
 	}
 	if(M.IsValid() && M->Web) M->Web->CollidersMutable(Road).Append(ReplacedWalls);
 	Station.Reset(); OriginalMaterials.Reset(); OriginalStation.Reset(); ReplacedWalls.Reset();

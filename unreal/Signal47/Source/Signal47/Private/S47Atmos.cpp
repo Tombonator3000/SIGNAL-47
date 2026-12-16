@@ -1244,6 +1244,49 @@ float S47Atmos::GroundNightNow(int32* OutShown)
 	return GroundK;
 }
 
+void S47Atmos::ResetVolumes()
+{
+	using namespace S47AtmosLocal;
+	for (FPocket& Pocket : Pockets)
+	{
+		if (ULocalFogVolumeComponent* Fog = Pocket.Fog.Get(); IsValid(Fog))
+		{
+			Fog->DestroyComponent();
+		}
+	}
+	for (const TPair<TWeakObjectPtr<ULightComponent>, FTaken>& Pair : Taken)
+	{
+		if (ULightComponent* Light = Pair.Key.Get(); IsValid(Light))
+		{
+			Light->SetVolumetricScatteringIntensity(Pair.Value.Orig);
+			if (Light->bCastVolumetricShadow != Pair.Value.bShadow)
+			{
+				Light->SetCastVolumetricShadow(Pair.Value.bShadow);
+			}
+		}
+	}
+	Pockets.Reset();
+	Taken.Reset();
+	PocketWorld.Reset();
+	PocketsAt = -100;
+
+	for (FGroundFog& GroundEntry : GroundFogs)
+	{
+		if (ULocalFogVolumeComponent* Fog = GroundEntry.Fog.Get(); IsValid(Fog))
+		{
+			Fog->DestroyComponent();
+		}
+	}
+	GroundFogs.Reset();
+	GroundWorld.Reset();
+	GroundSampledAt = GroundHollowsAt = -100;
+	GroundLast = -1;
+	bGroundFloor = false;
+	GroundK = 0.f;
+	bGroundLastView = false;
+	HoldGroundStart(false);
+}
+
 void S47Atmos::LogLights(UWorld* World, const FVector& EyeUE, float RadiusM, const FString& Label)
 {
 	using namespace S47AtmosLocal;

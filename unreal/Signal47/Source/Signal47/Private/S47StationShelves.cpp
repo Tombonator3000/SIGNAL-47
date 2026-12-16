@@ -1,4 +1,5 @@
 #include "S47StationShelves.h"
+#include "S47CountyMap.h"
 #include "S47OneStation.h"
 #include "S47CalicheLift.h"
 
@@ -18,6 +19,7 @@
 #include "S47MidnightProducts.h"
 #include "S47Props.h"
 #include "S47Three.h"
+#include "S47Web.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -409,6 +411,13 @@ void S47StationShelves::Step(US47Main* M)
 	if (!M) return;
 	S47ShelfL::FState& S = S47ShelfL::State();
 	UStaticMeshComponent* Station = AS47Props::PlacedMesh(S47ShelfL::StationId);
+	const UWorld* World = M->Web.Get() ? M->Web->GetWorld() : (Station ? Station->GetWorld() : M->GetWorld());
+	if (!S47CountyMap::IsFuelOrigin(World))
+	{
+		S47ShelfL::Clear(S);
+		S.For.Reset();
+		return;
+	}
 	if (!Station) return;
 	const bool bFree = S47OneStation::LookDrawn(M); // ONE-STATION-20261208 (s47.look.OneStation.Gate): every mode; 0 Freeform or the Night Shift, as before
 	const double K = bFree ? Strength() : 0.0;

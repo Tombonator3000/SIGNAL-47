@@ -95,7 +95,7 @@ public:
 	void RequestNewNight(int32 InCaseId, bool bReplace = false);
 	void RequestNewFreeform(bool bStory = false);
 	void OpenSave(const FS47SaveMeta& Meta);
-	struct FStart { int32 CaseId = 0; double Playtime = 0; S47J::FObj State; FString Jump; bool bDev = false; bool bReplaceCase = false; bool bFreeform = false; bool bLethal = false; };
+	struct FStart { int32 CaseId = 0; double Playtime = 0; S47J::FObj State; FString Jump; bool bDev = false; bool bReplaceCase = false; bool bFreeform = false; bool bLethal = false; bool bMidnight = false; bool bCountyFloor = false; };
 	void StartGame(const FStart& O);
 	void StartMidnight(bool bCountyFloor=false);
 	void StartLastBroadcast();
@@ -250,7 +250,14 @@ private:
 	void MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, const FVector& Aim, double T);
 	// MENU-SHOTS3-20261202: the window shot's desk lamp, cup, file and pen (menu only, placed once, gone before play)
 	TArray<TWeakObjectPtr<class UStaticMeshComponent>> MenuDeskProps;
+	int32 MenuShotLastShot = -1, MenuBeaconSaidShot = -1;
+	FString MenuShotCapDir;
+	bool bMenuShotCapRead = false;
+	TSet<int32> MenuShotCapDone;
+	double MenuShotCapStarted = -1;
+	bool bMidnightRebased = false;
 	void MenuShotClear();
+	void StartSaveCompatTicker();
 	static FVector MenuBeaconAt(const class FS47DishArray& D, int32 I); // MENU-SHOTS3-20261202
 	// MENU-TALL-20261203 (Tom 2 Dec, s47.menu.TallWatch): the Tall One standing out at the array's fence in the window shot, only its
 	// outline and its eyes' glint; built the first time it is wanted, hidden in every other shot, gone with the menu's other things.

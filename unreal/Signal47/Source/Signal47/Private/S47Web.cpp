@@ -228,6 +228,25 @@ namespace
 		if (WalkDisabled || DriveRemoved)
 			UE_LOG(LogS47Web, Display, TEXT("S47: retired moved gas sign collider at road 7984.80 2042.00 (walk %d, drive %d; BLOCKERS-20261109)"), WalkDisabled, DriveRemoved);
 	}
+
+	void SyncCountyCalichePostVolume(const UWorld* InWorld, FS47TownLevel* InCountyFuel, const TArray<TObjectPtr<UPostProcessComponent>>& InVolumes)
+	{
+		if (!S47CountyMap::IsCountyE(InWorld) || !InCountyFuel) return;
+		UStaticMeshComponent* Station = InCountyFuel->CountyFixture(FS47TownLevel::RemodelKey(TEXT("store"), TEXT("gasStation")));
+		if (!Station) return;
+		for (UPostProcessComponent* PP : InVolumes)
+		{
+			if (!PP || PP->GetFName() != TEXT("ZonePP_CalicheMain")) continue;
+			if (UBoxComponent* Box = Cast<UBoxComponent>(PP->GetAttachParent()))
+			{
+				const FVector OffsetUE = S47Three::ToUE(8000.0 - 7983.3441, 15.0 - 3.94, 2070.0 - 2064.9075);
+				const FTransform Frame = Station->GetComponentTransform();
+				Box->SetWorldLocationAndRotation(Frame.TransformPosition(OffsetUE), Frame.GetRotation());
+				Box->RecreatePhysicsState();
+			}
+			break;
+		}
+	}
 }
 
 AS47Web::AS47Web()
@@ -1954,6 +1973,8 @@ void AS47Web::Enter(const FString& Area)
 		return false;
 	};
 	if (TownLevel) TownLevel->SetArea(Area, Shown(TEXT("diner")));
+	if (CountyFuel) CountyFuel->SetArea(Area, Shown(TEXT("diner")));
+	SyncCountyCalichePostVolume(GetWorld(), CountyFuel.Get(), ZonePostVolumes);
 	for (const auto& KV : AreaRoots) for (int32 R : KV.Value) SetVisible(R, Shown(KV.Key));
 	if (S47CountyMap::IsCountyE(GetWorld()))
 	{
@@ -3551,6 +3572,7 @@ void AS47Web::BuildZonePostVolumes()
 		P.bOverride_AmbientOcclusionIntensity = true; P.AmbientOcclusionIntensity = 0.40f;
 		P.bOverride_WhiteTemp = true; P.WhiteTemp = 6800.f;
 	});
+	SyncCountyCalichePostVolume(GetWorld(), CountyFuel.Get(), ZonePostVolumes);
 }
 
 void AS47Web::BuildArtSublevel()

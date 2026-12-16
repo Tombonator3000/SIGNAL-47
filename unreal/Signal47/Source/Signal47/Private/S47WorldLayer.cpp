@@ -1,7 +1,10 @@
 #include "S47WorldLayer.h"
+#include "S47Atmos.h"
 #include "S47CountyMap.h"
 #include "S47OptionalMeshPart.h"
+#include "S47Props.h"
 #include "S47SaroHero.h"
+#include "Engine/ExponentialHeightFog.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/CommandLine.h"
@@ -746,33 +749,158 @@ void FS47WorldLayer::Unload()
  Owned.Reset();
 }
 
+namespace
+{
+ ULevelStreaming* FindCountyStream(const UWorld* World, const TCHAR* Package)
+ {
+  if (!S47CountyMap::IsCountyE(World) || !Package) return nullptr;
+  ULevelStreaming* Found = nullptr;
+  for (ULevelStreaming* Stream : World->GetStreamingLevels())
+  {
+   if (!IsValid(Stream)) continue;
+   const FString Asset = UWorld::RemovePIEPrefix(Stream->GetWorldAssetPackageName());
+   const FString Source = Stream->PackageNameToLoad.IsNone() ? Asset : UWorld::RemovePIEPrefix(Stream->PackageNameToLoad.ToString());
+   if (Asset != Package && Source != Package) continue;
+   // County layers are deliberately translated. Keep the authored rigid, Z-up frame.
+   const FTransform& Frame = Stream->LevelTransform;
+   ULevel* Level = Stream->GetLoadedLevel();
+   if (Found || Asset != Package || Source != Package || Stream->GetWorld() != World
+       || Stream->GetIsRequestingUnloadAndRemoval() || !Stream->ShouldBeAlwaysLoaded()
+       || !Frame.IsValid() || !Frame.GetScale3D().Equals(FVector::OneVector, .0001)
+       || !Frame.GetUnitAxis(EAxis::Z).Equals(FVector::UpVector, .0001)
+       || !IsValid(Level) || !Level->bIsVisible || Level->GetWorld() != World
+       || UWorld::RemovePIEPrefix(Level->GetOutermost()->GetName()) != Package) return nullptr;
+   Found = Stream;
+  }
+  return Found;
+ }
+}
+
 bool S47CountyMap::IsCountyE(const UWorld* World)
 {
  return IsValid(World) && UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) == CountyE;
 }
 
+bool S47CountyMap::IsFuelOrigin(const UWorld* World)
+{
+ if (!IsCountyE(World)) return true;
+ FTransform FuelFrame;
+ return FindLayerTransform(World, Fuel, FuelFrame) && FuelFrame.GetLocation().IsNearlyZero(5.0);
+}
+
 ULevel* S47CountyMap::FindLayer(const UWorld* World, const TCHAR* Package)
 {
- if (!IsCountyE(World) || !Package) return nullptr;
- ULevel* Found = nullptr;
- for (ULevelStreaming* Stream : World->GetStreamingLevels())
+ ULevelStreaming* Stream = FindCountyStream(World, Package);
+ return Stream ? Stream->GetLoadedLevel() : nullptr;
+}
+
+bool S47CountyMap::FindLayerTransform(const UWorld* World, const TCHAR* Package, FTransform& OutTransform)
+{
+ const ULevelStreaming* Stream = FindCountyStream(World, Package);
+ if (!Stream)
  {
-  if (!IsValid(Stream)) continue;
-  const FString Asset = UWorld::RemovePIEPrefix(Stream->GetWorldAssetPackageName());
-  const FString Source = Stream->PackageNameToLoad.IsNone() ? Asset : UWorld::RemovePIEPrefix(Stream->PackageNameToLoad.ToString());
-  if (Asset != Package && Source != Package) continue;
-  // County layers are deliberately translated. Keep the authored rigid, Z-up frame.
-  const FTransform& Frame = Stream->LevelTransform;
-  ULevel* Level = Stream->GetLoadedLevel();
-  if (Found || Asset != Package || Source != Package || Stream->GetWorld() != World
-      || Stream->GetIsRequestingUnloadAndRemoval() || !Stream->ShouldBeAlwaysLoaded()
-      || !Frame.IsValid() || !Frame.GetScale3D().Equals(FVector::OneVector, .0001)
-      || !Frame.GetUnitAxis(EAxis::Z).Equals(FVector::UpVector, .0001)
-      || !IsValid(Level) || !Level->bIsVisible || Level->GetWorld() != World
-      || UWorld::RemovePIEPrefix(Level->GetOutermost()->GetName()) != Package) return nullptr;
-  Found = Level;
+  OutTransform = FTransform::Identity;
+  return false;
  }
- return Found;
+ OutTransform = Stream->LevelTransform;
+ OutTransform.SetTranslation(Stream->LevelTransform.GetLocation() - FVector(World->OriginLocation));
+ return true;
+}
+
+bool S47CountyMap::RebaseOrigin(UWorld* World, AS47Web* Web, const TCHAR* Package, bool bSnapSubCm)
+{
+ if (!IsValid(World) || !World->IsGameWorld() || !IsCountyE(World) || World->IsVisibilityRequestPending()) return false;
+ const ULevelStreaming* Stream = FindCountyStream(World, Package);
+ if (!Stream) return false;
+ const FTransform& Frame = Stream->LevelTransform;
+ if (!Frame.GetRotation().Equals(FQuat::Identity, .0001)) return false;
+ // Stream->LevelTransform stays in survey coordinates across SetNewWorldOrigin calls.
+ const FVector Absolute = Frame.GetLocation();
+ if (Absolute.GetAbsMax() > double(MAX_int32)) return false;
+ const FIntVector Origin(FMath::RoundToInt(Absolute.X), FMath::RoundToInt(Absolute.Y), FMath::RoundToInt(Absolute.Z));
+ if (!bSnapSubCm && !Absolute.Equals(FVector(Origin), .00001)) return false;
+ const FIntVector OldOrigin = World->OriginLocation;
+ if (!World->SetNewWorldOrigin(Origin)) return false;
+ const FVector Remaining = Absolute - FVector(World->OriginLocation);
+ if (!Remaining.IsNearlyZero(bSnapSubCm ? 1.0 : .00001)) return false;
+
+ if (IsValid(Web))
+ {
+  Web->SetActorLocationAndRotation(FVector::ZeroVector, FQuat::Identity);
+  for (AActor* Child : Web->Children)
+  {
+   if (!IsValid(Child) || Child->GetOwner() != Web) continue;
+   if (Child->IsA<AExponentialHeightFog>()
+       || (Child->GetClass() == AS47Props::StaticClass() && Child->ActorHasTag(TEXT("S47WebRuntimeProps"))))
+   {
+    Child->SetActorLocationAndRotation(FVector::ZeroVector, FQuat::Identity);
+   }
+  }
+  S47Atmos::ResetStart();
+  S47Atmos::ResetVolumes();
+  if (Origin != OldOrigin)
+  {
+   AS47Props::RebaseCountyDoors(FVector(OldOrigin - Origin));
+  }
+  if (Web->CountyFuel)
+  {
+   const bool bFuelOrigin = FCString::Strcmp(Package, S47CountyMap::Fuel) == 0;
+   Web->CountyFuel->SetCountyServiceVisible(!bFuelOrigin);
+  }
+ }
+
+#if PLATFORM_LINUX
+ // AP4 GB18: cooked Vulkan loses the original Nanite shell and rooms while
+ // their lights and collision remain. Use their own fallback LODs, never
+ // change the asset, the reference town or a replacement mesh in the editor.
+ if (ULevel* RadioLevel = FindLayer(World, S47CountyMap::Radio))
+ {
+  int32 RadioFallbacks = 0;
+  for (AActor* Actor : RadioLevel->Actors)
+  {
+   if (!IsValid(Actor)) continue;
+   auto* Component = Cast<UStaticMeshComponent>(Actor->GetRootComponent());
+   UStaticMesh* Mesh = Component ? Component->GetStaticMesh() : nullptr;
+   if (!IsValid(Mesh) || !Mesh->HasValidNaniteData()) continue;
+   const FString Name = Mesh->GetName();
+   if (!Name.StartsWith(TEXT("SM_TR_Radio_")) ||
+       !Actor->ActorHasTag(FName(*(TEXT("S47TownPart.radio.") + Name))) ||
+       Mesh->GetOutermost()->GetName() != TEXT("/Game/TownRemodel/Radio/") + Name) continue;
+   Component->SetForceDisableNanite(true);
+   ++RadioFallbacks;
+  }
+  UE_LOG(LogTemp, Display, TEXT("S47 County AM1420: %d local fallback meshes"), RadioFallbacks);
+ }
+#endif
+
+ // Only the survey height lookup needs the pre-rebase coordinates. Keep
+ // material projection in the same world space as the active Landscape.
+ const FName GroundOrigin(TEXT("CountySurveyOriginCm"));
+ int32 GroundMeshes = 0;
+ for (ULevel* Level : World->GetLevels())
+ {
+  if (!IsValid(Level)) continue;
+  for (AActor* Actor : Level->Actors)
+  {
+   if (!IsValid(Actor)) continue;
+   for (UActorComponent* Part : Actor->GetComponents())
+   {
+    auto* Mesh = Cast<UStaticMeshComponent>(Part);
+    if (!Mesh || !Mesh->ComponentHasTag(TEXT("S47.County.GroundBlend"))) continue;
+    const int32 Slot = Mesh->GetCustomPrimitiveDataIndexForVectorParameter(GroundOrigin);
+    if (Slot == INDEX_NONE)
+    {
+     UE_LOG(LogTemp, Warning, TEXT("S47 GroundBlend missing origin parameter on %s"), *Mesh->GetPathName());
+     continue;
+    }
+    Mesh->SetCustomPrimitiveDataVector3(Slot, FVector(Origin));
+    ++GroundMeshes;
+   }
+  }
+ }
+ UE_LOG(LogTemp, Display, TEXT("S47 GroundBlend rebased %d components"), GroundMeshes);
+ UE_LOG(LogTemp, Display, TEXT("S47 County: origin %s -> %s (%s)"), *OldOrigin.ToString(), *Origin.ToString(), Package);
+ return true;
 }
 
 // E has two AlwaysLoaded Caliche_Town packages. Never resolve by short name,

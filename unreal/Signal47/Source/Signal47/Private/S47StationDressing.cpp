@@ -1,4 +1,5 @@
 #include "S47StationDressing.h"
+#include "S47CountyMap.h"
 #include "S47OneStation.h"
 
 #include "Components/StaticMeshComponent.h"
@@ -239,6 +240,18 @@ void FS47StationDressing::Step()
 {
 	AS47Web* W = M ? M->Web.Get() : nullptr;
 	if (!W) return;
+	if (!S47CountyMap::IsFuelOrigin(W->GetWorld()))
+	{
+		if (FridgeSwap) FridgeSwap->End();
+		for (const TWeakObjectPtr<UStaticMeshComponent>& C : Comps)
+			if (UStaticMeshComponent* P = C.Get()) P->DestroyComponent();
+		Comps.Reset();
+		Models.Reset();
+		W->CollidersMutable(SSD::Walk).RemoveAll([](const FS47Rect& R) { return R.Id.StartsWith(TEXT("cosmos:")); });
+		BuiltFor.Reset();
+		bVisible = false;
+		return;
+	}
 	const bool bFree = S47OneStation::LookDrawn(M); // ONE-STATION-20261208 (s47.look.OneStation.Gate): every mode; 0 Freeform or the Night Shift, as before
 	if (bFree)
 		if (UStaticMeshComponent* Station = AS47Props::PlacedMesh(SSD::StationId); Station && BuiltFor.Get() != Station) Build(Station);

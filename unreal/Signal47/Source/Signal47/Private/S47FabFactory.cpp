@@ -1,4 +1,5 @@
 #include "S47FabFactory.h"
+#include "S47CountyMap.h"
 #include "S47OneStation.h"
 #include "S47Main.h"
 #include "S47Three.h"
@@ -560,7 +561,12 @@ namespace S47FabFactoryLocal
    if (P.HalfX > 0)
    {
     FS47Rect R; R.MinX = PX - P.HalfX; R.MaxX = PX + P.HalfX; R.MinZ = PZ - P.HalfZ; R.MaxZ = PZ + P.HalfZ; R.Id = FString(TEXT("fab:town:")) + P.Id; R.bEnabled = false;
-    for (const TCHAR* Area : { TEXT("road"), TEXT("diner") }) W->CollidersMutable(Area).Add(R);
+    for (const TCHAR* AreaName : { TEXT("road"), TEXT("diner") })
+    {
+     TArray<FS47Rect>& List = W->CollidersMutable(AreaName);
+     if (FS47Rect* Existing = List.FindByPredicate([&](const FS47Rect& C) { return C.Id == R.Id; })) *Existing = R;
+     else List.Add(R);
+    }
    }
    if (P.bTruck) { FObst O; O.O = FS47Obstacle::Circle(PX, PZ, FMath::Max(P.HalfX, P.HalfZ) + .1); T.Obstacles.Add(O); }
   }
@@ -601,6 +607,34 @@ namespace S47FabFactoryLocal
     }
    }
   T.Applied = bOn ? 1 : 0;
+ }
+ void TearDownTown(US47Main* M, AS47Web* W, FTownState& T)
+ {
+  if (!T.bBuilt && T.Pieces.IsEmpty() && T.Decals.IsEmpty() && T.Obstacles.IsEmpty()) return;
+  for (const TCHAR* AreaName : { TEXT("road"), TEXT("diner") })
+   for (FS47Rect& R : W->CollidersMutable(AreaName))
+    if (R.Id.StartsWith(TEXT("fab:town:"))) R.bEnabled = false;
+  if (M && M->World && T.DriveFor)
+   if (IS47DriveArea* DriveArea = M->World->LegArea(TEXT("road")); DriveArea && DriveArea == T.DriveFor)
+    for (const FObst& O : T.Obstacles)
+     if (DriveArea->Obstacles.IsValidIndex(O.Index))
+     {
+      FS47Obstacle Far = O.O; Far.X = Far.Z = 1e9;
+      DriveArea->Obstacles[O.Index] = Far;
+     }
+  for (const FPiece& P : T.Pieces)
+  {
+   if (P.Node != INDEX_NONE) W->SetVisible(P.Node, false);
+   if (UStaticMeshComponent* C = P.C.Get()) C->DestroyComponent();
+  }
+  for (const auto& D : T.Decals) if (UDecalComponent* C = D.Get()) C->DestroyComponent();
+  T.Pieces.Reset();
+  T.Decals.Reset();
+  T.Obstacles.Reset();
+  T.DriveFor = nullptr;
+  T.bBuilt = false;
+  T.Applied = -1;
+  T.Roofs = T.RoofsHit = T.Grounds = T.GroundsHit = 0;
  }
 }
 
@@ -788,6 +822,11 @@ namespace S47FabFactory
   AS47Web* W = M->Web.Get();
   FTownState& T = Towns.FindOrAdd(M);
   if (T.Web != W) { T = FTownState(); T.Web = W; }
+  if (!S47CountyMap::IsFuelOrigin(W->GetWorld()))
+  {
+   TearDownTown(M, W, T);
+   return;
+  }
   if (!PackPresent()) return;
   // Built where the town is drawn (its roofs hold a ray only then); until then nothing of it stands.
   const FString Area = W->Area();

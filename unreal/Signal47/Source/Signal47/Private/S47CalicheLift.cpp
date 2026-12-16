@@ -1,4 +1,5 @@
 #include "S47CalicheLift.h"
+#include "S47CountyMap.h"
 #include "S47OneStation.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
@@ -2806,6 +2807,30 @@ void S47CalicheLift::Step(US47Main* M)
 	if (!M) return;
 	SCL::FState& S = SCL::State();
 	UStaticMeshComponent* Station = AS47Props::PlacedMesh(SCL::StationId);
+	const UWorld* World = M->Web.Get() ? M->Web->GetWorld() : (Station ? Station->GetWorld() : M->GetWorld());
+	if (!S47CountyMap::IsFuelOrigin(World))
+	{
+		for (int32 I = 0; I < SCL::NumObjects; ++I)
+		{
+			SCL::ClearBaked(EObject(I), S.Baked[I]);
+			S.Baked[I].Said.Reset();
+		}
+		if (AS47Web* Web = M->Web.Get())
+			Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& R) { return R.Id.StartsWith(TEXT("lift:")); });
+		S.CoolerBase.Reset();
+		S.CoolerGlowApplied = -1.f;
+		S.SashUntil = -1.0;
+		S.SashRaise = 0.0;
+		S.IceApplied[0] = S.IceApplied[1] = -1.f;
+		S.bCarMissingSaid = false;
+		S.FlickerDay = INT32_MIN;
+		S.FlickerGroups.Reset();
+		S.For.Reset();
+		S.ForMesh.Reset();
+		S.IceWeb.Reset();
+		S.Main.Reset();
+		return;
+	}
 	const bool bFree = S47OneStation::LookDrawn(M); // ONE-STATION-20261208 (s47.look.OneStation.Gate): every mode; 0 Freeform or the Night Shift, as before
 	UStaticMesh* StationMesh = Station ? Station->GetStaticMesh().Get() : nullptr;
 	if (S.For.Get() != Station || S.ForMesh.Get() != StationMesh)
