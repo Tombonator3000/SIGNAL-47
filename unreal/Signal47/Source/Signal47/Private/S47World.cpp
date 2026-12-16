@@ -198,7 +198,11 @@ namespace
      Out.bPavement = bLane;
      Out.bApproach = Band->GetFName()==TEXT("GarageGravel");
      const auto* Material = Band->GetMaterial(0);
-     const bool bAsphalt = Material && Material->GetFName() == TEXT("M_Fab1116_Asphalt");
+     // County E road art can be reskinned without changing grip or rolling resistance.
+     // Older maps predate the surface tag and still use the original asphalt material.
+     static const FName AsphaltTag(TEXT("Caliche6B.Surface.Asphalt"));
+     const bool bAsphalt = Band->ComponentHasTag(AsphaltTag) ||
+      (Material && Material->GetFName() == TEXT("M_Fab1116_Asphalt"));
      Out.Surface = !bLane ? FS47Surface{ES47SurfaceKind::Gravel, .85, 22., .3}
       : bAsphalt ? FS47Surface{ES47SurfaceKind::Asphalt, 1., 30., .05}
       : FS47Surface{ES47SurfaceKind::Gravel, .75, 18., .4};

@@ -524,6 +524,44 @@ def ground_textures(report):
     return made
 
 
+# The outer lip should already match world soil before the dither runs out.
+COUNTY_VERGE_COLOUR = 'return lerp(Soil.rgb,Road.rgb,.45*smoothstep(.35,1.,K));'
+
+
+def feather_county_lane(mat, width):
+    """Only the long edges fade. Overlapping segment ends must stay opaque across the lane."""
+    prop = unreal.MaterialProperty.MP_OPACITY_MASK
+    if mat.get_editor_property('blend_mode') != unreal.BlendMode.BLEND_OPAQUE or L.get_material_property_input_node(mat, prop):
+        raise RuntimeError('Expected intact opaque road')
+    dither = unreal.load_object(None, '/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA.DitherTemporalAA')
+    if not dither:
+        raise RuntimeError('Missing DitherTemporalAA')
+    mat.modify()
+    mat.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
+    mat.set_editor_property('used_with_instanced_static_meshes', True)
+    # Y spans -50..50 before the gate's WPO. Shader offsets must not shift the fade.
+    pos = node(mat, unreal.MaterialExpressionLocalPosition, -1520, 2760,
+               included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS)
+    wp = node(mat, unreal.MaterialExpressionWorldPosition, -2540, 2240)
+    def grain(path, span, y):
+        uv = custom(mat, 'return P.xy/%s;' % span, dict(P=wp), unreal.CustomMaterialOutputType.CMOT_FLOAT2, -2180, y)
+        return sample(mat, E.load_asset(path), uv, -1790, y, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    edge = grain('/Game/RoadEdge/T_RoadEdge_M', 175., 1880)
+    noise = grain(DEST+'/T_FF_Noise', 1100., 2280)
+    amount = node(mat, unreal.MaterialExpressionScalarParameter, -1510, 3010,
+                  parameter_name='EdgeFraction', default_value=width)
+    # Reveal actual terrain, shoulders or intersecting pavement, not a painted sand line across a junction.
+    cover = custom(mat, """
+float t = saturate((1.-abs(Pos.y)*.02)/clamp(Width,.01,.35));
+float j = (.55*Edge.g+.25*Edge.r+.20*Field.b-.5)*.64;
+return smoothstep(0.,1.,t+j*4.*t*(1.-t));
+""", dict(Pos=pos, Width=amount, Edge=edge, Field=noise), unreal.CustomMaterialOutputType.CMOT_FLOAT1, -990, 2290)
+    mask = node(mat, unreal.MaterialExpressionMaterialFunctionCall, -530, 2290, material_function=dither)
+    wire(cover, '', mask, 'Alpha Threshold')
+    if not L.connect_material_property(mask, '', prop):
+        raise RuntimeError('County lane mask')
+
+
 def build_county_materials(folder):
     """Build two new, unsaved materials. The caller owns assignment, cast shadows and saving."""
     folder = str(folder).rstrip('/')
@@ -643,7 +681,7 @@ return 1.-smoothstep(.25,1.,u+j*saturate(4.*(u-.25))*saturate(6.*(1.-u)));
 """, f1, -1820, 1280, Pos=local, Edge=edge, Field=b)
         mask = node(mat, unreal.MaterialExpressionMaterialFunctionCall, -810, 1140, material_function=dither)
         wire(cover, '', mask, 'Alpha Threshold')
-        base = expr('return lerp(Soil.rgb,lerp(Road.rgb,Soil.rgb,.30),K);',
+        base = expr(COUNTY_VERGE_COLOUR,
                     f3, -900, -1520, Soil=soil, Road=road, K=cover)
         detail = expr('return lerp(S.xy,G.xy,K);', f2, -940, 240, S=soil_n, G=road_n, K=cover)
     else:

@@ -959,6 +959,99 @@ def apron_pass(write):
     record('result.json',dict(lane=geometry, widths=offsets, max_cm=max(map(abs,offsets))))
 
 
+def feather_pass(write):
+    """Patch only the approved County packages. Compare all physical bands before/after and on cold load."""
+    import array
+    import runpy
+    import struct
+    recipe = runpy.run_path(str(PROJECT/'Tools/freeformterrain/import_ground_relief.py'))
+    folder = NEW+'Finish/'
+    lib = ue.MaterialEditingLibrary
+    taper = ue.load_asset(folder+'M_CountyTaper')
+    verge = ue.load_asset(folder+'M_S47_CountyVerge')
+    gravel = ue.load_asset(folder+'MI_CountyTaper')
+    asphalt = ue.load_asset('/Game/Licensed/Fab20261116/Asphalt/M_Fab1116_Asphalt')
+    key = 'M_CountyAsphalt'
+    tag = 'Caliche6B.Surface.Asphalt'
+    paved = {'6B_Road_'+n for n in ('approach','bypass','valley','pump_in','pump_out')}
+    require(asphalt and gravel.get_editor_property('parent')==taper, 'unexpected road source')
+    expected = json.loads((OUT.parent/'reopen-apron/actors.json').read_bytes())
+    actors = ACTORS.get_all_level_actors()
+    land, = [a for a in actors if isinstance(a,ue.Landscape)]
+    roads = {a.get_actor_label():a for a in actors if a.get_actor_label().startswith('6B_Road_')}
+    require(len(roads)==21 and paved <= roads.keys(), 'County road names')
+    bands = {(name,c.get_name()):c for name,a in roads.items()
+             for c in a.get_components_by_class(ue.HierarchicalInstancedStaticMeshComponent)}
+    def fingerprint():
+        layer = ue.get_editor_subsystem(ue.LandscapeEditorSubsystem)
+        heights = array.array('f',layer.get_heightmap_data(land,'None'))
+        digest = hashlib.sha256(heights).hexdigest()
+        require(digest==json.loads((OUT.parent/'reopen-surface/result.json').read_bytes())['height'],'land drift')
+        proof = {}
+        for (name,kind),c in bands.items():
+            h = hashlib.sha256()
+            for i in range(c.get_instance_count()):
+                t = c.get_instance_transform(i,True)
+                q = t.rotation
+                h.update(struct.pack('<10d',*vec(t.translation),*vec(t.scale3d),
+                                     *(round(x,6) for x in (q.x,q.y,q.z,q.w))))
+            proof[name+'.'+kind] = [c.get_instance_count(),h.hexdigest()]
+        return dict(height=digest,bands=proof)
+    before = fingerprint()
+    if write:
+        for rel,digest in [('Caliche_E.umap','7f0f1c9b80e2638368776b9ea82e510e89212996e617042b34a53ea842c5860b'),
+                           ('Finish/M_CountyTaper.uasset','5a2d8a0fd481c62ca462f81978ef44405aa420819204cba85cced9a9f980da0d'),
+                           ('Finish/M_S47_CountyVerge.uasset','10f6c00b57f2e87cd5674c194809ae0b728117ec3b81836351d6011dfd916f3f')]:
+            ensure_backup(NEW[6:]+rel,digest)
+        require(inventory(NEW,reload=False,extra=951,filename='before.json')==expected,'unrecognized map')
+        require(not ue.EditorAssetLibrary.does_asset_exist(folder+key) and
+                not (CONTENT/(folder[6:]+key+'.uasset')).exists(),key)
+        road = ue.AssetToolsHelpers.get_asset_tools().duplicate_asset(key,folder.rstrip('/'),asphalt)
+        require(road and road.get_name()==key,'County asphalt copy')
+        recipe['feather_county_lane'](road,.115)
+        recipe['feather_county_lane'](taper,.18)
+        colour = lib.get_material_property_input_node(verge,ue.MaterialProperty.MP_BASE_COLOR)
+        require(colour.get_editor_property('code')=='return lerp(Soil.rgb,lerp(Road.rgb,Soil.rgb,.30),K);','edited verge')
+        verge.modify()
+        colour.modify()
+        colour.set_editor_property('code',recipe['COUNTY_VERGE_COLOUR'])
+        for mat in (road,taper,verge):
+            errors = list(lib.recompile_material(mat))
+            require(not errors,errors)
+    else:
+        road = ue.load_asset(folder+key)
+    for name in sorted(paved):
+        c = bands[name,'PilotPavement']
+        if write:
+            require(c.get_material(0)==asphalt and tag not in map(str,c.get_editor_property('component_tags')),name)
+            c.modify()
+            c.set_editor_property('component_tags',list(c.get_editor_property('component_tags'))+[ue.Name(tag)])
+            c.set_material(0,road)
+        require(c.get_material(0)==road and list(map(str,c.get_editor_property('component_tags'))).count(tag)==1,name)
+        row = expected[roads[name].get_editor_property('actor_guid').to_string().upper()]
+        lane, = [m for m in row['meshes'] if m[0]=='PilotPavement']
+        lane[2][0] = road.get_path_name()
+    for mat in (road,taper,verge):
+        require(mat.get_editor_property('blend_mode')==ue.BlendMode.BLEND_MASKED and
+                lib.get_material_property_input_node(mat,ue.MaterialProperty.MP_OPACITY_MASK),mat.get_name())
+    require(lib.get_material_property_input_node(verge,ue.MaterialProperty.MP_BASE_COLOR).get_editor_property('code')
+            ==recipe['COUNTY_VERGE_COLOUR'],'verge colour')
+    require(lib.get_material_property_input_node(taper,ue.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+            and bands['6B_Road_gate','PilotPavement'].get_material(0)==gravel,'taper lost')
+    data = bands['6B_Road_gate','PilotPavement'].get_editor_property('per_instance_sm_custom_data')
+    offsets = json.loads((OUT.parent/'reopen-apron/result.json').read_bytes())['widths']
+    require(len(data)==len(offsets)==166 and max(abs(x-y) for x,y in zip(data,offsets))<.001,'gate widths')
+    shoulders = [c for (_,kind),c in bands.items() if kind=='CountyBandShoulder']
+    require(len(shoulders)==13 and all(c.get_material(0)==verge and not c.get_editor_property('cast_shadow')
+                                       for c in shoulders),'shoulders')
+    require(inventory(NEW,reload=False,extra=951)==expected and before==fingerprint(),'road or map drift')
+    if write:
+        for mat in (road,taper,verge):
+            require(ue.EditorAssetLibrary.save_loaded_asset(mat,False),mat.get_name())
+        require(LEVEL.save_current_level(),'save road bindings')
+    record('result.json',dict(geometry=before,asphalt=sorted(paved),shoulders=len(shoulders)))
+
+
 def main():
     require(PROJECT == Path.home() / 'SIGNAL-47/unreal/Signal47', PROJECT)
     if os.environ.get('S47_COUNTY_FINISH'):
@@ -966,6 +1059,8 @@ def main():
                 ue.SystemLibrary.is_unattended() and not EDITOR.get_game_world() and
                 EDITOR.get_editor_world().get_outermost().get_name() == NEW + ENTRY, 'wrong finish context')
         mode = os.environ['S47_COUNTY_FINISH']
+        if mode in ('feather', 'check-feather'):
+            return feather_pass(mode=='feather')
         if mode in ('apron', 'check-apron'):
             return apron_pass(mode=='apron')
         if mode in ('rim', 'check-rim'):
