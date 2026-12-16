@@ -28,7 +28,6 @@ NAME = 'M_S47_FreeformGround'
 OWNER = 'S47FreeformGround_v1'
 E = unreal.EditorAssetLibrary
 L = unreal.MaterialEditingLibrary
-T = unreal.AssetToolsHelpers.get_asset_tools()
 STONE = '/Game/CalicheStreet/Backdrop/Materials/Textures/T_M_Caliche_Mesa_1_'
 # Material colour that makes the average bare ground sRGB (165, 130, 105) as albedo, with the textures'
 # measured means and the mesh's vertex colour. Freeform's own daylight settles the final value via MID.
@@ -506,7 +505,7 @@ def ground_textures(report):
             task.set_editor_property('replace_existing', True)
             task.set_editor_property('automated', True)
             task.set_editor_property('save', False)
-            T.import_asset_tasks([task])
+            unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
             texture = E.load_asset(path)
             if texture is None:
                 raise RuntimeError('Could not import ' + str(png))
@@ -523,6 +522,203 @@ def ground_textures(report):
             raise RuntimeError('Missing ground texture ' + path)
         made[name] = texture
     return made
+
+
+def build_county_materials(folder):
+    """Build two new, unsaved materials. The caller owns assignment, cast shadows and saving."""
+    folder = str(folder).rstrip('/')
+    if not folder.startswith('/Game/') or any(not s.isidentifier() for s in folder.split('/')[2:]):
+        raise ValueError('Expected a /Game package folder')
+    names = ('M_S47_CountyLandscape', 'M_S47_CountyVerge')
+    for name in names:
+        path = folder + '/' + name
+        if E.does_asset_exist(path):
+            raise FileExistsError(path)
+
+    # Resolve every dependency before creating either package. Never import or retag a scan here.
+    paths = {'Sand': '/Game/Backdrop/Textures/T_GroundSand_D', 'Edge': '/Game/RoadEdge/T_RoadEdge_M'}
+    for role in ('Patch_D', 'Noise', 'Grit', 'RangeCliff_D', 'RangeBasalt_D', 'RangeRock_N', 'Range_B'):
+        paths[role] = DEST + '/T_FF_' + role
+    for role in ('Sand_H', 'Sand_N', 'Sand_R', 'Crust_D', 'Crust_N', 'Gravel_D', 'Gravel_N', 'Grit'):
+        paths['Fab' + role] = '/Game/Licensed/Fab20261116/Ground/T_Fab1116_' + role
+    for layer in ('GravelRoad', 'CrackedMud'):
+        for suffix in ('BaseColor', 'Normal', 'ORH'):
+            role = layer + '_' + suffix
+            paths[role] = '/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_' + role
+    tex = {}
+    for role, path in paths.items():
+        tex[role] = E.load_asset(path)
+        if not isinstance(tex[role], unreal.Texture2D):
+            raise RuntimeError('Missing County texture ' + path)
+    dither = unreal.load_object(None, '/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA.DitherTemporalAA')
+    if not dither:
+        raise RuntimeError('Missing DitherTemporalAA')
+
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    made = []
+    for name in names:
+        mat = tools.create_asset(name, folder, unreal.Material, unreal.MaterialFactoryNew())
+        if not mat or mat.get_name() != name:
+            raise RuntimeError('Could not create ' + name)
+        _county_graph(mat, tex, dither if name == names[1] else None)
+        errors = [str(e) for e in L.recompile_material(mat)]
+        if errors:
+            raise RuntimeError(name + ': ' + '; '.join(errors))
+        made.append(mat)
+    return tuple(made)
+
+
+def _county_graph(mat, tex, dither):
+    """Centimetres in world space. No mesh UVs, vertex paint, runtime tint or parallax required."""
+    f1, f2, f3, f4 = (getattr(unreal.CustomMaterialOutputType, 'CMOT_FLOAT%d' % i) for i in range(1, 5))
+    st = unreal.MaterialSamplerType
+    linear, normal = st.SAMPLERTYPE_LINEAR_COLOR, st.SAMPLERTYPE_NORMAL
+    gray, colour, masks = st.SAMPLERTYPE_LINEAR_GRAYSCALE, st.SAMPLERTYPE_COLOR, st.SAMPLERTYPE_MASKS
+    mat.set_editor_property('tangent_space_normal', False)
+    if dither:
+        mat.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
+        mat.set_editor_property('used_with_instanced_static_meshes', True)
+    wp = node(mat, unreal.MaterialExpressionWorldPosition, -4700, -1000)
+    n = node(mat, unreal.MaterialExpressionVertexNormalWS, -4700, -740)
+
+    def expr(code, out, x, y, **inputs):
+        return custom(mat, code, inputs, out, x, y)
+
+    def uv(span, y, plane='xy'):
+        return expr('return P.%s / %.3f;' % (plane, span * 100.), f2, -4320, y, P=wp)
+
+    def scan(key, coord, y, sampler=linear, x=-3080):
+        return sample(mat, tex[key], coord, x, y, sampler)
+
+    def tint(name, rgb, y):
+        return node(mat, unreal.MaterialExpressionVectorParameter, -2120, y, parameter_name=name,
+                    default_value=unreal.LinearColor(*rgb, 1.))
+
+    # Keep the mip footprint of each unwarped field. Break up both repeats with the rotated field.
+    wide = uv(NOISE_SPANS[0], -3400)
+    a = sample_grad(mat, tex['Noise'], wide, *derivatives(mat, wide, -4030, -3400), -3690, -3400, linear)
+    turn = expr('return float2(.798636*P.x-.601815*P.y,.601815*P.x+.798636*P.y)/6700.;',
+                f2, -4320, -3050, P=wp)
+    warp = expr('return UV + (A.rg-.5)*.16;', f2, -3660, -3050, UV=turn, A=a)
+    b = sample_grad(mat, tex['Noise'], warp, *derivatives(mat, turn, -4030, -3050), -3080, -3050, linear)
+    p, q = (scan('Patch_D', uv(span, y), y) for span, y in zip(PATCH_SPANS, (-2690, -2370)))
+    macro = expr('return 1.+clamp((P.g+Q.g-.8)*.37+(A.r+B.g-1.)*.10,-.12,.12);',
+                 f1, -2410, -2840, P=p, Q=q, A=a, B=b)
+    soil_uv = expr('return P.xy/200. + .38*(B.rg-.5);', f2, -4320, -1970, P=wp, B=b)
+    sand = scan('Sand', soil_uv, -2010, colour)
+    sand_n = scan('FabSand_N', soil_uv, -1680, normal)
+    sand_h = scan('FabSand_H', soil_uv, -1350, gray)
+    sand_r = scan('FabSand_R', soil_uv, -1020, gray)
+    crust_uv = expr('return P.yx/200. + .3*(A.rg-.5);', f2, -4320, -650, P=wp, A=a)
+    crust = scan('FabCrust_D', crust_uv, -690)
+    crust_n = scan('FabCrust_N', crust_uv, -360, normal)
+    grit = scan('FabGrit', uv(2., 0), 0)
+    mix = expr('return smoothstep(.34,.70,.55*A.g+.45*B.r+.25*(H-S));',
+               f1, -2450, -900, A=a, B=b, H=(crust, 'A'), S=(sand_h, 'R'))
+    # GroundTint is the linear albedo target (sRGB 165,130,105). Sand mean from S47MesaRock,
+    # other Fab1116 colour maps are linear ratios divided by 2.5.
+    ground = tint('GroundTint', (.37626, .22323, .14126), -2240)
+    soil = expr("""
+float3 r = lerp(S.rgb/float3(.617,.387,.272),C.rgb*2.5,K);
+return Tint.rgb * clamp(r,.45,1.65) * Macro * clamp(.76+.6*G.b,.83,1.17);
+""", f3, -1770, -1630, S=sand, C=crust, K=mix, Tint=ground, Macro=macro, G=grit)
+    soil_n = expr('return lerp(S.xy,C.yx,K)+.32*(2.*G.rg-1.);',
+                  f2, -1770, -930, S=sand_n, C=crust_n, K=mix, G=grit)
+    road_uv = uv(2.5, 380)
+    road = scan('GravelRoad_BaseColor', road_uv, 380, colour)
+    road_n = scan('GravelRoad_Normal', road_uv, 710, normal)
+    road_m = scan('GravelRoad_ORH', road_uv, 1040, masks)
+    rough = expr('return .86+.09*saturate(lerp(S,G,K));', f1, -940, -870,
+                 S=(sand_r, 'R'), G=(road_m, 'G'), K=mix)
+
+    if dither:
+        # Both shoulders use the same rotations. Instance-local Y spans -50..50 cm on
+        # /Engine/BasicShapes/Plane. The thin soil lip faces the road on either side.
+        local = node(mat, unreal.MaterialExpressionLocalPosition, -2460, 1440)
+        edge = scan('Edge', uv(5.3, 1420), 1420)
+        cover = expr("""
+float u = saturate(abs(Pos.y)/50.);
+float j = (.55*Edge.g+.25*Edge.r+.20*Field.b-.5)*.45;
+return 1.-smoothstep(.25,1.,u+j*saturate(4.*(u-.25))*saturate(6.*(1.-u)));
+""", f1, -1820, 1280, Pos=local, Edge=edge, Field=b)
+        mask = node(mat, unreal.MaterialExpressionMaterialFunctionCall, -810, 1140, material_function=dither)
+        wire(cover, '', mask, 'Alpha Threshold')
+        base = expr('return lerp(Soil.rgb,lerp(Road.rgb,Soil.rgb,.30),K);',
+                    f3, -900, -1520, Soil=soil, Road=road, K=cover)
+        detail = expr('return lerp(S.xy,G.xy,K);', f2, -940, 240, S=soil_n, G=road_n, K=cover)
+    else:
+        layers = {key: node(mat, unreal.MaterialExpressionLandscapeLayerSample, -2450, 1460+i*170,
+                            parameter_name=key, preview_weight=0.)
+                  for i, key in enumerate(('Sand', 'Arroyo', 'Gravel', 'Cliff', 'RoadClear'))}
+        grain = scan('Grit', uv(GRIT_SPAN, 1420), 1420)
+        weights = expr("""
+float slope = degrees(acos(saturate(normalize(N).z)));
+float low = 1.-smoothstep(7.,38.,P.z*.01);
+float channel = smoothstep(.52,.74,.55*A.b+.45*B.g)*low*(1.-smoothstep(4.,12.,slope));
+float fan = smoothstep(4.,9.,slope)*(1.-smoothstep(13.,18.,slope))*smoothstep(.32,.69,B.b);
+float keep = 1.-saturate(max(Sand,RoadClear));
+float cliff = max(Cliff,smoothstep(18.,34.,slope+(Grain-.5)*5.));
+float wash = max(Arroyo,channel);
+return float3(saturate(max(max(Gravel,wash),fan)),wash,cliff)*keep;
+""", f3, -1660, 1570, N=n, P=wp, A=a, B=b, Grain=(grain, 'A'), **layers)
+        mud_uv = uv(2., 1850)
+        mud = scan('CrackedMud_BaseColor', mud_uv, 1800, colour)
+        mud_n = scan('CrackedMud_Normal', mud_uv, 2130, normal)
+        mud_m = scan('CrackedMud_ORH', mud_uv, 2460, masks)
+        gravel_uv = uv(1., 2810)
+        gravel = scan('FabGravel_D', gravel_uv, 2790)
+        gravel_n = scan('FabGravel_N', gravel_uv, 3120, normal)
+        wash = expr("""
+float3 r = lerp(Road.rgb/float3(.194,.1581,.129),Gravel.rgb*2.5,.38);
+r = lerp(r,Mud.rgb/float3(.2414,.1154,.0754),.67*W.y);
+return lerp(Soil.rgb,Tint.rgb*Macro*clamp(r,.36,1.52)*float3(.83,.83,.79),W.x);
+""", f3, -1140, 100, Road=road, Gravel=gravel, Mud=mud, W=weights, Soil=soil, Tint=ground, Macro=macro)
+        detail = expr('return lerp(S.xy,lerp(lerp(R.xy,G.xy,.38),M.xy,.67*W.y),W.x);',
+                      f2, -1140, 540, S=soil_n, R=road_n, G=gravel_n, M=mud_n, W=weights)
+        rough = expr('return lerp(S,.86+.09*lerp(G,M,W.y),W.x);', f1, -590, -870,
+                     S=rough, G=(road_m, 'G'), M=(mud_m, 'G'), W=weights)
+
+        # Side projections follow world Z. The upper projection uses the basalt's non-directional grain.
+        tri = expr('float3 v=pow(abs(normalize(N)),4.); return v/max(.001,v.x+v.y+v.z);',
+                   f3, -2020, 3620, N=n)
+        rock = {}
+        for axis, plane, y in (('X', 'yz', 3510), ('Y', 'xz', 4530), ('Z', 'xy', 5550)):
+            key = 'RangeBasalt_D' if axis == 'Z' else 'RangeCliff_D'
+            near_uv = uv(18., y, plane)
+            rock[axis] = scan(key, near_uv, y, colour)
+            rock['Far'+axis] = scan(key, uv(75., y+330, plane), y+330, colour)
+            rock['N'+axis] = (scan('RangeRock_N', near_uv, y+660), 'RGBA')
+        bed_uv = expr('return float2((P.z*.01+.00018*P.x+.00008*P.y+26.*A.r+3.*B.g)/512.,.5);',
+                      f2, -4310, 6580, P=wp, A=a, B=b)
+        beds = scan('Range_B', bed_uv, 6580)
+        ochre = tint('RockTint', (1.05, .76, .58), 3970)
+        base = expr("""
+float3 side = lerp(X*T.x+Y*T.y,FarX*T.x+FarY*T.y,.38);
+float3 top = lerp(Z,FarZ,.38)*T.z;
+float k = dot(side/float3(.30,.20,.14)+top/.10,float3(.3,.59,.11));
+float3 cliff = float3(.37,.23,.15)*Tint.rgb*Beds.rgb*2.5*clamp(k,.43,1.62);
+return lerp(Soil.rgb,cliff,W.z);
+""", f3, -890, 3790, Soil=wash, W=weights, T=tri, Beds=beds, Tint=ochre,
+                    **{k: v for k, v in rock.items() if not k.startswith('N')})
+
+    # Project the normal perturbation into the actual surface tangent plane.
+    delta = expr('return float3(D.xy,0.);', f3, -600, 500, D=detail)
+    if not dither:
+        delta = expr("""
+float2 x = NX.rg*2.-1., y = NY.rg*2.-1., z = NZ.ba*2.-1.;
+return lerp(D,float3(y.x*T.y+z.x*T.z,x.x*T.x+z.y*T.z,x.y*T.x+y.y*T.y),W.z);
+""", f3, -330, 1900, D=delta, W=weights, T=tri, NX=rock['NX'], NY=rock['NY'], NZ=rock['NZ'])
+    world_normal = expr('float3 v=normalize(N); return normalize(v+.78*(D-v*dot(v,D)));',
+                        f3, -230, 420, N=n, D=delta)
+    spec = node(mat, unreal.MaterialExpressionScalarParameter, -410, -570, parameter_name='DrySpecular', default_value=.3)
+    props = unreal.MaterialProperty
+    output = {props.MP_BASE_COLOR: base, props.MP_NORMAL: world_normal,
+              props.MP_ROUGHNESS: rough, props.MP_SPECULAR: spec}
+    if dither:
+        output[props.MP_OPACITY_MASK] = mask
+    for prop, expr_node in output.items():
+        if not L.connect_material_property(expr_node, '', prop):
+            raise RuntimeError('Cannot connect County material property ' + str(prop))
 
 
 def main(report):
@@ -545,7 +741,7 @@ def main(report):
     if mat is not None and E.get_metadata_tag(mat, 'S47Owner') != OWNER:
         raise RuntimeError('not owned: ' + path)
     if mat is None:
-        mat = T.create_asset(NAME, DEST, unreal.Material, unreal.MaterialFactoryNew())
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(NAME, DEST, unreal.Material, unreal.MaterialFactoryNew())
     else:
         L.delete_all_material_expressions(mat)
     build(mat, tex, stone, ff, out)

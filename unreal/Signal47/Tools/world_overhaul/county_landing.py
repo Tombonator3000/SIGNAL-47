@@ -478,6 +478,83 @@ def optical_pass(write):
                                glass=str(glass.get_editor_property('translucency_lighting_mode'))))
 
 
+def surface_pass(write):
+    """Keep all road geometry (also used for tyres) and Landscape height samples intact."""
+    import array
+    import runpy
+    import struct
+    land, = [a for a in ACTORS.get_all_level_actors() if isinstance(a, ue.Landscape)]
+    require(land.get_level() == LEVEL.get_current_level(), 'expected persistent landscape')
+    layer = ue.get_editor_subsystem(ue.LandscapeEditorSubsystem)
+    folder = NEW + 'Finish'
+    target = folder + '/M_S47_CountyLandscape'
+    edge = folder + '/M_S47_CountyVerge'
+    expected = json.loads((OUT.parent / 'reopen-optics/actors.json').read_bytes())
+    if write:
+        ensure_backup(NEW[6:] + ENTRY + '.umap', 'a9e75cdc17ad3be62b77ff52e3454a2368cf6b1fe2745332e32c257a8e61f7d0')
+        require(land.get_editor_property('landscape_material').get_outermost().get_name() ==
+                folder + '/MI_CountyGround', 'unexpected ground')
+        require(inventory(NEW, reload=False, extra=937, filename='before.json') == expected, 'unexpected actor')
+        for package in (target, edge):
+            require(not (CONTENT / (package[6:] + '.uasset')).exists(), package)
+        build = runpy.run_path(str(PROJECT / 'Tools/freeformterrain/import_ground_relief.py'))['build_county_materials']
+        ground, verge = build(folder)
+    else:
+        ground, verge = ue.load_asset(target), ue.load_asset(edge)
+    require(ground and verge and ground.get_outermost().get_name() == target
+            and verge.get_outermost().get_name() == edge, 'wrong finish packages')
+    shoulders = {}
+    for actor in ACTORS.get_all_level_actors():
+        for comp in actor.get_components_by_class(ue.HierarchicalInstancedStaticMeshComponent):
+            if comp.get_name() != 'CountyBandShoulder':
+                continue
+            name = actor.get_actor_label()
+            require(name.startswith('6B_Road_') and actor.get_level() == land.get_level() and name not in shoulders, name)
+            row = expected[actor.get_editor_property('actor_guid').to_string().upper()]
+            mesh, = [m for m in row['meshes'] if m[0] == 'CountyBandShoulder']
+            require(mesh[1] == '/Engine/BasicShapes/Plane.Plane' and len(mesh[2]) == 1 and
+                    mesh[2][0].split('.')[-1] in ('MI_CountyGravel', 'MI_CountyVerge'), mesh)
+            mesh[2][0] = verge.get_path_name()
+            shoulders[name] = comp
+    require(len(shoulders) == 13 and shoulders['6B_Road_ravine'].get_instance_count() == 2092, 'missing shoulder')
+
+    def fingerprint():
+        heights = array.array('f', layer.get_heightmap_data(land, 'None'))
+        require(len(heights) == 1009**2, 'heightmap')
+        instances = {}
+        for name, c in shoulders.items():
+            digest = hashlib.sha256()
+            for i in range(c.get_instance_count()):
+                t = c.get_instance_transform(i, world_space=True)
+                q = t.rotation
+                digest.update(struct.pack('<10d', *vec(t.translation), *vec(t.scale3d),
+                                          *(round(x, 6) for x in (q.x,q.y,q.z,q.w))))
+            instances[name] = [c.get_instance_count(), digest.hexdigest()]
+        return dict(height=hashlib.sha256(heights).hexdigest(), shoulders=instances)
+
+    if write:
+        before = fingerprint()
+        land.modify()
+        land.set_editor_property('landscape_material', ground)
+        for comp in shoulders.values():
+            comp.modify()
+            comp.set_material(0, verge)
+            comp.set_cast_shadow(False)
+    else:
+        before = json.loads((OUT.parent / 'surface/result.json').read_bytes())
+    require(land.get_editor_property('landscape_material') == ground and all(
+        comp.get_material(0) == verge and not comp.get_editor_property('cast_shadow')
+        for comp in shoulders.values()), 'surface binding')
+    require(inventory(NEW, reload=False, extra=937) == expected, 'actor or collision drift')
+    proof = fingerprint()
+    require(proof == before, 'height or shoulder drift')
+    if write:
+        for asset in (ground, verge):
+            require(ue.EditorAssetLibrary.save_loaded_asset(asset, False), asset.get_name())
+        require(LEVEL.save_current_level(), 'save landscape')
+    record('result.json', proof)
+
+
 def main():
     require(PROJECT == Path.home() / 'SIGNAL-47/unreal/Signal47', PROJECT)
     if os.environ.get('S47_COUNTY_FINISH'):
@@ -485,6 +562,8 @@ def main():
                 ue.SystemLibrary.is_unattended() and not EDITOR.get_game_world() and
                 EDITOR.get_editor_world().get_outermost().get_name() == NEW + ENTRY, 'wrong finish context')
         mode = os.environ['S47_COUNTY_FINISH']
+        if mode in ('surface', 'check-surface'):
+            return surface_pass(mode == 'surface')
         if mode in ('optics', 'check-optics'):
             return optical_pass(mode == 'optics')
         require(mode == 'survey', 'unsupported finish mode')
