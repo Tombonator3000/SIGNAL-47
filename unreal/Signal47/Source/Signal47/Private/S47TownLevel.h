@@ -21,6 +21,9 @@ struct FS47TownLevel
 {
  enum class EProp { None, Home, Sign, Store, Access, FrontWalk, Boundary };
  void Load(UWorld* World);
+ void BindCountyLights(UWorld* World, bool bFuel);
+ UStaticMeshComponent* CountyFixture(FName Key);
+ UStaticMeshComponent* RadioFrame() const { return CountyGlass.Get(); }
  void SetArea(const FString& Area, bool bVisible);
  void Unload();
  const TArray<S47TownSites::FSite>& SitePlan() const { return PlacedSites; }
@@ -51,6 +54,8 @@ struct FS47TownLevel
  static FName RemodelKey(const FString& Building, const FString& Part);
 
 private:
+ TWeakObjectPtr<UStaticMeshComponent> CountyGlass;
+ bool IndexLamp(AActor* A, ULevel* Level, UWorld* World, TSet<FName>& Duplicates);
  void PlaceGrange(bool bInvalid);
  bool bGrange = false;
  bool bGrangeMoved = false;

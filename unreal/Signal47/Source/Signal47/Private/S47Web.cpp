@@ -1168,6 +1168,13 @@ void AS47Web::BeginPlay()
 		TownLevel = MakeShared<FS47TownLevel>();
 		TownLevel->Load(GetWorld());
 	}
+	else
+	{
+		CountyRadio = MakeShared<FS47TownLevel>();
+		CountyFuel = MakeShared<FS47TownLevel>();
+		CountyRadio->BindCountyLights(GetWorld(), false);
+		CountyFuel->BindCountyLights(GetWorld(), true);
+	}
 	SaroLayer = MakeShared<FS47WorldLayer>();
 	SaroLayer->Load(GetWorld(), TEXT("SARO_Observatory"));
 	ULevel* const SaroMountLevel=SaroLayer->Get();

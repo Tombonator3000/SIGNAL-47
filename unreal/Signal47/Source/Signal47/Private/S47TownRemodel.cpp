@@ -152,6 +152,7 @@ namespace
  struct FBuilt
  {
   FPlan Plan;
+  TWeakObjectPtr<UStaticMeshComponent> CountyFrame;
   bool bOn = false;
   FString Why;                       // why it does not stand, said once
   bool bOpenNow = true, bHoursKnown = false; // within its business hours (or on the air); whether that has been worked out yet
@@ -1307,6 +1308,17 @@ namespace
   for (const FDoor& Dr : P.Doors) for (const FDoorLeaf& L : Dr.Leaves) if (!Meshes.Contains(L.Part)) { B.Why = FString::Printf(TEXT("door %s: its leaf %s is not one of the parts"), *Dr.Id, *L.Part); return false; }
   UStaticMesh* CubeMesh = LoadNamed<UStaticMesh>(PathCube);
   UMaterialInterface* Lit = LoadNamed<UMaterialInterface>(PathLit);
+  const bool bCountyRadio = W->CountyRadio && P.Id == TEXT("radio");
+  if (bCountyRadio)
+  {
+   B.CountyFrame = W->CountyRadio->RadioFrame();
+   if (!B.CountyFrame.IsValid())
+   {
+    B.Why = TEXT("County AM1420 requires its live studio glass frame");
+    UE_LOG(LogS47TownRemodel, Error, TEXT("%s"), *B.Why);
+    return false;
+   }
+  }
   // CALICHE-GROUND: the land set to the building before anything of it measures the land (s47.town.GroundFeedSheriff)
   GroundPad(W, P);
 
@@ -1633,26 +1645,42 @@ namespace
    FLight& L = B.Plan.Lights[I];
    const FName Key(*FString::Printf(TEXT("S47TownLight_%s_%s"), *P.Id, *L.Id));
    ULocalLightComponent* C = nullptr;
-   if (bShaped && !P.bSide && W->TownLevel)
+   auto* Source = bCountyRadio ? W->CountyRadio.Get() : W->TownLevel.Get();
+   if ((bShaped || bCountyRadio) && !P.bSide && Source)
    {
     const bool bDesk = L.Type == TEXT("point") && L.Fixture.Equals(TEXT("desk"), ESearchCase::IgnoreCase);
     const UClass* Expected = L.Type == TEXT("spot") || bDesk ? USpotLightComponent::StaticClass()
        : L.Type == TEXT("rect") || L.Type == TEXT("tube") ? URectLightComponent::StaticClass() : UPointLightComponent::StaticClass();
-    C = W->TownLevel->ClaimLight(Key, Expected, P.Room(L.Room) != nullptr, L.Lumens);
+    C = Source->ClaimLight(Key, Expected, P.Room(L.Room) != nullptr, L.Lumens);
    }
    if (C)
    {
     // Feed the same live plan: room calibration, halo colour, shadow proximity and attached FX.
     // The authored component is already placed 8 cm below the plan's fixture.
-    const FVector Local = S47Three::ToThree(C->GetComponentLocation()) - P.Root;
-    const FVector Fixture(Local.X, -Local.Z, Local.Y + .08);
-    if (!Fixture.Equals(L.At, .00001)) L.At = Fixture;
+    // E's live lamp and halo use their component transform. P.Root is
+    // the legacy building, not a County E coordinate frame.
+    if (auto* Frame = B.CountyFrame.Get())
+    {
+     const FVector At = Frame->GetComponentTransform().InverseTransformPosition(C->GetComponentLocation()) / 100.;
+     L.At = FVector(At.X, -At.Y, At.Z + .08);
+    }
+    else if (!bCountyRadio)
+    {
+     const FVector Local = S47Three::ToThree(C->GetComponentLocation()) - P.Root;
+     const FVector Fixture(Local.X, -Local.Z, Local.Y + .08);
+     if (!Fixture.Equals(L.At, .00001)) L.At = Fixture;
+    }
     if (C->LightColor != L.Color.ToFColor(true)) L.Color = C->GetLightColor();
     if (!Shadowed.Contains(I) && C->CastShadows) C->SetCastShadows(false);
     ++BoundLights;
    }
    else
    {
+    if (bCountyRadio)
+    {
+     UE_LOG(LogS47TownRemodel, Error, TEXT("S47 County missing radio fixture %s, no legacy fallback"), *Key.ToString());
+     continue;
+    }
     if (bShaped) C = Shaped(W, P, L, Shadowed.Contains(I));
     else
     {
@@ -2824,7 +2852,7 @@ void Init(US47Main* M)
 {
  // Also cover Init twice on a live Web, before Built drops the only halo handles.
  ReleaseTownLights(nullptr);
- if (M && M->Web) LightOwner = M->Web->TownLevel;
+ if (M && M->Web) LightOwner = M->Web->CountyRadio ? M->Web->CountyRadio : M->Web->TownLevel;
  for (auto& Pair : Built) for (FNeonRt& N : Pair.Value.Neon) N.Sign.Destroy(); // (NEON-20261119: a new world's buildings make their own)
  Main = M; Built.Reset(); TruckFor = nullptr; GroundTones.Reset(); GroundDay = -1.f; LastDark = -2.f; LastHour = -1; LastLamp = -1;
  InitFor = M ? M->Web.Get() : nullptr;
@@ -3012,11 +3040,23 @@ namespace
   for (int32 K = 0; K < Passing.Num(); ++K) SetLightShadowActive(Lights[Passing[K].LightIdx], K < MaxActive);
  }
 
+ // Convert the live UE pose to the plan's local (east, north, up) metres.
+ FVector LightObserver(const FBuilt& B, const FVector& PlayerPos)
+ {
+  if (auto* Frame = B.CountyFrame.Get())
+  {
+   const FVector Local = Frame->GetComponentTransform().InverseTransformPosition(S47Three::ToUE(PlayerPos)) / 100.;
+   return FVector(Local.X, -Local.Y, Local.Z);
+  }
+  return FVector(PlayerPos.X - B.Plan.Root.X, B.Plan.Root.Z - PlayerPos.Z, PlayerPos.Y - B.Plan.Root.Y);
+ }
+
  void UpdateShadowGating(FBuilt& B, const FVector& PlayerPos, const FBuilt* InsideBuilding)
  {
   const double Near = CVarTownRemodelShadowNear.GetValueOnGameThread();
   const FBox4& Foot = B.Plan.Foot;
-  const double Bx = PlayerPos.X - B.Plan.Root.X, By = B.Plan.Root.Z - PlayerPos.Z, Bz = PlayerPos.Y - B.Plan.Root.Y;
+  const FVector Observer = LightObserver(B, PlayerPos);
+  const double Bx = Observer.X, By = Observer.Y, Bz = Observer.Z;
   const double DistFoot = FMath::Sqrt(FMath::Square(FMath::Max3(Foot.X0 - Bx, 0., Bx - Foot.X1)) + FMath::Square(FMath::Max3(Foot.Y0 - By, 0., By - Foot.Y1)));
   const int32 Want = Near <= 0 || DistFoot < Near ? 1 : 0;
   if (Want == 0)
@@ -3060,7 +3100,8 @@ void Update(US47Main* M)
   {
    const FBuilt& B = Pair.Value;
    if (!B.bOn) continue;
-   const double Bx = PlayerPos.X - B.Plan.Root.X, By = B.Plan.Root.Z - PlayerPos.Z, Bz = PlayerPos.Y - B.Plan.Root.Y;
+   const FVector Observer = LightObserver(B, PlayerPos);
+   const double Bx = Observer.X, By = Observer.Y, Bz = Observer.Z;
    if (IsPlayerInsidePlan(B.Plan, Bx, By, Bz)) { InsideBuilding = &B; break; }
   }
  }

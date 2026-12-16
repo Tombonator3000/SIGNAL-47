@@ -24,6 +24,7 @@ struct FS47WorldLayer
  FS47WorldLayer(const FS47WorldLayer&) = delete;
  FS47WorldLayer& operator=(const FS47WorldLayer&) = delete;
  ULevel* Load(UWorld* World, const TCHAR* MapName);
+ ULevel* BorrowCountyTown(UWorld* World, bool bFuel);
  ULevelStreamingDynamic* LoadArea(UWorld* World, const TCHAR* MapName, const TCHAR* InstanceName, bool bStartVisible);
  ULevel* Get() const;
  UStaticMeshComponent* BindSaroPart(AS47Web* Web, FName Tag, int32 Parent, const TCHAR* Name, int32& Node, const UStaticMesh* Expected = nullptr,
@@ -52,7 +53,6 @@ struct FS47WorldLayer
  void Unload();
  static void Retire(ULevelStreamingDynamic* Stream);
  static void FlushRetired(UWorld* World);
-
 private:
  // Reconcile can run twice per frame. Decide once per loaded layer, including the live ranch strip.
  TMap<int32, bool> TrackUsesLevel;

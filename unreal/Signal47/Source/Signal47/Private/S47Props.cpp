@@ -2,6 +2,7 @@
 #include "S47Props.h"
 #include "S47StationLampMount.h"
 #include "S47CalicheAccess.h"
+#include "S47CountyMap.h"
 #include "S47LampLift.h"
 #include "Components/MaterialBillboardComponent.h"
 #include "Components/PointLightComponent.h"
@@ -324,6 +325,7 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 		&& Str(File, TEXT("parent")).Equals(TEXT("room.group"), ESearchCase::CaseSensitive)
 		&& FileParent >= 0 && FileParent == W->Handle(TEXT("room.group"));
 	const bool bAuditStation = bStationFile && FParse::Param(FCommandLine::Get(), TEXT("S47StationPropsAudit"));
+	const bool bCountyTown = Name == TEXT("town.json") && S47CountyMap::IsCountyE(W->GetWorld());
 	int32 OfficeBound = 0, DeskPlaced = 0, StationPlaced = 0;
 	TSet<FName> Retained;
 	TSet<FName> OfficeIds;
@@ -335,6 +337,30 @@ void AS47Props::BuildFile(const TSharedPtr<FJsonObject>& File, const FString& Na
 	{
 		const TSharedPtr<FJsonObject> P = V->AsObject();
 		const FString Id = Str(P, TEXT("id"), Str(P, TEXT("model")));
+		// County owns the shell. Never create a legacy station anchor for CalicheLift.
+		if (bCountyTown && Id == TEXT("gasStation")) continue;
+		if (bCountyTown && (Id == TEXT("gasCanopyTubes") || Id == TEXT("gasInsideTubes") || Id == TEXT("gasSignFaces")))
+		{
+			auto* Fixture = W->CountyFuel ? W->CountyFuel->CountyFixture(FS47TownLevel::RemodelKey(TEXT("store"), Id)) : nullptr;
+			const TSharedPtr<FJsonObject>* Lit = nullptr;
+			if (!Fixture || !P->TryGetObjectField(TEXT("lit"), Lit) || !Lit || !Lit->IsValid()
+				|| Lits.ContainsByPredicate([&](const FLit& L) { return L.Id == Id || L.Comp.Get() == Fixture; })
+				|| Fixture->GetOwner()->FindComponentByClass<URectLightComponent>())
+			{
+				UE_LOG(LogS47Props, Error, TEXT("S47 County Fuel: missing or duplicate fixture/light %s"), *Id);
+				continue;
+			}
+			// AddLit reads the last placement for mounts, tube slots and phase. Only the
+			// lighting record survives. No Web node or PlacedMesh for legacy mesh swaps.
+			FPlaced& Source = Placed.AddDefaulted_GetRef();
+			Source.Id = Id;
+			Source.Comp = Fixture;
+			AddLit(Fixture, INDEX_NONE, *Lit);
+			Placed.Pop(EAllowShrinking::No);
+			Lits.Last().Id = Id;
+			UE_LOG(LogS47Props, Display, TEXT("S47 County Fuel: %s lights=%d slot=%d"), *Id, Lits.Last().Lamps.Num(), Lits.Last().Slot);
+			continue;
+		}
 		FVector Th;
 		const bool bAt = At(P, Th);
 		// Only passive, explicitly positioned office dressing. Interactive parts stay on the original path.
@@ -1044,7 +1070,12 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 	const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
 	J->TryGetArrayField(TEXT("lights"), A);
 	TArray<US47StationLampMount*> Mounts;
-	if (A && W->TownLevel && C->GetOwner() != W && !Placed.IsEmpty() && Placed.Last().Comp.Get() == C
+	const bool bPlaced = !Placed.IsEmpty() && Placed.Last().Comp.Get() == C;
+	FS47TownLevel* Borrowed = C->GetOwner() != W ? W->TownLevel.Get() : nullptr;
+	if (Node == INDEX_NONE && bPlaced && W->CountyFuel
+		&& W->CountyFuel->CountyFixture(FS47TownLevel::RemodelKey(TEXT("store"), Placed.Last().Id)) == C)
+		Borrowed = W->CountyFuel.Get();
+	if (A && Borrowed && bPlaced
 		&& !StationMounts(C, Placed.Last().Id, *A, Mounts))
 	{
 		UE_LOG(LogS47Props, Error, TEXT("S47 invalid station light mounts on %s. Using the original fixture locations and brightness. Check the source level."), *Placed.Last().Id);
@@ -1064,7 +1095,7 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 	const FString Flicker = Str(J, TEXT("flicker"));
 	// These two borrowed fixtures share their glow with CalicheLift by mesh slot.
 	// An editor material override changes the phosphor, not which tubes flicker.
-	const bool bStoreTube = W->TownLevel && C->GetOwner() != W && !Placed.IsEmpty() && Placed.Last().Comp.Get() == C
+	const bool bStoreTube = Borrowed && bPlaced
 		&& (Placed.Last().Id == TEXT("gasCanopyTubes") || Placed.Last().Id == TEXT("gasInsideTubes"));
 	const TArray<FName> TubeSlots = bStoreTube ? C->GetMaterialSlotNames() : TArray<FName>();
 	for (int32 I = 0; I < C->GetNumMaterials(); ++I)
@@ -1073,7 +1104,7 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 		FLinearColor F;
 		if (!M || !M->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("EmissiveFactor")), F) || F.R + F.G + F.B < 0.001f) continue;
 		FLit::FGlow G;
-		G.Mid = W->TownLevel && C->GetOwner() != W ? W->TownLevel->UseMid(C, I) : C->CreateDynamicMaterialInstance(I, M);
+		G.Mid = Borrowed ? Borrowed->UseMid(C, I) : C->CreateDynamicMaterialInstance(I, M);
 		// Optional art tint changes a fixture's tube phosphor without changing its flood schedule.
 		const TArray<TSharedPtr<FJsonValue>>* Tint = nullptr;
 		if (J->TryGetArrayField(TEXT("emissive_tint"), Tint) && Tint->Num() == 3)
@@ -1120,7 +1151,7 @@ void AS47Props::AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJs
 		R->SetIndirectLightingIntensity(1.f);
 		R->SetVisibility(false);
 		R->RegisterComponent();
-		if (W->TownLevel && C->GetOwner() != W) W->TownLevel->TrackPropLight(C, R);
+		if (Borrowed) Borrowed->TrackPropLight(C, R);
 		FLit::FLamp Lamp;
 		Lamp.Light = R;
 		Lamp.Lumens = float(Num(O, TEXT("lumens"), 500.0));
@@ -1369,7 +1400,8 @@ void AS47Props::UpdateLit(FLit& L, float Dt)
 			}
 		}
 	}
-	const bool bShown = !bRejectedShop && (L.Node >= 0 ? Shown(L.Node) : C->IsVisible());
+	const bool bShown = !bRejectedShop && (L.Node >= 0 ? Shown(L.Node) : C->IsVisible()
+		&& (!W->CountyFuel || (C->IsRegistered() && !C->bHiddenInGame && IsValid(C->GetOwner()) && !C->GetOwner()->IsHidden())));
 	// The photocell is a render mask, independent of the existing power/event slot.
 	// Constant indoor practicals keep their explicit always-on behaviour.
 	const float DayMask = L.Set < 0 || L.Slot < 0 ? 1.f : W->ExteriorDaylightMask(L.Set, L.Slot);

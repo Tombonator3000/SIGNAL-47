@@ -71,6 +71,94 @@ bool FS47TownLevel::SingleHallKey(const AActor* A, FName Key)
  return Count == 1;
 }
 
+bool FS47TownLevel::IndexLamp(AActor* A, ULevel* Level, UWorld* World, TSet<FName>& Duplicates)
+{
+ // A partial tag edit must not leave a second light shining alongside the fallback.
+ auto* Lamp = Cast<ULocalLightComponent>(A->GetRootComponent());
+ const auto IsLamp = [](FName Tag) { return Tag.ToString().StartsWith(TEXT("S47TownLight_")); };
+ const FName* ActorKey = A->Tags.FindByPredicate(IsLamp);
+ const FName* ComponentKey = Lamp ? Lamp->ComponentTags.FindByPredicate(IsLamp) : nullptr;
+ if (ActorKey || ComponentKey)
+ {
+  FLamp Original;
+  if (Lamp)
+  {
+   Original = FLamp{Lamp, Lamp->Intensity, bool(Lamp->CastShadows), Lamp->GetVisibleFlag(), bool(Lamp->bHiddenInGame), A,
+     Lamp->VolumetricScatteringIntensity, bool(Lamp->bCastVolumetricShadow)};
+   if (Layer.Borrows(A)) BorrowedLamps.Add(Original);
+  }
+  Layer.Mask(A, true);
+  const FName Key = ActorKey ? *ActorKey : *ComponentKey;
+  const bool bLampValid = Lamp && ActorKey && ComponentKey && *ComponentKey == Key
+    && A->Tags.FilterByPredicate(IsLamp).Num() == 1 && Lamp->ComponentTags.FilterByPredicate(IsLamp).Num() == 1
+    && TownLampType(A, Lamp) && A->GetLevel() == Level && Lamp->GetOwner() == A && Lamp->GetWorld() == World
+    && Lamp->IsRegistered() && Lamp->GetMobility() == EComponentMobility::Movable && Lamp->bAffectsWorld
+    && Lamp->IntensityUnits == ELightUnits::Lumens && FMath::IsFinite(Lamp->Intensity) && Lamp->Intensity >= 0
+    && !Lamp->GetComponentTransform().ContainsNaN() && Lamp->GetComponentScale().Equals(FVector::OneVector, .001);
+  if (!bLampValid || Lamps.Contains(Key)) Duplicates.Add(Key);
+  else Lamps.Add(Key, Original);
+  if (Lamp) { Lamp->SetHiddenInGame(true); Lamp->SetVisibility(false); Lamp->SetIntensity(0); }
+  return true;
+ }
+ return false;
+}
+
+void FS47TownLevel::BindCountyLights(UWorld* World, bool bFuel)
+{
+ ULevel* Level = Layer.BorrowCountyTown(World, bFuel);
+ if (!Level)
+ {
+  UE_LOG(LogTemp, Error, TEXT("S47 County missing light layer %s"), bFuel ? TEXT("Fuel") : TEXT("AM1420"));
+  return;
+ }
+ // County geography stays visible across Web area changes. Only authored
+ // light actors and dedicated store fixtures participate.
+ bShow = true;
+ TSet<FName> Duplicates;
+ for (AActor* A : Level->Actors)
+ {
+  if (!IsValid(A)) continue;
+  if (!bFuel)
+  {
+   // Use the same studio coordinate frame as FS47Album.
+   const FName GlassKey(TEXT("S47TownPart.radio.SM_TR_Radio_Glass"));
+   if (A->ActorHasTag(GlassKey))
+   {
+    auto* Glass = Cast<UStaticMeshComponent>(A->GetRootComponent());
+    if (CountyGlass.IsValid() || !IsValid(Glass) || !Glass->IsRegistered() || !Layer.Borrows(A)
+        || !Glass->GetComponentTransform().IsValid() || !Glass->GetComponentScale().Equals(FVector::OneVector, .0001))
+     Duplicates.Add(GlassKey);
+    else CountyGlass = Glass;
+   }
+   IndexLamp(A, Level, World, Duplicates);
+   continue;
+  }
+  for (FName Key : A->Tags)
+  {
+   if (Key != TEXT("S47TownPart.store.gasCanopyTubes") && Key != TEXT("S47TownPart.store.gasInsideTubes")
+       && Key != TEXT("S47TownPart.store.gasSignFaces")) continue;
+   auto* C = Cast<UStaticMeshComponent>(A->GetRootComponent());
+   if (!Layer.Borrows(A) || !SingleHallKey(A, Key) || !IsValid(C) || C->GetOwner() != A || !C->IsRegistered()
+       || !C->GetStaticMesh() || C->GetComponentTransform().ContainsNaN() || Parts.Contains(Key)) Duplicates.Add(Key);
+   else Parts.Add(Key, C);
+  }
+ }
+ for (FName Bad : Duplicates)
+ {
+  if (Bad == TEXT("S47TownPart.radio.SM_TR_Radio_Glass")) CountyGlass.Reset();
+  Lamps.Remove(Bad);
+  Parts.Remove(Bad);
+  UE_LOG(LogTemp, Error, TEXT("S47 County invalid or duplicate light binding %s"), *Bad.ToString());
+ }
+ UE_LOG(LogTemp, Display, TEXT("S47 County %s: %d lamps, %d fixtures"), bFuel ? TEXT("Fuel") : TEXT("AM1420"), Lamps.Num(), Parts.Num());
+}
+
+UStaticMeshComponent* FS47TownLevel::CountyFixture(FName Key)
+{
+ auto* Part = Parts.FindRef(Key).Get();
+ return Part && Layer.Borrows(Part->GetOwner()) && Part->GetOwner()->ActorHasTag(Key) ? Part : nullptr;
+}
+
 void FS47TownLevel::Load(UWorld* World)
 {
  ULevel* Level = Layer.Load(World, TEXT("Caliche_Town"));
@@ -150,33 +238,7 @@ void FS47TownLevel::Load(UWorld* World)
    Layer.Mask(A, true, false);
    if (!S47Convent::Present()) continue;
   }
-  // A partial tag edit must not leave a second light shining alongside the fallback.
-  auto* Lamp = Cast<ULocalLightComponent>(A->GetRootComponent());
-  const auto IsLamp = [](FName Tag) { return Tag.ToString().StartsWith(TEXT("S47TownLight_")); };
-  const FName* ActorKey = A->Tags.FindByPredicate(IsLamp);
-  const FName* ComponentKey = Lamp ? Lamp->ComponentTags.FindByPredicate(IsLamp) : nullptr;
-  if (ActorKey || ComponentKey)
-  {
-   FLamp Original;
-   if (Lamp)
-   {
-    Original = FLamp{Lamp, Lamp->Intensity, bool(Lamp->CastShadows), Lamp->GetVisibleFlag(), bool(Lamp->bHiddenInGame), A,
-      Lamp->VolumetricScatteringIntensity, bool(Lamp->bCastVolumetricShadow)};
-    if (Layer.Borrows(A)) BorrowedLamps.Add(Original);
-   }
-   Layer.Mask(A, true);
-   const FName Key = ActorKey ? *ActorKey : *ComponentKey;
-   const bool bLampValid = Lamp && ActorKey && ComponentKey && *ComponentKey == Key
-     && A->Tags.FilterByPredicate(IsLamp).Num() == 1 && Lamp->ComponentTags.FilterByPredicate(IsLamp).Num() == 1
-     && TownLampType(A, Lamp) && A->GetLevel() == Level && Lamp->GetOwner() == A && Lamp->GetWorld() == World
-     && Lamp->IsRegistered() && Lamp->GetMobility() == EComponentMobility::Movable && Lamp->bAffectsWorld
-     && Lamp->IntensityUnits == ELightUnits::Lumens && FMath::IsFinite(Lamp->Intensity) && Lamp->Intensity >= 0
-     && !Lamp->GetComponentTransform().ContainsNaN() && Lamp->GetComponentScale().Equals(FVector::OneVector, .001);
-   if (!bLampValid || Lamps.Contains(Key)) Duplicates.Add(Key);
-   else Lamps.Add(Key, Original);
-   if (Lamp) { Lamp->SetHiddenInGame(true); Lamp->SetVisibility(false); Lamp->SetIntensity(0); }
-   continue;
-  }
+  if (IndexLamp(A, Level, World, Duplicates)) continue;
   for (FName Tag : A->Tags)
   {
    if (Tag.ToString().StartsWith(TEXT("S47TownDecal.")))
@@ -800,6 +862,7 @@ void FS47TownLevel::Unload()
  for (const auto& Item : Decorations)
   if (AActor* Owner = Item.Value.Get(); Owner && !Layer.Borrows(Owner)) Layer.Mask(Owner, true, false);
  Decorations.Reset();
+ CountyGlass.Reset();
  Layer.Unload();
  AuditMesa(TEXT("released"));
  Mesa.Reset();

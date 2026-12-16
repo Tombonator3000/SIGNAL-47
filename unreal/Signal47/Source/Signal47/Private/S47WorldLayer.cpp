@@ -775,6 +775,15 @@ ULevel* S47CountyMap::FindLayer(const UWorld* World, const TCHAR* Package)
  return Found;
 }
 
+// E has two AlwaysLoaded Caliche_Town packages. Never resolve by short name,
+// create a stream, change its visibility or take ownership.
+ULevel* FS47WorldLayer::BorrowCountyTown(UWorld* World, bool bFuel)
+{
+ if (Bound.IsValid() || Owned.IsValid() || BorrowedArea.IsValid() || !S47CountyMap::IsCountyE(World)) return nullptr;
+ Bound = S47CountyMap::FindLayer(World, bFuel ? S47CountyMap::Fuel : S47CountyMap::Radio);
+ return Bound.Get();
+}
+
 ULevel* FS47WorldLayer::Load(UWorld* World, const TCHAR* MapName)
 {
  return Bind(World, MapName, nullptr, true);

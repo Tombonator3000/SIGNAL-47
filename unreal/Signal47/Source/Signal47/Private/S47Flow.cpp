@@ -84,6 +84,7 @@
 #include "Misc/CoreDelegates.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "Engine/Level.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
@@ -806,17 +807,28 @@ namespace
 		FString Token;
 		FString Target;
 		US47Flow::FStart Start;
+		FString SelectedId;
 	};
+#if WITH_DEV_AUTOMATION_TESTS
+	// The isolated cold test spans two Flows. The chosen slot may rotate again
+	// during restoration. Keep the exact input to StartGame, not another disk read.
+	struct FCountyContinueProof
+	{
+		FString Before, Selected;
+		S47J::FObj Input;
+	};
+	FCountyContinueProof CountyContinue;
+#endif
 	TMap<TWeakObjectPtr<UGameInstance>, FCountyTravel> CountyTravels;
 
-	bool TravelToCase(UWorld* World, const TCHAR* Target, const US47Flow::FStart& Start)
+	bool TravelToCase(UWorld* World, const TCHAR* Target, const US47Flow::FStart& Start, const FString& SelectedId = FString())
 	{
 		UGameInstance* Instance = World ? World->GetGameInstance() : nullptr;
 		if (!Instance || !World->IsGameWorld()) return false;
 		for (auto It = CountyTravels.CreateIterator(); It; ++It)
 			if (!It.Key().IsValid()) It.RemoveCurrent();
 		const FString Token = FGuid::NewGuid().ToString(EGuidFormats::Digits);
-		CountyTravels.Add(Instance, FCountyTravel{Token, Target, Start});
+		CountyTravels.Add(Instance, FCountyTravel{Token, Target, Start, SelectedId});
 		UGameplayStatics::OpenLevel(World, FName(Target), true,
 			TEXT("game=/Script/Signal47.S47GameMode?S47Transfer=") + Token);
 		return true;
@@ -890,6 +902,11 @@ void US47Flow::Boot()
 				&& (Pending.Start.State.IsValid() || FParse::Param(FCommandLine::Get(), TEXT("S47CountyNewTest")))
 				&& S47CountyMap::IsCountyE(Scene))
 			{
+				if (Pending.Start.State)
+				{
+					CountyContinue.Selected = Pending.SelectedId;
+					CountyContinue.Input = Pending.Start.State;
+				}
 				StoryTitleTestStage = 1;
 				UE_LOG(LogS47Flow, Display, TEXT("S47 County file: received validated title transfer"));
 			}
@@ -2191,6 +2208,32 @@ namespace
     {
      if (Time<.6) break;
      Game->FieldCamera->Sync();
+     ULevel* Radio = S47CountyMap::FindLayer(P.GetWorld(), S47CountyMap::Radio);
+     if (!Radio) return TEXT("missing local AM layer");
+     int32 Tagged=0, Lit=0;
+     double Lumens=0.;
+     for (AActor* A : Radio->Actors)
+     {
+      if (!IsValid(A)) continue;
+      auto* C = Cast<ULocalLightComponent>(A->GetRootComponent());
+      if (!C || !C->ComponentTags.ContainsByPredicate([](FName Tag){return Tag.ToString().StartsWith(TEXT("S47TownLight_radio_"));})) continue;
+      ++Tagged;
+      if (!A->IsHidden() && C->IsRegistered() && C->IsVisible() && !C->bHiddenInGame && C->Intensity>0.f &&
+          FVector::DistSquared(P.EyeUE(),C->GetComponentLocation()) < FMath::Square(12000.))
+      {
+       ++Lit;
+       Lumens+=C->Intensity;
+      }
+     }
+     UE_LOG(LogS47Flow,Display,TEXT("S47 Journey radio lamps live=%d/%d lumens=%.1f"),Lit,Tagged,Lumens);
+     if (!Lit) return TEXT("no live radio lights near camera");
+     // Finish the viewport readback before closing the shutter.
+     Photo(Dir,TEXT("studio.png")); Next(132);break;
+    }
+    case 132:
+    {
+     if (Time<.5) break;
+     Game->FieldCamera->Sync();
      UE_LOG(LogS47Flow,Display,TEXT("S47 Journey shutter area=%s eye=%s ray=%s"),*World.Area,*P.EyeUE().ToString(),*P.ForwardUE().ToString());
      FHitResult Sight;
      if (P.GetWorld()->LineTraceSingleByChannel(Sight,P.EyeUE(),P.EyeUE()+P.ForwardUE()*4000.,ECC_Visibility,
@@ -2203,7 +2246,7 @@ namespace
          (!Shot.Text.Contains(TEXT("1420")) && !Shot.Text.Contains(TEXT("studio")) && !Shot.Text.Contains(TEXT("Earl at the microphone"))))
       return TEXT("missing radio photograph");
      Print=Shot.Id;
-     Photo(Dir,TEXT("studio.png")); Next(15);break;
+     Next(15);break;
     }
     case 15:
      if (Time>.7 && Walk(DoorStep.X,DoorStep.Y,.23)) Next(5);
@@ -2311,8 +2354,20 @@ void US47Flow::StoryTitleTest(double Dt)
 			{
 				if (M->Mode != EMode::Title || !TitleEl || M->UI->Modal()) return;
 				const TOptional<FS47SaveMeta> Case = Saves.ContinueSave();
-				if (!Case || Case->CaseId != 1 || Case->Kind != TEXT("manual") || Case->Slot != 0)
+				if (!Case || Case->CaseId != 1 || Case->bChewed || Case->Id != S47Saves::SaveId(1,Case->Kind,Case->Slot))
 				{ Fail(TEXT("unexpected Continue target")); return; }
+				if (Case->Kind != TEXT("manual") || Case->Slot != 0)
+				{
+					// Full journey profile: a later event can follow the manual save.
+					bool bAfterManual = false;
+					if (bCircuit && bTravel && Case->Kind == TEXT("auto") && !Case->Photos.IsEmpty())
+						for (const auto& Manual : Saves.List(1))
+							if (Manual.Id == S47Saves::SaveId(1,TEXT("manual"),0) && !Manual.bChewed &&
+								Manual.SavedAt < Case->SavedAt && Manual.Photos == Case->Photos) bAfterManual = true;
+					if (!bAfterManual) { Fail(TEXT("missing earlier manual with same album")); return; }
+				}
+				CountyContinue = FCountyContinueProof{};
+				CountyContinue.Before = Case->Id;
 				const auto Menu = StaticCastSharedPtr<SS47Title>(TitleEl);
 				if (!Menu->ChooseLineForTest(TEXT("CONTINUE"))) return;
 				if (bFromMain)
@@ -2346,10 +2401,21 @@ void US47Flow::StoryTitleTest(double Dt)
 			FString Error;
 			if (!WriteSave(TEXT("manual"), 0, Error)) { Fail(Error); return; }
 		}
-		const auto Entry = Saves.ContinueSave();
-		if (!Entry || Entry->Kind != TEXT("manual") || Entry->CaseId != 1 || Entry->Slot != 0)
-		{ Fail(TEXT("missing manual slot")); return; }
-		const auto Disk = Saves.Load(Entry->Id);
+		const bool bContinue = bRead && !bNew;
+		S47J::FObj Disk;
+		if (bContinue)
+		{
+			if (!CountyContinue.Input || CountyContinue.Before.IsEmpty() || !CountyContinue.Selected.Equals(CountyContinue.Before,ESearchCase::CaseSensitive))
+			{ Fail(TEXT("CONTINUE selection mismatch")); return; }
+			Disk = CountyContinue.Input;
+		}
+		else
+		{
+			const auto Entry = Saves.ContinueSave();
+			if (!Entry || Entry->Kind != TEXT("manual") || Entry->CaseId != 1 || Entry->Slot != 0)
+			{ Fail(TEXT("missing manual slot")); return; }
+			Disk = Saves.Load(Entry->Id);
+		}
 		FStart Check;
 		Check.State = Disk;
 		S47CountySave::FPose Expected;
@@ -2358,6 +2424,27 @@ void US47Flow::StoryTitleTest(double Dt)
 			|| !Feet.Equals(Expected.Feet, .03) || !M->World->SaroTruck()
 			|| !M->World->SaroTruck()->Position.Equals(Expected.Truck, .03))
 		{ Fail(TEXT("saved positions disagree with live positions")); return; }
+		if (bContinue)
+		{
+			const auto Free = S47J::Obj(Disk,TEXT("freeform"));
+			const auto Field = S47J::Obj(Free,TEXT("field"));
+			if (S47J::Num(Free,TEXT("cash"),-1.) != M->Freeform->Budget() ||
+				!FMath::IsNearlyEqual(S47J::Num(Field,TEXT("fuel"),-1.),M->Freeform->Field->VehicleFuel(),1.e-6))
+			{ Fail(TEXT("CONTINUE cash or fuel mismatch")); return; }
+			const auto SavedShots = S47J::Arr(S47J::Obj(Disk,TEXT("album")),TEXT("shots"));
+			const auto* Loaded = M->Night->Album.Get();
+			if (!Loaded || SavedShots.Num() != Loaded->Shots().Num())
+			{ Fail(TEXT("CONTINUE album size mismatch")); return; }
+			for (int32 I=0; I<SavedShots.Num(); ++I)
+			{
+				const auto& Live = Loaded->Shots()[I];
+				const S47J::FObj Saved = SavedShots[I] && SavedShots[I]->Type == EJson::Object ? SavedShots[I]->AsObject() : nullptr;
+				if (!Saved || Live.bUnavailable || Live.Id.IsEmpty() || Live.Url.IsEmpty() ||
+					!Live.Id.Equals(S47J::Str(Saved,TEXT("id")),ESearchCase::CaseSensitive) ||
+					!Live.Url.Equals(S47J::Str(Saved,TEXT("url")),ESearchCase::CaseSensitive))
+				{ Fail(TEXT("CONTINUE album print mismatch")); return; }
+			}
+		}
 		if (bCircuit)
 		{
 			const auto* Album=M->Night->Album.Get();
@@ -2367,6 +2454,11 @@ void US47Flow::StoryTitleTest(double Dt)
 				|| (bNew && Shot.Id!=Journey.Print)) { Fail(TEXT("album print lost")); return; }
 			UE_LOG(LogS47Flow,Display,TEXT("S47 Journey album %s count=%d data=%08x"),*Shot.Id,Album->Shots().Num(),FCrc::StrCrc32(*Shot.Url));
 			FScreenshotRequest::RequestScreenshot(User/(bNew?TEXT("saved.png"):TEXT("continued.png")),true,false);
+		}
+		if (bContinue)
+		{
+			UE_LOG(LogS47Flow, Display, TEXT("S47 County CONTINUE after id=%s album=%d"), *CountyContinue.Selected, M->Night->Album->Shots().Num());
+			CountyContinue = FCountyContinueProof{};
 		}
 		UE_LOG(LogS47Flow, Display, TEXT("S47 County file %s: operator=%s truck=%s cash=%d fuel=%.6f"), bRead && !bNew ? TEXT("CONTINUE") : TEXT("WRITE"),
 			*Feet.ToString(), *Expected.Truck.ToString(), M->Freeform->Budget(), M->Freeform->Field->VehicleFuel());
@@ -2688,10 +2780,21 @@ void US47Flow::OpenSave(const FS47SaveMeta& Meta)
 		return;
 	}
 	const bool bCounty = Map == ECaseMap::County;
+#if WITH_DEV_AUTOMATION_TESTS
+	if (bCounty && !CountyContinue.Before.IsEmpty() && FParse::Param(FCommandLine::Get(), TEXT("S47CountyFileTest")))
+	{
+		UE_LOG(LogS47Flow, Display, TEXT("S47 County CONTINUE before id=%s expected=%s"), *Meta.Id, *CountyContinue.Before);
+		if (S47CountyMap::IsCountyE(GameWorld()))
+		{
+			CountyContinue.Selected = Meta.Id;
+			CountyContinue.Input = State;
+		}
+	}
+#endif
 	if (bCounty != S47CountyMap::IsCountyE(GameWorld()))
 	{
 		// D335 cases return to their own reference map. Never overwrite them with an inferred position.
-		if (!TravelToCase(GameWorld(), bCounty ? S47CountyMap::CountyE : S47CountyMap::Main, S))
+		if (!TravelToCase(GameWorld(), bCounty ? S47CountyMap::CountyE : S47CountyMap::Main, S, Meta.Id))
 		{
 			if (M->Mode != EMode::Play) ShowTitleAgain();
 			M->UI->Toast(TEXT("The saved map could not be opened."), 5);

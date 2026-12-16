@@ -327,6 +327,8 @@ void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
 	S47Station01Fix::ReturnBaked(this,OutpostsLayer.Get());
 	S47FarmWorld::ReturnBakedMaterials(this,OutpostsLayer.Get());
 	if (TownLevel) { TownLevel->Unload(); TownLevel.Reset(); }
+	if (CountyRadio) { CountyRadio->Unload(); CountyRadio.Reset(); }
+	if (CountyFuel) { CountyFuel->Unload(); CountyFuel.Reset(); }
 	if (NightLightsState) NightLightsState->ReleaseHold(); // LIGHT-ROOMS-20261203
 	if (SaroLayer) { SaroLayer->Unload(); SaroLayer.Reset(); }
 	if (ArtLayer) { ArtLayer->Unload(); ArtLayer.Reset(); }

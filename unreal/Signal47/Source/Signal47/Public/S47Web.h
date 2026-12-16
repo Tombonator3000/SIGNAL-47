@@ -138,6 +138,7 @@ public:
 	void CollectLoadedTerrainRoadsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const;
 	void CollectLoadedOutpostsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const;
 	TSharedPtr<struct FS47TownLevel> TownLevel;
+	TSharedPtr<FS47TownLevel> CountyRadio, CountyFuel; // Lights only. Never apply the legacy area mask to E.
 	TSharedPtr<struct FS47WorldLayer> SaroLayer;
 	class ULevel* BakedOutpostsMainLevel() const;
 	class ULevel* BakedOutpostsFarmSaroLevel() const;
