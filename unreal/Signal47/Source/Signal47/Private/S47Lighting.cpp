@@ -1031,7 +1031,15 @@ void AS47Web::UpdateNativeLighting()
 	const float Twilight = CurrentArea == TEXT("roswell") ? 0.f : FMath::Clamp(SkyTwilight, 0.f, 1.f);
 	int32 MoonsUp = 0;   // (the road's and the diner's stand together: the fill must not count twice there)
 	for (const FLightRef& R : Lights) if (const UDirectionalLightComponent* Moon = Cast<UDirectionalLightComponent>(R.L.Get())) MoonsUp += R.Base > 0 && Moon->IsVisible();
-	const float TwilightEach = Twilight * TwilightGain * FMath::Lerp(1.f, .4f, float(S47CountyMap::TownLightWeight(this, S47Three::ToThree(Eye)))) / float(FMath::Max(MoonsUp, 1));
+	const float TownWeight = float(S47CountyMap::TownLightWeight(this, S47Three::ToThree(Eye)));
+	const float TwilightEach = Twilight * TwilightGain * FMath::Lerp(1.f, .4f, TownWeight) / float(FMath::Max(MoonsUp, 1));
+	// County E: the dark desert falls below the tone curve after twilight. Reuse the
+	// shadowed outdoor moons and FS47Sky's phase/threat floor. Never brighten the
+	// dome, change the exposure, or double the extra fill at an area crossing.
+	const float DesertNight = MoonsUp && S47CountyMap::IsCountyE(GetWorld()) && FS47Sky::InvasionLift <= 1.
+		? (1.f - TownWeight) * (1.f - FMath::SmoothStep(0.f, .12f, FMath::Max(Twilight, SkyDawn))) / MoonsUp
+		: 0.f;
+	const float LandFill = DesertNight * .19f * SkyMoon * NightBase() * MoonFloor() * Look.MoonGain;
 	// Where the glow comes from: over the set sun (azimuth 281 at dusk, 79 at dawn), CvDuskEl degrees up. In UE terms, the way its light travels.
 	const FQuat GlowRot = S47Three::DirToUE(-S47SkyDir(bTwilightWest ? 281 : 79, FMath::Clamp(CvDuskEl.GetValueOnGameThread(), 2.f, 70.f))).Rotation().Quaternion();
 	const FLinearColor MoonBlue(0.40f, 0.55f, 1.f);
@@ -1040,12 +1048,12 @@ void AS47Web::UpdateNativeLighting()
 	{
 		// Keep each area's original moon direction; the sun is driven by the living sky above.
 		// MOON-20261108: the moon's phase and height (SkyMoon, 1 at a half moon: the night as approved).
-		const float LocalMoon = SkyMoon * FMath::Lerp(0.055f * NightBase() * MoonFloor(), 0.24f, float(S47CountyMap::TownLightWeight(this, S47Three::ToThree(Eye))));
+		const float LocalMoon = SkyMoon * FMath::Lerp(0.055f * NightBase() * MoonFloor(), 0.24f, TownWeight);
 		// Lightning keeps its authored brightness; only the moon baseline receives the gain.
 		const float MoonOwn = LocalMoon * (1.f - SkyDawn) * Look.MoonGain + SkyFlash * 0.8f;
-		Moon->SetIntensity(R.Base > 0 ? (MoonOwn + TwilightEach) * FinaleLight : 0.f);
+		Moon->SetIntensity(R.Base > 0 ? (MoonOwn + TwilightEach + LandFill) * FinaleLight : 0.f);
 		// The air and the volumetric fog see what they saw: the fill is for the land, and the sky stays as it was.
-		Moon->SetVolumetricScatteringIntensity(S47Atmos::MoonScatter(TwilightEach > 0.f ? MoonOwn / (MoonOwn + TwilightEach) : 1.f)); // (ATMOS: times s47.nighthaze.MoonScatter with the haze on)
+		Moon->SetVolumetricScatteringIntensity(S47Atmos::MoonScatter(TwilightEach + LandFill > 0.f ? MoonOwn / (MoonOwn + TwilightEach + LandFill) : 1.f)); // (ATMOS: times s47.nighthaze.MoonScatter with the haze on)
 		// The glow's share of the light: its colour by that share, and its direction once it is most of it. The turn back to the moon's own is
 		// made while the glow fades out, and it is the moon's own again, exactly, from 19:30. Turned only when it moves, which keeps the shadow cache.
 		const float Share = TwilightEach > 0.f ? TwilightEach / FMath::Max(MoonOwn + TwilightEach, 1e-6f) : 0.f;
