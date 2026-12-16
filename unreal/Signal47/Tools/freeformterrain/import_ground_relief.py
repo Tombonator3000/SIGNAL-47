@@ -47,7 +47,10 @@ CRUST_MEAN, GRAVEL_MEAN = (.726, .581, .431), (.581, .425, .306)
 
 
 def node(mat, cls, x, y, **p):
-    n = L.create_material_expression(mat, cls, x, y)
+    if isinstance(mat, unreal.MaterialFunction):
+        n = L.create_material_expression_in_function(mat, cls, x, y)
+    else:
+        n = L.create_material_expression(mat, cls, x, y)
     for k, v in p.items():
         n.set_editor_property(k, v)
     return n
@@ -573,21 +576,7 @@ def build_county_materials(folder):
         if E.does_asset_exist(path):
             raise FileExistsError(path)
 
-    # Resolve every dependency before creating either package. Never import or retag a scan here.
-    paths = {'Sand': '/Game/Backdrop/Textures/T_GroundSand_D', 'Edge': '/Game/RoadEdge/T_RoadEdge_M'}
-    for role in ('Patch_D', 'Noise', 'Grit', 'RangeCliff_D', 'RangeBasalt_D', 'RangeRock_N', 'Range_B'):
-        paths[role] = DEST + '/T_FF_' + role
-    for role in ('Sand_H', 'Sand_N', 'Sand_R', 'Crust_D', 'Crust_N', 'Gravel_D', 'Gravel_N', 'Grit'):
-        paths['Fab' + role] = '/Game/Licensed/Fab20261116/Ground/T_Fab1116_' + role
-    for layer in ('GravelRoad', 'CrackedMud'):
-        for suffix in ('BaseColor', 'Normal', 'ORH'):
-            role = layer + '_' + suffix
-            paths[role] = '/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_' + role
-    tex = {}
-    for role, path in paths.items():
-        tex[role] = E.load_asset(path)
-        if not isinstance(tex[role], unreal.Texture2D):
-            raise RuntimeError('Missing County texture ' + path)
+    tex = _county_textures()
     dither = unreal.load_object(None, '/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA.DitherTemporalAA')
     if not dither:
         raise RuntimeError('Missing DitherTemporalAA')
@@ -606,18 +595,169 @@ def build_county_materials(folder):
     return tuple(made)
 
 
-def _county_graph(mat, tex, dither):
+def _county_textures():
+    # Resolve every dependency before creating either package. Never import or retag a scan here.
+    paths = {'Sand': '/Game/Backdrop/Textures/T_GroundSand_D', 'Edge': '/Game/RoadEdge/T_RoadEdge_M'}
+    for role in ('Patch_D', 'Noise', 'Grit', 'RangeCliff_D', 'RangeBasalt_D', 'RangeRock_N', 'Range_B'):
+        paths[role] = DEST + '/T_FF_' + role
+    for role in ('Sand_H', 'Sand_N', 'Sand_R', 'Crust_D', 'Crust_N', 'Gravel_D', 'Gravel_N', 'Grit'):
+        paths['Fab' + role] = '/Game/Licensed/Fab20261116/Ground/T_Fab1116_' + role
+    for layer in ('GravelRoad', 'CrackedMud'):
+        for suffix in ('BaseColor', 'Normal', 'ORH'):
+            role = layer + '_' + suffix
+            paths[role] = '/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_' + role
+    tex = {}
+    for role, path in paths.items():
+        tex[role] = E.load_asset(path)
+        if not isinstance(tex[role], unreal.Texture2D):
+            raise RuntimeError('Missing County texture ' + path)
+    return tex
+
+
+def county_elevation_texture(folder, samples, filename):
+    """UE Landscape vertex layout. RG = unsigned height, BA = normal XY.
+    Preserve the exact 0.5 cm quantum. One uncompressed texel per shared
+    vertex, no streaming or filtering across the Landscape diagonal.
+    """
+    import array
+    import math
+    import struct
+    size = 1009
+    if len(samples) != size*size:
+        raise ValueError('County survey extent')
+    normals = array.array('d', [0.]) * (3 * len(samples))
+    for y in range(size-1):
+        for x in range(size-1):
+            i = x+y*size
+            k = i+size+1
+            for j, dx, dy in ((i+1, samples[i]-samples[i+1], samples[i+1]-samples[k]),
+                              (i+size, samples[i+size]-samples[k], samples[i]-samples[i+size])):
+                scale = 1./math.sqrt(dx*dx + dy*dy + 400.*400.)
+                for v in (3*i, 3*j, 3*k):
+                    normals[v] += dx*scale
+                    normals[v+1] += dy*scale
+                    normals[v+2] += 400.*scale
+    # TGA stores BGRA. Keep the actual vertex grid in the upper left of a
+    # power-of-two texture, sampled with integer texel Load in the function.
+    pixels = bytearray(1024*1024*4)
+    for i, z in enumerate(samples):
+        h = int((z-7500.)*2)+32768
+        if not (0<=h<65536 and 7500.+(h-32768)*.5==z):
+            raise ValueError('not a County height')
+        x,y,w = normals[3*i:3*i+3]
+        k = 127.5/math.sqrt(x*x+y*y+w*w)
+        struct.pack_into('4B',pixels,4*(i%size+i//size*1024),int(128+x*k),h&255,h>>8,int(128+y*k))
+    with filename.open('xb') as f:
+        f.write(struct.pack('<BBBHHBHHHHBB',0,0,2,0,0,0,0,0,1024,1024,32,40))
+        f.write(pixels)
+    path = folder+'/'+filename.stem
+    if E.does_asset_exist(path):
+        raise FileExistsError(path)
+    task = unreal.AssetImportTask()
+    for key, value in dict(filename=str(filename),destination_path=folder,automated=True,save=False,
+                           replace_existing=False).items():
+        task.set_editor_property(key,value)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    image = E.load_asset(path)
+    if not image or image.blueprint_get_size_x()!=1024 or image.blueprint_get_size_y()!=1024:
+        raise RuntimeError('County height texture import')
+    for key, value in dict(srgb=False,never_stream=True,compression_settings=unreal.TextureCompressionSettings.TC_VECTOR_DISPLACEMENTMAP,
+                           mip_gen_settings=unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS,
+                           filter=unreal.TextureFilter.TF_NEAREST).items():
+        image.set_editor_property(key,value)
+    return image
+
+
+def county_blend_function(folder, image):
+    name = 'MF_S47_GroundBlend'
+    if E.does_asset_exist(folder+'/'+name):
+        raise FileExistsError(name)
+    fn = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name,folder,unreal.MaterialFunction,
+                                                                unreal.MaterialFunctionFactoryNew())
+    if not fn or fn.get_name()!=name:
+        raise RuntimeError(name)
+    _county_graph(fn, _county_textures(), None, image)
+    L.update_material_function(fn)
+    return fn
+
+
+def contact_lookup(mat, image, world):
+    # A rebased world still projects in the active Landscape's coordinate
+    # system. Add the survey origin ONLY for addressing the height texture.
+    origin = node(mat, unreal.MaterialExpressionVectorParameter,-7200,-1550,
+                  parameter_name='CountySurveyOriginCm',default_value=unreal.LinearColor(0.,0.,0.,0.),
+                  use_custom_primitive_data=True,primitive_data_index=24)
+    grid = node(mat, unreal.MaterialExpressionTextureObject,-7200,-1230,texture=image,
+                sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    f3, f4 = unreal.CustomMaterialOutputType.CMOT_FLOAT3, unreal.CustomMaterialOutputType.CMOT_FLOAT4
+    height = custom(mat, """
+float2 g = (Pos.xy + Shift.xy)/400. + 504.;
+int2 p = clamp(int2(floor(g)),int2(0,0),int2(1007,1007));
+float2 f = saturate(g-p);
+int2 mid = f.x>f.y ? int2(1,0) : int2(0,1);
+float4 a = Grid.Load(int3(p,0));
+float4 b = Grid.Load(int3(p+mid,0));
+float4 c = Grid.Load(int3(p+1,0));
+float4 surveySample = a*(1.-max(f.x,f.y))+b*abs(f.x-f.y)+c*min(f.x,f.y);
+float2 xy = surveySample.ba*2.-1.;
+float h = 7500. + (dot(surveySample.rg,float2(65280.,255.))-32768.)*.5-Shift.z;
+return float4(xy,sqrt(saturate(1.-dot(xy,xy))),h);
+""", dict(Pos=world,Shift=origin,Grid=grid),f4,-6490,-1160)
+    pos = custom(mat,'return float3(P.xy,H.w);',dict(P=world,H=height),f3,-5640,-1230)
+    normal = custom(mat,'return normalize(H.xyz);',dict(H=height),f3,-5640,-730)
+    return pos,normal
+
+
+def add_ground_contact(mat, function, height_cm):
+    """Decorate only the three existing PBR outputs of a County-local master copy."""
+    mp = unreal.MaterialProperty
+    call = L.create_material_function_call(mat,function,-1150,8800)
+    if not mat.get_editor_property('tangent_space_normal') or not call:
+        raise RuntimeError('Expected tangent-space input '+mat.get_name())
+    # Material-specific falloff without changing object UVs or vertex displacement.
+    k = custom(mat, 'return pow(saturate(K),%.6f);' % (24./height_cm),
+               dict(K=(call,'Contact')),unreal.CustomMaterialOutputType.CMOT_FLOAT1,-730,9360)
+    for i,(prop,output) in enumerate(((mp.MP_BASE_COLOR,'Soil'),(mp.MP_NORMAL,'NormalWS'),(mp.MP_ROUGHNESS,'Rough'))):
+        src = L.get_material_property_input_node(mat,prop)
+        if not src:
+            raise RuntimeError('Missing '+str(prop)+' on '+mat.get_name())
+        pin = L.get_material_property_input_node_output_name(mat,prop)
+        sample_node = call
+        if prop==mp.MP_NORMAL:
+            sample_node = node(mat,unreal.MaterialExpressionTransform,-870,8910,
+                               transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
+                               transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_TANGENT)
+            wire(call,output,sample_node,'')
+            output = ''
+        result = lerp(mat,src,sample_node,k,-490,8550+i*320,pin_a=pin,pin_b=output)
+        if prop==mp.MP_NORMAL:
+            unit = node(mat,unreal.MaterialExpressionNormalize,-250,8820)
+            wire(result,'',unit,'')
+            result = unit
+        if not L.connect_material_property(result,'',prop):
+            raise RuntimeError('Contact failed: '+mat.get_name()+' '+str(prop))
+    errors = list(map(str,L.recompile_material(mat)))
+    if errors:
+        raise RuntimeError(mat.get_name()+': '+' / '.join(errors))
+
+
+def _county_graph(mat, tex, dither, image=None):
     """Centimetres in world space. No mesh UVs, vertex paint, runtime tint or parallax required."""
     f1, f2, f3, f4 = (getattr(unreal.CustomMaterialOutputType, 'CMOT_FLOAT%d' % i) for i in range(1, 5))
     st = unreal.MaterialSamplerType
     linear, normal = st.SAMPLERTYPE_LINEAR_COLOR, st.SAMPLERTYPE_NORMAL
     gray, colour, masks = st.SAMPLERTYPE_LINEAR_GRAYSCALE, st.SAMPLERTYPE_COLOR, st.SAMPLERTYPE_MASKS
-    mat.set_editor_property('tangent_space_normal', False)
+    if image is None:
+        mat.set_editor_property('tangent_space_normal', False)
     if dither:
         mat.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
         mat.set_editor_property('used_with_instanced_static_meshes', True)
-    wp = node(mat, unreal.MaterialExpressionWorldPosition, -4700, -1000)
-    n = node(mat, unreal.MaterialExpressionVertexNormalWS, -4700, -740)
+    world = node(mat, unreal.MaterialExpressionWorldPosition, -7100 if image else -4700, -1000)
+    if image is not None:
+        wp, n = contact_lookup(mat,image,world)
+    else:
+        wp = world
+        n = node(mat, unreal.MaterialExpressionVertexNormalWS, -4700, -740)
 
     def expr(code, out, x, y, **inputs):
         return custom(mat, code, inputs, out, x, y)
@@ -685,9 +825,14 @@ return 1.-smoothstep(.25,1.,u+j*saturate(4.*(u-.25))*saturate(6.*(1.-u)));
                     f3, -900, -1520, Soil=soil, Road=road, K=cover)
         detail = expr('return lerp(S.xy,G.xy,K);', f2, -940, 240, S=soil_n, G=road_n, K=cover)
     else:
-        layers = {key: node(mat, unreal.MaterialExpressionLandscapeLayerSample, -2450, 1460+i*170,
-                            parameter_name=key, preview_weight=0.)
-                  for i, key in enumerate(('Sand', 'Arroyo', 'Gravel', 'Cliff', 'RoadClear'))}
+        keys = ('Sand', 'Arroyo', 'Gravel', 'Cliff', 'RoadClear')
+        if image is not None:
+            # The read-only survey must prove zero weight on all five targets.
+            zero = node(mat, unreal.MaterialExpressionConstant,-2450,1460,r=0.)
+            layers = dict.fromkeys(keys,zero)
+        else:
+            layers = {key: node(mat, unreal.MaterialExpressionLandscapeLayerSample, -2450, 1460+i*170,
+                                parameter_name=key, preview_weight=0.) for i,key in enumerate(keys)}
         grain = scan('Grit', uv(GRIT_SPAN, 1420), 1420)
         weights = expr("""
 float slope = degrees(acos(saturate(normalize(N).z)));
@@ -748,6 +893,21 @@ return lerp(D,float3(y.x*T.y+z.x*T.z,x.x*T.x+z.y*T.z,x.y*T.x+y.y*T.y),W.z);
 """, f3, -330, 1900, D=delta, W=weights, T=tri, NX=rock['NX'], NY=rock['NY'], NZ=rock['NZ'])
     world_normal = expr('float3 v=normalize(N); return normalize(v+.78*(D-v*dot(v,D)));',
                         f3, -230, 420, N=n, D=delta)
+    if image is not None:
+        # Mask follows the triangle under each pixel. Disturb the transition
+        # width rather than the height, so that the foot itself stays closed.
+        width = node(mat, unreal.MaterialExpressionScalarParameter,-1520,7600,
+                     parameter_name='GroundContactCm',default_value=24.)
+        cover = expr("""
+float band = max(.1, Width*(.70+.40*G.b+.25*(A.g-.5)+.22*(C.r-.5)));
+float z = Pos.z-FloorPos.z;
+return (Width>0.) ? (1.-smoothstep(.015,1.,z/band)) : 0.;
+""",f1,-850,7690,Pos=world,FloorPos=wp,Width=width,G=grit,A=a,C=crust)
+        for i,(key,value) in enumerate((('Soil',base),('NormalWS',world_normal),
+                                        ('Rough',rough),('Contact',cover))):
+            dst = node(mat, unreal.MaterialExpressionFunctionOutput,420,i*390,output_name=key,sort_priority=i)
+            wire(value,'',dst,'')
+        return
     spec = node(mat, unreal.MaterialExpressionScalarParameter, -410, -570, parameter_name='DrySpecular', default_value=.3)
     props = unreal.MaterialProperty
     output = {props.MP_BASE_COLOR: base, props.MP_NORMAL: world_normal,

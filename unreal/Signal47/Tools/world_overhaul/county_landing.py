@@ -1052,6 +1052,140 @@ def feather_pass(write):
     record('result.json',dict(geometry=before,asphalt=sorted(paved),shoulders=len(shoulders)))
 
 
+BLEND_FOLDER = NEW+'Finish/Contact'
+BLEND_TAG = 'S47.County.GroundBlend'
+BLEND_ROCK = {'SM_County_ClusterRock': 'M_Fab1116_ClusterRock', 'SM_County_CliffXL14': 'M_Fab1123_CliffXL14',
+              'SM_County_Formation': 'M_Fab1116_Formation'}
+BLEND_FUEL = {'Service StationSigns 001 pole': ('M_CalicheLift_StationSignPole',),
+              'Store_gasStation': ('M_Stucco','M_ConcreteClean','M_Block')}
+BLEND_STATION = {'SM_TR_Radio_Shell': ('M_TR_Radio_Concrete',),
+                 'EastWingNative_SM_EW_Shell': ('EW_Shell_Plinth','EW_Shell_Concrete')}
+
+
+def ground_contact(mode):
+    """Stage the MESA/ravine proof before touching either station. Fail on any unknown edits."""
+    import array
+    import runpy
+    lib = ue.MaterialEditingLibrary
+    tools = ue.AssetToolsHelpers.get_asset_tools()
+    api = runpy.run_path(str(PROJECT/'Tools/freeformterrain/import_ground_relief.py'))
+    second = mode in ('blend-stations','check-stations')
+    verify = mode.startswith('check-')
+    write = mode in ('blend-ground','blend-stations')
+    original = OUT.parent/'read-contact'
+    survey = json.loads((original/'result.json').read_bytes())
+    require(all(not v or v[1]==0. for k,v in survey['layers'].items() if k!='Height'), 'painted targets require weight capture')
+    expected = json.loads((OUT.parent/('blend-ground' if second else 'reopen-feather')/'actors.json').read_bytes())
+    if not verify:
+        require(inventory(NEW,reload=False,extra=951,filename='before.json')==expected,'unrecognized map edits')
+    levels = ('AM1420/Caliche_Town','SARO/SARO_Observatory') if second else (ENTRY,'Fuel/Caliche_Town')
+    if write:
+        signed = json.loads((OUT.parent/('check-ground' if second else 'read-contact')/'inputs.json').read_bytes())
+        for package in levels:
+            rel = NEW[6:]+package+'.umap'
+            ensure_backup(rel,signed['protected'][str(CONTENT/rel)])
+    actors = ACTORS.get_all_level_actors()
+    land, = [a for a in actors if isinstance(a,ue.Landscape)]
+    require(land.get_editor_property('landscape_material').get_outermost().get_name()==NEW+'Finish/M_S47_CountyLandscape','ground')
+    layer = ue.get_editor_subsystem(ue.LandscapeEditorSubsystem)
+    samples = array.array('f',layer.get_heightmap_data(land,'None'))
+    require(hashlib.sha256(samples).hexdigest()==survey['layers']['Height'][2],'changed heightmap')
+    require(vec(land.get_actor_location())==[-201600.,-201600.,7500.] and vec(land.get_actor_transform().scale3d)==[400.,400.,64.],'grid')
+    created = {}
+    if not second and not verify:
+        require(not any((CONTENT/BLEND_FOLDER[6:]).glob('*')),'existing contact assets')
+        tex = api['county_elevation_texture'](BLEND_FOLDER,samples,OUT/'T_S47_CountyHeights.tga')
+        created[tex.get_name()] = tex
+        fn = api['county_blend_function'](BLEND_FOLDER,tex)
+        created[fn.get_name()] = fn
+    else:
+        fn = ue.load_asset(BLEND_FOLDER+'/MF_S47_GroundBlend')
+    require(fn and len(lib.get_material_function_outputs(fn))==4,'ground function')
+    def duplicate(src,name):
+        require(not ue.EditorAssetLibrary.does_asset_exist(BLEND_FOLDER+'/'+name),name)
+        asset = tools.duplicate_asset(name,BLEND_FOLDER,src)
+        require(asset and asset.get_name()==name,name)
+        created[name]=asset
+        return asset
+
+    def bind(name):
+        source = survey['materials'][name]
+        key = 'GB_'+name
+        if verify:
+            return ue.load_asset(BLEND_FOLDER+'/'+key)
+        if key in created:
+            return created[key]
+        material = ue.load_asset(source['path'])
+        base = material.get_base_material()
+        require(base.get_path_name()==source['base'] and source['space'] and 'BLEND_OPAQUE' in source['mode'], name)
+        master = 'GB_'+base.get_name()
+        if master not in created:
+            clone = duplicate(base,master)
+            api['add_ground_contact'](clone,fn,24 if name in BLEND_ROCK.values() else 10)
+        if material!=base:
+            parent = material.get_editor_property('parent')
+            inherited = created[master]
+            if parent!=base:
+                # Preserve the glTF intermediary's double-sided static switches.
+                require(parent.get_outermost().get_name()=='/InterchangeAssets/gltf/MaterialInstances/MI_Default_Opaque_DS'
+                        and parent.get_editor_property('parent')==base, 'unknown parent chain '+name)
+                middle = 'GB_'+parent.get_name()
+                if middle not in created:
+                    bridge = duplicate(parent,middle)
+                    lib.set_material_instance_parent(bridge,inherited)
+                    lib.update_material_instance(bridge)
+                inherited = created[middle]
+            instance = duplicate(material,key)
+            lib.set_material_instance_parent(instance,inherited)
+            lib.update_material_instance(instance)
+        return created[key]
+
+    sets = BLEND_STATION if second else BLEND_FUEL
+    counts, touched = Counter(), {}
+    for actor in actors:
+        owner = actor.get_level().get_outermost().get_name()[len(NEW):]
+        if owner not in levels:
+            continue
+        name = actor.get_actor_label()
+        for comp in actor.get_components_by_class(ue.StaticMeshComponent):
+            if not comp.static_mesh:
+                continue
+            mesh = comp.static_mesh.get_name()
+            targets = (BLEND_ROCK[mesh],) if not second and mesh in BLEND_ROCK else sets.get(name)
+            if not targets:
+                continue
+            row = expected[actor.get_editor_property('actor_guid').to_string().upper()]
+            obj, = [m for m in row['meshes'] if m[0]==comp.get_name()]
+            for target in targets:
+                slot, = [j for j,v in enumerate(obj[2]) if v==survey['materials'][target]['path']]
+                mat = bind(target)
+                require(mat,target)
+                obj[2][slot] = mat.get_path_name()
+                if not verify:
+                    actor.modify()
+                    comp.modify()
+                    comp.set_material(slot,mat)
+                require(comp.get_material(slot)==mat,'binding '+target)
+                counts[target]+=1
+            tags = list(comp.get_editor_property('component_tags'))
+            if not verify:
+                require(BLEND_TAG not in list(map(str,tags)),name)
+                comp.set_editor_property('component_tags',tags+[ue.Name(BLEND_TAG)])
+            require(BLEND_TAG in list(map(str,comp.get_editor_property('component_tags'))),name)
+            require(comp.get_custom_primitive_data_index_for_vector_parameter('CountySurveyOriginCm')==24,'data slot '+name)
+            touched[owner]=actor.get_level().get_outermost()
+    need = {key:1 for names in sets.values() for key in names}
+    if not second:
+        need.update(M_Fab1116_ClusterRock=135,M_Fab1123_CliffXL14=22,M_Fab1116_Formation=2)
+    require(counts==need and set(touched)==set(levels),str(counts))
+    require(inventory(NEW,reload=False,extra=951)==expected,'actor, material or collision drift')
+    if write:
+        for asset in created.values():
+            require(ue.EditorAssetLibrary.save_loaded_asset(asset,False),asset.get_name())
+        require(ue.EditorLoadingAndSavingUtils.save_packages(list(touched.values()),False),'save County levels')
+    record('result.json',dict(mode=mode,counts=counts,created=list(created),levels=levels,height=survey['layers']['Height'][2]))
+
+
 def ground_blend_survey():
     '''Extract the live merged landscape, plus the actual geometry/material bindings. Never save a level here.'''
     import array
@@ -1107,6 +1241,8 @@ def main():
                 ue.SystemLibrary.is_unattended() and not EDITOR.get_game_world() and
                 EDITOR.get_editor_world().get_outermost().get_name() == NEW + ENTRY, 'wrong finish context')
         mode = os.environ['S47_COUNTY_FINISH']
+        if mode in ('blend-preview','blend-ground','check-ground','blend-stations','check-stations'):
+            return ground_contact(mode)
         if mode == 'contact-survey':
             return ground_blend_survey()
         if mode in ('feather', 'check-feather'):
