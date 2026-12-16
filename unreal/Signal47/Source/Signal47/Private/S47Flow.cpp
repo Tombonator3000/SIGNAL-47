@@ -1905,7 +1905,7 @@ namespace
   TArray<FTarget> Path;
   int32 Logged=-1, Index=0, Stage=0, Stop=0, Cash=0;
   double Time=0, Idle=0, Fuel=0, Distance=0, OffAirWait=0;
-  FVector2D Last=FVector2D::ZeroVector;
+  FVector2D Last=FVector2D::ZeroVector, DoorStep=FVector2D::ZeroVector, PhotoSpot=FVector2D::ZeroVector;
   bool bTown=false, bRadio=false;
   FString Print;
 
@@ -1922,7 +1922,7 @@ namespace
     FTarget P{};
     if (!LexTryParseString(P.At.X,*Row[0]) || !LexTryParseString(P.At.Y,*Row[1])
         || !LexTryParseString(P.Speed,*Row[2]) || !LexTryParseString(P.Stop,*Row[3])
-        || P.At.ContainsNaN() || !(P.Speed>=1. && P.Speed<=20.) || (P.At-Prev).Size()>1.6) return false;
+        || P.At.ContainsNaN() || !(P.Speed>=1. && P.Speed<=20.) || (P.At-Prev).Size()<=.01 || (P.At-Prev).Size()>1.6) return false;
     if (P.Stop)
     {
      const FVector2D Stops[]={{-458.1,2357.4925},{554.,1708.},{35.4,0.}};
@@ -2000,6 +2000,16 @@ namespace
     {
      if (!Read(Dir) || !Game->EastWing || !Game->EastWing->GarageShut() || Game->Web->DishCount()!=27)
       return TEXT("route, arrays or garage");
+     // Live walker binding, both edges and the centre of the truck ramp.
+     if (!P.LandFloor) return TEXT("missing walker terrain query");
+     for (double X : {6.7, 9.8, 12.9})
+      for (double Z : {12.4, 14.5, 16.6})
+      {
+       const double Height=P.LandFloor(X,Z);
+       if (!FMath::IsNearlyEqual(Height,-.6*(Z-12.4)/4.2,.001))
+        return FString::Printf(TEXT("ramp x=%.2f z=%.2f height=%.4f"),X,Z,Height);
+      }
+     UE_LOG(LogS47Flow,Display,TEXT("S47 Journey truck ramp 9 points: 0/-30/-60 cm"));
      Next(20); break;
     }
     case 20:
@@ -2159,6 +2169,17 @@ namespace
     case 13:
     {
      if (Time<.5) break;
+     // Walk clear of the bonnet before aiming across the Jeep. Return along
+     // that same side to the door, so both use and sight keep normal collision.
+     if (Index<2 || Path[Index-1].Stop!=2) return TEXT("missing AM approach");
+     DoorStep=Feet;
+     PhotoSpot=Feet+4.*(Path[Index-1].At-Path[Index-2].At).GetSafeNormal();
+     Next(131); break;
+    }
+    case 131:
+    {
+     if (!Walk(PhotoSpot.X,PhotoSpot.Y,.23)) break;
+     // Expected E13 facade independent of the album's live actor resolver.
      const FVector Target(572.15,-62.667,1725.);
      const FVector To=Target-FVector(P.Pos.X,P.FloorY+P.Eye,P.Pos.Z);
      P.Yaw=FMath::Atan2(-To.X,-To.Z);
@@ -2170,16 +2191,23 @@ namespace
     {
      if (Time<.6) break;
      Game->FieldCamera->Sync();
+     UE_LOG(LogS47Flow,Display,TEXT("S47 Journey shutter area=%s eye=%s ray=%s"),*World.Area,*P.EyeUE().ToString(),*P.ForwardUE().ToString());
+     FHitResult Sight;
+     if (P.GetWorld()->LineTraceSingleByChannel(Sight,P.EyeUE(),P.EyeUE()+P.ForwardUE()*4000.,ECC_Visibility,
+         FCollisionQueryParams(SCENE_QUERY_STAT(S47CountyShutter),true)))
+      UE_LOG(LogS47Flow,Display,TEXT("S47 Journey sight %s at %.2f m"),*GetNameSafe(Sight.GetComponent()),Sight.Distance/100.);
      const auto Shot=Game->Night->Album->Expose();
      Game->FieldCamera->Raise(false); Game->UI->Viewfinder(false);
-     UE_LOG(LogS47Flow,Display,TEXT("S47 Journey photograph %s %s"),*Shot.Id,*Shot.Text);
+     UE_LOG(LogS47Flow,Display,TEXT("S47 Journey photograph %s %s pose=%d bytes=%d"),*Shot.Id,*Shot.Text,Shot.Pose && Shot.Pose->Valid(),Shot.Url.Len());
      if (!Shot.Pose || !Shot.Pose->Valid() || !Shot.Url.StartsWith(TEXT("data:image/")) ||
          (!Shot.Text.Contains(TEXT("1420")) && !Shot.Text.Contains(TEXT("studio")) && !Shot.Text.Contains(TEXT("Earl at the microphone"))))
       return TEXT("missing radio photograph");
      Print=Shot.Id;
      Photo(Dir,TEXT("studio.png")); Next(15);break;
     }
-    case 15: if (Time>.7) Next(5);break;
+    case 15:
+     if (Time>.7 && Walk(DoorStep.X,DoorStep.Y,.23)) Next(5);
+     break;
     case 17:
      if (Time<1.) break;
      if (!bTown || !bRadio || Print.IsEmpty() || Distance<12000. || Index!=Path.Num() || !S47SaroSave::InStation(Game))

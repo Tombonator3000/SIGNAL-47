@@ -204,6 +204,29 @@ namespace S47AlbumSubjects
 		US47World* World = M->World;
 		const FString Area = World ? World->Area : Web->Area();
 
+		// County E keeps the saro leg while driving across the county and on exit.
+		// Resolve its actual radio actors regardless of the legacy road/diner branch.
+		const double Day = FMath::Fmod(FMath::Fmod(D.Clock ? D.Clock() : 0, 86400.0) + 86400.0, 86400.0);
+		const bool bOnAir = Day < 4 * 3600 || Day > 20 * 3600;
+		const FThing Studio = { TEXT("studio"), bOnAir ? TEXT("Earl at the microphone") : TEXT("the studio"), 1.5, 40, bOnAir ? 1.8 : 1.0, TEXT("1420") };
+		const FThing AMDoor = { TEXT("amDoor"), TEXT("1420 AM"), 1.5, 120, 1, TEXT("1420") };
+		if (bCountyE)
+		{
+			FVector DoorPoint, WindowPoint;
+			if (CountyRadioPoints(Scene, DoorPoint, WindowPoint))
+			{
+				auto RadioSubject = [&Add](const FThing& T, const FVector& Point)
+				{
+					Add(T.Name, { Point }, [&T](FS47Subject& S)
+					{
+						S.R = T.R; S.Max = T.Max; S.W = T.W; S.Group = T.Group;
+					});
+				};
+				RadioSubject(Studio, WindowPoint);
+				RadioSubject(AMDoor, DoorPoint);
+			}
+		}
+
   // Ordinary Freeform cattle: subjects follow the actual shown herd and its
   // mode-reconciled root, never the Story ninth-cow photo/event identities.
   if(S47FarmWorld::Enabled(M)&&S47FarmWorld::HouseVisible(M))
@@ -282,32 +305,17 @@ namespace S47AlbumSubjects
 		else if (Area == TEXT("diner") || Area == TEXT("road"))
 		{
 			Things(TEXT("world.diner.proxies."), DINER, UE_ARRAY_COUNT(DINER));
-			const double Day = FMath::Fmod(FMath::Fmod(D.Clock ? D.Clock() : 0, 86400.0) + 86400.0, 86400.0);
-			const bool bOnAir = Day < 4 * 3600 || Day > 20 * 3600;
 			// (world/Town.ts's people and the deputy's car as they are now: not ported yet; nobody in)
 			const FS47Town* TownState = D.M->TownLayer ? D.M->TownLayer->Town.Get() : nullptr;
 			const FThing Town[] = {
 				{ TEXT("pumps"), TEXT("the gas station"), 4, 250, 1.2, nullptr }, { TEXT("gasWindow"), TEXT("the attendant behind the night window"), 0.8, 30, 2, nullptr },
 				{ TEXT("sheriffWindow"), TownState && TownState->bDeputyIn ? TEXT("the deputy at his desk") : TEXT("the sheriff's substation"), 2, 150, TownState && TownState->bDeputyIn ? 1.8 : 1.1, nullptr },
 				{ TEXT("laundromat"), TEXT("the laundromat"), 3, 150, 1, nullptr }, { TEXT("cinema"), TEXT("The Plaza"), 4, 250, 1.2, TEXT("plaza") }, { TEXT("marquee"), TEXT("the marquee"), 2, 250, 1.1, TEXT("plaza") },
-				{ TEXT("studio"), bOnAir ? TEXT("Earl at the microphone") : TEXT("the studio"), 1.5, 40, bOnAir ? 1.8 : 1.0, TEXT("1420") }, { TEXT("amDoor"), TEXT("1420 AM"), 1.5, 120, 1, TEXT("1420") },
+				Studio, AMDoor,
 				{ TEXT("souvenir"), TEXT("the souvenir shop"), 1.5, 120, 1.1, nullptr }, { TEXT("letters"), TEXT("the church sign"), 1.2, 80, 0.9, TEXT("church") }, { TEXT("churchDoor"), TEXT("the church"), 3, 250, 1, TEXT("church") },
 				{ TEXT("feed"), TEXT("the feed store"), 3, 150, 0.9, nullptr }, { TEXT("payphone"), TEXT("the payphone"), 0.3, 12, 0.9, nullptr }, { TEXT("tv1"), TEXT("a lit window"), 0.8, 40, 0.6, nullptr },
 				{ TEXT("tv2"), TEXT("a lit window"), 0.8, 40, 0.6, nullptr }, { TEXT("kitchen"), TEXT("a lit window"), 0.8, 40, 0.5, nullptr },
 			};
-			if (bCountyE)
-			{
-				FVector DoorPoint, WindowPoint;
-				if (CountyRadioPoints(Scene,DoorPoint,WindowPoint))
-				{
-					for (const FThing& T : Town)
-					{
-						if (!T.Group || FCString::Strcmp(T.Group,TEXT("1420"))!=0) continue;
-						const FVector& Point = FCString::Strcmp(T.Key,TEXT("studio"))==0 ? WindowPoint : DoorPoint;
-						Add(T.Name, { Point }, [&T](FS47Subject& S) { S.R=T.R; S.Max=T.Max; S.W=T.W; S.Group=T.Group; });
-					}
-				}
-			}
 			if (Web->Obj(TEXT("world.town.group"))) Things(TEXT("world.town.proxies."), Town, UE_ARRAY_COUNT(Town));
 			if (TownState)
 			{
