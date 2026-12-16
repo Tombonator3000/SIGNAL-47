@@ -643,6 +643,7 @@ def plant_pass(mode):
     require(land.get_level() == LEVEL.get_current_level(), 'not on E')
     heights = array.array('f', ue.get_editor_subsystem(ue.LandscapeEditorSubsystem).get_heightmap_data(land, 'None'))
     boxes = cover_masks(actors)
+    additional = 937 + sum('Caliche6B.DistantRim' in map(str,a.tags) for a in actors)
     context = EDITOR.get_editor_world()
     groups = {}
     for a in actors:
@@ -676,13 +677,13 @@ def plant_pass(mode):
     if mode == 'refresh':
         # Only re-seed still-owned, unedited groups. Preserve all other actors.
         original_rows = json.loads((prior/'actors.json').read_bytes())
-        actual_rows = inventory(NEW, reload=False, extra=937+len(groups), filename='guards.json')
+        actual_rows = inventory(NEW, reload=False, extra=additional+len(groups), filename='guards.json')
         for comp in groups.values():
             guid = comp.get_owner().get_editor_property('actor_guid').to_string().upper()
             require(original_rows.get(guid)==actual_rows[guid], 'manual group change')
         ensure_backup(NEW[6:] + ENTRY + '.umap', os.environ['S47_COUNTY_EXPECTED_SHA'])
     if write:
-        original = inventory(NEW, reload=False, extra=937+len(groups), filename='before.json')
+        original = inventory(NEW, reload=False, extra=additional+len(groups), filename='before.json')
         if not groups:
             require(original == json.loads((OUT.parent/'reopen-surface/actors.json').read_bytes()), 'unexpected edit')
         plans, meshes, sizes, traces = {}, {}, {}, {}
@@ -745,7 +746,7 @@ def plant_pass(mode):
                 c.add_instances(batch,False,True,False)
                 require(c.get_instance_count()==len(batch), key)
             ACTORS.set_selected_level_actors([])
-    rows = inventory(NEW, reload=False, extra=937+len(groups))
+    rows = inventory(NEW, reload=False, extra=additional+len(groups))
     result = dict(groups={k:signature(c) for k,c in groups.items()}, masks=len(boxes),
                   heights=hashlib.sha256(heights).hexdigest())
     for key,c in groups.items():
@@ -760,6 +761,94 @@ def plant_pass(mode):
     record('result.json', result)
 
 
+def rim_geometry(heights):
+    """Extend only beyond the four Landscape boundaries. Model a basin with broken distant ridges."""
+    from math import sin, cos, atan2
+    require(len(heights) == 1009**2, 'unexpected landscape resolution')
+    border = [(i,0) for i in range(1008)] + [(1008,i) for i in range(1008)]
+    border += [(1008-i,1008) for i in range(1008)] + [(0,1008-i) for i in range(1008)]
+    n = len(border)
+    vertices, triangles = [], []
+    # Distance beyond edge in m, fraction following edge elevation, height and relief.
+    rings = ((0,1.,0,0), (22,.98,1,2), (110,.8,10,8), (275,.64,36,34),
+             (460,.44,81,67), (540,.4,89,85), (730,.38,67,60), (965,.28,112,77),
+             (1250,.22,168,120), (1570,.15,128,82), (2020,.11,222,141),
+             (2350,.05,257,175), (2700,0,145,88), (3600,0,300,194), (5100,0,90,34))
+    for j,(d,w,z,relief) in enumerate(rings):
+        for i,(u,v) in enumerate(border):
+            x,y = (u-504)*4, (v-504)*4
+            angle = atan2(y,x)
+            phase = .00078*d
+            bench = sin(5*angle + phase) + .37*cos(11*angle-2*phase)
+            rib = .26*sin(39*angle+phase) + .14*cos(87*angle+3*phase)+.06*sin(223*angle-phase)
+            lift = min(1., max(-1., .74*bench + rib))
+            height = heights[1009*v+u]*w + 100.*(z + relief*lift)
+            radius = 1. + d*(1.+.09*cos(11*angle)+.047*sin(39*angle))/2016.
+            vertices.append((100*x*radius,100*y*radius,height))
+            if j:
+                a = (j-1)*n+i
+                b = (j-1)*n+(i+1)%n
+                triangles.extend(((a,b+n,a+n),(a,b,b+n)))  # UE normals use Edge2 cross Edge1
+    return vertices, triangles
+
+
+RANGE = NEW + 'Scenery/SM_CountyBasinRim'
+
+
+def rim_pass(write):
+    land, = [a for a in ACTORS.get_all_level_actors() if isinstance(a, ue.Landscape)]
+    require(land.get_level()==LEVEL.get_current_level(), 'select persistent landscape')
+    rows = json.loads((OUT.parent/'reopen-contact/actors.json').read_bytes())
+    tag = 'Caliche6B.DistantRim'
+    material = land.get_editor_property('landscape_material')
+    if write:
+        ensure_backup(NEW[6:] + ENTRY + '.umap', 'ae662c19618e4b67b7098f6dc597f76019fe744e75d786c56ed967ca9614080c')
+        require(not ue.EditorAssetLibrary.does_asset_exist(RANGE) and
+                not (CONTENT / (RANGE[6:] + '.uasset')).exists(), 'existing rim')
+        require(inventory(NEW, reload=False, extra=950, filename='before.json')==rows, 'unexpected actor')
+        require(not any(tag in map(str,a.tags) for a in ACTORS.get_all_level_actors()), 'duplicate rim')
+        heights = ue.get_editor_subsystem(ue.LandscapeEditorSubsystem).get_heightmap_data(land, 'None')
+        vertices, triangles = rim_geometry(heights)
+        buffers = ue.GeometryScriptSimpleMeshBuffers()
+        buffers.set_editor_property('vertices', [ue.Vector(*point) for point in vertices])
+        buffers.set_editor_property('uv0', [ue.Vector2D((x+900000)/1800000,(y+900000)/1800000) for x,y,_ in vertices])
+        buffers.set_editor_property('triangles', [ue.IntVector(*face) for face in triangles])
+        dyn = ue.DynamicMesh()
+        ue.GeometryScript_MeshEdits.append_buffers_to_mesh(dyn,buffers)
+        opts = ue.GeometryScriptCreateNewStaticMeshAssetOptions()
+        opts.set_editor_property('enable_collision',False)
+        opts.set_editor_property('enable_recompute_normals',True)
+        opts.set_editor_property('enable_recompute_tangents',True)
+        mesh, ok = ue.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh(dyn,RANGE,opts)
+        require(mesh and ok==ue.GeometryScriptOutcomePins.SUCCESS and mesh.get_outermost().get_name()==RANGE, RANGE)
+        mesh.set_material(0,material)
+        a = ACTORS.spawn_actor_from_class(ue.StaticMeshActor,ue.Vector(),ue.Rotator())
+        require(a and a.get_level()==land.get_level(), 'wrong level')
+        a.set_actor_label('Caliche Basin | Distant ridges')
+        a.set_folder_path('Caliche6B/Desert/Backdrop')
+        a.set_editor_property('tags',[ue.Name(tag)])
+        c = a.static_mesh_component
+        c.set_mobility(ue.ComponentMobility.STATIC)
+        c.set_static_mesh(mesh)
+        c.set_cast_shadow(False)
+        c.set_collision_enabled(ue.CollisionEnabled.NO_COLLISION)
+        a.set_actor_enable_collision(False)
+        ACTORS.set_selected_level_actors([])
+    a, = [a for a in ACTORS.get_all_level_actors() if tag in map(str,a.tags)]
+    c = a.static_mesh_component
+    mesh = c.static_mesh
+    require(mesh and mesh.get_outermost().get_name()==RANGE and mesh.get_num_triangles(0)==112896 and
+            c.get_material(0)==material and not c.get_editor_property('cast_shadow') and
+            not a.get_actor_enable_collision() and c.get_collision_enabled()==ue.CollisionEnabled.NO_COLLISION
+            and vec(a.get_actor_location())==[0.,0.,0.], 'rim geometry or binding')
+    verified = inventory(NEW, reload=False, extra=951)
+    require(all(verified.get(k)==v for k,v in rows.items()), 'changed existing actors')
+    if write:
+        require(ue.EditorAssetLibrary.save_loaded_asset(mesh, False), 'save rim mesh')
+        require(LEVEL.save_current_level(), 'save rim')
+    record('result.json', dict(mesh=RANGE, triangles=mesh.get_num_triangles(0), actors=len(verified)))
+
+
 def main():
     require(PROJECT == Path.home() / 'SIGNAL-47/unreal/Signal47', PROJECT)
     if os.environ.get('S47_COUNTY_FINISH'):
@@ -767,6 +856,8 @@ def main():
                 ue.SystemLibrary.is_unattended() and not EDITOR.get_game_world() and
                 EDITOR.get_editor_world().get_outermost().get_name() == NEW + ENTRY, 'wrong finish context')
         mode = os.environ['S47_COUNTY_FINISH']
+        if mode in ('rim', 'check-rim'):
+            return rim_pass(mode=='rim')
         if mode in ('plant', 'refresh', 'check-plant'):
             return plant_pass(mode)
         if mode in ('surface', 'check-surface'):
