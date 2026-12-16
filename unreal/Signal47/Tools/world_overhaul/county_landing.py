@@ -341,8 +341,154 @@ def block_pass(mode):
     ue.log('S47 COUNTY BLOCKS ' + mode + ' ' + str(len(added)))
 
 
+GLASS = '/Game/Licensed/TripoFleet/jeep2/Materials/M_Jeep2_Glass'
+LETTERS, READER = 'M_SignLetterLit', 'M_SignReaderLit'
+
+
+def survey_finish():
+    lib = ue.MaterialEditingLibrary
+    report = {}
+    for path in (GLASS, SIGNS + 'Materials/' + LETTERS, SIGNS + 'Materials/' + READER, service(DIGITS)):
+        m = ue.load_asset(path)
+        require(m, path)
+        graph = {}
+        for node in lib.get_material_expressions(m):
+            row = {}
+            if isinstance(node, ue.MaterialExpressionVectorParameter):
+                row.update(key=str(node.get_editor_property('parameter_name')), value=str(node.get_editor_property('default_value')))
+            if isinstance(node, ue.MaterialExpressionTextureSample):
+                row['texture'] = str(node.get_editor_property('texture'))
+            graph[node.get_name()] = row
+        for key in ('MP_BASE_COLOR', 'MP_EMISSIVE_COLOR', 'MP_SPECULAR'):
+            prop = getattr(ue.MaterialProperty, key)
+            n = lib.get_material_property_input_node(m, prop)
+            graph[key] = [n.get_name(), lib.get_material_property_input_node_output_name(m, prop)] if n else []
+        graph['mode'] = str(m.get_editor_property('translucency_lighting_mode'))
+        report[path] = graph
+    actors = ACTORS.get_all_level_actors()
+    land, = [a for a in actors if isinstance(a, ue.Landscape)]
+    report['land'] = [land.get_editor_property('landscape_material').get_path_name(), str(land.get_actor_bounds(False))]
+    report['range'] = str(ue.load_asset('/Game/FreeformTerrain/SM_FF_Range').get_bounding_box())
+    for actor in actors:
+        if actor.get_actor_label() not in ('6B_Road_gate','6B_Road_ravine'):
+            continue
+        for m in actor.get_components_by_class(ue.HierarchicalInstancedStaticMeshComponent):
+            report[actor.get_actor_label() + '.' + m.get_name()] = [
+                m.get_instance_count(), m.get_editor_property('cast_shadow'),
+                [str(m.get_instance_transform(i, world_space=True)) for i in range(min(4, m.get_instance_count()))]]
+    record('result.json', report)
+
+
+def ensure_backup(rel, digest):
+    for f in (CONTENT / rel, OUT / 'recovery' / rel):
+        require(f.is_file() and hashlib.sha256(f.read_bytes()).hexdigest() == digest, f)
+
+
+def sign_material(name):
+    """Copy the board into the County package. Keep the runtime power parameter."""
+    lib = ue.MaterialEditingLibrary
+    mat = ue.AssetToolsHelpers.get_asset_tools().duplicate_asset(
+        name, NEW + 'Service', ue.load_asset(SIGNS + 'Materials/' + name))
+    require(mat and mat.get_path_name() == service(name), name)
+    nodes = lib.get_material_expressions(mat)
+    factor, = [n for n in nodes if isinstance(n, ue.MaterialExpressionVectorParameter)
+               and str(n.get_editor_property('parameter_name')) == 'EmissiveFactor']
+    color = factor.get_editor_property('default_value')
+    require(abs(color.r - 1.9) < .001, 'unexpected sign brightness')
+    ratio = .45 / color.r
+    factor.set_editor_property('default_value', ue.LinearColor(.45, color.g * ratio, color.b * ratio, color.a))
+    if name == LETTERS:
+        sample, = [n for n in nodes if isinstance(n, ue.MaterialExpressionTextureSample)
+                   and n.get_editor_property('texture').get_name() == 'T_M_SignLetterLit_base_color']
+        mask = lib.create_material_expression(mat, ue.MaterialExpressionSmoothStep, -850, -500)
+        mask.set_editor_property('const_min', .35)
+        mask.set_editor_property('const_max', .60)
+        blend = lib.create_material_expression(mat, ue.MaterialExpressionLinearInterpolate, -590, -500)
+        blend.set_editor_property('const_a', .015)
+        blend.set_editor_property('const_b', 1.)
+        link = lib.connect_material_expressions
+        require(link(sample, 'G', mask, 'Value') and link(mask, '', blend, 'Alpha'), 'sign ink')
+        for i, key in enumerate(('MP_BASE_COLOR', 'MP_EMISSIVE_COLOR', 'MP_SPECULAR')):
+            prop = getattr(ue.MaterialProperty, key)
+            prev = lib.get_material_property_input_node(mat, prop)
+            pin = lib.get_material_property_input_node_output_name(mat, prop)
+            mul = lib.create_material_expression(mat, ue.MaterialExpressionMultiply, -225, -420 + i * 185)
+            require(prev and link(prev, pin, mul, 'A') and link(blend, '', mul, 'B')
+                    and lib.connect_material_property(mul, '', prop), key)
+    errors = list(lib.recompile_material(mat))
+    require(not errors, errors)
+    return mat
+
+
+def optical_pass(write):
+    import runpy
+    fuel = NEW + 'Fuel/Caliche_Town'
+    path = GLASS[6:] + '.uasset'
+    if write:
+        ensure_backup(path, 'c2008842db6b044141df07b1e6e22982804cafce38a82132fa513b4cffc7592e')
+        ensure_backup(fuel[6:] + '.umap', '25549e052eea0c5fc4f483d848746aa6cc31f3112a3c6695e5e472e841dfceaf')
+        for name in (LETTERS, READER):
+            require(not ue.EditorAssetLibrary.does_asset_exist(service(name)) and
+                    not (CONTENT / NEW[6:] / 'Service' / (name + '.uasset')).exists(), name)
+        glass = runpy.run_path(str(PROJECT / 'Tools/tripofleet/import_assets.py'))['fix_jeep2_glass']()
+        signs = {name: sign_material(name) for name in (LETTERS, READER)}
+    else:
+        glass = ue.load_asset(GLASS)
+        signs = {name: ue.load_asset(service(name)) for name in (LETTERS, READER)}
+    require(glass.get_editor_property('translucency_lighting_mode') ==
+            ue.TranslucencyLightingMode.TLM_VOLUMETRIC_PER_VERTEX_NON_DIRECTIONAL, 'glass mode')
+    for name, mat in signs.items():
+        require(mat and mat.get_path_name() == service(name), name)
+        nodes = ue.MaterialEditingLibrary.get_material_expressions(mat)
+        glow, = [n for n in nodes if isinstance(n, ue.MaterialExpressionVectorParameter)
+                 and str(n.get_editor_property('parameter_name')) == 'EmissiveFactor']
+        require(abs(glow.get_editor_property('default_value').r - .45) < .001, name)
+        if name == LETTERS:
+            mask, = [n for n in nodes if isinstance(n, ue.MaterialExpressionSmoothStep)]
+            require(abs(mask.get_editor_property('const_min')-.35) < .001 and
+                    abs(mask.get_editor_property('const_max')-.60) < .001, 'ink thresholds')
+    source = json.loads((PROJECT / 'Saved/UE59/AP2/sites-reopen/placed.json').read_bytes())
+    changes = {SIGNS + 'Materials/' + k + '.' + k: v for k, v in signs.items()}
+    for row in source.values():
+        if row['owner'] == 'Fuel/Caliche_Town':
+            for mesh in row['meshes']:
+                mesh[2] = [changes[s].get_path_name() if s in changes else s for s in mesh[2]]
+    counts = Counter()
+    for a in ACTORS.get_all_level_actors():
+        if a.get_level().get_outermost().get_name() != fuel:
+            continue
+        for m in a.get_components_by_class(ue.StaticMeshComponent):
+            for i, mat in enumerate(m.get_materials()):
+                if mat and write and mat.get_path_name() in changes:
+                    m.modify()
+                    m.set_material(i, changes[mat.get_path_name()])
+                    mat = m.get_material(i)
+                if mat and mat.get_name() in signs:
+                    require(mat == signs[mat.get_name()], 'wrong sign binding')
+                    counts[mat.get_name()] += 1
+    require(counts == {LETTERS:90, READER:1}, counts)
+    checked = inventory(NEW, reload=False, extra=937)
+    require(checked == source, 'unexpected change in optical pass')
+    if write:
+        for asset in (glass, *signs.values()):
+            require(ue.EditorAssetLibrary.save_loaded_asset(asset, False), asset.get_name())
+        level, = {a.get_level() for a in ACTORS.get_all_level_actors() if a.get_level().get_outermost().get_name() == fuel}
+        require(ue.EditorLoadingAndSavingUtils.save_packages([level.get_outermost()], False), 'save Fuel only')
+    record('result.json', dict(bindings=counts, actors=len(checked),
+                               glass=str(glass.get_editor_property('translucency_lighting_mode'))))
+
+
 def main():
     require(PROJECT == Path.home() / 'SIGNAL-47/unreal/Signal47', PROJECT)
+    if os.environ.get('S47_COUNTY_FINISH'):
+        require(OUT.parent == PROJECT / 'Saved/UE59/AP3' and OUT.resolve() == OUT and
+                ue.SystemLibrary.is_unattended() and not EDITOR.get_game_world() and
+                EDITOR.get_editor_world().get_outermost().get_name() == NEW + ENTRY, 'wrong finish context')
+        mode = os.environ['S47_COUNTY_FINISH']
+        if mode in ('optics', 'check-optics'):
+            return optical_pass(mode == 'optics')
+        require(mode == 'survey', 'unsupported finish mode')
+        return survey_finish()
     if os.environ.get('S47_COUNTY_BLOCKS'):
         require(OUT.resolve() == OUT and ue.SystemLibrary.is_unattended(), 'unattended editor only')
         return block_pass(os.environ['S47_COUNTY_BLOCKS'])
