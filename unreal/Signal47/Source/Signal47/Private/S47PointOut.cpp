@@ -15,14 +15,13 @@
 // PLAN-CHECK-5 / P3: see S47PointOut.h.
 namespace S47PointOutLocal
 {
- TAutoConsoleVariable<int32> CvPointOut(TEXT("s47.case.PointOut"),1,TEXT("PLAN-CHECK-5 / P3: OUT ON THE LAND points out one place a day (a thing moved there since yesterday, yesterday's bearing, a place heard of, else one nobody has named), pencilled on the map and said on the case board and NOW; out there the night watch is held (the tested board's magnetometer control is read there only). A 1420 caller's statement backed up by a registered photograph is confirmed by Earl in his next turn, with his recorded words only, and the town's trust is one up. 1 on, 0 exactly as before. Read live."));
- TAutoConsoleVariable<int32> CvSpineFirst(TEXT("s47.case.SpineFirst"),1,TEXT("N-27: one pointer a night. On a night the beat table holds a place all night (not the displayed row), OUT ON THE LAND points at that place when its control can be read there (and no mission holds it), else it stands aside tonight; a pick already shown that morning is kept when the place does not fit; it never points somewhere else beside the spine's place. Tonight's lure still goes first. 1 on, 0 exactly as before. Read live."));
+ // S47: case.PointOut and case.SpineFirst burned in (always enabled)
  const TCHAR* const Mark=TEXT("-AT-");
  // the event places' catalogue, as a pure table (no world): the titles a place is said by
  const FS47EventPlaces& Catalogue(){static const FS47EventPlaces C(nullptr);return C;}
 }
 
-bool S47PointOut::On(){return S47PointOutLocal::CvPointOut.GetValueOnGameThread()!=0;}
+bool S47PointOut::On(){return true;}
 
 S47PointOut::FPick S47PointOut::Choose(const TArray<FString>& Moved,const TArray<TPair<FString,double>>& Bearings,const TArray<FString>& Heard,const FString& Unknown,uint32 Turn)
 {
@@ -124,7 +123,7 @@ bool S47PointOut::LureNow(const FS47FreeformSession& F,FPick& OutPick)
  return LureFirst(true,true,Place,Az,Fits(Place),OutPick);
 }
 
-bool S47PointOut::SpineOn(){return S47PointOutLocal::CvSpineFirst.GetValueOnGameThread()!=0;}
+bool S47PointOut::SpineOn(){return true;}
 bool S47PointOut::SpineFirst(bool bOn,const FString& SpinePlace,bool bFits,FPick& OutPick)
 {
  OutPick=FPick();

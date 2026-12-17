@@ -41,7 +41,7 @@
 // PHOTO-WALL-20261124: prints stuck up anywhere on the darkroom's walls. See S47DarkroomWall.h.
 namespace S47DarkroomWallLocal
 {
- TAutoConsoleVariable<int32> CvPhotoWall(TEXT("s47.photo.Wall"),1,TEXT("PHOTO-WALL-20261124: 1 any developed print can be stuck up on the darkroom's walls where the player aims (from the wet bench's result or the album, T), tilted a little, overlapping freely; Use on one takes it down; up to 80, the oldest coming down past that; 0 no pinning and nothing shown (what was pinned stays in the save)."));
+ // S47: photo.Wall burned in (always enabled); keep saro.PinAnywhere until C4
  TAutoConsoleVariable<int32> CvPinAnywhere(TEXT("s47.saro.PinAnywhere"),1,TEXT("SARO-WALLS-20261127 (Tom 27 Nov): 1 a print (or, with s47.saro.WallFinds, a poster had) pins on any wall inside the SARO building, not just the darkroom: upright, never a door, glass, a frame or anything Use finds; a click elsewhere goes to the world as usual; one cap (80) for all of SARO; Use on one: look, take it down or move it. 0 the darkroom only, as before (pins elsewhere stay in the save, hidden)."));
  const TCHAR* const WlId=TEXT("darkroom:wall");
  const TCHAR* const WlParent=TEXT("yard.occluders[2]"); // the lab group, as the darkroom switch
@@ -69,8 +69,8 @@ namespace S47DarkroomWallLocal
 using namespace S47DarkroomWallLocal;
 
 FS47DarkroomWall::~FS47DarkroomWall(){Life.Reset();}
-bool FS47DarkroomWall::On(){return CvPhotoWall.GetValueOnAnyThread()!=0;}
-bool FS47DarkroomWall::Anywhere(){return On()&&CvPinAnywhere.GetValueOnAnyThread()!=0;}
+bool FS47DarkroomWall::On(){return true;}
+bool FS47DarkroomWall::Anywhere(){return CvPinAnywhere.GetValueOnAnyThread()!=0;}
 
 // ---------- the pure rules ----------
 

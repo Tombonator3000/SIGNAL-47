@@ -42,12 +42,11 @@ namespace S47EnlargerLocal
 	// DARKROOM-BENCH-20261122: the enlarger on the bench beside the wet trays (SM_PhotoLab_EnlargerDetail's bounds, S47PhotoLabDetail.cpp:
 	// centre 17.00, 1.44, -5.41 m, half 0.24 by 0.46 by 0.24), its use box a little out from the wall so the eye finds it from the room.
 	const FVector MachineAt(17.0, 1.40, -5.25), MachineSize(.52, .95, .52);
-	TAutoConsoleVariable<int32> CvEnlarger(TEXT("s47.photo.Enlarger"), 1, TEXT("DARKROOM-BENCH-20261122 (Tom 26 Nov): 1 the machine beside the wet bench is the enlarger, used where it stands (pick a developed print and a part of it; a print of the enlargement costs $1 of paper and three minutes of the night); 0 no machine, the wet bench opens the enlarger when nothing waits, no time spent."));
 	const TCHAR* const PartNames[9] = { TEXT("the upper left"), TEXT("the top"), TEXT("the upper right"), TEXT("the left"), TEXT("the middle"), TEXT("the right"), TEXT("the lower left"), TEXT("the bottom"), TEXT("the lower right") };
 }
 
 const TCHAR* const FS47Enlarger::MachineId = TEXT("photo:enlarger");
-bool FS47Enlarger::MachineOn() { return S47EnlargerLocal::CvEnlarger.GetValueOnAnyThread() != 0; }
+bool FS47Enlarger::MachineOn() { return true; }
 
 // ---------- the pure rules ----------
 

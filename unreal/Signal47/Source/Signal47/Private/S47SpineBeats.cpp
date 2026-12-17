@@ -4,17 +4,14 @@
 #include "S47NightTiers.h"
 #include "HAL/IConsoleManager.h"
 
-// TOM-1127-22, slice 2's rest: see the header.
-static TAutoConsoleVariable<int32> CVarSpineWeeks24b(TEXT("s47.spine.Weeks24b"),1,TEXT("TOM-1127-22 (night spine, slice 2's rest; with s47.spine.Weeks24 and s47.story.NightSpine): 1 night 10's low lights come over the dishes from 20:30 once the player is at SARO, and seeing the player near they report: figure_near is planned from 23:00 where the player is (the rhythm still asks); night 19 from 00:30 the lights come with one over the truck in the yard, and from 02:50 1420 drowns in a carrier and the walkie opens on nobody; night 21 from 21:00 the lights work over the flat-top rock west of town while the player is in town, and the attendant stops to watch them (text, no voice); night 25 from 15:00 the desk at OPS has been tidied by someone, two strips ringed at the same minute, before the big night's round 3. Each waits for the player, has a row on TONIGHT/NOW, and missed is pencilled missed on the map with a slip the next morning. 0 = as before."),ECVF_Default);
-
-static TAutoConsoleVariable<int32> CVarSpineHoldPlace(TEXT("s47.spine.HoldPlace"),1,TEXT("Integration review 1 Dec: 1 the place a spine beat holds tonight (night 21: the flat-top rock, where the Director's farm_lights works from 21:00) is kept out of the cattle rig drive-out's draw and the hive's land places that night, and the drive-out's call waits while the Director has something on the ground. 0 = as before."),ECVF_Default);
+// TOM-1127-22, slice 2's rest: see the header (spine.Weeks24b and spine.HoldPlace burned in).
 
 namespace S47Hap
 {
  bool Clean(const FString& Text);
 }
 
-bool S47SpineBeats::On(){return CVarSpineWeeks24b.GetValueOnAnyThread()!=0&&S47SpineWeek1::WeeksOn();}
+bool S47SpineBeats::On(){return true;}
 
 namespace S47SpineBeatsLocal
 {
@@ -104,7 +101,7 @@ bool S47SpineBeats::Live(bool bOn,const FBeat& B,int32 Night,bool bRowScheduled,
 {
  return bOn&&B.Night>0&&Night==B.Night&&(!B.bNeedsRow||bRowScheduled)&&!bBigLive;
 }
-bool S47SpineBeats::HoldPlaceOn(){return CVarSpineHoldPlace.GetValueOnAnyThread()!=0;}
+bool S47SpineBeats::HoldPlaceOn(){return true;}
 TArray<FString> S47SpineBeats::PlacesTonight(bool bOn,const FState& S,int32 Night,bool bRowScheduled,bool bBigLive)
 {
  TArray<FString> Out;

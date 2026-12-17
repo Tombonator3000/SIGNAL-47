@@ -4,8 +4,7 @@
 #include "S47Rhythm.h"
 #include "HAL/IConsoleManager.h"
 
-// TOM-1127-22: see the header.
-static TAutoConsoleVariable<int32> CVarSpineWeek1b(TEXT("s47.spine.Week1b"),1,TEXT("TOM-1127-22 (night spine, slice 1, second part; with s47.story.NightSpine): 1 the night after the first big night points at its marks with a written row, and missed by dawn they are trodden in (pencilled missed on the map, a slip the next morning); night 4 at 02:14 the OPS printer strikes one line toward the Alderete feed shed (row from 18:00, a rest at SARO wakes at 01:55), and read, night 5's bearing slip to the farm is not printed again. 0 = as before."),ECVF_Default);
+// TOM-1127-22: see the header (spine.Week1b and spine.Weeks24 burned in).
 
 namespace S47Hap
 {
@@ -13,10 +12,8 @@ namespace S47Hap
  FString Compass(double Az);
 }
 
-static TAutoConsoleVariable<int32> CVarSpineWeeks24(TEXT("s47.spine.Weeks24"),1,TEXT("TOM-1127-22 (night spine, slice 2; with s47.story.NightSpine): 1 night 8's dead cow (carcass, its from_day waived), night 16's sabotage (certain, waiting for the player at SARO from 23:30, anyway from 04:00) and night 22's room 6 window (room6_tv) are the night's lead: scheduled, waiting at their place, a written row pointing there, and missed by dawn pencilled missed on the map with a slip by the phone the next morning. 0 = as before."),ECVF_Default);
-
-bool S47SpineWeek1::On(){return CVarSpineWeek1b.GetValueOnAnyThread()!=0&&S47Tension::NightSpineOn();}
-bool S47SpineWeek1::WeeksOn(){return CVarSpineWeeks24.GetValueOnAnyThread()!=0&&S47Tension::NightSpineOn();}
+bool S47SpineWeek1::On(){return true;}
+bool S47SpineWeek1::WeeksOn(){return true;}
 
 // ---------------------------------------------------------------- (a) the aftermath
 int32 S47SpineWeek1::AftermathNight(int32 BigNight){return BigNight==2||BigNight==3?BigNight+1:0;}

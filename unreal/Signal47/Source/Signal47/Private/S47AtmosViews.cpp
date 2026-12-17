@@ -505,7 +505,7 @@ namespace S47AtmosViewsLocal
 		SetCv(TEXT("s47.nighthaze.Density"), W.Density); SetCv(TEXT("s47.nighthaze.Falloff"), W.Falloff);
 		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.eastwing.TubesTest"))) C->Set(bTubes ? 1 : 0, ECVF_SetByConsole);
 		SetCv(TEXT("s47.eastwing.TubeScatter"), -1.f); SetCv(TEXT("s47.eastwing.Beam"), 0.f); SetCv(TEXT("s47.eastwing.BeamScatter"), .8f);
-		SetCv(TEXT("s47.flash.Scatter"), .8f); SetCv(TEXT("s47.nighthaze.HeadScatter"), .5f); SetCv(TEXT("s47.nighthaze.LampScatter"), .4f); SetCv(TEXT("s47.nighthaze.Phase"), -1.f); SetCv(TEXT("s47.nighthaze.MoonScatter"), 1.f);
+		SetCv(TEXT("s47.nighthaze.HeadScatter"), .5f); SetCv(TEXT("s47.nighthaze.LampScatter"), .4f); SetCv(TEXT("s47.nighthaze.Phase"), -1.f); SetCv(TEXT("s47.nighthaze.MoonScatter"), 1.f);
 		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricFog"))) if (C->GetInt() != int32(W.VFog)) C->Set(int32(W.VFog), ECVF_SetByConsole);
 		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.eastwing.LabHaze"))) C->Set(0, ECVF_SetByConsole);
 		const bool bAtmos = bOn && !bPocketMode; // (a pocket view: the rest as the game has it, on and off)

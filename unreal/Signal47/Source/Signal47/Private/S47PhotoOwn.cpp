@@ -2,22 +2,19 @@
 #include "HAL/IConsoleManager.h"
 #include "S47PhotoLoop.h"
 
-// PHOTO-OWN-20261120 (S47PhotoOwn.h): the three settings and the pure rules behind them.
+// PHOTO-OWN-20261120 (S47PhotoOwn.h): photo.OwnFind, QuietBurst, LateTitle burned in.
 
 namespace
 {
- TAutoConsoleVariable<int32> CvOwnFind(TEXT("s47.photo.OwnFind"),1,TEXT("Photo moments (beam_figure, eyes_window, dish_lights, figure_near_close): 1 the view is the player's, the sting stays and the sight stands longer; 0 the view snaps to it as before."));
- TAutoConsoleVariable<int32> CvQuietBurst(TEXT("s47.photo.QuietBurst"),1,TEXT("The array's burst: 1 beeps, printer, finding and map only; 0 with the line on the screen, the thought naming the place and the row in NOW, as before."));
  TAutoConsoleVariable<int32> CvPayText(TEXT("s47.econ.PhotoPayText"),1,TEXT("PLAY-1126-11 (Tom-reported fix): 1 every text says a photograph is paid at the wet bench (not OPS), the pay slip says the week's cap and when it resets, and \"No money left for paper\" says how to earn some; 0 the old texts."));
  TAutoConsoleVariable<int32> CvPayAtOps(TEXT("s47.econ.PayAtOps"),1,TEXT("PAY-AT-OPS-20261127 (Tom): 1 the wet bench and the film counter make the print but pay nothing; the print is filed for pay and the OPS PC's PHOTOGRAPHS tab pays it out (PHOTO PAY), same numbers and weekly cap; 0 the bench and the counter pay, as before."));
- TAutoConsoleVariable<int32> CvLateTitle(TEXT("s47.photo.LateTitle"),1,TEXT("Photographs: 1 only \"Photograph taken.\" at the shutter, what it shows said at the wet bench, no flash pay in the guidance; 0 as before."));
 }
 
 namespace S47PhotoOwn
 {
-bool OwnFind(){return CvOwnFind.GetValueOnAnyThread()!=0;}
-bool QuietBurst(){return CvQuietBurst.GetValueOnAnyThread()!=0;}
-bool LateTitle(){return CvLateTitle.GetValueOnAnyThread()!=0;}
+bool OwnFind(){return true;}
+bool QuietBurst(){return true;}
+bool LateTitle(){return true;}
 bool PayText(){return CvPayText.GetValueOnAnyThread()!=0;}
 bool PayAtBench(){return PayText()&&S47PhotoLoop::BenchPays();}
 bool PayAtOps(){return CvPayAtOps.GetValueOnAnyThread()!=0;}

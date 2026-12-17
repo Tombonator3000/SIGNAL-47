@@ -11,7 +11,7 @@
 
 namespace S47PhotoGazeLocal
 {
-	TAutoConsoleVariable<int32> CvGazeProof(TEXT("s47.photo.GazeProof"), 1, TEXT("PHOTO-GAZE-20261203 (NattForNatt PLAN item 7): 1 a frame taken while a watched thing stands (farm:mesa_light, farm:lamp_edge, a place's lit thing) and lies in the camera's own frame with a clear line from the lens is a seen photograph of it: kept on the frame (saved), its grade one step up (never past CLOSE), SEEN on the developed print, that night's gaze verdict seen and the line \"S47: gaze <id> photo seen\". A frame of the direction alone gets nothing. 0: exactly as before."));
+	// S47: photo.GazeProof burned in (always enabled)
 	struct FStand
 	{
 		FString Id;
@@ -26,7 +26,7 @@ namespace S47PhotoGazeLocal
 	constexpr int32 MostStanding = 16;
 }
 
-bool S47PhotoGaze::On() { return S47PhotoGazeLocal::CvGazeProof.GetValueOnGameThread() != 0; }
+bool S47PhotoGaze::On() { return true; }
 
 void S47PhotoGaze::Stands(const FString& Id, int32 Night, TArrayView<const FVector> PointsUE, double RangeUE, double SlackUE, TArrayView<UPrimitiveComponent* const> Ignore, bool bIndoors, bool bOwnTarget)
 {
@@ -271,8 +271,7 @@ bool S47PhotoGaze::SelfTest(TArray<FString>& Lines)
 		Check(bClean, TEXT("the print's words are plain"));
 	}
 	{
-		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.photo.GazeProof"));
-		Check(Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1, TEXT("s47.photo.GazeProof is there, 1 by default"));
+		Check(On(), TEXT("S47PhotoGaze::On is enabled"));
 	}
 	return bOk;
 }

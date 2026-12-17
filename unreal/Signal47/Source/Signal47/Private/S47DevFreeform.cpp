@@ -429,11 +429,10 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
   StartDirector(TEXT("dusk_orb"),Stage,false,TEXT("The low lights wait for your gaze from anywhere out of doors on the grounds (up to 20 s). Turn round."));
  });
  // STOOD-THERE-20261205 (N-66, s47.photo.StoodThere): the figure on the player's own old footprint, on the next free frame.
- AddDev(E,Orbs,TEXT("Photo: someone stands where you stood"),TEXT("the next free frame has the small figure 15 m ahead of the lens, facing it, on the film only (as if you had stood there on an earlier night); s47.photo.StoodThere must be 1 (log: S47: album: on the film where the player stood)"),[this]
+ AddDev(E,Orbs,TEXT("Photo: someone stands where you stood"),TEXT("the next free frame has the small figure 15 m ahead of the lens, facing it, on the film only (as if you had stood there on an earlier night) (log: S47: album: on the film where the player stood)"),[this]
  {
   FS47Album* Al=M&&M->Night?M->Night->Album.Get():nullptr;
   if(!Al||!M->FieldCamera){Tell(false,TEXT("Freeform only: no camera"));return;}
-  if(!FS47Album::StoodOn()){Tell(false,TEXT("s47.photo.StoodThere is 0: the film keeps no one"));return;}
   if(Al->Left()<=0){Tell(false,TEXT("no film left"));return;}
   M->FieldCamera->bHave=true;M->FieldCamera->Sync();
   Al->DevStoodAhead(15.);

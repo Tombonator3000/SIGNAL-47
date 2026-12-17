@@ -306,11 +306,8 @@ namespace S47Big
 // a row of long soft ellipses along its axis turned to the eye about that axis, a glow over the horizon and one up in the sky are
 // big faint ones turned to the eye, and real lights light the ground under it. Laid out here, pure (three's metres from its foot,
 // y up), so that the self test can count the parts and measure their shapes.
-namespace S47BigFixed
-{
- TAutoConsoleVariable<int32> CvFixed(TEXT("s47.story.BigNightFixed"),1,TEXT("TOM-1127-23 (Tom 27 Nov): 1 the big night's rounds 1 to 3 on nights 13, 16 and 25 (the 30-night story), the shape, hour and place from the seed as before; an older save that is already past a round's night keeps that round's old window. 0 = the old windows (nights 11 to 14, 16 to 19, 23 to 26)."));
-}
-bool FS47Happenings::BigFixedOn(){return S47BigFixed::CvFixed.GetValueOnAnyThread()!=0;}
+// S47: story.BigNightFixed burned in (always enabled)
+bool FS47Happenings::BigFixedOn(){return true;}
 // TOM-1127-23 (review): the fixed round's night overrides calm, so the round is never held to 04:30 or lost for a calm night.
 bool FS47NightRhythm::BigFixedNotCalm(int32 Night)
 {

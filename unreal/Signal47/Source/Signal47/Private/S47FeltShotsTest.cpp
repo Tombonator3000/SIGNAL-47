@@ -62,7 +62,7 @@
 //   -S47Freeform -S47Relaunched -S47FeltShots=/tmp/s47-felt/shots -UserDir=/tmp/s47-felt -unattended -NoCrashDialog -windowed -ResX=2560 -ResY=1440 -log
 namespace S47FeltShotsLocal
 {
- const TCHAR* const FsCvars[]={TEXT("s47.photo.LiveFocus"),TEXT("s47.photo.HoldSteady"),TEXT("s47.field.Needle"),TEXT("s47.field.NeedleFix"),TEXT("s47.field.Questions"),
+ const TCHAR* const FsCvars[]={TEXT("s47.field.Needle"),TEXT("s47.field.NeedleFix"),TEXT("s47.field.Questions"),
   TEXT("s47.field.CastFeel"),TEXT("s47.field.Outcomes"),TEXT("s47.signal.CrosstalkCross"),TEXT("s47.signal.ArrivalFelt"),TEXT("s47.hive.FakeJob")};
  constexpr int32 FsCvarCount=int32(UE_ARRAY_COUNT(FsCvars));
  constexpr int32 FsFirstNight=9,FsTries=5,FsWant=7;

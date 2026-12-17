@@ -1568,9 +1568,8 @@ bool FS47WeekCase::LeaveEarlyOn(){return CvWeekLeaveEarly.GetValueOnAnyThread()!
 static TAutoConsoleVariable<int32> CvWeekTraces(TEXT("s47.week.OutcomeTraces"),1,TEXT("TOM-1127-02 / T13b: 1 the week case's ways out B to E each leave a record the morning after (the shed in the mirror, the same minute on the array, the prints by daylight, the things in the yard), as A does. 0: only A."));
 bool FS47WeekCase::OutcomeTracesOn(){return CvWeekTraces.GetValueOnAnyThread()!=0;}
 
-// ---------------------------------------------------------------- TOM-1127-02: the case closes in words (s47.case.Endings)
-static TAutoConsoleVariable<int32> CvCaseEndings(TEXT("s47.case.Endings"),1,TEXT("TOM-1127-02 (Tom 27 Nov: cases must end clearly): 1 a week case closes, after his morning, with a toast, a notebook page (what was concluded, what it means) and one consequence by its way out (B, C field pay; C, D their attention; E a telex from Dr. Ward's office; A nothing paid), and a closed question on the OPS case board shows CONCLUDED with its explanation. 0: as before."));
-bool FS47WeekCase::EndingsOn(){return CvCaseEndings.GetValueOnAnyThread()!=0;}
+// ---------------------------------------------------------------- TOM-1127-02: the case closes in words (case.Endings burned in)
+bool FS47WeekCase::EndingsOn(){return true;}
 FS47WeekCase::FEnding FS47WeekCase::EndingFor(EOutcome O,const FString& Place,bool bPost)
 {
  FEnding E;

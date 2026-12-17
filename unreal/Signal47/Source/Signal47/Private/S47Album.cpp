@@ -55,13 +55,11 @@ FS47Album::FS47Album(FS47AlbumDeps InD) : D(MoveTemp(InD))
 
 namespace S47AlbumStood
 {
-	TAutoConsoleVariable<int32> CvStoodThere(TEXT("s47.photo.StoodThere"), 1, TEXT("STOOD-THERE-20261205 (N-66): 1 from night 8, after 22:00, a free frame taken 6 to 60 m ahead of a place where an earlier night's frame was taken (same scene, the old lens in the clear) keeps the small figure on that very spot, facing the lens, on the film only. Week 2 and 3 once a week, week 4 on twice; not in the frame the random edge figure is in. Saved. 0: exactly as before."));
-	TAutoConsoleVariable<int32> CvStoodFinale(TEXT("s47.photo.StoodFinale"), 1, TEXT("STOOD-FINALE-20261205 (N-80): 1 from 22:00 at SARO, the first free frame taken while the leaving is under way keeps the small figure on the nearest old place where the player took a frame (6 to 60 m inside the frame; else the place most frames were taken from, if it is well in frame), without the week's quota. Once a night, saved. 0: as s47.photo.StoodThere alone."));
 	/** FS47FreeformSession::NightOf, without the whole session. */
 	int32 NightAt(double Clock) { return FMath::Max(1, int32(FMath::FloorToDouble((Clock - 8 * 3600.) / 86400.)) + 1); }
 }
 
-// S47: body.FilmFog burned in (always enabled)
+// S47: body.FilmFog, photo.StoodThere and photo.StoodFinale burned in (always enabled)
 bool FS47Album::FogOn() { return true; }
 bool FS47Album::VeilsAt(float Dose, bool bOn) { return bOn && FMath::IsFinite(Dose) && Dose >= FogAt; }
 int32 FS47Album::VeilGrade(int32 Grade, float Dose, bool bAlready, bool bOn)
@@ -71,7 +69,7 @@ int32 FS47Album::VeilGrade(int32 Grade, float Dose, bool bAlready, bool bOn)
 }
 FString FS47Album::VeilTail(bool bVeiled) { return bVeiled && FogOn() ? FString(TEXT(" / FOGGED")) : FString(); }
 FString FS47Album::VeilLine(bool bVeiled) { return bVeiled && FogOn() ? FString(TEXT("Veiled over the whole frame, the edges too.")) : FString(); }
-bool FS47Album::StoodFinaleOn() { return S47AlbumStood::CvStoodFinale.GetValueOnGameThread() != 0; }
+bool FS47Album::StoodFinaleOn() { return true; }
 bool FS47Album::StoodFinaleNow(double Hour, bool bDeparting) { return bDeparting && (Hour >= 22.0 || Hour < 6.0); }
 bool FS47Album::StoodFinaleSpent(bool bFinal, bool bDev, bool bFigureInFrame) { return bFinal && !bDev && bFigureInFrame; }
 
@@ -97,7 +95,7 @@ TOptional<FS47Album::FStood> FS47Album::StoodCommon(const TArray<FS47AlbumShot>&
 	return FStood{ S->Pose->Eye, S47AlbumStood::NightAt(S->Clock), Dist };
 }
 
-bool FS47Album::StoodOn() { return S47AlbumStood::CvStoodThere.GetValueOnGameThread() != 0; }
+bool FS47Album::StoodOn() { return true; }
 
 TOptional<FS47Album::FStood> FS47Album::StoodPick(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, const FVector& NowForward, double HalfFovDeg, int32 Night, double Hour, int32 UsedWeek, int32 UsedN, bool bFinale)
 {
@@ -1062,23 +1060,7 @@ bool FS47Album::SelfTest(TArray<FString>& Lines)
 		FS47Album Fin(Deps); Fin.Restore(V); Fin.Data.StoodFinale = 30;
 		FS47Album FinBack(Deps); FinBack.Restore(S47J::Read(S47J::Write(Fin.SaveData())));
 		Check(FinBack.Data.StoodFinale == 30 && !A.SaveData()->HasField(TEXT("stoodFinale")), TEXT("stood finale: the night it was kept survives a Continue; an old save has none"));
-		IConsoleVariable* CvF = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.photo.StoodFinale"));
-		const int32 CvFWas = CvF ? CvF->GetInt() : 1;
-		if (CvF) CvF->Set(0, ECVF_SetByCode);
-		if (CvF && CvF->GetInt() == 0) { Check(!FS47Album::StoodFinaleOn(), TEXT("stood finale: s47.photo.StoodFinale 0 is as N-66")); CvF->Set(CvFWas, ECVF_SetByCode); }
-		else Lines.Add(TEXT("ok album: stood finale: the cvar could not be set here, the 0 check is skipped"));
-		FS47Album Stood(Deps); Stood.Restore(V); Stood.Data.StoodWeek = 3; Stood.Data.StoodN = 1;
-		FS47Album StoodBack(Deps); StoodBack.Restore(S47J::Read(S47J::Write(Stood.SaveData())));
-		Check(StoodBack.Data.StoodWeek == 3 && StoodBack.Data.StoodN == 1 && !A.SaveData()->HasField(TEXT("stoodWeek")), TEXT("stood there: the week it was used survives a Continue; an old save has none"));
-		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.photo.StoodThere"));
-		const int32 CvWas = Cv ? Cv->GetInt() : 1;
-		if (Cv) Cv->Set(0, ECVF_SetByCode);
-		if (Cv && Cv->GetInt() == 0)
-		{
-			Check(!FS47Album::StoodOn(), TEXT("stood there: s47.photo.StoodThere 0 never picks (the dice are as before)"));
-			Cv->Set(CvWas, ECVF_SetByCode);
-		}
-		else { Lines.Add(TEXT("ok album: stood there: the cvar could not be set here (set by a higher priority), the 0 check is skipped")); UE_LOG(LogTemp, Display, TEXT("S47: album self-test: s47.photo.StoodThere did not change on Set, skipped")); }
+		Check(StoodFinaleOn() && StoodOn(), TEXT("stood finale and stood there are enabled"));
 	}
 	// the print with the face: no caption until it has come up, said once, looked at once
 	Clock = 10850 + 45;

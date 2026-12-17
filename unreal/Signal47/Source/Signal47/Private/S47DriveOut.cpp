@@ -331,7 +331,6 @@ bool FS47Happenings::DevDriveOut(double RoadX,double RoadZ,FString& Why)
 {
  auto* F=M?M->Freeform.Get():nullptr;
  if(!F||!F->Places){Why=TEXT("no Freeform session");return false;}
- if(!S47PhotoLoop::DriveOut()){Why=TEXT("s47.photo.DriveOut is 0");return false;}
  const double Clock=F->Clock();
  bDriveOutDev=true;
  DriveOutCalled=FS47FreeformSession::NightOf(Clock);HideDriveOut();

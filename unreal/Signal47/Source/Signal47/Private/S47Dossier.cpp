@@ -17,13 +17,7 @@ namespace Tables
  // The code's working names, as the save has them and as FS47FreeformDirector's photograph groups have them. Never shown.
  // SCEN-DOSSIER-JN-20261122: the five after the month by the scenarios' own words (never the accounts they are from).
  const TCHAR* const KindIds[KindN]={TEXT("roswell"),TEXT("pale"),TEXT("tall"),TEXT("nordic"),TEXT("cosmic"),TEXT("visor"),TEXT("claws"),TEXT("siege"),TEXT("redmist"),TEXT("haul")};
- TAutoConsoleVariable<int32> CvLater(TEXT("s47.dossier.Later"),1,TEXT("SCEN-DOSSIER-JN-20261122: 1 the five figures after the month (J the short one with the visor, K the clawed one, L the small ones at the siege, M the tall one in the red mist, N the one on the haul road) each have a dossier kind of their own: what the player gets of each in its scenario (SHAPE, TAPE, GROUND, LAMP, GEIGER, ANIMALS) goes in that one's file, which stops at MARKS, and the camera claims each figure under its own group. 0 as before: the scenarios keep their finds in their own records only, the haul road's go in the small ones' file, and the camera files the four small figures under the small ones and the red one under the tall figure. A save that has the five keeps them either way."));
- // DOSSIER-23-20261122 (lane C1): slice 3's consequences, each back to before with 0, and the stamp that says what a find did (S47Dossier.h)
- TAutoConsoleVariable<int32> CvNaming(TEXT("s47.dossier.Naming"),1,TEXT("EVIDENCE-DOSSIER slice 3: 1 a file of the unknown is named, and two are filed as one (and taken out again until 08:00), at the binder in the records room. 0 as before (slice 2): the UNKNOWNS divider is read only there too. Names and filings a save already has are kept, shown and counted either way."));
- TAutoConsoleVariable<int32> CvFiledPay(TEXT("s47.dossier.FiledPay"),1,TEXT("EVIDENCE-DOSSIER slice 3: 1 a file FILED (named, at HABITS) gives the $5 field allowance once, under the week's cap. 0 as before: no allowance for it (none is owed later either way: a file is paid when it is filed while this is 1)."));
- TAutoConsoleVariable<int32> CvWardCount(TEXT("s47.dossier.WardCount"),1,TEXT("EVIDENCE-DOSSIER slice 3: 1 Dr. Ward's review gives one point for two of the near three filed each in a file of its own, two for all three, with her line on it. 0 as before: the files filed count for nothing with her, and no slip, stamp or sheet says a file filed goes to her review (DOSSIER-23-20261122)."));
- TAutoConsoleVariable<int32> CvHabitThoughts(TEXT("s47.dossier.HabitThoughts"),1,TEXT("EVIDENCE-DOSSIER slice 3: 1 a file at HABITS comes to mind as the player's own thought, once a night a file (its dark hour coming up on a night out; the lamp raised near one whose answer to the lamp it holds). 0 as before: no such thought."));
- TAutoConsoleVariable<int32> CvLoudStamp(TEXT("s47.dossier.LoudStamp"),1,TEXT("DOSSIER-23-20261122: 1 the stamp where evidence is logged also says when the find has put its file beside another (\"Kept beside UNKNOWN 1 now.\") and when it has filed a file already named (\"Filed under its name. It goes to Dr. Ward's review.\", the last sentence only with s47.dossier.WardCount 1). 0 the stamp as before: the file's number, the kind of evidence and the stage."));
+ // S47: dossier.{Later,Naming,FiledPay,WardCount,HabitThoughts,LoudStamp} burned in (always enabled)
  const TCHAR* const TypeIds[TypeN]={TEXT("shape"),TEXT("tape"),TEXT("ground"),TEXT("lamp"),TEXT("geiger"),TEXT("animals")};
  const TCHAR* const TypeLabels[TypeN]={TEXT("SHAPE"),TEXT("TAPE"),TEXT("GROUND"),TEXT("LAMP"),TEXT("GEIGER"),TEXT("ANIMALS")};
  const TCHAR* const StageWords[4]={TEXT(""),TEXT("OUTLINE"),TEXT("MARKS"),TEXT("HABITS")};
@@ -233,7 +227,7 @@ const TCHAR* StageWord(EStage Stage){return Tables::StageWords[FMath::Clamp(int3
 // SCEN-DOSSIER-JN-20261122: "Midlertidig stopper alle på MARKS" (ALIEN_SCENARIOS part 4): the five after the month with the far two
 bool StopsAtMarks(EKind Kind){return Kind==EKind::Silver||Kind==EKind::Shining||Later(Kind);}
 bool Later(EKind Kind){return Tables::Valid(Kind)&&int32(Kind)>=Tables::LaterFrom;}
-bool LaterOwn(){return Tables::CvLater.GetValueOnAnyThread()!=0;}
+bool LaterOwn(){return true;}
 int32 Reach(EKind Kind){return Later(Kind)?2+int32(Kind)-Tables::LaterFrom:StopsAtMarks(Kind)?1:0;}
 EStage StageFor(EKind Kind,int32 Types,int32 Nights,bool bLamp,int32 Latest,int32 HabitsFrom)
 {
@@ -1392,11 +1386,11 @@ FString MergedLine(const TArray<int32>& Numbers)
  return Said.IsEmpty()?FString():FString(TEXT("Filed in it as one: "))+FString::Join(Said,TEXT(", "))+TEXT(".");
 }
 // ---------- DOSSIER-23-20261122 (lane C1): the switches, and the stamp that says what a find did ----------
-bool NamingOn(){return Tables::CvNaming.GetValueOnAnyThread()!=0;}
-bool FiledPayOn(){return Tables::CvFiledPay.GetValueOnAnyThread()!=0;}
-bool WardCountOn(){return Tables::CvWardCount.GetValueOnAnyThread()!=0;}
-bool HabitThoughtsOn(){return Tables::CvHabitThoughts.GetValueOnAnyThread()!=0;}
-bool LoudStampOn(){return Tables::CvLoudStamp.GetValueOnAnyThread()!=0;}
+bool NamingOn(){return true;}
+bool FiledPayOn(){return true;}
+bool WardCountOn(){return true;}
+bool HabitThoughtsOn(){return true;}
+bool LoudStampOn(){return true;}
 FString BesideStamp(const FString& Title){return Title.IsEmpty()?FString():FString::Printf(TEXT(" Kept beside %s now."),*Title);}
 FString FiledStamp(bool bWard){return bWard?TEXT(" Filed under its name. It goes to Dr. Ward's review."):TEXT(" Filed under its name.");}
 FString LoudStampOf(const FString& Stamp,const TArray<FString>& Beside,bool bFiledNow,bool bLoud,bool bWard)

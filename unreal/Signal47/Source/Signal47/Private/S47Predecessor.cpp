@@ -75,9 +75,7 @@
 #include "UObject/GarbageCollection.h"
 #include "HAL/IConsoleManager.h"
 
-// WARD-DAY2-20261124 (Tom: "la brev fra ward komme dag to"): her sheet on how SARO is assessed comes with the second day's round
-static TAutoConsoleVariable<int32> CVarS47WardYouOnFile(TEXT("s47.ward.YouOnFile"),1,TEXT("N-75: Dr. Ward's assessment letter gets one paragraph about the night sheets that have a light on the land, and ROUTING 7's telex a point 7 about the night operator's file, by the file's stage in the records binder (0 = as before)"),ECVF_Default);
-static TAutoConsoleVariable<int32> CVarS47WardRulesDay2(TEXT("s47.ward.RulesDay2"),1,TEXT("Dr. Ward's assessment sheet comes on day two (0 = old: with the first day's round)"),ECVF_Default);
+// WARD-DAY2-20261124: s47.ward.YouOnFile and s47.ward.RulesDay2 burned in (always enabled)
 
 // TOMTEST-20261125 (Tom, 0.9.208: the control room phone rang, and said so, while he was at the Alderete barn, ~500 m off): a ring is
 // heard and toasted only within this many metres of the control room phone (positional); away from it, it rings unheard. 0 = old.
@@ -472,7 +470,7 @@ void FS47Predecessor::StepNews(double Dt)
  if(!Seen.Contains(Letter)&&!Tray.Contains(Letter)&&!InMailbox(Letter))Send(Letter,true);
  // LOOP-R3A-20261116: the new game's letter is short; how she assesses the station comes on its own sheet with the day's round (Monday,
  // the first day), never twice (read: Seen; waiting: the tray, the box or the carrier's bag)
- {const FString Rules=TEXT("rules");const bool bRulesDue=CVarS47WardRulesDay2.GetValueOnGameThread()<=0||Today>OpensDay;if(bRulesDue&&!bOlder&&!Seen.Contains(Rules)&&!Tray.Contains(Rules)&&!InMailbox(Rules)&&!(F.Mail&&F.Mail->Coming(TEXT("ward:")+Rules)))Send(Rules);}
+ {const FString Rules=TEXT("rules");const bool bRulesDue=Today>OpensDay;if(bRulesDue&&!bOlder&&!Seen.Contains(Rules)&&!Tray.Contains(Rules)&&!InMailbox(Rules)&&!(F.Mail&&F.Mail->Coming(TEXT("ward:")+Rules)))Send(Rules);}
  // Ward's office is shut from 21:00 to 08:00: her letter and her answers wait in the tray and are told the next morning.
  const bool bWardOpen=WardAvailable();
  // Not during the first shift, which clears its own messages at the end: told after it, wherever the letter lies (M7).
@@ -1160,8 +1158,8 @@ FString FS47Predecessor::LetterText() const
  const FString Line=FString::Printf(TEXT("%s %d, 1986"),LongMonths[Dated.GetMonth()-1],Dated.GetDay());
  return X::Letter(bOlder,Line,DateText(AssessDay));
 }
-// ---------- N-75 (s47.ward.YouOnFile): the operator on file, in Ward's letter and ROUTING 7's telex ----------
-int32 FS47Predecessor::YouStageInt(){return CVarS47WardYouOnFile.GetValueOnGameThread()!=0?static_cast<int32>(S47UfoTropes::YouStageNow()):0;}
+// ---------- N-75 (ward.YouOnFile burned in): the operator on file, in Ward's letter and ROUTING 7's telex ----------
+int32 FS47Predecessor::YouStageInt(){return static_cast<int32>(S47UfoTropes::YouStageNow());}
 int32 FS47Predecessor::YouNights(const FS47NightLog& Log)
 {
  int32 N=0;
@@ -1169,7 +1167,7 @@ int32 FS47Predecessor::YouNights(const FS47NightLog& Log)
   if(Sh.Sent>=0&&Sh.Facts.ContainsByPredicate([](const FS47NightLog::FLine& L){return L.Part==FS47NightLog::EPart::Seen&&FS47NightLog::SelfLine(L.Text);}))++N;
  return N;
 }
-FString FS47Predecessor::YouLetter(int32 Nights){return CVarS47WardYouOnFile.GetValueOnGameThread()!=0?YouParagraph(Nights,YouStageInt()):FString();}
+FString FS47Predecessor::YouLetter(int32 Nights){return YouParagraph(Nights,YouStageInt());}
 FString FS47Predecessor::YouParagraph(int32 Nights,int32 Stage)
 {
  if(Nights<=0)return FString();
@@ -1229,7 +1227,7 @@ FString FS47Predecessor::OutcomeLetterBody(EOutcome O) const
 FS47Doc FS47Predecessor::MakeDoc(const FString& Id) const
 {
  FS47Doc D;D.Id=TEXT("reyes_")+Id;D.Kind=TEXT("typed");D.Stamp=TEXT("SARO / DUTY OFFICER");
- if(Id==TEXT("letter")){D.Title=TEXT("Letter from Dr. Ward");D.Page=LetterText();if(CVarS47WardRulesDay2.GetValueOnGameThread()>0)D.Page.ReplaceInline(TEXT("in Monday's post"),TEXT("in tomorrow's post"));}
+ if(Id==TEXT("letter")){D.Title=TEXT("Letter from Dr. Ward");D.Page=LetterText();D.Page.ReplaceInline(TEXT("in Monday's post"),TEXT("in tomorrow's post"));}
  else if(Id==TEXT("rules")){D.Title=TEXT("Dr. Ward, how SARO is assessed");D.Page=X::RulesSheet(DateText(OpensDay),DateText(AssessDay));} // LOOP-R3A-20261116
  else if(Id.StartsWith(TEXT("week-"))&&M&&M->Freeform){D.Title=FString::Printf(TEXT("Dr. Ward, %s"),*Id.Replace(TEXT("week-"),TEXT("week ")));D.Page=M->Freeform->FindingText(TEXT("ward-")+Id);}
  else if(Id==TEXT("assessment")&&M&&M->Freeform){D.Title=TEXT("Dr. Ward's assessment");D.Page=M->Freeform->FindingText(AssessKey());}
@@ -2387,7 +2385,7 @@ TArray<FString> FS47Predecessor::AllText()
  for(const X::FWalkieLine& L:X::WalkieLines())Out.Add(L.Line);
  for(const X::FAskLine& L:X::AskLines())Out.Add(L.Line); // DALEHINT-20261117
  const FString D=TEXT("MONDAY, JUNE 2");
- Out.Add(X::Letter(false,D,D));Out.Add(X::Letter(true,D,D));Out.Add(X::RulesSheet(D,D));Out.Add(X::LetterV1(false,D,D));Out.Add(X::LetterV1(true,D,D));Out.Add(X::RulesSheetV1(D,D));Out.Add(X::WeekNote(1,3,0,20,3,5,20,D,1,PointsToStay,0));Out.Add(X::WeekNote(2,9,2,21,9,0,13,D,7,PointsToStay,1));Out.Add(X::WeekNote(3,9,2,21,9,0,6,D,4,PointsToStay,2));
+ Out.Add(X::Letter(false,D,D));Out.Add(X::Letter(true,D,D));Out.Add(X::RulesSheet(D,D));Out.Add(X::WeekNote(1,3,0,20,3,5,20,D,1,PointsToStay,0));Out.Add(X::WeekNote(2,9,2,21,9,0,13,D,7,PointsToStay,1));Out.Add(X::WeekNote(3,9,2,21,9,0,6,D,4,PointsToStay,2));
  Out.Add(X::Stays(D,30,2,25,0,true));Out.Add(X::KnowsEnough(D,3,0,20,5,D));Out.Add(X::WhatYouKnow());Out.Add(X::ClosedOriginals(D,3,0,20,5,6,2,D));Out.Add(X::ClosedNothing(D,0,0,20,5,D));Out.Add(X::NextOperator(D,D,6,2,3));
  Out.Add(X::TakenWarning(D,2));Out.Add(X::ClosedNow(D));
  Out.Add(X::TakenWarning(D,1));Out.Add(X::HoursSaid(1));Out.Add(X::HoursSaid(2));Out.Add(X::WeekNote(2,9,2,21,9,0,13,D,7,PointsToStay,1)); // LOOP-GONE-LEGIBLE-20261113
@@ -2673,13 +2671,10 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   const FString L=X::Letter(false,FString(),FString());
   Check(Words.Num()<=185&&L.Contains(TEXT("Start at OPS (corner PC)"))&&L.Contains(TEXT("photo lab"))&&L.Contains(TEXT("garage"))&&L.Contains(TEXT("Monday's post"))&&!L.Contains(TEXT("case board"))&&!L.Contains(TEXT("$80")),
    TEXT("the first letter: keys, lights, radio, camera, truck, start at OPS (corner PC), at most ~180 words; the assessment comes on its own sheet"));
-  // WARD-LETTER-20261124 (s47.ward.LetterV2): the texts from before it are still there and hold what the code leans on: the phrase
-  // MakeDoc turns into "in tomorrow's post" (s47.ward.RulesDay2), the limit on the sheet, the case board, why you got the job.
-  const FString Old=X::LetterV1(false,FString(),FString()),OldRules=X::RulesSheetV1(FString(),TEXT("MAY 28")),NowRules=X::RulesSheet(FString(),TEXT("MAY 28"));
-  Check(Old.Contains(TEXT("in Monday's post"))&&L.Contains(TEXT("in Monday's post"))&&Old.Contains(TEXT("Start at OPS (corner PC)"))&&X::LetterV1(true,FString(),FString()).Contains(TEXT("less than $80"))
-   &&OldRules.Contains(TEXT("case board"))&&OldRules.Contains(TEXT("less than $80"))&&OldRules.Contains(TEXT("nobody else wanted it"))&&OldRules.Contains(TEXT("MAY 28"))
-   &&NowRules.Contains(TEXT("case board"))&&NowRules.Contains(TEXT("nobody else wanted it"))&&NowRules.Contains(TEXT("MAY 28"))&&(L==Old||L.Contains(TEXT("\n~ P.S. "))),
-   TEXT("WARD-LETTER: s47.ward.LetterV2 keeps the old letter and sheet reachable; both letters carry 'in Monday's post', both sheets the limit, the case board and why you got the job; the new letter ends on a pencilled P.S."));
+  // WARD-LETTER-20261124 (s47.ward.LetterV2 baked in): the letter carries 'in Monday's post', the sheet carries the limit, the case board and why you got the job; the letter ends on a pencilled P.S.
+  const FString NowRules=X::RulesSheet(FString(),TEXT("MAY 28"));
+  Check(L.Contains(TEXT("in Monday's post"))&&NowRules.Contains(TEXT("case board"))&&NowRules.Contains(TEXT("less than $80"))&&NowRules.Contains(TEXT("nobody else wanted it"))&&NowRules.Contains(TEXT("MAY 28"))&&L.Contains(TEXT("\n~ P.S. ")),
+   TEXT("WARD-LETTER: the letter carries 'in Monday's post' and a pencilled P.S.; the sheet holds the limit, the case board and why you got the job"));
  }
  FTally Knows;Knows.Known=KnownEnough;Knows.bWagon=Knows.bGap=true;Check(Decide(Knows)==EOutcome::KnowsEnough,TEXT("closed, but knowing what can be known"));
  FTally NoWagon=Knows;NoWagon.bWagon=false;NoWagon.Originals=1;Check(Decide(NoWagon)==EOutcome::ClosedOriginals,TEXT("without the wagon it is not enough; the originals remain"));
@@ -2889,13 +2884,7 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
     }
    }
    Check(bTel,TEXT("N-75: ROUTING 7's point 7 by stage (INCOMPLETE under HABITS, on file at HABITS, as before or boxed by outcome), stage 0 is today's telex letter for letter"));
-   {
-    IConsoleVariable* Cv=CVarS47WardYouOnFile.AsVariable();const int32 Was=Cv->GetInt();
-    Cv->Set(0,ECVF_SetByCode);const bool bOff=YouLetter(3).IsEmpty()&&YouStageInt()==0;
-    Cv->Set(1,ECVF_SetByCode);const bool bOn=!YouLetter(3).IsEmpty();
-    Cv->Set(Was,ECVF_SetByCode);
-    Check(bOff&&bOn,TEXT("N-75: with s47.ward.YouOnFile 0 the letter has no paragraph and the stage is 0; with 1 it has"));
-   }
+   Check(!YouLetter(3).IsEmpty(),TEXT("N-75: Ward's letter includes the night-sheet paragraph when nights > 0"));
    Check(RoutingYou(0,EOutcome::Stays,7).IsEmpty(),TEXT("N-75: no file, no point 7"));
   }
   // The flow, step by step through the rules Step goes by: the letter read on day 30 at 10:00; the telex the next morning; the credits

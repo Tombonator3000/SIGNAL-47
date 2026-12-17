@@ -554,8 +554,8 @@ FString CleanId(const FString& Text)
  return Out;
 }
 
-static TAutoConsoleVariable<int32> CVarNo47Guard(TEXT("s47.story.No47Guard"),1,TEXT("NO47-GUARD-20261127 (Tom 27 Nov, «Fjern 47 vern», TOM-1127-01): 1 the lint no longer refuses 47 and 1947 in Freeform text (the 47 seconds, forty-seven, 1947, '47, a clock ending :47); every other limit stands. 0 = the guard stands, as before."),ECVF_Default);
-bool No47Guard(){return CVarNo47Guard.GetValueOnAnyThread()!=0;}
+// NO47-GUARD-20261127: story.No47Guard burned in
+bool No47Guard(){return true;}
 FString LintText(const FString& Text){return LintTextWith(Text,!No47Guard());}
 FString LintTextWith(const FString& Text,bool bGuard47)
 {

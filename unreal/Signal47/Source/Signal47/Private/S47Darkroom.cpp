@@ -332,23 +332,20 @@ void FS47Darkroom::Refresh(bool bForce)
 bool FS47Darkroom::LifeOn(){return CvDarkroomLife.GetValueOnAnyThread()!=0;}
 namespace S47DarkroomBenchLocal
 {
- bool bForcedSteps=false; // StepsForTest set the three steps for a harness
- TAutoConsoleVariable<int32> CvBenchOnePress(TEXT("s47.photo.BenchOnePress"),1,TEXT("DARKROOM-BENCH-20261122 (Tom 26 Nov: «ett trykk»): 1 one press at the wet bench develops, stops, fixes and hangs the print in one short sequence (the same time, sounds and print); 0 the three steps (develop, fixer, collect)."));
+ bool bForcedSteps=false; // StepsForTest set the three steps for a harness (photo.BenchOnePress cvar burned in)
 }
 void FS47Darkroom::OnePressAfterTest(const TCHAR* Who)
 {
- if(!S47DarkroomBenchLocal::bForcedSteps)return; // only what StepsForTest set: a player's or a run's own 0 stays
+ if(!S47DarkroomBenchLocal::bForcedSteps)return;
  S47DarkroomBenchLocal::bForcedSteps=false;
- S47DarkroomBenchLocal::CvBenchOnePress->Set(1,ECVF_SetByCode);
- UE_LOG(LogTemp,Display,TEXT("S47: darkroom: %s, the bench is one press again (s47.photo.BenchOnePress 1)"),Who?Who:TEXT("a test"));
+ UE_LOG(LogTemp,Display,TEXT("S47: darkroom: %s, the bench is one press again"),Who?Who:TEXT("a test"));
 }
-bool FS47Darkroom::OnePressOn(){return S47DarkroomBenchLocal::CvBenchOnePress.GetValueOnAnyThread()!=0;}
+bool FS47Darkroom::OnePressOn(){return !S47DarkroomBenchLocal::bForcedSteps;}
 void FS47Darkroom::StepsForTest(const TCHAR* Who)
 {
  if(!OnePressOn())return;
  S47DarkroomBenchLocal::bForcedSteps=true;
- S47DarkroomBenchLocal::CvBenchOnePress->Set(0,ECVF_SetByCode);
- UE_LOG(LogTemp,Display,TEXT("S47: darkroom: %s walks the bench's three steps (s47.photo.BenchOnePress 0 for this run)"),Who?Who:TEXT("a test"));
+ UE_LOG(LogTemp,Display,TEXT("S47: darkroom: %s walks the bench's three steps (StepsForTest for this run)"),Who?Who:TEXT("a test"));
 }
 FString FS47Darkroom::OnePressLine(double Minutes)
 {

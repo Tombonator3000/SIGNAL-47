@@ -1,4 +1,5 @@
 #include "S47HudGauges.h"
+#include "HAL/IConsoleManager.h"
 #include "S47TextFix.h"
 #include "S47FieldRadio.h"
 #include "S47Json.h"

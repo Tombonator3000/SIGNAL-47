@@ -41,11 +41,10 @@ namespace
 		{ TEXT("wing-corner"), 19.75,-6.35,FVector(0,0,1.25),false },
 	};
 	double Ease(double X) { X=FMath::Clamp(X,0.,1.); return X*X*(3.-2.*X); }
-	TAutoConsoleVariable<int32> CvSecondLook(TEXT("s47.photo.SecondLook"),1,TEXT("Photographs (PHOTO-SNEAK-20261130): 1 a figure that was seen and went comes back once for a second look from another side within 30 to 90 s (a small one at another window or corner; the figure on the open ground once a night); 0 as before."));
 }
 
 int32 FS47Glimpses::BackNightUsed = 0;
-bool FS47Glimpses::SecondLook() { return CvSecondLook.GetValueOnAnyThread()!=0; }
+bool FS47Glimpses::SecondLook() { return true; }
 double FS47Glimpses::WaitAfter(bool bSeenAndGone, bool bUsed, bool bRule, double Roll, double Normal)
 {
 	if (!bRule || !bSeenAndGone || bUsed) return Normal;

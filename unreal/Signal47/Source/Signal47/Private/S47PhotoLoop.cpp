@@ -26,25 +26,12 @@
 
 namespace
 {
- TAutoConsoleVariable<int32> CvCoherence(TEXT("s47.photo.Coherence"),1,TEXT("Photographs: 1 a frame that shows its subject and a known landmark (the dish array from out on the land, the Baca windmill, the trailer park's water tower, the Mesa Diner's sign) pays $10 more outside the field allowance, said on the slip and the print; 0 as before."));
- TAutoConsoleVariable<int32> CvPayAtPickup(TEXT("s47.photo.PayAtPickup"),1,TEXT("Photographs: 1 a print's claims and its night's field record are registered and paid as it is picked up (SARO's wet bench, the Caliche film counter); OPS files what is left. 0 as before (the bench only with s47.loop.Desk, the counter never)."));
- TAutoConsoleVariable<int32> CvNarrowAfterMiss(TEXT("s47.photo.NarrowAfterMiss"),1,TEXT("Bearings: 1 after two trips into a circle that brought nothing back, the next bearing given is a step narrower (a called-in one never under 15 degrees), and the slip says so; 0 as before."));
- TAutoConsoleVariable<int32> CvPhotoGrade(TEXT("s47.photo.Grade"),1,TEXT("Photographs (PHOTO-GRADE-20261124): 1 each frame with a recorded subject is graded at the shutter (near, centred, watching, coming at the last moment, a landmark with it, a still hand) and the grade, FAINT, FAIR, CLEAR or CLOSE, is on the back of the developed print; it multiplies the claim's pay (x0.75 to x1.6) and Dr. Ward reads it. 0 no grade, as before."));
+ // S47: photo.* cvars burned in (always enabled); keep events.CattleRig2 until C6
  double GPhotoHand=0; // the hand at the shutter, smoothed (NoteHand)
- TAutoConsoleVariable<int32> CvUnseenGrade(TEXT("s47.photo.UnseenGrade"),1,TEXT("Photographs (PHOTO-SNEAK-20261130): 1 a frame of a subject within 30 m that was not watching or coming grades 2 points higher, and watching counts 0 and coming 1: the close frame nobody noticed grades best; 0 the grade's points as before."));
- TAutoConsoleVariable<int32> CvFlashClose(TEXT("s47.photo.FlashClose"),1,TEXT("Photographs (PHOTO-SNEAK-20261130): 1 a flash frame of a subject within the flash's 16 m grades at least CLOSE (the flash still gives the player away and starts the hunt); 0 as before."));
  TAutoConsoleVariable<int32> CvCattleRig2(TEXT("s47.events.CattleRig2"),1,TEXT("PLAY-1126-08: 1 the drive-out's rig is a real pickup (the 1966 C10) and the farm's stock trailer, a driver at the wheel in his cab lamp, cattle heard and kicking in the trailer, the engine idling; it waits until the player is near with it in sight (260 m) or close (60 m) and then backs 14 m in two pulls over 48 s, the reverse lamps lit until 20 s after; 0 the old rig of basic shapes, backing from 700 m as before."));
- // FELT-0212 (S47PhotoLoop.h (f)): the camera felt as it is used
- TAutoConsoleVariable<int32> CvLiveFocus(TEXT("s47.photo.LiveFocus"),1,TEXT("FELT-0212: 1 the Freeform viewfinder reads the subject live: a split-image rangefinder patch closing in steps at 70, 30 and 12 m, a STEADY needle settling as the frame is held, a light meter needle twitching with what is out there and how much they mind you (slammed to the pin with a knock when that jumps), a faint rising tone, the roll's frame counter in the corner; 0 the fixed ROUTINE REFERENCE line as before."));
- TAutoConsoleVariable<int32> CvHoldSteady(TEXT("s47.photo.HoldSteady"),1,TEXT("FELT-0212: 1 a frame held still on its subject for 1.5 s or more grades one point higher (the STEADY needle on its mark); 0 the grade's points as before."));
- TAutoConsoleVariable<int32> CvShutterFeel(TEXT("s47.photo.ShutterFeel"),1,TEXT("FELT-0212: 1 the shutter tells a frame that caught something (its words, a short white hold, the film wound twice, a heartbeat; more for a hot frame) from an empty or black one (its words, a dead click); the grade is still only on the print; 0 as before."));
- // HORROR-SETS-20261202 (the horror critique, 7 and 8)
- TAutoConsoleVariable<int32> CvShutterQuietCaught(TEXT("s47.photo.ShutterQuietCaught"),1,TEXT("HORROR-SETS-20261202: 1 a frame that caught something but was not watched being taken gets only the film wound on twice at the shutter (no 'Something in the frame.', no IN FRAME stamp, no white hold, no heartbeat): whether anything is on it waits for the darkroom; a hot frame keeps its heartbeat and HOT FRAME; 0 as FELT-0212."));
- TAutoConsoleVariable<int32> CvMeterLies(TEXT("s47.photo.MeterLies"),1,TEXT("HORROR-SETS-20261202: 1 the viewfinder's light meter wanders 15% either way of what it reads and now and then twitches up with nothing behind it (about one window in four, seeded by the night); the slam to the pin is still only the real thing; 0 the reading as it is."));
  constexpr uint32 SaltJitter=0x4d4a4954u,SaltFalse=0x4d46414cu,SaltWhen=0x4d57484eu;
  double GPhotoSteady=0; // FELT-0212: how long the frame has been held still on a subject (NoteSteady)
  double GPhotoTurn=0;   // FELT-0212: how fast the view turns with the camera up (NoteTurn)
- TAutoConsoleVariable<int32> CvDriveOut(TEXT("s47.photo.DriveOut"),1,TEXT("Night: 1 once in four nights from night 3, two lights backing a stock trailer to a far gate, called in on the CB or by Dale: a circle on the map, harmless, a photo chance; 0 none."));
 
  // The mended branches' ladder (FS47Places::SpreadFor 0 to 4), widest first.
  constexpr double Ladder[]={40.,20.,12.,7.,4.};
@@ -56,10 +43,10 @@ namespace
 
 namespace S47PhotoLoop
 {
-bool Coherence(){return CvCoherence.GetValueOnAnyThread()!=0;}
-bool PayAtPickup(){return CvPayAtPickup.GetValueOnAnyThread()!=0;}
-bool NarrowAfterMiss(){return CvNarrowAfterMiss.GetValueOnAnyThread()!=0;}
-bool DriveOut(){return CvDriveOut.GetValueOnAnyThread()!=0;}
+bool Coherence(){return true;}
+bool PayAtPickup(){return true;}
+bool NarrowAfterMiss(){return true;}
+bool DriveOut(){return true;}
 bool CattleRig2(){return CvCattleRig2.GetValueOnAnyThread()!=0;}
 
 // ---------------------------------------------------------------- (a)
@@ -263,9 +250,9 @@ FString MapSaid(const FString& MapKey){return FString::Printf(TEXT("On your map:
 
 // ---------------------------------------------------------------- self-test
 // ---------------------------------------------------------------- (e) PHOTO-GRADE-20261124
-bool Grade(){return CvPhotoGrade.GetValueOnAnyThread()!=0;}
-bool UnseenGrade(){return CvUnseenGrade.GetValueOnAnyThread()!=0;}
-bool FlashClose(){return CvFlashClose.GetValueOnAnyThread()!=0;}
+bool Grade(){return true;}
+bool UnseenGrade(){return true;}
+bool FlashClose(){return true;}
 bool Unseen(const FGradeIn& In){return !In.bWatching&&!In.bComing&&In.DistM>=0&&FMath::IsFinite(In.DistM)&&In.DistM<=NearM&&In.Size>=SmallSize;}
 int32 GradePoints(const FGradeIn& In){return GradePointsFor(In,UnseenGrade(),HoldSteady());}
 int32 FlashGradeFor(int32 G,bool bFlash,double DistM,bool bRule)
@@ -360,9 +347,9 @@ int32 GradeNow(US47Main* M,const FS47AlbumShot& Shot,double Quality,const FBox2D
 }
 
 // ---------------------------------------------------------------- (f) FELT-0212
-bool LiveFocus(){return CvLiveFocus.GetValueOnAnyThread()!=0;}
-bool HoldSteady(){return CvHoldSteady.GetValueOnAnyThread()!=0;}
-bool ShutterFeel(){return CvShutterFeel.GetValueOnAnyThread()!=0;}
+bool LiveFocus(){return true;}
+bool HoldSteady(){return true;}
+bool ShutterFeel(){return true;}
 int32 BandOf(const FGradeIn& In)
 {
  // the same nearness GradePointsFor counts (a speck is never nearer than the farthest band)
@@ -392,7 +379,7 @@ FPreview PreviewIn(const FGradeIn& In,bool bSubject,double Price)
  P.bSteady=Hand<=SteadyHand&&SteadyEarned(In.SteadyFor);
  return P;
 }
-bool ShutterQuietCaught(){return CvShutterQuietCaught.GetValueOnAnyThread()!=0;}
+bool ShutterQuietCaught(){return true;}
 FShutterFeel FeelOf(EShot Shot,bool bHot,int32 G,bool bNight){return FeelOfFor(Shot,bHot,G,bNight,ShutterQuietCaught());}
 FShutterFeel FeelOfFor(EShot Shot,bool bHot,int32 G,bool bNight,bool bQuietCaught)
 {
@@ -430,7 +417,7 @@ FString FeltShutterLineFor(EShot Shot,bool bHot,bool bQuietCaught)
  return FString(TEXT("Photo exposed. Something in the frame."))+(bHot?S47LoopLedger::HotShutterTail():FString()); // LOOP-LEDGER's own tail
 }
 
-bool MeterLies(){return CvMeterLies.GetValueOnAnyThread()!=0;}
+bool MeterLies(){return true;}
 bool FalseTwitchAt(double T,int32 Seed)
 {
  if(!FMath::IsFinite(T)||T<0)return false;

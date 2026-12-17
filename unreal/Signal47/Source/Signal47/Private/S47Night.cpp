@@ -460,14 +460,11 @@ double US47Night::Dawn() const
 	return FMath::Pow(K, 1.6) * (Area() == TEXT("roswell") ? 1 : 0.7);
 }
 
-namespace S47NightGhost
-{
-	TAutoConsoleVariable<int32> CvGhostFreeform(TEXT("s47.photo.GhostFreeform"), 1, TEXT("GHOST-FREEFORM-20261205: 1 in Freeform a free frame has the ground to keep someone on (SARO's yard or the road, on foot, out of doors), so the random figure at the edge (N >= 3, two a game) and the figure on the player's old footprint (s47.photo.StoodThere) can happen there. 0: no ground in Freeform, as before."));
-}
+// S47: photo.GhostFreeform burned in (always enabled)
 
 TFunction<double(double, double)> US47Night::FreeformGhostGround(bool bSceneKnown, bool bOutdoors, bool bDriving, const TFunction<double(double, double)>& SceneGround)
 {
-	if (S47NightGhost::CvGhostFreeform.GetValueOnGameThread() == 0 || !bSceneKnown || !bOutdoors || bDriving || !SceneGround) return nullptr;
+	if (!bSceneKnown || !bOutdoors || bDriving || !SceneGround) return nullptr;
 	return SceneGround;
 }
 
@@ -1147,16 +1144,11 @@ bool US47Night::SelfTest(TArray<FString>& Lines)
 	const double MotelCourtY = S47Geo::MOTEL_AT().Y - (FMath::IsFinite(FS47MotelV2::FloorAt(-40, 680)) ? 0.08 : 0.0);
 	Check(SaroFloorAt(nullptr, 0, 0) == 0 && FMath::IsNearlyEqual(SaroFloorAt(nullptr, 9.8, 14.5), GROUND * 0.5, 1e-9) && SaroFloorAt(nullptr, -12, -208) == GROUND && FMath::IsNearlyEqual(SaroFloorAt(nullptr, -40, 680), MotelCourtY),
 		TEXT("the ground under SARO's scene"));
-	{ // GHOST-FREEFORM-20261205: in Freeform, on foot out of doors in a known scene, the ground function is there; the cvar at 0 takes it away
+	{ // GHOST-FREEFORM-20261205: in Freeform, on foot out of doors in a known scene, the ground function is there
 		const TFunction<double(double, double)> Flat = [](double, double) { return 0.0; };
 		const bool bOn = FreeformGhostGround(true, true, false, Flat) && FreeformGhostGround(true, true, false, Flat)(3, 4) == 0.0;
-		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.photo.GhostFreeform"));
-		const int32 Was = Cv ? Cv->GetInt() : 1;
-		bool bOffOk = true, bSkipped = false;
-		if (Cv) { Cv->Set(0, ECVF_SetByCode); if (Cv->GetInt() == 0) { bOffOk = !FreeformGhostGround(true, true, false, Flat); Cv->Set(Was, ECVF_SetByCode); } else bSkipped = true; }
-		if (bSkipped) { Lines.Add(TEXT("ok night: ghost ground: the cvar could not be set here, the 0 check is skipped")); UE_LOG(LogTemp, Display, TEXT("S47: night self-test: s47.photo.GhostFreeform did not change on Set, skipped")); }
-		Check(Was == 0 || bOn, TEXT("Freeform ghost ground: with s47.photo.GhostFreeform 1 the ground function is not null"));
-		Check(bOffOk && !FreeformGhostGround(false, true, false, Flat) && !FreeformGhostGround(true, false, false, Flat) && !FreeformGhostGround(true, true, true, Flat), TEXT("Freeform ghost ground: none with the cvar 0, in an unknown scene, indoors or driving"));
+		Check(bOn, TEXT("Freeform ghost ground: in Freeform, out of doors in a known scene, the ground function is returned"));
+		Check(!FreeformGhostGround(false, true, false, Flat) && !FreeformGhostGround(true, false, false, Flat) && !FreeformGhostGround(true, true, true, Flat), TEXT("Freeform ghost ground: none in an unknown scene, indoors or driving"));
 	}
 	// the townSeen key set writes a fresh key down once
 	FS47TownSeen T;

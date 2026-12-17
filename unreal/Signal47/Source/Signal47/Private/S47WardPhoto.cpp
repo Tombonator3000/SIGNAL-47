@@ -17,8 +17,6 @@
 
 namespace S47WardPhotoLocal
 {
- TAutoConsoleVariable<int32> CvWardReads(TEXT("s47.photo.WardReads"),1,TEXT("Dr. Ward's weekly reply: 1 reads the week's best developed print (what is in it, what makes it good or weak, what she wants next time; a good print raises her trust by one), or says in one line that there was none; 0 the reply as before."));
-
  // What the land's things look like on a print, in her words: never what anything is. Keyed by the claim's group ("strange.<group>.").
  const TPair<const TCHAR*,const TCHAR*> Groups[]={
   {TEXT("sky"),TEXT("a point of light high in the sky")},
@@ -140,7 +138,7 @@ namespace S47WardPhoto
 {
 using namespace S47WardPhotoLocal;
 
-bool On(){return CvWardReads.GetValueOnAnyThread()!=0;}
+bool On(){return true;}
 
 double Score(const FPrint& P)
 {

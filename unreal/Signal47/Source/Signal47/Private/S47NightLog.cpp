@@ -1,4 +1,5 @@
 #include "S47NightLog.h"
+#include "HAL/IConsoleManager.h"
 #include "S47Nosebleed.h"
 #include "S47Script.h"
 #include "S47Audio.h"

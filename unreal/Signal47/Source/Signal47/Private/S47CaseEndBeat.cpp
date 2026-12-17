@@ -34,8 +34,8 @@ namespace S47Hap
  bool Concluding(const FString& Text);
 }
 
-static TAutoConsoleVariable<int32> CvCaseEndings2(TEXT("s47.case.Endings2"),1,TEXT("TOM-1127-02: 1 a week case's way out lies on its site by day after its morning (the prints, the tire marks, the things on the ground, the post's glass on the walk), seen once for a thought and a field record (a piece on the case board), and the week-three post leaves a record for ways out B to E as the shed does. 0: as before."));
-bool FS47CaseEndBeat::On(){return CvCaseEndings2.GetValueOnAnyThread()!=0;}
+// S47: case.Endings2 burned in (always enabled)
+bool FS47CaseEndBeat::On(){return true;}
 
 namespace S47CaseEndBeatLocal
 {

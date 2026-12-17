@@ -42,19 +42,11 @@ namespace
 	TAutoConsoleVariable<int32> CvLampWarnFlicker(TEXT("s47.gear.LampWarnFlicker"), 1,
 		TEXT("NIGHT1-VISIBLE-20261204: 1 (default) at about an hour of light left the beam stutters plainly for about 3 s (cut out, back, cut out), and again every 40 lit seconds or so until it is empty. ")
 		TEXT("0 as before: one 0.9 s sputter of three short dips. Read live."));
-	TAutoConsoleVariable<int32> CvFlashProfile(TEXT("s47.flash.Profile"), 1, TEXT("Flashlight: 1 the reflector's profile (core, ring, spill), 0 the even cone with a soft edge."));
 	TAutoConsoleVariable<int32> CvUvFlashlight(TEXT("s47.caliche.UvFlashlight"), 1,
 		TEXT("D325: 1 allows toggling a 365 nm UV filter cap on the flashlight (U in Night Shift, synced with fuel card UV check); 0 disables the UV cap."));
-	// ATMOS-20261119 (CinematicFog/OPPSKRIFT.md): the beam in the haze, 0, .4 or .8 (as before); the surface light is not touched. If it
-	// streaks as the player turns (the volumetric fog's temporal reprojection), compare .4 and 0.
-	TAutoConsoleVariable<float> CvFlashScatter(TEXT("s47.flash.Scatter"), .8f, TEXT("Flashlight: volumetric scattering of the beam (0, .4, .8). .8: as before."));
-	TAutoConsoleVariable<float> CvFlashCd(TEXT("s47.flash.Cd"), 700.f, TEXT("Flashlight: candelas on the axis."));
-	TAutoConsoleVariable<float> CvFlashRange(TEXT("s47.flash.Range"), 80.f, TEXT("Flashlight: reach in metres (where the light is cut off)."));
-	TAutoConsoleVariable<float> CvFlashCone(TEXT("s47.flash.Cone"), 30.f, TEXT("Flashlight: outer half angle in degrees, the spill's edge."));
-	// Held level with the eyes, the core went to the horizon and the near ground had only the spill, which then ended in a line where the
-	// distance took it (the d^-3 of grazing light). Held as one walks with it, a little down, the core lies on the ground some ten metres on
-	// and the light thins out gradually beyond it.
-	TAutoConsoleVariable<float> CvFlashTilt(TEXT("s47.flash.Tilt"), 7.f, TEXT("Flashlight: degrees under the line of sight it points."));
+	// S47: flash.{Profile,Scatter,Cd,Range,Cone,Tilt,Sway,SwayMax,SwayLag} burned in (keep light.*/gear.* to C4/C6)
+	constexpr float FlashScatterDefault = .8f, FlashCdDefault = 700.f, FlashRangeDefault = 80.f, FlashConeDefault = 30.f, FlashTiltDefault = 7.f;
+	constexpr float FlashSwayMaxDefault = 6.f, FlashSwayLagDefault = .1f;
 
 	// FLASHLIGHT-20261124 (S47Flashlight.h): the two-cell flashlight and the six-volt hand lamp. The reflector's profile below is drawn for a
 	// 30 degree spill; a lamp with another cone has it scaled to its own (the core, the ring and the spill all narrower or wider together).
@@ -70,12 +62,6 @@ namespace
 	TAutoConsoleVariable<float> CvSixCone(TEXT("s47.light.SixVoltCone"), 30.f, TEXT("FLASHLIGHT-20261124: the six-volt hand lamp's spill, half angle in degrees."));
 	constexpr float ProfileCone = 30.f;
 
-	// LIGHT-EYE-20261203 (S47Flashlight.h, FSway): the lamp held in a hand, its shadows swinging as the player turns
-	TAutoConsoleVariable<int32> CvFlashSway(TEXT("s47.flash.Sway"), 1,
-		TEXT("LIGHT-EYE-20261203 (light/shadow audit item 1): 1 (default) the flashlight's aim lags the view on a damped spring (about 0.1 s), bobs a little with the walk and shakes a little ")
-		TEXT("when something is near, never more than s47.flash.SwayMax degrees off the view's centre, back on the centre at rest: its shadows swing over the walls as you turn. 0: fixed to the view exactly as before. Read live."));
-	TAutoConsoleVariable<float> CvFlashSwayMax(TEXT("s47.flash.SwayMax"), 6.f, TEXT("LIGHT-EYE-20261203: the most the flashlight's beam may be off the view's centre, degrees (2 to 10)."));
-	TAutoConsoleVariable<float> CvFlashSwayLag(TEXT("s47.flash.SwayLag"), .1f, TEXT("LIGHT-EYE-20261203: the flashlight's lag behind the view, seconds (the spring's time; .05 to .25)."));
 	// the bulb's colour: today's, the two cells' warmer one, the sealed beam's
 	constexpr uint32 HexToday = 0xffe6c0, HexTwoCell = 0xffd8a8, HexSixVolt = 0xffe2b8;
 
@@ -220,17 +206,17 @@ double FS47Flashlight::RunFor(bool bFlashlight, int32 Which, bool bWithPack)
 void FS47Flashlight::BeamFor(bool bFlashlight, int32 Which, float& Cd, float& Range, float& Cone)
 {
 	const bool bSix = bFlashlight && Which >= 1;
-	Cd = FMath::Max(0.f, (!bFlashlight ? CvFlashCd : bSix ? CvSixCd : CvBasicCd).GetValueOnAnyThread());
-	Range = FMath::Clamp((!bFlashlight ? CvFlashRange : bSix ? CvSixRange : CvBasicRange).GetValueOnAnyThread(), 10.f, 200.f);
-	Cone = FMath::Clamp((!bFlashlight ? CvFlashCone : bSix ? CvSixCone : CvBasicCone).GetValueOnAnyThread(), 10.f, 60.f);
+	Cd = !bFlashlight ? FlashCdDefault : FMath::Max(0.f, (bSix ? CvSixCd : CvBasicCd).GetValueOnAnyThread());
+	Range = !bFlashlight ? FlashRangeDefault : FMath::Clamp((bSix ? CvSixRange : CvBasicRange).GetValueOnAnyThread(), 10.f, 200.f);
+	Cone = !bFlashlight ? FlashConeDefault : FMath::Clamp((bSix ? CvSixCone : CvBasicCone).GetValueOnAnyThread(), 10.f, 60.f);
 }
 
 void FS47Flashlight::ApplyBeam()
 {
 	USpotLightComponent* L = Spot.Get();
 	if (!L) return;
-	if (const float Scatter = FMath::Clamp(CvFlashScatter.GetValueOnGameThread(), 0.f, 4.f); !FMath::IsNearlyEqual(L->VolumetricScatteringIntensity, Scatter)) L->SetVolumetricScatteringIntensity(Scatter);
-	const bool bProfile = CvFlashProfile.GetValueOnGameThread() != 0;
+	if (!FMath::IsNearlyEqual(L->VolumetricScatteringIntensity, FlashScatterDefault)) L->SetVolumetricScatteringIntensity(FlashScatterDefault);
+	constexpr bool bProfile = true;
 	const bool bFlashlight = FlashlightOn();
 	float Cd = 0, Range = 0, Cone = 0;
 	BeamFor(bFlashlight, Grade, Cd, Range, Cone);
@@ -340,7 +326,7 @@ int32 FS47Flashlight::TakeNotice()
 
 bool FS47Flashlight::SwayOn()
 {
-	return CvFlashSway.GetValueOnAnyThread() != 0;
+	return true;
 }
 
 void FS47Flashlight::SwayStep(FSway& S, double CamYaw, double CamPitch, double Speed, double Stress, double Dt, double T, double MaxDeg, double LagS,
@@ -494,7 +480,7 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 	// (with a wall between the eye and its place, the light is at the eye and the lamp not drawn: never inside the wall)
 	if (bViewNow) P = bClearInView ? S47HeldView::At(Cam, S47HeldView::EGear::Lamp, S47HeldView::ESlot::Left) : Cam.Pos;
 	FVector Target = Cam.Pos + Cam.Forward * 10;
-	Target.Y -= 10 * FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(double(CvFlashTilt.GetValueOnGameThread()), 0.0, 30.0)));
+	Target.Y -= 10 * FMath::Tan(FMath::DegreesToRadians(double(FlashTiltDefault)));
 	// LIGHT-EYE-20261203 s47.flash.Sway: the aim held in a hand (lags, bobs, trembles); off, out, or the switch 0: fixed as before
 	// (not while off, which covers the cab: no sway or bob while driving; and after a hold the view is taken afresh: no swing from the
 	// pause menu's or a panel's camera)
@@ -513,7 +499,7 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 		SwayPrevPos = Cam.Pos; bSwayPrev = true;
 		double OffYaw = 0, OffPitch = 0;
 		// N-62 (s47.body.Aftershake): the hands that remember a meeting keep a floor under the stress tremor (0 with the switch 0)
-		if (!bHeld) SwayStep(Sway, CamYaw, CamPitch, Speed, FMath::Max3(Flick, SagK, S47Body::BeamStress(S47Body::Shake())), Dt, T, CvFlashSwayMax.GetValueOnGameThread(), CvFlashSwayLag.GetValueOnGameThread(), OffYaw, OffPitch);
+		if (!bHeld) SwayStep(Sway, CamYaw, CamPitch, Speed, FMath::Max3(Flick, SagK, S47Body::BeamStress(S47Body::Shake())), Dt, T, FlashSwayMaxDefault, FlashSwayLagDefault, OffYaw, OffPitch);
 		else { OffYaw = Sway.Yaw; OffPitch = Sway.Pitch; }
 		const FVector Aim = (Target - P).GetSafeNormal();
 		const FVector Turned = (Aim + Cam.Right * FMath::Tan(FMath::DegreesToRadians(OffYaw)) + Cam.Up * FMath::Tan(FMath::DegreesToRadians(OffPitch))).GetSafeNormal();
@@ -808,7 +794,7 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 	{
 		float Cd0 = 0, R0 = 0, C0 = 0, CdB = 0, RB = 0, CB = 0, CdS = 0, RS = 0, CS = 0;
 		BeamFor(false, 1, Cd0, R0, C0); BeamFor(true, 0, CdB, RB, CB); BeamFor(true, 1, CdS, RS, CS);
-		Check(Cd0 == FMath::Max(0.f, CvFlashCd.GetValueOnAnyThread()) && R0 == FMath::Clamp(CvFlashRange.GetValueOnAnyThread(), 10.f, 200.f) && C0 == FMath::Clamp(CvFlashCone.GetValueOnAnyThread(), 10.f, 60.f),
+		Check(Cd0 == FlashCdDefault && R0 == FlashRangeDefault && C0 == FlashConeDefault,
 			TEXT("s47.light.Flashlight 0: the beam is the s47.flash.* one, whatever lamp is held (FLASHLIGHT-20261124)"));
 		Check(CS > CB && RS > RB && CdS > CdB && CB >= 10 && RB >= 10, TEXT("the six-volt hand lamp throws wider, farther and brighter than the two-cell flashlight (FLASHLIGHT-20261124)"));
 		Check(RunFor(false, 1, true) == RunSeconds && RunFor(true, 0, true) == RunSeconds && RunFor(true, 1, false) > RunSeconds * 1.5 && RunFor(true, 1, true) > RunFor(true, 1, false)

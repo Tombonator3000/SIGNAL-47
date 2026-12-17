@@ -30,9 +30,7 @@ namespace S47TrailCameraLocal
  const TCHAR* const CameraItem=TEXT("trail_camera");
  const TCHAR* const FilmItem=TEXT("trail_film");
  const TCHAR* const UseId=TEXT("ff:trailcam");
- TAutoConsoleVariable<int32> CvTrailWord(TEXT("s47.photo.TrailWord"),1,TEXT("Trail camera (PHOTO-SNEAK-20261130): 1 when one of them sets it off (not a coyote, not a light), Dale says so on the walkie the next morning, naming the camera's place and the hour; once a night. 0 as before."));
- // TRAIL-BEHIND-20261205 (N-21)
- TAutoConsoleVariable<int32> CvTrailBehind(TEXT("s47.photo.TrailBehind"),1,TEXT("Trail camera (N-21): 1 once in a game, from night 15 after 22:00, it takes a frame of the player standing in front of it, and in that frame only the painted outline stands a few metres behind him; the roll has one more frame than its counter, and the next night it lies knocked over. 0 as before."));
+ // S47: photo.TrailWord and photo.TrailBehind burned in (always enabled)
  // The way the lens looks (three's terms): the player's yaw, three's -Z at yaw 0.
  FVector Facing(double Yaw){return FVector(-FMath::Sin(Yaw),0,-FMath::Cos(Yaw));}
  // In front of it, within its cone (an infrared trip sees a wedge, not a ring).
@@ -329,7 +327,7 @@ void FS47TrailCamera::Watch()
  }
 }
 // ---------------------------------------------------------------- TRAIL-BEHIND-20261205 (N-21): the frame of the player
-bool FS47TrailCamera::TrailBehind(){return S47TrailCameraLocal::CvTrailBehind.GetValueOnGameThread()!=0;}
+bool FS47TrailCamera::TrailBehind(){return true;}
 int32 FS47TrailCamera::Counter() const{return Taken.Num()-(TrailBehind()&&!BehindId.IsEmpty()&&Taken.Contains(BehindId)?1:0);}
 bool FS47TrailCamera::BehindMay(bool bRule,bool bDoneBefore,int32 Night,double Clock,double Previous,bool bOtherNow)
 {
@@ -449,7 +447,7 @@ void FS47TrailCamera::StepBehindKnock()
  UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s knocked over at %.0f, the night after it took the player (%s)"),*Title,Now,*BehindId);
  M->RequestAutosave();
 }
-bool FS47TrailCamera::TrailWord(){return S47TrailCameraLocal::CvTrailWord.GetValueOnGameThread()!=0;}
+bool FS47TrailCamera::TrailWord(){return true;}
 bool FS47TrailCamera::WordDue(double Now,double FrameClock)
 {
  if(!FMath::IsFinite(Now)||!FMath::IsFinite(FrameClock)||FrameClock<0||Now<=FrameClock||Now-FrameClock>WordLapse)return false;

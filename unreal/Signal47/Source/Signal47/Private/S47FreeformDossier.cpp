@@ -116,8 +116,8 @@ int32 FS47FreeformSession::DossierVisitFrom(const FS47RhythmData& Rules)
  for(const FS47RhythmWeek& Week:Rules.Weeks)if(Week.Danger>0.f){Danger=FMath::Max(1,Week.FromDay);break;}
  return FMath::Max(FMath::Min(From(TEXT("site_visit")),From(TEXT("field_visit"))),Danger);
 }
-static TAutoConsoleVariable<int32> CVarPulsarTape(TEXT("s47.dossier.PulsarTape"),1,TEXT("FELT-WEEK1-REST-20261114 (Tom 30 Nov): 1 the pulsar card's unusual take, heard through, gives a TAPE sheet for the near three too, from week one. 0: the far two only, as before."));
-bool FS47FreeformSession::PulsarTapeOn(){return CVarPulsarTape.GetValueOnAnyThread()!=0;}
+// S47: dossier.PulsarTape burned in (always enabled)
+bool FS47FreeformSession::PulsarTapeOn(){return true;}
 void FS47FreeformSession::DossierHeardTake(int32 SigNight,const FString& JobId,int32 AlienKind,int32 TierCode,double Cursor)
 {
  // EVIDENCE-DOSSIER slice 2: the receiver's unusual take carries the night's visitor (S47AlienKinds). The table gives its tape to
@@ -365,7 +365,6 @@ bool FS47FreeformSession::DossierHabitLamp(S47Dossier::EKind Near)
 FString FS47FreeformSession::TestNameDossier()
 {
  // F10: each file named by the suggestion it is filled with at the binder, as if written there
- if(!S47Dossier::NamingOn())return TEXT("s47.dossier.Naming is 0: the binder keeps the files read only, as in slice 2. Nothing named.");
  FString Said;
  for(const S47Dossier::FFile& File:Unknowns.Files())
  {
@@ -380,7 +379,6 @@ FString FS47FreeformSession::TestNameDossier()
 FString FS47FreeformSession::TestMergeDossier()
 {
  // F10: what was filed as one tonight is taken out again; else the first pair kept side by side (or the first two files) filed as one
- if(!S47Dossier::NamingOn())return TEXT("s47.dossier.Naming is 0: the binder keeps the files read only, as in slice 2. Nothing filed as one.");
  FString Words;
  const int32 Tonight=NightOf(Clock());
  for(const S47Dossier::FFile& File:Unknowns.Files())for(const int32 From:File.Merged)
@@ -721,23 +719,16 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
    TEXT("SCEN-DOSSIER-JN: the camera's claim of the figure with the visor and its scenario's tape go in that one's own file, an older claim under the small ones' group in theirs; the binder has both, and a Continue keeps them"));
   JnBack.Stop();
  }
- { // DOSSIER-23-20261122 (lane C1): the stamp says what a find did; each of slice 3's consequences back to before with its switch;
-   // the five after the month by F10; the check of the files as they stand
-  const auto Switch=[](const TCHAR* Id,int32 To){IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(Id);const int32 Was=Cv?Cv->GetInt():1;if(Cv)Cv->Set(To,ECVF_SetByCode);return Was;};
+ { // DOSSIER-23-20261122 (lane C1): the stamp says what a find did; the five after the month by F10; the check of the files
   const S47Dossier::EType Tape=S47Dossier::EType::Tape;
-  const FVector2D Here(400,-900),There(2600,-200);
+  const FVector2D Here(400,-900);
   FS47FreeformSession Ls(nullptr);Ls.Begin(nullptr);
   // a tape of the low one never seen (a file of its own), its shape another night (another); then its tape there ties the two
   Ls.Unknowns.Tag(TEXT("ls-tape"),Low,Tape,2,1);Ls.Unknowns.Tag(TEXT("ls-seen"),Low,Shape,3,1,&Here);
   const bool bTie=Ls.TagEvidenceAt(TEXT("ls-tape-2"),Low,Tape,3,2,&Here)&&Ls.Unknowns.Beside()==TArray<FIntPoint>{FIntPoint(1,2)}
    &&Ls.LastDossierStamp==TEXT("UNKNOWN 1 / TAPE. Kept beside UNKNOWN 2 now.");
-  // the same with the stamp's switch off: as before
-  const int32 WasLoud=Switch(TEXT("s47.dossier.LoudStamp"),0);
-  Ls.Unknowns.Tag(TEXT("ls-t-tape"),Tall,Tape,4,1);Ls.Unknowns.Tag(TEXT("ls-t-seen"),Tall,Shape,5,1,&There);
-  const bool bQuiet=!S47Dossier::LoudStampOn()&&Ls.TagEvidenceAt(TEXT("ls-t-tape-2"),Tall,Tape,5,2,&There)&&Ls.Unknowns.Beside().Contains(FIntPoint(3,4))&&Ls.LastDossierStamp==TEXT("UNKNOWN 3 / TAPE.");
-  Switch(TEXT("s47.dossier.LoudStamp"),WasLoud);
   Ls.Stop();
-  Check(bTie&&bQuiet,TEXT("DOSSIER-23: the stamp says when a find has put its file beside another (s47.dossier.LoudStamp 0: the stamp as before)"));
+  Check(bTie&&S47Dossier::LoudStampOn(),TEXT("DOSSIER-23: the stamp says when a find has put its file beside another"));
   // a named file brought to HABITS out there: the stamp says it is filed, and its allowance is paid once
   FS47FreeformSession Fn(nullptr);Fn.Begin(nullptr);
   for(int32 Night=2;Night<=4;++Night)Fn.Unknowns.Tag(FString::Printf(TEXT("fn-shape-%d"),Night),Small,Shape,Night,2);
@@ -760,55 +751,8 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
    &&CheckSaid.StartsWith(TEXT("Dossier check: 7 PASS, 0 FAIL. 6 files, 6 at MARKS or past it, 1 at HABITS, 1 FILED, 0 pairs side by side; Dr. Ward's count 1 (0 points)")),
    *FString::Printf(TEXT("DOSSIER-23: F10 files the five after the month each on its own at MARKS (%d), and the check of the files passes every line: %s"),LaterFiles,*CheckSaid.Left(160)));
   Fn.Stop();
-  // s47.dossier.FiledPay 0: a file filed gives no allowance, and none is owed once it is 1 again
-  FS47FreeformSession Fp(nullptr);Fp.Begin(nullptr);
-  for(int32 Night=2;Night<=4;++Night)for(const S47Dossier::EType T:{Shape,Night==2?Ground:Night==3?Tape:Lamp})Fp.Unknowns.Tag(FString::Printf(TEXT("fp-%d-%d"),Night,int32(T)),Small,T,Night,2);
-  const int32 BudgetWas=Fp.Budget();
-  const int32 WasPay=Switch(TEXT("s47.dossier.FiledPay"),0);
-  const bool bNoPay=!S47Dossier::FiledPayOn()&&Fp.DossierName(1,TEXT("Big head"),Words,true)&&Fp.Unknowns.Filed(1)&&!Words.Contains(TEXT("CREDITED"))&&Words.Contains(S47Dossier::FiledWords())&&Fp.Budget()==BudgetWas;
-  Switch(TEXT("s47.dossier.FiledPay"),WasPay);
-  const bool bNoneOwed=S47Dossier::FiledPayOn()&&Fp.DossierPayFiled()==0&&Fp.Budget()==BudgetWas;
-  // s47.dossier.Naming 0: read only at the binder too, as slice 2 had it (no name field, no rows, no line that a name files it)
-  const int32 WasNaming=Switch(TEXT("s47.dossier.Naming"),0);
-  FString NoWords=TEXT("x");
-  const bool bReadOnly=!S47Dossier::NamingOn()&&!Fp.DossierName(1,TEXT("Other name"),NoWords,true)&&NoWords.IsEmpty()&&Fp.Unknowns.NameOf(1)==TEXT("Big head");
-  FS47FreeformSession Ro(nullptr);Ro.Begin(nullptr);
-  for(int32 Night=2;Night<=4;++Night)for(const S47Dossier::EType T:{Shape,Night==2?Ground:Night==3?Tape:Lamp})Ro.Unknowns.Tag(FString::Printf(TEXT("ro-%d-%d"),Night,int32(T)),Small,T,Night,2);
-  Ro.Unknowns.Tag(TEXT("ro-low"),Low,Shape,4,1);
-  S47Binder::FSource RoSrc=Ro.BinderSource();RoSrc.bAtBinder=true;RoSrc.Unknowns=Own(RoSrc.Unknowns);
-  const S47Binder::FModel RoModel=S47Binder::Build(RoSrc);
-  bool bNoRows=!RoSrc.bNaming&&!RoModel.bNaming&&RoSrc.Unknowns.Num()==2&&!RoSrc.Unknowns[0].Body.Contains(TEXT("A NAME WRITTEN ON IT"))&&!Ro.DossierFileAsOne(1,2,NoWords,true)&&Ro.Unknowns.IsFile(2);
-  for(const S47Binder::FEntry& E:RoModel.Entries)
-  {
-   if(E.Unknown<1)continue;
-   bNoRows&=E.StatusLine.EndsWith(TEXT(" / READ ONLY"));
-   for(const S47Binder::FRow& Row:RoModel.Rows(S47Binder::SecUnknowns,E.Key))bNoRows&=Row.Do.IsEmpty();
-  }
-  Switch(TEXT("s47.dossier.Naming"),WasNaming);
-  const bool bBackOn=S47Dossier::NamingOn()&&Ro.BinderSource().bNaming&&Own(Ro.BinderSource().Unknowns)[0].Body.Contains(TEXT("A NAME WRITTEN ON IT"));
-  // s47.dossier.WardCount 0: her review counts nothing filed, so no stamp, slip or sheet says a file filed goes to it
-  const int32 WasWardWords=Switch(TEXT("s47.dossier.WardCount"),0);
-  FS47FreeformSession Wd(nullptr);Wd.Begin(nullptr);
-  for(int32 Night=2;Night<=4;++Night)Wd.Unknowns.Tag(FString::Printf(TEXT("wd-shape-%d"),Night),Small,Shape,Night,2);
-  Wd.Unknowns.Tag(TEXT("wd-ground"),Small,Ground,2,2);Wd.Unknowns.Tag(TEXT("wd-tape"),Small,Tape,3,2);
-  FString WdWords;
-  const bool bWdStamp=!S47Dossier::WardCountOn()&&Wd.DossierName(1,TEXT("Big head"),WdWords,true)&&!Wd.Unknowns.Filed(1)
-   &&Wd.TagEvidenceAt(TEXT("wd-lamp"),Small,Lamp,4,2,nullptr)&&Wd.Unknowns.Filed(1)
-   &&Wd.LastDossierStamp==FString(TEXT("UNKNOWN 1 (Big head) / LAMP. The file is at HABITS now."))+S47Dossier::FiledStamp(false);
-  const bool bWdSlip=Wd.DossierName(1,TEXT("Big head again"),WdWords,true)&&WdWords.Contains(S47Dossier::FiledWords(false))&&!WdWords.Contains(TEXT("DR. WARD"));
-  S47Binder::FSource WdSrc=Wd.BinderSource();WdSrc.Unknowns=Own(WdSrc.Unknowns);
-  const bool bWdSheet=WdSrc.Unknowns.Num()==1&&WdSrc.Unknowns[0].bFiled&&WdSrc.Unknowns[0].Body.Contains(TEXT("FILED UNDER ITS NAME AT HABITS.\n"))&&!WdSrc.Unknowns[0].Body.Contains(TEXT("DR. WARD"));
-  Switch(TEXT("s47.dossier.WardCount"),WasWardWords);
-  Wd.Stop();
-  Check(bWdStamp&&bWdSlip&&bWdSheet&&S47Dossier::WardCountOn(),
-   *FString::Printf(TEXT("DOSSIER-23: with Dr. Ward's count off (s47.dossier.WardCount 0) a file filed is stamped, slipped and typed as filed under its name, and nothing of her review (stamp %d, slip %d, sheet %d)"),bWdStamp?1:0,bWdSlip?1:0,bWdSheet?1:0));
-  // the other two: Dr. Ward's count and the habits as thoughts each switch off and back
-  const int32 WasWard=Switch(TEXT("s47.dossier.WardCount"),0),WasHabits=Switch(TEXT("s47.dossier.HabitThoughts"),0);
-  const bool bOthersOff=!S47Dossier::WardCountOn()&&!S47Dossier::HabitThoughtsOn();
-  Switch(TEXT("s47.dossier.WardCount"),WasWard);Switch(TEXT("s47.dossier.HabitThoughts"),WasHabits);
-  Check(bNoPay&&bNoneOwed&&bReadOnly&&bNoRows&&bBackOn&&bOthersOff&&S47Dossier::WardCountOn()&&S47Dossier::HabitThoughtsOn(),
-   TEXT("DOSSIER-23: s47.dossier.FiledPay 0 pays nothing for a file filed (none owed after), Naming 0 keeps the binder read only as slice 2 did, WardCount and HabitThoughts switch off; each back on as it was"));
-  Ro.Stop();Fp.Stop();
+  Check(S47Dossier::FiledPayOn()&&S47Dossier::NamingOn()&&S47Dossier::WardCountOn()&&S47Dossier::HabitThoughtsOn(),
+   TEXT("DOSSIER-23: FiledPay, Naming, WardCount and HabitThoughts are enabled"));
  }
  { // EVIDENCE-DOSSIER-20261113 (30-night balance & Audit): Week 1 holds HABITS and $5 filing back until HabitsFrom (Week 2);
    // Weeks 2-4 let only the near three reach HABITS -> FILED -> $5 once each under the week cap and give Dr. Ward's points (2);

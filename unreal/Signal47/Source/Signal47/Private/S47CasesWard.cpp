@@ -36,23 +36,11 @@ namespace
   TEXT("CASES-WARD-20261124: 1 a case is one open question on the OPS case board; each fitting piece of evidence brought in (a recording, a photograph, a field record, a sample) ticks it on with one plain line, and three (a two-place question: two) close it. No explanations to pick, no control tests. 0 the three explanations and their tests as before."));
  TAutoConsoleVariable<int32> CVarCasesFromWeek2(TEXT("s47.loop.CasesFromWeek2"),1,
   TEXT("CASES-WARD-20261124: 1 the case board is shut in week one (nights 1 to 7) with one line saying it opens Monday, and the job cards' instrument comparisons wait for week two. 0 as before."));
- TAutoConsoleVariable<int32> CVarWardLedger(TEXT("s47.ward.Ledger"),1,
-  TEXT("CASES-WARD-20261124: 1 Dr. Ward's Monday note ends with her five conditions as plain lines (questions carried through, one from out on the land, owed on the sheet, cards filed, and the rest as thin, fair or sound). 0 as before."));
- TAutoConsoleVariable<int32> CVarOriginalsEarly(TEXT("s47.ward.OriginalsEarly"),1,
-  TEXT("CASES-WARD-20261124: 1 MERIDIAN / ROUTING 7's telex comes at the turn into week three, not after the assessment, and from then on each original filed at the binder is sent up with the weekly report (paid, counts for Dr. Ward) or kept at the station (not paid, counted as kept). 0 as before."));
- // TOM-1127-23 (Tom 27 Nov, DECISIONS «30-nattershistorien, runde 2» (4)): ROUTING 7 on day 16, and its point 4 after the credits.
- TAutoConsoleVariable<int32> CVarRouting16(TEXT("s47.story.Routing16"),1,
-  TEXT("TOM-1127-23: 1 ROUTING 7's early telex (s47.ward.OriginalsEarly) on day 16 at 08:00, the morning after night 15's light outside the house. 0 = day 15, as before."));
- TAutoConsoleVariable<int32> CVarPart4After(TEXT("s47.story.Part4After"),1,
-  TEXT("TOM-1127-23: 1 ROUTING 7's point 4 (April 1 to 13, kept back by s47.tension.Credits) comes after the end credits: the credits roll after the assessment night without waiting for it, and point 4 is on the telex the morning after the roll, once Continue has taken the player back in. 0 = as before: the morning after the letter, the credits waiting until it is read."));
- // STORY-REST-20261201 (STORY_ANALYSE T3, T4; TEKST_KRITIKK 8): the rest of the story analyst's small structural fixes.
- TAutoConsoleVariable<int32> CVarRest1201(TEXT("s47.story.Rest1201"),1,
-  TEXT("STORY-REST-20261201: 1 what was found of Reyes counts toward the month (wagon 23 found, the notebook with the deputy: a point each) and Dr. Ward says so in her Monday note and a closing letter; her line has three MERIDIAN topics once their traces are in hand (the contract, her office's telex ahead, all eight); Dale's plain evening reply on the walkie is never his \"The amber is normal\". 0 = as before."));
- TAutoConsoleVariable<int32> CVarCaseHonest(TEXT("s47.case.Honest"),1,
-  TEXT("CASE-HONEST-20261203: 1 OUT ON THE LAND never closes itself on a piece from the Hive's act (its marks, its lights, the lure's place): its cause is held at Not accounted for, the player files the report on the OPS case board from the case's own answers, the morning telex says only FILED, NOT CHECKED., and Dr. Ward answers in her Monday note inside the week's cap; a CLEAR or CLOSE photograph weighs two pieces. 0 = as before."));
+ // S47: ward.{Ledger,OriginalsEarly}, story.{Routing16,Part4After,Rest1201}, case.Honest cvars burned in; keep loop.* until C3
+ int32 HoldWard[2]={1,1};
  IConsoleVariable* const* Vars()
  {
-  static IConsoleVariable* const All[4]={CVarSimpleCases.AsVariable(),CVarCasesFromWeek2.AsVariable(),CVarWardLedger.AsVariable(),CVarOriginalsEarly.AsVariable()};
+  static IConsoleVariable* const All[2]={CVarSimpleCases.AsVariable(),CVarCasesFromWeek2.AsVariable()};
   return All;
  }
  const TCHAR* const DayNames[]={TEXT("Monday"),TEXT("Tuesday"),TEXT("Wednesday"),TEXT("Thursday"),TEXT("Friday"),TEXT("Saturday"),TEXT("Sunday")};
@@ -82,7 +70,9 @@ bool S47CasesWard::OldRulesRun()
 }
 bool S47CasesWard::On(ESwitch S)
 {
- return Vars()[int32(S)]->GetInt()!=0&&!OldRulesRun();
+ const int32 I=int32(S);
+ const bool bVal=I<2?Vars()[I]->GetInt()!=0:HoldWard[I-2]!=0;
+ return bVal&&!OldRulesRun();
 }
 void S47CasesWard::HoldSet(IConsoleVariable* V,int32 Value,int32& Was,uint32& WasFlags)
 {
@@ -97,11 +87,13 @@ void S47CasesWard::HoldRestore(IConsoleVariable* V,int32 Was,uint32 WasFlags)
 }
 S47CasesWard::FSwitches::FSwitches(int32 Value)
 {
- for(int32 I=0;I<4;++I)HoldSet(Vars()[I],Value,Was[I],WasFlags[I]);
+ for(int32 I=0;I<2;++I)HoldSet(Vars()[I],Value,Was[I],WasFlags[I]);
+ for(int32 I=2;I<4;++I){Was[I]=HoldWard[I-2];WasFlags[I]=0;HoldWard[I-2]=Value;}
 }
 S47CasesWard::FSwitches::~FSwitches()
 {
- for(int32 I=0;I<4;++I)HoldRestore(Vars()[I],Was[I],WasFlags[I]);
+ for(int32 I=0;I<2;++I)HoldRestore(Vars()[I],Was[I],WasFlags[I]);
+ for(int32 I=2;I<4;++I)HoldWard[I-2]=Was[I];
 }
 
 // ---------------------------------------------------------------- the session: one question, a few pieces
@@ -380,9 +372,9 @@ void FS47FreeformSession::AskOriginalRoute()
 // ---------------------------------------------------------------- Dr. Ward: the ledger, ROUTING 7 at week three
 bool FS47Predecessor::LedgerOn(){return S47CasesWard::On(S47CasesWard::ESwitch::Ledger);}
 bool FS47Predecessor::OriginalsEarlyOn(){return S47CasesWard::On(S47CasesWard::ESwitch::OriginalsEarly);}
-bool FS47Predecessor::Routing16On(){return CVarRouting16.GetValueOnAnyThread()!=0;}
-bool FS47Predecessor::Part4AfterOn(){return CVarPart4After.GetValueOnAnyThread()!=0;}
-bool FS47Predecessor::Rest1201On(){return CVarRest1201.GetValueOnAnyThread()!=0;}
+bool FS47Predecessor::Routing16On(){return true;}
+bool FS47Predecessor::Part4AfterOn(){return true;}
+bool FS47Predecessor::Rest1201On(){return true;}
 FString FS47Predecessor::NoAmber(const FString& Said,const FString& Last)
 {
  // STORY-REST-20261201 (TEKST_KRITIKK 8): "evening" is recorded with "The amber is normal", which ARRAY contradicts; his other two
@@ -670,14 +662,12 @@ bool FS47Predecessor::CasesWardSelfTest(TArray<FString>& Lines)
   Check(bOn&&bOff&&bLate&&bPlain,TEXT("CASES-WARD: with s47.ward.OriginalsEarly at 0 a save that had the early ROUTING 7 telex still gets the one after the assessment, once"));
  }
  {
-  // STORY-REST-20261201 (T3): what was found of Reyes counts, a point each, and only with the switch on
+  // STORY-REST-20261201 (T3): what was found of Reyes counts, a point each
   namespace X=S47PredecessorText;
   FTally Base;Base.Filed=12;Base.Clean=10;Base.Concluded=1;
   FTally Wagon=Base;Wagon.bWagon=true;FTally Both=Wagon;Both.bBook=true;
-  bool bOn=false,bOff=false;
-  {const FS47FreeformSession::FSwitchScope On(TEXT("s47.story.Rest1201"),1);bOn=Points(Wagon)==Points(Base)+1&&Points(Both)==Points(Base)+2&&ReyesPoints(Both)==2&&ReyesPoints(Base)==0;}
-  {const FS47FreeformSession::FSwitchScope Off(TEXT("s47.story.Rest1201"),0);bOff=Points(Both)==Points(Base)&&ReyesPoints(Both)==0;}
-  Check(bOn&&bOff,TEXT("STORY-REST: s47.story.Rest1201 1: wagon 23 found and Reyes's notebook with the deputy are a point each toward the month; 0 none, as before"));
+  const bool bOn=Points(Wagon)==Points(Base)+1&&Points(Both)==Points(Base)+2&&ReyesPoints(Both)==2&&ReyesPoints(Base)==0;
+  Check(bOn,TEXT("STORY-REST: wagon 23 found and Reyes's notebook with the deputy are a point each toward the month"));
   // her words: plain, no dash, nothing the lint refuses; in a closing letter before her name
   const FString Wg=X::ReyesCounted(true,false,false),Bk=X::ReyesCounted(false,true,false),Wb=X::ReyesCounted(true,true,false),Cl=X::ReyesCounted(true,true,true);
   const FString Letter=X::BeforeSign(TEXT("SARO\n\nThe station closes.\n\nWard"),Cl);
@@ -685,7 +675,7 @@ bool FS47Predecessor::CasesWardSelfTest(TArray<FString>& Lines)
    &&Letter.EndsWith(TEXT("by itself.\n\nWard"))&&X::BeforeSign(TEXT("A\n\nWard"),FString())==TEXT("A\n\nWard");
   for(const FString& Txt:{Wg,Bk,Wb,Cl})bWords&=Txt.StartsWith(TEXT(" "))&&!Txt.Contains(TEXT("\u2014"))&&!Txt.Contains(TEXT("47"))&&S47Script::LintText(Txt).IsEmpty();
   Check(bWords,TEXT("STORY-REST: Dr. Ward says what was found of Reyes counts (Monday note), and in a closing letter that it counted, before her name"));
-  // T4: three MERIDIAN topics on her line, each behind a trace; nothing without a game or with the switch at 0
+  // T4: three MERIDIAN topics on her line, each behind a trace; nothing without a game
   const X::FPerson* WardLine=X::Person(TEXT("ward"));
   int32 Topics=0;bool bTopicWords=WardLine!=nullptr;
   if(WardLine)for(const X::FTopic& Q:WardLine->Topics)if(Q.Needs&&FString(Q.Needs).StartsWith(TEXT("meridian:")))
@@ -697,14 +687,9 @@ bool FS47Predecessor::CasesWardSelfTest(TArray<FString>& Lines)
   bool bGated=!NoGame.Meets(TEXT("meridian:contract"))&&!NoGame.Meets(TEXT("meridian:ahead"))&&!NoGame.Meets(TEXT("meridian:all"));
   Check(Topics==3&&bTopicWords&&bGated,TEXT("STORY-REST: Dr. Ward has three MERIDIAN topics (the contract, the telex ahead, all eight), each behind its trace, in plain words"));
   // TEKST_KRITIKK 8: Dale's plain evening reply is a recorded one without the amber line, never twice running
-  bool bAmber=false,bAmberOff=false;
-  {
-   const FS47FreeformSession::FSwitchScope On(TEXT("s47.story.Rest1201"),1);
-   bAmber=NoAmber(TEXT("evening"),FString())==TEXT("evening_2")&&NoAmber(TEXT("evening"),TEXT("evening_2"))==TEXT("evening_3")&&NoAmber(TEXT("array"),FString())==TEXT("array")
-    &&!X::WalkieLine(TEXT("evening_2")).IsEmpty()&&!X::WalkieLine(TEXT("evening_3")).IsEmpty()&&!X::WalkieLine(TEXT("evening_2")).Contains(TEXT("amber"))&&!X::WalkieLine(TEXT("evening_3")).Contains(TEXT("amber"));
-  }
-  {const FS47FreeformSession::FSwitchScope Off(TEXT("s47.story.Rest1201"),0);bAmberOff=NoAmber(TEXT("evening"),FString())==TEXT("evening");}
-  Check(bAmber&&bAmberOff,TEXT("STORY-REST: s47.story.Rest1201 1: Dale's plain evening reply on the walkie is never \"The amber is normal\" (ARRAY says otherwise); 0 as before"));
+  const bool bAmber=NoAmber(TEXT("evening"),FString())==TEXT("evening_2")&&NoAmber(TEXT("evening"),TEXT("evening_2"))==TEXT("evening_3")&&NoAmber(TEXT("array"),FString())==TEXT("array")
+   &&!X::WalkieLine(TEXT("evening_2")).IsEmpty()&&!X::WalkieLine(TEXT("evening_3")).IsEmpty()&&!X::WalkieLine(TEXT("evening_2")).Contains(TEXT("amber"))&&!X::WalkieLine(TEXT("evening_3")).Contains(TEXT("amber"));
+  Check(bAmber,TEXT("STORY-REST: Dale's plain evening reply on the walkie is never \"The amber is normal\" (ARRAY says otherwise)"));
  }
  return OK;
 }
@@ -717,8 +702,8 @@ bool S47CasesWard::SelfTest(TArray<FString>& Lines)
  return bOk;
 }
 
-// ---------------------------------------------------------------- CASE-HONEST-20261203: the case does not lie (s47.case.Honest)
-bool S47CaseHonest::On(){return CVarCaseHonest.GetValueOnAnyThread()!=0&&!S47CasesWard::OldRulesRun();}
+// ---------------------------------------------------------------- CASE-HONEST-20261203: the case does not lie (case.Honest burned in)
+bool S47CaseHonest::On(){return !S47CasesWard::OldRulesRun();}
 bool S47CaseHonest::FromHive(int32 Line,const FString& Id,const FString& Site,bool bSiteHive,uint32 MarkShown,bool bHookShown)
 {
  if(Line!=FS47FreeformCases::LandLine||Id.IsEmpty())return false;
@@ -808,23 +793,6 @@ bool FS47FreeformSession::CaseHonestSelfTest(TArray<FString>& Lines)
    &&!Hv(TEXT("tripcam_d10"),TEXT("mesa"),true,Ground|Lit,true)&&!Hv(TEXT("road_tracks_d10"),TEXT("mesa"),true,Ground,true)&&!S47CaseHonest::FromHive(2,Marks,TEXT("mesa"),true,Ground,true),
    TEXT("only a record of the marks themselves is the Hive's (its key, a suffix or RepeatKey's .dayN): where the carrier pointed, or at the standing marks when they are the Hive's or their night showed its mark on the ground or in the lights or its hook act came; another place's marks (mesa2), an OPS line alone, the trip camera or tracks that same night, or another question's piece are not"));
  }
- bool bOldClosed=false;FString OldCases;int32 OldConclusion=-1;
- // 4 (first, as the reference). s47.case.Honest 0: the old rules, a piece from the Hive's act or not, a CLOSE frame or not
- {
-  const FSwitchScope Off(TEXT("s47.case.Honest"),0);
-  FS47FreeformSession A(nullptr),B(nullptr);Fresh(A);Fresh(B);
-  Night(A,true,S47PhotoLoop::GradeClose);Night(B,false,-1);
-  const auto* L=A.Cases.Get(Land);
-  bOldClosed=L->bConcluded&&L->bByPieces&&!L->bHive&&L->GoodPieces==0&&A.Feedback.Contains(TEXT("enough to close"));OldConclusion=L->Conclusion;
-  OldCases=S47J::Write(A.Cases.Save());
-  const int32 Cash0=A.Budget();A.DayNumber=11;A.StepCaseReplies();
-  const auto* Y=FC::Def(Land).Mystery;
-  const bool bOldReply=Y&&A.FindingText(FString::Printf(TEXT("case%d-reply"),Land+1)).StartsWith(Y->Replies[0][0].Text)&&A.HonestWardLine(15).IsEmpty()&&A.Budget()==Cash0;
-  Check(bOldClosed&&OldConclusion==0&&OldCases==S47J::Write(B.Cases.Save())&&bOldReply,
-   TEXT("s47.case.Honest 0: exactly as before: the land closes itself on three pieces with the seed's own answer (animals and weather) whether a piece was the Hive's or a frame CLOSE, the case file saves the same, the morning reply is the county's, Dr. Ward says nothing"));
-  A.Stop();B.Stop();
- }
- const FSwitchScope On(TEXT("s47.case.Honest"),1);
  // 2. no close on the night, no toast, the cause held, the player files from the case's own answers, the telex says only that it is filed
  {
   FS47FreeformSession S(nullptr);Fresh(S);S.Feedback.Empty();
@@ -838,16 +806,6 @@ bool FS47FreeformSession::CaseHonestSelfTest(TArray<FString>& Lines)
   const auto* RL=R.Cases.Get(Land);
   Check(bHeld&&RL&&RL->bHive&&!RL->bConcluded&&RL->Truth==FC::LandUnaccounted&&R.HonestWaits(Land),
    TEXT("a piece from the Hive's act: the land does not close itself on three pieces, says nothing then, its cause is held at not accounted for (not the seed's animals and weather), and it waits for the player's report, after Save and Continue too"));
-  // a save made with the switch at 1, loaded with it at 0: the old rules (the seed's own answer, closed on its pieces)
-  {
-   const FSwitchScope Off(TEXT("s47.case.Honest"),0);
-   FS47FreeformSession Z(nullptr);Z.Begin(S47J::Read(S47J::Write(S.Save())));Z.Cases.Reset(WindSeed);Z.Cases.Load(S.Cases.Save(),WindSeed);Z.DayNumber=10;
-   const bool bOldTruth=Z.Cases.Get(Land)->bHive&&Z.Cases.Get(Land)->Truth==0&&!Z.HonestWaits(Land);
-   Z.SettlePieces(Land);
-   Check(bOldTruth&&Z.Cases.Get(Land)->bConcluded&&Z.Cases.Get(Land)->Conclusion==0&&Z.Feedback.Contains(TEXT("enough to close")),
-    TEXT("a save made with s47.case.Honest 1, played on with it at 0: the old rules (the seed's own answer, closed on its pieces), the kept mark ignored"));
-   Z.Stop();
-  }
   // the player's own choice, even animals and weather, is filed as chosen; next morning: FILED, NOT CHECKED., and nothing done on it
   S.DayNumber=11;const bool bFiled=S.ConcludeCase(Land,0)&&S.Cases.Get(Land)->Conclusion==0&&!S.HonestWaits(Land)&&S.CaseSupported(Land);
   const int32 Cash0=S.Budget();S.DayNumber=12;S.StepCaseReplies();

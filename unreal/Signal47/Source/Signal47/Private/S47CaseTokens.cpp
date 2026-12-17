@@ -8,10 +8,9 @@
 #include "S47DeputyRound.h"
 #include "HAL/IConsoleManager.h"
 
-// CASE-TOKENS-20261202: see S47CaseTokens.h.
+// CASE-TOKENS-20261202: see S47CaseTokens.h (case.Tokens burned in).
 namespace S47CaseTokensLocal
 {
- TAutoConsoleVariable<int32> CvTokens(TEXT("s47.case.Tokens"),1,TEXT("CASE-TOKENS-20261202 (TODO PLAN-CHECK-4): a concluded case's access opens what the plan gave it: the county night log at the deputy's (DISAGREEING RECORDS), Eloy Baca's witness (VISITORS AROUND THE BASE), pole 31-B's line recorder at the remote feeder (THE SAME MINUTE), the recovery team held a day (THE RAKED GROUND); each said on the case's telex and marked on the survey sheet until used. 1 on, 0 exactly as before. Read live."));
  const TCHAR* const NightLogPrefix=TEXT("county_nightlog_d");
  const TCHAR* const PolePrefix=TEXT("pole31b_d");
  const TCHAR* const BacaFinding=TEXT("baca_witness_visitors");
@@ -29,7 +28,7 @@ namespace S47CaseTokensLocal
  }
 }
 
-bool S47CaseTokens::On(){return S47CaseTokensLocal::CvTokens.GetValueOnGameThread()!=0;}
+bool S47CaseTokens::On(){return true;}
 int32 S47CaseTokens::LineOf(const FString& Access)
 {
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const TCHAR* A=FS47FreeformCases::Def(Line).Access;A&&Access==A)return Line;
