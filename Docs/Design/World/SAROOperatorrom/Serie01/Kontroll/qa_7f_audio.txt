@@ -1,10 +1,10 @@
 # 7F Lydprøve og automatisert lydsjekk i pakket kandidat (UE 5.9.0)
 
-- **Dato / tidspunkt:** 2026-12-17 08:29 CET (pakket røyktest kjørt 07:27 UTC / 08:27 CET)
-- **Kandidat:** `/home/tom/scratch-bm/Signal47-day-20261106/e7-ue59-candidate/Linux/Signal47.sh` (`69453ee94`)
-- **Logg:** `/tmp/s47-e7-pkg-smoke/smoke.log`
+- **Dato / tidspunkt:** 2026-12-17 11:14 CET
+- **Kandidat:** `/home/tom/scratch-bm/Signal47-day-20261106/e7-ue59-candidate/Linux/Signal47.sh` (`233573e98`)
+- **Logg:** `/tmp/s47-e7-pkg-smoke-v3/smoke.log`
 - **Kommando:**
-  `python3 ~/.claude/skills/signal47-nattskift/scripts/q.py /home/tom/scratch-bm/Signal47-day-20261106/e7-ue59-candidate/Linux/Signal47.sh -S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room -UserDir=/tmp/s47-e7-pkg-smoke -unattended -windowed -ResX=1600 -ResY=900 -log`
+  `python3 ~/.claude/skills/signal47-nattskift/scripts/q.py /home/tom/scratch-bm/Signal47-day-20261106/e7-ue59-candidate/Linux/Signal47.sh -S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room -UserDir=/tmp/s47-e7-pkg-smoke-v3 -unattended -windowed -ResX=1600 -ResY=900 -log`
 
 ## Hva som ble testet automatisk i pakket bygg
 - Lydkontekst og oppskrifter: `48000 Hz`, `195 recordings`, `8 recipes, staged recordings`.
@@ -27,19 +27,19 @@
 
 ## Råutskrift fra pakket logg
 ```text
-[2026.12.17-07.27.09:136][  1]LogS47Audio: Display: S47: audio context 48000 Hz, 195 recordings
-[2026.12.17-07.27.09:168][  1]LogS47Audio: Display: S47: runtime sound design loaded: 8 recipes, staged recordings
-[2026.12.17-07.27.10:325][  1]LogS47HUD: Display: S47: self test step: US47Audio::SelfTest
-[2026.12.17-07.27.16:216][  1]LogS47HUD: Display: S47: self test step: FS47Radio::SelfTest & FS47TripRadio::SelfTest & FS47Score::SelfTest & FS47MediaSource::SelfTest & FS47RadioVoice::SelfTest
-[2026.12.17-07.27.22:887][  1]LogS47HUD: Display: S47: self test step: SS47Ending::SelfTest & FS47EngineSound::SelfTest
-[2026.12.17-07.27.25:023][  1]LogS47HUD: Display: S47: self test step: S47SaroNoRadio::SelfTest
-[2026.12.17-07.27.30:427][  1]LogS47HUD: Display: S47: self test step: FS47FieldRadio::SelfTest
-[2026.12.17-07.27.34:617][  1]LogS47HUD: Display: S47: self test step: FS47RadioTips::SelfTest
-[2026.12.17-07.27.38:102][  1]LogS47HUD: Display: S47: self test step: FS47FreeformAudioDesk::SelfTest
-[2026.12.17-07.27.38:107][  1]LogS47HUD: Display: S47: self test step: S47IndoorAudio::SelfTest
-[2026.12.17-07.27.38:768][  1]LogS47HUD: Display: S47: self test OK (11395 checks)
-[2026.12.17-07.27.39:999][  1]LogS47IndoorAudio: Display: S47: indoor quiet: SARO/Story room (space room), interior 1.00, outdoor 0.000 (area saro, x 1.6 z 3.7)
-[2026.12.17-07.27.50:161][474]LogS47HUD: Display: S47: smoke test OK, RHI Vulkan, frame 474, viewport 1600x872, parts 4005, phase 1, modal none
+[2026.12.17-10.13.58:907][  1]LogS47Audio: Display: S47: audio context 48000 Hz, 195 recordings
+[2026.12.17-10.13.58:939][  1]LogS47Audio: Display: S47: runtime sound design loaded: 8 recipes, staged recordings
+[2026.12.17-10.14.00:103][  1]LogS47HUD: Display: S47: self test step: US47Audio::SelfTest
+[2026.12.17-10.14.06:036][  1]LogS47HUD: Display: S47: self test step: FS47Radio::SelfTest & FS47TripRadio::SelfTest & FS47Score::SelfTest & FS47MediaSource::SelfTest & FS47RadioVoice::SelfTest
+[2026.12.17-10.14.12:760][  1]LogS47HUD: Display: S47: self test step: SS47Ending::SelfTest & FS47EngineSound::SelfTest
+[2026.12.17-10.14.14:886][  1]LogS47HUD: Display: S47: self test step: S47SaroNoRadio::SelfTest
+[2026.12.17-10.14.20:167][  1]LogS47HUD: Display: S47: self test step: FS47FieldRadio::SelfTest
+[2026.12.17-10.14.24:373][  1]LogS47HUD: Display: S47: self test step: FS47RadioTips::SelfTest
+[2026.12.17-10.14.27:832][  1]LogS47HUD: Display: S47: self test step: FS47FreeformAudioDesk::SelfTest
+[2026.12.17-10.14.27:838][  1]LogS47HUD: Display: S47: self test step: S47IndoorAudio::SelfTest
+[2026.12.17-10.14.28:503][  1]LogS47HUD: Display: S47: self test OK (11395 checks)
+[2026.12.17-10.14.29:728][  1]LogS47IndoorAudio: Display: S47: indoor quiet: SARO/Story room (space room), interior 1.00, outdoor 0.000 (area saro, x 1.6 z 3.7)
+[2026.12.17-10.14.39:807][479]LogS47HUD: Display: S47: smoke test OK, RHI Vulkan, frame 478, viewport 1600x872, parts 4005, phase 1, modal none
 ```
 
 ## Status

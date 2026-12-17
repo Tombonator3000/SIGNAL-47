@@ -1,45 +1,45 @@
 # 7H Ytelses- og VRAM-måling i pakket kandidat (UE 5.9.0)
 
-- **Dato / tidspunkt:** 2026-12-17 08:39 CET
-- **Kandidat:** `/home/tom/scratch-bm/Signal47-day-20261106/e7-ue59-candidate/Linux/Signal47.sh` (`69453ee94`)
+- **Dato / tidspunkt:** 2026-12-17 11:24 CET
+- **Kandidat:** `/home/tom/scratch-bm/Signal47-day-20261106/e7-ue59-candidate/Linux/Signal47.sh` (`233573e98`)
 - **Oppløsning / RHI / klokkeslett:** `1600x872` (vindu `1600x900`), Vulkan (`VK_EXT_memory_budget`), klokke `23:00`
-- **Metode:** Tre påfølgende kjøringer via `q.py` med delt `-UserDir=/tmp/s47-e7-7h` (`-S47DevRun -S47Freeform -S47VramProbe=... -unattended -windowed -ResX=1600 -ResY=900 -log`). Runde 1 er kald oppvarming; runde 2 og 3 brukes for oppvarmet median, p95 og topp-VRAM.
-- **Maskinvare-kontekst:** NVIDIA 10 GB VRAM (`dedicatedMB = 10240`, Vulkan budsjett `~6930–7063 MB`).
+- **Metode:** Tre påfølgende kjøringer via `q.py` med delt `-UserDir=/tmp/s47-e7-7h-v3` (`-S47DevRun -S47Freeform -S47VramProbe=... -unattended -windowed -ResX=1600 -ResY=900 -log`). Runde 1 er kald oppvarming; runde 2 og 3 brukes for oppvarmet median, p95 og topp-VRAM.
+- **Maskinvare-kontekst:** NVIDIA 10 GB VRAM (`dedicatedMB = 10240`, Vulkan budsjett `~6774–6904 MB`).
 
 ## Sammendrag (oppvarmet runde 2 & 3, fast kamera `ctrl` og `yard`)
 
 | Preset | Visning | Median frame (ms / FPS) | P95 frame (ms) | Median GPU (ms) | P95 GPU (ms) | Topp VRAM / budsjett (MB) | Demoted (MB) |
 |---|---|---|---|---|---|---|---|
-| `high` | `ctrl` | `16.56 ms` (~`60.4 FPS`) | `18.23 ms` | `15.33 ms` | `16.79 ms` | `3967 / 7055` | `0` |
-| `high` | `yard` | `16.54 ms` (~`60.5 FPS`) | `18.04 ms` | `15.37 ms` | `16.74 ms` | `4981 / 6934` | `0` |
-| `ultra` | `ctrl` | `25.74 ms` (~`38.9 FPS`) | `27.87 ms` | `24.62 ms` | `26.61 ms` | `5034 / 6942` | `0` |
-| `ultra` | `yard` | `25.29 ms` (~`39.5 FPS`) | `27.54 ms` | `24.15 ms` | `26.32 ms` | `5597 / 6932` | `0` |
-| `max` | `ctrl` | `44.48 ms` (~`22.5 FPS`) | `57.33 ms` | `43.11 ms` | `55.42 ms` | `5788 / 6936` | `0` |
-| `max` | `yard` | `38.01 ms` (~`26.3 FPS`) | `44.90 ms` | `36.63 ms` | `43.33 ms` | `6222 / 6930` | `0` |
+| `high` | `ctrl` | `16.61 ms` (~`60.2 FPS`) | `18.27 ms` | `15.37 ms` | `16.85 ms` | `3976 / 6900` | `0` |
+| `high` | `yard` | `17.15 ms` (~`58.3 FPS`) | `18.58 ms` | `15.91 ms` | `17.22 ms` | `4980 / 6780` | `0` |
+| `ultra` | `ctrl` | `26.44 ms` (~`37.8 FPS`) | `30.20 ms` | `25.23 ms` | `28.71 ms` | `5040 / 6788` | `0` |
+| `ultra` | `yard` | `26.15 ms` (~`38.2 FPS`) | `28.23 ms` | `24.96 ms` | `26.89 ms` | `5605 / 6776` | `0` |
+| `max` | `ctrl` | `44.01 ms` (~`22.7 FPS`) | `51.26 ms` | `42.84 ms` | `49.66 ms` | `5792 / 6782` | `0` |
+| `max` | `yard` | `32.76 ms` (~`30.5 FPS`) | `35.32 ms` | `31.63 ms` | `34.08 ms` | `6229 / 6774` | `0` |
 
 ## Alle enkeltkjøringer (runde 1 oppvarming + runde 2–3)
 - **Runde 1 (`run1.json`, kald oppvarming):**
-  - `high ctrl`: `frame 16.41 ms` (`p95 17.90 ms`), `gpu 15.22 ms` (`p95 16.61 ms`), `VRAM 3914/7063 MB`, `demoted 0 MB`, `183 frames`
-  - `ultra ctrl`: `frame 142.41 ms` (`p95 44.80 ms`, oppvarmingshakk), `gpu 31.09 ms` (`p95 42.11 ms`), `VRAM 5331/6954 MB`, `demoted 0 MB`, `97 frames`
-  - `max ctrl`: `frame 45.10 ms` (`p95 53.72 ms`), `gpu 43.81 ms` (`p95 50.58 ms`), `VRAM 5768/6944 MB`, `demoted 0 MB`, `67 frames`
-  - `high yard`: `frame 16.45 ms` (`p95 18.12 ms`), `gpu 15.27 ms` (`p95 16.76 ms`), `VRAM 4962/6940 MB`, `demoted 0 MB`, `183 frames`
-  - `ultra yard`: `frame 25.44 ms` (`p95 27.23 ms`), `gpu 24.31 ms` (`p95 26.12 ms`), `VRAM 5588/6936 MB`, `demoted 0 MB`, `118 frames`
-  - `max yard`: `frame 35.18 ms` (`p95 44.02 ms`), `gpu 33.87 ms` (`p95 42.30 ms`), `VRAM 6211/6936 MB`, `demoted 0 MB`, `88 frames`
+  - `high ctrl`: `frame 16.21 ms` (`p95 17.66 ms`), `gpu 15.01 ms` (`p95 16.21 ms`), `VRAM 3942/6904 MB`, `demoted 0 MB`, `191 frames`
+  - `ultra ctrl`: `frame 133.40 ms` (`p95 47.77 ms`, oppvarmingshakk), `gpu 35.21 ms` (`p95 45.75 ms`), `VRAM 5359/6796 MB`, `demoted 0 MB`, `97 frames`
+  - `max ctrl`: `frame 44.06 ms` (`p95 52.77 ms`), `gpu 42.93 ms` (`p95 51.46 ms`), `VRAM 5792/6786 MB`, `demoted 0 MB`, `70 frames`
+  - `high yard`: `frame 16.49 ms` (`p95 17.96 ms`), `gpu 15.34 ms` (`p95 16.51 ms`), `VRAM 4983/6780 MB`, `demoted 0 MB`, `188 frames`
+  - `ultra yard`: `frame 25.58 ms` (`p95 27.62 ms`), `gpu 24.41 ms` (`p95 26.27 ms`), `VRAM 5604/6778 MB`, `demoted 0 MB`, `118 frames`
+  - `max yard`: `frame 32.43 ms` (`p95 34.97 ms`), `gpu 31.32 ms` (`p95 33.92 ms`), `VRAM 6233/6776 MB`, `demoted 0 MB`, `93 frames`
 - **Runde 2 (`run2.json`, oppvarmet):**
-  - `high ctrl`: `frame 16.38 ms` (`p95 18.12 ms`), `gpu 15.17 ms` (`p95 16.70 ms`), `VRAM 3967/7055 MB`, `demoted 0 MB`, `189 frames`
-  - `ultra ctrl`: `frame 25.89 ms` (`p95 27.88 ms`), `gpu 24.75 ms` (`p95 26.65 ms`), `VRAM 5034/6942 MB`, `demoted 0 MB`, `120 frames`
-  - `max ctrl`: `frame 44.92 ms` (`p95 56.99 ms`), `gpu 43.46 ms` (`p95 55.20 ms`), `VRAM 5788/6940 MB`, `demoted 0 MB`, `67 frames`
-  - `high yard`: `frame 16.72 ms` (`p95 18.21 ms`), `gpu 15.56 ms` (`p95 16.88 ms`), `VRAM 4981/6936 MB`, `demoted 0 MB`, `185 frames`
-  - `ultra yard`: `frame 25.30 ms` (`p95 27.42 ms`), `gpu 24.15 ms` (`p95 26.17 ms`), `VRAM 5597/6932 MB`, `demoted 0 MB`, `123 frames`
-  - `max yard`: `frame 35.75 ms` (`p95 42.74 ms`), `gpu 34.43 ms` (`p95 41.15 ms`), `VRAM 6222/6930 MB`, `demoted 0 MB`, `87 frames`
+  - `high ctrl`: `frame 17.05 ms` (`p95 18.84 ms`), `gpu 15.77 ms` (`p95 17.36 ms`), `VRAM 3972/6900 MB`, `demoted 0 MB`, `181 frames`
+  - `ultra ctrl`: `frame 26.54 ms` (`p95 28.48 ms`), `gpu 25.28 ms` (`p95 27.12 ms`), `VRAM 5028/6788 MB`, `demoted 0 MB`, `117 frames`
+  - `max ctrl`: `frame 43.20 ms` (`p95 45.95 ms`), `gpu 42.05 ms` (`p95 44.56 ms`), `VRAM 5780/6784 MB`, `demoted 0 MB`, `71 frames`
+  - `high yard`: `frame 17.41 ms` (`p95 18.89 ms`), `gpu 16.14 ms` (`p95 17.56 ms`), `VRAM 4972/6780 MB`, `demoted 0 MB`, `178 frames`
+  - `ultra yard`: `frame 26.42 ms` (`p95 28.71 ms`), `gpu 25.16 ms` (`p95 27.31 ms`), `VRAM 5593/6776 MB`, `demoted 0 MB`, `117 frames`
+  - `max yard`: `frame 32.82 ms` (`p95 35.43 ms`), `gpu 31.67 ms` (`p95 34.16 ms`), `VRAM 6219/6776 MB`, `demoted 0 MB`, `92 frames`
 - **Runde 3 (`run3.json`, oppvarmet):**
-  - `high ctrl`: `frame 16.75 ms` (`p95 18.34 ms`), `gpu 15.49 ms` (`p95 16.88 ms`), `VRAM 3956/7057 MB`, `demoted 0 MB`, `185 frames`
-  - `ultra ctrl`: `frame 25.58 ms` (`p95 27.87 ms`), `gpu 24.49 ms` (`p95 26.57 ms`), `VRAM 5020/6942 MB`, `demoted 0 MB`, `121 frames`
-  - `max ctrl`: `frame 44.04 ms` (`p95 57.67 ms`), `gpu 42.77 ms` (`p95 55.63 ms`), `VRAM 5775/6936 MB`, `demoted 0 MB`, `71 frames`
-  - `high yard`: `frame 16.36 ms` (`p95 17.87 ms`), `gpu 15.19 ms` (`p95 16.61 ms`), `VRAM 4968/6934 MB`, `demoted 0 MB`, `189 frames`
-  - `ultra yard`: `frame 25.28 ms` (`p95 27.67 ms`), `gpu 24.15 ms` (`p95 26.47 ms`), `VRAM 5594/6932 MB`, `demoted 0 MB`, `119 frames`
-  - `max yard`: `frame 40.28 ms` (`p95 47.05 ms`), `gpu 38.83 ms` (`p95 45.52 ms`), `VRAM 6217/6930 MB`, `demoted 0 MB`, `76 frames`
+  - `high ctrl`: `frame 16.16 ms` (`p95 17.69 ms`), `gpu 14.96 ms` (`p95 16.34 ms`), `VRAM 3976/6900 MB`, `demoted 0 MB`, `191 frames`
+  - `ultra ctrl`: `frame 26.34 ms` (`p95 31.91 ms`), `gpu 25.17 ms` (`p95 30.30 ms`), `VRAM 5040/6788 MB`, `demoted 0 MB`, `114 frames`
+  - `max ctrl`: `frame 44.82 ms` (`p95 56.56 ms`), `gpu 43.63 ms` (`p95 54.75 ms`), `VRAM 5792/6782 MB`, `demoted 0 MB`, `69 frames`
+  - `high yard`: `frame 16.88 ms` (`p95 18.26 ms`), `gpu 15.68 ms` (`p95 16.87 ms`), `VRAM 4980/6780 MB`, `demoted 0 MB`, `178 frames`
+  - `ultra yard`: `frame 25.88 ms` (`p95 27.75 ms`), `gpu 24.75 ms` (`p95 26.47 ms`), `VRAM 5605/6776 MB`, `demoted 0 MB`, `120 frames`
+  - `max yard`: `frame 32.70 ms` (`p95 35.21 ms`), `gpu 31.59 ms` (`p95 34.00 ms`), `VRAM 6229/6774 MB`, `demoted 0 MB`, `92 frames`
 
 ## Status og merknader
-- **7H Ytelse og VRAM (`ctrl` + `yard`, oppvarmede kjøringer 2–3):** PASS (`high` holder ~60.4–60.5 FPS med `demoted=0 MB` selv opp til `max` `6222/6930 MB`).
+- **7H Ytelse og VRAM (`ctrl` + `yard`, oppvarmede kjøringer 2–3):** PASS (`high ctrl` `~60.2 FPS`, `high yard` `~58.3 FPS`, `demoted=0 MB` over alle presets opp til `max` `6229/6774 MB`).
 - **Merknad:** Målingen dekker faste 23:00-kameraer ved SARO (`ctrl` og `yard`), ikke fri kjøring gjennom Caliche-piloten (`VramGuard` slått av kun under prøven av `S47VramProbe` og gjenopprettet ved avslutning).
