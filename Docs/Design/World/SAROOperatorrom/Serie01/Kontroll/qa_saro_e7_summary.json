@@ -1,0 +1,281 @@
+{
+  "SM_SaroE7_OperatorDeskKit": {
+    "fbx": "/home/tom/SIGNAL-47/unreal/ArtSource/SaroV2/Export/SM_SaroE7_OperatorDeskKit.fbx",
+    "seconds": 1.93,
+    "metrics": {
+      "SM_SaroE7_OperatorDeskKit": {
+        "verts": 2337,
+        "tris": 4396,
+        "min": [
+          0.14,
+          3.6,
+          0.569
+        ],
+        "max": [
+          0.86,
+          4.39,
+          1.212
+        ],
+        "dims_m": [
+          0.72,
+          0.79,
+          0.643
+        ]
+      }
+    },
+    "qa": {
+      "ok": true,
+      "pass": false,
+      "errors": [
+        "M_SaroE7_BeigeChassis: missing texture file '/home/tom/SIGNAL-47/unreal/ArtSource/SaroV2/Export/home/tom/SIGNAL-47/unreal/ArtSource/SaroV2/textures_e7/T_SaroE7_BeigeChassis_BC.png'",
+        "M_SaroE7_Cable: missing texture file '/home/tom/SIGNAL-47/unreal/ArtSource/SaroV2/Export/home/tom/SIGNAL-47/unreal/ArtSource/SaroV2/textures_e7/T_SaroE7_Cable_BC.png'",
+        "M_SaroE7_ShiftLog: missing texture file '/home/tom/SIGNAL-47/unreal/ArtSource/SaroV2/Export/home/tom/SIGNAL-47/unreal/ArtSource/SaroV2/textures_e7/T_SaroE7_ShiftLog_BC.png'"
+      ],
+      "warnings": [
+        "SM_SaroE7_OperatorDeskKit: ~100.0% UV overlap (ok only if mirrored/stacked on purpose; bakes break)",
+        "SM_SaroE7_OperatorDeskKit: duplicate verts=14 loose verts=0",
+        "hidden back-to-back faces: SM_SaroE7_OperatorDeskKit (4 pairs) - delete to save tris",
+        "asset lowest point z=0.569 (not resting on ground plane z=0)"
+      ],
+      "ground_z": 0.569,
+      "zfighting": [],
+      "floating": [],
+      "back_to_back": [
+        {
+          "where": "SM_SaroE7_OperatorDeskKit",
+          "tri_pairs": 4
+        }
+      ],
+      "enclosed": [],
+      "objects": {
+        "SM_SaroE7_OperatorDeskKit": {
+          "verts": 2337,
+          "faces": 4396,
+          "tris": 4396,
+          "ngons": 0,
+          "boundary_edges": 124,
+          "nonmanifold_edges": 0,
+          "wire_edges": 0,
+          "loose_verts": 0,
+          "degenerate_faces": 0,
+          "zero_length_edges": 0,
+          "inconsistent_normals_edges": 0,
+          "duplicate_verts": 14,
+          "islands": 45,
+          "inside_out_islands": 0,
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "materials": 9,
+          "uv_maps": 1,
+          "uv_oob_pct": 33.99,
+          "uv_zero_area_faces": 0,
+          "uv_overlap_pct": 100.0,
+          "uv_coverage_pct": 100.0
+        }
+      }
+    },
+    "solid_sheet": "/home/tom/SIGNAL-47/Docs/Design/World/SAROOperatorrom/Serie01/Kontroll/SM_SaroE7_OperatorDeskKit_qa_solid.png",
+    "xray_sheet": "/home/tom/SIGNAL-47/Docs/Design/World/SAROOperatorrom/Serie01/Kontroll/SM_SaroE7_OperatorDeskKit_qa_xray.png"
+  },
+  "SM_SaroV2_HeroConsoles": {
+    "fbx": "/home/tom/SIGNAL-47/unreal/ArtSource/SaroV2/Export/SM_SaroV2_HeroConsoles.fbx",
+    "seconds": 0.32,
+    "metrics": {
+      "SM_SaroV2_HeroConsoles": {
+        "verts": 1528,
+        "tris": 2788,
+        "min": [
+          -3.44,
+          -1.06,
+          0.0
+        ],
+        "max": [
+          5.98,
+          4.446,
+          0.979
+        ],
+        "dims_m": [
+          9.42,
+          5.506,
+          0.979
+        ]
+      }
+    },
+    "qa": {
+      "ok": true,
+      "pass": false,
+      "errors": [
+        "M_SaroE7_ConsoleWalnut: missing texture file '/home/tom/SIGNAL-47/unreal/ArtSource/SaroV2/Export/home/tom/SIGNAL-47/unreal/ArtSource/SaroV2/textures_e7/T_SaroE7_ConsoleWalnut_BC.png'",
+        "floating/detached part in SM_SaroV2_HeroConsoles (24 verts at [-0.0, 4.34, 0.56])",
+        "floating/detached part in SM_SaroV2_HeroConsoles (24 verts at [-0.52, 3.505, 0.781])",
+        "floating/detached part in SM_SaroV2_HeroConsoles (24 verts at [-1.32, 4.045, 0.852])",
+        "floating/detached part in SM_SaroV2_HeroConsoles (24 verts at [-1.22, 4.045, 0.852])",
+        "floating/detached part in SM_SaroV2_HeroConsoles (24 verts at [-1.12, 4.045, 0.852])",
+        "floating/detached part in SM_SaroV2_HeroConsoles (24 verts at [-1.02, 4.045, 0.852])",
+        "floating/detached part in SM_SaroV2_HeroConsoles (24 verts at [-0.92, 4.045, 0.852])",
+        "floating/detached part in SM_SaroV2_HeroConsoles (24 verts at [0.92, 4.045, 0.852])",
+        "floating/detached part in SM_SaroV2_HeroConsoles (24 verts at [1.02, 4.045, 0.852])",
+        "floating/detached part in SM_SaroV2_HeroConsoles (24 verts at [1.12, 4.045, 0.852])",
+        "floating/detached part in SM_SaroV2_HeroConsoles (24 verts at [1.22, 4.045, 0.852])",
+        "floating/detached part in SM_SaroV2_HeroConsoles (24 verts at [1.32, 4.045, 0.852])"
+      ],
+      "warnings": [
+        "SM_SaroV2_HeroConsoles: ~100.0% UV overlap (ok only if mirrored/stacked on purpose; bakes break)",
+        "hidden back-to-back faces: SM_SaroV2_HeroConsoles (181 pairs) - delete to save tris"
+      ],
+      "ground_z": 0.0,
+      "zfighting": [],
+      "floating": [
+        {
+          "object": "SM_SaroV2_HeroConsoles",
+          "island_verts": 24,
+          "center": [
+            -0.0,
+            4.34,
+            0.56
+          ]
+        },
+        {
+          "object": "SM_SaroV2_HeroConsoles",
+          "island_verts": 24,
+          "center": [
+            -0.52,
+            3.505,
+            0.781
+          ]
+        },
+        {
+          "object": "SM_SaroV2_HeroConsoles",
+          "island_verts": 24,
+          "center": [
+            -1.32,
+            4.045,
+            0.852
+          ]
+        },
+        {
+          "object": "SM_SaroV2_HeroConsoles",
+          "island_verts": 24,
+          "center": [
+            -1.22,
+            4.045,
+            0.852
+          ]
+        },
+        {
+          "object": "SM_SaroV2_HeroConsoles",
+          "island_verts": 24,
+          "center": [
+            -1.12,
+            4.045,
+            0.852
+          ]
+        },
+        {
+          "object": "SM_SaroV2_HeroConsoles",
+          "island_verts": 24,
+          "center": [
+            -1.02,
+            4.045,
+            0.852
+          ]
+        },
+        {
+          "object": "SM_SaroV2_HeroConsoles",
+          "island_verts": 24,
+          "center": [
+            -0.92,
+            4.045,
+            0.852
+          ]
+        },
+        {
+          "object": "SM_SaroV2_HeroConsoles",
+          "island_verts": 24,
+          "center": [
+            0.92,
+            4.045,
+            0.852
+          ]
+        },
+        {
+          "object": "SM_SaroV2_HeroConsoles",
+          "island_verts": 24,
+          "center": [
+            1.02,
+            4.045,
+            0.852
+          ]
+        },
+        {
+          "object": "SM_SaroV2_HeroConsoles",
+          "island_verts": 24,
+          "center": [
+            1.12,
+            4.045,
+            0.852
+          ]
+        },
+        {
+          "object": "SM_SaroV2_HeroConsoles",
+          "island_verts": 24,
+          "center": [
+            1.22,
+            4.045,
+            0.852
+          ]
+        },
+        {
+          "object": "SM_SaroV2_HeroConsoles",
+          "island_verts": 24,
+          "center": [
+            1.32,
+            4.045,
+            0.852
+          ]
+        }
+      ],
+      "back_to_back": [
+        {
+          "where": "SM_SaroV2_HeroConsoles",
+          "tri_pairs": 181
+        }
+      ],
+      "enclosed": [],
+      "objects": {
+        "SM_SaroV2_HeroConsoles": {
+          "verts": 1528,
+          "faces": 2788,
+          "tris": 2788,
+          "ngons": 0,
+          "boundary_edges": 0,
+          "nonmanifold_edges": 0,
+          "wire_edges": 0,
+          "loose_verts": 0,
+          "degenerate_faces": 0,
+          "zero_length_edges": 0,
+          "inconsistent_normals_edges": 0,
+          "duplicate_verts": 0,
+          "islands": 67,
+          "inside_out_islands": 0,
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "materials": 6,
+          "uv_maps": 1,
+          "uv_oob_pct": 94.76,
+          "uv_zero_area_faces": 0,
+          "uv_overlap_pct": 100.0,
+          "uv_coverage_pct": 47.6
+        }
+      }
+    },
+    "solid_sheet": "/home/tom/SIGNAL-47/Docs/Design/World/SAROOperatorrom/Serie01/Kontroll/SM_SaroV2_HeroConsoles_qa_solid.png",
+    "xray_sheet": "/home/tom/SIGNAL-47/Docs/Design/World/SAROOperatorrom/Serie01/Kontroll/SM_SaroV2_HeroConsoles_qa_xray.png"
+  }
+}

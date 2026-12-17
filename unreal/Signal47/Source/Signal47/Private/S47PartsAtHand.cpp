@@ -186,7 +186,8 @@ bool FS47FreeformWorld::BuyToPouch(const FString& Id,bool bEmergency)
  if(bEmergency)EmergencyDay=M->Freeform->Day();
  Stock.FindOrAdd(Id)=FMath::Clamp(Stock.FindRef(Id)+SupplyUnits(Id),0,99);
  UE_LOG(LogTemp,Display,TEXT("S47: parts at hand: one %s paid at the counter into the pouch ($%d%s)"),*Id,Cost,bEmergency?TEXT(", requisition"):TEXT(""));
- Change(FString::Printf(TEXT("Paid: one %s. In your pouch.%s"),*SupplyTitle(Id),Payload==1&&!Contents.IsEmpty()?TEXT(" The rest is in a parcel on the counter."):TEXT("")));
+ const FString SmokeNote=Id==TEXT("cigarettes")?TEXT(" Light one at the ashtray on the step outside SARO's fire exit."):TEXT("");
+ Change(FString::Printf(TEXT("Paid: one %s. In your pouch.%s%s"),*SupplyTitle(Id),Payload==1&&!Contents.IsEmpty()?TEXT(" The rest is in a parcel on the counter."):TEXT(""),*SmokeNote));
  return true;
 }
 

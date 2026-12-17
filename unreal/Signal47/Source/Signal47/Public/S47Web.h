@@ -438,6 +438,8 @@ private:
 	bool bMesaDinerReady = false;
 	bool bMesaDinerV2 = false;
 	void BuildCalicheNature();
+	void BuildCalichePilotNature();
+	TWeakObjectPtr<AActor> CalichePilotNatureActor;
 	void BuildHighwayPower();
 	void BuildHighwayRanch();
 	void BuildHighwayLandscape();

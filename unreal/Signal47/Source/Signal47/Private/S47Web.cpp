@@ -1570,6 +1570,11 @@ void AS47Web::BeginPlay()
 		BuildCalicheNature();
 		S47Startup::Mark(TEXT("Web:767 BuildCalicheNature()")); // LAG-STARTUP-20261126 (log only)
 	}
+	else
+	{
+		BuildCalichePilotNature();
+		S47Startup::Mark(TEXT("Web:767b BuildCalichePilotNature()")); // LAG-STARTUP-20261126 (log only)
+	}
 	SaroArrival = FS47SaroArrival::Build(this);
 	if (SaroArrival)
 	{

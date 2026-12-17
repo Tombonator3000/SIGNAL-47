@@ -23,6 +23,7 @@
 #include "S47SaroV2.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
+#include "S47DishArray.h"
 #include "S47Three.h"
 #include "S47Main.h"
 #include "S47World.h"
@@ -159,7 +160,7 @@ void AS47Web::BeginProductionViews()
   },.1f,true);
  }
  if(!FParse::Param(FCommandLine::Get(),TEXT("S47ProductionViews")))return;
- struct FView {const TCHAR* Name;const TCHAR* Area;FVector Foot,Target;};
+ struct FView {const TCHAR* Name;const TCHAR* Area;FVector Foot,Target;double CustomClock=0.;bool bUseClock=false;};
  static const FView Views[]={
   {TEXT("saro-east-wing"),TEXT("saro"),{18,0,24},{29.6,1.5,5.55}},
   {TEXT("saro-staff-cars"),TEXT("saro"),{21,0,18},{29,.5,9.8}},
@@ -239,14 +240,30 @@ void AS47Web::BeginProductionViews()
   {TEXT("saro-wall-base-south-oblique"),TEXT("saro"),{.9,0,3.2},{-1.,.16,4.477}},
   {TEXT("saro-wall-base-east"),TEXT("saro"),{4.1,0,2.6},{5.977,.16,3.2}},
   {TEXT("saro-wall-base-west"),TEXT("saro"),{-3.4,0,1.2},{-5.977,.16,.95}},
-  // Etappe 7: SARO Operator Room (Plan Serie 01) + Caliche Pilot fixed reference views.
+  // Etappe 7: SARO Operator Room (Plan Serie 01 16/16) + Caliche Pilot (C1-C5 & legacy aliases).
+  {TEXT("e7-a01-door-wide"),TEXT("saro"),{-2.40,0,4.05},{.80,1.30,-3.50}},
+  {TEXT("e7-a02-operator-seat"),TEXT("saro"),{.05,1.22,-2.85},{.15,1.15,-4.15}},
   {TEXT("e7-a03-console-angle"),TEXT("saro"),{-3.35,0,-2.55},{1.8,1.05,-3.95}},
   {TEXT("e7-a04-window-back"),TEXT("saro"),{-.6,0,-2.75},{-1.4,1.35,4.4}},
   {TEXT("e7-d05-crt-desk"),TEXT("saro"),{-.38,.90,-3.48},{.0,.88,-3.92}},
-  {TEXT("e7-d06-cable-rear"),TEXT("saro"),{.44,1.02,-3.94},{.25,.82,-4.30}},
+  {TEXT("e7-d06-cable-rear"),TEXT("saro"),{.48,.96,-3.65},{.14,.84,-4.10}},
+  {TEXT("e7-d07-receiver"),TEXT("saro"),{4.35,0,-2.38},{5.34,1.05,-2.44}},
+  {TEXT("e7-d08-recorder"),TEXT("saro"),{-4.45,1.40,-3.10},{-5.40,1.44,-4.02}},
   {TEXT("e7-d09-log-lamp"),TEXT("saro"),{.38,1.15,-3.40},{.56,.80,-3.82}},
-  {TEXT("e7-l13-lamp-off"),TEXT("saro"),{-3.35,0,-2.55},{1.8,1.05,-3.95}},
-  {TEXT("e7-l14-blackout"),TEXT("saro"),{-3.35,0,-2.55},{1.8,1.05,-3.95}},
+  {TEXT("e7-d10-lamp-glass"),TEXT("saro"),{1.35,1.24,-3.55},{.45,1.02,-4.35}},
+  {TEXT("e7-d11-chair-floor"),TEXT("saro"),{-1.25,.46,-2.35},{.05,.26,-3.10}},
+  {TEXT("e7-d12-rx-rack"),TEXT("saro"),{3.65,0,.20},{5.50,1.20,-1.75}},
+  {TEXT("e7-l13-night-base"),TEXT("saro"),{.05,1.22,-2.85},{.15,1.15,-4.15}},
+  {TEXT("e7-l14-lamp-off"),TEXT("saro"),{.05,1.22,-2.85},{.15,1.15,-4.15}},
+  {TEXT("e7-l15-parked"),TEXT("saro"),{.05,1.22,-2.85},{.15,1.15,-4.15}},
+  {TEXT("e7-l16-blackout"),TEXT("saro"),{.05,1.22,-2.85},{.15,1.15,-4.15}},
+  // Caliche Pilot C1-C5 (CalichePilot/README.md exact clocks).
+  {TEXT("e7-c1-0800-door"),TEXT("diner"),{7983.6,0,2067.2},{7993.0,6.1,2059.0},-16.*3600.,true},
+  {TEXT("e7-c2-1300-pumps"),TEXT("diner"),{7994.8,0,2051.5},{7988.0,6.2,2058.5},-11.*3600.,true},
+  {TEXT("e7-c3-1940-approach"),TEXT("diner"),{8004.0,0,2092.0},{7986.5,6.5,2058.0},-(5.+26./60.)*3600.,true},
+  {TEXT("e7-c4-2300-canopy"),TEXT("diner"),{7993.8,0,2054.8},{7984.5,6.9,2064.5},-1.*3600.,true},
+  {TEXT("e7-c5-0300-plains"),TEXT("diner"),{7992.5,0,2048.0},{8045.0,14.5,2034.0},+3.*3600.,true},
+  // Kept Caliche overview aliases for continuous D->E comparison.
   {TEXT("e7-caliche-shop"),TEXT("diner"),{7989.5,0,2073.5},{7981.5,6.7,2071.5}},
   {TEXT("e7-caliche-pumps"),TEXT("diner"),{7994.8,0,2051.5},{7988.0,6.2,2058.5}},
   {TEXT("e7-caliche-canopy"),TEXT("diner"),{7986.8,0,2062.0},{7979.5,6.8,2070.5}},
@@ -254,7 +271,7 @@ void AS47Web::BeginProductionViews()
   {TEXT("e7-caliche-desert"),TEXT("diner"),{7996.5,0,2042.5},{7986.5,6.2,2058.5}},
  };
  struct FState {
-  bool bHeld=false,bWasMenuPaused=false,bWasStoryPaused=false,bLampOverride=false,bPowerCut=false;
+  bool bHeld=false,bWasMenuPaused=false,bWasStoryPaused=false,bLampOverride=false,bPowerCut=false,bFieldLightsOverride=false,bLastCustomClock=false;
   uint64 PlacedFrame=0;
   int32 Written=0;
   bool bFiltered=false,bInvalidSelector=false;
@@ -288,7 +305,7 @@ void AS47Web::BeginProductionViews()
   {
    ++SuiteCount;
    static const TCHAR* Suites[]={TEXT("saro"),TEXT("town"),TEXT("motel"),TEXT("signal"),TEXT("homes"),TEXT("documents"),TEXT("cinema-posters"),
-    TEXT("room6"),TEXT("field"),TEXT("archive"),TEXT("photolab"),TEXT("saro-overlays"),TEXT("saro-wall-base"),TEXT("triponpcs"),TEXT("interiors"),TEXT("etappe7"),TEXT("all")};
+    TEXT("room6"),TEXT("field"),TEXT("archive"),TEXT("photolab"),TEXT("saro-overlays"),TEXT("saro-wall-base"),TEXT("triponpcs"),TEXT("interiors"),TEXT("etappe7"),TEXT("caliche-pilot"),TEXT("all")};
    bool Known=false;
    for(const TCHAR* Suite:Suites)Known|=Value==Suite;
    if(!Known)State->bInvalidSelector=true;
@@ -302,7 +319,7 @@ void AS47Web::BeginProductionViews()
  GetWorldTimerManager().SetTimer(State->Timer,[Self,State]{
   if(State->Done)return;AS47Web* W=Self.Get();auto* M=W?US47Main::Get(W):nullptr;
   if(!M||!M->Flow||!M->Story||!M->World||!M->Player)return;
-  auto RestoreFixtureFloor=[State,M]{if(State->bFloorOverride){M->Player->Floor=MoveTemp(State->PreviousFloor);State->bFloorOverride=false;}if(State->PrevFov>0){M->Player->Fov=State->PrevFov;State->PrevFov=-1;}if(State->PrevEye>0){M->Player->Eye=State->PrevEye;State->PrevEye=-1;}if(State->bLampOverride){S47SaroV2::SetDeskLampShotOverride(TOptional<bool>());State->bLampOverride=false;}if(State->bPowerCut){if(M->SaroNight&&M->SaroNight->Power&&M->SaroNight->Power->Out())M->SaroNight->Power->Restore();State->bPowerCut=false;}};
+  auto RestoreFixtureFloor=[State,M]{if(State->bFloorOverride){M->Player->Floor=MoveTemp(State->PreviousFloor);State->bFloorOverride=false;}if(State->PrevFov>0){M->Player->Fov=State->PrevFov;State->PrevFov=-1;}if(State->PrevEye>0){M->Player->Eye=State->PrevEye;State->PrevEye=-1;}if(State->bLampOverride){S47SaroV2::SetDeskLampShotOverride(TOptional<bool>());State->bLampOverride=false;}if(State->bFieldLightsOverride){if(M->SaroNight&&M->SaroNight->Dishes)M->SaroNight->Dishes->FieldLights(TOptional<double>(),false);State->bFieldLightsOverride=false;}if(State->bPowerCut){if(M->SaroNight&&M->SaroNight->Power&&M->SaroNight->Power->Out())M->SaroNight->Power->Restore();State->bPowerCut=false;}};
   auto Finish=[State,W,M,RestoreFixtureFloor](bool Pass,const TCHAR* Why)
   {
    RestoreFixtureFloor();if(State->bHadCinematic)M->Story->SetCinematic(State->bPreviousCinematic);
@@ -336,18 +353,20 @@ void AS47Web::BeginProductionViews()
   if(State->bInvalidSelector){Fail(TEXT("invalid suite, camera or light selector"));return;}
   while(State->Index<UE_ARRAY_COUNT(Views)*3)
   {
-   const int32 I=State->Index%UE_ARRAY_COUNT(Views);const bool Saro=I<4;
+   const int32 I=State->Index%UE_ARRAY_COUNT(Views),Light=State->Index/UE_ARRAY_COUNT(Views);const bool Saro=I<4;
    const FString Name(Views[I].Name);const bool Motel=Name.StartsWith(TEXT("motel-")),Signal=Name.StartsWith(TEXT("signal-")),Homes=Name.StartsWith(TEXT("homes-")),Office=Name.StartsWith(TEXT("office-")),Cinema=Name==TEXT("cinema")||Name.StartsWith(TEXT("cinema-poster-")),PhotoLab=Name.StartsWith(TEXT("photolab-"));
    const bool Interiors=Name.StartsWith(TEXT("interior-"))||Name==TEXT("office-corridor-west-east")||Name==TEXT("office-passing-bay");
    const bool Etappe7=Name.StartsWith(TEXT("e7-"))||Name==TEXT("interior-control-wide")||Name==TEXT("interior-control-console")||Name==TEXT("interior-control-rack");
-   if((!State->OnlyView.IsEmpty()&&Name!=State->OnlyView)||(State->OnlyLight!=INDEX_NONE&&State->Index/UE_ARRAY_COUNT(Views)!=State->OnlyLight)
+   const bool CalichePilot=Name.StartsWith(TEXT("e7-c"));
+   if((!State->OnlyView.IsEmpty()&&Name!=State->OnlyView)||(State->OnlyLight!=INDEX_NONE&&Light!=State->OnlyLight)
+    ||(Views[I].bUseClock&&State->OnlyLight==INDEX_NONE&&Light!=2)
     ||(State->Suite==TEXT("saro")&&!Saro)||(State->Suite==TEXT("town")&&(I<4||I>8))
     ||(State->Suite==TEXT("motel")&&!Motel)||(State->Suite==TEXT("signal")&&!Signal)||(State->Suite==TEXT("homes")&&!Homes)||(State->Suite==TEXT("documents")&&!Office)||(State->Suite==TEXT("cinema-posters")&&!Cinema)||(State->Suite==TEXT("room6")&&(I<11||I>12))
     ||(State->Suite==TEXT("field")&&(I<13||I>16))||(State->Suite==TEXT("archive")&&(I<17||I>18))||(State->Suite==TEXT("photolab")&&!PhotoLab)
     ||(State->Suite==TEXT("saro-overlays")&&!Name.StartsWith(TEXT("saro-overlay-")))
     ||(State->Suite==TEXT("saro-wall-base")&&!Name.StartsWith(TEXT("saro-wall-base-")))
     ||(State->Suite==TEXT("triponpcs")&&!Name.StartsWith(TEXT("tripo-")))||(State->Suite==TEXT("interiors")&&!Interiors)
-    ||(State->Suite==TEXT("etappe7")&&!Etappe7)
+    ||(State->Suite==TEXT("etappe7")&&!Etappe7)||(State->Suite==TEXT("caliche-pilot")&&!CalichePilot)
     ||(State->Suite.IsEmpty()&&I>12)){++State->Index;continue;}break;
   }
   // This branch is reached only after the final PendingFile has a complete PNG terminator.
@@ -367,15 +386,16 @@ void AS47Web::BeginProductionViews()
    return;
   }
   static const double Clock[]={-12.*3600,-5.5*3600,-2.*3600};
-  const double TargetTime=86400.+Clock[Light];
+  const double ViewClock=V.bUseClock?V.CustomClock:Clock[Light];
+  const double TargetTime=FMath::Fmod(86400.+FMath::Fmod(ViewClock,86400.),86400.);
   if(!State->Placed)
   {
    if(M->World->bDriving){Fail(TEXT("fixture starts outside vehicle"));return;}
    RestoreFixtureFloor();
    const FString ViewName(V.Name);
-   const bool bCountyCaliche=ViewName.StartsWith(TEXT("e7-caliche-"))&&S47CountyMap::IsCountyE(W->GetWorld());
+   const bool bCountyCaliche=(ViewName.StartsWith(TEXT("e7-caliche-"))||ViewName.StartsWith(TEXT("e7-c")))&&S47CountyMap::IsCountyE(W->GetWorld());
    const FString TargetArea=bCountyCaliche?TEXT("saro"):FString(V.Area);
-   const bool AreaChanged=M->World->Area!=TargetArea,LightChanged=State->LastLight!=Light;
+   const bool AreaChanged=M->World->Area!=TargetArea,LightChanged=State->LastLight!=Light||V.bUseClock||State->bLastCustomClock;
    if(!State->bHadCinematic){State->bPreviousCinematic=M->Story->IsCinematic();State->bHadCinematic=true;}
    M->Story->SetCinematic(true);if(AreaChanged)M->World->Enter(TargetArea);
    if(TargetArea==TEXT("room6"))
@@ -404,8 +424,9 @@ void AS47Web::BeginProductionViews()
      if(Advance<0)Advance+=86400.;
      if(!M->Freeform->TestAdvance(Advance)){Fail(TEXT("cannot advance Freeform fixture"));return;}
     }
-    else M->Story->SetClock(Clock[Light]);
+    else M->Story->SetClock(ViewClock);
     State->LastLight=Light;
+    State->bLastCustomClock=V.bUseClock;
    }
    FVector Foot=V.Foot,Target=V.Target;
    if(bCountyCaliche)
@@ -431,21 +452,29 @@ void AS47Web::BeginProductionViews()
    {
     State->PrevFov=M->Player->Fov;
     State->PrevEye=M->Player->Eye;
-    if(ViewName==TEXT("e7-a03-console-angle")||ViewName==TEXT("e7-l13-lamp-off")||ViewName==TEXT("e7-l14-blackout")) M->Player->Fov=60.f;
-    else if(ViewName==TEXT("e7-a04-window-back")||ViewName==TEXT("e7-caliche-desert")) M->Player->Fov=72.f;
-    else if(ViewName==TEXT("e7-d05-crt-desk")) { M->Player->Fov=46.f; M->Player->Eye=float(Foot.Y); }
-    else if(ViewName==TEXT("e7-d06-cable-rear")) { M->Player->Fov=46.f; M->Player->Eye=float(Foot.Y); }
-    else if(ViewName==TEXT("e7-d09-log-lamp")) { M->Player->Fov=48.f; M->Player->Eye=float(Foot.Y); }
-    else if(ViewName==TEXT("e7-caliche-pumps")) M->Player->Fov=65.f;
-    else if(ViewName==TEXT("e7-caliche-canopy")) M->Player->Fov=64.f;
-    else if(ViewName==TEXT("e7-caliche-approach")) M->Player->Fov=68.f;
+    if(ViewName==TEXT("e7-a01-door-wide")) M->Player->Fov=74.f;
+    else if(ViewName==TEXT("e7-a02-operator-seat")||ViewName.StartsWith(TEXT("e7-l1"))) M->Player->Fov=72.f;
+    else if(ViewName==TEXT("e7-a03-console-angle")||ViewName==TEXT("e7-d12-rx-rack")) M->Player->Fov=60.f;
+    else if(ViewName==TEXT("e7-a04-window-back")||ViewName==TEXT("e7-caliche-desert")||ViewName==TEXT("e7-c1-0800-door")||ViewName==TEXT("e7-c5-0300-plains")) M->Player->Fov=72.f;
+    else if(ViewName==TEXT("e7-d05-crt-desk")) M->Player->Fov=46.f;
+    else if(ViewName==TEXT("e7-d06-cable-rear")||ViewName==TEXT("e7-d07-receiver")||ViewName==TEXT("e7-d08-recorder")||ViewName==TEXT("e7-d09-log-lamp")) M->Player->Fov=48.f;
+    else if(ViewName==TEXT("e7-d10-lamp-glass")) M->Player->Fov=50.f;
+    else if(ViewName==TEXT("e7-d11-chair-floor")) M->Player->Fov=52.f;
+    else if(ViewName==TEXT("e7-caliche-pumps")||ViewName==TEXT("e7-c2-1300-pumps")) M->Player->Fov=65.f;
+    else if(ViewName==TEXT("e7-caliche-canopy")||ViewName==TEXT("e7-c4-2300-canopy")) M->Player->Fov=64.f;
+    else if(ViewName==TEXT("e7-caliche-approach")||ViewName==TEXT("e7-c3-1940-approach")) M->Player->Fov=66.f;
     else M->Player->Fov=70.f;
-    if(ViewName==TEXT("e7-l13-lamp-off"))
+    if(Foot.Y>.01) M->Player->Eye=float(Foot.Y);
+    if(ViewName==TEXT("e7-l14-lamp-off"))
     {
      S47SaroV2::SetDeskLampShotOverride(false);
      State->bLampOverride=true;
     }
-    else if(ViewName==TEXT("e7-l14-blackout"))
+    else if(ViewName==TEXT("e7-l15-parked"))
+    {
+     if(M->SaroNight&&M->SaroNight->Dishes){M->SaroNight->Dishes->FieldLights(0.,false);State->bFieldLightsOverride=true;}
+    }
+    else if(ViewName==TEXT("e7-l16-blackout"))
     {
      S47SaroV2::SetDeskLampShotOverride(false);
      State->bLampOverride=true;
@@ -459,7 +488,7 @@ void AS47Web::BeginProductionViews()
     {Fail(TEXT("photolab fixture is outside the enabled lab walk or overlaps a body-radius collider"));return;}
    }
    M->Player->Place(Foot.X,Foot.Z,0);
-   if(ViewName==TEXT("e7-d06-cable-rear"))
+   if(TargetArea==TEXT("saro")&&ViewName.StartsWith(TEXT("e7-"))&&Foot.Y>.01)
    {
     M->Player->Pos=FVector(Foot.X,0.,Foot.Z);
     M->Player->FloorY=0.;
@@ -468,7 +497,7 @@ void AS47Web::BeginProductionViews()
    if(TargetArea==TEXT("room6")&&FMath::Abs(M->Player->FloorY)>.0001){Fail(TEXT("Room6 fixture must stand on authored floor0"));return;}
    const FVector Eye(Foot.X,M->Player->FloorY+M->Player->Eye,Foot.Z),D=Target-Eye;
    M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FMath::Sqrt(D.X*D.X+D.Z*D.Z));
-   State->Hold=AreaChanged||LightChanged?5.:(State->bLampOverride||State->bPowerCut?3.5:2.5);State->Since=Now;State->PlacedFrame=GFrameCounter;State->Placed=true;return;
+   State->Hold=AreaChanged||LightChanged?5.:(State->bLampOverride||State->bFieldLightsOverride||State->bPowerCut?3.5:2.5);State->Since=Now;State->PlacedFrame=GFrameCounter;State->Placed=true;return;
   }
   if(Now-State->Since<State->Hold||(bFree&&GFrameCounter-State->PlacedFrame<30))return;
   const bool WallMotion=State->bWallMotion&&FString(V.Name)==TEXT("saro-overlay-floor");
@@ -641,7 +670,7 @@ void AS47Web::BeginProductionViews()
    const double SessionTime=FMath::Fmod(M->Freeform->Clock(),86400.);
    const double StoryTime=M->Story->Clock(),SkyTime=M->Life->Sky->ClockOfDay;
    const double Daylight=M->Life->Sky->Daylight();
-   const bool Lit=Light==0 ? Daylight>.99 : Light==1 ? Daylight>0.&&Daylight<1. : Daylight>=0.&&Daylight<.01;
+   const bool Lit=V.bUseClock ? (Daylight>=0.&&Daylight<=1.) : (Light==0 ? Daylight>.99 : Light==1 ? Daylight>0.&&Daylight<1. : Daylight>=0.&&Daylight<.01);
    UE_LOG(LogS47ProductionViews,Display,TEXT("S47: fixture clock %s session=%.2f story=%.2f sky=%.2f daylight=%.5f frames=%llu"),
     *Name,SessionTime,StoryTime,SkyTime,Daylight,GFrameCounter-State->PlacedFrame);
    if(!Lit||!FMath::IsNearlyEqual(SessionTime,TargetTime,1.)||!FMath::IsNearlyEqual(StoryTime,TargetTime,1.)||!FMath::IsNearlyEqual(SkyTime,TargetTime,1.))

@@ -18,11 +18,13 @@
 #include "S47Flashlight.h"
 #include "S47OneStation.h"
 #include "S47Props.h"
+#include "S47Sky.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Weather.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47WorldLife.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47CalicheFx, Log, All);
 
@@ -284,9 +286,11 @@ void FS47CalicheFx::Step(double Dt)
 	}
 	if (UNiagaraComponent* C = DesertDrift.Get(); IsValid(C))
 	{
-		C->SetVariableFloat(TEXT("User.Rate"), SCFL::DesertDriftRate(bCanopyLit, Wind, TierScale));
+		const bool bDusk = Main->Life && Main->Life->Sky && Main->Life->Sky->Evening > 0.1;
+		const bool bDriftActive = bCanopyLit || bDusk;
+		C->SetVariableFloat(TEXT("User.Rate"), SCFL::DesertDriftRate(bDriftActive, Wind, TierScale));
 		C->SetVariableVec3(TEXT("User.Wind"), SCFL::DesertDriftWind(Wind));
-		SCFL::DriveSafe(C, bCanopyLit);
+		SCFL::DriveSafe(C, bDriftActive);
 	}
 	if (URectLightComponent* Wash = BillboardWash.Get(); IsValid(Wash))
 	{
