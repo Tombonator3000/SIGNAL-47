@@ -8,7 +8,6 @@
 // SCEN-ARRAYORBS-20261121: the pure part of scenario A (S47ArrayOrbs.h). The world's part is S47ArrayOrbsPlay.cpp.
 namespace S47ArrayOrbsLocal
 {
- TAutoConsoleVariable<int32> CvArrayOrbs(TEXT("s47.scen.ArrayOrbs"),1,TEXT("Scenario A, the lights over the antennas (ALIEN_SCENARIOS_20261121): 1 nights 2 to 7, 18:30 to 23:15, the dusk orbs' visits carry the receiver's drop-outs on S-02 and S-03, the cabinets' pilots in step, Earl on 1420, the fourth light over the truck from the third evening, the tape at the cabinet, the morning log and S-03's scorch, and once from night 5 after 22 the close pass; 0 the dusk orb exactly as before."));
  TAutoConsoleVariable<int32> CvOrbsNight(TEXT("s47.m1.OrbsNight"),1,TEXT("M1 orbs night: scenario A's forewarning always leads to a visit the same evening (seen from the yard and the control room), and the Director's older dusk lights do not come the night before the scenario's first. 0 = as before."),ECVF_Default);
  constexpr uint32 SaltOwed=0x4f574431u;
  constexpr uint32 SaltPlace=0x414f5031u,SaltTarget=0x414f5432u,SaltDrop=0x414f4433u;
@@ -25,7 +24,7 @@ namespace S47ArrayOrbsLocal
 
 const TCHAR* const FS47ArrayOrbs::Places[3]={TEXT("array"),TEXT("saro_yard"),TEXT("land:flat_north")};
 
-bool FS47ArrayOrbs::Enabled(){return S47ArrayOrbsLocal::CvArrayOrbs.GetValueOnGameThread()!=0;}
+bool FS47ArrayOrbs::Enabled(){return true;}
 bool FS47ArrayOrbs::OrbsNight(){return S47ArrayOrbsLocal::CvOrbsNight.GetValueOnAnyThread()!=0;}
 double FS47ArrayOrbs::OwedHour(int32 GameSeed,int32 Night)
 {

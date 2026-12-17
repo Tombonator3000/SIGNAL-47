@@ -34,8 +34,6 @@
 
 namespace S47PeakComesLocal
 {
-	TAutoConsoleVariable<int32> PcCvOn(TEXT("s47.night.PeakComes"), 1, TEXT("PEAK-COMES-20261204 (blind critic d254: the Peak at 22:11 sent nothing, 20:08 to 04:24 empty): 1 when the night shape's Peak has begun (the clock or an arrival) and 20 game minutes have gone with no act granted and nothing loud in progress, the director brings the night's act to the player: out, the lights over the land held 200 to 450 m ahead within 8 degrees of the view (the director's town_lights, at the farm's size, named after the nearest place, their marks left under them); in SARO's building (or by the seed in its yard) SARO's response_lights. The Hive's per-night seed chooses which, how far and how high; the loud book is asked as for any light act (a distant light 1 point, over SARO 2; never near contact). The gaze watches it up to 20 s ('S47: gaze peak:N ...'); missed, one follow-up 10 to 15 minutes later (the coyotes from that way and the lights again). Logged 'S47: peak comes <act> at <place> <dist> m'. 0: the Peak only opens the gate, as before."));
-	TAutoConsoleVariable<int32> PcCvSecondSign(TEXT("s47.night.SecondSign"), 1, TEXT("NIGHT1-VISIBLE-20261204 (blind critic d255: after the Peak's lights at 20:41 the night was empty till 04:00): 1 (default) when the Peak's brought act was seen or glimpsed, it comes once more as an echo between 23:00 and 02:00 (an hour after it at the soonest, the seed's time), with the coyotes from that way, ahead in the view, while the player is still out (the Peak or the way home; never in the Afterglow). The same act: the loud book has it, no second slot or points; lights 150 m and more off, never near contact. 0: the follow-up only after a missed one, as before."));
 	TAutoConsoleVariable<int32> PcCvGlancePeak(TEXT("s47.gaze.GlancePeak"), 1, TEXT("GLANCE-PEAK-20261205 (N-24; blind critics: the Peak's lights on night 1 'glimpsed 0.0 s'): 1 (default) on nights 1 to 4, while the gaze watches the lights the Peak brought and the player looks more than 15 degrees off them (1.5 s into the watch at the soonest, 3 s of it left at least), the week's one forced glance (s47.gaze.ForcedGlance) is offered to them, once a watch and given at most once a night: a far relay's dull clack from that way, then the view eased 60-80% toward them for under a second. Never during a chase or while hidden; ForcedGlance's own rules hold (Camera moments, Head motion, driving, menus, a held camera, once a week: whichever comes first). Logged 'S47: peak comes: glance offered ...'. 0: nothing offered, as before."));
 	int32 PcForce = -1;
 	bool bPcGlanceTried = false; // GLANCE-PEAK-20261205: ForcedGlance asked during this watch (once a watch: its refusals are logged)
@@ -295,7 +293,7 @@ namespace S47PeakComesLocal
 bool S47PeakComes::On()
 {
 	using namespace S47PeakComesLocal;
-	return (PcForce >= 0 ? PcForce != 0 : PcCvOn.GetValueOnGameThread() != 0) && S47NightShape::On();
+	return PcForce != 0 && S47NightShape::On();
 }
 bool S47PeakComes::GlancePeakOn() { return S47PeakComesLocal::PcCvGlancePeak.GetValueOnAnyThread() != 0 && S47ForcedGlance::On(); }
 double S47PeakComes::GlanceStandS(double Watched) { return GazeS - (FMath::IsFinite(Watched) ? FMath::Max(0., Watched) : GazeS); }
@@ -316,7 +314,7 @@ bool S47PeakComes::GlanceMay(const FGlanceIn& In, const TCHAR*& Why)
 	return true;
 }
 void S47PeakComes::SetForTest(int32 InOn) { S47PeakComesLocal::PcForce = InOn < 0 ? -1 : (InOn != 0 ? 1 : 0); }
-bool S47PeakComes::SecondSignOn() { return S47PeakComesLocal::PcCvSecondSign.GetValueOnAnyThread() != 0; }
+bool S47PeakComes::SecondSignOn() { return true; }
 double S47PeakComes::EchoHour(int32 Seed, int32 Night, double DeliveredHour)
 {
 	if (!FMath::IsFinite(DeliveredHour)) return -1;

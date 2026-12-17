@@ -3,12 +3,10 @@
 #include "S47Arroyo.h"
 #include "S47NightRhythm.h"
 #include "S47Sneak.h"
-#include "HAL/IConsoleManager.h"
 
 // SCEN-SCHOOLYARD-20261121: the pure part of scenario D (S47SchoolYard.h). The world's part is S47SchoolYardPlay.cpp.
 namespace S47SchoolYardLocal
 {
- TAutoConsoleVariable<int32> CvSchoolYard(TEXT("s47.scen.SchoolYard"),1,TEXT("Scenario D, the schoolyard (ALIEN_SCENARIOS_20261121): 1 on the small ones' nights of week two (nights 8 to 14), the prints in the sand by day, the chalk drawings and the swing that moves by itself, the bell's clapper, the yard lamp and a planned site visit of two to four small ones at the school (or the cemetery, or the trailer); 0 as before (the plain school_swing happening and the plain site visits)."));
  // Salts of the seed's draws.
  constexpr uint32 SaltPlace=0x53595031u,SaltGroup=0x53594752u;
  const double TapTimes[FS47SchoolYard::BellTaps]={0.,1.25,2.05};
@@ -16,7 +14,7 @@ namespace S47SchoolYardLocal
 
 const TCHAR* const FS47SchoolYard::Places[3]={TEXT("school"),TEXT("cemetery"),TEXT("h08")};
 
-bool FS47SchoolYard::Enabled(){return S47SchoolYardLocal::CvSchoolYard.GetValueOnGameThread()!=0;}
+bool FS47SchoolYard::Enabled(){return true;}
 
 FString FS47SchoolYard::PlaceFor(int32 Seed)
 {

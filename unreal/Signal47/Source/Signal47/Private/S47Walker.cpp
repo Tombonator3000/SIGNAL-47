@@ -648,11 +648,7 @@ namespace S47SneakLocal
 	// S47: sneak.Stare always enabled (cvar burned in)
 }
 bool S47Sneak::StareOn() { return true; }
-namespace S47SneakLocal
-{
-	TAutoConsoleVariable<int32> CvScen(TEXT("s47.scen.Sneak"), 1, TEXT("Sneaking (SCEN-SNEAK-20261201): 1 the scenario figures that notice the player by a distance or a time (J the grade's held legs, L the siege's watchers, N the haul road's feel for movement, H the lights that count, G the feed store's Pale One) take it through the shared eyes and ears (S47Sneak::ScenSeen, ScenHeard): crouched with the lamp off at a creep, seen from 0.6 as far or that much later, feet heard from 0.4 as far; 0 as before."));
-}
-bool S47Sneak::ScenOn() { return S47SneakLocal::CvScen.GetValueOnAnyThread() != 0; }
+bool S47Sneak::ScenOn() { return true; }
 
 bool S47Sneak::SelfTest(TArray<FString>& Lines)
 {

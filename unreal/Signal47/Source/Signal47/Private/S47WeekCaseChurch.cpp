@@ -54,7 +54,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47WeekChurch,Log,All);
 // the hours are the week-three case's (by the tiers); here are only its place, its sounds, its looks and its words. Dale's lines go
 // over the walkie as text (no recording has them), one at a time; with no set to hear them, a slip by the phone at SARO.
 static constexpr int32 WeekCase2Default=1;
-static TAutoConsoleVariable<int32> CVarWeekCase2(TEXT("s47.week.Case2"),WeekCase2Default,TEXT("PLAN-CHECK-3 (UKESAKER §2, week two): 1 the week's case in week two at the church in Caliche (one night of 9 to 12 from the seed, clear of week two's big night and the spine's nights): the bell with nobody at the rope, the altar's lamp, a carrier in the nave, knocking at the sacristy's back door, the door going in and a search of the church past three places to hide (low and dark), ways out A to E as the shed's. 0 = as before: week two has no case."),ECVF_Default);
+static bool bCase2ForTest=true;
 
 namespace S47Hap
 {
@@ -232,7 +232,7 @@ namespace S47WeekChurch
 }
 
 // ---------------------------------------------------------------- the pure part
-bool S47ChurchCase::On(){return CVarWeekCase2.GetValueOnAnyThread()!=0;}
+bool S47ChurchCase::On(){return bCase2ForTest;}
 TConstArrayView<S47ChurchCase::FHide> S47ChurchCase::Hides(){return MakeArrayView(S47WeekChurch::HideList);}
 bool S47ChurchCase::Inside(double X,double Z)
 {
@@ -1097,8 +1097,7 @@ bool FS47WeekCaseChurch::SelfTest(TArray<FString>& Lines)
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s week two case: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  {
-  IConsoleVariable* Var=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.week.Case2"));
-  Check(WeekCase2Default==1&&Var!=nullptr&&S47ChurchCase::On()==(Var->GetInt()!=0),FString::Printf(TEXT("s47.week.Case2 is registered, 1 by default, and the case reads it (now %d)"),Var?Var->GetInt():-1));
+  Check(WeekCase2Default==1&&S47ChurchCase::On(),TEXT("week two case is on by default"));
  }
  // The plan: inside nights 9 to 12, never on week two's big night and two clear of it where it can be, off the spine's nights and
  // the shed's night where the window lets it, over 500 seeds and every big night the rounds may give.
@@ -1291,19 +1290,18 @@ bool FS47WeekCaseChurch::SelfTest(TArray<FString>& Lines)
   const bool bRestored=Dev.Phase()==(S47ChurchCase::On()?EPhase::Night:EPhase::Phase2)&&Dev.S.CaseNight==10&&Dev.PlannedNight()==10&&!Dev.bDevBefore;
   Check(bPhases&&bRefusesNull&&bRestored,TEXT("all church phases keep hold/night invariants, dev transitions refuse without Freeform, and DevStop restores prior state"));
 
-  if(IConsoleVariable* Case2Var=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.week.Case2")))
   {
-   const int32 Was=Case2Var->GetInt();const EConsoleVariableFlags By=EConsoleVariableFlags(FMath::Max<uint32>(uint32(Case2Var->GetFlags()&ECVF_SetByMask),uint32(ECVF_SetByCode)));
+   const bool Was=bCase2ForTest;
    FState G;G.Phase=EPhase::Phase3;G.CaseNight=11;G.bDaleHook=G.bSlip=G.bNightCall=true;
    const S47J::FObj In=SaveState(G,11);const FString InText=S47J::Write(In);
-   Case2Var->Set(TEXT("0"),By);
+   bCase2ForTest=false;
    FS47WeekCaseChurch Off(nullptr);Off.S.Phase=EPhase::Phase3;Off.S.CaseNight=11;Off.Planned=11;Off.Loaded=In;
    FString WhyOff;
    const S47J::FObj OutObj=Off.Save();
    const bool bOff=!S47ChurchCase::On()&&!Off.HoldsGround()&&!Off.HoldsPlace()&&!Off.NightHolds(11,26.5)&&!Off.TakeHere()
     &&!Off.DevStart(WhyOff)&&!Off.DevPhase3(WhyOff)&&!Off.DevForce(EOutcome::C,WhyOff)&&OutObj.IsValid()&&S47J::Write(OutObj)==InText;
-   Case2Var->Set(*FString::FromInt(Was),By);
-   Check(bOff&&S47ChurchCase::On()==(Was!=0),TEXT("s47.week.Case2 0 holds nothing, takes nobody, refuses dev starts, and returns loaded save untouched"));
+   bCase2ForTest=Was;
+   Check(bOff&&S47ChurchCase::On()==Was,TEXT("week two case off holds nothing, takes nobody, refuses dev starts, and returns loaded save untouched"));
   }
  }
  // The words: clean by the happenings' list, the script lint, no Story's number or clock, no names; the hook says where and when, never what.

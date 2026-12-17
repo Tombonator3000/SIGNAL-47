@@ -1,16 +1,12 @@
 #include "S47FarmHides.h"
 #include "S47FieldChase.h"
 #include "S47Sneak.h"
-#include "HAL/IConsoleManager.h"
 #include <type_traits>
 
 // PLAN-CHECK-1 (UKESAKER patch 4): see the header. The pure part: the farm's hiding places as data, the order they are looked at, and
 // the searcher's brain on its clues. The world's part is the week case's (S47WeekCaseSearch.cpp).
 namespace S47FarmHidesLocal
 {
-	TAutoConsoleVariable<int32> CvSearcher(TEXT("s47.week.Searcher"), 1,
-		TEXT("PLAN-CHECK-1 (UKESAKER patch 4): 1 phase three of the week case at the shed has its searcher: the tall thing out of the shed goes to the last sound, then looks at the farm's hiding places (behind the tractor, the hay stack, the stock tank, in the roadside ditch) one by one on what it sees and hears (the observation contract), a light going ahead of it, and gives up after ninety seconds or four looks; crouched in a hiding place with the lamp off the player counts as hidden; seen, it comes, and on foot it takes the player after its sign (way out E). 0: the old phase three (the plain reserve at the truck, the search's three-minute cap)."));
-
 	bool Finite(const FVector& V) { return FMath::IsFinite(V.X) && FMath::IsFinite(V.Y) && FMath::IsFinite(V.Z); }
 	double Flat(const FVector& A, const FVector& B) { return FVector2D::Distance(FVector2D(A.X, A.Z), FVector2D(B.X, B.Z)); }
 	// The farm's four, road-local. The props' middles are S47FarmDressingRows.inl's (tractor, stack), S47FarmWindmill's tank, and S47FarmDressing's roadside ditch berm.
@@ -23,15 +19,9 @@ namespace S47FarmHidesLocal
 	};
 }
 
-bool S47FarmHides::On() { return S47FarmHidesLocal::CvSearcher.GetValueOnAnyThread() != 0; }
+bool S47FarmHides::On() { return true; }
 
-namespace S47FarmHidesLocal
-{
-	TAutoConsoleVariable<int32> CvBreachHold(TEXT("s47.week.BreachHold"), 1,
-		TEXT("WEEKPATCH5-20261202 (UKESAKER patch 4): 1 at the shed's breach the player on foot within 25 m gets three seconds to run before the searcher steps out of the shed, and the breach shakes the view (the most for the one thrown back by the door, with a heavier thud). 0: as before (it steps out at once, no shake)."));
-}
-
-bool S47FarmHides::BreachHoldOn() { return S47FarmHidesLocal::CvBreachHold.GetValueOnAnyThread() != 0; }
+bool S47FarmHides::BreachHoldOn() { return true; }
 
 double S47FarmHides::HoldFor(bool bOn, double ToDoor, bool bDriving)
 {

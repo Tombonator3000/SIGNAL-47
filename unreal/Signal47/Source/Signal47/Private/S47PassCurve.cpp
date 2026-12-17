@@ -26,9 +26,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47PassCurve, Log, All);
 
 namespace S47PassCurveLocal
 {
-	TAutoConsoleVariable<int32> CvPassCurve(TEXT("s47.night.PassCurve"), 1,
-		TEXT("PASS-CURVE-20261203 (NattForNatt PLAN item 6, «Lys og lyd på samme kurve»): 1 as a real craft passes (the weekly pass, the close pass over the station, the highway's craft, the craft over the dying truck), one curve K from its horizontal distance to the player (0 at 400 m, 1 at 60 m, up in 1 s, down in 3 s) takes the exterior lamps near the player (full within 120 m, none past 180 m) down to s47.near.PassFloor (.06 with s47.near.LampsCrickets 1, else about 20 %) (a slight brownout flicker above K 0.7) and the crickets down to silence together, and gives both back exactly. One log line per pass. 0: exactly as before. Read each frame."));
-
 	TAutoConsoleVariable<float> CvPassFloor(TEXT("s47.near.PassFloor"), .06f,
 		TEXT("PASS-FLOOR-20261204 (Tom: theatrical enough to notice): while s47.near.LampsCrickets is 1, the share of their light the lamps keep at a pass's peak ")
 		TEXT("(0.06; 0.2 the old floor; clamped to 0.02..1), the brownout dipping at most 30 % under it, never to black. With s47.near.LampsCrickets 0 the old 0.2. Read each frame."), ECVF_Default);
@@ -226,7 +223,7 @@ bool S47PassCurve::CacheUsable(bool bSameWorld, bool bSameArea, bool bRefreshedO
 	return bSameWorld && bSameArea && bRefreshedOnce;
 }
 
-bool S47PassCurve::On() { return S47PassCurveLocal::CvPassCurve.GetValueOnGameThread() != 0; }
+bool S47PassCurve::On() { return true; }
 
 double S47PassCurve::TargetFor(double HorizontalM)
 {

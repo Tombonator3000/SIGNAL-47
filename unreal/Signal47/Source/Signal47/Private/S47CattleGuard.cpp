@@ -2,12 +2,10 @@
 #include "S47NightRhythm.h"
 #include "S47RoadGlimpse.h"
 #include "S47Sneak.h"
-#include "HAL/IConsoleManager.h"
 
 // SCEN-CATTLEGUARD-20261121: the pure part of scenario B (S47CattleGuard.h). The world's part is S47CattleGuardPlay.cpp.
 namespace S47CattleGuardLocal
 {
- TAutoConsoleVariable<int32> CvCattleGuard(TEXT("s47.scen.CattleGuard"),1,TEXT("Scenario B, the cattle guard (ALIEN_SCENARIOS_20261121): 1 nights 3 to 7, midnight to two, the low one crosses the highway at the cattle guard (or the turnoff, or the pull-off south), with its forewarnings, its prints, the fence and the radio's beat; 0 as before (the road glimpse only by its own draw)."));
  // Salts of the seed's draws.
  constexpr uint32 SaltPlace=0x43475031u,SaltSide=0x43475332u;
  S47RoadGlimpse::FPlan Crossing(double Speed)
@@ -32,7 +30,7 @@ namespace S47CattleGuardLocal
 
 const TCHAR* const FS47CattleGuard::Places[3]={TEXT("road:cattle_guard"),TEXT("road:turnoff"),TEXT("road:pullout_south")};
 
-bool FS47CattleGuard::Enabled(){return S47CattleGuardLocal::CvCattleGuard.GetValueOnGameThread()!=0;}
+bool FS47CattleGuard::Enabled(){return true;}
 
 FString FS47CattleGuard::PlaceFor(int32 Seed)
 {

@@ -29,15 +29,11 @@
 #include "S47WeekCase.h"
 #include "S47World.h"
 #include "Components/PointLightComponent.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 namespace S47GateLightLocal
 {
 	using namespace S47GateLight;
-	TAutoConsoleVariable<int32> CvGateLight(TEXT("s47.night.GateLight"), 1, TEXT("GATE-LIGHT-20261205 (RANKING-2 N-16): 1 on two or three of nights 9-14 (the seed's; never 12 or 13), from 22:00, a light follows the truck home 150-250 m behind and above it and turns at SARO's gate (stands 3-5 s, goes straight up); night 15 it does not turn: it goes over the gate and the fence and stands outside the control room's glass until seen from the console desk, then goes out. A line in the night's sheet only when seen. 0: none of it."));
-
-	TAutoConsoleVariable<int32> CvGateGlass(TEXT("s47.night.GateLightGlass"), 1, TEXT("N-49 (d269 picture): 1 night 15's gate light stands 8 m outside the control room's north glass, centred in the console desk's view, at the desk's eye height (its lamp lights the ground under it and the room through the glass; its body a little smaller, so it sits over the light, not on the ground). 0: it stands at saro:ctrl_window's Stage, 43 m out over the dishes and 5 m up, as before."));
 
 	enum class EPhase : uint8 { None, Follow, Halt, Hold, Rise, Cross, Stand, Out };
 	const TCHAR* PhaseText(EPhase P)
@@ -378,8 +374,8 @@ namespace S47GateLightLocal
 
 using namespace S47GateLightLocal;
 
-bool S47GateLight::On() { return CvGateLight.GetValueOnGameThread() != 0; }
-bool S47GateLight::GlassOn() { return CvGateGlass.GetValueOnGameThread() != 0; }
+bool S47GateLight::On() { return true; }
+bool S47GateLight::GlassOn() { return true; }
 
 FVector S47GateLight::StandAt(bool bGlass, double SeatX, double StageX, double StageUp, double StageZ)
 {
@@ -858,8 +854,7 @@ bool S47GateLight::SelfTest(TArray<FString>& Lines)
 		const FVector Old = StandAt(false, W.SeatX, W.StageX, W.StageUp, W.StageZ);
 		Check(FVector::Dist(Old, FVector(W.StageX, S47Legs::SaroFloorAt(W.StageX, W.StageZ) + W.StageUp, W.StageZ)) < 1e-6,
 			TEXT("N-49: s47.night.GateLightGlass 0 stands at saro:ctrl_window's Stage over the dishes, as before"));
-		IConsoleVariable* Cg = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.night.GateLightGlass"));
-		Check(Cg && FCString::Atoi(*Cg->GetDefaultValue()) == 1, TEXT("N-49: s47.night.GateLightGlass is there, 1 by default"));
+		Check(GlassOn(), TEXT("N-49: gate light at window is on by default"));
 	}
 	// 6b. the night's shape lets both keys through on the way home (Home), whatever the Peak was, and they never make the night a chase
 	{

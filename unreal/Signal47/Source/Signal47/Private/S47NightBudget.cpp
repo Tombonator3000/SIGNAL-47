@@ -13,7 +13,6 @@
 
 namespace S47NightBudgetLocal
 {
- TAutoConsoleVariable<int32> NbCvOn(TEXT("s47.night.Budget"),1,TEXT("NIGHT-BUDGET-20261203 (NattForNatt PLAN item 9): 1 the loud slots also spend points: each act costs by how close it comes (a distant light 1, a light over SARO or a glimpse 2, a close craft 3, near contact 4), each kind has an earliest night (near contact never before night 5 nor 22:00), and each night has a budget (week 1 2, week 2 3, week 3 4-5, week 4 6-7, 28-29 six, 30 three), half on a calm night and the night after one with its own act; never more acts than the old slots (nights 1-14) or the slots + 1 (after); the Hive's plan order is drawn from its seed per night. Exempt acts count and are never refused; no stacking as before. Logs 'S47: night budget N: spent X of Y (kind:cost, ...)' at dawn. Needs s47.hive.LoudSlots. 0: the slot caps exactly as before."));
  int32 NbForce=-1;
  // the key's what ("light:farm_lights" -> "farm_lights"; "own" stays)
  FString NbWhat(const FString& Key){int32 C=INDEX_NONE;return Key.FindChar(TEXT(':'),C)?Key.Mid(C+1):Key;}
@@ -22,7 +21,7 @@ namespace S47NightBudgetLocal
 bool S47NightBudget::On()
 {
  using namespace S47NightBudgetLocal;
- return (NbForce>=0?NbForce!=0:NbCvOn.GetValueOnGameThread()!=0)&&S47LoudSlots::On();
+ return NbForce!=0&&S47LoudSlots::On();
 }
 void S47NightBudget::SetForTest(int32 OnNow){S47NightBudgetLocal::NbForce=OnNow<0?-1:(OnNow!=0?1:0);}
 

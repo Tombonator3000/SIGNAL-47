@@ -2,20 +2,18 @@
 #include "S47AlienAgenda.h"
 #include "S47NightRhythm.h"
 #include "S47Sneak.h"
-#include "HAL/IConsoleManager.h"
 
 // SCEN-SIEGE-20261122: the pure part of scenario L (S47Siege.h). The world's part is S47SiegePlay.cpp.
 namespace S47SiegeLocal
 {
  int32 Bits4(uint32 V){int32 C=0;for(;V;V&=V-1)++C;return C;} // SCEN-JN-EARLY-20261122: the self-test's count of a week's nights
- TAutoConsoleVariable<int32> CvSiege(TEXT("s47.scen.Siege"),1,TEXT("Scenario L, the siege at the Baca place (ALIEN_SCENARIOS_20261121): 1 from night 34 (with s47.scen.EarlyJN also on two or three of week four's nights; Baca's calls the evening before, the warm light in his field, the plucked hen, the dog under the house), on the seed's nights from 22:00 to 04:00 small eared figures come to the truck's windows (or the line shack's) one after another while you look elsewhere, Baca's shotgun does nothing; shutters, lights out and still, stay till dawn, out to the truck, a flash photograph; out alone the taking's gate. 0: nothing of it, as before."));
  // Salts of the seed's draws.
  constexpr uint32 SaltPlace=0x53475031u,SaltCall=0x53474331u,SaltNight=0x53474e31u,SaltGroup=0x53474731u,SaltTurn=0x53475431u;
 }
 
 const TCHAR* const FS47Siege::Places[3]={TEXT("baca"),TEXT("h08"),TEXT("shack")};
 
-bool FS47Siege::Enabled(){return S47SiegeLocal::CvSiege.GetValueOnGameThread()!=0;}
+bool FS47Siege::Enabled(){return true;}
 
 FString FS47Siege::PlaceFor(int32 Seed)
 {

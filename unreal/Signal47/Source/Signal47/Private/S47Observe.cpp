@@ -15,16 +15,8 @@ namespace S47ObserveLocal
 	}
 }
 
-namespace S47ObserveLocal
-{
-	TAutoConsoleVariable<int32> CvSneakStaged(TEXT("s47.scen.SneakStaged"), 1, TEXT("SNEAK-STAGED-20261202 (FELT-0212): 1 with s47.scen.Sneak, the staged scenes K, M and I read a player crouched with the lamp off at a creep as made out less plainly where they have a distance or a time of noticing: K the pump (in its way only nearer, its steps slower, it catches only nearer and gives up sooner), M the red light (its look drains the colour from less far, the middle counts slower), I the Shadow Man (hidden low and dark among the rows for 3 s in the chase, he loses the player and steps back into the dark). 0: as before."));
-}
-bool S47Sneak::StagedOn() { return S47ObserveLocal::CvSneakStaged.GetValueOnGameThread() != 0; }
-namespace S47ObserveLocal
-{
-	TAutoConsoleVariable<int32> CvSneakRest(TEXT("s47.scen.SneakRest"), 1, TEXT("SNEAK-REST-20261204 (N-14, FELT-0212): 1 with s47.scen.Sneak, the scenes A, B and D read a player crouched with the lamp off at a creep as made out less plainly (S47Sneak::ScenSeen): A the lights over the dishes go up from a person nearer (4.2 m, not 7), B the cattle guard's beat swells later for a body out by the idling truck (about 33 s, not 20), D the schoolyard's swing stops for a step nearer (4.8 m, not 8). Each logs 'S47: scen <X> seen late (low, dark)'. 0: as before."));
-}
-bool S47Sneak::RestOn() { return S47ObserveLocal::CvSneakRest.GetValueOnAnyThread() != 0; }
+bool S47Sneak::StagedOn() { return true; }
+bool S47Sneak::RestOn() { return true; }
 
 bool S47Observe::Contract() { return S47ObserveLocal::CvContract.GetValueOnGameThread() != 0; }
 

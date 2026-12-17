@@ -2,13 +2,11 @@
 #include "S47AlienAgenda.h"
 #include "S47NightRhythm.h"
 #include "S47Sneak.h"
-#include "HAL/IConsoleManager.h"
 #include <limits>
 
 // SCEN-PUMP-20261122: the pure part of scenario K (S47Pump.h). The world's part is S47PumpPlay.cpp.
 namespace S47PumpLocal
 {
- TAutoConsoleVariable<int32> CvPump(TEXT("s47.scen.Pump"),1,TEXT("Scenario K, the pump at the water (ALIEN_SCENARIOS_20261121): 1 from night 31 the bucket in the old house's kitchen and the wet hand on the trough's rim, from night 33 the tally book's two lines, and on some nights from 33 to 42 (with s47.scen.EarlyJN also the signs from night 13 and two or three of week three), 22:00 to 03:00, at the salt lick's trough (or the tank on the old grade) on foot: the sliding hum, the water rippling with no wind, the dogs cut off, and the short broad one across the water that wants the truck's can of radiator water. The lamp on it raises their attention and can bring it on; running for the truck lifts the player for a moment; caught, the shared gate decides. 0: none of it, as before."));
  constexpr uint32 SaltPlace=0x50554d31u,SaltNight=0x50554d32u,SaltFirst=0x50554d33u,SaltBucket=0x50554d34u,SaltTally=0x50554d35u,SaltAttention=0x50554d36u;
  // The words a record may not have (the brief's list, as S47Cairn's), and the incident's own words.
  bool Plain(const FString& Text)
@@ -31,7 +29,7 @@ const TCHAR* const FS47Pump::Places[2]={TEXT("trough"),TEXT("tank")};
 const TCHAR* const FS47Pump::Home=TEXT("gas");
 const TCHAR* const FS47Pump::Thing=TEXT("water");
 
-bool FS47Pump::Enabled(){return S47PumpLocal::CvPump.GetValueOnGameThread()!=0;}
+bool FS47Pump::Enabled(){return true;}
 
 FString FS47Pump::PlaceFor(int32 Seed)
 {

@@ -2,14 +2,12 @@
 #include "S47Cryptid.h"
 #include "S47NightRhythm.h"
 #include "S47Sneak.h"
-#include "HAL/IConsoleManager.h"
 #include <limits>
 
 // SCEN-SHADOWMAN-20261121: the pure part of scenario I (S47ShadowMan.h). The world's part is S47ShadowManPlay.cpp.
 namespace S47ShadowManLocal
 {
- TAutoConsoleVariable<int32> CvShadowMan(TEXT("s47.scen.ShadowMan"),1,TEXT("Scenario I, the Shadow Man in the Plaza (ALIEN_SCENARIOS_20261121): 1 on some nights from 22 to 30 (and after the month with s47.alien.Agenda 1, oftener on 31 to 35), from 01:00, the projector running by itself in the empty cinema and a black figure in the front row that moves only when it is not looked at; 0 off (nothing starts, an open one stops)."),ECVF_Default);
- TAutoConsoleVariable<int32> CvSneakPlaza(TEXT("s47.scen.SneakPlaza"),1,TEXT("Sneaking in the Plaza (SNEAK-PLAZA-20261201): 1 with s47.scen.Sneak 1, a player crouched with the lamp off at a creep is noticed later by the Shadow Man: the first step of a look away comes only after about 1.2 s (0.7), he holds his breath once when that holds him and his head does not turn after the player; in the chase a player stood still low and dark is closed on slower (1.6 m/s at least) and caught only nearer, a creeping one as before. 0 as before."),ECVF_Default);
+ bool bEnabledForTest=true;
  constexpr uint32 SaltSide=0x53484431u,SaltNight=0x5348444eu,SaltFirst=0x53484446u;
  // The words a record may not have (the brief's list, as S47Cairn's): no kind of being, nothing explained.
  bool Plain(const FString& Text)
@@ -20,8 +18,8 @@ namespace S47ShadowManLocal
  }
 }
 
-bool FS47ShadowMan::Enabled(){return S47ShadowManLocal::CvShadowMan.GetValueOnGameThread()!=0;}
-bool FS47ShadowMan::SneakOn(){return S47ShadowManLocal::CvSneakPlaza.GetValueOnGameThread()!=0;}
+bool FS47ShadowMan::Enabled(){return S47ShadowManLocal::bEnabledForTest;}
+bool FS47ShadowMan::SneakOn(){return true;}
 double FS47ShadowMan::CaughtFor(double Share){return S47Sneak::ScenNearM(CaughtM,Share);}
 
 FString FS47ShadowMan::PlaceFor(int32 Seed){(void)Seed;return TEXT("cinema");}
@@ -594,12 +592,12 @@ bool FS47ShadowMan::SelfTest(TArray<FString>& Lines)
   I.bGroundFree=true;I.bPlace=true;T=0;bool bBack=false;for(int32 K=0;K<200&&!bBack;++K){const FOut Q=S.Step(.1,I);bBack=Q.bAppear;}
   Check(bBack,TEXT("and he is there again when the ground is free"));
  }
- // Off: the cvar.
+ // Off: the test hold.
  {
-  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.scen.ShadowMan"));
-  const int32 Was=Cv?Cv->GetInt():1;
-  if(Cv){Cv->Set(0,ECVF_SetByCode);FS47ShadowMan S;FIn I=Base(23);const FOut O=S.Step(.1,I);Check(!O.bProjector&&S.Phase()==EPhase::Off&&!Enabled(),TEXT("s47.scen.ShadowMan 0: nothing starts"));Cv->Set(Was,ECVF_SetByCode);}
-  else Check(true,TEXT("(the cvar is not registered in this run)"));
+  const bool Was=S47ShadowManLocal::bEnabledForTest;
+  S47ShadowManLocal::bEnabledForTest=false;
+  FS47ShadowMan S;FIn I=Base(23);const FOut O=S.Step(.1,I);Check(!O.bProjector&&S.Phase()==EPhase::Off&&!Enabled(),TEXT("ShadowMan disabled: nothing starts"));
+  S47ShadowManLocal::bEnabledForTest=Was;
  }
  // The save: what the player has had, and nothing of a visit under way.
  {

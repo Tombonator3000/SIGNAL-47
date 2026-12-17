@@ -1,10 +1,8 @@
 #include "S47FigureLife.h"
-#include "HAL/IConsoleManager.h"
 
 // FIGURE-LIFE-20261122: the pure part (S47FigureLife.h). The drawing is the scenarios' own and FS47Happenings::PoseLife.
 namespace S47FigureLifeLocal
 {
- TAutoConsoleVariable<int32> CvLife(TEXT("s47.scen.Life"),1,TEXT("Tom's five Tripo figures in scenarios J to N (the grade, the pump, the siege, the red light, the haul road) given life by code (S47FigureLife): 1 a breath (a scale pulse of half a percent to a percent and a half, three to five seconds, no two in step), a slow sway about the feet, the turn to what it watches never faster than its own rate, the hovering one's slow bob, a glide with a lean where one moves between two points, the visor's glint, the red face and the eyeshine swelling and blinking; only while shown and within 120 m, at most 30 times a second. 0 the still figures exactly as before."));
  constexpr double TwoPi=2.*UE_DOUBLE_PI;
  double Rad(double Deg){return FMath::DegreesToRadians(Deg);}
  // A repeatable 0..1 from a seed and a salt.
@@ -46,7 +44,7 @@ const S47FigureLife::FTune& S47FigureLife::TuneOf(EKind K)
  using namespace S47FigureLifeLocal;
  return Tunes[FMath::Clamp(int32(K),0,int32(EKind::Count)-1)];
 }
-bool S47FigureLife::Enabled(){return S47FigureLifeLocal::CvLife.GetValueOnGameThread()!=0;}
+bool S47FigureLife::Enabled(){return true;}
 uint32 S47FigureLife::SeedFor(int32 GameSeed,EKind K,int32 Slot)
 {
  uint32 H=(uint32(GameSeed)*0x9e3779b1u)^((uint32(K)+1u)*0x85ebca77u)^((uint32(Slot)+7u)*0xc2b2ae3du);

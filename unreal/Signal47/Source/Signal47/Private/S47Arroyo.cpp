@@ -4,11 +4,9 @@
 #include "S47NightRhythm.h"
 #include "S47Script.h"
 #include "S47Dossier.h"
-#include "HAL/IConsoleManager.h"
 
 namespace S47ArroyoLocal
 {
- TAutoConsoleVariable<int32> CvArroyo(TEXT("s47.scen.Arroyo"),1,TEXT("Scenario C, the arroyo below the mine (ALIEN_SCENARIOS_20261121): 1 a planned mission on the low one's nights of week two (the seed's), a bearing from 20:00, the signs at the wash, from 23:00 a site visit by the low one that standing still does not help against (get up high, or indoors), its prints and a report ($25); 0 off (never opens)."));
  constexpr uint32 SaltPlace=0x41525250u;
  // The words a line may not have (as the cattle guard's): no kind of being, nothing explained.
  bool Plain(const FString& Text)
@@ -21,7 +19,7 @@ namespace S47ArroyoLocal
 
 const TCHAR* const FS47Arroyo::Places[3]={TEXT("land:wash_mine"),TEXT("land:wash_west"),TEXT("mine")};
 
-bool FS47Arroyo::Enabled(){return S47ArroyoLocal::CvArroyo.GetValueOnGameThread()!=0;}
+bool FS47Arroyo::Enabled(){return true;}
 
 FString FS47Arroyo::PlaceFor(int32 Seed)
 {

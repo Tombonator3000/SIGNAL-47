@@ -16,7 +16,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "CoreGlobals.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
@@ -27,9 +26,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47CaseShot,Log,All);
 
 // CASE-SHOT-20261204 (N-11): the week case's two camera grabs on the camera moment (S47CaseShot.h).
 
-static TAutoConsoleVariable<int32> CVarCaseShot(TEXT("s47.week.CaseShot"),1,TEXT("CASE-SHOT-20261204 (N-11, PLAN-CHECK-2 without the arm): 1 the week case's two camera grabs: when the door bursts (the shed's, the sacristy's) the view eases onto it for 1.2 s with the field of view narrowed 15 %; when the searcher's light sweeps over the hiding place the player is in, 1.0 s. At most one of each a case, broken by the player's input, never in the truck, never with Camera moments or Head motion off. 0 = as before (no grab)."),ECVF_Default);
-
-bool S47CaseShot::On(){return CVarCaseShot.GetValueOnAnyThread()!=0;}
+bool S47CaseShot::On(){return true;}
 const TCHAR* S47CaseShot::KindName(EKind K){return K==EKind::Door?TEXT("door"):TEXT("light");}
 double S47CaseShot::WholeOf(EKind K){return K==EKind::Door?DoorWhole:LightWhole;}
 double S47CaseShot::FovShare(EKind K){return K==EKind::Door?DoorFov:LightFov;}

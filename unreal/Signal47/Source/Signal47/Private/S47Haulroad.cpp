@@ -2,13 +2,10 @@
 #include "S47Sneak.h"
 #include "S47NightRhythm.h"
 #include "S47AlienAgenda.h"
-#include "HAL/IConsoleManager.h"
 
 // SCEN-HAULROAD-20261122: the pure part of scenario N (S47Haulroad.h). The world's part is S47HaulroadPlay.cpp.
 namespace S47HaulroadLocal
 {
- TAutoConsoleVariable<int32> CvHaul(TEXT("s47.scen.Haulroad"),1,TEXT("Scenario N, the road for the trucks (ALIEN_SCENARIOS_20261121): 1 on some nights from 36 to 46 (and with s47.scen.EarlyJN two or three of week four), from 22:00 to 03:00, two or three low bristly figures on the shoulder at the pull-off south of Caliche, their eyes shining in the lights; they run for cover when anything moves near them and come back nearer when it keeps still. The CB keys by itself on the way, the engine quits and catches, jackrabbits bolt; the boldest gets up on the hood of a truck that waits, or takes hold of a leg and lifts (the night's danger, only with its room); their prints lead to holes in the east wash. 0 as before (nothing of it)."));
- TAutoConsoleVariable<float> CvEyes(TEXT("s47.scen.HaulroadEyes"),1.f,TEXT("SCEN-HAULROAD-20261122: the eyeshine of the figures on the road south of Caliche, times this (bright in a beam, faint out of it). 0: no eyeshine."));
  constexpr uint32 SaltNight=0x48415531u,SaltFirst=0x48414632u,SaltCount=0x48414333u,SaltSpot=0x48415334u,SaltSpot2=0x48415335u;
  // The words a record may not have (the brief's list, as the cairn man's): no kind of being, nothing explained, never the account's place.
  bool Plain(const FString& Text)
@@ -24,8 +21,8 @@ namespace S47HaulroadLocal
 
 const TCHAR* const FS47Haulroad::Places[3]={TEXT("road:pullout_south"),TEXT("land:far_south"),TEXT("land:wash_east")};
 
-bool FS47Haulroad::Enabled(){return S47HaulroadLocal::CvHaul.GetValueOnGameThread()!=0;}
-double FS47Haulroad::Eyes(){return FMath::Clamp(double(S47HaulroadLocal::CvEyes.GetValueOnGameThread()),0.,4.);}
+bool FS47Haulroad::Enabled(){return true;}
+double FS47Haulroad::Eyes(){return 1.;}
 
 bool FS47Haulroad::TheirNight(int32 Seed,int32 Night,bool bEarly)
 {

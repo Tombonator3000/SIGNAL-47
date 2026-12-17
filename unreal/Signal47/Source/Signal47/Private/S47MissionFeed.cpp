@@ -47,7 +47,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47MissionFeed,Log,All);
 
 namespace S47MFeed
 {
- TAutoConsoleVariable<int32> CvFeed(TEXT("s47.scen.FeedStore"),1,TEXT("Scenario G, the feed store after dark (ALIEN_SCENARIOS_20261121): 1 a planned mission on night 18 to 20 by the seed (to 24), from 20:00 a bearing toward the Feed & Seed (or the sheriff's substation), the loading door looked at, and from 01:00 inside it the Pale One upright comes in through the dock and looks for the player door by door: shut doors give time, a hidden player it passes, the lamp does not stop it, nothing follows outside. Its visit asks the rhythm (one danger a night) and any taking the gate. 0 never opens it."));
  constexpr uint32 SaltPlace=0x46454544u;
  const FString Saro(TEXT("saro"));
  const FVector2D SaroRoad(31,-281);
@@ -145,7 +144,7 @@ FS47MissionFeed::FS47MissionFeed(US47Main* Main):M(Main)
 }
 FS47MissionFeed::~FS47MissionFeed()=default;
 
-bool FS47MissionFeed::Enabled(){return S47MFeed::CvFeed.GetValueOnGameThread()!=0;}
+bool FS47MissionFeed::Enabled(){return true;}
 
 FString FS47MissionFeed::PlaceFor(int32 Seed)
 {

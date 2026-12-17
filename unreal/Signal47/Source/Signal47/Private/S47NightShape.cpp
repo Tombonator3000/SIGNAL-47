@@ -19,7 +19,6 @@
 
 namespace S47NightShapeLocal
 {
- TAutoConsoleVariable<int32> ShCvOn(TEXT("s47.night.Shape"),1,TEXT("NIGHT-SHAPE-20261203 (NattForNatt/PLAN.md item 10): 1 every night has one shape: Quiet until dusk 19:00 (nothing loud); Signs from dark (with one act a night, weeks 1-2, that act may come from dark at SARO or out and is the Peak; with more, only 1-point signs while the Peak keeps its room); Journey when drawn out (Dale's task, leaving SARO's ground); Peak when the player reaches tonight's place (CROSSTALK, Dale's task, an anchor's Seat, the field site; from 20:00), when an exempt act comes, or by the clock (22:00 out, 23:00 at SARO), with everything the loud budget allows; Home (nothing loud unless the Peak's act was a chase); Afterglow back at SARO or from 04:00 (traces and one small sign at SARO). Exempt acts are never refused and begin the Peak. Logged 'S47: night shape N: ...', F10 Tonight shows the phase, saved with the loud book. 0: as before."));
  int32 ShForce=-1;
  S47NightShape::FShape ShLive;
  S47NightShape::FIn ShIn;bool bShIn=false;
@@ -337,7 +336,7 @@ void S47NightShape::FShape::Load(const S47J::FObj& O)
 bool S47NightShape::On()
 {
  using namespace S47NightShapeLocal;
- return (ShForce>=0?ShForce!=0:ShCvOn.GetValueOnGameThread()!=0)&&S47LoudSlots::On();
+ return ShForce!=0&&S47LoudSlots::On();
 }
 void S47NightShape::SetForTest(int32 InOn){S47NightShapeLocal::ShForce=InOn<0?-1:(InOn!=0?1:0);}
 void S47NightShape::Frame(US47Main* M)

@@ -34,7 +34,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47MissionTank,Log,All);
 
 namespace S47MTank
 {
- TAutoConsoleVariable<int32> CvTank(TEXT("s47.scen.WaterTank"),1,TEXT("Scenario F, the water tank on the old grade (ALIEN_SCENARIOS_20261121): 1 a planned mission on night 15 to 17 by the seed (to 21), from 21:00 a bearing toward the tank (or the Baca windmill, or the San Isidro cemetery), the rim looked at, and after 03:00 the Tall One sitting at the rim: lamp on it first and it freezes. Its visit asks the rhythm (one danger a night) and any taking the gate. 0 never opens it."));
  constexpr uint32 SaltPlace=0x54414e4bu;
  const FString Saro(TEXT("saro"));
  const FVector2D SaroRoad(31,-281);
@@ -124,7 +123,7 @@ namespace S47MTank
 
 const TCHAR* const FS47MissionTank::Places[3]={TEXT("tank"),TEXT("windmill"),TEXT("cemetery")};
 
-bool FS47MissionTank::Enabled(){return S47MTank::CvTank.GetValueOnGameThread()!=0;}
+bool FS47MissionTank::Enabled(){return true;}
 
 FString FS47MissionTank::PlaceFor(int32 Seed)
 {

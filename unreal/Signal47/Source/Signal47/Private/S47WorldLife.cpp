@@ -60,10 +60,7 @@ namespace S47WorldLifeMoon
 }
 namespace S47WorldLifeNight
 {
-	// INVASION-HUD-20261116 (Tom 16 Nov: the night in the ordinary game too dark): Freeform's night minimum, times the night approved at a
-	// half moon (S47Sky.h FreeformLift). 1.8 is the level of 8 November where the hills and the ground can just be made out (s47.night.Base's
-	// note); INVASION's own is 3.2. 0 or 1: as before.
-	TAutoConsoleVariable<float> CvNightFloor(TEXT("s47.night.Floor"), float(FS47Sky::FreeNightFloor), TEXT("Freeform night: the moon's light in the land never under this times the approved half-moon night, whatever the phase (0/1: as before; INVASION's own minimum is 3.2)."));
+	// INVASION-HUD-20261116: Freeform's night minimum (FS47Sky::FreeNightFloor, burned in).
 }
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Life, Log, All);
@@ -461,7 +458,7 @@ void US47WorldLife::Step(double Dt)
 		{ FVector OrbDir; const double OrbFlash = FS47OrbAscent::FlashNow(FPlatformTime::Seconds(), OrbDir); if (OrbFlash > Sky->Flash) { Sky->Flash = OrbFlash; Sky->FlashDir = OrbDir; } }
 	}
 	// Use the same outdoor night minimum, independently of the shop's local power and hunt lights.
-	FS47Sky::FreeformLift = !bTitle && bSharedLandscape ? FS47Sky::FreeformNightLift(W->MoonLightNow(), double(S47WorldLifeNight::CvNightFloor.GetValueOnGameThread())) : 1.0;
+	FS47Sky::FreeformLift = !bTitle && bSharedLandscape ? FS47Sky::FreeformNightLift(W->MoonLightNow(), FS47Sky::FreeNightFloor) : 1.0;
 	W->SetSkyLighting(float(Sky->Daylight()), Sky->SunDir, float(Sky->Sun), float(Sky->Flash), float(Sky->Evening), float(Sky->Twilight));
 	// out in the night areas the haze over the far land stays darker than the dawn sky behind the mesas
 	const double DawnK = Smoothstep(Sky->Daylight(), 0, 0.35);

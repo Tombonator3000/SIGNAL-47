@@ -1,14 +1,11 @@
 // NIGHT-TALLY-20261203: one tally for the night's loud acts and the night's draws from the Hive's seed (see the header).
 #include "S47NightTally.h"
-#include "HAL/IConsoleManager.h"
 #include "S47Hive.h"
 #include "S47AlienAgenda.h"
 #include "S47HiveCore.h"
 
 namespace S47NightTallyLocal
 {
- TAutoConsoleVariable<int32> NtCvOneTally(TEXT("s47.night.OneTally"),1,TEXT("NIGHT-TALLY-20261203 (NattForNatt PLAN item 3): 1 the night spine's rows and loud beats and the cryptid scenes claim through the loud slots (exempt: they count, never refused), and one counter of loud acts in progress refuses a new loud act while another is on (exempt ones excepted); the field wait waits for it. Needs s47.hive.LoudSlots. 0: as before."));
- TAutoConsoleVariable<int32> NtCvSeeded(TEXT("s47.night.Seeded"),1,TEXT("NIGHT-TALLY-20261203 (NattForNatt PLAN item 3): 1 the night's draws of what and where (the Director's farm or town lights, its car light and small things' pace, the night events, the curve's sign) come from the Hive mind's seed, night and a salt a call site: a Continue gives the same night. 0: FMath's random, as before."));
  int32 NtForceTally=-1,NtForceSeeded=-1;
  S47NightTally::FBook NtLive;
  double NtClock=-1; // the world clock as last ticked (under 0: none yet)
@@ -31,12 +28,12 @@ namespace S47NightTallyLocal
 bool S47NightTally::OneTallyOn()
 {
  using namespace S47NightTallyLocal;
- return (NtForceTally>=0?NtForceTally!=0:NtCvOneTally.GetValueOnGameThread()!=0)&&S47LoudSlots::On();
+ return NtForceTally!=0&&S47LoudSlots::On();
 }
 bool S47NightTally::SeededOn()
 {
  using namespace S47NightTallyLocal;
- return NtForceSeeded>=0?NtForceSeeded!=0:NtCvSeeded.GetValueOnGameThread()!=0;
+ return NtForceSeeded!=0;
 }
 void S47NightTally::SetForTest(int32 InOneTally,int32 InSeeded)
 {

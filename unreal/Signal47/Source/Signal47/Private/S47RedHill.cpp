@@ -2,15 +2,13 @@
 #include "S47AlienAgenda.h"
 #include "S47NightRhythm.h"
 #include "S47Sneak.h"
-#include "HAL/IConsoleManager.h"
 #include "Math/RandomStream.h"
 #include <limits>
 
 // SCEN-REDHILL-20261122: the pure part of scenario M (S47RedHill.h). The world's part is S47RedHillPlay.cpp.
 namespace S47RedHillLocal
 {
- TAutoConsoleVariable<int32> CvRedHill(TEXT("s47.scen.RedHill"),1,TEXT("Scenario M, the red light on the ridge (ALIEN_SCENARIOS_20261121): 1 on some nights from 35 to 45 (and with s47.scen.EarlyJN two or three of week two), 22:00 to 03:00, a red point pulsing like a heartbeat on the high ground east of the Baca lease (or Saucer Rock, or the cairn), a stripe of dead grass up the slope, and at the top a tall hovering figure with a red face going round in a sweet sickening mist: the mist brings a sickness that puts the player down after 40 s (lost time), its middle may take them (the shared gate); 0 the scenario never runs, exactly as before."),ECVF_Default);
- TAutoConsoleVariable<int32> CvNausea(TEXT("s47.scen.RedHillNausea"),1,TEXT("Scenario M's sickness on the player while they are in the red mist: 1 on (short, and it passes when they walk out of it), 0 none: no sick tint on the picture, no breath or dark edges (the warnings too: they keep the held light and the low tone), no heavy legs. The colour going out of the picture while it looks at the player is its look, not the sickness, and stays; the rule and its time still run."),ECVF_Default);
+ bool bEnabledForTest=true;
  constexpr uint32 SaltPlace=0x52483150u,SaltNight=0x5248314eu,SaltFirst=0x52483146u,SaltDir=0x52483144u,SaltAngle=0x52483141u,SaltStripe=0x52483153u;
  const FVector2D SaroRoad(31,-281); // SARO's middle, road-local (the way the player comes from)
  double Smooth(double X){const double C=FMath::Clamp(X,0.,1.);return C*C*(3.-2.*C);}
@@ -19,8 +17,8 @@ namespace S47RedHillLocal
 
 const TCHAR* const FS47RedHill::Places[3]={TEXT("land:far_east"),TEXT("saucer_rock"),TEXT("cairn")};
 
-bool FS47RedHill::Enabled(){return S47RedHillLocal::CvRedHill.GetValueOnGameThread()!=0;}
-bool FS47RedHill::Nausea(){return S47RedHillLocal::CvNausea.GetValueOnGameThread()!=0;}
+bool FS47RedHill::Enabled(){return S47RedHillLocal::bEnabledForTest;}
+bool FS47RedHill::Nausea(){return true;}
 
 FString FS47RedHill::PlaceFor(int32 Seed)
 {
@@ -557,12 +555,12 @@ bool FS47RedHill::SelfTest(TArray<FString>& Lines)
   FS47RedHill T2;FIn J=Base(36);J.TopM=200;J.bTierOk=false;const FOut Q=T2.Step(.1,J);
   Check(!Q.bAppear&&!T2.Up(),TEXT("not before the night's tier allows a full meeting where the player is"));
  }
- // Off: the cvar.
+ // Off: the test hold.
  {
-  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.scen.RedHill"));
-  const int32 Was=Cv?Cv->GetInt():1;
-  if(Cv){Cv->Set(0,ECVF_SetByCode);FS47RedHill S;FIn I=Base(36);const FOut O=S.Step(.1,I);Check(!O.bFar&&!O.bStripeLaid&&S.Phase()==EPhase::Off&&!Enabled(),TEXT("s47.scen.RedHill 0: nothing runs"));Cv->Set(Was,ECVF_SetByCode);}
-  else Check(true,TEXT("(the cvar is not registered in this run)"));
+  const bool Was=S47RedHillLocal::bEnabledForTest;
+  S47RedHillLocal::bEnabledForTest=false;
+  FS47RedHill S;FIn I=Base(36);const FOut O=S.Step(.1,I);Check(!O.bFar&&!O.bStripeLaid&&S.Phase()==EPhase::Off&&!Enabled(),TEXT("RedHill disabled: nothing runs"));
+  S47RedHillLocal::bEnabledForTest=Was;
  }
  // The save: the nights and the sightings, not a meeting under way.
  {

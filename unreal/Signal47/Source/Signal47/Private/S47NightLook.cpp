@@ -58,16 +58,6 @@ namespace S47NightLookLocal
 	TAutoConsoleVariable<float> CvBloom(TEXT("s47.look.DarkGrain.Bloom"), 0.f, TEXT("LIGHT-EYE-20261203: the engine's Gaussian bloom at full night, 0 by default: the engine's bloom is drawn before M_StationLook's SkyKeep and gives the moon and the bright stars a halo (Tom: never change the star sky). For pictures only."));
 	TAutoConsoleVariable<float> CvBloomThreshold(TEXT("s47.look.DarkGrain.BloomThreshold"), 2.f, TEXT("LIGHT-EYE-20261203: the night bloom's threshold in scene light before M_WebTone (lit walls stay well under 2, lamps' emitters far over; the bodycam's is 2.5)."));
 
-	TAutoConsoleVariable<int32> CvFloorDip(TEXT("s47.night.FloorDip"), 1,
-		TEXT("LIGHT-EYE-20261203 (Tom 2 Dec 22:30 «Ja senk mørket ved fiender»; audit item 9): 1 (default) while something real is near (FS47Omen::LevelThreat: no script or dread cue, by how near) Freeform's night floor ")
-		TEXT("(s47.night.Floor) sinks toward s47.night.FloorDip.To over about 4 s and comes back over about 10 s after: the moonlight in the land fades. The star sky, the sky fill and the fog are untouched. 0: exactly Tom's 16 Nov floor."));
-	TAutoConsoleVariable<float> CvFloorDipTo(TEXT("s47.night.FloorDip.To"), 1.f, TEXT("LIGHT-EYE-20261203: the floor at the dip's deepest (1: no lift at a half moon, about as before 16 Nov; s47.night.Floor is 1.8)."));
-	TAutoConsoleVariable<float> CvFloorDipIn(TEXT("s47.night.FloorDip.InSecs"), 4.f, TEXT("LIGHT-EYE-20261203: seconds the dark takes to come down (3 to 6 the aim)."));
-	TAutoConsoleVariable<float> CvFloorDipOut(TEXT("s47.night.FloorDip.OutSecs"), 10.f, TEXT("LIGHT-EYE-20261203: seconds the moonlight takes to come back after."));
-	TAutoConsoleVariable<int32> CvFloorDipLies(TEXT("s47.night.FloorDipLies"), 1,
-		TEXT("FLOORDIP-LIES-20261203 (Tom 3 Dec 08:45 «FloorDip lies»): 1 (default) the night floor (s47.night.FloorDip) also dips now and then with nothing there, so the dark never surely means an enemy: ")
-		TEXT("none in week one, about one a night in week two, two in week three, two or three in week four; only after 22:00, 8 to 25 s each, from the game's seed (the same night plays the same), with a real dip's depth and ease. ")
-		TEXT("Never during a real dip, a cryptid's quiet, INVASION, night 29 in the cinema refuge, or under SARO's roofs. No sound, no HUD, the Omen never hears of it. 0: exactly as before (only real dips)."));
 	double DipK = 0, DipShown = 0;
 	bool bDipSaid = false;
 	// FLOORDIP-LIES-20261203: a real dip (from its first want until the floor is back) holds false ones off; the window last said (logs)
@@ -391,19 +381,15 @@ void S47NightLook::Step(AS47Web* W, double Daylight)
 
 	// ---- item 9: the night floor sinks while something real is near (S47Sky.h FloorDipNow, read by FreeformNightLift) ----
 	{
-		const bool bDip = SNLK::CvFloorDip.GetValueOnGameThread() != 0;
 		const bool bFree = M && M->IsFreeform() && !bFinale;
 		const double Real = bFree && M->Omen.IsValid() ? M->Omen->LevelThreat() : 0.0;   // (a creature or an encounter: no "script:" nor "dread:" cue)
-		if (!bDip) { SNLK::DipK = 0; SNLK::DipShown = 0; FS47Sky::FloorDipNow = 0; SNLK::bRealDip = false; }
-		else
 		{
 			const double RealWant = DipWanted(true, bFree, Night, Real);
-			// FLOORDIP-LIES-20261203: now and then the same dark with nothing there (s47.night.FloorDipLies). Only the floor hears of it.
+			// FLOORDIP-LIES-20261203: now and then the same dark with nothing there. Only the floor hears of it.
 			if (RealWant > 0) SNLK::bRealDip = true;
 			else if (SNLK::DipK <= 0) SNLK::bRealDip = false;
 			double LieWant = 0;
-			const bool bLies = SNLK::CvFloorDipLies.GetValueOnGameThread() != 0;
-			if (bLies && bFree && M->Freeform.IsValid() && Night > 0 && !M->Freeform->Held())
+			if (bFree && M->Freeform.IsValid() && Night > 0 && !M->Freeform->Held())
 			{
 				const FS47FreeformSession& F = *M->Freeform;
 				const double Clock = F.Clock();
@@ -427,13 +413,12 @@ void S47NightLook::Step(AS47Web* W, double Daylight)
 				if (LieWant > 0 && FMath::Abs(Hour - SNLK::FalseSaidHour) > .25)
 				{
 					SNLK::FalseSaidHour = Hour;
-					UE_LOG(LogS47NightLook, Display, TEXT("S47: night floor dips with nothing there (s47.night.FloorDipLies): night %d at %.2f h, want %.2f"), NightNo, Hour, LieWant);
+					UE_LOG(LogS47NightLook, Display, TEXT("S47: night floor dips with nothing there (FloorDipLies): night %d at %.2f h, want %.2f"), NightNo, Hour, LieWant);
 				}
 			}
-			SNLK::DipShown = DipStep(SNLK::DipK, FMath::Max(RealWant, LieWant), Dt,
-				SNLK::CvFloorDipIn.GetValueOnGameThread(), SNLK::CvFloorDipOut.GetValueOnGameThread());
+			SNLK::DipShown = DipStep(SNLK::DipK, FMath::Max(RealWant, LieWant), Dt, 4.f, 10.f);
 			FS47Sky::FloorDipNow = SNLK::DipShown;
-			FS47Sky::FloorDipTo = FMath::Clamp(double(SNLK::CvFloorDipTo.GetValueOnGameThread()), 0.0, 9.0);
+			FS47Sky::FloorDipTo = 1.0;
 			if (!SNLK::bDipSaid && SNLK::DipShown > .5)
 			{
 				SNLK::bDipSaid = true;
@@ -562,9 +547,6 @@ bool S47NightLook::SelfTest(TArray<FString>& Lines)
 	}
 	// FLOORDIP-LIES-20261203: the dark lies now and then, from the seed, after 22:00, never in week one, never in a quiet, off at 0
 	{
-		IConsoleVariable* LiesVar = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.night.FloorDipLies"));
-		Check(LiesVar != nullptr && LiesVar->GetDefaultValue() == TEXT("1"),
-			TEXT("floor dip lies: s47.night.FloorDipLies exists and is 1 by default (whatever it is set to now) (FLOORDIP-LIES)"));
 		// each block alone holds a false dip off; none: it dips
 		Check(!FalseDipBlocked(false, false, false, false, false) && FalseDipBlocked(true, false, false, false, false) && FalseDipBlocked(false, true, false, false, false)
 			&& FalseDipBlocked(false, false, true, false, false) && FalseDipBlocked(false, false, false, true, false) && FalseDipBlocked(false, false, false, false, true),

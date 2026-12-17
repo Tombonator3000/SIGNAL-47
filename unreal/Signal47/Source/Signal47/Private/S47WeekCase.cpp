@@ -202,14 +202,14 @@ bool FS47WeekCase::MayEscalate(double Hour,double InRate)
  return Hour+EscalateMax*R/3600.<StoryFrom;
 }
 
-// N-28 (s47.week.ShedGroundAtPlace, s47.week.Phase1CapEscalates)
-static TAutoConsoleVariable<int32> CvWeekShedGround(TEXT("s47.week.ShedGroundAtPlace"),1,TEXT("N-28: 1 the shed case (week case one) is held off only by a director event at the farm, as the church, post and field cases are by their own place. 0: any director event anywhere holds it."));
-static TAutoConsoleVariable<int32> CvWeekP1CapEsc(TEXT("s47.week.Phase1CapEscalates"),1,TEXT("N-28: 1 phase one reaching its cap with the player still at the farm goes on to phase two, as the night's end does, not to B (drove off). 0: B as before."));
+// N-28 (test holds for ShedGroundAtPlace, Phase1CapEscalates)
+static bool bShedGroundAtPlaceForTest=true;
+static bool bP1CapEscalatesForTest=true;
 // Pure: does a director event hold the shed's ground? Event: the director has one; Place: its place id.
 static bool ShedHeldByEvent(bool bEvent,const FString& Place)
 {
  if(!bEvent)return false;
- return CvWeekShedGround.GetValueOnAnyThread()==0||Place==TEXT("farm");
+ return !bShedGroundAtPlaceForTest||Place==TEXT("farm");
 }
 
 // ---------------------------------------------------------------- the pure step
@@ -264,7 +264,7 @@ FS47WeekCase::FOut FS47WeekCase::StepState(FState& S,const FPlan& P,const FIn& I
   if(S.Age>=Phase1Cap||S.CaseAge>=CaseCap)
   {
    // N-28: the player is at the farm here (leaving was B above), so a cap is not driving off: it wants out, as at the night's end.
-   if(CvWeekP1CapEsc.GetValueOnAnyThread()!=0){S.bHeldForStory=false;O.bEscalated=true;To(EPhase::Phase2,TEXT("cap: phase one ran out, the player still here: it wants out"));break;}
+   if(bP1CapEscalatesForTest){S.bHeldForStory=false;O.bEscalated=true;To(EPhase::Phase2,TEXT("cap: phase one ran out, the player still here: it wants out"));break;}
    Over(EOutcome::B,true,TEXT("cap: phase one ran out"));break;
   }
   // CRIT9-20261109: the night ending with the player still at the farm is not B (that is driving off): it wants out now. Past 02:41
@@ -1211,16 +1211,16 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   Ca.Hour=26.34;Run(Cap,Ca,Phase1Cap+5,1,nullptr);
   Check(Cap.Phase!=EPhase::Phase1&&Cap.Outcome!=EOutcome::B,TEXT("phase one has a cap: held too long with the player at the farm, it goes on (N-28), not B"));
   {
-   // N-28, in named parts. Cap with cvar 0 is B as before; the cap never turns into B for a player who stayed.
-   const int32 Old=CvWeekP1CapEsc.GetValueOnAnyThread();CvWeekP1CapEsc.AsVariable()->Set(0);
+   // N-28, in named parts. Cap held off is B as before; the cap never turns into B for a player who stayed.
+   const bool Old=bP1CapEscalatesForTest;bP1CapEscalatesForTest=false;
    FState C0;C0.Phase=EPhase::Phase1;C0.CaseNight=4;Run(C0,Ca,Phase1Cap+5,1,nullptr);
-   CvWeekP1CapEsc.AsVariable()->Set(Old);
-   Check(C0.Phase==EPhase::Out&&C0.Outcome==EOutcome::B,TEXT("N-28: Phase1CapEscalates 0 gives B at the cap as before"));
-   const int32 OldG=CvWeekShedGround.GetValueOnAnyThread();
+   bP1CapEscalatesForTest=Old;
+   Check(C0.Phase==EPhase::Out&&C0.Outcome==EOutcome::B,TEXT("N-28: Phase1CapEscalates off gives B at the cap as before"));
+   const bool OldG=bShedGroundAtPlaceForTest;
    const bool bTownFree=!ShedHeldByEvent(true,TEXT("town"))&&!ShedHeldByEvent(true,FString())&&!ShedHeldByEvent(false,TEXT("farm"));
    const bool bFarmHeld=ShedHeldByEvent(true,TEXT("farm"));
-   CvWeekShedGround.AsVariable()->Set(0);const bool bOldAny=ShedHeldByEvent(true,TEXT("town"));CvWeekShedGround.AsVariable()->Set(OldG);
-   Check(bTownFree&&bFarmHeld&&bOldAny,TEXT("N-28: an event in town does not hold the shed's ground, one at the farm does, cvar 0 holds for any"));
+   bShedGroundAtPlaceForTest=false;const bool bOldAny=ShedHeldByEvent(true,TEXT("town"));bShedGroundAtPlaceForTest=OldG;
+   Check(bTownFree&&bFarmHeld&&bOldAny,TEXT("N-28: an event in town does not hold the shed's ground, one at the farm does, off holds for any"));
   }
  }
  {
@@ -1563,10 +1563,8 @@ bool FS47WeekCase::PlayerAtSite(const US47Main* Main) const
  return WithinSite(D?D->Pos:Main->Player->Pos);
 }
 
-static TAutoConsoleVariable<int32> CvWeekLeaveEarly(TEXT("s47.week.LeaveEarlyThought"),1,TEXT("PLAY-1126-06: 1 leaving the farm on the week case's night before it can begin (two o'clock) gives one thought that says when it comes. 0: nothing."));
-bool FS47WeekCase::LeaveEarlyOn(){return CvWeekLeaveEarly.GetValueOnAnyThread()!=0;}
-static TAutoConsoleVariable<int32> CvWeekTraces(TEXT("s47.week.OutcomeTraces"),1,TEXT("TOM-1127-02 / T13b: 1 the week case's ways out B to E each leave a record the morning after (the shed in the mirror, the same minute on the array, the prints by daylight, the things in the yard), as A does. 0: only A."));
-bool FS47WeekCase::OutcomeTracesOn(){return CvWeekTraces.GetValueOnAnyThread()!=0;}
+bool FS47WeekCase::LeaveEarlyOn(){return true;}
+bool FS47WeekCase::OutcomeTracesOn(){return true;}
 
 // ---------------------------------------------------------------- TOM-1127-02: the case closes in words (case.Endings burned in)
 bool FS47WeekCase::EndingsOn(){return true;}

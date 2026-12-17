@@ -63,11 +63,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47WeekField,Log,All);
 // WEEK4-CASE-20261202: the week's case in week four, on SARO's antenna field. See S47WeekCaseField.h. The machine is the shed's
 // (FS47WeekCase::StepState); the hours are the church's (by the tiers); here are its place, the power, the figure and its words.
 static constexpr int32 WeekCase4Default=1;
-static TAutoConsoleVariable<int32> CVarWeekCase4(TEXT("s47.week.Case4"),WeekCase4Default,TEXT("WEEK4-CASE-20261202 (UKESAKER §2, week four): 1 the week's case in week four on SARO's antenna field (night 26 when free, else one of 23 to 28 from the seed, never on the big night's round 3): after one the array's red lamps die dish by dish toward the station and the station's power goes, something tall stands between the dishes, walks toward the buildings and searches the field (low and dark), the power comes back at the far cabinet with its green battery light and one dish stays pointing high; ways out A to E as the shed's. 0 = as before: week four has no case."),ECVF_Default);
-
-// HORROR-SETS-20261202 (the horror critique of FELT-0212, 9 and 10: S47WeekCaseField.h)
-static TAutoConsoleVariable<int32> CVarCase4Pace(TEXT("s47.week.Case4Pace"),1,TEXT("HORROR-SETS-20261202: 1 week four's case has no metronome: the looks come after seeded gaps of 14 to 34 s (the whole within 10% of before), the array dies at 0.5 to 1.1 s a dish unevenly with a relay's clack at each, walking in toward the player, the figure's breath stops 2 s before each look, and a thought about what happens only when the player is not facing it (the search's only at the first look); 0 as WEEK4-CASE (a look every 22 s, the array gone in 0.24 s steps, every beat said)."),ECVF_Default);
-static TAutoConsoleVariable<int32> CVarCase4Felt(TEXT("s47.week.Case4Felt"),1,TEXT("HORROR-SETS-20261202: 1 week four's case is felt on the pad: a tick with each relay's clack (stronger the nearer), a low rumble of 1.2 s as the station's power is cut, found: a thump, the view shaken and a start, passed over: one held heartbeat; 0 none of it."),ECVF_Default);
+static bool bCase4ForTest=true;
 
 namespace S47Hap
 {
@@ -180,7 +176,7 @@ namespace S47WeekField
 }
 
 // ---------------------------------------------------------------- the pure part
-bool S47FieldCase::On(){return CVarWeekCase4.GetValueOnAnyThread()!=0;}
+bool S47FieldCase::On(){return bCase4ForTest;}
 TConstArrayView<const TCHAR*> S47FieldCase::LookDishes(){return MakeArrayView(S47WeekField::Looks);}
 TArray<int32> S47FieldCase::LookOrder(int32 Seed)
 {
@@ -195,9 +191,9 @@ TArray<int32> S47FieldCase::LookOrder(int32 Seed)
 }
 double S47FieldCase::LookTime(int32 I){return FirstLook+LookGap*double(FMath::Max(0,I));}
 double S47FieldCase::GiveUpTime(){return LookTime(LookDishes().Num()-1)+GiveUpAfter;}
-// HORROR-SETS-20261202 (s47.week.Case4Pace, Case4Felt)
-bool S47FieldCase::Pace(){return CVarCase4Pace.GetValueOnAnyThread()!=0;}
-bool S47FieldCase::Felt(){return CVarCase4Felt.GetValueOnAnyThread()!=0;}
+// HORROR-SETS-20261202 (Case4Pace, Case4Felt burned in)
+bool S47FieldCase::Pace(){return true;}
+bool S47FieldCase::Felt(){return true;}
 TArray<double> S47FieldCase::LookTimes(int32 Seed){return LookTimesFor(Seed,Pace());}
 TArray<double> S47FieldCase::LookTimesFor(int32 Seed,bool bPace)
 {
@@ -1323,8 +1319,7 @@ bool FS47WeekCaseField::SelfTest(TArray<FString>& Lines)
  using FState=FS47WeekCase::FState;using FIn=FS47WeekCase::FIn;using FOut=FS47WeekCase::FOut;
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s week four case: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
- IConsoleVariable* Var=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.week.Case4"));
- Check(WeekCase4Default==1&&Var!=nullptr&&S47FieldCase::On()==(Var&&Var->GetInt()!=0),FString::Printf(TEXT("s47.week.Case4 is registered, 1 by default, and the case reads it (now %d)"),Var?Var->GetInt():-1));
+ Check(WeekCase4Default==1&&S47FieldCase::On(),TEXT("week four case is on by default"));
  // The plan: night 26 when free; else inside 23 to 28, never on the big night or the fixed 25, off the spine's nights where it can be.
  {
   bool bIn=true,bOff=true,bSpine=true,bAvoid=true,bSame=true,bShift=true,bPrefer=true;int32 NPlanned=0;
@@ -1518,23 +1513,22 @@ bool FS47WeekCaseField::SelfTest(TArray<FString>& Lines)
   C.S.Phase=EPhase::Night;const bool bNightHeld=!S47FieldCase::On()||(!C.HoldsGround()&&C.HoldsPlace());
   C.S.Phase=EPhase::Done;const bool bDone=!C.HoldsGround()&&!C.HoldsPlace();
   Check(bGround&&bNightHeld&&bDone&&!Holds(nullptr)&&!HoldsPlace(nullptr)&&!NightHolds(nullptr),TEXT("on the ground it holds the ground, from the call SARO, and both let go when done"));
-  // s47.week.Case4 0: the old behaviour exactly: nothing held, nothing taken, and a save that came in goes out untouched.
-  if(Var)
+  // week four case off: the old behaviour exactly: nothing held, nothing taken, and a save that came in goes out untouched.
   {
-   const int32 Was=Var->GetInt();const EConsoleVariableFlags By=EConsoleVariableFlags(FMath::Max<uint32>(uint32(Var->GetFlags()&ECVF_SetByMask),uint32(ECVF_SetByCode)));
+   const bool Was=bCase4ForTest;
    const S47J::FObj In=SaveState(G,26);const FString InText=S47J::Write(In);
-   Var->Set(TEXT("0"),By);
+   bCase4ForTest=false;
    FS47WeekCaseField Off(nullptr);Off.S.Phase=EPhase::Phase3;Off.Planned=26;Off.Loaded=In;
    const S47J::FObj OutObj=Off.Save();
    bool bOff=!S47FieldCase::On()&&!Off.HoldsGround()&&!Off.HoldsPlace()&&!Off.NightHolds(26,27.)&&!TakeHereState(S47FieldCase::On(),EPhase::Phase3,true)&&OutObj.IsValid()&&S47J::Write(OutObj)==InText;
    // the hooks elsewhere (FS47Taken::CaseTakeHere, the crosstalk's night, FS47WeekCasePost::HoldsPlace) give the old answers
    bool bHooks=!TakeHook(&Off)&&!CrosstalkHook(&Off,26)&&!PlaceHook(&Off)&&!TakeHook(nullptr)&&!CrosstalkHook(nullptr,26)&&!PlaceHook(nullptr);
    Off.S.Phase=EPhase::Night;bHooks&=!PlaceHook(&Off)&&!CrosstalkHook(&Off,26);
-   Var->Set(*FString::FromInt(Was),By);
+   bCase4ForTest=Was;
    // and on again, the same object answers as the case does
    Off.S.Phase=EPhase::Night;const bool bBack=!S47FieldCase::On()||(PlaceHook(&Off)&&CrosstalkHook(&Off,26)&&!CrosstalkHook(&Off,25));
-   Check(bOff&&S47FieldCase::On()==(Was!=0),TEXT("s47.week.Case4 0 holds nothing, takes nobody and gives a loaded save back with the same content"));
-   Check(bHooks&&bBack,TEXT("s47.week.Case4 0: the taking, crosstalk and held-place hooks answer as before the case; 1: as the case"));
+   Check(bOff&&S47FieldCase::On()==Was,TEXT("week four case off holds nothing, takes nobody and gives a loaded save back with the same content"));
+   Check(bHooks&&bBack,TEXT("week four case off: the taking, crosstalk and held-place hooks answer as before the case; 1: as the case"));
   }
  }
  // Phase/state invariants, TierLets/LookTimeOf/GiveUpAt fallbacks, and DevPhase3/DevStop guards.
@@ -1570,15 +1564,14 @@ bool FS47WeekCaseField::SelfTest(TArray<FString>& Lines)
   const bool bLookDrawn=Dev.LookAtT.Num()>0&&Dev.LookTimeOf(0)==Dev.LookAtT[0]&&Dev.GiveUpAt()==Dev.LookAtT.Last()+S47FieldCase::GiveUpAfter&&Dev.GiveUpAt()<FS47WeekCase::Phase3Cap;
   Check(bPhases&&bRefusesNull&&bRestored&&bLookFallback&&bLookDrawn,
    TEXT("all field phases keep hold/night invariants, dev transitions refuse without Freeform, DevStop restores prior state, and LookTimeOf/GiveUpAt match pace"));
-  if(Var)
   {
-   const int32 Was=Var->GetInt();const EConsoleVariableFlags By=EConsoleVariableFlags(FMath::Max<uint32>(uint32(Var->GetFlags()&ECVF_SetByMask),uint32(ECVF_SetByCode)));
-   Var->Set(TEXT("0"),By);
+   const bool Was=bCase4ForTest;
+   bCase4ForTest=false;
    FS47WeekCaseField Off(nullptr);Off.S.Phase=EPhase::Phase1;Off.S.CaseNight=26;
    FString WhyOff;
    const bool bDevOff=!Off.DevStart(WhyOff)&&!Off.DevPhase3(WhyOff)&&!Off.DevForce(EOutcome::C,WhyOff);
-   Var->Set(*FString::FromInt(Was),By);
-   Check(bDevOff,TEXT("s47.week.Case4 0 refuses DevStart, DevPhase3 and DevForce cleanly"));
+   bCase4ForTest=Was;
+   Check(bDevOff,TEXT("week four case off refuses DevStart, DevPhase3 and DevForce cleanly"));
   }
   if(S47FieldCase::On())
   {

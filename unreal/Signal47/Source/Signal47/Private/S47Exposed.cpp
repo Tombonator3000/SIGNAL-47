@@ -1,13 +1,10 @@
 #include "S47Exposed.h"
 #include "S47NightRhythm.h"
 #include "S47Sneak.h"
-#include "HAL/IConsoleManager.h"
 
 // SCEN-CE5-20261121: the pure parts of scenario H and of the exposed night (S47Exposed.h). The world's part is S47ExposedPlay.cpp.
 namespace S47ExposedLocal
 {
- TAutoConsoleVariable<int32> CvCe5(TEXT("s47.scen.CE5"),1,TEXT("Scenario H, the lights that count (ALIEN_SCENARIOS_20261121): 1 on some nights from 15 to 30, from ten at night, the one who shines stands in its own light at the playa east of the Baca lease (or Saucer Rock, or the array), its pips in groups on the radio; the flashlight flashed 2 to 6 times at it is flashed back the same count and it comes a step nearer; the first answer is the night's CE-5 and makes the night exposed (s47.scen.Exposed); never takes anyone. 0 as before."));
- TAutoConsoleVariable<int32> CvExposed(TEXT("s47.scen.Exposed"),1,TEXT("The exposed night (Tom, 21 November): 1 an answer to their lights makes the rest of the night exposed until 06:00: attention held at 50 or more, the figures drawn more often and sooner, the dread ladder seen step by step (the control room's light, the truck's headlights and the cattle, the figure at the beam's edge, the prints round the player, the figure on the roof, the tall one at the peak, the morning's prints and ring); the night's one danger and the taking gate unchanged. 0 as before."));
  constexpr uint32 SaltPlace=0x43453550u,SaltNight=0x4345354eu,SaltFirst=0x43453546u;
  bool Plain(const FString& Text)
  {
@@ -19,7 +16,7 @@ namespace S47ExposedLocal
 
 // ---------------------------------------------------------------- scenario H
 const TCHAR* const FS47Ce5Lights::Places[3]={TEXT("land:playa"),TEXT("saucer_rock"),TEXT("array")};
-bool FS47Ce5Lights::Enabled(){return S47ExposedLocal::CvCe5.GetValueOnGameThread()!=0;}
+bool FS47Ce5Lights::Enabled(){return true;}
 FString FS47Ce5Lights::PlaceFor(int32 Seed)
 {
  const float R=FS47NightRhythm::Roll(Seed,1,S47ExposedLocal::SaltPlace);
@@ -122,7 +119,7 @@ FString FS47Ce5Lights::OutRecord(const FString& Clock,EGone Why)
 }
 
 // ---------------------------------------------------------------- the exposed night
-bool FS47Exposed::Enabled(){return S47ExposedLocal::CvExposed.GetValueOnGameThread()!=0;}
+bool FS47Exposed::Enabled(){return true;}
 const TCHAR* FS47Exposed::StepName(int32 S)
 {
  static const TCHAR* const N[]={TEXT("none"),TEXT("echo"),TEXT("lights"),TEXT("beam"),TEXT("prints"),TEXT("roof"),TEXT("peak"),TEXT("morning")};

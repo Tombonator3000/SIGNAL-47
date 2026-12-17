@@ -30,29 +30,6 @@
 #include "S47World.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SchoolYard,Log,All);
-static TAutoConsoleVariable<int32> CvSchoolYardChalkSight(TEXT("s47.scen.SchoolYardChalkSight"),1,TEXT("1: the chalk drawings are sighted from a point 0.5 m over the ground, as the prints are; 0: 0.1 m (d164: never found)."),ECVF_Default);
-// SCHOOLYARD-LAMPLIGHT-20261122 (the d178 test: the chalk seen but never "seen lit" at 21:40; the school is not under NeedTown, so LitBy
-// had no light for it): the drawings lie in the yard lamp's pool, so while that lamp is up the yard lamp lights them. 0: town light only, as before.
-static TAutoConsoleVariable<int32> CvSchoolYardLampLight(TEXT("s47.scen.SchoolYardLampLight"),1,TEXT("1: the school yard lamp lights the chalk drawings (they are found in its pool at night); 0: only the town light, as before."));
-// SCHOOLYARD-APRON-20261122 (the d178 test, after the lamp's light: the chalk still seen but never seen lit from six sides, «foot y 8.120»):
-// the drawings (site x -17, z 15.6) and the yard lamp (x -12.5, z 14.5) lie on the school's concrete apron between its south wall (z 14) and
-// the pad's edge (z 16), and under that apron the land is the school's ground cut (S47TownSites SchoolInside: GroundCuts x -21..6.6,
-// z -15..16; S47GroundEdits FCut: «whatever asks stands on Y», 8.12, the basement's level, as Content/FreeformTerrain/site_ground.json holds).
-// WorldOf asks the area's own floor (Player.floor, the land), so it put both 2.8 m down in the cut, under the apron's top at the yard's 10.92:
-// the drawings were drawn inside the concrete, and every line to them, from any side, stopped on its top. The walker stands on the site's
-// floor laid over the cut (AS47Props, the pad at the yard's level; AS47Walker::FloorAt asks that first): so do the yard's things now, where
-// such a floor lies over the land (only up, at most 6 m). 0: on the land, as before.
-static TAutoConsoleVariable<int32> CvSchoolYardOnFloor(TEXT("s47.scen.SchoolYardOnFloor"),1,TEXT("1: the school yard's chalk, lamp, bell, swing and prints stand on the floor the walker stands on there (the apron over the school's ground cut); 0: on the land under it, as before (the chalk and the lamp 2.8 m down in the cut)."),ECVF_Default);
-// SCHOOL-STAGE7-20261122 (the d179 test): FS47RoswellGroup::FView::Distance is how far that body has walked (FS47RoswellBrain::DistanceTravelled,
-// S47RoswellGroup.cpp Views), not how far it is from the player. The visit's «they were seen» (the record of the small figures in the yard,
-// its SHAPE tag and the deed) took it for the player's distance: a body drawn anywhere counted while it had walked under 45 m, and one first
-// seen close after a longer walk round the yard left the notebook empty. 1: the player's own distance on the ground (AwayFrom); 0: as before.
-static TAutoConsoleVariable<int32> CvSchoolYardSeenNear(TEXT("s47.scen.SchoolYardSeenNear"),1,TEXT("1: the small ones count as seen in the yard when one is drawn within 45 m of the player; 0: within 45 m of its own walk, as before (FView::Distance is the distance walked)."),ECVF_Default);
-// SCHOOL-STAGE7-20261122 (the d179 test, «chalk in view, not seen lit: S47TempSite_school_4»: the south post of the swings' frame, 9 cm across,
-// kept beside the school's model as its playground; not the stand-in box, which the model hides and takes off every ray, S47TownSites ShowAll):
-// the drawings are a row near 8 m long, and the one line to their middle was cut by that post from one place in the yard. 1: the middle or
-// either end of the row (the sun, the drawn swing) seen lit finds them; 0: the middle only, as before.
-static TAutoConsoleVariable<int32> CvSchoolYardChalkRow(TEXT("s47.scen.SchoolYardChalkRow"),1,TEXT("1: the chalk drawings are found when their middle or either end of their row is seen lit (a post across one line does not hide an 8 m row); 0: the middle only, as before."),ECVF_Default);
 
 // SCEN-SCHOOLYARD-20261121 (S47SchoolYard.h): scenario D in the world. What FS47SchoolYard says is drawn with what the happenings have:
 // props (the drawings, the prints, the moving swing, the bell and its post, the yard lamp), the radio's program for the caller, the field
@@ -112,7 +89,6 @@ bool FS47Happenings::SchoolYardPoint(int32 Which,double& OutX,double& OutZ) cons
 bool FS47Happenings::SchoolYardWorld(double RoadX,double RoadZ,FVector& Out) const
 {
  if(!WorldOf(RoadX,RoadZ,Out))return false;
- if(CvSchoolYardOnFloor.GetValueOnGameThread()==0)return true;
  // (SCHOOLYARD-APRON-20261122, above: the first floor laid there, from the land's height; a few rectangles, no allocation)
  const double Fl=AS47Props::FloorAt(Out.X,Out.Z,Out.Y);
  if(FMath::IsFinite(Fl)&&Fl>Out.Y+.05&&Fl<Out.Y+6.)Out.Y=Fl;
@@ -230,9 +206,8 @@ void FS47Happenings::StepSchoolYard(double Dt)
   if(G)
   {
    const TArray<FS47RoswellGroup::FView> Views=G->Individuals();
-   // (SCHOOL-STAGE7-20261122, above: the player's distance from it; V.Distance is what it has walked)
-   const bool bNear=CvSchoolYardSeenNear.GetValueOnGameThread()!=0;
-   for(const FS47RoswellGroup::FView& V:Views)if(V.bRendered&&(bNear?AwayFrom(V.Pos):V.Distance)<=FS47SchoolYard::SmallMaxM+20.)YardSawBody=true;
+   // (SCHOOL-STAGE7-20261122, above: the player's distance from it)
+   for(const FS47RoswellGroup::FView& V:Views)if(V.bRendered&&AwayFrom(V.Pos)<=FS47SchoolYard::SmallMaxM+20.)YardSawBody=true;
    if(Site->VisitStage()==2&&Site->VisitKind()==0&&YardGroupNight!=Night&&Views.Num()>=1)
    {
     const int32 Want=FS47SchoolYard::GroupFor(F->Seed(),Night);
@@ -345,13 +320,12 @@ void FS47Happenings::SchoolYardProps(const FS47EventPlace& Pl,const FS47SchoolYa
   // drawings are 6 mm thick and the sight point was 0.1 m over the ground, so the line, ending a little short of it, ran 0.17 m over the
   // ground at 7 m and stopped on the yard's drawn surface (the prints' point is 0.5 m over and passes; the same lesson as the sand's).
   // The point is the prints' own now (a player reads the drawings from where they stand, not along the asphalt), behind s47.scen.SchoolYardChalkSight.
-  const double ChalkSightUp=CvSchoolYardChalkSight.GetValueOnGameThread()!=0?.5:.1;
-  const uint32 ChalkLight=LitGround|((bYard&&O.bLamp&&CvSchoolYardLampLight.GetValueOnGameThread()!=0)?LitOwn:0u);
+  const double ChalkSightUp=.5;
+  const uint32 ChalkLight=LitGround|((bYard&&O.bLamp)?LitOwn:0u);
   FProp* C=Up(TEXT("sy_chalk"),O.bChalk&&bTown,AtChalk,16u,ChalkYaw,FQuat::Identity,FVector::ZeroVector);
   double Cx=0,Cz=0;FVector At;
   const FString K=Key(TEXT("chalk"),Night);
-  // SCHOOL-STAGE7-20261122 (s47.scen.SchoolYardChalkRow, above): seen lit at the row's middle, else at either end of it (as the prop is
-  // posed: its Yaw about the up axis), the camera read once for the three; 0: the middle only, as before.
+  // SCHOOL-STAGE7-20261122: seen lit at the row's middle, else at either end of it (as the prop is posed: its Yaw about the up axis)
   const auto RowLit=[&](const FVector& Mid)->bool
   {
    if(!M->Night)return false;
@@ -359,7 +333,6 @@ void FS47Happenings::SchoolYardProps(const FS47EventPlace& Pl,const FS47SchoolYa
    const FVector Over(0,ChalkSightUp,0);
    const double Reach=FS47SchoolYard::ChalkSeenM+2;
    if(SeenLit(Cam,Mid+Over,Reach,62,ChalkLight,TEXT("sy_chalk")))return true;
-   if(CvSchoolYardChalkRow.GetValueOnGameThread()==0)return false;
    const FVector Along=S47Three::Euler(0,ChalkYaw,0).RotateVector(FVector(ChalkRowEnd,0,0));
    return SeenLit(Cam,Mid+Along+Over,Reach,62,ChalkLight,TEXT("sy_chalk"))||SeenLit(Cam,Mid-Along+Over,Reach,62,ChalkLight,TEXT("sy_chalk"));
   };

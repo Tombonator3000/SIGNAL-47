@@ -79,7 +79,6 @@ namespace
 		TEXT("FOG-MORE-20261204: 1 (default) Fog Screen Space Scattering at every place at dusk and night with the graphics menu's Fog Standard or High (SARO's authored High value kept where it applies); 0 only SARO on High, as before. Fog Off: never."));
 	TAutoConsoleVariable<float> CvScatterWideStd(TEXT("s47.fog.ScatterWide.Standard"), .06f, TEXT("FOG-MORE-20261204: FSSS scene-colour scattering amount with Fog Standard (FOG-MORE2: .06; was .045)."));
 	TAutoConsoleVariable<float> CvScatterWideHigh(TEXT("s47.fog.ScatterWide.High"), .09f, TEXT("FOG-MORE-20261204: FSSS scene-colour scattering amount with Fog High (FOG-MORE2: .09; was .065)."));
-	TAutoConsoleVariable<float> CvNightBase(TEXT("s47.night.Base"), 1.f, TEXT("Night: the moon and sky fill out in the land, times the approved 0.055. 1: as approved 7 November."));
 	// The glow's colour with the sun's depth under the horizon: peach and rose at sunset, mauve at 4-6 degrees, violet-blue at the end of civil twilight.
 	FLinearColor DuskGlowColor(float Depth)
 	{
@@ -127,7 +126,7 @@ namespace
 		}
 		else UE_LOG(LogTemp, Warning, TEXT("S47: graphics CVar missing: %s"), Name);
 	}
-	float NightBase() { return FMath::Max(0.f, CvNightBase.GetValueOnGameThread()) * float(FMath::Clamp(FS47Sky::InvasionLift, 1.0, 12.0)); } // INVASION-20261116
+	float NightBase() { return float(FMath::Clamp(FS47Sky::InvasionLift, 1.0, 12.0)); } // INVASION-20261116
 	// INVASION-HUD-20261116: Freeform's milder night minimum on the moon's lights only (FS47Sky::FreeformLift); INVASION's lift rules while it runs
 	float MoonFloor() { return FS47Sky::InvasionLift > 1.0 ? 1.f : float(FMath::Clamp(FS47Sky::FreeformLift, 1.0, FS47Sky::FreeMostLift)); }
 	float NightSkyIntensity(float Dawn) { return FMath::Lerp(0.055f * NightBase(), 1.98f, FMath::Clamp(Dawn, 0.f, 1.f)); }

@@ -20,12 +20,9 @@
 #include "S47SchoolYard.h"
 #include "S47ShadowMan.h"
 #include "S47Siege.h"
-#include "HAL/IConsoleManager.h"
 
 namespace S47EarlyJNLocal
 {
- TAutoConsoleVariable<int32> CvEarly(TEXT("s47.scen.EarlyJN"),1,TEXT("SCEN-JN-EARLY-20261122 (Tom 22 Nov): 1 the five Tripo figures' scenarios also come in the month, each on the seed's two or three nights of one week: M (the red light on the ridge) and J (the grade) in week two, K (the pump at the water) in week three and never on the water tank's nights, L (the siege at Baca) and N (the haul road) in week four; never two of them on one night, never at a place one of A to I has that night, no taking by any of them before night 22; after night 30 each as before. 0 exactly as before: nights 31 and on only."));
- TAutoConsoleVariable<int32> CvChain(TEXT("s47.scen.EarlyJNChain"),1,TEXT("D1 22 Nov: 1 J to N never fall on a night when Esperanza or Saucer Rock (the Alderete chain) holds a place within 350 m of theirs, by the missions' own first nights (Esperanza OpenNight, Saucer Rock night 9) and four nights from them; 0 as before."),ECVF_Default);
  // HORROR-MORE-20261130 (S47EarlyJN.h AvoidBig)
  // S47: JnAvoidBig always enabled (horror cvar burned in)
  constexpr uint32 SaltOrder=0x454a4e4fu,SaltWant=0x454a4e57u,SaltPick=0x454a4e50u;
@@ -87,9 +84,9 @@ namespace S47EarlyJNLocal
  int32 Bits(uint32 V){int32 C=0;for(;V;V&=V-1)++C;return C;}
 }
 
-bool S47EarlyJN::Early(){return S47EarlyJNLocal::CvEarly.GetValueOnGameThread()!=0;}
+bool S47EarlyJN::Early(){return true;}
 bool S47EarlyJN::ArcOn(){return S47Cryptid::ArcOn();}
-bool S47EarlyJN::Chain(){return S47EarlyJNLocal::CvChain.GetValueOnGameThread()!=0;}
+bool S47EarlyJN::Chain(){return true;}
 bool S47EarlyJN::AvoidBig(){return FS47Happenings::BigFixedOn();}
 bool S47EarlyJN::BigNight(int32 Night){for(int32 R=1;R<FS47Happenings::BigRounds;++R)if(Night==FS47Happenings::BigFixedNight(R))return true;return false;}
 uint32 S47EarlyJN::EarlyMaskWith(ES47Jn S,int32 Seed,bool bAvoidBig)

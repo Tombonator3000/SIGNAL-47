@@ -4,12 +4,10 @@
 #include "S47NightRhythm.h"
 #include "S47Taken.h"
 #include "S47Sneak.h"
-#include "HAL/IConsoleManager.h"
 
 // SCEN-GRADE-20261122: the pure part of scenario J (S47Grade.h). The world's part is S47GradePlay.cpp.
 namespace S47GradeLocal
 {
- TAutoConsoleVariable<int32> CvGrade(TEXT("s47.scen.Grade"),1,TEXT("Scenario J, the grade that was never laid (ALIEN_SCENARIOS_20261121): 1 on some nights from 31 to 40 (and with s47.scen.EarlyJN two or three of week two), from ten at night to three, a dark round thing comes down on the old grade west of the water tank (or the flat north of SARO) with a short, broad figure in a dark helmet beside it; 1420's caller before, a hum that stops dead, the lamp and the radio on its beat, the needle along the grade; nearer than 25 m on foot the legs are held (the night's dangerous meeting) and minutes go; four holes in the ground by morning. 0 never runs it."));
  constexpr uint32 SaltPlace=0x47524131u,SaltNight=0x47524e32u,SaltFirst=0x47524633u,SaltLand=0x47524c34u,SaltHeld=0x47524835u,SaltLost=0x47524c36u,SaltHum=0x47524837u;
  // The words a record may not have (the cairn's list and this one's own): no kind of being, nothing explained, never the account it is from.
  bool Plain(const FString& Text)
@@ -23,7 +21,7 @@ namespace S47GradeLocal
 
 const TCHAR* const FS47Grade::Places[2]={TEXT("tank"),TEXT("land:flat_north")};
 
-bool FS47Grade::Enabled(){return S47GradeLocal::CvGrade.GetValueOnGameThread()!=0;}
+bool FS47Grade::Enabled(){return true;}
 
 int32 FS47Grade::PlaceIndex(int32 Seed)
 {
