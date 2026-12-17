@@ -14,6 +14,7 @@
 #include "S47Web.h"
 #include "S47World.h"
 #include "S47WorldLayer.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -71,6 +72,7 @@ namespace S47SaroV2Local
 		FSlot ExtArch, ControlShell, HeroConsoles, CorridorDetail, Vending, OperatorDeskKit;
 		TWeakObjectPtr<UMaterialInstanceDynamic> VendingFrontMid, LampBulbMid;
 		TWeakObjectPtr<USpotLightComponent> DeskLampLight;
+		TWeakObjectPtr<UPointLightComponent> UnderDeskPilotLight;
 		TWeakObjectPtr<UNiagaraComponent> ControlDust, AnnexDust, YardDrift;
 		FLinearColor VendingEmissiveOn = FLinearColor(1.65f, 1.35f, 0.92f, 1.0f);
 		FLinearColor LampBulbEmissiveOn = FLinearColor(1.15f, 0.88f, 0.52f, 1.0f);
@@ -104,6 +106,11 @@ namespace S47SaroV2Local
 				L->DestroyComponent();
 			}
 			DeskLampLight.Reset();
+			if (UPointLightComponent* L = UnderDeskPilotLight.Get(); IsValid(L) && Web.IsValid() && L->GetOwner() == Web.Get())
+			{
+				L->DestroyComponent();
+			}
+			UnderDeskPilotLight.Reset();
 			for (TWeakObjectPtr<UNiagaraComponent>* Fx : { &ControlDust, &AnnexDust, &YardDrift })
 			{
 				if (UNiagaraComponent* C = Fx->Get(); IsValid(C))
@@ -285,6 +292,24 @@ namespace S47SaroV2Local
 		{
 			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO E7 legacy desk clutter cut skipped: %s"), *Why);
 		}
+		S47SaroLegacyCleanup::FEdit Rx3Lift;
+		Rx3Lift.Id = TEXT("saro-e7-desk-rx3-lift");
+		Rx3Lift.RootPath = TEXT("room.group");
+		Rx3Lift.GeometryIds = { 219 };
+		Rx3Lift.ThreeBounds = FBox(FVector(-0.98, 0.779, -3.95), FVector(-0.42, 0.7835, -3.442));
+		Rx3Lift.OffsetThree = FVector(0.0, 0.0014, 0.0);
+		Rx3Lift.MinTriangles = 1;
+		Rx3Lift.MaxTriangles = 80;
+		Rx3Lift.bRemove = false;
+		Why.Empty();
+		if (S47SaroLegacyCleanup::Apply(W, { Rx3Lift }, &Why))
+		{
+			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO E7 lifted desk RX3 printout +1.4 mm in g219"));
+		}
+		else
+		{
+			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO E7 desk RX3 lift skipped: %s"), *Why);
+		}
 		if (const FS47WebNode* RfiNode = W->Node(W->Handle(TEXT("room.objs.rfiCard"))))
 		{
 			if (USceneComponent* C = RfiNode->Comp.Get(); IsValid(C))
@@ -453,6 +478,28 @@ namespace S47SaroV2
 						S.DeskLampLight = Spot;
 					}
 				}
+				if (!S.UnderDeskPilotLight.IsValid())
+				{
+					const FS47WebNode* RoomNode = W->Node(RoomIdx);
+					if (USceneComponent* RoomRoot = RoomNode ? RoomNode->Comp.Get() : nullptr)
+					{
+						UPointLightComponent* Fill = NewObject<UPointLightComponent>(W, TEXT("S47UnderDesk_PilotFill"));
+						Fill->SetupAttachment(RoomRoot);
+						Fill->SetRelativeLocation(S47Three::ToUE(-0.38, 0.34, -4.16));
+						Fill->SetMobility(EComponentMobility::Movable);
+						Fill->SetIntensityUnits(ELightUnits::Lumens);
+						Fill->SetIntensity(2.2f);
+						Fill->SetLightColor(FLinearColor(0.95f, 0.78f, 0.56f));
+						Fill->SetAttenuationRadius(115.f);
+						Fill->SetSourceRadius(4.0f);
+						Fill->SetSpecularScale(0.35f);
+						Fill->SetCastShadows(false);
+						Fill->SetVolumetricScatteringIntensity(0.f);
+						Fill->SetVisibility(false);
+						Fill->RegisterComponent();
+						S.UnderDeskPilotLight = Fill;
+					}
+				}
 			}
 			if (AnnexIdx >= 0 && W->NodeWorldThree(AnnexIdx).Equals(FTransform::Identity, 0.0001))
 			{
@@ -493,6 +540,13 @@ namespace S47SaroV2
 				const bool bLampOn = LampPower > 0.02f;
 				if (Spot->IsVisible() != bLampOn) Spot->SetVisibility(bLampOn);
 				Spot->SetIntensity(bLampOn ? 2.6f * LampPower : 0.f);
+			}
+			if (UPointLightComponent* Fill = S.UnderDeskPilotLight.Get(); IsValid(Fill))
+			{
+				const float UnderPower = bRoomVis ? Power : 0.f;
+				const bool bUnderOn = UnderPower > 0.02f;
+				if (Fill->IsVisible() != bUnderOn) Fill->SetVisibility(bUnderOn);
+				Fill->SetIntensity(bUnderOn ? 2.2f * UnderPower : 0.f);
 			}
 			S.LastPower = Power;
 			S.bLastRoomVis = bRoomVis;

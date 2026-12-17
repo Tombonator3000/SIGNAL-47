@@ -461,6 +461,84 @@ def add_a04_radio_bench_conduit(g: G.Geo):
         g.box('M_SaroV2_BrushedSteel', (px, 0.856, 4.477), (0.022, 0.028, 0.008), bevel=0.001)
 
 
+def add_d11_underdesk_power(g: G.Geo):
+    """Build 1986 under-desk isolation line conditioner, floor AC wall junction box & dual trunks to tray."""
+    cx, cz = -0.36, -4.02
+    # 4 rubber vibration feet seated flush on VCT floor Y = 0.000..0.012
+    for fx in (-0.49, -0.23):
+        for fz in (-4.10, -3.94):
+            cyl_center(g, 'M_SaroV2_RubberBase', (fx, 0.006, fz), 0.016, 0.012, axis='y', sides=14)
+
+    # Heavy beveled 1986 enclosure (Y = 0.012..0.147, Z = -4.13..-3.91)
+    g.box('M_SaroV2_DarkSteel', (cx, 0.021, cz), (0.344, 0.018, 0.224), bevel=0.003)
+    g.box('M_SaroE7_BeigeChassis', (cx, 0.0885, cz), (0.340, 0.117, 0.220), bevel=0.006)
+
+    # Top brushed-steel recessed carry bar
+    for hx in (cx - 0.085, cx + 0.085):
+        cyl_center(g, 'M_SaroV2_DarkSteel', (hx, 0.151, cz), 0.009, 0.010, axis='y', sides=12)
+    g.box('M_SaroV2_BrushedSteel', (cx, 0.159, cz), (0.190, 0.010, 0.020), bevel=0.003)
+
+    # Front brushed-steel faceplate (Z = -3.908 facing +Z toward D11 camera)
+    g.box('M_SaroV2_BrushedSteel', (cx, 0.086, -3.908), (0.300, 0.090, 0.008), bevel=0.002)
+    # Recessed dark-steel breaker bezel + rocker toggle
+    g.box('M_SaroV2_DarkSteel', (-0.465, 0.090, -3.903), (0.026, 0.036, 0.008), bevel=0.001)
+    g.box('M_SaroV2_RubberBase', (-0.465, 0.092, -3.897), (0.014, 0.022, 0.010), pitch=0.22, bevel=0.001)
+    # Cylindrical brass fuse cap & patinated brass asset plate
+    cyl_center(g, 'M_SaroE7_BrassTag', (-0.422, 0.090, -3.901), 0.009, 0.012, axis='z', sides=14)
+    g.box('M_SaroE7_BrassTag', (-0.355, 0.104, -3.902), (0.070, 0.022, 0.004), bevel=0.0006)
+    # 3 horizontal recessed dark-steel ventilation louvers
+    for ly in (0.106, 0.088, 0.070):
+        g.box('M_SaroV2_DarkSteel', (-0.255, ly, -3.903), (0.072, 0.009, 0.006), bevel=0.001)
+
+    # Floor-level north-wall AC junction box flush to North_below_sill (-4.493) + brass conduit collar
+    g.box('M_SaroV2_BrushedSteel', (-0.58, 0.125, -4.465), (0.110, 0.110, 0.058), bevel=0.003)
+    g.box('M_SaroV2_DarkSteel', (-0.58, 0.125, -4.435), (0.088, 0.088, 0.006), bevel=0.001)
+    cyl_center(g, 'M_SaroE7_BrassTag', (-0.58, 0.125, -4.428), 0.014, 0.012, axis='z', sides=14)
+    # Rear inlet collars on conditioner (wall feed at X=-0.44, dual trunks at X=-0.31 & -0.24)
+    cyl_center(g, 'M_SaroV2_RubberBase', (-0.44, 0.075, -4.132), 0.014, 0.014, axis='z', sides=12)
+    cyl_center(g, 'M_SaroV2_RubberBase', (-0.31, 0.082, -4.132), 0.013, 0.014, axis='z', sides=12)
+    cyl_center(g, 'M_SaroV2_RubberBase', (-0.24, 0.082, -4.132), 0.011, 0.014, axis='z', sides=12)
+
+    # Heavy AC wall feed from wall collar to conditioner rear inlet (Y >= 0.020, Z <= -4.130)
+    wall_feed_pts = [
+        (-0.58, 0.125, -4.426),
+        (-0.555, 0.064, -4.370),
+        (-0.505, 0.028, -4.285),
+        (-0.460, 0.038, -4.205),
+        (-0.440, 0.075, -4.130),
+    ]
+    add_smooth_tube(g, 'M_SaroE7_Cable', catmull_rom(wall_feed_pts, 4), radius=0.0095, sides=14)
+
+    # Dual parallel non-crossing supply trunks (70 mm apart in X) rising to under-desk cable tray (Y=0.578, Z=-4.272)
+    trunk_a_pts = [
+        (-0.310, 0.082, -4.130),
+        (-0.310, 0.095, -4.215),
+        (-0.310, 0.195, -4.285),
+        (-0.310, 0.390, -4.298),
+        (-0.310, 0.495, -4.298),
+        (-0.310, 0.578, -4.272),
+    ]
+    add_smooth_tube(g, 'M_SaroE7_Cable', catmull_rom(trunk_a_pts, 4), radius=0.0080, sides=12)
+
+    trunk_b_pts = [
+        (-0.240, 0.082, -4.130),
+        (-0.240, 0.095, -4.215),
+        (-0.240, 0.195, -4.285),
+        (-0.240, 0.390, -4.298),
+        (-0.240, 0.495, -4.298),
+        (-0.240, 0.578, -4.272),
+    ]
+    add_smooth_tube(g, 'M_SaroV2_RubberBase', catmull_rom(trunk_b_pts, 4), radius=0.0064, sides=12)
+
+    # Dual brushed-steel P-clips seated inside knee panel height (Y=0.360..0.760) bridging Z=-4.330..-4.298 + tray strain clamp
+    for py in (0.390, 0.495):
+        cyl_center(g, 'M_SaroV2_BrushedSteel', (-0.310, py, -4.298), 0.0110, 0.016, axis='y', sides=12)
+        cyl_center(g, 'M_SaroV2_BrushedSteel', (-0.240, py, -4.298), 0.0094, 0.016, axis='y', sides=12)
+        g.box('M_SaroV2_BrushedSteel', (-0.275, py, -4.319), (0.115, 0.022, 0.026), bevel=0.001)
+        cyl_center(g, 'M_SaroV2_DarkSteel', (-0.275, py, -4.304), 0.0035, 0.004, axis='z', sides=8)
+    g.box('M_SaroV2_BrushedSteel', (-0.275, 0.578, -4.272), (0.110, 0.026, 0.028), bevel=0.002)
+
+
 def build_operator_desk_kit():
     """Hero First Slice Kit (Etappe 7 D05/D06/D08/D09/D10/D12) for SARO Operator Desk + Tape + Printer Station."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -477,6 +555,7 @@ def build_operator_desk_kit():
     add_d08_tape_transport(g)
     add_d12_printer_station(g)
     add_a04_radio_bench_conduit(g)
+    add_d11_underdesk_power(g)
 
     # C. D10 — Articulated 1986 Architect Desk Lamp (stands cleanly ON blotter at X = +0.76, Z = -4.08)
     lx, lz = 0.76, -4.08
@@ -615,6 +694,7 @@ def build_operator_desk_kit():
         ('D12_printer_station', (4.85, 1.18, -0.25), (5.75, 0.86, -0.88)),
         ('D09_log_lamp', (0.35, 1.15, -3.38), (0.62, 0.80, -3.85)),
         ('A04_radio_bench', (-0.58, 1.50, 1.05), (-0.58, 1.40, 4.38)),
+        ('D11_underdesk_power', (-1.25, 0.46, -2.35), (-0.32, 0.14, -4.00)),
     ], lens=38.0)
 
     # Brightly lit AHa-3D orthographic side X-ray cross-section (plug, strain relief, cable arch, P-clip, trough + CRT pad)

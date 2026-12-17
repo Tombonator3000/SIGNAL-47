@@ -901,6 +901,12 @@ void FS47Sky::Update(double Dt, double T)
 		}
 		return;
 	}
+	static const bool bProdViews = FParse::Param(FCommandLine::Get(), TEXT("S47ProductionViews"));
+	if (bProdViews)
+	{
+		Flash = 0; FlashT = 0; Restrikes = 0;
+		return;
+	}
 	NextFlash -= Dt;
 	const double Rate = LightningRate();
 	if (NextFlash <= 0 && Rate < QuietRate)

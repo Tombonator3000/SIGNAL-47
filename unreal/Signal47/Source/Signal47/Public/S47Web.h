@@ -656,6 +656,7 @@ private:
 	float CloudCover = 0, CloudCirrus = 0;
 	float CloudFinaleWeatherWeight = 1; // Visual extinction/visibility only; CloudsActive remains capability.
 	double CloudTime = -1;
+	float CloudFlash = 0.f;
 	FVector CloudWind = FVector::ZeroVector;
 	void BuildClouds();
 	void ApplyCloudQuality();

@@ -62,6 +62,7 @@ namespace
 	TAutoConsoleVariable<float> CvNightThin(TEXT("s47.clouds.NightThin"), .76f, TEXT("N92-NIGHT-CLOUD-LIGHT-20261205: the night's cloud extinction, times (softer fringes; with s47.clouds.NightLit 1, not on the evening's deck)."));
 	TAutoConsoleVariable<float> CvCloudShadowStrength(TEXT("s47.clouds.ShadowStrength"), 0.90f, TEXT("Etappe 7 (7C): daylight cloud shadow strength over terrain and Caliche."));
 	TAutoConsoleVariable<float> CvCloudShadowExtent(TEXT("s47.clouds.ShadowExtent"), 24.f, TEXT("Etappe 7 (7C): directional light cloud shadow extent in km (sharper ground shadows around the player without extra GPU samples)."));
+	TAutoConsoleVariable<int32> CvCloudFlashSmooth(TEXT("s47.clouds.FlashSmooth"), 1, TEXT("Etappe 7 (Bolke 11): smooth dry-lightning flash envelope for volumetric clouds to prevent quarter-res temporal checkerboard artifacts. 0: raw Flash."));
 	// The way to the moon's disc (Unreal, world), handed over by the life each frame after the sky is drawn (S47SetCloudMoonDir).
 	FVector GCloudMoonDir = FVector::ZeroVector;
 	bool bGCloudMoonUp = false;
@@ -411,7 +412,18 @@ void AS47Web::SetClouds(float Cover, float Cirrus, const FVector4& Clear0, const
 	CloudMid->SetVectorParameterValue(TEXT("Wind"), FLinearColor(float(CloudWind.X), float(CloudWind.Y), float(CloudWind.Z), 0.f));
 	CloudMid->SetVectorParameterValue(TEXT("Clear0"), Dir4(S47Three::DirToUE(FVector(Clear0.X, Clear0.Y, Clear0.Z)).GetSafeNormal(), Clear0.W));
 	CloudMid->SetVectorParameterValue(TEXT("Clear1"), Dir4(S47Three::DirToUE(FVector(Clear1.X, Clear1.Y, Clear1.Z)).GetSafeNormal(), Clear1.W));
-	CloudMid->SetScalarParameterValue(TEXT("Flash"), Flash);
+	const float TargetFlash = FMath::Clamp(Flash, 0.f, 1.f);
+	if (CvCloudFlashSmooth.GetValueOnGameThread() != 0)
+	{
+		if (Dt <= 0.0 || (TargetFlash < 1e-4f && CloudFlash < 1e-4f)) CloudFlash = 0.f;
+		else
+		{
+			const float Goal = TargetFlash * 0.65f;
+			CloudFlash = FMath::FInterpTo(CloudFlash, Goal, float(Dt), Goal > CloudFlash ? 5.5f : 4.0f);
+		}
+	}
+	else CloudFlash = TargetFlash;
+	CloudMid->SetScalarParameterValue(TEXT("Flash"), CloudFlash);
 	CloudMid->SetVectorParameterValue(TEXT("FlashDir"), Dir4(S47Three::DirToUE(FlashDir).GetSafeNormal(), 0));
 	// No SkyAtmosphere: the cloud planet's top is the world origin. The story's areas lie up to
 	// 80 km from it, where that sphere has dropped by d^2/2R; lift the layer back over the eye.

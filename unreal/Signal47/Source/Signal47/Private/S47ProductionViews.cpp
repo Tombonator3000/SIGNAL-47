@@ -42,6 +42,8 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Materials/MaterialInterface.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
@@ -499,6 +501,8 @@ void AS47Web::BeginProductionViews()
    if(TargetArea==TEXT("room6")&&FMath::Abs(M->Player->FloorY)>.0001){Fail(TEXT("Room6 fixture must stand on authored floor0"));return;}
    const FVector Eye(Foot.X,M->Player->FloorY+M->Player->Eye,Foot.Z),D=Target-Eye;
    M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FMath::Sqrt(D.X*D.X+D.Z*D.Z));
+   if(APlayerController* PC=W->GetWorld()?W->GetWorld()->GetFirstPlayerController():nullptr)
+    if(PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();
    State->Hold=AreaChanged||LightChanged?5.:(State->bLampOverride||State->bFieldLightsOverride||State->bPowerCut?3.5:2.5);State->Since=Now;State->PlacedFrame=GFrameCounter;State->Placed=true;return;
   }
   if(Now-State->Since<State->Hold||(bFree&&GFrameCounter-State->PlacedFrame<30))return;
