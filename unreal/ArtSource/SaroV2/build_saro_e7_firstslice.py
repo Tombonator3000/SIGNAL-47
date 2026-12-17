@@ -322,15 +322,78 @@ def add_d08_tape_transport(g: G.Geo):
     ]
     add_smooth_tube(g, 'M_SaroE7_Cable', catmull_rom(tape_ctrl, 4), radius=0.0036, sides=8)
 
-    # 5 physical transport keys along lower edge (center STOP key in dark rubber)
+    # 5 physical transport keys along lower edge (center STOP key in dark rubber; +0.5 mm plate overlap)
     for idx, kz in enumerate((-4.17, -4.11, -4.05, -3.99, -3.93)):
-        g.box('M_SaroV2_DarkSteel', (-5.378, 1.202, kz), (0.006, 0.022, 0.036), bevel=0.001)
+        g.box('M_SaroV2_DarkSteel', (-5.3785, 1.202, kz), (0.007, 0.022, 0.036), bevel=0.001)
         key_mat = 'M_SaroV2_RubberBase' if idx == 2 else 'M_SaroV2_BrushedSteel'
         g.box(key_mat, (-5.372, 1.202, kz), (0.014, 0.016, 0.028), bevel=0.0015)
 
 
+def add_d12_printer_station(g: G.Geo):
+    """Build D12 east-wall power/data junction box, EMT conduit to overhead tray, P-clipped printer cables & output tray."""
+    # 1. East-wall power/data junction box above dado chair rail (Y=0.951..0.999) and clear of RX rack/shelf
+    g.box('M_SaroV2_DarkSteel', (5.970, 1.065, -1.04), (0.044, 0.120, 0.088), bevel=0.003)
+    g.box('M_SaroV2_BrushedSteel', (5.946, 1.065, -1.04), (0.005, 0.100, 0.072), bevel=0.001)
+    g.box('M_SaroE7_BrassTag', (5.943, 1.103, -1.04), (0.0025, 0.012, 0.042), bevel=0.0005)
+    cyl_center(g, 'M_SaroV2_RubberBase', (5.938, 1.043, -1.062), 0.011, 0.016, axis='x', sides=12)
+    cyl_center(g, 'M_SaroV2_BrushedSteel', (5.938, 1.043, -1.018), 0.009, 0.016, axis='x', sides=12)
+
+    # 2. Vertical EMT steel conduit up into east-wall cable ladder tray (X=5.78, Y=2.60) + 2 wall clamps
+    conduit_pts = [
+        (5.972, 1.120, -1.04),
+        (5.972, 1.80, -1.04),
+        (5.972, 2.50, -1.04),
+        (5.940, 2.58, -1.04),
+        (5.820, 2.60, -1.04),
+    ]
+    add_smooth_tube(g, 'M_SaroV2_BrushedSteel', catmull_rom(conduit_pts, 4), radius=0.0095, sides=10)
+    for cy in (1.50, 2.08):
+        g.box('M_SaroV2_DarkSteel', (5.976, cy, -1.04), (0.028, 0.020, 0.042), bevel=0.001)
+
+    # 3. Parallel non-crossing power & serial data cables to rear of dot-matrix printer (5.62, 0.74, -0.40) + dual desk P-clip
+    pwr_pts = [
+        (5.938, 1.043, -1.062),
+        (5.912, 0.900, -1.052),
+        (5.892, 0.750, -0.955),
+        (5.886, 0.749, -0.840),
+        (5.862, 0.752, -0.680),
+        (5.812, 0.780, -0.575),
+    ]
+    add_smooth_tube(g, 'M_SaroE7_Cable', catmull_rom(pwr_pts, 4), radius=0.0068, sides=12)
+    data_pts = [
+        (5.938, 1.043, -1.018),
+        (5.882, 0.900, -1.002),
+        (5.860, 0.748, -0.920),
+        (5.856, 0.748, -0.840),
+        (5.834, 0.752, -0.675),
+        (5.786, 0.782, -0.560),
+    ]
+    add_smooth_tube(g, 'M_SaroV2_RubberBase', catmull_rom(data_pts, 4), radius=0.0052, sides=10)
+    cyl_center(g, 'M_SaroV2_BrushedSteel', (5.886, 0.749, -0.840), 0.0095, 0.016, axis='z', sides=12)
+    cyl_center(g, 'M_SaroV2_BrushedSteel', (5.856, 0.748, -0.840), 0.0080, 0.016, axis='z', sides=12)
+    g.box('M_SaroV2_BrushedSteel', (5.876, 0.7435, -0.840), (0.056, 0.007, 0.020), bevel=0.001)
+    cyl_center(g, 'M_SaroV2_DarkSteel', (5.900, 0.7480, -0.840), 0.0030, 0.003, axis='y', sides=8)
+
+    # 4. 1986 steel printout tray + green-bar sheet (upward +Y/+Z normal) & pencil on north half of printer table (Y=0.7400)
+    g.box('M_SaroV2_DarkSteel', (5.560, 0.7430, -0.880), (0.260, 0.006, 0.220), bevel=0.001)
+    g.box('M_SaroV2_DarkSteel', (5.687, 0.7570, -0.880), (0.006, 0.028, 0.220), bevel=0.001)
+    g.box('M_SaroV2_DarkSteel', (5.560, 0.7570, -0.987), (0.260, 0.028, 0.006), bevel=0.001)
+    g.box('M_SaroV2_DarkSteel', (5.560, 0.7570, -0.773), (0.260, 0.028, 0.006), bevel=0.001)
+    # Upward-facing printout sheet inside tray (single quad matches clean_mesh_normals upward_mat check)
+    sx0, sx1, sy_top, sz0, sz1 = 5.450, 5.660, 0.748, -0.965, -0.795
+    g.quad(
+        [(sx0, sy_top, sz0), (sx0, sy_top, sz1), (sx1, sy_top, sz1), (sx1, sy_top, sz0)],
+        'M_SaroE7_ShiftLog',
+        uv=((0.515, 0.805), (0.515, 0.195), (0.970, 0.195), (0.970, 0.805)),
+        smooth=True,
+    )
+    # Pencil resting flush on printout sheet inside tray (bottom 0.7520-0.0040=0.7480, Z=-0.940..-0.818)
+    cyl_center(g, 'M_SaroE7_BrassTag', (5.520, 0.7520, -0.885), 0.0040, 0.110, axis='z', sides=6)
+    cyl_center(g, 'M_SaroV2_DarkSteel', (5.520, 0.7520, -0.824), 0.0022, 0.012, axis='z', sides=6)
+
+
 def build_operator_desk_kit():
-    """Hero First Slice Kit (Etappe 7 D05/D06/D08/D09/D10) for SARO Operator Desk + D08 Tape Transport."""
+    """Hero First Slice Kit (Etappe 7 D05/D06/D08/D09/D10/D12) for SARO Operator Desk + Tape + Printer Station."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     g = G.Geo()
 
@@ -343,6 +406,7 @@ def build_operator_desk_kit():
     add_crt_cable_harness(g, -2.15, 0.7800, include_brass_tag=False, side_sign=1.0)
     add_crt_cable_harness(g, +2.15, 0.7800, include_brass_tag=False, side_sign=-1.0)
     add_d08_tape_transport(g)
+    add_d12_printer_station(g)
 
     # C. D10 — Articulated 1986 Architect Desk Lamp (stands cleanly ON blotter at X = +0.76, Z = -4.08)
     lx, lz = 0.76, -4.08
@@ -478,6 +542,7 @@ def build_operator_desk_kit():
         ('A03_crtLeft_cable', (-1.55, 0.96, -3.68), (-1.73, 0.81, -4.10)),
         ('A04_crtRight_cable', (1.55, 0.96, -3.68), (1.73, 0.81, -4.10)),
         ('D08_tape_transport', (-4.82, 1.38, -3.55), (-5.38, 1.32, -4.05)),
+        ('D12_printer_station', (4.85, 1.18, -0.25), (5.75, 0.86, -0.88)),
         ('D09_log_lamp', (0.35, 1.15, -3.38), (0.62, 0.80, -3.85)),
     ], lens=38.0)
 

@@ -1024,14 +1024,15 @@ void AS47Web::BuildCalichePilotNature()
 		}
 	}
 
-	// Extra gravel blends at exact MESA sign base (7993.15, 2042.00), south pump-island (7990.80, 2064.20), shop forecourt & C5 edge.
-	struct FExtraGravelSpec { const TCHAR* Name; double FuelX; double FuelZ; double RadAlong; double RadAcross; float Opacity; };
+	// Extra gravel blends at exact MESA sign base (7993.15, 2042.00), south pump-island (7990.80, 2064.20), shop forecourt/north wall & C5 edge.
+	struct FExtraGravelSpec { const TCHAR* Name; double FuelX; double FuelZ; double RadAlong; double RadAcross; float Opacity; double TangDX; double TangDZ; };
 	static const FExtraGravelSpec ExtraGravelSpecs[] = {
-		{ TEXT("PilotDecalMesaSignGravel"),     7993.15, 2042.00, 2.15, 1.75, 0.90f },
-		{ TEXT("PilotDecalSouthIslandGravel"),  7990.80, 2064.20, 2.10, 1.35, 0.88f },
-		{ TEXT("PilotDecalShopApproachGravel"), 7986.20, 2069.20, 2.60, 1.80, 0.72f },
-		{ TEXT("PilotDecalShopFrontGravel"),    7984.80, 2074.50, 2.40, 1.60, 0.68f },
-		{ TEXT("PilotDecalC5PlainsEdge"),       7996.40, 2045.80, 2.40, 1.30, 0.85f },
+		{ TEXT("PilotDecalMesaSignGravel"),      7993.15, 2042.00, 2.15, 1.75, 0.90f, 0.0, 1.0 },
+		{ TEXT("PilotDecalSouthIslandGravel"),   7990.80, 2064.20, 2.10, 1.35, 0.88f, 0.0, 1.0 },
+		{ TEXT("PilotDecalShopApproachGravel"),  7986.20, 2069.20, 2.60, 1.80, 0.72f, 0.0, 1.0 },
+		{ TEXT("PilotDecalShopFrontGravel"),     7984.80, 2074.50, 2.40, 1.60, 0.68f, 0.0, 1.0 },
+		{ TEXT("PilotDecalC5PlainsEdge"),        7996.40, 2045.80, 2.40, 1.30, 0.85f, 0.0, 1.0 },
+		{ TEXT("PilotDecalShopNorthWallGravel"), 7979.80, 2065.35, 3.10, 1.15, 0.74f, 1.0, 0.0 },
 	};
 	for (const FExtraGravelSpec& ESpec : ExtraGravelSpecs)
 	{
@@ -1039,26 +1040,36 @@ void AS47Web::BuildCalichePilotNature()
 		FVector ESurf, ENorm;
 		if (TraceWorldSurface(FVector2D(EProbe.X, EProbe.Y), ESurf, ENorm))
 		{
-			PlaceGravelSurfaceDecal(ESpec.Name, ESurf, ESpec.RadAlong, ESpec.RadAcross, 0.0, 1.0, ESpec.Opacity);
+			PlaceGravelSurfaceDecal(ESpec.Name, ESurf, ESpec.RadAlong, ESpec.RadAcross, ESpec.TangDX, ESpec.TangDZ, ESpec.Opacity);
 		}
 	}
-	// Anchor MESA roadside sign pole base + discreet shop wall / C5 foreground stones (clear of walk lane X=7984.51 & In1).
-	if (IsValid(MeshPebA))
+	// Anchor MESA roadside sign pole base + discreet shop/north-wall/C5 shoulder stones (clear of walk lane X=7984.51, newspaper box, In1 & InWindows).
+	if (IsValid(MeshPebA) || IsValid(MeshPebB))
 	{
-		auto AddAnchoredStone = [&](const FVector2D& Coords, double MinScale, double MaxScale, double EmbedCm)
+		auto AddAnchoredStone = [&](const FVector2D& Coords, bool bUseClusterMesh, double MinScale, double MaxScale, double EmbedCm)
 		{
+			const bool bCluster = bUseClusterMesh && IsValid(MeshPebB);
+			if (!bCluster && !IsValid(MeshPebA)) return;
 			const FVector SProbe = FuelFrame.TransformPosition(S47Three::ToUE(Coords.X, 0.0, Coords.Y));
 			FVector SSurf, SNorm;
 			if (!TraceWorldSurface(FVector2D(SProbe.X, SProbe.Y), SSurf, SNorm)) return;
 			const FVector TiltedUp = FMath::Lerp(FVector::UpVector, SNorm, 0.75).GetSafeNormal();
 			const FQuat SlopeQuat = FQuat::FindBetweenNormals(FVector::UpVector, TiltedUp);
 			const FQuat YawQuat(FVector::UpVector, FMath::DegreesToRadians(Rng.FRandRange(0.0, 360.0)));
-			DrivewayPebblesA.Add(FTransform(SlopeQuat * YawQuat, SSurf - FVector(0.0, 0.0, EmbedCm), FVector(Rng.FRandRange(MinScale, MaxScale))));
+			const FTransform StoneT(SlopeQuat * YawQuat, SSurf - FVector(0.0, 0.0, EmbedCm), FVector(Rng.FRandRange(MinScale, MaxScale)));
+			if (bCluster) DrivewayPebblesB.Add(StoneT);
+			else DrivewayPebblesA.Add(StoneT);
 		};
 		static const FVector2D SignStoneCoords[] = { { 7992.45, 2042.35 }, { 7993.05, 2041.25 } };
-		for (const FVector2D& SC : SignStoneCoords) AddAnchoredStone(SC, 0.28, 0.36, 2.2);
-		static const FVector2D ShopAndC5StoneCoords[] = { { 7983.45, 2073.40 }, { 7997.45, 2046.60 } };
-		for (const FVector2D& SC : ShopAndC5StoneCoords) AddAnchoredStone(SC, 0.24, 0.30, 2.4);
+		for (const FVector2D& SC : SignStoneCoords) AddAnchoredStone(SC, false, 0.28, 0.36, 1.4);
+		// Tuck north-wall stones inside PilotDecalShopNorthWallGravel clear of YardBin (7979.64..7981.27, 2064.38..2065.36), newspaper box & north wall (Z=2065.95).
+		static const FVector2D ShopAndC5StoneCoords[] = { { 7982.35, 2065.48 }, { 7978.40, 2065.25 }, { 7976.90, 2065.35 }, { 8000.40, 2046.60 } };
+		static const bool ShopAndC5Cluster[] = { true, true, false, true };
+		for (int32 SI = 0; SI < UE_ARRAY_COUNT(ShopAndC5StoneCoords); ++SI)
+		{
+			const bool bCluster = ShopAndC5Cluster[SI];
+			AddAnchoredStone(ShopAndC5StoneCoords[SI], bCluster, bCluster ? 0.16 : 0.24, bCluster ? 0.22 : 0.30, bCluster ? 1.4 : 1.0);
+		}
 	}
 
 	auto EmitPebbleHism = [&](UStaticMesh* PebMesh, bool bDisableNanite, const TCHAR* CompName, const TArray<FTransform>& Transforms)
