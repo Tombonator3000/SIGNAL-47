@@ -26,6 +26,7 @@
 #include "S47CountyMap.h"
 #include "S47Three.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Level.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -229,7 +230,17 @@ namespace S47AlbumSubjects
 
   // Ordinary Freeform cattle: subjects follow the actual shown herd and its
   // mode-reconciled root, never the Story ninth-cow photo/event identities.
-  if(S47FarmWorld::Enabled(M)&&S47FarmWorld::HouseVisible(M))
+  if(bCountyE)
+  {
+   FBox FarmBox(ForceInit);
+   if(Scene&&Scene->PersistentLevel)for(AActor* A:Scene->PersistentLevel->Actors)
+   {
+    if(!IsValid(A)||A->IsHidden())continue;
+    if(A->ActorHasTag(TEXT("S47County.Farm.Barn"))||A->ActorHasTag(TEXT("S47County.Farm.House")))FarmBox+=A->GetComponentsBoundingBox(true);
+   }
+   if(FarmBox.IsValid)Add(TEXT("Alderete farm"),{S47Three::ToThree(FarmBox.GetCenter())},[](FS47Subject& S){S.R=8;S.Max=220;S.W=1.3;S.Group=TEXT("alderete-farm");});
+  }
+  else if(S47FarmWorld::Enabled(M)&&S47FarmWorld::HouseVisible(M))
    Add(TEXT("Alderete farm"),{S47FarmWorld::HousePhotoPoint(M)},[](FS47Subject& S){S.R=8;S.Max=220;S.W=1.3;S.Group=TEXT("alderete-farm");});
   if(S47FarmWorld::Enabled(M)&&M->TownLayer)
   {

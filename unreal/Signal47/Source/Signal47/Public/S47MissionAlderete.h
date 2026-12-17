@@ -77,8 +77,9 @@ public:
  static const FS47MissionDef& Def();
  // LOOP-R3C-20261116: the Esperanza mine's mark may show at this Alderete phase (none, or done: no mark of Alderete's own).
  static bool EsperanzaMarks(const FString& Phase){return Phase.IsEmpty()||Phase==TEXT("done");}
- // V2 when it is in, else v1's ground floor; false: no barn, nothing.
+ // V2 when it is in, else v1's ground floor; on Caliche_E the baked S47County.Farm buildings; false: no barn, nothing.
  static bool FarmReady();
+ bool IsFarmReady() const;
  // Where things are, road-local (y up): the vantages (0 the pasture fence, 1 the side opening), the lights of each (2: the rear
  // hay door's, for a player close by on the north side), the note.
  static FVector Vantage(int32 Which);
@@ -86,6 +87,12 @@ public:
  static FVector NotePoint();
  static FVector PrintPoint();
  static FVector KitchenPoint();
+ FVector VantageRoad(int32 Which) const;
+ FVector LightRoad(int32 Which,int32 Index) const;
+ FVector NoteRoad() const;
+ FVector PrintRoad() const;
+ FVector KitchenRoad() const;
+ FVector BarnRoadPos(double LocalX,double LocalY,double H=0.) const;
  // FARM-HORROR-20261116 (S47FarmScares.h): the place's own night scenes, saved here as "farm", sharing the event place with these.
  FS47FarmScares* Farm() const{return Scares.Get();}
  // MISSION-ESPERANZA-20261116 (S47MissionMine.h): the second planned mission, opened by this one's report; saved here as "mine". Its
@@ -130,6 +137,7 @@ public:
  // then gets the mission the old way). bRadio: the burst came on the truck's radio (the farm's wake within RadioQuiet does not repeat it).
  bool OpenFromBurst(double Clock,bool bRadio=false);
  bool BarnRoad(FVector2D& Out) const{return AnchorAt(TEXT("barn"),Out);}
+ bool AnchorRoad(const FString& Anchor,FVector2D& Out) const{return AnchorAt(Anchor,Out);}
  // Within Radius of the farm's yard, road-local, the truck's place when driving (no string made: the world's own area).
  bool NearFarm(double Radius) const;
  bool BarnAnswering() const{return AnswerT>=0;}

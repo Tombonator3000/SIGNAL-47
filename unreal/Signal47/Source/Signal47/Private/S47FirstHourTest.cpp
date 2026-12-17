@@ -1,6 +1,7 @@
 // FIRSTHOUR-20261122: the first night on one line, played through from a new Freeform's first day (S47FirstHourTest.h).
 #include "S47FirstHourTest.h"
 #include "S47Tension.h"
+#include "S47CountyMap.h"
 #include "S47Happenings.h"
 #include "S47Mission.h"
 #include "S47MissionAlderete.h"
@@ -46,6 +47,7 @@
 #include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
 #include "UnrealClient.h"
+#include "Engine/World.h"
 #include "S47SaroAnchors.h"
 
 namespace S47FirstHourLocal
@@ -396,7 +398,10 @@ namespace S47FirstHourLocal
    At(21.999,TEXT("to the fence"),[](US47Main* M,double)
    {
     if(M->World->bDriving)return false;
-    PutAt(M,FS47Missions::Vantage(0));Aim(M,FS47Missions::Light(0,1));return true;
+    const FS47Missions* X=Mis(M);
+    PutAt(M,X?X->VantageRoad(0):FS47Missions::Vantage(0));
+    Aim(M,X?X->LightRoad(0,1):FS47Missions::Light(0,1));
+    return true;
    },15);
    At(22.,TEXT("the barn's series"),[](US47Main* M,double)
    {
@@ -528,10 +533,29 @@ namespace S47FirstHourLocal
  }
 }
 
+namespace S47FirstHourLocal
+{
+ static FVector FarmParkSpot(US47Main* M)
+ {
+  if(M&&M->Web&&S47CountyMap::IsCountyE(M->Web->GetWorld()))
+  {
+   FVector2D FarmAt(98,212);
+   if(const FS47Missions* X=Mis(M))X->BarnRoad(FarmAt);
+   FVector P=S47OpenLand::FromRoad(TEXT("saro"),FarmAt.X-24.,FarmAt.Y);
+   if(UWorld* W=M->Web->GetWorld())
+   {
+    FHitResult Hit;const FVector Start=S47Three::ToUE(FVector(P.X,500.,P.Z)),End=S47Three::ToUE(FVector(P.X,-500.,P.Z));
+    if(W->LineTraceSingleByChannel(Hit,Start,End,ECC_WorldStatic))P.Y=Hit.ImpactPoint.Z/100.;
+   }
+   return P;
+  }
+  return S47FarmWorld::RoadToArea(TEXT("saro"),FVector(1.8,S47RoadTerrain::SurfaceY(1.8,230),230));
+ }
+}
 bool S47FirstHourTest::ParkByFarm(US47Main* M)
 {
  if(!M||!M->World||!M->Web||M->Web->Area()!=S47FirstHourLocal::Saro)return false;
- const FVector P=S47FarmWorld::RoadToArea(TEXT("saro"),FVector(1.8,S47RoadTerrain::SurfaceY(1.8,230),230));
+ const FVector P=S47FirstHourLocal::FarmParkSpot(M);
  auto T=S47J::New();S47J::Set(T,TEXT("at"),TEXT("saro"));S47J::Set(T,TEXT("x"),P.X);S47J::Set(T,TEXT("y"),P.Y);S47J::Set(T,TEXT("z"),P.Z);S47J::Set(T,TEXT("h"),0.);S47J::Set(T,TEXT("p"),0.);S47J::Set(T,TEXT("r"),0.);
  M->World->PlaceTruck(TEXT("saro"),T);
  return true;
@@ -539,8 +563,8 @@ bool S47FirstHourTest::ParkByFarm(US47Main* M)
 bool S47FirstHourTest::BoardByFarm(US47Main* M)
 {
  if(!M||!M->World||!M->Player||!ParkByFarm(M))return false;
- const FVector P=S47FarmWorld::RoadToArea(TEXT("saro"),FVector(1.8,S47RoadTerrain::SurfaceY(1.8,230),230));
- M->Player->TestMove.Reset();M->Player->Place(P.X-2.,P.Z,0);
+ const FVector P=S47FirstHourLocal::FarmParkSpot(M);
+ M->Player->TestMove.Reset();M->Player->FloorY=P.Y;M->Player->Place(P.X-2.,P.Z,0);
  M->World->Roam(TEXT("saro"));
  return true;
 }
@@ -568,7 +592,7 @@ namespace S47FirstHourTest
    S.Root=FPaths::ProjectSavedDir()/TEXT("FirstHourTest")/(FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"))+TEXT("-")+(Arg.IsEmpty()?FString(TEXT("out")):Arg.ToLower()));IFileManager::Get().MakeDirectory(*S.Root,true);
    if(!User.StartsWith(TEXT("/tmp/"))||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||!M->Flow->bDevRun||M->Flow->CaseId!=0)
    {Finish(M,TEXT("needs -S47Freeform, a developer run of case 0 and a UserDir under /tmp"));return;}
-   if(!FS47Missions::FarmReady()){Finish(M,TEXT("the farm's buildings are not in (S47FarmBuildings): the mission lies dormant"));return;}
+   if(!(Mis(M)?Mis(M)->IsFarmReady():FS47Missions::FarmReady())){Finish(M,TEXT("the farm's buildings are not in (Caliche_E / S47FarmBuildings): the mission lies dormant"));return;}
    for(const TCHAR* Cv:{TEXT("s47.loop.Night1"),TEXT("s47.loop.FirstHour")})if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(Cv))V->Set(1,ECVF_SetByCode);
    S47SaroAnchors::TestOffDish(true); // ANCHOR-SARO-MORE-20261203: the 00:41 turn as this test was written for (only the array's moves held off; Finish lets go)
    S.Catch=new FCatch();if(GLog)GLog->AddOutputDevice(S.Catch);
@@ -584,7 +608,7 @@ namespace S47FirstHourTest
   if(Now<S.Hold)return;
   if(S.Stage==0)
   {
-   if(!S47FarmWorld::Ready(M)){if(Now-S.At>30)Finish(M,TEXT("the farm did not come ready"));return;}
+   if(!S47CountyMap::IsCountyE(M->Web->GetWorld())&&!S47FarmWorld::Ready(M)){if(Now-S.At>30)Finish(M,TEXT("the farm did not come ready"));return;}
    if(M->UI)M->UI->Close(true);
    // A new game's first day at 10:30, at SARO, the first shift over, no mission yet: the first hour from its first beat.
    auto Save=M->Flow->GameState();

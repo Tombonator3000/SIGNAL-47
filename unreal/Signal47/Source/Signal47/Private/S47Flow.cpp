@@ -2587,16 +2587,14 @@ void US47Flow::StoryTitleTest(double Dt)
 		if (StoryTitleTestT < 2. || bStarting || !M || !M->Web || !M->Web->IsLoaded()) return;
 		const bool bRead = FParse::Param(FCommandLine::Get(), TEXT("S47Title"));
 		const bool bTravel = bRead && FParse::Param(FCommandLine::Get(), TEXT("S47CountyTravelTest"));
-		const bool bFromMain = bTravel && GameWorld()
-			&& GameWorld()->GetOutermost()->GetName() == S47CountyMap::Main;
 		FString User;
 		if (!FApp::IsUnattended() || !FParse::Value(FCommandLine::Get(), TEXT("UserDir="), User)
 			|| !User.StartsWith(TEXT("/tmp/s47-ap2-case-")) || User.Contains(TEXT("..")) ||
 			!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Saves.Dir), User)
-			|| (!bFromMain && !S47CountyMap::IsCountyE(GameWorld())))
-		{ Fail(TEXT("requires isolated County profile")); return; }
+			|| !S47CountyMap::IsCountyE(GameWorld()))
+		{ Fail(TEXT("requires isolated County profile on Caliche_E")); return; }
 		const bool bNew = FParse::Param(FCommandLine::Get(), TEXT("S47CountyNewTest"));
-		const bool bLights = bCircuit && bTravel && !bNew && !bFromMain && FParse::Param(FCommandLine::Get(),TEXT("S47CountyLights"));
+		const bool bLights = bCircuit && bTravel && !bNew && FParse::Param(FCommandLine::Get(),TEXT("S47CountyLights"));
 		if (bLights && StoryTitleTestStage==5)
 		{
 			if (!M->Player || !M->World || !M->IsFreeform() || !M->Freeform || !M->Freeform->Field || !M->EastWing ||
@@ -2611,7 +2609,7 @@ void US47Flow::StoryTitleTest(double Dt)
 		}
 		if (bCircuit && bNew && StoryTitleTestStage==3)
 		{
-			if (bFromMain || !M->Player || !M->World || !M->IsFreeform() || !M->Freeform || !M->Freeform->Field ||
+			if (!M->Player || !M->World || !M->IsFreeform() || !M->Freeform || !M->Freeform->Field ||
 				!M->Inter || !M->Night || bDevRun || CaseId!=1) { Fail(TEXT("lost live session")); return; }
 			const FString Error=Journey.Tick(M,User,Dt);
 			if (!Error.IsEmpty())
@@ -2630,7 +2628,7 @@ void US47Flow::StoryTitleTest(double Dt)
 		{
 			if (!bTravel)
 			{ Fail(TEXT("NEW GAME requires title travel into E")); return; }
-			if (bFromMain || M->Mode == EMode::Title)
+			if (M->Mode == EMode::Title)
 			{
 				if (Saves.List().Num() || M->Mode != EMode::Title)
 				{ Fail(TEXT("NEW GAME requires an empty title profile")); return; }
@@ -2640,14 +2638,13 @@ void US47Flow::StoryTitleTest(double Dt)
 					const auto Menu = StaticCastSharedPtr<SS47Title>(TitleEl);
 					if (!Menu->ChooseLineForTest(TEXT("NEW GAME"))) return;
 					StoryTitleTestStage = 2;
-					UE_LOG(LogS47Flow,Display,TEXT("S47 County file: chose NEW GAME on %s"), bFromMain ? TEXT("Main") : TEXT("Caliche_E"));
+					UE_LOG(LogS47Flow,Display,TEXT("S47 County file: chose NEW GAME on Caliche_E"));
 					return;
 				}
 				if (!M->UI->Modal()) return;
 				const auto Panel = FSlateApplication::Get().GetKeyboardFocusedWidget();
 				if (!Panel || Panel->GetType() != TEXT("SS47FreeformStart")) return;
-				if (bFromMain) StoryTitleTestStage = -1;
-				else { StoryTitleTestStage = 1; StoryTitleTestT = 0.; }
+				StoryTitleTestStage = 1; StoryTitleTestT = 0.;
 				Panel->OnKeyDown(Panel->GetCachedGeometry(), FKeyEvent(EKeys::Enter, FModifierKeysState(), 0, false, 0, 0));
 				return;
 			}
@@ -2664,8 +2661,8 @@ void US47Flow::StoryTitleTest(double Dt)
 			return;
 		}
 		const bool bDirectTitleContinue = StoryTitleTestStage == 0 && S47CountyMap::IsCountyE(GameWorld()) && M->Mode == EMode::Title;
-		if (bTravel && !bFromMain && StoryTitleTestStage != 1 && !bDirectTitleContinue && !(bCircuit && bNew && StoryTitleTestStage==4))
-		{ Fail(TEXT("missing transfer from Main")); return; }
+		if (bTravel && StoryTitleTestStage != 1 && !bDirectTitleContinue && !(bCircuit && bNew && StoryTitleTestStage==4))
+		{ Fail(TEXT("missing County title session")); return; }
 		if (StoryTitleTestStage == 0)
 		{
 			if (bRead)
@@ -2688,12 +2685,6 @@ void US47Flow::StoryTitleTest(double Dt)
 				CountyContinue.Before = Case->Id;
 				const auto Menu = StaticCastSharedPtr<SS47Title>(TitleEl);
 				if (!Menu->ChooseLineForTest(TEXT("CONTINUE"))) return;
-				if (bFromMain)
-				{
-					UE_LOG(LogS47Flow, Display, TEXT("S47 County file: chose CONTINUE on Main"));
-					StoryTitleTestStage = -1; // Only the new Flow can verify this load.
-					return;
-				}
 			}
 			else
 			{
@@ -5038,8 +5029,35 @@ FString US47Flow::PlaceName(const FVector& P) const
 	const FString Area = M->Web ? M->Web->Area() : FString(TEXT("saro"));
 	if (M->IsFreeform() && (Area == TEXT("saro") || Area == TEXT("road") || Area == TEXT("diner")))
 	{
-		const FVector Farm = P - S47FarmWorld::RoadToArea(Area, FVector::ZeroVector);
-		if (S47FarmWorld::InRoadAccess(Farm.X, Farm.Z)) return TEXT("Alderete farm");
+		if (UWorld* Scene = GameWorld(); S47CountyMap::IsCountyE(Scene))
+		{
+			ULevel* Live = Scene->PersistentLevel;
+			static TWeakObjectPtr<ULevel> CachedLevel;
+			static int32 CachedCount = 0;
+			static TWeakObjectPtr<AActor> FarmBarn, FarmHouse;
+			if (Live && (CachedLevel.Get() != Live || CachedCount != Live->Actors.Num()))
+			{
+				CachedLevel = Live; CachedCount = Live->Actors.Num();
+				FarmBarn.Reset(); FarmHouse.Reset();
+				for (AActor* A : Live->Actors)
+				{
+					if (!IsValid(A)) continue;
+					if (A->ActorHasTag(TEXT("S47County.Farm.Barn"))) FarmBarn = A;
+					if (A->ActorHasTag(TEXT("S47County.Farm.House"))) FarmHouse = A;
+				}
+			}
+			const FVector PosUE = S47Three::ToUE(P);
+			for (AActor* A : { FarmBarn.Get(), FarmHouse.Get() })
+			{
+				if (IsValid(A) && FVector::DistSquaredXY(PosUE, A->GetActorLocation()) <= FMath::Square(12000.))
+					return TEXT("Alderete farm");
+			}
+		}
+		else
+		{
+			const FVector Farm = P - S47FarmWorld::RoadToArea(Area, FVector::ZeroVector);
+			if (S47FarmWorld::InRoadAccess(Farm.X, Farm.Z)) return TEXT("Alderete farm");
+		}
 	}
 	if (Area == TEXT("saro") && M->Office && M->Office->Contains(P)) return TEXT("SARO Operations office");
 	if (M->Substation && M->Substation->Ready() && (Area == TEXT("road") || Area == TEXT("diner")) && P.X >= 7878 && P.X <= 7902 && P.Z >= 519 && P.Z <= 546) return TEXT("Caliche Junction Substation");
