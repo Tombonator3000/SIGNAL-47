@@ -60,6 +60,8 @@ namespace
 	TAutoConsoleVariable<float> CvNightFloor(TEXT("s47.clouds.NightFloor"), 10.f, TEXT("N92-NIGHT-CLOUD-LIGHT-20261205: the clouds' night floor (airglow, skyglow), times the night's own cloud ambient (.0035 .0045 .008) (with s47.clouds.NightLit 1)."));
 	TAutoConsoleVariable<float> CvNightMoonBody(TEXT("s47.clouds.NightMoonBody"), 6.f, TEXT("N92-NIGHT-CLOUD-LIGHT-20261205: a full moon high's light on the clouds' bodies, times the night's blue ambient .008, in the moon's cool colour (a half moon its share, none with no moon; with s47.clouds.NightLit 1)."));
 	TAutoConsoleVariable<float> CvNightThin(TEXT("s47.clouds.NightThin"), .76f, TEXT("N92-NIGHT-CLOUD-LIGHT-20261205: the night's cloud extinction, times (softer fringes; with s47.clouds.NightLit 1, not on the evening's deck)."));
+	TAutoConsoleVariable<float> CvCloudShadowStrength(TEXT("s47.clouds.ShadowStrength"), 0.90f, TEXT("Etappe 7 (7C): daylight cloud shadow strength over terrain and Caliche."));
+	TAutoConsoleVariable<float> CvCloudShadowExtent(TEXT("s47.clouds.ShadowExtent"), 24.f, TEXT("Etappe 7 (7C): directional light cloud shadow extent in km (sharper ground shadows around the player without extra GPU samples)."));
 	// The way to the moon's disc (Unreal, world), handed over by the life each frame after the sky is drawn (S47SetCloudMoonDir).
 	FVector GCloudMoonDir = FVector::ZeroVector;
 	bool bGCloudMoonUp = false;
@@ -259,9 +261,9 @@ void AS47Web::BuildClouds()
 		DawnSun->SetAtmosphereSunLight(true);
 		DawnSun->SetAtmosphereSunLightIndex(0);
 		DawnSun->bCastCloudShadows = true;
-		DawnSun->CloudShadowStrength = 0.85f;
+		DawnSun->CloudShadowStrength = FMath::Clamp(CvCloudShadowStrength.GetValueOnGameThread(), 0.f, 1.f);
 		DawnSun->CloudShadowOnSurfaceStrength = 1.f;
-		DawnSun->CloudShadowExtent = 40.f;
+		DawnSun->CloudShadowExtent = FMath::Clamp(CvCloudShadowExtent.GetValueOnGameThread(), 12.f, 60.f);
 		DawnSun->CloudShadowMapResolutionScale = 1.5f;
 		DawnSun->MarkRenderStateDirty();
 	}
@@ -344,6 +346,18 @@ void AS47Web::SetClouds(float Cover, float Cirrus, const FVector4& Clear0, const
 	CloudWind.X -= 0.0085 * Dt;
 	CloudWind.Y -= -0.0032 * Dt;
 	CloudWind.Z += 0.0007 * Dt;
+	if (DawnSun)
+	{
+		const float DayShadow = FMath::SmoothStep(0.06f, 0.30f, FMath::Clamp(SkyDawn, 0.f, 1.f)) * CloudFinaleWeatherWeight * CloudWeight;
+		const float WantStrength = bVisible ? FMath::Clamp(CvCloudShadowStrength.GetValueOnGameThread(), 0.f, 1.f) * DayShadow : 0.f;
+		const float WantExtent = FMath::Clamp(CvCloudShadowExtent.GetValueOnGameThread(), 12.f, 60.f);
+		if (FMath::Abs(DawnSun->CloudShadowStrength - WantStrength) > 0.02f || FMath::Abs(DawnSun->CloudShadowExtent - WantExtent) > 0.5f)
+		{
+			DawnSun->CloudShadowStrength = WantStrength;
+			DawnSun->CloudShadowExtent = WantExtent;
+			DawnSun->MarkRenderStateDirty();
+		}
+	}
 	if (!bOn) return;
 	static const float CoverOverride = Tune(TEXT("S47CloudCover="), -1.f), Ext = Tune(TEXT("S47CloudExt="), 0.010f), AmbScale = Tune(TEXT("S47CloudAmb="), .55f);
 	if (CoverOverride >= 0.f) Cover = CoverOverride;
