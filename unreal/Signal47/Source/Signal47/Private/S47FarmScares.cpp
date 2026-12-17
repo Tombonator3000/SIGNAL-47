@@ -29,7 +29,6 @@
 #include "S47Omen.h"
 #include "S47GearFlicker.h"
 #include "S47Dossier.h"
-#include "HAL/IConsoleManager.h"
 #include "S47FeltEvents.h"
 #include "S47EyeGlint.h"
 #include "S47FarmLights.h"
@@ -45,9 +44,7 @@
 #include "CollisionQueryParams.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FarmScares,Log,All);
-// TALL-READABLE2-20261204 (s47.farm.ScareReadable): the tall one's own lights, lumens (0: none)
-static TAutoConsoleVariable<float> CvFarmScareRimLm(TEXT("s47.farm.ScareRimLm"),1600.f,TEXT("TALL-READABLE2-20261204: with s47.farm.ScareReadable, the cold rim behind and to one side of the tall one, lumens, on it alone (lighting channel 1). d255/d256 had 140, straight behind: unseen."));
-static TAutoConsoleVariable<float> CvFarmScareKeyLm(TEXT("s47.farm.ScareKeyLm"),450.f,TEXT("TALL-READABLE2-20261204: with s47.farm.ScareReadable, the dim cold key from the player's side and above (the moon's share), lumens, on the tall one alone, so it is a grey shape at 28 m. 0: none."));
+// S47: s47.farm.{ScareRimLm=1600,ScareKeyLm=450,TallSeen=1,TallKeptFar=1,ScareReadable=1,BarnLightLow=1} brent inn til standardverdier
 
 namespace S47FHor
 {
@@ -797,10 +794,10 @@ void FS47FarmScares::Readable(bool bShow,const FVector& FeetArea)
  const FVector Side(-Away.Z,0,Away.X);
  Rim->SetWorldLocation(S47Three::ToUE(FeetArea+Away*1.2+Side*1.1+FVector(0,2.7,0)));
  Key->SetWorldLocation(S47Three::ToUE(FeetArea-Away*3.+Side*2.5+FVector(0,3.6,0)));
- const float RimLm=FMath::Max(0.f,CvFarmScareRimLm.GetValueOnGameThread()),KeyLm=FMath::Max(0.f,CvFarmScareKeyLm.GetValueOnGameThread());
+ constexpr float RimLm=1600.f,KeyLm=450.f;
  Rim->SetIntensity(RimLm);Key->SetIntensity(KeyLm);
- if(Rim->IsVisible()!=(RimLm>0))Rim->SetVisibility(RimLm>0);
- if(Key->IsVisible()!=(KeyLm>0))Key->SetVisibility(KeyLm>0);
+ if(!Rim->IsVisible())Rim->SetVisibility(true);
+ if(!Key->IsVisible())Key->SetVisibility(true);
  // the glint: about ReadableEyePx pixels at 1440 lines (a 59 degree tall view), however far, its strength as the title's
  const double Metres=FVector::Dist(S47Three::ToUE(FeetArea+FVector(0,2.2,0)),Pl->EyeUE())/100.;
  S47EyeGlint::SetTint(B.Creature.Glints,FLinearColor(.82f,.92f,1.f)*float(ReadableGlint));
@@ -891,20 +888,13 @@ void FS47FarmScares::Build()
  // Without the rig (-S47FxOff): plain glowing spheres where the lights are.
  for(int32 I=0;I<3;++I)if(UStaticMeshComponent* C=Make(*FString::Printf(TEXT("S47FarmScareGlow%d"),I),Sphere,0xdfe9ff,12))Look->Spheres[I]=C;
 }
-// TOMTEST-20261125: the barn's two lights (barn_in) where they can be seen from its floor and its door; 0 = old (outside the back boards, on the loft)
-static TAutoConsoleVariable<int32> CvFarmTallSeen(TEXT("s47.farm.TallSeen"),1,TEXT("PLAY-1126-07: 1 the tall one at the farm stands 25 to 32 m off and holds 1.3 s in the lamp before it goes. 0: 40 to 48 m, gone as the lamp touches it."));
-bool FS47FarmScares::TallSeenOn(){return CvFarmTallSeen.GetValueOnAnyThread()!=0;}
-static TAutoConsoleVariable<int32> CvFarmTallKeptFar(TEXT("s47.farm.TallKeptFar"),1,TEXT("N-01-20261204: 1 (default) before night 5 and before 22:00 the tall one at the farm keeps 40 to 48 m (S47FeltEvents::NearContactAllowed / ObserverKeptFar), whatever s47.farm.TallSeen says. 0: as before (28 m with TallSeen). Read live."));
+bool FS47FarmScares::TallSeenOn(){return true;}
 bool FS47FarmScares::TallKeptFarOn(int32 Night,double Hour)
 {
- if(CvFarmTallKeptFar.GetValueOnAnyThread()==0)return false;
  const double H=Hour<6.?Hour+24.:Hour; // after midnight is still the same night
  return !S47FeltEvents::NearContactAllowed(Night,H)||S47FeltEvents::ObserverKeptFar(Night);
 }
-static TAutoConsoleVariable<int32> CvFarmScareReadable(TEXT("s47.farm.ScareReadable"),1,TEXT("NIGHT1-VISIBLE-20261204 (blind critic d255: the tall one 28 m off in the dark was never seen without a lamp): 1 (default) the tall one stands in the yard lamp's pool when it burns and a spot there fits, ")
- TEXT("and wherever it stands it has a faint cold rim from behind on its own lighting channel (only the body is lit by it) and its eyes' glint a few pixels across. 0 as before. Read live."));
-bool FS47FarmScares::ScareReadableOn(){return CvFarmScareReadable.GetValueOnAnyThread()!=0;}
-static TAutoConsoleVariable<int32> CvFarmBarnLightLow(TEXT("s47.farm.BarnLightLow"),1,TEXT("TOMTEST-20261125: 1 the barn scare's two lights low against the back wall inside and hanging under the hay loft, seen from the floor and the door (the loft cannot be climbed); 0 = old: outside the back boards and up on the loft."),ECVF_Default);
+bool FS47FarmScares::ScareReadableOn(){return true;}
 void FS47FarmScares::Draw(double Dt)
 {
  if(!Look||!M||!M->Player||!M->Web)return;
@@ -929,18 +919,10 @@ void FS47FarmScares::Draw(double Dt)
  {
   FS47StrangeLights::FSlot S;S.Seed=8111;S.Show=bHere?Sweep:0;S.Size=.7;S.Color=Cold;S.At=ToArea(FMath::Lerp(SweepFrom,SweepTo,FMath::SmoothStep(0.,1.,U)));SweepSlots.Add(S);
  }
- static const double Behind[2][3]={{3.2,6.3,1.4},{1.8,3.6,3.7}}; // outside the north wall's boards, and up behind the loft's
- // TOMTEST-20261125 (Tom, 0.9.208: "the lights inside the barn were impossible to see, hidden on the loft, and you cannot climb up"):
- // barn.py's hay loft floor is 2.75 m up over the back half (y .95 to 5.4, joists to 2.57), so the second light stood on it, out of
- // sight from the floor, and the first one outside solid boards. With s47.farm.BarnLightLow 1: the first low against the back wall's
- // boards on the inside (still "behind the boards at the back", seen down the aisle from the door), the second hanging under the loft
- // floor, beside the aisle. 0: where they were.
  static const double Low[2][3]={{3.2,5.1,1.1},{2.6,3.0,2.15}};
- const bool bLowLights=CvFarmBarnLightLow.GetValueOnGameThread()!=0;
- const double (&Spots)[2][3]=bLowLights?Low:Behind;
  for(int32 I=0;I<2;++I)
  {
-  FS47StrangeLights::FSlot S;S.Seed=8131+I*17;S.Show=bHere?Pulse*(I==0?1.:.7):0;S.Size=.35;S.Color=Cold;S.At=ToArea(Barn(Spots[I][0],Spots[I][1],Spots[I][2]));BoardSlots.Add(S);
+  FS47StrangeLights::FSlot S;S.Seed=8131+I*17;S.Show=bHere?Pulse*(I==0?1.:.7):0;S.Size=.35;S.Color=Cold;S.At=ToArea(Barn(Low[I][0],Low[I][1],Low[I][2]));BoardSlots.Add(S);
   if(S.Show>0){HumAt.Add(S.At);HumShow.Add(S.Show);}
  }
  const FVector EyeUE=M->Player->EyeUE(),FwdUE=M->Player->ForwardUE();const bool bLow=M->Flow&&M->Flow->Graphics.Effects==0,bCalm=M->Flow&&M->Flow->bCalmFlash;

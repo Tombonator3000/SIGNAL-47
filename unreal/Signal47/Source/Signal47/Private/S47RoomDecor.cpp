@@ -116,10 +116,7 @@ namespace
  const TCHAR* const ShelfFullWords=TEXT("The shelf is full. Take something off it first.");
 }
 
-static TAutoConsoleVariable<int32> CVarWallFinds(TEXT("s47.saro.WallFinds"),1,
- TEXT("SARO-WALLS-20261127 (Tom 27 Nov: «finne, kjøpe bilder, foto, plakater som man kan henge rundt»): 1 (default) three more pictures (a motel card at the gas station, the 1420 card in its lobby, a road map found at the mine), and every poster had can be pinned straight on any wall at SARO as well as hung in a frame; 0 the six posters, in frames only, as before (what was had or pinned stays in the save)."),
- ECVF_Default);
-
+// S47: s47.saro.WallFinds brent inn til standardverdi 1
 static TAutoConsoleVariable<int32> CVarWallPins(TEXT("s47.room.WallPins"),1,
  TEXT("WALL-PINS-20261202 (Tom 2 Dec: «henge opp bilder/plakater ... i alle rom på SARO, direkte på veggene»): 1 (default) no frames in any SARO room (the west wall's four included; the shelf stays); prints and posters go straight on the walls (s47.saro.PinAnywhere), a save's framed ones pinned once where their frames were, and the posters had pinned from the album's YOUR POSTERS or the shelf; 0 the frames as before (what was framed shows in its frame again). Read when a session begins."),
  ECVF_Default);
@@ -128,7 +125,7 @@ bool FS47RoomDecor::On(){return CVarRoomDecor.GetValueOnGameThread()!=0;}
 // (review 2 Dec: no frames only while a print and a poster can both go straight on any wall; else the frames as before)
 bool FS47RoomDecor::PinsWanted(bool bCvar,bool bAnywhere,bool bFinds){return bCvar&&bAnywhere&&bFinds;}
 bool FS47RoomDecor::Pins(){return PinsWanted(CVarWallPins.GetValueOnAnyThread()!=0,FS47DarkroomWall::Anywhere(),Finds());}
-bool FS47RoomDecor::Finds(){return On()&&CVarWallFinds.GetValueOnAnyThread()!=0;}
+bool FS47RoomDecor::Finds(){return On();}
 bool FS47RoomDecor::Offered(const FPoster& P){return !P.bWallFind||Finds();}
 
 const TArray<FS47RoomDecor::FPoster>& FS47RoomDecor::Posters()

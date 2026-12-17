@@ -2,7 +2,6 @@
 
 #include "S47Web.h"
 #include "S47SaroToilet.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -118,8 +117,7 @@ bool Audit(AS47Web* W, TArray<FString>& Lines)
 // ---- ROOM-VIS-20261124: the doorways' bands (S47SaroInterior.h) ----
 namespace
 {
- TAutoConsoleVariable<int32> CVarRoomVisBands(TEXT("s47.saro.RoomVisBands"), 1,
-  TEXT("ROOM-VIS-20261124: 1 (default) the annex interior is drawn in every annex door's band (the opening, its reveal and .35 m into both rooms); 0 only in the zones, as up to 0.9.201 (the restroom's doorway at x 1.75..2.0 then hides it)"));
+ // S47: s47.saro.RoomVisBands brent inn til standardverdi 1
  using S47SaroToilet::WallX0; using S47SaroToilet::RoomX0; using S47SaroToilet::DoorZ0; using S47SaroToilet::DoorZ1;
  constexpr double BandMargin = .35;
  // Only where the zones leave a gap or hang on a condition: the restroom (the corridor's zone ends .25 m short of its end wall; the
@@ -134,7 +132,7 @@ namespace
 
 TConstArrayView<FDoorBand> DoorBands() { return MakeArrayView(Bands); }
 
-bool BandsOn() { return CVarRoomVisBands.GetValueOnGameThread() != 0; }
+bool BandsOn() { return true; }
 
 const TCHAR* DoorBandAt(double X, double Z)
 {

@@ -11,7 +11,6 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
@@ -67,18 +66,15 @@ namespace
  }
  // FAB-FACTORY-20261120: the generated rows and the FAB pack's hand-written ones together, for the checks.
  const TArray<FPropRow>& AllProps(){static const TArray<FPropRow> A=[]{TArray<FPropRow> O(PropRows,UE_ARRAY_COUNT(PropRows));O.Append(FabPropRows,UE_ARRAY_COUNT(FabPropRows));return O;}();return A;}
- // FIT-SOLIDS-20261125 (Looks M6, the farm: "drive saro#381" the hay rake's one circle 47 % bare, "#386" the bale stack's circle a
- // metre past its end): layout.py's circles on the rake's wheels and along the stack in the place of those rows' own.
- TAutoConsoleVariable<int32> CvFitSolids(TEXT("s47.farm.FitSolids"),1,
-  TEXT("FIT-SOLIDS-20261125: 1 the farmyard's hay rake holds the truck and one on foot by circles on its five wheels, its tyres and its drawbar (0.6 m round, along the slanted row), and the bale stack by three circles along it that end with it (1.3 m round); 0 the rake's one 1.6 m circle and the stack's three 1.5 m circles reaching a metre past its ends, as before. Read once, when the farm's lists are first made."));
+ // S47: s47.farm.FitSolids brent inn til standardverdi 1
  bool Fitted(const TCHAR* Owner){for(const TCHAR* F:FitOwners)if(FCString::Strcmp(F,Owner)==0)return true;return false;}
  const TArray<FSolidRow>& AllSolids()
  {
   static const TArray<FSolidRow> A=[]
   {
-   const bool bFit=CvFitSolids.GetValueOnAnyThread()!=0;TArray<FSolidRow> O;
-   for(const FSolidRow& R:SolidRows)if(!bFit||!Fitted(R.Owner))O.Add(R);
-   if(bFit)O.Append(FitSolidRows,UE_ARRAY_COUNT(FitSolidRows));
+   TArray<FSolidRow> O;
+   for(const FSolidRow& R:SolidRows)if(!Fitted(R.Owner))O.Add(R);
+   O.Append(FitSolidRows,UE_ARRAY_COUNT(FitSolidRows));
    O.Append(FabSolidRows,UE_ARRAY_COUNT(FabSolidRows));return O;
   }();
   return A;

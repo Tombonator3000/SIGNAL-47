@@ -1,7 +1,6 @@
 #include "S47SaroRoomThings.h"
 
 #include "Dom/JsonObject.h"
-#include "HAL/IConsoleManager.h"
 #include "S47Audio.h"
 #include "S47Docs.h"
 #include "S47Fatigue.h"
@@ -15,11 +14,7 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroRoom, Log, All);
 
-// STORY-OUT-20261123: the wall clock in SARO's control room said the old Story night's line in Freeform too ("Six hours and change to
-// go": 23:41 to the 06:00 series). In Freeform it says the time; 1 adds the old line again, as before. (Moved here from S47Story.cpp
-// with the clock, slice 2; the name and its meaning are unchanged.)
-static TAutoConsoleVariable<int32> CVarWallClockStoryLine(TEXT("s47.saro.WallClockStoryLine"), 0,
-	TEXT("SARO wall clock in Freeform: 0 says only the time, 1 adds the old Story night's line (\"Six hours and change to go.\"), as before."), ECVF_Default);
+// S47: s47.saro.WallClockStoryLine brent inn til standardverdi 0 (kun klokkeslett i Freeform)
 
 namespace
 {
@@ -95,7 +90,7 @@ bool FS47SaroRoomThings::Use(const FString& Id)
 	if (Id == TEXT("clock"))
 	{
 		const double C = M->Story ? M->Story->Clock() : (M->Freeform ? FMath::Fmod(M->Freeform->Clock(), 86400.) : 0.);
-		Toast(ClockLine(C, CVarWallClockStoryLine.GetValueOnGameThread() != 0));
+		Toast(ClockLine(C, false));
 		return true;
 	}
 	if (Id == TEXT("map")) { Toast(TEXT("SARO is the red X on the plains. Somebody drew a ring around Roswell and a question mark.")); return true; }

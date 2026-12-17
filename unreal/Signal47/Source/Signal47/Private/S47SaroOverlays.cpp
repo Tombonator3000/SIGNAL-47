@@ -8,7 +8,6 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "HAL/PlatformTime.h"
-#include "HAL/IConsoleManager.h"
 namespace
 {
 // ROSWELL-HITS-20261125: the photo lab's grime (web node 'clutter:lab:dirt', geo 311: a transparent overlay, no depth write, no shadow)
@@ -17,12 +16,7 @@ namespace
 // (x 19.0..19.8), 0.6 m over the ground. Like every web mesh it blocked Visibility, so a Roswell body's capsule met a floating plate at
 // 19.7 -6.5 (path4: "hit N473 ... 'clutter:lab:dirt' #473 at 19.66 0.00 -6.46, the capsule began inside it"), and the lab's dirt stood
 // in the way of every other Visibility query in the yard there (alien sight lines, the walker's own floor ray, a look ray).
-TAutoConsoleVariable<int32> CVarHideLabDirt(TEXT("s47.saro.HideLabDirt"),1,
- TEXT("ROSWELL-HITS-20261125: the photo lab's grime overlay (clutter:lab:dirt) answers no query (it is a transparent dirt film) and the floor ")
- TEXT("plates of it that lie outside the lab, 0.6 m over the yard, are cut away (1); or no query and the whole overlay hidden (2); or as ")
- TEXT("before: it blocks Visibility queries and its yard plates float by the north wall (0)."));
-// the lab's floor (the walk zone 'lab', x 12.8..19.0, z -5.8..0.8; its grime mesh begins at x 11.7): a floor plate whose middle lies
-// outside it is in the yard
+// S47: s47.saro.HideLabDirt brent inn til standardverdi 1 (usynlig for queries, utendørs plater klippet vekk)
 bool LabYardPlate(const FVector& A,const FVector& B,const FVector& C)
 {
  if(FMath::Max3(A.Y,B.Y,C.Y)>.05||FMath::Min3(A.Y,B.Y,C.Y)<-.05)return false;
@@ -91,7 +85,7 @@ UStaticMesh* LabDirtCut(AS47Web* W,UStaticMesh* Original,int32& Removed)
 // turned back on is turned off again)
 void LabDirt(AS47Web* W)
 {
- struct FLab { int32 Node=-2; TWeakObjectPtr<UStaticMesh> Original,Cut; int32 Mode=0; bool bCutTried=false; };
+ struct FLab { int32 Node=-2; TWeakObjectPtr<UStaticMesh> Original,Cut; bool bCutTried=false; };
  static TMap<TWeakObjectPtr<AS47Web>,FLab> Labs;
  for(auto It=Labs.CreateIterator();It;++It)if(!It.Key().IsValid())It.RemoveCurrent();
  FLab& L=Labs.FindOrAdd(TWeakObjectPtr<AS47Web>(W));
@@ -103,12 +97,9 @@ void LabDirt(AS47Web* W)
  const auto* N=W->Node(L.Node);
  auto* C=N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;
  if(!C)return;
- const int32 Mode=FMath::Clamp(CVarHideLabDirt.GetValueOnGameThread(),0,2);
- if(Mode>0&&C->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
- if(Mode==L.Mode)return;
+ if(C->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
  if(!L.Original.IsValid())L.Original=C->GetStaticMesh();
- if(Mode==0)C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); // (as AS47Web made it: QueryOnly, Visibility blocked)
- if(Mode==1&&!L.bCutTried)
+ if(!L.bCutTried)
  {
   L.bCutTried=true;int32 Removed=0;
   // (its node sits at the web's origin, so its vertices are the world's three.js metres, as S47ExteriorFixtures' Patch asks)
@@ -116,10 +107,8 @@ void LabDirt(AS47Web* W)
   UE_LOG(LogTemp,Display,TEXT("S47: the photo lab's grime answers no query; %s"),L.Cut.IsValid()?*FString::Printf(TEXT("%d triangles of its floor plates out over the yard cut away"),Removed)
    :TEXT("its yard plates could not be cut (no CPU copy of the mesh, or not at the origin): they stay"));
  }
- UStaticMesh* Want=Mode==1&&L.Cut.IsValid()?L.Cut.Get():L.Original.Get();
+ UStaticMesh* Want=L.Cut.IsValid()?L.Cut.Get():L.Original.Get();
  if(Want&&C->GetStaticMesh()!=Want)C->SetStaticMesh(Want);
- if(Mode==2||L.Mode==2)C->SetHiddenInGame(Mode==2);
- L.Mode=Mode;
 }
 
 struct FOverlayVertex { float X,Y,Z,NX,NY,NZ,U,V,R,G,B,A; };

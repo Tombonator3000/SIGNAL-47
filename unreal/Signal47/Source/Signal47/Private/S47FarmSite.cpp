@@ -1864,13 +1864,12 @@ bool FS47FarmSite::ChaseAllowed() const
  return M&&M->Freeform&&FS47FieldChase::MayHuntTonight(FS47FreeformSession::NightOf(M->Freeform->Clock()),ChaseNight);
 }
 
-// ---------------------------------------------------------------- FELT-0212 (s47.farm.HuntFelt): see S47FarmSite.h
+// ---------------------------------------------------------------- FELT-0212 (s47.farm.HuntFelt brent inn til 1): see S47FarmSite.h
 namespace S47FarmSiteFelt
 {
- TAutoConsoleVariable<int32> CvHuntFelt(TEXT("s47.farm.HuntFelt"),1,TEXT("FELT-0212 (Tom 2 Dec; audit 4 and 15): 1 a visit's interest builds where it is heard and seen, in steps at a quarter, a half and three quarters of the way to its hunt (the night going quiet, a step nearer each time, the lamp browning out, the place's radio noise, the breath, a rumble), the hunt's own cues rumble, shake the view and go first in the queue, and a hunt refused or a look-and-go is felt as something withdrawing. 0: as before (one radio noise and a flicker as the hunt starts)."));
  constexpr double StepGap=3.; // seconds at least between two steps
 }
-bool FS47FarmSite::HuntFeltOn(){return S47FarmSiteFelt::CvHuntFelt.GetValueOnGameThread()!=0;}
+bool FS47FarmSite::HuntFeltOn(){return true;}
 int32 FS47FarmSite::HuntStep(double Interest){return !FMath::IsFinite(Interest)?0:Interest>=.75?3:Interest>=.5?2:Interest>=.25?1:0;}
 double FS47FarmSite::ApproachInterest(double Metres){return FMath::IsFinite(Metres)?FMath::Clamp((40.-Metres)/30.,0.,1.):0.;}
 
@@ -1972,13 +1971,12 @@ void FS47FarmSite::WithdrawFelt(const FVector& From,const FVector& Feet)
  UE_LOG(LogTemp,Display,TEXT("S47: site visit felt: it withdraws (kind %d)"),VisitWho);
 }
 
-// ---------------------------------------------------------------- HORROR-LADDER-20261202 (s47.farm.Aftermath): see S47FarmSite.h
+// ---------------------------------------------------------------- HORROR-LADDER-20261202 (s47.farm.Aftermath brent inn til 1): see S47FarmSite.h
 namespace S47FarmSiteAfter
 {
- TAutoConsoleVariable<int32> CvAftermath(TEXT("s47.farm.Aftermath"),1,TEXT("HORROR-LADDER-20261202 (horror critique 12): 1 a hunt survived at a visit leaves the place wrong for the rest of the night: the crickets do not come back there, the lamp stutters the next time it is switched on, and the truck's radio carries the place's noise for about twenty seconds on the drive away. 0: nothing after, as before."));
  constexpr double HushReachFrom=250.,RadioSeconds=20.;
 }
-bool FS47FarmSite::AftermathOn(){return S47FarmSiteAfter::CvAftermath.GetValueOnGameThread()!=0;}
+bool FS47FarmSite::AftermathOn(){return true;}
 bool FS47FarmSite::AftermathWith(bool bOn,bool bTaken,bool bHunted){return bOn&&!bTaken&&bHunted;}
 
 // the lamp's stutter let go: never left flickering (a lamp gone meanwhile has nothing to let go)

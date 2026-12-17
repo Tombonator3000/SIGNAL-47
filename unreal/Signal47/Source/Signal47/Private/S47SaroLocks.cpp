@@ -15,7 +15,6 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
-#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroLocks, Log, All);
 
@@ -30,9 +29,7 @@ namespace S47SaroLocksLocal
   {TEXT("eastwing:service-door"), TEXT("east wing service door"), true, 38.6, 1., false}
  };
  constexpr double Reach = 1.5;
- // ENTRANCE-USABLE-20261204 (S47SaroLocks.h, LockSafeOn)
- TAutoConsoleVariable<int32> CVarLockSafe(TEXT("s47.saro.LockSafe"), 1,
-  TEXT("ENTRANCE-USABLE-20261204: 1 SARO's outside doors are one thing to E (open, close, and on a locked door unlock and open in one go); the keyhole and the thumb-turn no longer take E, and locking is the second choice (Q) on the shut door, once the keys are out and the first OPS step is done. 0 = as before (E on the keyhole or the thumb-turn locks and unlocks; the handle of a locked door rattles)."));
+ // S47: s47.saro.LockSafe brent inn til standardverdi 1
  const TCHAR* const PartPrefix = TEXT("S47SaroLock_");
 
  FString PartId(int32 Di, EPart Part) { return FString::Printf(TEXT("lock:%s:%s"), Specs[Di].Id, Part == EPart::Cylinder ? TEXT("out") : TEXT("in")); }
@@ -312,7 +309,7 @@ FString LockedHandleLabel(bool bOutside)
  return bOutside ? TEXT("Locked. The key goes in the lock above the handle") : TEXT("Locked. Turn the thumb-turn above the handle");
 }
 // ENTRANCE-USABLE-20261204 (S47SaroLocks.h)
-bool LockSafeOn() { return CVarLockSafe.GetValueOnGameThread() != 0; }
+bool LockSafeOn() { return true; }
 bool LockOffered(bool bOn, bool bKeys, int32 Day, int32 TutorialStep, bool bShut, bool bLocked, bool bKeyhole)
 {
  return bOn && bKeys && (Day > 1 || TutorialStep != 1) && bShut && !bLocked && bKeyhole;

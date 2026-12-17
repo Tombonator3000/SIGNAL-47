@@ -1,21 +1,14 @@
 // NO-RADIO-20261125: the transistor radio out of SARO's control room, and the station's notice in its place (S47SaroNoRadio.h).
 #include "S47SaroNoRadio.h"
 
-#include "HAL/IConsoleManager.h"
 #include "S47AlbumSubjects.h"
 #include "S47DoorLoop.h"
 #include "S47SaroRoomThings.h"
 
-namespace S47SaroNoRadioLocal
-{
- TAutoConsoleVariable<int32> CvNoRadio(TEXT("s47.saro.NoRadio"), 1,
-  TEXT("NO-RADIO-20261125 (Tom 24 Nov: radios are banned at the station): 1 (the default) the transistor radio is gone from SARO's control room (no set, no use, no sound, no RECEIVE ONLY card), a printed RADIO QUIET ZONE notice hangs where it stood, the door loop's second step opens the walkie (or the rack's monitor) instead, and the album leaves it out; 0 the radio as in 0.9.208. At once."),
-  ECVF_Default);
-}
-
+// S47: s47.saro.NoRadio brent inn til standardverdi 1
 bool S47SaroNoRadio::On()
 {
- return S47SaroNoRadioLocal::CvNoRadio.GetValueOnAnyThread() != 0;
+ return true;
 }
 
 const TArray<FString>& S47SaroNoRadio::NoticeLines()

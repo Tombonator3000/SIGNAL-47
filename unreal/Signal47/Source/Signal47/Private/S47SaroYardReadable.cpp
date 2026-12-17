@@ -15,14 +15,10 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroYard, Log, All);
 
-static TAutoConsoleVariable<int32> CVarYardReadable(TEXT("s47.saro.YardReadable"), 1,
- TEXT("YARD-READABLE-20261121: 1 (default) the truck pad's three flights down, railing openings, yellow edges and small lights; 0 the yard as it was ")
- TEXT("(the railing cut itself is chosen when SARO is built)."));
+// S47: s47.saro.YardReadable (1) og s47.saro.YardBattery (.35f) brent inn; behold s47.look.DockConcrete til C6
 static TAutoConsoleVariable<int32> CVarDockConcrete(TEXT("s47.look.DockConcrete"), 1,
  TEXT("DOCK-CONCRETE-20261204: 1 (default) the truck pad's outer faces and the yard's steps in the FAB concrete slab (the kerbs' material, metre-true UVs); ")
  TEXT("0 the flat brown faces and flat step colour as before."));
-static TAutoConsoleVariable<float> CVarYardBattery(TEXT("s47.saro.YardBattery"), .35f,
- TEXT("PT160-DARK-20261121: the yard's step lights and post caps on their battery in a power cut: this share of their light at night whatever SARO's power (0: dark with SARO, as before)."));
 
 namespace
 {
@@ -256,7 +252,7 @@ namespace
 
 namespace S47SaroYard
 {
-bool Enabled() { return CVarYardReadable.GetValueOnGameThread() != 0; }
+bool Enabled() { return true; }
 
 TArray<FBox> RailCutBoxes()
 {
@@ -324,7 +320,7 @@ void Update(AS47Web* W)
  FState* S = Find(W);
  if (!S || !S->bBuilt) return;
  const bool bOn = Enabled(), bShown = W->Area() == TEXT("saro");
- const float Power = bOn && bShown ? LightLevel(NightFactor(W), S47ExteriorFixtures::SaroPower(W), CVarYardBattery.GetValueOnGameThread()) : 0.f;
+ const float Power = bOn && bShown ? LightLevel(NightFactor(W), S47ExteriorFixtures::SaroPower(W), .35f) : 0.f;
  // (every frame, as FS47SaroArrival::Update: an area's own visibility pass must not bring back what the cvar put away)
  for (const auto& P : S->Parts) if (UPrimitiveComponent* C = P.Get()) C->SetVisibility(bShown && bOn, false);
  const bool bDock = CVarDockConcrete.GetValueOnGameThread() != 0;

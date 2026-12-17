@@ -16,7 +16,6 @@
 #include "S47Script.h"
 #include "S47MotelNight.h"
 #include "S47MotelV2.h"
-#include "HAL/IConsoleManager.h"
 #include "CollisionShape.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -27,11 +26,7 @@
 #include "S47UfoTropes.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroCot, Log, All);
-
-// C4B-FIELD-COT-20261122 (S47SaroCot.h)
-static TAutoConsoleVariable<int32> CVarSaroFieldCot(TEXT("s47.saro.FieldCot"), 1,
-	TEXT("C4B-FIELD-COT-20261122: 1 (default) the field cot stands at SARO (a start item) and the truck's field cot rests as it does (the creak, the dark and back); ")
-	TEXT("0 no cot at SARO (rest at OPS) and the truck's cot rests at once, as before."), ECVF_Default);
+// S47: s47.saro.FieldCot brent inn til standardverdi 1
 
 namespace
 {
@@ -58,7 +53,7 @@ namespace
 
 FS47SaroCot::~FS47SaroCot() { Life.Reset(); }
 
-bool FS47SaroCot::Enabled() { return CVarSaroFieldCot.GetValueOnGameThread() != 0; }
+bool FS47SaroCot::Enabled() { return true; }
 
 double FS47SaroCot::MorningAfter(double Clock)
 {

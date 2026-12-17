@@ -372,11 +372,10 @@ namespace
 
 namespace S47OfficeLocal
 {
- TAutoConsoleVariable<int32> CVarKeyInDresser(TEXT("s47.saro.KeyInDresser"), 1,
-  TEXT("KEY-DRESSER-20261125 (Tom: the corridor is narrow): 1 (the default): no service cabinet in the SARO hall; Dale's tagged spare lies on the hall dresser's top beside the walkie, taken as the old key was. 0: as before (PT-HALL's service cabinet with its drawer in the hall). Read when the office is built."));
+ // S47: s47.saro.KeyInDresser brent inn til standardverdi 1
  const TCHAR* const DresserPackage = TEXT("/Game/Licensed/Models/dresser/StaticMeshes/dresser");
 }
-bool FS47Office::KeyInDresserOn() { return S47OfficeLocal::CVarKeyInDresser.GetValueOnAnyThread() != 0; }
+bool FS47Office::KeyInDresserOn() { return true; }
 
 struct FS47Office::FVisual
 {

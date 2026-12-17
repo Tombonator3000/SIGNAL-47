@@ -29,9 +29,7 @@ namespace S47PassCurveLocal
 	TAutoConsoleVariable<float> CvPassFloor(TEXT("s47.near.PassFloor"), .06f,
 		TEXT("PASS-FLOOR-20261204 (Tom: theatrical enough to notice): while s47.near.LampsCrickets is 1, the share of their light the lamps keep at a pass's peak ")
 		TEXT("(0.06; 0.2 the old floor; clamped to 0.02..1), the brownout dipping at most 30 % under it, never to black. With s47.near.LampsCrickets 0 the old 0.2. Read each frame."), ECVF_Default);
-
-	TAutoConsoleVariable<int32> CvPassInside(TEXT("s47.saro.PassInside"), 1,
-		TEXT("PASS-INSIDE-20261205 (N-44): 1 while the player is inside SARO's building and a real craft passes over, the station's own lamps (the room's tubes, desk lamps, CRT light, the lab's and annex's floods, the screens' glass) dim on the pass curve to about 35 % at the peak with the brownout's flicker (none with calm flashes), and come back exactly with the crickets. Dimmed only: the power is never cut (s47.dread.LightsFail owns that) and nothing is done while a cut holds the lights. 0: exactly as before. Read each frame."));
+	// S47: s47.saro.PassInside brent inn til standardverdi 1
 
 	constexpr double DevSide = 30., DevSpeed = 18., DevHalf = 25.; // the F10 pass: 30 m to the side at 18 m/s, 450 m out at its start
 
@@ -202,7 +200,7 @@ namespace S47PassCurveLocal
 	}
 }
 
-bool S47PassCurve::InsideOn() { return S47PassCurveLocal::CvPassInside.GetValueOnGameThread() != 0; }
+bool S47PassCurve::InsideOn() { return true; }
 
 double S47PassCurve::InsideScale(double K, bool bInside, bool bOut, double T, bool bCalm)
 {

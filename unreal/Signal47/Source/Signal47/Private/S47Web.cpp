@@ -2592,18 +2592,10 @@ FString AS47Web::DoorLabel(const FString& ItemId) const
 	return D ? FString::Printf(TEXT("%s %s"), D->bOpen ? TEXT("Close") : TEXT("Open"), *D->Name) : FString();
 }
 
-// ENTRANCE-USABLE-20261204 (critic d255, the first minutes of a new game: the visitor entrance swung out onto the ramp's landing, its
-// open leaf (x -7.3..-6.3, z 5.12..5.32) 12 cm from the south rail's collider (z 4.7..5.0), so from the landing's south corner and
-// along the wall there was no way past it into the doorway; only straight up the ramp). s47.saro.EntranceInward 1 (default): the
-// leaf swings into the hall instead (the export's own swing turned the other way about the same hinge, its walk rect mirrored over
-// the hinge's plane: x -6.24..-5.24 along the corridor's south side, which leaves the corridor more than a metre), and the landing is
-// clear. A leaf opened onto the player is not made a wall under them (it is when the door is next opened). 0 = as before.
-static TAutoConsoleVariable<int32> CVarEntranceInward(TEXT("s47.saro.EntranceInward"), 1,
-	TEXT("ENTRANCE-USABLE-20261204: 1 SARO's visitor entrance swings into the hall, so the ramp's landing stays clear. 0 = as before (it swings out onto the landing)."), ECVF_Default);
-
+// S47: s47.saro.EntranceInward brent inn til standardverdi 1 (visitor entrance swings into the hall)
 bool AS47Web::InwardDoor(const FDoor& D)
 {
-	return CVarEntranceInward.GetValueOnGameThread() != 0 && D.Id == TEXT("exit") && D.Area == TEXT("saro") && D.Shut.Num() == 1 && D.Shut[0].Num() >= 16;
+	return D.Id == TEXT("exit") && D.Area == TEXT("saro") && D.Shut.Num() == 1 && D.Shut[0].Num() >= 16;
 }
 
 FS47Rect AS47Web::MirrorLeafX(const FS47Rect& R, double HingeX)

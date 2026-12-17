@@ -33,7 +33,6 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/GarbageCollection.h"
@@ -41,8 +40,7 @@
 // PHOTO-WALL-20261124: prints stuck up anywhere on the darkroom's walls. See S47DarkroomWall.h.
 namespace S47DarkroomWallLocal
 {
- // S47: photo.Wall burned in (always enabled); keep saro.PinAnywhere until C4
- TAutoConsoleVariable<int32> CvPinAnywhere(TEXT("s47.saro.PinAnywhere"),1,TEXT("SARO-WALLS-20261127 (Tom 27 Nov): 1 a print (or, with s47.saro.WallFinds, a poster had) pins on any wall inside the SARO building, not just the darkroom: upright, never a door, glass, a frame or anything Use finds; a click elsewhere goes to the world as usual; one cap (80) for all of SARO; Use on one: look, take it down or move it. 0 the darkroom only, as before (pins elsewhere stay in the save, hidden)."));
+ // S47: photo.Wall og saro.PinAnywhere brent inn til standardverdi 1
  const TCHAR* const WlId=TEXT("darkroom:wall");
  const TCHAR* const WlParent=TEXT("yard.occluders[2]"); // the lab group, as the darkroom switch
  // SARO-WALLS-20261127: the other rooms' groups (S47RoomDecor's frames hang under the same), so a pin shows and hides with its room
@@ -70,7 +68,7 @@ using namespace S47DarkroomWallLocal;
 
 FS47DarkroomWall::~FS47DarkroomWall(){Life.Reset();}
 bool FS47DarkroomWall::On(){return true;}
-bool FS47DarkroomWall::Anywhere(){return CvPinAnywhere.GetValueOnAnyThread()!=0;}
+bool FS47DarkroomWall::Anywhere(){return true;}
 
 // ---------- the pure rules ----------
 

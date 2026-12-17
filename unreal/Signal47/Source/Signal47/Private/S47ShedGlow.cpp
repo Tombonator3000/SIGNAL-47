@@ -23,15 +23,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47ShedGlow,Log,All);
 // these are first values, all of them console variables.
 namespace S47ShedGlowLocal
 {
- TAutoConsoleVariable<float> CvLumens(TEXT("s47.shedglow.Lumens"),9000.f,TEXT("Shed glow: the main light inside, lumens at full."));
- TAutoConsoleVariable<float> CvLowLumens(TEXT("s47.shedglow.LowLumens"),1400.f,TEXT("Shed glow: the low light behind the door that makes the stripe under it, lumens."));
- TAutoConsoleVariable<float> CvScatter(TEXT("s47.shedglow.Scatter"),4.f,TEXT("Shed glow: the main light's VolumetricScatteringIntensity (the shafts in the yard's air)."));
- TAutoConsoleVariable<float> CvSpill(TEXT("s47.shedglow.Spill"),2.2f,TEXT("Shed glow: brightness of the spill on the ground under the door."));
- TAutoConsoleVariable<float> CvAir(TEXT("s47.shedglow.Air"),.32f,TEXT("Shed glow: the local fog round the shed, radial extinction per metre at full."));
- TAutoConsoleVariable<float> CvAirHeight(TEXT("s47.shedglow.AirHeight"),.12f,TEXT("Shed glow: the same fog, height extinction."));
- TAutoConsoleVariable<float> CvAirStart(TEXT("s47.shedglow.AirStart"),10.f,TEXT("Shed glow: r.LocalFogVolume.GlobalStartDistance in cm while lit, so the air shows from close by."));
- TAutoConsoleVariable<float> CvFogDistance(TEXT("s47.shedglow.FogDistance"),5000.f,TEXT("Shed glow: the volumetric fog's reach in cm while lit (as the massive light asks). 0: as the night has it."));
- TAutoConsoleVariable<float> CvOmenReach(TEXT("s47.shedglow.OmenReach"),110.f,TEXT("Shed glow: metres within which the lamp and the lantern feel it."));
+ // S47: s47.shedglow.* brent inn til standardverdier (Lumens 9000, LowLumens 1400, Scatter 4, Spill 2.2, Air .32, AirHeight .12, AirStart 10, FogDistance 5000, OmenReach 110)
+ constexpr float GlowLumens=9000.f,GlowLowLumens=1400.f,GlowScatter=4.f,GlowSpill=2.2f,GlowAir=.32f,GlowAirHeight=.12f,GlowAirStart=10.f,GlowFogDistance=5000.f,GlowOmenReach=110.f;
  const FLinearColor Cold(.78f,.84f,1.f);
  constexpr int32 ShedSite=3;
  const TCHAR* const OmenId=TEXT("weekcase:shed");
@@ -85,7 +78,7 @@ bool FS47ShedGlow::EnsureParts()
   L->RegisterComponent();L->SetVisibility(false);
   return L;
  };
- Inner=Light(TEXT("S47ShedGlowInner"),1400.f,S47ShedGlowLocal::CvScatter.GetValueOnGameThread());
+ Inner=Light(TEXT("S47ShedGlowInner"),1400.f,S47ShedGlowLocal::GlowScatter);
  Low=Light(TEXT("S47ShedGlowLow"),450.f,1.5f);
  auto* Glow=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow"));
  auto* Plane=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Plane.Plane"));
@@ -116,11 +109,11 @@ void FS47ShedGlow::Acquire()
  bHolding=true;
  // The massive light holds the same values when it is up; it goes first, and nothing here is taken back from under it.
  if(FS47OutsideLight::AnyShown())return;
- if(S47Atmos::StartOwnerOn())S47Atmos::ClaimStart(TEXT("shed glow"),S47ShedGlowLocal::CvAirStart.GetValueOnGameThread(),this);
- else Hold(TEXT("r.LocalFogVolume.GlobalStartDistance"),S47ShedGlowLocal::CvAirStart.GetValueOnGameThread());
- if(GS47FloodFogDistance<0&&S47ShedGlowLocal::CvFogDistance.GetValueOnGameThread()>0)
+ if(S47Atmos::StartOwnerOn())S47Atmos::ClaimStart(TEXT("shed glow"),S47ShedGlowLocal::GlowAirStart,this);
+ else Hold(TEXT("r.LocalFogVolume.GlobalStartDistance"),S47ShedGlowLocal::GlowAirStart);
+ if(GS47FloodFogDistance<0)
  {
-  GS47FloodFogDistance=S47ShedGlowLocal::CvFogDistance.GetValueOnGameThread();GS47FloodFogPhase=.3f;bFogAsked=true;
+  GS47FloodFogDistance=S47ShedGlowLocal::GlowFogDistance;GS47FloodFogPhase=.3f;bFogAsked=true;
   if(M&&M->Web)M->Web->RefreshFog();
  }
  UE_LOG(LogS47ShedGlow,Display,TEXT("S47: shed glow: up, the yard's air held for its shafts"));
@@ -144,7 +137,7 @@ void FS47ShedGlow::Step(double Dt,const FLevel& Want,bool bDoorGone)
  // The lamp and the lantern: one source every reader feels (S47Omen MissesFor lets "weekcase:" through to all of them).
  if(M->Omen)
  {
-  FS47OmenSource Src;Src.Id=OmenId;Src.At=S47FarmWorld::RoadToArea(M->Web->Area(),RoadOf(0,0,1.2));Src.Severity=Want.Omen;Src.Reach=CvOmenReach.GetValueOnGameThread();
+  FS47OmenSource Src;Src.Id=OmenId;Src.At=S47FarmWorld::RoadToArea(M->Web->Area(),RoadOf(0,0,1.2));Src.Severity=Want.Omen;Src.Reach=GlowOmenReach;
   if(Want.Omen>0){M->Omen->Post(Src,1.);bOmen=true;}
   else if(bOmen){M->Omen->Post(Src,0.);bOmen=false;}
  }
@@ -156,7 +149,7 @@ void FS47ShedGlow::Step(double Dt,const FLevel& Want,bool bDoorGone)
  if(!bLit){bLit=true;Acquire();}
  if(S47Atmos::StartOwnerOn())
  {
-  if(!FS47OutsideLight::AnyShown())S47Atmos::ClaimStart(TEXT("shed glow"),CvAirStart.GetValueOnGameThread(),this);
+  if(!FS47OutsideLight::AnyShown())S47Atmos::ClaimStart(TEXT("shed glow"),GlowAirStart,this);
   else S47Atmos::ReleaseStart(TEXT("shed glow"),this);
  }
  const FString Area=M->Web->Area();
@@ -169,14 +162,14 @@ void FS47ShedGlow::Step(double Dt,const FLevel& Want,bool bDoorGone)
  if(UPointLightComponent* L=Inner.Get())
  {
   L->SetWorldLocation(At(-.3,-.2,1.75));
-  L->SetIntensity(float(CvLumens.GetValueOnGameThread()*KShafts*K));L->SetVolumetricScatteringIntensity(CvScatter.GetValueOnGameThread());
+  L->SetIntensity(float(GlowLumens*KShafts*K));L->SetVolumetricScatteringIntensity(GlowScatter);
   L->SetVisibility(KShafts>.001);
  }
  if(UPointLightComponent* L=Low.Get())
  {
   // Low behind the leaf: with the door shut, only the gap under it lets this one out.
   L->SetWorldLocation(At(DoorX,H.Y+.42,.07));
-  L->SetIntensity(float(CvLowLumens.GetValueOnGameThread()*KStripe*K*(bDoorGone?.3:1.)));
+  L->SetIntensity(float(GlowLowLumens*KStripe*K*(bDoorGone?.3:1.)));
   L->SetVisibility(KStripe>.001);
  }
  if(UStaticMeshComponent* C=Spill.Get())
@@ -186,7 +179,7 @@ void FS47ShedGlow::Step(double Dt,const FLevel& Want,bool bDoorGone)
   C->SetWorldLocation(S47Three::ToUE(S47FarmWorld::RoadToArea(Area,OnGround)));
   C->SetWorldRotation(FRotator(0,FMath::RadiansToDegrees(-S47FarmBuildings::Sites()[ShedSite].Yaw),0));
   C->SetWorldScale3D(bDoorGone?FVector(1.6,1.8,1):FVector(1.1,.42,1));
-  if(UMaterialInstanceDynamic* Mid=SpillMid.Get())Mid->SetScalarParameterValue(TEXT("Brightness"),float(CvSpill.GetValueOnGameThread()*FMath::Max(KStripe,KShafts)*K));
+  if(UMaterialInstanceDynamic* Mid=SpillMid.Get())Mid->SetScalarParameterValue(TEXT("Brightness"),float(GlowSpill*FMath::Max(KStripe,KShafts)*K));
   C->SetVisibility(true);
  }
  // The yard's air round the shed, thicker toward its front, where the shafts come out.
@@ -199,7 +192,7 @@ void FS47ShedGlow::Step(double Dt,const FLevel& Want,bool bDoorGone)
   Air=F;
  }
  F->SetWorldLocation(At(0,-1.2,1.));F->SetWorldScale3D(FVector(6.5,6.5,1.7));
- F->SetRadialFogExtinction(float(CvAir.GetValueOnGameThread()*KShafts));F->SetHeightFogExtinction(float(CvAirHeight.GetValueOnGameThread()*KShafts));
+ F->SetRadialFogExtinction(float(GlowAir*KShafts));F->SetHeightFogExtinction(float(GlowAirHeight*KShafts));
  F->SetFogAlbedo(FLinearColor(.85f,.88f,.95f));F->SetVisibility(KShafts>.002);
 }
 

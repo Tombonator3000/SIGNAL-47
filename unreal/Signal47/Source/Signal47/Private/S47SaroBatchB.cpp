@@ -9,7 +9,6 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -20,19 +19,7 @@
 #include "UObject/StrongObjectPtr.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroBatchB, Log, All);
-
-static TAutoConsoleVariable<int32> CVarSaroBatchB(TEXT("s47.saro.BatchB"), 1,
- TEXT("SARO-BATCHB-20261126: 1 (default) SARO's lot and yard in imported FAB/free assets (decals, pad slab, kerbs, wheel stops, lines, ")
- TEXT("railings, ground cover); 0 every part as it was. Sub-switches s47.saro.BatchB.Ground, .Kerbs, .Flora."));
-static TAutoConsoleVariable<int32> CVarSaroBatchBGround(TEXT("s47.saro.BatchB.Ground"), 1,
- TEXT("SARO-BATCHB-20261126: 1 (default) oil, patches and debris on SARO's asphalt and the truck pad's top in the FAB concrete slab; 0 as it was."));
-static TAutoConsoleVariable<int32> CVarSaroBatchBKerbs(TEXT("s47.saro.BatchB.Kerbs"), 1,
- TEXT("SARO-BATCHB-20261126: 1 (default) the lot's kerbs and wheel stops in the FAB concrete slab, 10 cm bay lines, galvanised railings; 0 as it was."));
-static TAutoConsoleVariable<int32> CVarSaroBatchBFlora(TEXT("s47.saro.BatchB.Flora"), 1,
- TEXT("SARO-BATCHB-20261126: 1 (default) SARO's ground cover in real grass, sage and rock models instead of the web cards, no stain cards; 0 as it was."));
-
-static TAutoConsoleVariable<int32> CVarSaroBatchBNoPatch(TEXT("s47.saro.BatchB.NoPatch"), 1,
- TEXT("SARO-HERO round 7: 1 (default) none of the large asphalt-patch decals on SARO's lot (on the wet tar they read as pasted dry discs); 0 as batch B laid them. Read when the lot is built."));
+// S47: s47.saro.BatchB, BatchB.Ground, .Kerbs, .Flora og .NoPatch brent inn til standardverdi 1
 
 namespace S47SaroBatchBLocal
 {
@@ -262,10 +249,10 @@ namespace S47SaroBatchBLocal
  TMap<TWeakObjectPtr<AS47Web>, FState>& States() { static TMap<TWeakObjectPtr<AS47Web>, FState> Map; return Map; }
  FState* Find(AS47Web* W) { return W ? States().Find(TWeakObjectPtr<AS47Web>(W)) : nullptr; }
 
- bool MasterOn() { return CVarSaroBatchB.GetValueOnGameThread() != 0; }
- bool GroundOn() { return MasterOn() && CVarSaroBatchBGround.GetValueOnGameThread() != 0; }
- bool KerbsOn() { return MasterOn() && CVarSaroBatchBKerbs.GetValueOnGameThread() != 0; }
- bool FloraOn() { return MasterOn() && CVarSaroBatchBFlora.GetValueOnGameThread() != 0; }
+ constexpr bool MasterOn() { return true; }
+ constexpr bool GroundOn() { return true; }
+ constexpr bool KerbsOn() { return true; }
+ constexpr bool FloraOn() { return true; }
 
  UStaticMeshComponent* Piece(AS47Web* W, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& At, const FVector& UEScale, bool bShadow)
  {
@@ -450,7 +437,7 @@ void Build(AS47Web* W)
  {
   UMaterialInterface* M = DecalMats[Sp.Kind];
   if (!M) continue;
-  if (Sp.Kind == 2 && CVarSaroBatchBNoPatch.GetValueOnGameThread() != 0) continue;   // (the plan itself is unchanged: the other decals lie where they lay)
+  if (Sp.Kind == 2) continue;   // (the plan itself is unchanged: the other decals lie where they lay)
   const SBB::FDecalKind& K = SBB::DecalKinds[Sp.Kind];
   UDecalComponent* D = NewObject<UDecalComponent>(W, MakeUniqueObjectName(W, UDecalComponent::StaticClass(), FName(TEXT("SaroBatchBDecal"))));
   D->SetDecalMaterial(M);

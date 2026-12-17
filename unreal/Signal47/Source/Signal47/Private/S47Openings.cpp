@@ -28,7 +28,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/PackageName.h"
 #include "CoreGlobals.h"
 #include "UObject/GarbageCollection.h"
@@ -298,12 +297,7 @@ void FS47TruckLamp::Step(double Dt)
 // ---------- the yard alarm
 namespace S47OpeningsLocal
 {
- // C4A-SECURITY-LIGHTS-20261122 (S47Openings.h)
- static TAutoConsoleVariable<int32> CVarSecurityLights(TEXT("s47.saro.SecurityLights"),1,
-  TEXT("C4A-SECURITY-LIGHTS-20261122: 1 (default) the yard alarm's floodlights on motion sensors over SARO's yard (they light what moves, the player too, ")
-  TEXT("and draw attention from week 2) and its horn inside the control room; 0 as before: three warm lamps while the horn sounds everywhere."),ECVF_Default);
- static TAutoConsoleVariable<float> CVarSecurityLightsCd(TEXT("s47.saro.SecurityLightsCd"),8000.f,
-  TEXT("C4A-SECURITY-LIGHTS-20261122: each flood head's light, candela (a pair of 150 W PAR38 floods; the walk's sodium heads are 700). 0: they click but give no light."),ECVF_Default);
+ // S47: s47.saro.SecurityLights, SecurityLightsCd (8000.f) og FloodModel brent inn til standardverdi 1
  // The heads, in SARO's three metres on S47SaroClip's walls: the control room 3.2 m high (x -6.3..6.3, z -4.8..4.8; the service door in
  // its east wall at z 1.1..2.1, the window band in its north wall to 2.75 m), the photo lab 3.0 m (x 12.6..19.2, z -6..1, its door in the
  // west wall at z -1.7..-0.7), the annex 2.8 m (its east wall at x 2.3, z 4.8..10.8, the generator's pocket beyond it). Each is set out and
@@ -320,19 +314,12 @@ namespace S47OpeningsLocal
  // a quartz-halogen white beside the walk's sodium
  const FLinearColor Halogen(1.f,.95f,.86f);
  constexpr float LensGlow=24.f;
- // GEAR-MODELS-20261115: the floodlight model (ArtSource/Gear20261122, Tools/gear/import_gear.py) for the heads, where this build has it.
- // Its pivot is the wall mount: the wall plate's back face at x 0 and centred on it, pointing +X, Z up; Unreal has the Blender build at
- // (x, -y, z) in cm (README there), so its two lenses' middle is 18.4 cm out from the wall and 13.5 cm over the mount. Each head's At
- // stands 16 cm out from its wall (the old plate's back on the wall's face).
- static TAutoConsoleVariable<int32> CVarFloodModel(TEXT("s47.saro.FloodModel"),1,
-  TEXT("GEAR-MODELS-20261115: 1 (default) the yard floods' heads are the Gear20261122 floodlight (twin lamps on a junction box, a wall plate and arm) ")
-  TEXT("where this build has /Game/Gear20261122; 0, or a build without it: the boxes as before. Read when SARO's floods are built."),ECVF_Default);
  const TCHAR* const FloodModelPackage=TEXT("/Game/Gear20261122/Floodlight/SM_Floodlight");
  const FVector FloodLensMidCm(18.4,0,13.5);
  constexpr double FloodWallOff=.16,FloodLightOut=.06;
  UStaticMesh* FloodMesh()
  {
-  if(!CVarFloodModel.GetValueOnGameThread()||!FPackageName::DoesPackageExist(FloodModelPackage))return nullptr;
+  if(!FPackageName::DoesPackageExist(FloodModelPackage))return nullptr;
   UStaticMesh* Mesh=LoadObject<UStaticMesh>(nullptr,*(FString(FloodModelPackage)+TEXT(".")+FPackageName::GetShortName(FloodModelPackage)),nullptr,LOAD_NoWarn|LOAD_Quiet);
   return IsValid(Mesh)?Mesh:nullptr;
  }
@@ -359,7 +346,7 @@ namespace S47OpeningsLocal
   return FVector::DotProduct(Way,(H.Aim-H.At).GetSafeNormal())>=FMath::Cos(FMath::DegreesToRadians(FS47YardAlarm::FloodOuter*.9));
  }
 }
-bool FS47YardAlarm::Lights(){return S47OpeningsLocal::CVarSecurityLights.GetValueOnGameThread()!=0;}
+bool FS47YardAlarm::Lights(){return true;}
 const FS47YardAlarm::FHead& FS47YardAlarm::Head(int32 I){return S47OpeningsLocal::Heads[FMath::Clamp(I,0,HeadN-1)];}
 FVector FS47YardAlarm::BellAt(){return S47OpeningsLocal::HornPoint;}
 bool FS47YardAlarm::PhotocellDark(double Hour)
@@ -591,7 +578,7 @@ void FS47YardAlarm::SetFlood(int32 I,bool bOn)
  FFlood& Fl=Floods[I];
  const bool bWasDark=LitHeads()==0;
  Fl.bOn=bOn;Fl.OnIn=-1;if(!bOn)Fl.Hold=0;
- if(auto* L=Fl.Light.Get()){L->SetIntensity(bOn?FMath::Max(0.f,S47OpeningsLocal::CVarSecurityLightsCd.GetValueOnGameThread()):0.f);L->SetVisibility(bOn);}
+ if(auto* L=Fl.Light.Get()){L->SetIntensity(bOn?8000.f:0.f);L->SetVisibility(bOn);}
  // (GEAR-MODELS-20261115: the master has no EmissivePower: the glow is the lens's Emissive colour, black when off)
  if(auto* D=Fl.Lens.Get())D->SetVectorParameterValue(TEXT("Emissive"),bOn?S47OpeningsLocal::Halogen*S47OpeningsLocal::LensGlow:FLinearColor::Black);
  if(!bOn||!bWasDark||!M||!M->Freeform)return;

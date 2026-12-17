@@ -48,18 +48,7 @@ namespace
 	constexpr float FlashScatterDefault = .8f, FlashCdDefault = 700.f, FlashRangeDefault = 80.f, FlashConeDefault = 30.f, FlashTiltDefault = 7.f;
 	constexpr float FlashSwayMaxDefault = 6.f, FlashSwayLagDefault = .1f;
 
-	// FLASHLIGHT-20261124 (S47Flashlight.h): the two-cell flashlight and the six-volt hand lamp. The reflector's profile below is drawn for a
-	// 30 degree spill; a lamp with another cone has it scaled to its own (the core, the ring and the spill all narrower or wider together).
-	TAutoConsoleVariable<int32> CvLightFlashlight(TEXT("s47.light.Flashlight"), 1,
-		TEXT("FLASHLIGHT-20261124 (Tom: the flashlight, not a lantern): 1 (default) the hand light is a two-cell flashlight, a narrow warm beam drawn as a torch; ")
-		TEXT("the six-volt hand lamp (the register in Caliche) and its bench-built second cell pack make it reach farther and wider and burn longer. ")
-		TEXT("0 exactly as before: the s47.flash.* beam, the lantern model in the hand, one battery time, neither lamp on any list. Read live."));
-	TAutoConsoleVariable<float> CvBasicCd(TEXT("s47.light.BasicCd"), 520.f, TEXT("FLASHLIGHT-20261124: the two-cell flashlight's candelas on the axis."));
-	TAutoConsoleVariable<float> CvBasicRange(TEXT("s47.light.BasicRange"), 45.f, TEXT("FLASHLIGHT-20261124: the two-cell flashlight's reach in metres."));
-	TAutoConsoleVariable<float> CvBasicCone(TEXT("s47.light.BasicCone"), 22.f, TEXT("FLASHLIGHT-20261124: the two-cell flashlight's spill, half angle in degrees (the hotspot scales with it)."));
-	TAutoConsoleVariable<float> CvSixCd(TEXT("s47.light.SixVoltCd"), 1100.f, TEXT("FLASHLIGHT-20261124: the six-volt hand lamp's candelas on the axis."));
-	TAutoConsoleVariable<float> CvSixRange(TEXT("s47.light.SixVoltRange"), 100.f, TEXT("FLASHLIGHT-20261124: the six-volt hand lamp's reach in metres."));
-	TAutoConsoleVariable<float> CvSixCone(TEXT("s47.light.SixVoltCone"), 30.f, TEXT("FLASHLIGHT-20261124: the six-volt hand lamp's spill, half angle in degrees."));
+	// S47: s47.light.{Flashlight,BasicCd,BasicRange,BasicCone,SixVoltCd,SixVoltRange,SixVoltCone} brent inn til standardverdier (1 / 520,45,22 / 1100,100,30)
 	constexpr float ProfileCone = 30.f;
 
 	// the bulb's colour: today's, the two cells' warmer one, the sealed beam's
@@ -195,7 +184,7 @@ double FS47Flashlight::WarnLevel() const
 	return W < LowLevel ? W : 0.0;
 }
 
-bool FS47Flashlight::FlashlightOn() { return CvLightFlashlight.GetValueOnAnyThread() != 0; }
+bool FS47Flashlight::FlashlightOn() { return true; }
 
 double FS47Flashlight::RunFor(bool bFlashlight, int32 Which, bool bWithPack)
 {
@@ -206,9 +195,9 @@ double FS47Flashlight::RunFor(bool bFlashlight, int32 Which, bool bWithPack)
 void FS47Flashlight::BeamFor(bool bFlashlight, int32 Which, float& Cd, float& Range, float& Cone)
 {
 	const bool bSix = bFlashlight && Which >= 1;
-	Cd = !bFlashlight ? FlashCdDefault : FMath::Max(0.f, (bSix ? CvSixCd : CvBasicCd).GetValueOnAnyThread());
-	Range = !bFlashlight ? FlashRangeDefault : FMath::Clamp((bSix ? CvSixRange : CvBasicRange).GetValueOnAnyThread(), 10.f, 200.f);
-	Cone = !bFlashlight ? FlashConeDefault : FMath::Clamp((bSix ? CvSixCone : CvBasicCone).GetValueOnAnyThread(), 10.f, 60.f);
+	Cd = !bFlashlight ? FlashCdDefault : (bSix ? 1100.f : 520.f);
+	Range = !bFlashlight ? FlashRangeDefault : (bSix ? 100.f : 45.f);
+	Cone = !bFlashlight ? FlashConeDefault : (bSix ? 30.f : 22.f);
 }
 
 void FS47Flashlight::ApplyBeam()

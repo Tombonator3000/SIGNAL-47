@@ -22,7 +22,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Level.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
@@ -32,10 +31,8 @@ namespace S47FarmWorld { S47StreetLamps::FGlow DressYardHead(AS47Web* W,UStaticM
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FarmLights,Log,All);
 
-static TAutoConsoleVariable<float> CvBarn(TEXT("s47.farmlights.Barn"),300.f,TEXT("FARM-LIGHTS: the barn's bulb, lumens. 0: dark."));
-static TAutoConsoleVariable<float> CvHouse(TEXT("s47.farmlights.House"),320.f,TEXT("FARM-LIGHTS: the old house's sitting room lamp, lumens. 0: dark."));
-static TAutoConsoleVariable<float> CvYard(TEXT("s47.farmlights.Yard"),950.f,TEXT("FARM-LIGHTS: the yard's dusk-to-dawn lamp, candela. 0: dark."));
-static TAutoConsoleVariable<float> CvSway(TEXT("s47.farmlights.Sway"),1.f,TEXT("FARM-LIGHTS: how hard the draught pushes the barn's bulb (1 as made)."));
+// S47: s47.farmlights.{Barn=300,House=320,Yard=950,Sway=1} brent inn til standardverdier
+constexpr float FarmLightBarnLm=300.f,FarmLightHouseLm=320.f,FarmLightYardCd=950.f;
 
 namespace
 {
@@ -533,7 +530,7 @@ namespace S47FarmLights
      if(S.Onsets>=0&&S.BarnNear>.05){const double A=Hash(Omen->Onsets(),5)*UE_DOUBLE_PI;S.Swing.VA+=FMath::Cos(A)*(.06+.08*S.BarnNear);S.Swing.VB+=FMath::Sin(A)*(.06+.08*S.BarnNear);}
      S.Onsets=Omen->Onsets();
     }
-    const double Strength=DriveStrength(Wind,Gust,S.BarnNear)*FMath::Max(0.f,CvSway.GetValueOnGameThread());
+    const double Strength=DriveStrength(Wind,Gust,S.BarnNear);
     const int32 Steps=FMath::Clamp(FMath::CeilToInt(Dt*60.),1,15);const double H=Dt/Steps;
     for(int32 I=0;I<Steps;++I)
     {
@@ -573,7 +570,7 @@ namespace S47FarmLights
      const FVector Want=S47Three::ToUE(End+Down*BulbMid);
      if(FVector::DistSquared(Want,S.BarnLightAt)>1.){L->SetWorldLocation(Want);S.BarnLightAt=Want;}
     }
-    L->SetIntensity(bLit?float(CvBarn.GetValueOnGameThread()*S.BarnK):0.f);
+    L->SetIntensity(bLit?float(FarmLightBarnLm*S.BarnK):0.f);
     if(L->IsVisible()!=bLit)L->SetVisibility(bLit);
    }
   }
@@ -614,7 +611,7 @@ namespace S47FarmLights
    if(auto* L=S.ActiveYardLight.Get())
    {
     const bool bLit=bNear&&K>.001;
-    L->SetIntensity(bLit?float(CvYard.GetValueOnGameThread()*K):0.f);L->SetLightColor(Colour);
+    L->SetIntensity(bLit?float(FarmLightYardCd*K):0.f);L->SetLightColor(Colour);
     // Shadows only close enough to see them: the truck, the cattle and one's own in the yard. It never moves, so they keep.
     const bool bShadow=bLit&&Away(At)<80;if(L->CastShadows!=bShadow)L->SetCastShadows(bShadow);
     if(L->IsVisible()!=bLit)L->SetVisibility(bLit);
@@ -657,7 +654,7 @@ namespace S47FarmLights
    {
     // Inside walls a light needs its shadows, or it leaks out through them: it is on only within sight of the window's light.
     const bool bLit=Far<160&&K>.001;
-    L->SetIntensity(bLit?float(CvHouse.GetValueOnGameThread()*K):0.f);
+    L->SetIntensity(bLit?float(FarmLightHouseLm*K):0.f);
     if(L->IsVisible()!=bLit)L->SetVisibility(bLit);
    }
    // The exported glow at the window: from afar only, where the room's own light is too small to read; near it was a ball of light.

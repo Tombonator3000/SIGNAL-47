@@ -34,7 +34,6 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Math/RandomStream.h"
 #include "UObject/GarbageCollection.h"
@@ -42,9 +41,8 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroMoved,Log,All);
 
-// TOM-1127-10 (S47SaroVisited, S47SaroMoved.h): the lights and doors as the player left them, now and then the other way round.
-static TAutoConsoleVariable<int32> CVarSomeoneWasHere(TEXT("s47.saro.SomeoneWasHere"),1,TEXT("TOM-1127-10: back at SARO after a while away (18:00 to 07:00, from night 2, rarer early, more often week by week), now and then one or two of the room lights or doors are not as you left them: a light off or on, an inner door open or shut, an outer door shut (never opened, never locked); never while you look, never in your room; a quiet beat of the tension director's (never at its peak). 1 on, 0 off."),ECVF_Default);
-bool S47SaroVisited::On(){return CVarSomeoneWasHere.GetValueOnAnyThread()!=0;}
+// S47: s47.saro.SomeoneWasHere brent inn til standardverdi 1
+bool S47SaroVisited::On(){return true;}
 
 bool FS47SaroMoved::On(){return true;}
 bool FS47SaroMoved::EveryNight(){return false;}
