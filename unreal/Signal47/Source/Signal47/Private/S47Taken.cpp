@@ -76,7 +76,7 @@ namespace
  // this many nights, so the warning has time to be read and acted on. 0 = as before: any open night may take again.
  // TOM-1127-23 (Tom 27 Nov, 30-nattershistorien runde 2): two nights, not four (taken on night T: shut T and T+1, open T+2), so more
  // nights of the month carry real stakes; 4 = the PROOF-1 rest (shut T to T+3).
- TAutoConsoleVariable<int32> CVarS47MarkMoved(TEXT("s47.dread.MarkMoved"),1,TEXT("N-34 (night shift 4-5 Dec): from the second taking, the player's own pencil mark on the notebook map that stands nearest the place is carried to where they were taken, with its number; nothing is added or rubbed out, and it is kept over a Continue. 0 = the marks stay as drawn, as before."),ECVF_Default);
+ // S47: MarkMoved always enabled (dread cvar burned in)
  TAutoConsoleVariable<int32> CVarS47TakenRest(TEXT("s47.loop.TakenRest"),2,TEXT("Nights the gate stays shut after a taking, the taking's own night counted (TOM-1127-23: 2; 4 = the PROOF-1 rest; 0 = old: no rest)"),ECVF_Default);
  bool RestRefuses(int32 Rest,int32 LastNight,int32 Night){return Rest>0&&LastNight>0&&Night>=LastNight&&Night-LastNight<Rest;}
  // PROOF-W4-20261125 (proof30 of 0.9.208, night 22: the gate opened at 01:08, the light stood over the farm yard until "lifted" at 04:15
@@ -582,7 +582,7 @@ void FS47Taken::Apply()
  const FVector Before=Feet();
  // N-34 (s47.dread.MarkMoved): from the second taking the player's own pencil mark nearest the place stands where they were taken, with its number;
  // none is added or rubbed out and no rule reads the marks, so no pay or case loses anything. Recorded as the taking's consequence.
- if(CVarS47MarkMoved.GetValueOnGameThread()!=0&&M->Freeform->TimesTaken()>=1&&M->Freeform->Places&&IsValid(M->Web.Get()))
+ if(M->Freeform->TimesTaken()>=1&&M->Freeform->Places&&IsValid(M->Web.Get()))
  {
   double Rx=0,Rz=0;
   if(S47OpenLand::RoadOf(M->Web->Area(),Before.X,Before.Z,Rx,Rz)&&S47OpenLand::InRim(Rx,Rz))

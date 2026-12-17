@@ -36,8 +36,7 @@
 
 namespace S47DreadArrayLocal
 {
-	TAutoConsoleVariable<int32> CvFaces(TEXT("s47.dread.ArrayFaces"), 1, TEXT("DREAD-ARRAY-20261202 (FELT-0212 C, beat 3): from night 8, on a ledger night, when the player comes back to SARO a dish stands aimed at the control room window (week 3: three to five; week 4: the dishes by the parked truck aimed at it), with no command in any log; never seen moving but once, about night 26, when one turns onto the player out in the field. The first noticed takes the view, later ones a cue. An aimed dish reads SKEWED, is off remote and its sector is not heard until the player resets its drive relay by hand at its cabinet. Drawn through s47.dread.Ledger. 0: as before (and every aimed dish back on remote)."));
-	TAutoConsoleVariable<int32> CvPulse(TEXT("s47.dread.TruckPulse"), 1, TEXT("DREAD-ARRAY-20261202 (FELT-0212 C, beat 9): from week 2, a failed turn of the key with something real near (or a Hive act due near): the dash and the headlights pulse at the period of the last unusual card recorded, a relay ticking and the pad beating with them; the key does nothing until it ends. Sat through, a field record (a lights trace). Drawn through s47.dread.Ledger. 0: as before."));
+	// S47: ArrayFaces and TruckPulse always enabled (dread cvars burned in)
 	TAutoConsoleVariable<int32> CvFinaleBlind(TEXT("s47.tension.FinaleBlind"), 1, TEXT("N-48: 1 night 30's dishes do not snap into place by the timer (FinaleForceAfter) while the player can see the array; only the finale show's own start puts them at once. 0: as before, the timer forces them seen or not."));
 	const TCHAR* const CaseDishes[] = { TEXT("S-02"), TEXT("S-03"), TEXT("S-04"), TEXT("S-05"), TEXT("S-08") }; // the week-four field case's and the array lights'
 	const TCHAR* const SourceNames[S47SignalBasis::Count] = { TEXT("3C 286"), TEXT("PSR B1133+16"), TEXT("HI strip 12"), TEXT("Virgo A") };
@@ -85,8 +84,8 @@ namespace S47DreadArrayLocal
 	bool MaySnap(bool bAtSaro, bool bSeen, bool bMoving) { return !bMoving && (!bAtSaro || !bSeen); }
 }
 
-bool S47DreadArray::FacesOn() { return S47DreadArrayLocal::CvFaces.GetValueOnGameThread() > 0; }
-bool S47DreadArray::PulseOn() { return S47DreadArrayLocal::CvPulse.GetValueOnGameThread() > 0; }
+bool S47DreadArray::FacesOn() { return true; }
+bool S47DreadArray::PulseOn() { return true; }
 FName S47DreadArray::FacesBeat() { return FName(TEXT("ArrayFaces")); }
 FName S47DreadArray::PulseBeat() { return FName(TEXT("TruckPulse")); }
 

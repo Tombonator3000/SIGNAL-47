@@ -575,8 +575,7 @@ float FS47RhythmData::MoonIn(int32 Day,int32 Assess) const
  return Mean>0?float(double(MoonOn(Day))/Mean):1.f;
 }
 // HORROR-MORE-20261130 (Docs/Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md, port 3)
-static TAutoConsoleVariable<int32> CVarHorrorPresence(TEXT("s47.horror.Presence"),1,TEXT("HORROR-MORE-20261130 (port 3; Tom 1 Dec: on again, out in the county only): the curve's presence worth doubled on every row up to 1 (week 1 0.35 to 0.7, week 2 0.5 to 1), the curve's shape kept, for a full-tier presence away from SARO (FS47RhythmData::PresenceAway: a row held to another place than SARO, or one that needs the player driving or out on foot); what is drawn at SARO, indoors or anywhere SARO's window can have it keeps the file's worth, so SARO stays the safer place (LOOP-R10A, the figure by the antennas). Danger and near as director.json has them. 0 = the file's numbers everywhere."),ECVF_Default);
-bool FS47RhythmData::HorrorPresenceOn(){return CVarHorrorPresence.GetValueOnAnyThread()!=0;}
+bool FS47RhythmData::HorrorPresenceOn(){return true;}
 float FS47RhythmData::HorrorPresenceWith(bool bOn,const FS47RhythmWeek& R,float Was)
 {
  // (gate fix 30 Nov: a lift for week 1 alone made night 8 rarer than night 7; doubled up to 1 on every row keeps the curve's shape)

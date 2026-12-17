@@ -35,11 +35,7 @@ namespace S47WeekCurveLocal
  // LOOP-ATTN-20261124 (S47WeekCurve.h)
  TAutoConsoleVariable<int32> CVarS47WeekAttention(TEXT("s47.loop.WeekAttention"),1,
   TEXT("LOOP-ATTN-20261124 (proof30 of 0.9.193: attention calm from night 7 to 30, no sabotage, no visit): the attention number falls slower each week (20, 12, 6, 2 a day) and each night starts from the week's floor (0, 10, 22, 40); week 1 as before. 0 = 20 a day and no floor."),ECVF_Default);
- // HORROR-MORE-20261130 (S47WeekCurve.h, Docs/Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md ports 2 and 6)
- TAutoConsoleVariable<int32> CVarS47HorrorAttentionFloor(TEXT("s47.horror.AttentionFloor"),1,
-  TEXT("HORROR-MORE-20261130 (port 2, Tom 30 Nov: too boring, more aliens): the attention number's night floor 18 from night 5 in week 1 and 22 from week 2 (never falling), with the warnings, the hot frame, sabotage and provocation measured above this switch's own part of it, so their brain in a Freeform night (S47AlienInPlay, from 18) can come; its own rules stand (night 5, 22:00, near contact rare). Later weeks as s47.loop.WeekAttention has them. 0 = as before."),ECVF_Default);
- TAutoConsoleVariable<int32> CVarS47HorrorLull(TEXT("s47.horror.Lull"),1,
-  TEXT("HORROR-MORE-20261130 (port 6): the lull fill (s47.m1.Lull) after 50 minutes with nothing noticed in week 1 (was 75), and week 2's 65 minutes and three a night (s47.loop.Week2Lull) on whatever that switch says. 0 = as before."),ECVF_Default);
+ // S47: HorrorAttentionFloor and HorrorLull always enabled (horror cvars burned in)
  constexpr double LullW1Horror=50.;
  double Lull1MinutesWith(bool bOn,int32 Night,double Was){return bOn&&S47NightTiers::WeekOf(Night)==1?FMath::Min(Was,LullW1Horror):Was;}
  constexpr double LullW3=60.,LullW4=45.;constexpr int32 LullMostW3=3,LullMostW4=4,MinorFloor=2;
@@ -177,8 +173,8 @@ double S47WeekCurve::HorrorFloorWith(bool bOn,int32 Night,double Was)
 }
 double S47WeekCurve::HorrorLiftWith(bool bOn,bool bWeek,int32 Night){const double Was=AttentionFloorWith(bWeek,Night);return FMath::Max(0.,HorrorFloorWith(bOn,Night,Was)-Was);}
 double S47WeekCurve::HorrorLift(int32 Night){return HorrorLiftWith(HorrorFloor(),WeekAttention(),Night);}
-bool S47WeekCurve::HorrorFloor(){return S47WeekCurveLocal::CVarS47HorrorAttentionFloor.GetValueOnAnyThread()!=0;}
-bool S47WeekCurve::HorrorLull(){return S47WeekCurveLocal::CVarS47HorrorLull.GetValueOnAnyThread()!=0;}
+bool S47WeekCurve::HorrorFloor(){return true;}
+bool S47WeekCurve::HorrorLull(){return true;}
 bool S47WeekCurve::On(){return S47WeekCurveLocal::CVarS47WeekCurve.GetValueOnAnyThread()!=0;}
 bool S47WeekCurve::Gates(){return S47WeekCurveLocal::CVarS47WeekCurveGates.GetValueOnAnyThread()!=0;}
 bool S47WeekCurve::Screen(){return S47WeekCurveLocal::CVarS47WeekCurveScreen.GetValueOnAnyThread()!=0;}

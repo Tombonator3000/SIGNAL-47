@@ -42,15 +42,12 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroMoved,Log,All);
 
-// HORROR-IDEAS-20261106-11 (S47SaroMoved.h): a chair turned, a drawer open or bare prints in the dust, in a SARO room the player left.
-static TAutoConsoleVariable<int32> CVarHorrorMoved(TEXT("s47.horror.Moved"),1,TEXT("HORROR-IDEAS-11: at SARO, now and then, a console chair turned round, the hall's service drawer open or faint bare prints along the way you walked, in a room you left (never while you look; rising week by week, never dangerous). 1 on, 0 off (what stands is put back), 2 every night after five seconds out of the room, any hour of the dark (for a look)."),ECVF_Default);
-
 // TOM-1127-10 (S47SaroVisited, S47SaroMoved.h): the lights and doors as the player left them, now and then the other way round.
 static TAutoConsoleVariable<int32> CVarSomeoneWasHere(TEXT("s47.saro.SomeoneWasHere"),1,TEXT("TOM-1127-10: back at SARO after a while away (18:00 to 07:00, from night 2, rarer early, more often week by week), now and then one or two of the room lights or doors are not as you left them: a light off or on, an inner door open or shut, an outer door shut (never opened, never locked); never while you look, never in your room; a quiet beat of the tension director's (never at its peak). 1 on, 0 off."),ECVF_Default);
 bool S47SaroVisited::On(){return CVarSomeoneWasHere.GetValueOnAnyThread()!=0;}
 
-bool FS47SaroMoved::On(){return CVarHorrorMoved.GetValueOnAnyThread()!=0;}
-bool FS47SaroMoved::EveryNight(){return CVarHorrorMoved.GetValueOnAnyThread()==2;}
+bool FS47SaroMoved::On(){return true;}
+bool FS47SaroMoved::EveryNight(){return false;}
 
 namespace S47SaroMovedLocal
 {

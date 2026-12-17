@@ -50,16 +50,12 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47NightOp,Log,All);
 
-// FELT-0212 slice A (S47NightOperator.h): SARO isn't yours.
-static TAutoConsoleVariable<int32> CVarDreadNightOperator(TEXT("s47.dread.NightOperator"),1,TEXT("FELT-0212 (horror slice A, beat 5): someone works SARO's console while you are provably away. Week 2: an OPERATOR LOGON line on the OPS console log at a minute you were out (read at the next screen: the teleprinter, a slip, a notebook line). Week 3: the reel deck holds a take at your own dials made while you were away, and plays it as you come in: the room, the chair's creak, a breath. Week 4: from the yard at 40 m or more, someone seated in the lit control-room window; inside, that chair turned. Once each, never dangerous. 1 on, 0 as before."),ECVF_Default);
-static TAutoConsoleVariable<int32> CVarDreadLightsFail(TEXT("s47.dread.LightsFail"),1,TEXT("FELT-0212 (horror slice A, beat 6): once a game, from night 22, after a visit at SARO that held: sitting at a SARO screen, the lights go out room by room toward you, all but the tube over the chair; ten seconds of nothing; then everything back, and bare prints in the dust under the desk where you sat. No taking. 1 on, 0 as before."),ECVF_Default);
-static TAutoConsoleVariable<int32> CVarDreadFalseRelief(TEXT("s47.dread.FalseRelief"),1,TEXT("FELT-0212 (horror slice A, beat 10): once in week 3 and once in week 4, when the night eases after a danger the crickets come back as the same few seconds of sound three times over, then stop again. No new danger. 1 on, 0 as before."),ECVF_Default);
-
+// FELT-0212 slice A (S47NightOperator.h): SARO isn't yours (dread cvars burned in).
 namespace S47NightOperator
 {
-bool OperatorOn(){return CVarDreadNightOperator.GetValueOnAnyThread()!=0;}
-bool LightsOn(){return CVarDreadLightsFail.GetValueOnAnyThread()!=0;}
-bool FalseOn(){return CVarDreadFalseRelief.GetValueOnAnyThread()!=0;}
+bool OperatorOn(){return true;}
+bool LightsOn(){return true;}
+bool FalseOn(){return true;}
 
 namespace
 {

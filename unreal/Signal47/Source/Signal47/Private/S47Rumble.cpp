@@ -35,17 +35,9 @@ namespace S47RumbleLocal
 	TAutoConsoleVariable<int32> CvCircle(TEXT("s47.signal.CircleFelt"), 1,
 		TEXT("FELT-0212: 1 stepping into a bearing circle on the map is felt: the map's paper, a pencil click, a soft tick on the pad and a small start of the view, with its toast. 0: the toast alone, as before."));
 	int32 PulseCount = 0;
-	// HORROR-LADDER-20261202 (see S47Rumble.h)
-	TAutoConsoleVariable<int32> CvOneLadder(TEXT("s47.felt.OneLadder"), 1,
-		TEXT("HORROR-LADDER-20261202 (horror critique 1): 1 one felt ladder at a time: a visit's interest owns it and the place's attention steps are dropped meanwhile; before the last step the night goes still for 1.5 to 2.5 s, then the step. 0: both ladders at once and the last step at once, as before."));
-	TAutoConsoleVariable<int32> CvWeekShape(TEXT("s47.felt.WeekShape"), 1,
-		TEXT("HORROR-LADDER-20261202 (horror critique 2): 1 the felt ladders grow by the week: week 1 the first step only, no far alien noise; week 2 as before; week 3 sooner (0.8) and the second step's sound moves round the player; week 4 the last step has no words, silence then something near behind. 0: every week as before."));
 	TAutoConsoleVariable<int32> CvFeltTiers(TEXT("s47.attention.FeltTiers"), 1,
 		TEXT("HORROR-LADDER-20261202 (horror critique 3; Tom 17 Nov: near contact rare before 22:00 and before night 5): 1 the place's attention ladder stops at step 2 with no alien sound before 22:00 or before night 5. 0: all three steps any time, as before."));
-	TAutoConsoleVariable<int32> CvOffAxis(TEXT("s47.felt.OffAxis"), 1,
-		TEXT("HORROR-LADDER-20261202 (horror critique 4): 1 the felt ladders' sounds come from behind a shoulder (110 to 160 degrees from where the player looks) and a visit's steps sound on dirt and gravel out on the land. 0: ahead of the camera and on concrete, as before."));
-	TAutoConsoleVariable<int32> CvQuietRules(TEXT("s47.felt.QuietRules"), 1,
-		TEXT("HORROR-LADDER-20261202 (horror critique 5): 1 no line says the rules aloud (\"Not tonight.\", \"Lamp off, keep low, or go.\", \"Time to go.\" gone; something withdrawing is steps going off and the night staying wrong a while); a teaching line only the first time in a save. 0: the lines as before."));
+	// S47: OneLadder, WeekShape, OffAxis, QuietRules always enabled (felt cvars burned in)
 	S47Felt::FLadder TheLadder;
 	double WorldNow(US47Main* M)
 	{
@@ -149,11 +141,11 @@ bool S47Felt::CircleEntry(US47Main* M)
 
 // ---------------------------------------------------------------- HORROR-LADDER-20261202: one ladder, the week's shape, the quiet rules
 
-bool S47Felt::OneLadderOn() { return S47RumbleLocal::CvOneLadder.GetValueOnGameThread() != 0; }
-bool S47Felt::WeekShapeOn() { return S47RumbleLocal::CvWeekShape.GetValueOnGameThread() != 0; }
+bool S47Felt::OneLadderOn() { return true; }
+bool S47Felt::WeekShapeOn() { return true; }
 bool S47Felt::FeltTiersOn() { return S47RumbleLocal::CvFeltTiers.GetValueOnGameThread() != 0; }
-bool S47Felt::OffAxisOn() { return S47RumbleLocal::CvOffAxis.GetValueOnGameThread() != 0; }
-bool S47Felt::QuietRulesOn() { return S47RumbleLocal::CvQuietRules.GetValueOnGameThread() != 0; }
+bool S47Felt::OffAxisOn() { return true; }
+bool S47Felt::QuietRulesOn() { return true; }
 
 bool S47Felt::ClaimWith(FLadder& L, bool bOn, int32 Owner, int32 Step, double Now)
 {

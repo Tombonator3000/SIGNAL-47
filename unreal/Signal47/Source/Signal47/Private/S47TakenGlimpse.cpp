@@ -30,15 +30,10 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TakenGlimpse,Log,All);
 
-// HORROR-IDEAS-20261106-10 (S47TakenGlimpse.h): after a taking, one smeared frame on the next film developed, or a smeared picture in the next sleep.
-static TAutoConsoleVariable<int32> CVarHorrorGlimpse(TEXT("s47.horror.Glimpse"),1,TEXT("HORROR-IDEAS-10: after a taking, most times, the next film developed at SARO's wet bench has one smeared frame more than was exposed (a light, a shape; never clear, never paid), or the next sleep shows such a picture for two seconds in the dark. 1 on, 0 off, 2 always (and the film whenever the camera is had)."),ECVF_Default);
-
-// DREAD-HOLE-20261202 (S47TakenGlimpse.h): the empty chair.
-static TAutoConsoleVariable<int32> CVarDreadEmptyChair(TEXT("s47.dread.EmptyChair"),1,TEXT("DREAD-HOLE-20261202: from week 3, after a minute at a console at SARO, a frame of the control room is taken from outside the north window; it comes out with the next film developed, dated that minute: the room lit, the chair empty. At most two a game. 0 = none."),ECVF_Default);
-
-bool FS47TakenGlimpse::On(){return CVarHorrorGlimpse.GetValueOnAnyThread()!=0;}
-bool FS47TakenGlimpse::ChairOn(){return CVarDreadEmptyChair.GetValueOnAnyThread()!=0;}
-bool FS47TakenGlimpse::Always(){return CVarHorrorGlimpse.GetValueOnAnyThread()==2;}
+// HORROR-IDEAS-20261106-10 & DREAD-HOLE-20261202 (S47TakenGlimpse.h): horror.Glimpse and dread.EmptyChair always enabled (cvars burned in).
+bool FS47TakenGlimpse::On(){return true;}
+bool FS47TakenGlimpse::ChairOn(){return true;}
+bool FS47TakenGlimpse::Always(){return false;}
 
 namespace S47TakenGlimpseLocal
 {

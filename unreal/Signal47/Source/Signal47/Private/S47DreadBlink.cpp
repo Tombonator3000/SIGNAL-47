@@ -23,7 +23,7 @@
 
 namespace S47DreadBlinkLocal
 {
-	TAutoConsoleVariable<int32> CvBlink(TEXT("s47.dread.Blink"), 1, TEXT("BLACK-MOMENT-20261204 (night shift N-05; horror critique 2, what is missing, 1): from night 15, after 22:00, at most twice a game, at a real near moment (the felt ladder's last step out on the land, or the shape of something behind you in the control room's north glass): the picture goes black for 0.3 s; after it the clock has moved on one to three minutes, the OPS clock stands at the minute before until logged on (measured, a line in the notebook), and the hand lamp is not as it was. Drawn through s47.dread.Ledger as the beat Blink; never driving, in a menu or with the camera raised. 0: never, as before."));
+	// S47: Blink always enabled (dread cvar burned in)
 	FString Hm(double Clock)
 	{
 		const int32 S = int32(FMath::Fmod(FMath::Max(0.0, Clock), 86400.0));
@@ -34,7 +34,7 @@ namespace S47DreadBlinkLocal
 const TCHAR* const FS47DreadBlink::Place = TEXT("blink");
 const TCHAR* const FS47DreadBlink::HushId = TEXT("script:blink_hush");
 
-bool FS47DreadBlink::On() { return S47DreadBlinkLocal::CvBlink.GetValueOnAnyThread() > 0; }
+bool FS47DreadBlink::On() { return true; }
 
 bool FS47DreadBlink::Due(bool bOn, int32 Night, double NightHour, int32 Had, bool bClockStuck, bool bBigNight, double Mins)
 {

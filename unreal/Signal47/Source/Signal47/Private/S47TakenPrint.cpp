@@ -30,7 +30,7 @@
 // PRINT-TAKEN-20261205: see S47TakenPrint.h.
 namespace S47TakenPrintLocal
 {
-	TAutoConsoleVariable<int32> TpCvPrintTaken(TEXT("s47.dread.PrintTaken"), 1, TEXT("PRINT-TAKEN-20261205 (N-18): 1 once in week 4 (nights 23-27, 01:00-05:30, the player out of the SARO building 30 game minutes) one of the player's pinned prints (SEEN first) is taken off the wall, leaving a pale square and its pin; the next night (never 25-27: then 28) from 22:00 it lies face down in the ring at Saucer Rock, E picks it up (the album keeps it all along); 0 never, as before (no patch, nothing at the rock)."));
+	// S47: PrintTaken always enabled (dread cvar burned in)
 	const TCHAR* const TpUseId = TEXT("ff:takenprint");
 	const TCHAR* const TpRoadRoot = TEXT("world.legs.road.area.group");
 	const TCHAR* const TpCube = TEXT("/Engine/BasicShapes/Cube.Cube");
@@ -42,7 +42,7 @@ namespace S47TakenPrintLocal
 using namespace S47TakenPrintLocal;
 
 FS47TakenPrint::~FS47TakenPrint() { Life.Reset(); }
-bool FS47TakenPrint::On() { return TpCvPrintTaken.GetValueOnAnyThread() != 0; }
+bool FS47TakenPrint::On() { return true; }
 
 // ---------- pure ----------
 

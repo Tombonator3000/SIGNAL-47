@@ -32,7 +32,7 @@
 // (no file-scope using: the unity build puts other files' locals beside these)
 namespace S47TruckVisitedLocal
 {
-	TAutoConsoleVariable<int32> CvTruckVisited(TEXT("s47.dread.TruckVisited"), 1, TEXT("TRUCK-VISITED-20261205 (N-20): 1 from night 15 after 22:00, at most once a week and twice a game, the parked truck left out of sight for 8 game minutes with the player over 80 m off is found with its headlights on, the radio up on an empty carrier and, where there is clear room to turn it in place, its nose toward tonight's Hive act; the first turn of the key does not catch (catches on the second). Never on nights 25 and 27, big nights or week-case nights, in a hunt, chase, taking or abduction, or with the player in the truck. A line in the notes when they get in. 0: nothing, as before."));
+	// S47: TruckVisited always enabled (dread cvar burned in)
 
 	enum class EStage : uint8 { Idle, Staged, InCab, Done };
 	struct FState
@@ -193,7 +193,7 @@ namespace S47TruckVisitedLocal
 	}
 }
 
-bool S47TruckVisited::On() { return S47TruckVisitedLocal::CvTruckVisited.GetValueOnGameThread() != 0; }
+bool S47TruckVisited::On() { return true; }
 
 bool S47TruckVisited::Gate(const FIn& In, const TCHAR*& Why)
 {

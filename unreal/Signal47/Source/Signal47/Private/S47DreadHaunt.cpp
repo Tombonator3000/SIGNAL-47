@@ -28,12 +28,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47DreadHaunt, Log, All);
 
 namespace S47DreadHauntLocal
 {
-	TAutoConsoleVariable<int32> CvSetsQuiet(TEXT("s47.horror.SetsQuiet"), 1,
-		TEXT("DREAD-SETS-20261202 (horror critique 2, weakness 6): 1 the set pieces (the farm's hiding places, the week cases, the open-land chase, the pump) no longer say what the creature is doing or thinking: such a line is said as what the player perceives ('The light stopped. On me.', 'The breathing stopped.') and only the first time in a session, some never; the sound at the place carries the rest. 0: every line every time, as before."));
-	TAutoConsoleVariable<int32> CvWaitsThere(TEXT("s47.dread.WaitsThere"), 1,
-		TEXT("DREAD-SETS-20261202 (horror critique 2, missing 3): 1 the player's standing spots out of doors at night are counted (saved); once in week 4 (nights 22-28, from 22:00) a small still figure stands on their most used spot as they come back toward it, 40-140 m off, the night's sounds still near it; gone when looked at and looked away from, or come near (16 m, 30 m at SARO). Counts on the night's attention. 0: nothing counted, nothing stands."));
-	TAutoConsoleVariable<int32> CvUiLie(TEXT("s47.dread.UiLie"), 1,
-		TEXT("DREAD-SETS-20261202 (horror critique 2, missing 2): 1 once in week 4 (nights 22-28, from 22:00) the notebook's survey sheet carries one numbered pencil mark more than the player made, at tonight's first act out there (else their most used spot), for 25 s; the next time it is drawn it is gone. Never explained. 0: the sheet as the player made it."));
+	// S47: SetsQuiet, WaitsThere, UiLie always enabled (dread/horror cvars burned in)
 
 	TSet<FString> GSetsSaid;
 	TArray<S47DreadHaunt::FSpot> GHauntSpots;
@@ -62,7 +57,7 @@ namespace S47DreadHauntLocal
 
 
 // ================================================================ the set pieces, quiet
-bool S47SetsQuiet::On() { return S47DreadHauntLocal::CvSetsQuiet.GetValueOnGameThread() != 0; }
+bool S47SetsQuiet::On() { return true; }
 
 TArrayView<const S47SetsQuiet::FLine> S47SetsQuiet::Lines()
 {
@@ -213,9 +208,9 @@ bool S47SetsQuiet::SelfTest(TArray<FString>& Out)
 }
 
 // ================================================================ it waits where the player usually is; the sheet lies once
-bool S47DreadHaunt::WaitsOn() { return S47DreadHauntLocal::CvWaitsThere.GetValueOnGameThread() != 0; }
+bool S47DreadHaunt::WaitsOn() { return true; }
 bool S47DreadHaunt::FigureShown() { return S47DreadHauntLocal::bHauntShown; }
-bool S47DreadHaunt::UiLieOn() { return S47DreadHauntLocal::CvUiLie.GetValueOnGameThread() != 0; }
+bool S47DreadHaunt::UiLieOn() { return true; }
 
 FIntPoint S47DreadHaunt::CellOf(double X, double Z)
 {

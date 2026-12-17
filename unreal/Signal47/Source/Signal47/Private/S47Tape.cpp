@@ -41,7 +41,7 @@ namespace S47TapeLocal
 	const TCHAR* const DeskUse = TEXT("ff:tape:desk");
 	const TCHAR* const HissKey = TEXT("tape-hiss"), * const BedKey = TEXT("tape-bed");
 	// SLEEP-TAPE-20261205 (N-35; S47Tape.h)
-	TAutoConsoleVariable<int32> CvSleepTape(TEXT("s47.dread.SleepTape"), 1, TEXT("SLEEP-TAPE-20261205 (N-35): from night 15, once a game (twice with s47.dread.Rhythm), a rest at the station with the field recorder on the hall dresser may leave one take more on the cassette than the player made: dated in the middle of the sleep, in the hall, slow breathing close to the microphone and then footsteps coming nearer. Through the dread ledger (row SleepTape) on the sleep's night; never paid as evidence. 0: nothing is added while the player sleeps, as before. Read each time."));
+	// S47: SleepTape always enabled (dread cvar burned in)
 	const TCHAR* const SigKey = TEXT("tape"); // EVIDENCE-DOSSIER slice 2: a known one's signature at the desk (S47AlienKinds::Follow)
 	// The odd-sound generator's kind for a take whose one is known, -1 for none.
 	int32 AlienOf(const FS47Tape::FTake& Tk) { return Tk.Odd.IsEmpty() ? -1 : S47Dossier::AlienKindOf(S47Dossier::KindOfId(Tk.OddKind)); }
@@ -684,7 +684,7 @@ void FS47Tape::Step(double Dt)
 
 // ---------- SLEEP-TAPE-20261205 (N-35, s47.dread.SleepTape): the recorder ran while the player slept ----------
 
-bool FS47Tape::SleepTapeOn() { return S47TapeLocal::CvSleepTape.GetValueOnAnyThread() != 0; }
+bool FS47Tape::SleepTapeOn() { return true; }
 
 double FS47Tape::SleepClock(double From, double To, float Draw)
 {

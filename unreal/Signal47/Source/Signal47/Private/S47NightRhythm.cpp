@@ -2,8 +2,7 @@
 #include "HAL/IConsoleManager.h"
 
 // HORROR-MORE-20261130 (Docs/Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md, port 5)
-static TAutoConsoleVariable<int32> CVarHorrorCalm(TEXT("s47.horror.Calm"),1,TEXT("HORROR-MORE-20261130 (port 5, Tom 30 Nov: too boring, more aliens): fewer calm nights: the seed's roll makes a night calm at .15 falling to .10 with the nights (was .3 to .15); still never two running, none before night 3, never a fixed big night. 0 = as before."),ECVF_Default);
-bool FS47NightRhythm::FewerCalm(){return CVarHorrorCalm.GetValueOnAnyThread()!=0;}
+bool FS47NightRhythm::FewerCalm(){return true;}
 
 bool FS47NightRhythm::SelfTest(TArray<FString>& Lines)
 {

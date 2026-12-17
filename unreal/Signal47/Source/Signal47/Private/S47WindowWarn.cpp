@@ -25,7 +25,7 @@
 #include "S47DreadBlink.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
-static TAutoConsoleVariable<int32> CVarHorrorWindowWarn(TEXT("s47.horror.WindowWarn"),1,TEXT("FELT-WEEK1-REST-20261114 (7): in SARO's lit control room at night, when one of the game's bodies really stands behind the player (in the room, in clear sight, within 10 m, out of view) and he faces the north glass, its pale shape shows faintly in the pane where its reflection would be and a board gives behind him; at most twice a night, 40 game minutes apart. 1 on, 0 as before."),ECVF_Default);
+// S47: horror.WindowWarn always enabled (cvar burned in)
 
 namespace
 {
@@ -37,7 +37,7 @@ namespace
  FVector WwLevel(const FVector& V){return FVector(V.X,0,V.Z);}
 }
 
-bool FS47WindowWarn::On(){return CVarHorrorWindowWarn.GetValueOnGameThread()!=0;}
+bool FS47WindowWarn::On(){return true;}
 
 FS47WindowWarn::FS47WindowWarn(US47Main* Main):M(Main){}
 FS47WindowWarn::~FS47WindowWarn()=default;

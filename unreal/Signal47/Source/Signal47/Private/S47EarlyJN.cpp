@@ -27,7 +27,7 @@ namespace S47EarlyJNLocal
  TAutoConsoleVariable<int32> CvEarly(TEXT("s47.scen.EarlyJN"),1,TEXT("SCEN-JN-EARLY-20261122 (Tom 22 Nov): 1 the five Tripo figures' scenarios also come in the month, each on the seed's two or three nights of one week: M (the red light on the ridge) and J (the grade) in week two, K (the pump at the water) in week three and never on the water tank's nights, L (the siege at Baca) and N (the haul road) in week four; never two of them on one night, never at a place one of A to I has that night, no taking by any of them before night 22; after night 30 each as before. 0 exactly as before: nights 31 and on only."));
  TAutoConsoleVariable<int32> CvChain(TEXT("s47.scen.EarlyJNChain"),1,TEXT("D1 22 Nov: 1 J to N never fall on a night when Esperanza or Saucer Rock (the Alderete chain) holds a place within 350 m of theirs, by the missions' own first nights (Esperanza OpenNight, Saucer Rock night 9) and four nights from them; 0 as before."),ECVF_Default);
  // HORROR-MORE-20261130 (S47EarlyJN.h AvoidBig)
- TAutoConsoleVariable<int32> CvAvoidBig(TEXT("s47.horror.JnAvoidBig"),1,TEXT("HORROR-MORE-20261130: 1 J to N are never planned on the fixed big nights (13, 16, 25, with s47.story.BigNightFixed 1), whose danger is the big night's own; their nights are drawn from the rest of their week. 0 = as before."),ECVF_Default);
+ // S47: JnAvoidBig always enabled (horror cvar burned in)
  constexpr uint32 SaltOrder=0x454a4e4fu,SaltWant=0x454a4e57u,SaltPick=0x454a4e50u;
  constexpr int32 JnNum=int32(ES47Jn::Num);
  struct FPlan{int32 Seed=0;bool bValid=false,bAvoidBig=false,bArc=false;uint32 Mask[JnNum]={0,0,0,0,0};};
@@ -90,7 +90,7 @@ namespace S47EarlyJNLocal
 bool S47EarlyJN::Early(){return S47EarlyJNLocal::CvEarly.GetValueOnGameThread()!=0;}
 bool S47EarlyJN::ArcOn(){return S47Cryptid::ArcOn();}
 bool S47EarlyJN::Chain(){return S47EarlyJNLocal::CvChain.GetValueOnGameThread()!=0;}
-bool S47EarlyJN::AvoidBig(){return S47EarlyJNLocal::CvAvoidBig.GetValueOnAnyThread()!=0&&FS47Happenings::BigFixedOn();}
+bool S47EarlyJN::AvoidBig(){return FS47Happenings::BigFixedOn();}
 bool S47EarlyJN::BigNight(int32 Night){for(int32 R=1;R<FS47Happenings::BigRounds;++R)if(Night==FS47Happenings::BigFixedNight(R))return true;return false;}
 uint32 S47EarlyJN::EarlyMaskWith(ES47Jn S,int32 Seed,bool bAvoidBig)
 {

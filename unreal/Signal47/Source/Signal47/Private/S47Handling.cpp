@@ -53,7 +53,7 @@ namespace
 	// SMOKE-EMBER-20261122
 	TAutoConsoleVariable<int32> CvPauseSmoke(TEXT("s47.pause.Smoke"), 1, TEXT("The cigarette's ember (Freeform): 1 at night a small orange light at the coal that flickers and flares at each draw, and outdoors in the dark a little of their attention from week two; 0 neither, as before. The smoke break's pause is the coffee's either way."));
 	// N-36
-	TAutoConsoleVariable<int32> CvDreadMugPoured(TEXT("s47.dread.MugPoured"), 1, TEXT("N-36: at SARO, out of sight and found later, your own mug stands full on the console desk with the coffee still hot (steam), set there while you were away. A hot mug at rest steams. 1 on, 0 the old behaviour (no such moving, no steam)."));
+	// S47: MugPoured always enabled (dread cvar burned in)
 	const FS47Handling::FKindDef HandKinds[] = {
 		// a stone the size of a fist, a coffee can, a cardboard carton, a slatted crate
 		{ TEXT("stone"), TEXT("stone"), 0.45, FVector(5.5, 4.5, 3.8), 0x857868, .92f, .30, .45, 1.0, false },
@@ -1511,7 +1511,7 @@ void FS47Handling::ShowStubs()
 	Set(TrayPack, bShown && bPack);
 }
 
-bool FS47Handling::MugPouredOn() { return CvDreadMugPoured.GetValueOnAnyThread() != 0; }
+bool FS47Handling::MugPouredOn() { return true; }
 
 bool FS47Handling::MugWhere(FVector& Home, FVector& NowAt) const
 {

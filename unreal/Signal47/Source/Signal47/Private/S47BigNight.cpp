@@ -320,8 +320,6 @@ bool FS47NightRhythm::BigFixedNotCalm(int32 Night)
 }
 namespace S47BigLook
 {
- TAutoConsoleVariable<float> CvGlow(TEXT("s47.bignight.Glow"),1.f,TEXT("The big night's glow: brightness of every soft part, times this. 0 hides them (the lights stay)."));
- TAutoConsoleVariable<float> CvLamp(TEXT("s47.bignight.Lamp"),1.f,TEXT("The big night's glow: strength of the lights on the ground under it, times this."));
  enum ERole:uint8{Horizon=1,Sky,Shaft,Foot,Point,Trail,Head,Flash,Contour}; // Contour: BIGNIGHT-CONTOUR-20261204, the formation over the outline
  struct FSprite{FVector At=FVector::ZeroVector,Axis=FVector::ZeroVector;double W=1,H=1,Bright=0;FLinearColor Colour=FLinearColor::White;int32 Id=0;uint8 Role=0;};
  struct FLamps{double FootK=0,UpK=0;FVector UpAt=FVector::ZeroVector;};
@@ -453,7 +451,6 @@ namespace S47BigLook
 namespace S47BigContour
 {
  TAutoConsoleVariable<int32> CvContour(TEXT("s47.bignight.Contour"),1,TEXT("BIGNIGHT-CONTOUR-20261204 (RANKING N-08): 1 on the big night's rounds 1 and 2 (nights 13 and 16) the formation first lies low along a known outline (the mesa, the land out past the night's place, else straight ahead) 1 to 2 km off in front of the player, comes up slowly, and holds until looked at 5 s (S47Gaze) or 40 s pass; then it withdraws toward the place and the shape comes there as before. 2: every round (F10 pictures). 0: exactly as before."));
- TAutoConsoleVariable<int32> CvFirst(TEXT("s47.bignight.ContourFirst"),1,TEXT("BIGNIGHT-CONTOUR-FIRST-20261205 (RANKING N-23): 1 the week-one big night (round 0, night 2 or 3, 02:06 to 03:36) also gets the formation over the outline (s47.bignight.Contour must be 1 or more); it stays 1 to 2 km off, never near contact. 0: round 0 as before (rounds 1 and 2 unchanged)."));
  constexpr double MinM=1000,MaxM=2000,AheadM=1500,ConeDeg=60,UpM=22,SeenS=5,WaitS=40,InS=3,OutS=6;
  constexpr double SpacingM=24,DriftM=12,CoreM=11,HaloM=38,RiseM=150,SlackM=25,NearBlockM=300,RaiseStepM=10,PastM=400;
  constexpr int32 Lights=7,Samples=48,RaiseSteps=25;
@@ -995,7 +992,7 @@ void FS47Happenings::StepBig(double Dt)
  // front of the player first; the night's own age waits at HoldAt (as for the eyes) until it has been looked at SeenS or WaitS went,
  // and has withdrawn; then its height comes. Away from the area, or none put there: the wait for the eyes as before. Not begun once the
  // wait for the eyes has already run HoldMost (a late arrival: its height comes as before, never a second long wait on top).
- if(!B.bContourTried&&bWasHeld&&B.Hold.Held<HoldMost&&Now.Age-B.Hold.Held>=HoldAt&&bHere&&!bDrive&&S47BigContour::Applies(S47BigContour::CvContour.GetValueOnGameThread(),BigRound,S47BigContour::CvFirst.GetValueOnGameThread()))
+ if(!B.bContourTried&&bWasHeld&&B.Hold.Held<HoldMost&&Now.Age-B.Hold.Held>=HoldAt&&bHere&&!bDrive&&S47BigContour::Applies(S47BigContour::CvContour.GetValueOnGameThread(),BigRound,1))
  {
   B.bContourTried=true;
   if(!B.ContourBegin(*this,Ground))UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: no formation over an outline (no player or ground), the wait for the eyes as before"));
@@ -1268,7 +1265,7 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
   Lc->SetVisibility(false);Lc->RegisterComponent();*Slot=Lc;
  }
  B.bShown=true;
- const float K=FMath::Max(0.f,S47BigLook::CvGlow.GetValueOnGameThread());
+ const float K=1.f;
  const FVector EyeUE=S47Three::ToUE(EyeAt);
  if(B.Roles.Num()!=B.Planes.Num())B.Roles.SetNumZeroed(B.Planes.Num());
  for(int32 I=0;I<B.Planes.Num();++I)
@@ -1294,7 +1291,7 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
   B.Roles[I]=S.Role;
  }
  // The ground under it and the land round it lit: the light's own colour, unsteady.
- const float LK=FMath::Max(0.f,S47BigLook::CvLamp.GetValueOnGameThread());
+ const float LK=1.f;
  const double Flick2=.85+.15*FMath::Sin(M->T*9.1)*FMath::Sin(M->T*3.7);
  const FLinearColor Col=Var==2?S47Three::Hex(0xfff0d2):S47Three::Hex(0xdfe8ff);
  const float FootLm=Var==1?120000000.f:Var==0?80000000.f:30000000.f;

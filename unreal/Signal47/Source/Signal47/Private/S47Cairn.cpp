@@ -8,7 +8,7 @@ namespace S47CairnLocal
 {
  TAutoConsoleVariable<int32> CvCairn(TEXT("s47.scen.Cairn"),1,TEXT("Scenario E, the man at the cairn (ALIEN_SCENARIOS_20261121): 1 on some nights from 8 to 21, from seven in the evening, a still figure at the cairn on the rise (or the motel's lot, or the pull-off north of SARO) who is gone when looked at and nearer each time, never within 40 m, with his chord on the receiver's take and the car radio, and the cairn's top stone set back by morning; never dangerous. 0 as before."));
  TAutoConsoleVariable<float> CvPale(TEXT("s47.scen.CairnPale"),1.f,TEXT("SCEN-READABLE-20261121: the cairn man's own pale (a moonlight on him alone, lighting channel 1: the ground and the sky stay as they are), times this. 0 as before (unlit in the dark)."));
- TAutoConsoleVariable<int32> CvSneakClose(TEXT("s47.sneak.CairnClose"),1,TEXT("Sneaking (PHOTO-SNEAK-20261130): 1 crouched with the lamp off the player may come to 30 m of the cairn man (40) and he holds 6 s looked at (4); 0 as before."));
+ // S47: SneakClose always enabled (cvar burned in)
  constexpr uint32 SaltPlace=0x43415031u,SaltNight=0x43414e32u,SaltFirst=0x43414633u;
  // The words a record may not have (the brief's list, as S47CattleGuard's): no kind of being, nothing explained.
  bool Plain(const FString& Text)
@@ -22,7 +22,7 @@ namespace S47CairnLocal
 const TCHAR* const FS47Cairn::Places[3]={TEXT("cairn"),TEXT("motel"),TEXT("road:pullout_north")};
 
 bool FS47Cairn::Enabled(){return S47CairnLocal::CvCairn.GetValueOnGameThread()!=0;}
-bool FS47Cairn::SneakClose(){return S47CairnLocal::CvSneakClose.GetValueOnGameThread()!=0;}
+bool FS47Cairn::SneakClose(){return true;}
 double FS47Cairn::Pale(){return FMath::Clamp(double(S47CairnLocal::CvPale.GetValueOnGameThread()),0.,4.);}
 
 FString FS47Cairn::PlaceFor(int32 Seed)

@@ -29,13 +29,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47DreadPrinter, Log, All);
 
 namespace S47DreadPrinterLocal
 {
-	TAutoConsoleVariable<int32> CvPrinterMonth(TEXT("s47.dread.PrinterMonth"), 1,
-		TEXT("DREAD-SETS-20261202 (horror critique 2, missing 4): 1 on night 29 and night 30 the control room's printer runs by itself once the player is near it after 22:00: a page in the predecessors' exceptions format (DATE TIME RANGE INPUT ERROR) listing this player's month, each signature beat the ledger had at its minute; night 30 has one row more, later the same night, not come yet. The rows also on the OPS terminal's SHOW EXCEPTIONS. Nothing explains it. 0: none (as before)."));
-	TAutoConsoleVariable<int32> CvPrinterNotes(TEXT("s47.dread.PrinterNotes"), 1,
-		TEXT("N-65 (night shift 4-5 Dec; the phenomenon investigating you): 1 from night 15, at most once a week (weeks 3 and 4), on a night after the player kept a new field record out on the land, from 22:00 while they are at SARO but away from the printer, the control room's dot matrix printer runs by itself (heard through the walls) and holds a sheet: their own record's title and first sentence word for word in block capitals, dated to the minute they kept it, the range closing week by week; in week 4 also NEXT and the place of their last pencil mark. No thought, no toast. 0: none (as before)."));
-	TAutoConsoleVariable<int32> CvPrinterSubject(TEXT("s47.dread.PrinterSubject"), 1,
-		TEXT("N-77 (night shift 4-5 Dec; the phenomenon investigating you): 1 the month's sheets (nights 29 and 30, and OPS SHOW EXCEPTIONS) also carry every entry of the study log (N-74) as a row of its own at its own minute: CLASS SUBJECT, tag OPERATOR LAMP/ROUTE/MARK/NOTES/READINGS/POSITION/FIX/REPORT, at most 12 (the newest); night 30's row ahead says SUBJECT when the operator's file is at HABITS; a 47 prints as 48. 0: the sheets as before."),
-		ECVF_Default);
+	// S47: PrinterMonth, PrinterNotes, PrinterSubject always enabled (dread cvars burned in)
 	S47DreadPrinter::FState GPrinterState;
 	double GLastGazeEnd = -1; // N-10: the newest gaze record already taken as seen
 	double GPrinterAheadAt = -1; // night 30's row ahead (the game's clock); kept in the save as "pAhead"
@@ -129,7 +123,7 @@ namespace S47DreadPrinterLocal
 }
 
 
-bool S47DreadPrinter::On() { return S47DreadPrinterLocal::CvPrinterMonth.GetValueOnGameThread() != 0; }
+bool S47DreadPrinter::On() { return true; }
 S47DreadPrinter::FState& S47DreadPrinter::Live() { return S47DreadPrinterLocal::GPrinterState; }
 
 FString S47DreadPrinter::TagOf(FName Beat)
@@ -491,7 +485,7 @@ bool S47DreadPrinter::SelfTest(TArray<FString>& Lines)
 
 
 // ---------------------------------------------------------------- N-65: the printer types back your own notes (see the header)
-bool S47DreadPrinter::NotesOn() { return S47DreadPrinterLocal::CvPrinterNotes.GetValueOnGameThread() != 0; }
+bool S47DreadPrinter::NotesOn() { return true; }
 
 int32 S47DreadPrinter::NotesWeekOf(int32 Night) { return (FMath::Max(1, Night) - 1) / 7 + 1; }
 
@@ -842,7 +836,7 @@ bool S47DreadPrinter::NotesSelfTest(TArray<FString>& Lines)
 
 
 // ---------------------------------------------------------------- N-77: the month's sheet reads the study log (see the header)
-bool S47DreadPrinter::SubjectOn() { return S47DreadPrinterLocal::CvPrinterSubject.GetValueOnGameThread() != 0; }
+bool S47DreadPrinter::SubjectOn() { return true; }
 
 FString S47DreadPrinter::SubjectTag(S47Dossier::EStudy Kind)
 {

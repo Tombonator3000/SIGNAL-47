@@ -31,8 +31,7 @@
 
 namespace S47DreadEchoLocal
 {
-	TAutoConsoleVariable<int32> CvCall(TEXT("s47.dread.WrongCall"), 1, TEXT("DREAD-VOICES-20261202 (FELT-0212 D, beat 1): the operations phone rings 01:00-04:30 from week 2, at most once a week (never night 27 or its eve; the first in week 2 at 03:10): picked up, a real recorded take of the service line played wrong (slowed, from mid-word, last night's call again, twice 0.4 s apart); the night's sheet says INCOMING - 00:00. Night 3: an empty ring. Drawn through s47.dread.Ledger. 0: the phone as before."));
-	TAutoConsoleVariable<int32> CvEcho(TEXT("s47.dread.WalkieEcho"), 1, TEXT("DREAD-VOICES-20261202 (FELT-0212 D, beat 8): from week 2, out of doors, at most once a night: the walkie in hand keys open and plays back the player's own last 4-8 s of sound after a delay never the same twice; a real omen source and a noise while it plays; week 4 the truck radio carries it when no walkie is in hand. Drawn through s47.dread.Ledger. 0: as before (no recorder, no echo)."));
+	// S47: WrongCall and WalkieEcho always enabled (dread cvars burned in)
 	const FName CallBeat(TEXT("WrongCall")), EchoBeat(TEXT("WalkieEcho"));
 	const TCHAR* const RingKey = TEXT("dread-wrong-ring");
 	const double Delays[S47DreadEcho::EchoVariants] = { 4.6, 5.3, 5.9, 6.4, 7.1, 7.7, 8.2, 8.8, 9.3, 9.9, 10.6, 11.4 };
@@ -118,8 +117,8 @@ namespace S47DreadEchoLocal
 	}
 }
 
-bool S47DreadEcho::WrongCallOn() { return S47DreadEchoLocal::CvCall.GetValueOnGameThread() != 0; }
-bool S47DreadEcho::WalkieEchoOn() { return S47DreadEchoLocal::CvEcho.GetValueOnGameThread() != 0; }
+bool S47DreadEcho::WrongCallOn() { return true; }
+bool S47DreadEcho::WalkieEchoOn() { return true; }
 
 // ---------- the pure rules ----------
 
@@ -629,9 +628,8 @@ bool S47DreadEcho::SelfTest(TArray<FString>& Lines)
 		const FString Lint = S47Dossier::LintWords({ LogLine(), TEXT("The control room phone is ringing."), TEXT("An open line. Nobody. Then the click."), TEXT("That was me. A while ago.") });
 		Check(Lint.IsEmpty() && LogLine().Contains(TEXT("00:00")) && LogLine().StartsWith(TEXT("INCOMING")), Lint.IsEmpty() ? TEXT("the sheet's line (INCOMING - 00:00) and the new words pass LintWords") : TEXT("words: ") + Lint);
 	}
-	Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.dread.WrongCall")) && IConsoleManager::Get().FindConsoleVariable(TEXT("s47.dread.WalkieEcho"))
-		&& S47Dread30::BeatOn(FName(TEXT("WrongCall"))) == WrongCallOn() && S47Dread30::BeatOn(FName(TEXT("WalkieEcho"))) == WalkieEchoOn(),
-		TEXT("both beats are in the build for the ledger (s47.dread.WrongCall, s47.dread.WalkieEcho; 0 takes each out)"));
+	Check(S47Dread30::BeatOn(FName(TEXT("WrongCall"))) && WrongCallOn() && S47Dread30::BeatOn(FName(TEXT("WalkieEcho"))) && WalkieEchoOn(),
+		TEXT("both beats are in the build for the ledger (WrongCall, WalkieEcho)"));
 	// with the switch at 0 the ledger never offers the beat (as before: no ring, no echo)
 	{
 		S47Dread30::FLedger L; S47Dread30::FIn In; In.Seed = 7; In.Night = 3; In.Hour = 26;

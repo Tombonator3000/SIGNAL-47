@@ -9,10 +9,6 @@
 #include "HAL/IConsoleManager.h"
 
 // HORROR-IDEAS-20261106-11 (S47SaroDisturbed.h): SARO found disturbed the night after a visit, and what it costs.
-static TAutoConsoleVariable<int32> CVarHorrorDisturbed(TEXT("s47.horror.Disturbed"),1,TEXT("HORROR-IDEAS-11: after a visit at SARO, the next time you come back or wake there a room is not as you left it (a console chair turned, the hall's drawer open, a short track of bare prints in the dust to the console), never while you look, never before night 4, never two nights running, every few nights rising in weeks 3-4; put back by the next evening. Noticed: a creak, a notebook line every time, a little more of their attention. 1 on, 0 the d181 behaviour (s47.horror.Moved alone)."),ECVF_Default);
-
-static TAutoConsoleVariable<int32> CVarDreadLampUsed(TEXT("s47.dread.LampUsed"),1,TEXT("N-33: waking from a rest at the station from week 2, the night of a visit at SARO or a taking or the next, at most once a week and never two nights running, the flashlight is on in your hand at 18 % and no toast says it sat on the charger. 0: as before (the charger, full, off, the toast)."),ECVF_Default);
-
 static TAutoConsoleVariable<int32> CVarBodyWakeAtMinute(TEXT("s47.body.WakeAtMinute"),1,TEXT("N-82: the night after a taking, a rest at the station or on the cot ends without warning 150 game-seconds (about 8 real) before the minute you were taken, so the echo lands instead of being slept through. 0: as before (the echo is lost if you sleep through it)."),ECVF_Default);
 
 static TAutoConsoleVariable<int32> CVarBodySleepWalk(TEXT("s47.body.SleepWalk"),1,TEXT("N-86: once per taking, one of the three nights after it, from week 2, a rest at the station is broken between 02:30 and 04:00: you stand inside the visitor entrance facing out, the lamp off, and your own bare prints run back from the door; they stand till the next evening. Never in the rest the echo wake (s47.body.WakeAtMinute) or the used lamp (s47.dread.LampUsed) comes. 0: as before."),ECVF_Default);
@@ -32,7 +28,7 @@ double EchoWakeAt(double EchoAt,double From,double Until,bool bRestOk)
  const double W=EchoAt-EchoLead;
  return W>From&&W<Until?W:-1.;
 }
-bool LampUsedOn(){return CVarDreadLampUsed.GetValueOnAnyThread()!=0;}
+bool LampUsedOn(){return true;}
 bool LampUsedMay(int32 Night,int32 VisitNight,int32 Last)
 {
  if(FS47SaroMoved::WeekOf(Night)<2||VisitNight<1||Night<VisitNight||Night>VisitNight+1)return false;
@@ -42,7 +38,7 @@ bool LampUsedDue(int32 Seed,int32 Night,int32 VisitNight,int32 Last,int32 Slot)
 {
  return LampUsedMay(Night,VisitNight,Last)&&S47NightTally::DrawWith(Seed,Night,S47NightTally::SaltOf(SaltLampUsed,Slot))<LampUsedChance;
 }
-bool On(){return CVarHorrorDisturbed.GetValueOnAnyThread()!=0;}
+bool On(){return true;}
 
 int32 GapFor(int32 Week){return Week<=2?4:Week==3?3:2;}
 double ChanceFor(int32 Week){return Week<=1?.5:Week==2?.6:Week==3?.75:.9;}

@@ -3152,10 +3152,8 @@ FString FS47Happenings::PickStandIn(const TArray<FString>& Order,uint32 Sit,cons
  return FString();
 }
 // HORROR-MORE-20261130 (Tom 30 Nov 23:00: "too boring, more aliens"; Docs/Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md, ports 1).
-static TAutoConsoleVariable<int32> CVarHorrorDrawWindow(TEXT("s47.horror.DrawWindow"),1,TEXT("HORROR-MORE-20261130 (port 1): 1 a night's draw keeps its window three hours from its time (was an hour and a half), so one drawn while the player is elsewhere is still there when they come. 0 = an hour and a half, as before."),ECVF_Default);
-static TAutoConsoleVariable<int32> CVarHorrorStandInPlace(TEXT("s47.horror.StandInPlace"),1,TEXT("HORROR-MORE-20261130 (port 1): 1 a stand-in for a draw that cannot happen where the player is (StepSwap, and the place redraw) is only one whose own start would not refuse this place (driving, at speed, on foot, in the SARO building, the lamp, the CB or walkie: StartEvent's place checks, dry), so the slot is not spent on one refused the same way. 0 = as before (the coarse place bits only)."),ECVF_Default);
-double FS47Happenings::DrawWindow(){return DrawWindowWith(CVarHorrorDrawWindow.GetValueOnAnyThread()!=0);}
-bool FS47Happenings::StandInPlace(){return CVarHorrorStandInPlace.GetValueOnAnyThread()!=0;}
+double FS47Happenings::DrawWindow(){return DrawWindowWith(true);}
+bool FS47Happenings::StandInPlace(){return true;}
 FS47Happenings::FPlaceNow FS47Happenings::PlaceNow() const
 {
  FPlaceNow P;
@@ -9346,9 +9344,9 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   // the stand-in is the first that passes both: with the gate as Skip, in the room the dogs and the car go by and the eyes are picked
   const TArray<FString> Order={TEXT("dogs_hush"),TEXT("car_dies"),TEXT("eyes_window")};
   const FString InRoom=PickStandIn(Order,0xFFFFFFFFu,[&Room](const FString& A){return !PlaceGate(A,Room).IsEmpty();},[](const FString&){return FString();});
-  Check(bRoom&&bCab&&bFoot&&bWords&&InRoom==TEXT("eyes_window")&&(StandInPlace()?1:0)==IConsoleManager::Get().FindConsoleVariable(TEXT("s47.horror.StandInPlace"))->GetInt(),
+  Check(bRoom&&bCab&&bFoot&&bWords&&InRoom==TEXT("eyes_window")&&StandInPlace(),
    FString::Printf(TEXT("HORROR-MORE StandInPlace: a stand-in only where its own start would not refuse the place (room: %s); the gate says the Begin's words; switch %d"),*InRoom,StandInPlace()?1:0));
-  Check(DrawWindowWith(true)==3.&&DrawWindowWith(false)==1.5&&DrawWindow()==DrawWindowWith(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.horror.DrawWindow"))->GetInt()!=0)
+  Check(DrawWindowWith(true)==3.&&DrawWindowWith(false)==1.5&&DrawWindow()==DrawWindowWith(true)
    &&S47Hap::DueAt(22.+2.9,22.,22.+DrawWindowWith(true))&&!S47Hap::DueAt(22.+2.9,22.,22.+DrawWindowWith(false))&&S47Hap::DueAt(29.,27.,27.+DrawWindowWith(true))&&!S47Hap::DueAt(30.,29.,29.+DrawWindowWith(true)),
    TEXT("HORROR-MORE DrawWindow: a draw keeps its window three hours (1 hour and a half with s47.horror.DrawWindow 0), never past the night's end"));
  }

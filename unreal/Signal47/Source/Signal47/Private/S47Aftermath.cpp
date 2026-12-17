@@ -47,14 +47,6 @@ namespace
  constexpr double AftermathDay=86400;
  constexpr double CowOutOfSight=90; // metres from the middle of the pasture: nothing changes where it could be watched
  constexpr double CowCloseEnough=40;
- // DREAD-HOLE-20261202 (S47Aftermath.h)
- TAutoConsoleVariable<int32> CVarS47QuietGap(TEXT("s47.dread.QuietGap"),1,TEXT("DREAD-HOLE-20261202: from the second taking on the waking says only where you come to; the gap is written (and paid as a field record) only when two clocks are set side by side: the OPS clock at log-on, the gap's cassette played back, a frame dated inside it developed. Once in week 3 a gap is exactly 47 minutes. 0 = the clock and the note at every waking, as before."),ECVF_Default);
- TAutoConsoleVariable<int32> CVarS47GapTape(TEXT("s47.dread.GapTape"),1,TEXT("DREAD-HOLE-20261202: a recorder running when you are taken keeps the hole: wind, the night stopping, a call, a held tone, slow breathing, footsteps where you stood still; from week 4, once the mind has learned you tape everything, nothing at all. Played back, a record. 0 = as before."),ECVF_Default);
- TAutoConsoleVariable<int32> CVarS47AheadNote(TEXT("s47.dread.AheadNote"),1,TEXT("DREAD-HOLE-20261202: after the first taking, once a week from week 2, a line in your own notes dated tomorrow names a place and a minute of tonight's planned act; being there at that minute is a paid same-minute record. 0 = none."),ECVF_Default);
- // DREAD-QUIET-20261202 (S47Aftermath.h)
- TAutoConsoleVariable<int32> CVarS47NearGap(TEXT("s47.dread.NearGap"),1,TEXT("DREAD-QUIET-20261202 (horror critique 2, 7): from week 3, after 22:00, a hunt the player got away from may leave two to four minutes missing: the clock jumps, the OPS clock stands at the minute they got clear until logged on, and the gap is written only when measured as the quiet gap is. Drawn through s47.dread.Ledger, twice a game at most. 0 = none."),ECVF_Default);
- // N-83 (S47Aftermath.h)
- TAutoConsoleVariable<int32> CVarS47PlaceGap(TEXT("s47.dread.PlaceGap"),1,TEXT("N-83: the place keeps minutes: the three nights after a taking, from 22:00, back within 120 m of where you were taken the clock jumps three to six minutes with no fade and no word; the OPS clock stands at the minute you came back until logged on, and the gap is written (never paid) only when measured. Twice a taking, once a night, through s47.dread.Ledger. 0 = none."),ECVF_Default);
  // N-87 (S47Aftermath.h)
  TAutoConsoleVariable<int32> CVarS47WatchSlow(TEXT("s47.body.WatchSlow"),1,TEXT("N-87: from 18:00 of the night after a taking, for two nights, the watch on the screen loses 3 minutes an hour (12 at most, never showing :47); the real clock, the OPS clock, the printer and the radio stay right. Six seconds at OPS sets it, with one line. 0 = the watch shows the real clock."),ECVF_Default);
  FString DreadHm(double Clock){const int32 S=int32(FMath::Fmod(FMath::Max(0.,Clock),AftermathDay));return FString::Printf(TEXT("%02d:%02d"),S/3600,(S/60)%60);}
@@ -62,12 +54,12 @@ namespace
 }
 
 bool FS47Aftermath::WatchSlowOn(){return CVarS47WatchSlow.GetValueOnAnyThread()!=0;}
-bool FS47Aftermath::QuietGapOn(){return CVarS47QuietGap.GetValueOnAnyThread()!=0;}
-bool FS47Aftermath::GapTapeOn(){return CVarS47GapTape.GetValueOnAnyThread()!=0;}
-bool FS47Aftermath::AheadNoteOn(){return CVarS47AheadNote.GetValueOnAnyThread()!=0;}
+bool FS47Aftermath::QuietGapOn(){return true;}
+bool FS47Aftermath::GapTapeOn(){return true;}
+bool FS47Aftermath::AheadNoteOn(){return true;}
 bool FS47Aftermath::QuietFind(const FString& Id){return S47Dread30::QuietTrace(Id)||Id.StartsWith(TEXT("ufo_close_"));} // UFO-CLOSE-20261203: the craft's quiet marks (S47UfoClose)
-bool FS47Aftermath::NearGapOn(){return CVarS47NearGap.GetValueOnAnyThread()!=0;}
-bool FS47Aftermath::PlaceGapOn(){return CVarS47PlaceGap.GetValueOnAnyThread()!=0;}
+bool FS47Aftermath::NearGapOn(){return true;}
+bool FS47Aftermath::PlaceGapOn(){return true;}
 bool FS47Aftermath::PlaceGapDue(bool bOn,int32 Night,int32 TakenOn,double NightHour,double DistM,int32 Had,bool bOtherHeld,bool bHadTonight,bool bSaroCore)
 {
  return bOn&&TakenOn>0&&Night>TakenOn&&Night<=TakenOn+PlaceNights&&NightHour>=NearGapFromHour&&NightHour<30.&&DistM>=0&&DistM<=PlaceGapM

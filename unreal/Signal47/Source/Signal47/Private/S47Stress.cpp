@@ -49,22 +49,18 @@ namespace S47StressLocal
 	TAutoConsoleVariable<int32> CvDarkAfter(TEXT("s47.body.DarkAfter"), 1,
 		TEXT("N-72: 1 (default) the nights after a taking (night + 1, + 2, + 3: full, a little less, least) the dark outside without a lamp lifts the strain over the breathing's mark: heavy breath, the dark edge, the narrower view, and the breath is heard a few metres off by the small ones. A lit lamp or indoors at SARO calms it at once. 0 exactly as before."));
 	constexpr double DarkLeast = 0.12, DarkMost = 0.26, HushWorry = 0.15;
-	// FELT-0212: the hidden player's tells (S47Stress.h)
-	TAutoConsoleVariable<int32> CvFelt(TEXT("s47.sneak.Felt"), 1,
-		TEXT("FELT-0212 (Tom 2 Dec; audit 15): 1 low and dark enough to be hard to see, the player feels it: the edge of the view deepens a little, the breath is muffled (quieter, heard less far), and with something searching near a heartbeat comes, felt on the pad, and once in a while the thought to stay down. 0: as before (nothing shows being low)."));
+	// S47: sneak.Felt and sneak.RealHeart always enabled (cvars burned in)
 	constexpr double HideEase = 0.6, HeartNear = 0.2, HideSayEvery = 180;
-	TAutoConsoleVariable<int32> CvRealHeart(TEXT("s47.sneak.RealHeart"), 1,
-		TEXT("HORROR-LADDER-20261202 (horror critique 6): 1 the hidden player's heartbeat comes only with a real threat near (the walkie's presence, or what is really out there: not the felt ladders' own signs). 0: any sign near, as before."));
 }
 
-bool FS47Stress::FeltOn() { return S47StressLocal::CvFelt.GetValueOnGameThread() != 0; }
+bool FS47Stress::FeltOn() { return true; }
 bool FS47Stress::DarkAfterOn() { return S47StressLocal::CvDarkAfter.GetValueOnGameThread() != 0; }
 double FS47Stress::ScarFor(int32 TakenNight, int32 Night)
 {
 	if (TakenNight <= 0) return 0.0;
 	switch (Night - TakenNight) { case 1: return 1.0; case 2: return 0.6; case 3: return 0.3; default: return 0.0; }
 }
-bool FS47Stress::RealHeartOn() { return S47StressLocal::CvRealHeart.GetValueOnGameThread() != 0; }
+bool FS47Stress::RealHeartOn() { return true; }
 double FS47Stress::HeartNear(bool bReal, double Presence, double Danger, double DangerReal)
 {
 	auto Ok = [](double V) { return FMath::IsFinite(V) ? V : 0.0; };
