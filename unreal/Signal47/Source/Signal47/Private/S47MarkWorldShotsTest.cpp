@@ -67,7 +67,7 @@ namespace S47MarkWorldShotsLocal
  constexpr double MwPeriod=.55;      // the craft's pulse period (S47UfoClose's StepPass)
  constexpr double MwShootFrom=13.;   // pass seconds (4 s before it shows): near its nearest point
  constexpr double MwShootLast=18.5;
- const TCHAR* const MwCvars[]={TEXT("s47.hive.Mark"),TEXT("s47.hive.MarkWorld"),TEXT("s47.hive.MarkRest"),TEXT("s47.ufo.CraftWeekly")};
+ const TCHAR* const MwCvars[]={TEXT("s47.hive.Mark"),TEXT("s47.hive.MarkWorld"),TEXT("s47.hive.MarkRest")};
  constexpr int32 MwCvarCount=int32(UE_ARRAY_COUNT(MwCvars));
  struct FMwRun
  {
@@ -154,7 +154,7 @@ void FS47FreeformTest::StepMarkWorldShots(double Dt)
   if(M->World->bDriving)M->World->StopDriving();
   if(M->World->Area!=TEXT("saro"))M->World->Enter(TEXT("saro"));
   for(int32 I=0;I<MwCvarCount;++I)if(IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(MwCvars[I])){MwRun.bHad[I]=true;MwRun.Was[I]=Cv->GetInt();Cv->Set(1,ECVF_SetByCode);}
-  if(!Check(MwRun.bHad[0]&&MwRun.bHad[1]&&MwRun.bHad[2]&&MwRun.bHad[3],TEXT("the mark's switches and the weekly craft's exist"))){End(false,TEXT("a switch is missing"));return;}
+  if(!Check(MwRun.bHad[0]&&MwRun.bHad[1]&&MwRun.bHad[2]&&S47UfoClose::CraftWeeklyOn(),TEXT("the mark's switches and the weekly craft are enabled"))){End(false,TEXT("a switch is missing"));return;}
   S47HiveMark::SetTestChannels((1u<<uint32(EChannel::Ground))|(1u<<uint32(EChannel::Lights)));
   S47LoudSlots::SetForTest(0);
   UE_LOG(LogTemp,Display,TEXT("S47 mark world shot dir: %s"),*Root);

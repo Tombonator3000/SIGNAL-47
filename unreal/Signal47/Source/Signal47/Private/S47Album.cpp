@@ -61,11 +61,8 @@ namespace S47AlbumStood
 	int32 NightAt(double Clock) { return FMath::Max(1, int32(FMath::FloorToDouble((Clock - 8 * 3600.) / 86400.)) + 1); }
 }
 
-namespace S47AlbumFog
-{
-	TAutoConsoleVariable<int32> CvFilmFog(TEXT("s47.body.FilmFog"), 1, TEXT("FILM-FOG-20261205 (N-90): 1 a frame taken while the body still reads over the background after a taking (N-64, about the first forty hours) is developed veiled over the whole frame, the edges too, and its grade one step lower (never below FAINT, never twice), so the claim pays less. Said on the print's back and the darkroom wall. 0: exactly as before."));
-}
-bool FS47Album::FogOn() { return S47AlbumFog::CvFilmFog.GetValueOnGameThread() != 0; }
+// S47: body.FilmFog burned in (always enabled)
+bool FS47Album::FogOn() { return true; }
 bool FS47Album::VeilsAt(float Dose, bool bOn) { return bOn && FMath::IsFinite(Dose) && Dose >= FogAt; }
 int32 FS47Album::VeilGrade(int32 Grade, float Dose, bool bAlready, bool bOn)
 {

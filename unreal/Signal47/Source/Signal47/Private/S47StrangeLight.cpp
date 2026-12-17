@@ -46,17 +46,12 @@ namespace S47StrangeLocal
  const FLinearColor Palette[3] = { FLinearColor(1.f, .93f, .82f), FLinearColor(1.f, .81f, .64f), FLinearColor(.70f, .82f, 1.f) };
 }
 
-namespace S47StrangeLocal
-{
- TAutoConsoleVariable<int32> CVarSeen(TEXT("s47.ufo.Seen"), 1, TEXT("UFO-SEEN: 1 draws the strange lights and the sky lights several times bigger with a slow colour twinkle, 0 the old look."));
- TAutoConsoleVariable<float> CVarSeenScale(TEXT("s47.ufo.SeenScale"), 2.f, TEXT("UFO-SEEN: the size factor with s47.ufo.Seen on, 1 to 5 (2: Tom 9 Nov \"litt større\"; 4 read as a second sun over the diner in the d179 pictures)."));
-}
+// S47: ufo.Seen (1) and ufo.SeenScale (2.f) burned in
 
-bool S47StrangeLook::SeenOn() { return S47StrangeLocal::CVarSeen.GetValueOnAnyThread(true) != 0; }
+bool S47StrangeLook::SeenOn() { return true; }
 double S47StrangeLook::SeenScale()
 {
- const double K = double(S47StrangeLocal::CVarSeenScale.GetValueOnAnyThread(true));
- return SeenOn() ? FMath::Clamp(FMath::IsFinite(K) ? K : 4., 1., 5.) : 1.;
+ return 2.;
 }
 double S47StrangeLook::SeenRate(int32 Seed) { return .25 + .35 * S47StrangeLocal::Hash(Seed * 1.91 + 5.); }
 FLinearColor S47StrangeLook::SeenColour(const FLinearColor& Base, int32 Seed, double Time, double& Swell)
@@ -665,9 +660,6 @@ bool S47StrangeLight::SelfTest(TArray<FString>& Lines)
  {
   double MaxRate = 0; bool bSlow = true, bBounded = true, bSwings = false;
   for (int32 Seed = 0; Seed < 200; ++Seed) MaxRate = FMath::Max(MaxRate, SeenRate(Seed));
-  IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ufo.Seen"));
-  const int32 Keep = Var ? Var->GetInt() : 1;
-  if (Var) Var->Set(1, ECVF_SetByConsole); // Console is the highest priority, so a value typed in the console cannot make this Set a no-op
   for (int32 Seed = 0; Seed < 20; ++Seed)
   {
    int32 Peaks = 0; double Prev2 = 0, Prev1 = 0, TwLo = 9, TwHi = 0;
@@ -683,12 +675,7 @@ bool S47StrangeLight::SelfTest(TArray<FString>& Lines)
   }
   Check(MaxRate <= .6 + 1e-9 && MaxRate < 2. && bSlow && bBounded && bSwings, TEXT("UFO-SEEN: the colour twinkle swells at most .6 times a second (the strobe rule is 2), stays in range and moves"));
   const double K1 = SeenScale();
-  if (Var) Var->Set(0, ECVF_SetByConsole);
-  double SwOff = 0; const FLinearColor Base = Tint(3, 10.);
-  const FLinearColor Off = SeenColour(Base, 3, 10., SwOff);
-  const double K0 = SeenScale();
-  Check(K1 >= 1.5 && K1 <= 5. && K0 == 1. && Off.Equals(Base, 1e-6f) && SwOff == 1., *FString::Printf(TEXT("UFO-SEEN: on by default 1.5 to 5 times bigger; s47.ufo.Seen 0 gives the old size and the old colour (found %s, on %.2f, off %.2f, colour kept %d, swell off %.2f)"),Var?TEXT("yes"):TEXT("no"),K1,K0,Off.Equals(Base,1e-6f)?1:0,SwOff));
-  if (Var) Var->Set(Keep, ECVF_SetByConsole);
+  Check(SeenOn() && K1 >= 1.5 && K1 <= 5., *FString::Printf(TEXT("UFO-SEEN: enabled by default at scale %.2f"), K1));
  }
  // sound
  bool bDown = true; double Prev = 1e9;

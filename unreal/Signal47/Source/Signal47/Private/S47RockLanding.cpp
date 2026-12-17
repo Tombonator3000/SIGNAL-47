@@ -37,7 +37,7 @@
 
 namespace S47RockLandingLocal
 {
-	TAutoConsoleVariable<int32> CvRock(TEXT("s47.ufo.RockLanding"), 1, TEXT("ROCK-LANDING-20261205 (RANKING-5 N-45, NETTENE night 9): 1 night 9 (10 or 11 if it could not be set), 22:00 to 05:00, the craft stands down past the flat-top rock west of town, a hard white light under it, three dark figures in that light with long shadows toward the player; set when the player is 200 to 1500 m off, it waits for him. Looked at 3 s (or 20 s unwatched within 320 m): the light goes out and the three with it, then it lifts straight up. Nearer than 50 m: all gone at once. Leaves the landing's burned ring and its prints; seen, a field record. Once a game. 0: exactly as before."));
+	// S47: ufo.RockLanding burned in (always enabled)
 
 	using namespace S47RockLanding;
 	const TCHAR* const PlaceId = TEXT("saucer_rock");
@@ -346,7 +346,7 @@ namespace S47RockLandingLocal
 }
 
 // ---------------------------------------------------------------- pure
-bool S47RockLanding::On() { return S47RockLandingLocal::CvRock.GetValueOnGameThread() > 0; }
+bool S47RockLanding::On() { return true; }
 FString S47RockLanding::FieldKey(int32 Night) { return FString::Printf(TEXT("lights_trace_rock_d%d"), Night); }
 FString S47RockLanding::QuietKey(int32 Night) { return FString::Printf(TEXT("ufo_close_rock_d%d"), Night); }
 
@@ -657,8 +657,7 @@ bool S47RockLanding::SelfTest(TArray<FString>& Lines)
 			TEXT("6 nothing of it stands in the world when it is not out; its record is a field record, its quiet mark a quiet find"));
 	}
 	{
-		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ufo.RockLanding"));
-		Check(Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1, TEXT("7 s47.ufo.RockLanding is there, 1 by default"));
+		Check(On(), TEXT("7 S47RockLanding::On is enabled"));
 	}
 	return bOk;
 }

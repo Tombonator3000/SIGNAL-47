@@ -3,15 +3,9 @@
 #include "S47Json.h"
 #include "HAL/IConsoleManager.h"
 
-// T16-POWER-20261124: see S47TakenBill.h.
-namespace S47TakenBillLocal
-{
- TAutoConsoleVariable<int32> CvRepairBill(TEXT("s47.taken.RepairBill"),1,TEXT("T16-POWER-20261124 (T16-17 point 7): being taken leaves a repair bill on the next weekly sheet: the truck's battery and lamps if it was in the light, else the flashlight and the recorder; said in the morning note and the waking toast. 1 on, 0 as before (no bill)."));
- TAutoConsoleVariable<int32> CvRepairWaive(TEXT("s47.taken.RepairWaive"),1,TEXT("PROOF-W4-20261125: when the week's nights did not pay for the week's charges, Dr. Ward signs off the repairs after the lost hours on the weekly sheet (their own line), so the hours nobody can account for do not put a desk week in the red. Default 1 (Tom 26 Nov); 0 = as before (always charged)."));
-}
-
-bool S47TakenBill::On(){return S47TakenBillLocal::CvRepairBill.GetValueOnAnyThread()!=0;}
-bool S47TakenBill::WaiveOn(){return S47TakenBillLocal::CvRepairWaive.GetValueOnAnyThread()!=0;}
+// T16-POWER-20261124: see S47TakenBill.h (taken.RepairBill and RepairWaive burned in).
+bool S47TakenBill::On(){return true;}
+bool S47TakenBill::WaiveOn(){return true;}
 int32 S47TakenBill::Waived(bool bOn,int32 Taken,int32 WeekPay,int32 Charges){return bOn&&Taken>0&&WeekPay<Charges?Taken:0;}
 FString S47TakenBill::WaivedLine(int32 Amount)
 {
@@ -110,13 +104,6 @@ bool S47TakenBill::SelfTest(TArray<FString>& Lines)
    FString::Printf(TEXT("RepairWaive: a week whose nights paid for it is charged the lost hours' $%d; one whose nights did not has it signed off on its own line (spent $%d against $%d)"),FeeP,SpentS,SpentP));
   Paid.Stop();Short.Stop();
  }
- {
-  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.taken.RepairBill"));
-  const int32 Was=Cv?Cv->GetInt():1;if(Cv)Cv->Set(0,ECVF_SetByCode);
-  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.TestAdvance(86400.+20*3600.);
-  const int32 Off=S.TakenRepair(true,3);const int32 Due=S.RepairsDue();S.Stop();
-  if(Cv)Cv->Set(Was,ECVF_SetByCode);
-  Check(Cv&&Off==0&&Due==0,TEXT("s47.taken.RepairBill 0: a taking leaves no bill, as before"));
- }
+ Check(On()&&WaiveOn(),TEXT("RepairBill and RepairWaive are enabled"));
  return OK;
 }

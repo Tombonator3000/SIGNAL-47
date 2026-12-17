@@ -4,16 +4,11 @@
 #include "S47PhotoLoop.h"
 #include "HAL/IConsoleManager.h"
 
-// N-62 HANDS-REMEMBER-20261205 (S47Body.h)
+// N-62 HANDS-REMEMBER-20261205 & N-91 BODY-BUDGET-20261205 (body cvars burned in)
 namespace S47BodyLocal
 {
-	TAutoConsoleVariable<int32> CvAftershake(TEXT("s47.body.Aftershake"), 1,
-		TEXT("N-62 HANDS-REMEMBER-20261205: after a taking (the rest of that night and, smaller, the next) or a figure seen within 15 m (until the next sleep) the hands keep a tremor: the beam wavers, the viewfinder drifts, the STEADY needle is slower and lost now and then, the notebook's hand is unsteady. Coffee halves it for two hours; sleep takes it away. Saved with the aftermath. 0 = none, every place as before."));
 	double Live = 0;
 	constexpr double Day = 86400.;
-	// N-91 BODY-BUDGET-20261205 (S47Body.h)
-	TAutoConsoleVariable<int32> CvBudget(TEXT("s47.body.Budget"), 1,
-		TEXT("N-91 BODY-BUDGET-20261205: after a taking the body tells at most two beats a night on T+1 and T+2 and one on T+3, one a waking, highest first (the echo with the waking at the minute, the place's minutes, the sleepwalk, the hair, the nosebleed, the watch, the thin sleep, the glimpse); a beat that loses waits for the next sleep or night where it can, else only its words go. The felt ones spread: T+1 hands, eyes, ears; T+2 breath, gear, compass; T+3 compass, breath. One clock lie a night (the watch from T+2's evening, never on a place-gap night), one photo penalty a frame (the veil only with steady hands), the thin sleep's toast never in the echo's or the sleepwalk's waking, the nose's toast in fresh words. Counted in the dread ledger (saved). 0: every one exactly as before."));
 	double WakeAt = -1;
 	bool bWakeTold = false;
 
@@ -42,8 +37,8 @@ namespace S47BodyLocal
 	}
 }
 
-bool S47Body::On() { return S47BodyLocal::CvAftershake.GetValueOnAnyThread() != 0; }
-double S47Body::Shake() { return On() ? S47BodyLocal::Live : 0.; }
+bool S47Body::On() { return true; }
+double S47Body::Shake() { return S47BodyLocal::Live; }
 void S47Body::SetShake(double Floor) { S47BodyLocal::Live = FMath::IsFinite(Floor) ? FMath::Clamp(Floor, 0., MostFloor) : 0.; }
 
 double S47Body::ShakeFloor(bool bOn, double TakenClock, double Clock, double NearClock, double CoffeeUntil, double SleptAt)
@@ -94,7 +89,7 @@ FString S47Body::LogLine(double Floor, const FString& Why)
 }
 
 // ---- N-91 BODY-BUDGET-20261205 ----
-bool S47Body::BudgetOn() { return S47BodyLocal::CvBudget.GetValueOnAnyThread() != 0; }
+bool S47Body::BudgetOn() { return true; }
 FName S47Body::BeatRow(EBeat B)
 {
 	static const FName Rows[] = { FName(TEXT("BodyWake")), FName(TEXT("PlaceGap")), FName(TEXT("BodyWalk")), FName(TEXT("BodyHair")),
@@ -211,19 +206,9 @@ bool S47Body::SelfTest(TArray<FString>& Lines)
 			&& !NearMeeting(TEXT("place"), true, 5.) && !NearMeeting(TEXT("figure"), true, -1.),
 			TEXT("NearMeeting: a figure or a cryptid body, seen, within 15 m"));
 	}
-	// (f) the switch: 0 always 0
+	// (f) Aftershake enabled and ShakeFloor(false) stays 0
 	{
-		Check(ShakeFloor(false, At(12, 26.), At(12, 27.), At(12, 26.5), 0, 0) == 0., TEXT("ShakeFloor (f): the switch 0 gives 0 always"));
-		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.body.Aftershake"));
-		const double Was = Live;
-		bool bOff = false;
-		if (Cv)
-		{
-			const int32 Old = Cv->GetInt();
-			Live = .3; Cv->Set(0, ECVF_SetByCode); bOff = Shake() == 0.; Cv->Set(Old, ECVF_SetByCode);
-		}
-		Live = Was;
-		Check(Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1 && bOff, TEXT("s47.body.Aftershake is there, 1 by default; 0 makes the live floor 0 for every reader"));
+		Check(On() && ShakeFloor(false, At(12, 26.), At(12, 27.), At(12, 26.5), 0, 0) == 0., TEXT("ShakeFloor (f): Aftershake enabled; bOn=false stays 0"));
 	}
 	// (g) never past the stress's top, never a walking hand
 	{
@@ -308,9 +293,8 @@ bool S47Body::SelfTest(TArray<FString>& Lines)
 		const double WasAt = WakeAt; const bool bWasTold = bWakeTold;
 		WakeBegin(1000.); const bool bFree = !WakeTaken(1000.); WakeTake(1000.); const bool bTaken = WakeTaken(1000.) && !WakeTaken(5000.);
 		WakeAt = WasAt; bWakeTold = bWasTold;
-		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.body.Budget"));
-		Check(bFree && bTaken && Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1 && BeatRow(EBeat::Place) == FName(TEXT("PlaceGap")) && BeatRow(EBeat::Glimpse) == FName(TEXT("BodyGlimpse")),
-			TEXT("budget (g): one told beat a waking (another waking is free again); s47.body.Budget is there, 1 by default; the rows' names"));
+		Check(bFree && bTaken && BudgetOn() && BeatRow(EBeat::Place) == FName(TEXT("PlaceGap")) && BeatRow(EBeat::Glimpse) == FName(TEXT("BodyGlimpse")),
+			TEXT("budget (g): one told beat a waking (another waking is free again); BudgetOn is enabled; the rows' names"));
 	}
 	return bOk;
 }

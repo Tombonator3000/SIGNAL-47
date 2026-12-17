@@ -22,27 +22,10 @@
 #include "Math/RandomStream.h"
 #include <limits>
 
-// FF-FARM-MISSING-TIME-01: the town's rooms, the week's length and the come-to sound (S47TakenWake.h has the rules and the shot list).
+// FF-FARM-MISSING-TIME-01: the town's rooms, the week's length and the come-to sound (taken/body cvars burned in).
 
 namespace S47TakenWakeLocal
 {
- TAutoConsoleVariable<int32> CVarTownWake(TEXT("s47.taken.TownWake"),1,
-  TEXT("FF-FARM-MISSING-TIME-01: 1 (default) a taking in Caliche by the small ones or the crab ends somewhere else in town by the week ")
-  TEXT("(week 1 mostly where they stood, week 2 on the floor of the nearest rebuilt building, week 3 a back room of one of the four, from week 4 a back room, ")
-  TEXT("the cemetery behind the church or room 6 at the Sierra once it is opened, the truck in the court's lot); the crab keeps to the cemetery; the tall one ")
-  TEXT("still takes them home; seen coming to on the ground and getting up. 2: the same without room 6. 0: where they stood, as before."),ECVF_Default);
- TAutoConsoleVariable<int32> CVarWeekLength(TEXT("s47.taken.WeekLength"),1,
-  TEXT("FF-FARM-MISSING-TIME-01: 1 (default) the time gone with the small ones, the crab and the tall one grows with the week: 0.6 of their span in week 1, ")
-  TEXT("0.7 in week 2, as written in week 3, 1.25 from week 4 (the shadow man, the grade, the ridge and a scenario's own terms as written). 0: as written, every week."),ECVF_Default);
- TAutoConsoleVariable<int32> CVarWakeSound(TEXT("s47.taken.WakeSound"),1,
-  TEXT("FF-FARM-MISSING-TIME-01: 1 (default) coming to after a taking is heard: a high ringing in the ears from the dark, fading over ten seconds; the heart, ")
-  TEXT("fast and slowing; the night silent, then the wind back with a gust. Existing sounds only (the audio graph's own oscillators, the scenario pack's ")
-  TEXT("heartbeat, the gust). 0: as before."),ECVF_Default);
-
- TAutoConsoleVariable<int32> CVarRingBack(TEXT("s47.body.RingBack"),1,
-  TEXT("N-63: 1 (default) the ringing from coming to after a taking comes back in the silence of the next two nights (dead air, a cryptid's hush, or a quiet night at SARO with the radio off): ")
-  TEXT("the same two tones at half the level for 4 s, at most three times a night, no text. Kept across a Continue. 0: never."),ECVF_Default);
-
  using EPlace=S47TakenWake::EPlace;
  // On the town's ground: within this many road metres of one of Caliche's places (S47EventPlaces, the Town trait).
  constexpr double TownWithinM=60;
@@ -184,9 +167,9 @@ namespace S47TakenWakeLocal
  }
 }
 
-int32 S47TakenWake::TownMode(){return FMath::Clamp(S47TakenWakeLocal::CVarTownWake.GetValueOnAnyThread(),0,2);}
-bool S47TakenWake::LengthOn(){return S47TakenWakeLocal::CVarWeekLength.GetValueOnAnyThread()!=0;}
-bool S47TakenWake::SoundOn(){return S47TakenWakeLocal::CVarWakeSound.GetValueOnAnyThread()!=0;}
+int32 S47TakenWake::TownMode(){return 1;}
+bool S47TakenWake::LengthOn(){return true;}
+bool S47TakenWake::SoundOn(){return true;}
 
 int32 S47TakenWake::WeekOf(int32 Night){return FMath::Max(1,(FMath::Max(1,Night)-1)/7+1);}
 
@@ -293,7 +276,7 @@ bool S47TakenWake::Put(US47Main* M,const FWake& W)
  return true;
 }
 
-bool S47TakenWake::RingBackOn(){return S47TakenWakeLocal::CVarRingBack.GetValueOnGameThread()!=0;}
+bool S47TakenWake::RingBackOn(){return true;}
 double S47TakenWake::RingBackGain(bool bSaroQuiet){return bSaroQuiet?S47TakenWakeLocal::BackSaroGain:S47TakenWakeLocal::BackGain;}
 double S47TakenWake::RingBackSeconds(){return S47TakenWakeLocal::BackSeconds;}
 
@@ -352,12 +335,12 @@ bool S47TakenWake::SelfTest(TArray<FString>& Lines)
  namespace L=S47TakenWakeLocal;
  bool bOk=true;
  const auto Check=[&](bool B,const FString& Why){bOk&=B;Lines.Add(FString::Printf(TEXT("%s taken wake: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
- Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.taken.TownWake"))&&IConsoleManager::Get().FindConsoleVariable(TEXT("s47.taken.WeekLength"))&&IConsoleManager::Get().FindConsoleVariable(TEXT("s47.taken.WakeSound")),
-  TEXT("s47.taken.TownWake, s47.taken.WeekLength and s47.taken.WakeSound are there"));
+ Check(TownMode()==1&&LengthOn()&&SoundOn(),
+  TEXT("TownWake, WeekLength and WakeSound are enabled"));
  // N-63: the ring coming back.
  {
   bool bWin=true;for(int32 N=1;N<=40;++N)bWin&=RingBackDue(10,N,true,0)==(N==11||N==12);
-  Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.body.RingBack"))&&bWin&&!RingBackDue(10,11,false,0)&&RingBackDue(10,11,true,RingBackMost-1)&&!RingBackDue(10,11,true,RingBackMost)&&!RingBackDue(0,1,true,0),
+  Check(RingBackOn()&&bWin&&!RingBackDue(10,11,false,0)&&RingBackDue(10,11,true,RingBackMost-1)&&!RingBackDue(10,11,true,RingBackMost)&&!RingBackDue(0,1,true,0),
    TEXT("N-63: the ring comes back only on the two nights after a taking, only in silence, at most three times a night, never without a taking"));
   Check(RingBackGain(false)==.04&&RingBackGain(true)==.03&&RingBackGain(true)<RingBackGain(false)&&RingBackSeconds()==4.&&RingBackSeconds()<S47TakenWakeLocal::RingSeconds,TEXT("N-63: the ring back is shorter than the waking, softer at a quiet SARO's (0.04 in silence, 0.03 at a quiet SARO; the waking's own values are unchanged: 0.04, 11 s)"));
   Check(S47TakenWakeLocal::RingGain==.04&&S47TakenWakeLocal::RingSeconds==11.&&S47TakenWakeLocal::RingHold==2.8&&S47TakenWakeLocal::RingHz==4700.,TEXT("N-63: coming to rings as before (the ring is shared, the old values stand)"));

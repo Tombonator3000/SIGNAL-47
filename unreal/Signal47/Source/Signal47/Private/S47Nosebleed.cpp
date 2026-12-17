@@ -1,13 +1,9 @@
 #include "S47Nosebleed.h"
 #include "HAL/IConsoleManager.h"
 
-namespace S47NosebleedLocal
-{
-	TAutoConsoleVariable<int32> CVarNosebleed(TEXT("s47.body.Nosebleed"), 1,
-		TEXT("N-73: for three nights after being taken the nose bleeds again, once a night, when a figure is seen near (S47Body::NearMeeting) or strange lights come within reach. A field record (the taking's blood line), a sample for an hour, rust drops on the notebook's open page for two nights. 0: none of it."));
-}
+// S47: body.Nosebleed burned in (always enabled)
 
-bool S47Nosebleed::On() { return S47NosebleedLocal::CVarNosebleed.GetValueOnAnyThread() != 0; }
+bool S47Nosebleed::On() { return true; }
 
 double S47Nosebleed::ClockOf(const FString& K)
 {

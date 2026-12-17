@@ -1014,12 +1014,11 @@ bool FS47DarkroomWall::SelfTest(TArray<FString>& Lines)
    TEXT("never over the safelight switch or within 30 cm of it; clear of it, anywhere"));
   FS47AlbumShot S;S.Place=TEXT("Baca lease");S.Clock=3600.*25+12*60;S.Grade=-1;
   const FString Plain=LookLine(S);S.Grade=2;const FString Graded=LookLine(S);S.Place.Empty();
-  {// N-90 FILM-FOG-20261205: a veiled print says so on the wall; the switch at 0 is the plain line
+  {// N-90 FILM-FOG-20261205: a veiled print says FOGGED on the wall; an unveiled print uses the plain line
    FS47AlbumShot V=S;V.bVeiled=true;
-   IConsoleVariable* Fog=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.body.FilmFog"));const int32 FogWas=Fog?Fog->GetInt():1;
    const FString Said=LookLine(V);
-   bool bOff=true;if(Fog){Fog->Set(0,ECVF_SetByCode);bOff=LookLine(V)==LookLine(S);Fog->Set(FogWas,ECVF_SetByCode);}
-   Check((!FS47Album::FogOn()||(Said.EndsWith(TEXT(" / FOGGED"))&&Said.StartsWith(LookLine(S))&&!FS47Album::VeilLine(true).IsEmpty()))&&bOff&&FS47Album::VeilLine(false).IsEmpty(),TEXT("N-90: a veiled print says FOGGED on the wall, and the line under it; unveiled or switched off, the line is as before"));
+   Check(FS47Album::FogOn()&&Said.EndsWith(TEXT(" / FOGGED"))&&Said.StartsWith(LookLine(S))&&!FS47Album::VeilLine(true).IsEmpty()&&FS47Album::VeilLine(false).IsEmpty(),
+    TEXT("N-90: a veiled print says FOGGED on the wall, and the line under it; unveiled, the line is as before"));
   }
   Check(Plain.StartsWith(TEXT("Baca lease, "))&&Plain.Contains(TEXT("01:12"))&&(!S47PhotoLoop::Grade()||Graded.EndsWith(TEXT(" / CLEAR")))&&LookLine(S).StartsWith(TEXT("SARO, ")),
    TEXT("a print looked at on the wall says where, when and its grade, as the album does"));

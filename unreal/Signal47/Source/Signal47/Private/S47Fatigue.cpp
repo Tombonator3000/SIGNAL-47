@@ -31,8 +31,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Fatigue, Log, All);
 namespace S47FatigueLocal
 {
 	// N-84 THIN-SLEEP-20261205: the sleep at SARO (the chair, the field cot) is thin for three nights after a taking and until the first sleep after a near meeting.
-	TAutoConsoleVariable<int32> CvThinSleep(TEXT("s47.body.ThinSleep"), 1,
-		TEXT("N-84: in the three nights after a taking, and until the first sleep after a figure seen near, sleep at SARO (the chair, the field cot) pays off fewer of the hours awake (the bed says so, and the waking line); the motel is untouched. 0 = as before."));
 	// A rest shorter than this is a sit-down, not a sleep: it counts as awake.
 	constexpr double NapSeconds = 30 * 60;
 	// A jump of the clock longer than this that is no rest and no time taken is no time anyone lived through (a developer's test).
@@ -71,7 +69,7 @@ double FS47Fatigue::ScarFor(int32 TakenOn, int32 Night, bool bNear)
 
 double FS47Fatigue::ScarAt(double AtClock, EBed Where) const
 {
-	if (Where == EBed::Motel || S47FatigueLocal::CvThinSleep.GetValueOnAnyThread() == 0 || !M || !M->Freeform || !M->Freeform->Aftermath.IsValid() || !FMath::IsFinite(AtClock)) return 0.0;
+	if (Where == EBed::Motel || !M || !M->Freeform || !M->Freeform->Aftermath.IsValid() || !FMath::IsFinite(AtClock)) return 0.0;
 	const FS47Aftermath& A = *M->Freeform->Aftermath;
 	return ScarFor(A.TakenOn(), FS47FreeformSession::NightOf(AtClock), A.BodyFloor() >= S47Body::NearLevel * 0.5);
 }
@@ -613,7 +611,6 @@ void FS47Fatigue::DevSet(double Hours)
 
 FString FS47Fatigue::ThinReadout() const
 {
-	if (S47FatigueLocal::CvThinSleep.GetValueOnAnyThread() == 0) return TEXT("off (s47.body.ThinSleep 0)");
 	const double Now = M && M->Freeform ? M->Freeform->Clock() : 0.0, A = Awake, Sc = ScarAt(Now, EBed::Station);
 	return FString::Printf(TEXT("scar %.1f; a 6 h sleep from %.1f h awake leaves %.1f h at SARO, %.1f h on the cot, %.1f h at the motel"), Sc, A,
 		AfterSleep(A, 6, EBed::Station, 0, Sc), AfterSleep(A, 6, EBed::Cot, 0, Sc), AfterSleep(A, 6, EBed::Motel, 0, Sc));

@@ -19,9 +19,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Self, Log, All);
 
 namespace S47SelfLocal
 {
-	TAutoConsoleVariable<int32> CvSelfSource(TEXT("s47.body.SelfSource"), 1,
-		TEXT("N-71: 1 (default) the night after a taking and the one after that the gear reads the player: the lamp blinks on a sharp turn, the walkie hisses as it is raised, the truck's AM set crackles as they get in, the watch hops a minute now and then, the control-room monitors roll as they pass within 2 m, and the first recording of those nights has an odd of its own (never in the records, never paid). Only the gear: no animal, no hush, no stress, no real sign. 0 exactly as before."));
-
 	struct FState
 	{
 		bool bActive = false, bWalkieUp = false, bDriving = false, bScreenArmed = true;
@@ -42,7 +39,7 @@ namespace S47SelfLocal
 	}
 }
 
-bool S47SelfSource::On() { return S47SelfLocal::CvSelfSource.GetValueOnAnyThread() != 0; }
+bool S47SelfSource::On() { return true; }
 
 bool S47SelfSource::SelfDue(int32 TakenNight, int32 Night) { return NightOfTwo(TakenNight, Night) > 0; }
 

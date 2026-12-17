@@ -8,20 +8,17 @@
 #include "S47Flashlight.h"
 #include "HAL/IConsoleManager.h"
 
-// HORROR-IDEAS-20261106-11 (S47SaroDisturbed.h): SARO found disturbed the night after a visit, and what it costs.
-static TAutoConsoleVariable<int32> CVarBodyWakeAtMinute(TEXT("s47.body.WakeAtMinute"),1,TEXT("N-82: the night after a taking, a rest at the station or on the cot ends without warning 150 game-seconds (about 8 real) before the minute you were taken, so the echo lands instead of being slept through. 0: as before (the echo is lost if you sleep through it)."),ECVF_Default);
-
-static TAutoConsoleVariable<int32> CVarBodySleepWalk(TEXT("s47.body.SleepWalk"),1,TEXT("N-86: once per taking, one of the three nights after it, from week 2, a rest at the station is broken between 02:30 and 04:00: you stand inside the visitor entrance facing out, the lamp off, and your own bare prints run back from the door; they stand till the next evening. Never in the rest the echo wake (s47.body.WakeAtMinute) or the used lamp (s47.dread.LampUsed) comes. 0: as before."),ECVF_Default);
+// HORROR-IDEAS-20261106-11 (S47SaroDisturbed.h): SARO found disturbed the night after a visit, and what it costs (body cvars burned in).
 
 namespace S47SaroDisturbed
 {
-bool SleepWalkOn(){return CVarBodySleepWalk.GetValueOnAnyThread()!=0;}
+bool SleepWalkOn(){return true;}
 double SleepWalkDue(int32 Seed,int32 Night,int32 TakenOn,int32 Week,int32 LastWalkNight)
 {
  if(!SleepWalkOn()||TakenOn<1||Night<TakenOn+1||Night>TakenOn+3||Week<2||LastWalkNight>TakenOn)return -1.;
  return SleepWalkFromS+(SleepWalkUntilS-SleepWalkFromS)*FMath::Clamp(double(S47NightTally::DrawWith(Seed,Night,SaltSleepWalk)),0.,.999);
 }
-bool EchoWakeOn(){return CVarBodyWakeAtMinute.GetValueOnAnyThread()!=0;}
+bool EchoWakeOn(){return true;}
 double EchoWakeAt(double EchoAt,double From,double Until,bool bRestOk)
 {
  if(!EchoWakeOn()||!bRestOk||!FMath::IsFinite(EchoAt)||!FMath::IsFinite(From)||!FMath::IsFinite(Until)||EchoAt<=0)return -1.;

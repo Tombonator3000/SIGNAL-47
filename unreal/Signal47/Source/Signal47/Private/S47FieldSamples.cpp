@@ -7,7 +7,6 @@
 
 namespace S47SamplesLocal
 {
- TAutoConsoleVariable<int32> CVarHairOut(TEXT("s47.body.HairOut"),1,TEXT("N-88: after a taking the hair that was cut where the head lay can be sampled, the bench reads it cut or shed, and Dr. Ward asks who cut it. 0: blood only."));
  using namespace S47Samples;
  const TCHAR* const KindIds[]={TEXT("soil"),TEXT("plant"),TEXT("hair"),TEXT("fluid"),TEXT("blood")};
  const TCHAR* const TraceIds[]={TEXT("ordinary"),TEXT("ring"),TEXT("carcass"),TEXT("marked"),TEXT("taken"),TEXT("strike")};
@@ -97,7 +96,7 @@ ETrace TraceFor(const FString& SourceKind,const FString& Cause)
  if(Cause==TEXT("unknown"))return ETrace::Marked;
  return ETrace::Ordinary;
 }
-bool HairOn(){return S47SamplesLocal::CVarHairOut.GetValueOnAnyThread()!=0;}
+bool HairOn(){return true;}
 FString HairWakeLine(){return TEXT("Hair where your head lay. Yours, and too much of it.");}
 TArray<EKind> KindsAt(ETrace Trace){return KindsAtWith(Trace,HairOn());}
 TArray<EKind> KindsAtWith(ETrace Trace,bool bHair)

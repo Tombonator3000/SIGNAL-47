@@ -79,12 +79,7 @@ namespace
  // S47: MarkMoved always enabled (dread cvar burned in)
  TAutoConsoleVariable<int32> CVarS47TakenRest(TEXT("s47.loop.TakenRest"),2,TEXT("Nights the gate stays shut after a taking, the taking's own night counted (TOM-1127-23: 2; 4 = the PROOF-1 rest; 0 = old: no rest)"),ECVF_Default);
  bool RestRefuses(int32 Rest,int32 LastNight,int32 Night){return Rest>0&&LastNight>0&&Night>=LastNight&&Night-LastNight<Rest;}
- // PROOF-W4-20261125 (proof30 of 0.9.208, night 22: the gate opened at 01:08, the light stood over the farm yard until "lifted" at 04:15
- // and the waking came at 06:00; 20 real seconds, five hours of the clock, every other event refused "slot_taken:taken"). The stages age
- // by real seconds (Dread 13, Flood up to 28, Lift 6.5) while F10's natural run turns the clock some 900 times faster: at the wheel a
- // taking holds the night for minutes, in the run for hours, and the taking nights (17: felt 6, 22: felt 5) starved. As the Director's
- // events, the highway passage and the sky's cut already do (FLERNATT-LENGRE-20261120, TestEventPace; 1 in a real game): at the night's pace.
- TAutoConsoleVariable<int32> CVarS47TakenAgeAtPace(TEXT("s47.taken.AgeAtPace"),1,TEXT("PROOF-W4-20261125: a taking's stages age at the natural run's pace (the Director's TestEventPace; always 1 in a real game, so nothing changes at the wheel). 0 = real seconds, as before (in F10's x60 run a taking held the night for hours)."),ECVF_Default);
+ // PROOF-W4-20261125: a taking's stages always age at the natural run's pace (s47.taken.AgeAtPace burned in)
  double AgePace(bool bOn,double TestPace){return bOn&&FMath::IsFinite(TestPace)?FMath::Clamp(TestPace,1.,60.):1.;}
  // PROOF-W4-20261125 (proof30 of 0.9.208: the third stretch on night 22, the next operator on day 23, Ward's day-30 assessment never
  // reached). Ward's letters after the first and the second stretch both say "Stay in the building after dark if you can", but from night
@@ -757,7 +752,7 @@ void FS47Taken::Step(double Dt)
  if(!M||!M->Player||!M->Freeform||!M->Audio||Dt<=0)return;
  // PROOF-W4-20261125 (s47.taken.AgeAtPace): at the natural run's pace, in pieces of a quarter second (as the highway passage), so that
  // every stage still sees each of its moments; at the wheel the pace is 1 and this is one piece of Dt, as before.
- const double TakenPace=Now==EStage::None?1.:AgePace(CVarS47TakenAgeAtPace.GetValueOnGameThread()!=0,M->Freeform->Director?M->Freeform->Director->TestPaceNow():1.);
+ const double TakenPace=Now==EStage::None?1.:AgePace(true,M->Freeform->Director?M->Freeform->Director->TestPaceNow():1.);
  if(TakenPace<=1.){StepPiece(Dt);return;}
  double Left=Dt*TakenPace;
  while(Left>1e-9){const double Piece=FMath::Min(Left,.25);StepPiece(Piece);Left-=Piece;if(Now==EStage::None)break;}

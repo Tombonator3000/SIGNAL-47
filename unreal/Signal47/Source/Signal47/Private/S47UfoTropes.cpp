@@ -57,37 +57,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47UfoTropes, Log, All);
 namespace S47UfoTropesLocal
 {
  using namespace S47UfoTropes;
- TAutoConsoleVariable<int32> CvPacer(TEXT("s47.ufo.Pacer"),1,TEXT("UFO-TROPES-20261203 (#3): 1 (default) on the road at night two or three lights keep pace with the truck, on the lure place's side, sliding ahead when the truck turns toward it; far in weeks 1-2, near from week 3 (night 5+, 22:00+); they drop below the ground line at the end. 0: never."));
- TAutoConsoleVariable<int32> CvRadio(TEXT("s47.ufo.RadioSweep"),1,TEXT("UFO-TROPES-20261203 (#4): 1 (default) from night 5, driving with a signal on the air, the truck radio comes on by itself, runs the dial and stops between stations on the carrier's beat, the dial's place the bearing. 0: never."));
- TAutoConsoleVariable<int32> CvDevices(TEXT("s47.ufo.DevicesPoint"),1,TEXT("UFO-TROPES-20261203 (#5): 1 (default) on a night whose act has a bearing, the woken devices point at it (the diner's cabinet, the set in OPS, the radio's dial). 0: as before."));
- TAutoConsoleVariable<int32> CvCompass(TEXT("s47.ufo.Compass"),1,TEXT("UFO-TROPES-20261203 (#7): 1 (default) the compass is a real Omen channel: the dash compass and the magnetometer's needle swing toward what is really out there. 0: as before."));
- TAutoConsoleVariable<int32> CvDogs(TEXT("s47.ufo.DogWave"),1,TEXT("UFO-TROPES-20261203 (#8): 1 (default) in Caliche or at the farms the dogs bark one yard after another in a wave going away toward tonight's act. 0: never."));
- TAutoConsoleVariable<int32> CvShadow(TEXT("s47.ufo.ShadowPass"),1,TEXT("UFO-TROPES-20261203 (#9): 1 (default) a lure caught and not followed: later that night a wide dark band passes slowly over the ground, the crickets silent under it (ground only, never the sky or the fog). 0: never."));
- TAutoConsoleVariable<int32> CvOdo(TEXT("s47.ufo.OdoMiles"),1,TEXT("UFO-TROPES-20261203 (#11): 1 (default) after a taking the odometer has miles nobody drove and a pencil line goes on the map to where the player came to. 0: as before."));
- TAutoConsoleVariable<int32> CvSleep(TEXT("s47.ufo.SleepVisit"),1,TEXT("UFO-TROPES-20261203 (#12): 1 (default) week 4, once a game, when the Hive has learned the player ignores its lures: lying down at SARO, the view will not turn, a figure in the doorway with light behind it, a hum; then morning. No taking. 0: never."));
- TAutoConsoleVariable<int32> CvRetrace(TEXT("s47.ufo.Retrace"),1,TEXT("RETRACE-20261205 (N-68): 1 (default) from night 15, the night after 20+ minutes of night driving, one low light drives yesterday's route between 21:30 and 00:30 and stands a quarter as long where the player stood longest (3 min+), always 300 m+ off; that stop is tonight's lure place. Week 3 once, week 4 every other night. 0: no route kept, no light."));
+ // S47: ufo.* trope cvars burned in (always enabled)
  // STUDY-20261205 (N-74, RANKING-8): one log of being studied and one gate; and the operator's file in the binder
  TAutoConsoleVariable<int32> CvOneGate(TEXT("s47.study.OneGate"),1,TEXT("STUDY-20261205 (N-74a): 1 (default) one log of the times the player was studied (the night sheet's light N-69, the route N-68, the pencil read N-67, the printed notes N-65, the stones N-70, the film N-66, the OPS bearing N-43, the light that logged the player N-58), saved, and one gate: N-65, N-66, N-67 and N-70's stones ask whether the night has had one and take it when they happen (N-68 and N-69 already did; N-43 and N-58 are logged only). 0: nothing logged, each of them as it was merged."));
  TAutoConsoleVariable<int32> CvYouFile(TEXT("s47.dossier.YouFile"),1,TEXT("STUDY-20261205 (N-74b): 1 (default) from night 15 the first return to SARO after 20 game minutes and a mile away, from 22:00, with three entries from two nights in the study log: the records binder has UNKNOWN 0, a file typed in the player's own format whose case is the player (stage by the player's own rule; never named, filed or counted); new in INDEX until read, then one thought. 0: no such file."));
- TAutoConsoleVariable<int32> CvBack(TEXT("s47.ufo.CompassBack"),1,TEXT("COMPASS-BACK-20261205 (N-89): 1 (default) the three nights after a taking, when nothing real pulls the compass, the dash compass and the magnetometer's needle lean slowly (over 25 s, .3 of the way, 54 degrees at most, 2.5 degrees of sway) toward where the player was taken from, within 3 km. A real pull always goes first. No text. 0: as before."));
- TAutoConsoleVariable<int32> CvAnswer(TEXT("s47.ufo.AnswerBearing"),1,TEXT("UFO-TROPES-20261203 (#1): 1 (default) the receiver's answer plays the player's own sounds from out on the land tonight, pencils a line toward where, and leaves marks waiting there. 0: as before."));
-
- IConsoleVariable* Cv(EKind K)
- {
-  switch(K)
-  {
-  case EKind::Pacer:return CvPacer.AsVariable();
-  case EKind::RadioSweep:return CvRadio.AsVariable();
-  case EKind::DevicesPoint:return CvDevices.AsVariable();
-  case EKind::Compass:return CvCompass.AsVariable();
-  case EKind::DogWave:return CvDogs.AsVariable();
-  case EKind::ShadowPass:return CvShadow.AsVariable();
-  case EKind::OdoMiles:return CvOdo.AsVariable();
-  case EKind::SleepVisit:return CvSleep.AsVariable();
-  case EKind::AnswerBearing:return CvAnswer.AsVariable();
-  default:return nullptr;
-  }
- }
  uint32 Mix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  double Wrap180(double D){D=FMath::Fmod(D+180.,360.);if(D<0)D+=360.;return D-180.;}
  double Wrap360(double D){D=FMath::Fmod(D,360.);return D<0?D+360.:D;}
@@ -156,7 +129,7 @@ namespace S47UfoTropesLocal
 
 
 // ---------------------------------------------------------------- switches and the Hive's say
-bool S47UfoTropes::On(EKind K){using namespace S47UfoTropesLocal;const IConsoleVariable* V=Cv(K);return V&&V->GetInt()!=0;}
+bool S47UfoTropes::On(EKind K){return int32(K)>=0&&int32(K)<int32(EKind::Count);}
 const TCHAR* S47UfoTropes::Name(EKind K)
 {using namespace S47UfoTropesLocal;
  static const TCHAR* const N[]={TEXT("pacer"),TEXT("radio"),TEXT("devices"),TEXT("compass"),TEXT("dogs"),TEXT("shadow"),TEXT("odometer"),TEXT("sleep"),TEXT("answer")};
@@ -265,7 +238,7 @@ bool S47UfoTropes::CompassPick(const TArray<FS47OmenSource>& In,const FVector& W
  }
  return bAny;
 }
-bool S47UfoTropes::PlaceBackOn(){using namespace S47UfoTropesLocal;return CvBack.GetValueOnGameThread()!=0;}
+bool S47UfoTropes::PlaceBackOn(){return true;}
 double S47UfoTropes::PlacePull(bool bOn,int32 Night,int32 TakenOn,double DistM)
 {using namespace S47UfoTropesLocal;
  if(!bOn||TakenOn<=0||!FMath::IsFinite(DistM)||DistM<0||DistM>PlaceReachM)return 0;
@@ -340,7 +313,7 @@ FString S47UfoTropes::RecordOf(EKind K,const FString& Clock,int32 A,double Deg,d
 }
 
 // ---------------------------------------------------------------- RETRACE-20261205 (N-68): yesterday's route (pure, and the book)
-bool S47UfoTropes::RetraceOn(){using namespace S47UfoTropesLocal;return CvRetrace.GetValueOnGameThread()!=0;}
+bool S47UfoTropes::RetraceOn(){return true;}
 bool S47UfoTropes::RetraceDue(int32 Night,int32 Week,int32 LastNight,double DroveMinutes)
 {
  if(Night<RetraceFrom||DroveMinutes<DroveMinMin||LastNight>=Night)return false;
@@ -1717,21 +1690,15 @@ bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
 {using namespace S47UfoTropesLocal;
  bool bOk=true;
  auto Check=[&](bool bCond,const FString& What){Lines.Add(FString::Printf(TEXT("%s ufo tropes: %s"),bCond?TEXT("ok"):TEXT("FAIL"),*What));bOk&=bCond;};
- // the switches: each 0 is the old game
+ // all tropes are permanently enabled; with Hive consent and gates met, Want is true
  {
-  bool bAllOff=true,bAllOn=true;
+  bool bAllOn=true;
   for(int32 I=0;I<int32(EKind::Count);++I)
   {
-   IConsoleVariable* V=Cv(EKind(I));if(!V){bAllOff=false;continue;}
-   const int32 Was=V->GetInt();const EConsoleVariableFlags Pri=EConsoleVariableFlags(V->GetFlags()&ECVF_SetByMask);
-   V->Set(0,Pri);
    FGate G;G.Night=25;G.Week=4;G.Hour=24;G.bDriving=G.bOnAir=G.bBearing=G.bNearTown=G.bLureIgnored=G.bAtSaro=G.bTakenJust=G.bHive=true;G.EmitTrials=6;G.EmitReact=.1f;G.HiveSay=1;
-   bAllOff&=!Want(EKind(I),G);
-   V->Set(1,Pri);
-   bAllOn&=Want(EKind(I),G);
-   V->Set(Was,Pri);
+   bAllOn&=On(EKind(I))&&Want(EKind(I),G);
   }
-  Check(bAllOff&&bAllOn,TEXT("every trope off with its switch at 0; with the Hive's yes and its gates met, on with it at 1"));
+  Check(bAllOn,TEXT("every trope is enabled and wants when the Hive's yes and its gates are met"));
  }
  // Tom's gates
  {
@@ -1924,11 +1891,8 @@ bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
   FRouteBook Old;Old.Load(S47J::FObj());
   Check(bStep&&bRoll&&bSave&&Full.Today.Num()<=RouteMax&&Full.Today.Num()>RouteMax/2&&Skip.PrevNight==0&&Skip.Prev.Num()==0&&Old.Prev.Num()==0&&Old.Night==0,
    FString::Printf(TEXT("retrace part 5: the route book keeps a point a 15 s at night, rolls to yesterday, thins when full, forgets a skipped night, survives a Continue; an older save has none (%d%d%d)"),bStep,bRoll,bSave));
-  // the switch: 0 keeps no route (and so no light)
   FRouteBook Off;for(int32 I=0;I<40;++I)Off.Note(false,16,22.,true,true,I*20.,0,80000.+I*15.,15.);
-  IConsoleVariable* V=CvRetrace.AsVariable();const int32 WasOn=V->GetInt();const EConsoleVariableFlags Pri=EConsoleVariableFlags(V->GetFlags()&ECVF_SetByMask);
-  V->Set(0,Pri);const bool bOff=!RetraceOn();V->Set(1,Pri);const bool bOn=RetraceOn();V->Set(WasOn,Pri);
-  Check(Off.Today.Num()==0&&Off.Night==0&&bOff&&bOn,TEXT("retrace part 6: with s47.ufo.Retrace 0 no route is kept and no light comes"));
+  Check(Off.Today.Num()==0&&Off.Night==0&&RetraceOn(),TEXT("retrace part 6: with bOn false no route is kept and RetraceOn is enabled"));
  }
  // STUDY-20261205 (N-74): the log, the gate and UNKNOWN 0, in named parts (the game's book is kept aside and put back)
  {

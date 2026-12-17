@@ -46,15 +46,13 @@ namespace S47StressLocal
 	// N-72: with a scar the dark's worry is lifted toward this, over the breathing's mark and the reach of the breath (0.6), still under
 	// a danger right on the player (0.9): an honest exception the player can learn
 	constexpr double ScarWorry = 0.7;
-	TAutoConsoleVariable<int32> CvDarkAfter(TEXT("s47.body.DarkAfter"), 1,
-		TEXT("N-72: 1 (default) the nights after a taking (night + 1, + 2, + 3: full, a little less, least) the dark outside without a lamp lifts the strain over the breathing's mark: heavy breath, the dark edge, the narrower view, and the breath is heard a few metres off by the small ones. A lit lamp or indoors at SARO calms it at once. 0 exactly as before."));
 	constexpr double DarkLeast = 0.12, DarkMost = 0.26, HushWorry = 0.15;
-	// S47: sneak.Felt and sneak.RealHeart always enabled (cvars burned in)
+	// S47: sneak.Felt, sneak.RealHeart and body.DarkAfter always enabled (cvars burned in)
 	constexpr double HideEase = 0.6, HeartNear = 0.2, HideSayEvery = 180;
 }
 
 bool FS47Stress::FeltOn() { return true; }
-bool FS47Stress::DarkAfterOn() { return S47StressLocal::CvDarkAfter.GetValueOnGameThread() != 0; }
+bool FS47Stress::DarkAfterOn() { return true; }
 double FS47Stress::ScarFor(int32 TakenNight, int32 Night)
 {
 	if (TakenNight <= 0) return 0.0;

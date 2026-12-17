@@ -47,13 +47,12 @@ namespace
  constexpr double AftermathDay=86400;
  constexpr double CowOutOfSight=90; // metres from the middle of the pasture: nothing changes where it could be watched
  constexpr double CowCloseEnough=40;
- // N-87 (S47Aftermath.h)
- TAutoConsoleVariable<int32> CVarS47WatchSlow(TEXT("s47.body.WatchSlow"),1,TEXT("N-87: from 18:00 of the night after a taking, for two nights, the watch on the screen loses 3 minutes an hour (12 at most, never showing :47); the real clock, the OPS clock, the printer and the radio stay right. Six seconds at OPS sets it, with one line. 0 = the watch shows the real clock."),ECVF_Default);
+ // N-87 (S47Aftermath.h): WatchSlow always enabled (body cvar burned in)
  FString DreadHm(double Clock){const int32 S=int32(FMath::Fmod(FMath::Max(0.,Clock),AftermathDay));return FString::Printf(TEXT("%02d:%02d"),S/3600,(S/60)%60);}
  FString DreadCapital(FString S){S.TrimStartAndEndInline();if(!S.IsEmpty())S[0]=FChar::ToUpper(S[0]);return S;}
 }
 
-bool FS47Aftermath::WatchSlowOn(){return CVarS47WatchSlow.GetValueOnAnyThread()!=0;}
+bool FS47Aftermath::WatchSlowOn(){return true;}
 bool FS47Aftermath::QuietGapOn(){return true;}
 bool FS47Aftermath::GapTapeOn(){return true;}
 bool FS47Aftermath::AheadNoteOn(){return true;}

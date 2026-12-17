@@ -594,13 +594,12 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   Check(bNone&&bRead&&Row==FString::Printf(TEXT("Ward's reply due 08:00: $%d"),WardPay)&&S.WardDueRow().IsEmpty(),TEXT("LOOP-R1: NOW says when Dr. Ward's reply on a jar is due and what it pays, until it comes"));
   S.Stop();
  }
- { // N-73 (s47.body.Nosebleed): the nose bleeding again is a sample for an hour, and the blood is paid once with the taking's
+ { // N-73 (Nosebleed): the nose bleeding again is a sample for an hour, and the blood is paid once with the taking's
   const FSwitchScope NoQuestions(TEXT("s47.field.Questions"),0);
-  const FSwitchScope NoHair(TEXT("s47.body.HairOut"),0); // (N-88 has its own block below: here the taking gives blood only, as before)
   const double Now=Night3+23*3600.;
   FString Words;
   {
-   // the taking at Now, its blood taken within 8 h (BloodFor); the bleed a night later, its blood taken within the hour: two jars
+   // the taking at Now, its blood taken within 8 h (BloodFor); the bleed a night later, its blood taken within the hour (priority over hair); then the hair jar
    const double Tk=Now,Bl=Now+86400.+1800.;
    const FString TakenKey=FString::Printf(TEXT("taken-3-%d"),int32(Tk)),BleedKey=S47Nosebleed::Key(4,Bl);
    FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.DayNumber=3;
@@ -609,10 +608,10 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
    const int32 J1=S.TakeSampleAt(0,0,Words);
    S.WorldClock=Bl+600.;S.DayNumber=4;
    S.RecordEvidence(BleedKey,S47Nosebleed::Line());
-   const int32 J2=S.TakeSampleAt(0,0,Words);const int32 J3=S.TakeSampleAt(0,0,Words);
-   const FS47FieldSamples::FSample* A=S.Samples.Find(J1);const FS47FieldSamples::FSample* B=S.Samples.Find(J2);
-   Check(J1>0&&J2>0&&J3==0&&A&&B&&A->Kind==EKind::Blood&&B->Kind==EKind::Blood&&A->Ref==TakenKey&&B->Ref==BleedKey,
-    TEXT("N-73: a taking within 8 h gives the first blood jar, a bleed on a later night within the hour the second"));
+   const int32 J2=S.TakeSampleAt(0,0,Words);const int32 J3=S.TakeSampleAt(0,0,Words);const int32 J4=S.TakeSampleAt(0,0,Words);
+   const FS47FieldSamples::FSample* A=S.Samples.Find(J1);const FS47FieldSamples::FSample* B=S.Samples.Find(J2);const FS47FieldSamples::FSample* C=S.Samples.Find(J3);
+   Check(J1>0&&J2>0&&J3>0&&J4==0&&A&&B&&C&&A->Kind==EKind::Blood&&B->Kind==EKind::Blood&&C->Kind==EKind::Hair&&A->Ref==TakenKey&&B->Ref==BleedKey,
+    TEXT("N-73: a taking within 8 h gives the first blood jar, a bleed on a later night within the hour the second, then the taking's hair jar"));
    Check(S.BloodPayRef(BleedKey)==TakenKey&&S.BloodPayRef(TEXT("sample.jar1"))==TEXT("sample.jar1")&&S.BloodPayRef(TakenKey)==TakenKey,TEXT("N-73: with no source its pay ref is the taking's key; other refs are their own"));
    S.WorldClock=4*86400.+2*3600.;S.JarsForBench();S.ReadJar(J1,Words);S.ReadJar(J2,Words);
    S.WorldClock=4*86400.+8*3600.+60;S.DayNumber=5;
@@ -636,10 +635,6 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
    S.WardReplies();
    const FS47FieldSamples::FSample* PA=S.Samples.Find(J1);const FS47FieldSamples::FSample* PB=S.Samples.Find(J2);
    Check(J1>0&&J2>0&&PA&&PB&&PA->WardAt>=0&&PB->WardAt>=0&&((PA->Paid>0)!=(PB->Paid>0)),TEXT("N-73: with a source on each jar the pair still pays once"));
-   {
-    const FSwitchScope Off(TEXT("s47.body.Nosebleed"),0);
-    Check(S.BloodPayRef(BleedKey)==BleedKey,TEXT("N-73: with s47.body.Nosebleed 0 no pay ref is changed"));
-   }
    S.Stop();
   }
   FS47FreeformSession L(nullptr);L.Begin(nullptr);L.TestLiveRules();L.DayNumber=3;
@@ -648,14 +643,9 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   L.WorldClock=Now-600+S47Nosebleed::BleedFor-60;const int32 InTime=L.TakeSampleAt(0,0,Words);
   Check(Late==0&&InTime>0,TEXT("N-73: the bleed's blood can be taken for an hour, not after"));
   L.Stop();
-  FS47FreeformSession O(nullptr);O.Begin(nullptr);O.TestLiveRules();O.DayNumber=3;
-  O.RecordEvidence(S47Nosebleed::Key(3,Now-600),S47Nosebleed::Line());O.WorldClock=Now;
-  {const FSwitchScope Off(TEXT("s47.body.Nosebleed"),0);Check(O.TakeSampleAt(0,0,Words)==0,TEXT("N-73: with s47.body.Nosebleed 0 the bleed is no sample"));}
-  O.Stop();
  }
- { // N-88 (s47.body.HairOut): the hair where the head lay, for 60 h; cut or shed at the bench through N-74's one-per-night gate
+ { // N-88 (HairOut): the hair where the head lay, for 60 h; cut or shed at the bench through N-74's one-per-night gate
   const FSwitchScope NoQuestions(TEXT("s47.field.Questions"),0);
-  const FSwitchScope On(TEXT("s47.body.HairOut"),1);
   const S47J::FObj KeepBook=S47UfoTropes::SaveRetrace();
   const double Tk=Night3+23*3600.;
   const FString TakenKey=FString::Printf(TEXT("taken-3-%d"),int32(Tk));

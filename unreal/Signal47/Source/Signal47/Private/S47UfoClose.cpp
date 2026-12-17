@@ -48,8 +48,7 @@
 
 namespace S47UfoCloseLocal
 {
-	TAutoConsoleVariable<int32> CvWeekly(TEXT("s47.ufo.CraftWeekly"), 1, TEXT("UFO-CLOSE-20261203 (1): from night 5, between 22:00 and 05:00, a structured craft passes low over the player (the nearest point under 150 m), silent, lamps turning and pulsing; the night goes still before it and the pad hums under it. Week 2 about one, week 3 two, week 4 three, on the Hive's craft nights or the seed's. A real omen source; seen, a field record. The highway's craft may come from 22:00 on those nights. 0: as before."));
-	TAutoConsoleVariable<int32> CvWired(TEXT("s47.ufo.CraftHiveWired"), 1, TEXT("UFO-CLOSE-20261203, HIVE-MARK-20261203 (W3): 1 (default since the author asks for the whole weekly quota): the weekly craft comes only on the nights the Hive's author named (S47UfoClose::PlanCraft): the Hive chooses which nights, the count stays 1, 2, 3 in weeks 2, 3, 4 (week 4 nights 22-24). Needs s47.hive.LureHook (else as 0). 0: the week's quota by the seed, the Hive's plan read."));
+	// S47: CraftWeekly, CraftHiveWired, LandingStays, CarDiesCraft, SaroWindows, CraftHorizon, CraftHorizonGlow burned in
 	// HIVE-MARK-20261203 (TOTAL-PAKKE.md 2.4 H, W3): the craft's lamps pulse in the Hive's mark (S47HiveMark::LampPulse); the fallback is
 	// the old pulse
 	double MarkPulse(const US47Main* M, int32 Night, double T, double Period, double Fallback, bool* bOutShown = nullptr)
@@ -75,15 +74,8 @@ namespace S47UfoCloseLocal
 	}
 	// MARK-WORLD-SHOTS-20261203: the night the weekly pass's own lamps last pulsed in the Hive's mark (PassMarkedNight), read only
 	int32 UcPassMarkedNight = 0;
-	TAutoConsoleVariable<int32> CvStays(TEXT("s47.ufo.LandingStays"), 1, TEXT("UFO-CLOSE-20261203 (2): from night 15 a landing waits on the ground (lamps low, the gear and the animals near it disturbed) until the player is within 150 m, holds while looked at, and lifts straight up, fast and silent; close, a field record. 0: as before."));
-	TAutoConsoleVariable<int32> CvCar(TEXT("s47.ufo.CarDiesCraft"), 1, TEXT("UFO-CLOSE-20261203 (3): from night 8 and 22:00, about half of car_dies: the craft hangs silent over the truck 2 to 4 s (light down through the windshield, the compass spins, the radio a bare carrier, the engine dies), then gone and the engine catches. Never with the truck pulse or a scripted stall. 0: as before."));
-	TAutoConsoleVariable<int32> CvSaro(TEXT("s47.ufo.SaroWindows"), 1, TEXT("UFO-CLOSE-20261203 (4): week 3 on, rarely, inside SARO from 22:00: light floods in at every window from above, the frames' shadows sweep the floor, the screens roll, the lamps go out, then dark and the lamps come back. No taking. 0: as before."));
 
 	const TCHAR* const CraftActs[] = { TEXT("close_pass"), TEXT("highway_ufo"), TEXT("car_light"), TEXT("landing"), TEXT("flyover") };
-
-	TAutoConsoleVariable<int32> CvHorizon(TEXT("s47.ufo.CraftHorizon"), 1, TEXT("CRAFT-HORIZON-20261204 (RANKING N-03): 1 on foot the weekly craft first shows low over a known outline (the mesa, the land west of the station; else straight ahead) 0.7 to 2.6 km off in front of the view, stands there gliding until the player has looked at it 3 s (or 90 s pass), then comes in (the lamps dim and the crickets stop as it nears) and passes over as before. Not looked at in 90 s, or at the wheel: it passes as before. 0: exactly as before."));
-
-	TAutoConsoleVariable<int32> CvHorizonGlow(TEXT("s47.ufo.CraftHorizonGlow"), 1, TEXT("CRAFT-HORIZON-20261205 (N-50): 1 the craft holding on the horizon is drawn about 58 px wide at 1080p (was 32), its lamps sized to it, its ground beam and white fill stronger with a slow pulse (about 6 s), so it reads as a craft and not a red smudge; it comes in as before. 0: exactly as before."));
 
 	// N-47 (s47.perf.ActStart): the horizon's outline scan carried over frames (7 lines a frame), from the eye and feet of its first frame
 	struct FHScan
@@ -658,11 +650,11 @@ namespace S47UfoCloseLocal
 }
 
 // ---------------------------------------------------------------- switches
-bool S47UfoClose::CraftWeeklyOn() { return S47UfoCloseLocal::CvWeekly.GetValueOnGameThread() > 0; }
-bool S47UfoClose::HiveWiredOn() { return S47UfoCloseLocal::CvWired.GetValueOnGameThread() > 0 && S47HiveAuthor::LureHookOn(); }
-bool S47UfoClose::LandingStaysOn() { return S47UfoCloseLocal::CvStays.GetValueOnGameThread() > 0; }
-bool S47UfoClose::CarDiesCraftOn() { return S47UfoCloseLocal::CvCar.GetValueOnGameThread() > 0; }
-bool S47UfoClose::SaroWindowsOn() { return S47UfoCloseLocal::CvSaro.GetValueOnGameThread() > 0; }
+bool S47UfoClose::CraftWeeklyOn() { return true; }
+bool S47UfoClose::HiveWiredOn() { return S47HiveAuthor::LureHookOn(); }
+bool S47UfoClose::LandingStaysOn() { return true; }
+bool S47UfoClose::CarDiesCraftOn() { return true; }
+bool S47UfoClose::SaroWindowsOn() { return true; }
 
 // ---------------------------------------------------------------- pure
 bool S47UfoClose::HoursOk(int32 Night, double NightHour) { return Night >= FromNight && NightHour >= FromHour && NightHour < UntilHour; }
@@ -738,7 +730,7 @@ int32 S47UfoClose::RiseStep(FRiseScan& S, int32 Budget, TFunctionRef<bool(double
 	return Used;
 }
 
-bool S47UfoClose::CraftHorizonOn() { return S47UfoCloseLocal::CvHorizon.GetValueOnGameThread() > 0; }
+bool S47UfoClose::CraftHorizonOn() { return true; }
 int32 S47UfoClose::HorizonPick(const FVector& Feet, const FVector& ViewForward, TArrayView<const FHorizonCand> Cands)
 {
 	const FVector2D F = FVector2D(ViewForward.X, ViewForward.Z).GetSafeNormal();
@@ -792,7 +784,7 @@ FVector S47UfoClose::ApproachAt(const FVector& From, const FVector& To, double T
 	const double K = FMath::Clamp(T / ApproachSeconds, 0., 1.);
 	return FMath::Lerp(From, To, K * K * (3. - 2. * K));
 }
-bool S47UfoClose::HorizonGlowOn() { return S47UfoCloseLocal::CvHorizonGlow.GetValueOnGameThread() > 0; }
+bool S47UfoClose::HorizonGlowOn() { return true; }
 double S47UfoClose::HorizonWidth(double DistM)
 {
 	const bool bGlow = HorizonGlowOn();
@@ -809,7 +801,7 @@ bool S47UfoClose::DevHorizon(US47Main* M)
 	EndPass(M, TEXT("F10"));
 	StartPass(M, NightNow(M));
 	for (int32 Guard = 0; G().P.Scan.bPending && Guard < 8; ++Guard) StepScan(M, G().P); // N-47: the scan finished at once for the F10 lines
-	UE_LOG(LogTemp, Display, TEXT("S47: ufo close: F10 craft from the horizon (%s)"), G().P.bHorizon ? TEXT("on the horizon") : TEXT("s47.ufo.CraftHorizon 0 or at the wheel: the pass as before"));
+	UE_LOG(LogTemp, Display, TEXT("S47: ufo close: F10 craft from the horizon (%s)"), G().P.bHorizon ? TEXT("on the horizon") : TEXT("at the wheel: the pass as before"));
 	return G().P.bHorizon;
 }
 bool S47UfoClose::DevCraftAt(FVector& Out)
