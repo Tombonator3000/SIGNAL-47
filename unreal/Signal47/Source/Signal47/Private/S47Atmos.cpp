@@ -302,10 +302,10 @@ namespace S47AtmosLocal
 	// ---- the rose afterglow (ATMOS2) ----
 	TAutoConsoleVariable<float> CvRose(TEXT("s47.dusk.Rose"), 1.f,
 		TEXT("ATMOS2-20261119: the rose afterglow after sunset (Tom's target): a rose veil over the sky and rose in the sky's light on the land. 0: none, as before."));
-	TAutoConsoleVariable<float> CvRoseVeil(TEXT("s47.dusk.RoseVeil"), .38f, TEXT("Rose afterglow: the veil's opacity over the sky at its fullest."));
-	TAutoConsoleVariable<float> CvRoseGain(TEXT("s47.dusk.RoseGain"), 2.2f, TEXT("Rose afterglow: the veil's brightness (times the sky's own at that light)."));
+	TAutoConsoleVariable<float> CvRoseVeil(TEXT("s47.dusk.RoseVeil"), .14f, TEXT("Rose afterglow: the veil's opacity over the sky at its fullest."));
+	TAutoConsoleVariable<float> CvRoseGain(TEXT("s47.dusk.RoseGain"), 1.25f, TEXT("Rose afterglow: the veil's brightness (times the sky's own at that light)."));
 	TAutoConsoleVariable<float> CvRoseSat(TEXT("s47.dusk.RoseSat"), .3f, TEXT("Rose afterglow: 0 a soft dusty rose, 1 a saturated salmon pink (Tom's target)."));
-	TAutoConsoleVariable<float> CvRoseSky(TEXT("s47.dusk.RoseSky"), .6f, TEXT("Rose afterglow: how far the sky's light on the land turns rose at its fullest."));
+	TAutoConsoleVariable<float> CvRoseSky(TEXT("s47.dusk.RoseSky"), .30f, TEXT("Rose afterglow: how far the sky's light on the land turns rose at its fullest."));
 	float RoseK = 0.f;
 	TWeakObjectPtr<UStaticMeshComponent> RoseVeil;
 	TWeakObjectPtr<UMaterialInstanceDynamic> RoseMid;
@@ -411,7 +411,7 @@ double S47Atmos::RoseAt(double El, double Clock)
 	return FMath::Clamp(In * Out * Before, 0.0, 1.0);
 }
 float S47Atmos::RoseNow() { return S47AtmosLocal::RoseK; }
-FLinearColor S47Atmos::RoseColor() { return FMath::Lerp(FLinearColor(1.f, .62f, .66f), FLinearColor(1.f, .38f, .45f), FMath::Clamp(S47AtmosLocal::CvRoseSat.GetValueOnGameThread(), 0.f, 1.f)); }
+FLinearColor S47Atmos::RoseColor() { return FMath::Lerp(FLinearColor(1.00f, .88f, .68f), FLinearColor(1.00f, .76f, .48f), FMath::Clamp(S47AtmosLocal::CvRoseSat.GetValueOnGameThread(), 0.f, 1.f)); }
 float S47Atmos::RoseSkyShare() { return FMath::Clamp(S47AtmosLocal::CvRoseSky.GetValueOnGameThread(), 0.f, 1.f); }
 
 void S47Atmos::StepRose(UWorld* World, double LightSunElevDeg, double GameClockOfDay, double Daylight)

@@ -363,11 +363,11 @@ void AS47Web::BuildCalichePilotNature()
 		double RoadMarginCm;
 	};
 	static const FPilotFamilySpec Specs[] = {
-		{ TEXT("Grass_A"),     34,   90, false, 0.72, 1.35, 3.0, false, 185.0 },
-		{ TEXT("Grass_B"),     34,   90, false, 0.72, 1.35, 3.0, false, 185.0 },
-		{ TEXT("Sage_A"),      18,  220, true,  0.68, 1.32, 4.5, false, 330.0 },
-		{ TEXT("Sage_B"),      18,  220, true,  0.68, 1.32, 4.5, false, 330.0 },
-		{ TEXT("Sage_C"),      16,  220, true,  0.68, 1.32, 4.5, false, 330.0 },
+		{ TEXT("Grass_A"),     44,  140, false, 0.82, 1.52, 3.0, false, 185.0 },
+		{ TEXT("Grass_B"),     44,  140, false, 0.82, 1.52, 3.0, false, 185.0 },
+		{ TEXT("Sage_A"),      18,  240, true,  0.72, 1.38, 4.5, false, 310.0 },
+		{ TEXT("Sage_B"),      18,  240, true,  0.72, 1.38, 4.5, false, 310.0 },
+		{ TEXT("Sage_C"),      16,  240, true,  0.72, 1.38, 4.5, false, 310.0 },
 		{ TEXT("Caliche_A"),   18,  110, false, 0.55, 1.25, 2.5, false, 185.0 },
 		{ TEXT("Caliche_B"),   18,  110, false, 0.55, 1.25, 2.5, false, 185.0 },
 		{ TEXT("Sandstone_A"), 12,  140, true,  0.42, 1.20, 6.0, false, 185.0 },
@@ -467,7 +467,7 @@ void AS47Web::BuildCalichePilotNature()
 	auto CanPlaceAt = [&](double FuelX, double FuelZ, FVector& OutPoint, FVector& OutNormal) -> bool
 	{
 		// Keep Caliche Motor Service forecourt, canopy, shop, backrooms, and pump approaches clear.
-		if (FuelX >= 7950.0 && FuelX <= 8003.5 && FuelZ >= 2036.0 && FuelZ <= 2096.0) return false;
+		if (FuelX >= 7950.0 && FuelX <= 7995.5 && FuelZ >= 2044.0 && FuelZ <= 2089.5) return false;
 		const FVector ProbeWorld = FuelFrame.TransformPosition(S47Three::ToUE(FuelX, 0.0, FuelZ));
 		for (const FBox& B : SiteBoxes)
 		{
@@ -548,9 +548,18 @@ void AS47Web::BuildCalichePilotNature()
 		const double Z = Rng.FRandRange(1860.0, 2240.0);
 		Hubs.Add({ X, Z, Rng.FRandRange(3.0, 8.5), Rng.FRandRange(0.65, 1.0) });
 	}
+	// Macro scrub carpet on the plain directly behind the station/canopy/MESA sign & along C3 east shoulder.
+	for (int32 K = 0; K < 45; ++K)
+	{
+		Hubs.Add({ Rng.FRandRange(7960.0, 8055.0), Rng.FRandRange(1945.0, 2044.0), Rng.FRandRange(3.5, 9.0), 0.95 });
+	}
+	for (int32 K = 0; K < 24; ++K)
+	{
+		Hubs.Add({ Rng.FRandRange(8000.0, 8042.0), Rng.FRandRange(2044.0, 2104.0), Rng.FRandRange(2.8, 6.5), 0.92 });
+	}
 
 	int32 Total = 0;
-	constexpr int32 TargetMax = 9600;
+	constexpr int32 TargetMax = 15000;
 	auto TryAddSample = [&](double FuelX, double FuelZ, bool bLowOnly)
 	{
 		if (Total >= TargetMax) return;
@@ -643,7 +652,7 @@ void AS47Web::BuildCalichePilotNature()
 	};
 	TArray<FNmBatch> NmBatches;
 	FRandomStream NmRng(19860428);
-	int32 FallbackStaticBudget = 48;
+	int32 FallbackStaticBudget = 72;
 	for (const FNmFeatureSpec& NmSpec : NmSpecs)
 	{
 		UStaticMesh* NmMesh = LoadObject<UStaticMesh>(nullptr, NmSpec.AssetPath);
@@ -911,11 +920,23 @@ void AS47Web::BuildCalichePilotNature()
 		return OutMaxX >= OutMinX;
 	};
 
-	// Bolke 7A (6B polish): 2K Megascans gravel edge decals + clustered warm NM sandstone pebbles along pump_in/pump_out/approach & sign/island transitions.
+	// Bolke 7A + Bolke 12A: 2K Megascans weathered concrete apron, sun-bleached/cracked asphalt, wide rocky gravel shoulder,
+	// expansion joints, joint weeds, wall/canopy grime, and layered background sandstone mesas in Caliche_E.
+	// CRITICAL: SortOrder on ground decals stays strictly < -5 so S47StationGrime (-5) oil/tyre/threshold decals always draw cleanly on top.
 	UMaterialInterface* MatFabSurfaceDecal = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/M_Fab1123_SurfaceDecal.M_Fab1123_SurfaceDecal"));
+	UMaterialInterface* MatEwWallBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/EastWing/Decals/M_EW_GrimeWallBase.M_EW_GrimeWallBase"));
 	UTexture* TexGravelBC = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_GravelRoad_BaseColor.T_Fab1123_GravelRoad_BaseColor"));
 	UTexture* TexGravelN = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_GravelRoad_Normal.T_Fab1123_GravelRoad_Normal"));
 	UTexture* TexGravelORH = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_GravelRoad_ORH.T_Fab1123_GravelRoad_ORH"));
+	UTexture* TexConcreteBC = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261126/Surfaces/T_Fab1126_ConcreteSlab_BaseColor.T_Fab1126_ConcreteSlab_BaseColor"));
+	UTexture* TexConcreteN = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261126/Surfaces/T_Fab1126_ConcreteSlab_Normal.T_Fab1126_ConcreteSlab_Normal"));
+	UTexture* TexConcreteORH = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261126/Surfaces/T_Fab1126_ConcreteSlab_ORH.T_Fab1126_ConcreteSlab_ORH"));
+	UTexture* TexCrackedBC = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_CrackedMud_BaseColor.T_Fab1123_CrackedMud_BaseColor"));
+	UTexture* TexCrackedN = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_CrackedMud_Normal.T_Fab1123_CrackedMud_Normal"));
+	UTexture* TexCrackedORH = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_CrackedMud_ORH.T_Fab1123_CrackedMud_ORH"));
+	UTexture* TexStuccoBC = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261126/Surfaces/T_Fab1126_OldStucco_BaseColor.T_Fab1126_OldStucco_BaseColor"));
+	UTexture* TexStuccoN = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261126/Surfaces/T_Fab1126_OldStucco_Normal.T_Fab1126_OldStucco_Normal"));
+	UTexture* TexStuccoORH = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261126/Surfaces/T_Fab1126_OldStucco_ORH.T_Fab1126_OldStucco_ORH"));
 	UStaticMesh* MeshPebA = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_PileRock.SM_Fab1116_PileRock"));
 	UStaticMesh* MeshPebB = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_ClusterRock.SM_Fab1116_ClusterRock"));
 
@@ -940,53 +961,142 @@ void AS47Web::BuildCalichePilotNature()
 		DrivewaySamples.Add({ FZ, MinHitX, MaxHitX });
 	}
 
-	int32 DrivewayDecalCount = 0;
-	auto PlaceGravelSurfaceDecal = [&](const FString& CompName, const FVector& SurfPt, double RadiusAlongM, double RadiusAcrossM,
-		double TangentDX, double TangentDZ, float OpacityVal)
+	struct FSurfaceDecalStyle
 	{
-		if (!IsValid(MatFabSurfaceDecal) || !IsValid(TexGravelBC) || !IsValid(TexGravelN) || !IsValid(TexGravelORH)) return;
-		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(MatFabSurfaceDecal, Host);
-		if (!IsValid(Mid)) return;
+		UTexture* BC = nullptr;
+		UTexture* N = nullptr;
+		UTexture* ORH = nullptr;
+		float SpanM = 2.4f;
+		double FadeFrac = 0.48;
+		double TearFrac = 0.42;
+		float TearSpan = 0.85f;
+		FLinearColor Tint = FLinearColor(1.f, 1.f, 1.f, 1.f);
+		float Opacity = 0.8f;
+		float NormalStrength = 1.0f;
+		float AOStrength = 0.85f;
+		float RoughScale = 1.0f;
+		float RoughAdd = 0.06f;
+		int32 SortOrder = -6;
+		bool bProjectUp = false;
+		float DepthCm = 40.f;
+	};
+	const FSurfaceDecalStyle GravelStyle{
+		TexGravelBC, TexGravelN, TexGravelORH, 2.0f, 0.44, 0.36, 0.85f,
+		FLinearColor(1.12f, 0.93f, 0.74f, 1.f), 0.86f, 1.35f, 1.0f, 1.0f, 0.08f, -6, false, 40.f
+	};
+	const FSurfaceDecalStyle ConcreteApronStyle{
+		TexConcreteBC, TexConcreteN, TexConcreteORH, 3.0f, 0.16, 0.08, 0.75f,
+		FLinearColor(1.16f, 1.09f, 0.98f, 1.f), 0.90f, 1.25f, 1.0f, 1.0f, 0.08f, -8, false, 40.f
+	};
+	const FSurfaceDecalStyle WornAsphaltStyle{
+		TexConcreteBC, TexConcreteN, TexConcreteORH, 3.0f, 0.24, 0.18, 0.80f,
+		FLinearColor(1.04f, 1.00f, 0.94f, 1.f), 0.68f, 1.20f, 0.95f, 1.0f, 0.14f, -7, false, 40.f
+	};
+	const FSurfaceDecalStyle AsphaltCrackStyle{
+		TexCrackedBC, TexCrackedN, TexCrackedORH, 1.8f, 0.35, 0.22, 0.70f,
+		FLinearColor(0.38f, 0.35f, 0.32f, 1.f), 0.38f, 1.15f, 0.95f, 1.0f, 0.10f, -6, false, 40.f
+	};
 
-		const float SpanM = 2.4f;
-		const double FadeM = 0.48 * RadiusAcrossM;
-		const double TearM = 0.42 * RadiusAcrossM;
+	int32 DrivewayDecalCount = 0;
+	int32 ForecourtApronCount = 0;
+	int32 MacroOverlayCount = 0;
+	auto PlaceSurfaceDecal = [&](const FString& CompName, const FVector& SurfPt, double RadiusAlongM, double RadiusAcrossM,
+		double TangentDX, double TangentDZ, const FSurfaceDecalStyle& Style, float OpacityOverride = -1.f) -> bool
+	{
+		if (!IsValid(MatFabSurfaceDecal) || !IsValid(Style.BC) || !IsValid(Style.N) || !IsValid(Style.ORH)) return false;
+		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(MatFabSurfaceDecal, Host);
+		if (!IsValid(Mid)) return false;
+
+		const double MinR = FMath::Min(RadiusAlongM, RadiusAcrossM);
+		const double FadeM = Style.FadeFrac * MinR;
+		const double TearM = Style.TearFrac * MinR;
 		const double WorldXm = SurfPt.X * 0.01;
 		const double WorldYm = SurfPt.Y * 0.01;
-		const double Ox = FMath::FloorToDouble(WorldXm / SpanM) * SpanM;
-		const double Oy = FMath::FloorToDouble(WorldYm / SpanM) * SpanM;
+		const double Ox = FMath::FloorToDouble(WorldXm / Style.SpanM) * Style.SpanM;
+		const double Oy = FMath::FloorToDouble(WorldYm / Style.SpanM) * Style.SpanM;
 		const FVector DirUE = FuelFrame.TransformVector(S47Three::DirToUE(FVector(TangentDX, 0.0, TangentDZ)));
 		const double TurnRad = FMath::Atan2(DirUE.Y, DirUE.X);
 
-		Mid->SetTextureParameterValue(TEXT("BaseColor"), TexGravelBC);
-		Mid->SetTextureParameterValue(TEXT("Normal"), TexGravelN);
-		Mid->SetTextureParameterValue(TEXT("ORH"), TexGravelORH);
+		Mid->SetTextureParameterValue(TEXT("BaseColor"), Style.BC);
+		Mid->SetTextureParameterValue(TEXT("Normal"), Style.N);
+		Mid->SetTextureParameterValue(TEXT("ORH"), Style.ORH);
 		Mid->SetVectorParameterValue(TEXT("Origin"), FLinearColor(float(Ox), float(Oy), 0.f, 0.f));
-		Mid->SetScalarParameterValue(TEXT("SpanM"), SpanM);
+		Mid->SetScalarParameterValue(TEXT("SpanM"), Style.SpanM);
 		Mid->SetVectorParameterValue(TEXT("Region"), FLinearColor(float(WorldXm - Ox), float(WorldYm - Oy), float(RadiusAlongM), float(RadiusAcrossM)));
 		Mid->SetScalarParameterValue(TEXT("Turn"), float(TurnRad));
 		Mid->SetScalarParameterValue(TEXT("Fade"), float(FadeM));
 		Mid->SetScalarParameterValue(TEXT("Tear"), float(TearM));
-		Mid->SetScalarParameterValue(TEXT("TearSpan"), 0.85f);
-		Mid->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.16f, 1.00f, 0.80f, 1.f));
-		Mid->SetScalarParameterValue(TEXT("Opacity"), OpacityVal);
-		Mid->SetScalarParameterValue(TEXT("NormalStrength"), 1.0f);
-		Mid->SetScalarParameterValue(TEXT("AOStrength"), 0.85f);
-		Mid->SetScalarParameterValue(TEXT("RoughnessScale"), 1.0f);
-		Mid->SetScalarParameterValue(TEXT("RoughnessAdd"), 0.06f);
+		Mid->SetScalarParameterValue(TEXT("TearSpan"), Style.TearSpan);
+		Mid->SetVectorParameterValue(TEXT("Tint"), Style.Tint);
+		Mid->SetScalarParameterValue(TEXT("Opacity"), OpacityOverride >= 0.f ? OpacityOverride : Style.Opacity);
+		Mid->SetScalarParameterValue(TEXT("NormalStrength"), Style.NormalStrength);
+		Mid->SetScalarParameterValue(TEXT("AOStrength"), Style.AOStrength);
+		Mid->SetScalarParameterValue(TEXT("RoughnessScale"), Style.RoughScale);
+		Mid->SetScalarParameterValue(TEXT("RoughnessAdd"), Style.RoughAdd);
 
-		const float HalfCm = float((FMath::Max(RadiusAlongM, RadiusAcrossM) + TearM + 0.10) * 100.0);
+		const float HalfCm = float((FMath::Max(RadiusAlongM, RadiusAcrossM) + TearM + 0.12) * 100.0);
 		UDecalComponent* DecalComp = NewObject<UDecalComponent>(Host, *CompName);
 		DecalComp->SetMobility(EComponentMobility::Movable);
 		DecalComp->SetDecalMaterial(Mid);
-		DecalComp->DecalSize = FVector(40.f, HalfCm, HalfCm);
+		DecalComp->DecalSize = FVector(Style.DepthCm, HalfCm, HalfCm);
 		DecalComp->FadeScreenSize = 0.001f;
-		DecalComp->SortOrder = 4;
+		DecalComp->SortOrder = Style.SortOrder;
 		DecalComp->SetupAttachment(HostRoot);
 		DecalComp->RegisterComponent();
-		DecalComp->SetWorldLocationAndRotation(SurfPt + FVector(0.0, 0.0, 4.0), FRotator(-90.f, 0.f, 0.f));
-		++DrivewayDecalCount;
+		const FVector Offset = Style.bProjectUp ? FVector(0.0, 0.0, -4.0) : FVector(0.0, 0.0, 4.0);
+		const FRotator Rot = Style.bProjectUp ? FRotator(90.f, 0.f, 0.f) : FRotator(-90.f, 0.f, 0.f);
+		DecalComp->SetWorldLocationAndRotation(SurfPt + Offset, Rot);
+		return true;
 	};
+
+	// Macro 1A: Weathered concrete forecourt apron (relies on T_Fab1126_ConcreteSlab's crisp expansion joints).
+	struct FApronSpec { const TCHAR* Name; double FuelX; double FuelZ; double RadAlong; double RadAcross; float Opacity; double TangDX; double TangDZ; };
+	static const FApronSpec ApronSpecs[] = {
+		{ TEXT("PilotConcreteShopFront"),   7985.3, 2071.4, 5.2, 2.2, 0.90f, 0.0, 1.0 },
+		{ TEXT("PilotConcreteShopOuter"),   7987.2, 2069.5, 4.5, 1.9, 0.86f, 0.0, 1.0 },
+		{ TEXT("PilotConcreteServiceBay"),  7985.6, 2081.8, 5.2, 2.3, 0.90f, 0.0, 1.0 },
+		{ TEXT("PilotConcretePumpIsland"),  7989.7, 2056.8, 7.6, 3.9, 0.82f, 0.0, 1.0 },
+	};
+	for (const FApronSpec& ASpec : ApronSpecs)
+	{
+		const FVector AProbe = FuelFrame.TransformPosition(S47Three::ToUE(ASpec.FuelX, 0.0, ASpec.FuelZ));
+		FVector ASurf, ANorm;
+		if (TraceWorldSurface(FVector2D(AProbe.X, AProbe.Y), ASurf, ANorm) &&
+			PlaceSurfaceDecal(ASpec.Name, ASurf, ASpec.RadAlong, ASpec.RadAcross, ASpec.TangDX, ASpec.TangDZ, ConcreteApronStyle, ASpec.Opacity))
+		{
+			++ForecourtApronCount;
+		}
+	}
+
+	// Macro 1B: Continuous sun-bleached worn & cracked asphalt wash along station driveway strips.
+	for (int32 K = 0; K < DrivewaySamples.Num(); ++K)
+	{
+		const FDrivewayBandSample& S = DrivewaySamples[K];
+		const int32 Prev = FMath::Max(0, K - 1);
+		const int32 Next = FMath::Min(DrivewaySamples.Num() - 1, K + 1);
+		const double TangDZ = FMath::Max(0.1, DrivewaySamples[Next].FZ - DrivewaySamples[Prev].FZ);
+		const double MidX = 0.5 * (S.MinX + S.MaxX);
+		const double TangDX = 0.5 * ((DrivewaySamples[Next].MinX + DrivewaySamples[Next].MaxX) - (DrivewaySamples[Prev].MinX + DrivewaySamples[Prev].MaxX));
+		const double HalfW = 0.5 * (S.MaxX - S.MinX) + 0.15;
+		const FVector WProbe = FuelFrame.TransformPosition(S47Three::ToUE(MidX, 0.0, S.FZ));
+		FVector WSurf, WNorm;
+		if (TraceWorldSurface(FVector2D(WProbe.X, WProbe.Y), WSurf, WNorm) &&
+			PlaceSurfaceDecal(FString::Printf(TEXT("PilotWornAsphalt_%d"), K), WSurf, Rng.FRandRange(2.6, 3.2), HalfW, TangDX, TangDZ, WornAsphaltStyle))
+		{
+			++MacroOverlayCount;
+		}
+		if ((K % 3) == 0)
+		{
+			const FVector CProbe = FuelFrame.TransformPosition(S47Three::ToUE(MidX + Rng.FRandRange(-0.8, 0.8), 0.0, S.FZ + Rng.FRandRange(-1.0, 1.0)));
+			FVector CSurf, CNorm;
+			if (TraceWorldSurface(FVector2D(CProbe.X, CProbe.Y), CSurf, CNorm) &&
+				PlaceSurfaceDecal(FString::Printf(TEXT("PilotAsphaltCrack_%d"), K), CSurf, Rng.FRandRange(1.4, 2.2), Rng.FRandRange(1.1, 1.7),
+					Rng.FRandRange(-1.0, 1.0), Rng.FRandRange(-1.0, 1.0), AsphaltCrackStyle))
+			{
+				++MacroOverlayCount;
+			}
+		}
+	}
 
 	TArray<FTransform> DrivewayPebblesA, DrivewayPebblesB;
 	auto PlaceDrivewayEdge = [&](int32 Idx, bool bEast, double EdgeFuelX, double FZ, double TangentDX, double TangentDZ)
@@ -995,33 +1105,56 @@ void AS47Web::BuildCalichePilotNature()
 		FVector SurfPt, SurfNorm;
 		if (!TraceWorldSurface(FVector2D(ProbePt.X, ProbePt.Y), SurfPt, SurfNorm)) return;
 
-		PlaceGravelSurfaceDecal(
+		const double AcrossRadius = bEast ? Rng.FRandRange(2.40, 3.20) : Rng.FRandRange(1.30, 1.85);
+		if (PlaceSurfaceDecal(
 			FString::Printf(TEXT("PilotDecalDrivewayGravel%s_%d"), bEast ? TEXT("E") : TEXT("W"), Idx),
-			SurfPt, Rng.FRandRange(2.35, 3.05), Rng.FRandRange(1.10, 1.50), TangentDX, TangentDZ, 0.78f);
+			SurfPt, Rng.FRandRange(2.60, 3.30), AcrossRadius, TangentDX, TangentDZ, GravelStyle, bEast ? 0.86f : 0.78f))
+		{
+			++DrivewayDecalCount;
+		}
 
-		// Varied natural NM sandstone clusters (~45% of edge samples) with bare sand gaps between clusters.
+		// Wide outer coarse-gravel transition across the east C3 foreground shoulder & between driveway and SERVICE bay.
+		if (bEast && (Idx & 1) == 0)
+		{
+			for (const double OuterOff : { 2.8, 6.2 })
+			{
+				const FVector OuterProbe = FuelFrame.TransformPosition(S47Three::ToUE(EdgeFuelX + OuterOff, 0.0, FZ));
+				FVector OuterSurf, OuterNorm;
+				if (!TraceWorldSurface(FVector2D(OuterProbe.X, OuterProbe.Y), OuterSurf, OuterNorm)) continue;
+				if (NearRoadBand(OuterSurf, 120.0)) continue;
+				if (PlaceSurfaceDecal(
+						FString::Printf(TEXT("PilotDecalOuterGravel_%d_%d"), Idx, int32(OuterOff * 10)),
+						OuterSurf, Rng.FRandRange(3.8, 4.8), Rng.FRandRange(2.8, 3.8), TangentDX, TangentDZ, GravelStyle, Rng.FRandRange(0.80f, 0.90f)))
+				{
+					++DrivewayDecalCount;
+				}
+			}
+		}
+
+		// Dense natural NM sandstone pebble clusters (~75% of edge samples) framing asphalt/gravel transition.
 		// Note: SM_Fab1116_PileRock Z = -1.29..30.50 cm, SM_Fab1116_ClusterRock Z = -1.52..68.96 cm.
-		if (Rng.FRand() < 0.45)
+		if (Rng.FRand() < 0.75)
 		{
 			const FVector2D Tang2D(TangentDX, TangentDZ);
 			const FVector2D TangDir = Tang2D.IsNearlyZero(0.001) ? FVector2D(0.0, 1.0) : Tang2D.GetSafeNormal();
 			const FVector2D PerpDir(-TangDir.Y, TangDir.X);
 			const double OutSignX = bEast ? 1.0 : -1.0;
 			const double ClusterAlong = Rng.FRandRange(-1.15, 1.15);
-			const double ClusterAcross = Rng.FRandRange(0.20, 0.75) * OutSignX;
-			const int32 PebN = Rng.RandRange(1, 3);
+			const double ClusterAcross = Rng.FRandRange(0.25, bEast ? 1.25 : 0.75) * OutSignX;
+			const int32 PebN = Rng.RandRange(2, 4);
 			for (int32 P = 0; P < PebN; ++P)
 			{
-				const double AlongOff = ClusterAlong + Rng.FRandRange(-0.55, 0.55);
-				const double AcrossOff = ClusterAcross + Rng.FRandRange(-0.22, 0.30) * OutSignX;
+				const double AlongOff = ClusterAlong + Rng.FRandRange(-0.65, 0.65);
+				const double AcrossOff = ClusterAcross + Rng.FRandRange(-0.25, 0.45) * OutSignX;
 				const double PX = EdgeFuelX + TangDir.X * AlongOff + AcrossOff;
-				const double PZ = FZ + TangDir.Y * AlongOff + PerpDir.Y * Rng.FRandRange(-0.20, 0.20);
+				const double PZ = FZ + TangDir.Y * AlongOff + PerpDir.Y * Rng.FRandRange(-0.25, 0.25);
 				const FVector PebProbe = FuelFrame.TransformPosition(S47Three::ToUE(PX, 0.0, PZ));
 				FVector PebSurf, PebNorm;
 				if (!TraceWorldSurface(FVector2D(PebProbe.X, PebProbe.Y), PebSurf, PebNorm)) continue;
+				if (NearRoadBand(PebSurf, 55.0)) continue;
 				const bool bUseA = IsValid(MeshPebA) && (!IsValid(MeshPebB) || ((Idx + P) & 1) == 0);
 				if (!bUseA && !IsValid(MeshPebB)) continue;
-				const double StoneScale = bUseA ? Rng.FRandRange(0.28, 0.42) : Rng.FRandRange(0.18, 0.28);
+				const double StoneScale = bUseA ? Rng.FRandRange(0.24, 0.40) : Rng.FRandRange(0.15, 0.26);
 				const double EmbedCm = bUseA ? 2.0 : 3.2;
 				const FVector TiltedUp = FMath::Lerp(FVector::UpVector, PebNorm, 0.75).GetSafeNormal();
 				const FQuat SlopeQuat = FQuat::FindBetweenNormals(FVector::UpVector, TiltedUp);
@@ -1052,23 +1185,62 @@ void AS47Web::BuildCalichePilotNature()
 		}
 	}
 
-	// Extra gravel blends at exact MESA sign base (7993.15, 2042.00), south pump-island (7990.80, 2064.20), shop forecourt/north wall & C5 edge.
+	// Dense coarse foreground pebbles across the east gravel shoulder in C3 (strictly outside pavement).
+	if (!DrivewaySamples.IsEmpty() && (IsValid(MeshPebA) || IsValid(MeshPebB)))
+	{
+		for (int32 K = 0; K < 220; ++K)
+		{
+			const double FZ = Rng.FRandRange(2042.0, 2104.0);
+			double BestEdgeX = 8001.5;
+			double BestDz = 1e9;
+			for (const FDrivewayBandSample& DS : DrivewaySamples)
+			{
+				const double Dz = FMath::Abs(DS.FZ - FZ);
+				if (Dz < BestDz) { BestDz = Dz; BestEdgeX = DS.MaxX; }
+			}
+			const double PX = BestEdgeX + Rng.FRandRange(0.5, 11.5);
+			const FVector PebProbe = FuelFrame.TransformPosition(S47Three::ToUE(PX, 0.0, FZ));
+			bool bInSite = false;
+			for (const FBox& B : SiteBoxes)
+			{
+				if (PebProbe.X >= B.Min.X && PebProbe.X <= B.Max.X && PebProbe.Y >= B.Min.Y && PebProbe.Y <= B.Max.Y) { bInSite = true; break; }
+			}
+			if (bInSite) continue;
+			FVector PebSurf, PebNorm;
+			if (!TraceWorldSurface(FVector2D(PebProbe.X, PebProbe.Y), PebSurf, PebNorm)) continue;
+			if (NearRoadBand(PebSurf, 55.0)) continue;
+			const bool bUseA = IsValid(MeshPebA) && (!IsValid(MeshPebB) || (K & 1) == 0);
+			if (!bUseA && !IsValid(MeshPebB)) continue;
+			const double StoneScale = bUseA ? Rng.FRandRange(0.11, 0.24) : Rng.FRandRange(0.08, 0.17);
+			const double EmbedCm = bUseA ? 2.6 : 4.0;
+			const FVector TiltedUp = FMath::Lerp(FVector::UpVector, PebNorm, 0.75).GetSafeNormal();
+			const FQuat SlopeQuat = FQuat::FindBetweenNormals(FVector::UpVector, TiltedUp);
+			const FQuat PebYaw(FVector::UpVector, FMath::DegreesToRadians(Rng.FRandRange(0.0, 360.0)));
+			const FTransform PebT(SlopeQuat * PebYaw, PebSurf - FVector(0.0, 0.0, EmbedCm), FVector(StoneScale));
+			if (bUseA) DrivewayPebblesA.Add(PebT);
+			else DrivewayPebblesB.Add(PebT);
+		}
+	}
+
+	// Extra gravel blends at exact MESA sign base, south pump-island, shop forecourt/north wall, C5 edge & bay shoulder.
 	struct FExtraGravelSpec { const TCHAR* Name; double FuelX; double FuelZ; double RadAlong; double RadAcross; float Opacity; double TangDX; double TangDZ; };
 	static const FExtraGravelSpec ExtraGravelSpecs[] = {
-		{ TEXT("PilotDecalMesaSignGravel"),      7993.15, 2042.00, 2.15, 1.75, 0.90f, 0.0, 1.0 },
-		{ TEXT("PilotDecalSouthIslandGravel"),   7990.80, 2064.20, 2.10, 1.35, 0.88f, 0.0, 1.0 },
-		{ TEXT("PilotDecalShopApproachGravel"),  7986.20, 2069.20, 2.60, 1.80, 0.72f, 0.0, 1.0 },
-		{ TEXT("PilotDecalShopFrontGravel"),     7984.80, 2074.50, 2.40, 1.60, 0.68f, 0.0, 1.0 },
-		{ TEXT("PilotDecalC5PlainsEdge"),        7996.40, 2045.80, 2.40, 1.30, 0.85f, 0.0, 1.0 },
+		{ TEXT("PilotDecalMesaSignGravel"),      7993.15, 2042.00, 2.40, 1.95, 0.90f, 0.0, 1.0 },
+		{ TEXT("PilotDecalSouthIslandGravel"),   7990.80, 2064.20, 2.25, 1.45, 0.88f, 0.0, 1.0 },
+		{ TEXT("PilotDecalShopApproachGravel"),  7986.20, 2069.20, 2.60, 1.80, 0.64f, 0.0, 1.0 },
+		{ TEXT("PilotDecalShopFrontGravel"),     7984.80, 2074.50, 2.40, 1.60, 0.60f, 0.0, 1.0 },
+		{ TEXT("PilotDecalServiceShoulder"),     7987.00, 2087.00, 5.50, 2.20, 0.82f, 0.0, 1.0 },
+		{ TEXT("PilotDecalC5PlainsEdge"),        7996.40, 2045.80, 2.80, 1.60, 0.85f, 0.0, 1.0 },
 		{ TEXT("PilotDecalShopNorthWallGravel"), 7979.80, 2065.35, 3.10, 1.15, 0.74f, 1.0, 0.0 },
 	};
 	for (const FExtraGravelSpec& ESpec : ExtraGravelSpecs)
 	{
 		const FVector EProbe = FuelFrame.TransformPosition(S47Three::ToUE(ESpec.FuelX, 0.0, ESpec.FuelZ));
 		FVector ESurf, ENorm;
-		if (TraceWorldSurface(FVector2D(EProbe.X, EProbe.Y), ESurf, ENorm))
+		if (TraceWorldSurface(FVector2D(EProbe.X, EProbe.Y), ESurf, ENorm) &&
+			PlaceSurfaceDecal(ESpec.Name, ESurf, ESpec.RadAlong, ESpec.RadAcross, ESpec.TangDX, ESpec.TangDZ, GravelStyle, ESpec.Opacity))
 		{
-			PlaceGravelSurfaceDecal(ESpec.Name, ESurf, ESpec.RadAlong, ESpec.RadAcross, ESpec.TangDX, ESpec.TangDZ, ESpec.Opacity);
+			++DrivewayDecalCount;
 		}
 	}
 	// Anchor MESA roadside sign pole base + discreet shop/north-wall/C5 shoulder stones (clear of walk lane X=7984.51, newspaper box, In1 & InWindows).
@@ -1308,8 +1480,267 @@ void AS47Web::BuildCalichePilotNature()
 	FenceSpanCount = EmitRoadsideBatch(SpanMesh, bSpanHism, bSpanNoNanite, TEXT("PilotRanchFenceSpans"), TEXT("PilotRanchFenceSpan"), 260, SpanTransforms);
 	RoadsidePostCount = EmitRoadsideBatch(PostMesh, bPostHism, bPostNoNanite, TEXT("PilotRoadsidePosts"), TEXT("PilotRoadsidePost"), 260, PostTransforms);
 
-	UE_LOG(LogS47CalicheNature, Display, TEXT("S47: pilot nature ready in Caliche_E: %d scrub HISM + %d NM rock/cactus HISM + %d NM fallback static + %d bay props + %d decals + %d fence spans + %d posts (%d HISM comps) around FuelFrame=(%.0f,%.0f,%.0f)"),
-		Total, NmHismCount, NmStaticFallbackCount, StoryPropCount, DecalCount, FenceSpanCount, RoadsidePostCount, Components, FuelFrame.GetLocation().X, FuelFrame.GetLocation().Y, FuelFrame.GetLocation().Z);
+	// Macro 3B: Dry desert weeds along concrete apron joints, bay foundation, and outer concrete edges (clear of walk lane X=7984.51 & shop door Z=2066.5..2068.8).
+	int32 JointWeedCount = 0;
+	{
+		UStaticMesh* WeedMeshA = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/CalicheStreet/NatureVegetation/SM_CN_Grass_A.SM_CN_Grass_A"));
+		UStaticMesh* WeedMeshB = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/CalicheStreet/NatureVegetation/SM_CN_Grass_B.SM_CN_Grass_B"));
+		bool bWAHism = false, bWANoNan = false, bWBHism = false, bWBNoNan = false;
+		const bool bWAOk = VerifyNmMeshMaterials(WeedMeshA, bWAHism, bWANoNan);
+		const bool bWBOk = VerifyNmMeshMaterials(WeedMeshB, bWBHism, bWBNoNan);
+		static const FVector2D WeedCoords[] = {
+			{ 7983.85, 2076.95 }, { 7983.92, 2078.40 }, { 7983.88, 2081.20 }, { 7983.90, 2084.60 },
+			{ 7983.95, 2086.25 }, { 7983.95, 2065.70 }, { 7984.15, 2069.65 }, { 7984.10, 2073.40 },
+			{ 7987.75, 2072.10 }, { 7987.95, 2075.80 }, { 7987.85, 2079.40 }, { 7988.10, 2083.10 },
+			{ 7988.88, 2051.80 }, { 7990.62, 2051.85 },
+		};
+		TArray<FTransform> WeedsA, WeedsB;
+		for (int32 WI = 0; WI < UE_ARRAY_COUNT(WeedCoords); ++WI)
+		{
+			const FVector WProbe = FuelFrame.TransformPosition(S47Three::ToUE(WeedCoords[WI].X, 0.0, WeedCoords[WI].Y));
+			FVector WSurf, WNorm;
+			if (!TraceWorldSurface(FVector2D(WProbe.X, WProbe.Y), WSurf, WNorm)) continue;
+			const bool bPickA = bWAOk && (!bWBOk || (WI & 1) == 0);
+			if (!bPickA && !bWBOk) continue;
+			const double WScale = Rng.FRandRange(0.38, 0.62);
+			const FQuat WQuat(FVector::UpVector, FMath::DegreesToRadians(Rng.FRandRange(0.0, 360.0)));
+			const FTransform WT(WQuat, WSurf - FVector(0.0, 0.0, 2.0), FVector(WScale, WScale, WScale * Rng.FRandRange(0.85, 1.15)));
+			if (bPickA) WeedsA.Add(WT);
+			else WeedsB.Add(WT);
+		}
+		JointWeedCount += EmitRoadsideBatch(WeedMeshA, bWAHism, bWANoNan, TEXT("PilotJointWeedsA"), TEXT("PilotJointWeedA"), 120, WeedsA);
+		JointWeedCount += EmitRoadsideBatch(WeedMeshB, bWBHism, bWBNoNan, TEXT("PilotJointWeedsB"), TEXT("PilotJointWeedB"), 120, WeedsB);
+
+		// Low dry desert grass tufts across the east C3 gravel shoulder to blend stones naturally.
+		if (!DrivewaySamples.IsEmpty())
+		{
+			TArray<FTransform> ShoulderGrassA, ShoulderGrassB;
+			for (int32 GI = 0; GI < 65; ++GI)
+			{
+				const double GFZ = Rng.FRandRange(2046.0, 2098.0);
+				double LocalEdgeX = 8001.5;
+				double BestDz = 1e9;
+				for (const FDrivewayBandSample& DS : DrivewaySamples)
+				{
+					const double Dz = FMath::Abs(DS.FZ - GFZ);
+					if (Dz < BestDz) { BestDz = Dz; LocalEdgeX = DS.MaxX; }
+				}
+				const double GX = LocalEdgeX + Rng.FRandRange(1.8, 12.0);
+				const FVector GProbe = FuelFrame.TransformPosition(S47Three::ToUE(GX, 0.0, GFZ));
+				bool bInSite = false;
+				for (const FBox& B : SiteBoxes)
+				{
+					if (GProbe.X >= B.Min.X && GProbe.X <= B.Max.X && GProbe.Y >= B.Min.Y && GProbe.Y <= B.Max.Y) { bInSite = true; break; }
+				}
+				if (bInSite) continue;
+				FVector GSurf, GNorm;
+				if (!TraceWorldSurface(FVector2D(GProbe.X, GProbe.Y), GSurf, GNorm)) continue;
+				if (NearRoadBand(GSurf, 110.0)) continue;
+				const bool bPickA = bWAOk && (!bWBOk || (GI & 1) == 0);
+				if (!bPickA && !bWBOk) continue;
+				const double GScale = Rng.FRandRange(0.65, 1.15);
+				const FQuat GQuat(FVector::UpVector, FMath::DegreesToRadians(Rng.FRandRange(0.0, 360.0)));
+				const FTransform GT(GQuat, GSurf - FVector(0.0, 0.0, 2.5), FVector(GScale, GScale, GScale * Rng.FRandRange(0.85, 1.15)));
+				if (bPickA) ShoulderGrassA.Add(GT);
+				else ShoulderGrassB.Add(GT);
+			}
+			JointWeedCount += EmitRoadsideBatch(WeedMeshA, bWAHism, bWANoNan, TEXT("PilotShoulderGrassA"), TEXT("PilotShoulderGrassA"), 140, ShoulderGrassA);
+			JointWeedCount += EmitRoadsideBatch(WeedMeshB, bWBHism, bWBNoNan, TEXT("PilotShoulderGrassB"), TEXT("PilotShoulderGrassB"), 140, ShoulderGrassB);
+		}
+	}
+
+	// Macro 4: Sharp stratified New Mexico sandstone mesa cliffs on elevated ridges north/northwest behind Caliche.
+	int32 MesaCliffCount = 0;
+	{
+		struct FCliffSpec { const TCHAR* Name; const TCHAR* Path; double MinScale; double MaxScale; double OpenNx; double OpenNy; };
+		static const FCliffSpec CliffSpecs[] = {
+			{ TEXT("PilotMesaCliff02"), TEXT("/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL02.SM_Fab1123_CliffXL02"), 1.8, 2.6,  0.0011, -0.5597 },
+			{ TEXT("PilotMesaCliff14"), TEXT("/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL14.SM_Fab1123_CliffXL14"), 1.4, 2.2,  0.0,     0.0    },
+			{ TEXT("PilotMesaCliff06"), TEXT("/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_CliffXL06.SM_Fab1123_CliffXL06"), 1.2, 2.0, -0.0007, -0.9997 },
+		};
+		auto TraceLandscapeWide = [World, BaseWorldZ](const FVector2D& WorldXY, FVector& OutPt, FVector& OutNorm) -> bool
+		{
+			TArray<FHitResult> Hits;
+			const FVector Start(WorldXY.X, WorldXY.Y, BaseWorldZ + 25000.0);
+			const FVector End(WorldXY.X, WorldXY.Y, BaseWorldZ - 8000.0);
+			World->LineTraceMultiByObjectType(Hits, Start, End,
+				FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(S47MesaRidgeTrace), true));
+			const FHitResult* Land = nullptr;
+			for (const FHitResult& H : Hits)
+			{
+				const AActor* Own = H.GetActor();
+				if (!Own || H.bStartPenetrating) continue;
+				const FName Cls = Own->GetClass()->GetFName();
+				if (Cls == TEXT("Landscape") || Cls == TEXT("LandscapeStreamingProxy"))
+				{
+					if (!Land || H.ImpactPoint.Z > Land->ImpactPoint.Z) Land = &H;
+				}
+			}
+			if (!Land) return false;
+			OutPt = Land->ImpactPoint;
+			OutNorm = Land->ImpactNormal.GetSafeNormal();
+			return true;
+		};
+
+		TArray<FVector> PlacedCliffsUE;
+		FRandomStream CliffRng(19860914);
+		struct FLoadedCliff { const FCliffSpec* Spec = nullptr; UStaticMesh* Mesh = nullptr; bool bHism = false; bool bNoNan = false; TArray<FTransform> Xforms; };
+		TArray<FLoadedCliff> LoadedCliffs;
+		for (const FCliffSpec& CS : CliffSpecs)
+		{
+			UStaticMesh* CMesh = LoadObject<UStaticMesh>(nullptr, CS.Path);
+			bool bH = false, bNN = false;
+			if (VerifyNmMeshMaterials(CMesh, bH, bNN)) LoadedCliffs.Add({ &CS, CMesh, bH, bNN, {} });
+		}
+		if (!LoadedCliffs.IsEmpty())
+		{
+			for (int32 Try = 0; Try < 420 && PlacedCliffsUE.Num() < 16; ++Try)
+			{
+				const double FX = CliffRng.FRandRange(7480.0, 8160.0);
+				const double FZ = CliffRng.FRandRange(1280.0, 1860.0);
+				if (FMath::Abs(FX - 8028.0) < 130.0) continue;
+				const FVector Probe = FuelFrame.TransformPosition(S47Three::ToUE(FX, 0.0, FZ));
+				bool bSiteHit = false;
+				for (const FBox& B : SiteBoxes)
+				{
+					if (Probe.X >= B.Min.X && Probe.X <= B.Max.X && Probe.Y >= B.Min.Y && Probe.Y <= B.Max.Y) { bSiteHit = true; break; }
+				}
+				if (bSiteHit) continue;
+				FVector LandPt, LandNorm;
+				if (!TraceLandscapeWide(FVector2D(Probe.X, Probe.Y), LandPt, LandNorm)) continue;
+				if (LandPt.Z <= BaseWorldZ + 950.0) continue;
+				bool bTooClose = false;
+				for (const FVector& PrevPt : PlacedCliffsUE)
+				{
+					if (FVector2D::DistSquared(FVector2D(PrevPt.X, PrevPt.Y), FVector2D(LandPt.X, LandPt.Y)) < 11000.0 * 11000.0)
+					{
+						bTooClose = true;
+						break;
+					}
+				}
+				if (bTooClose) continue;
+
+				FLoadedCliff& LC = LoadedCliffs[PlacedCliffsUE.Num() % LoadedCliffs.Num()];
+				double YawDeg = CliffRng.FRandRange(0.0, 360.0);
+				FVector PosX, NegX, PosY, NegY, DummyN;
+				if ((FMath::Square(LC.Spec->OpenNx) + FMath::Square(LC.Spec->OpenNy) >= 0.09) &&
+					TraceLandscapeWide(FVector2D(LandPt.X + 800.0, LandPt.Y), PosX, DummyN) &&
+					TraceLandscapeWide(FVector2D(LandPt.X - 800.0, LandPt.Y), NegX, DummyN) &&
+					TraceLandscapeWide(FVector2D(LandPt.X, LandPt.Y + 800.0), PosY, DummyN) &&
+					TraceLandscapeWide(FVector2D(LandPt.X, LandPt.Y - 800.0), NegY, DummyN))
+				{
+					const double Gx = PosX.Z - NegX.Z;
+					const double Gy = PosY.Z - NegY.Z;
+					if (Gx * Gx + Gy * Gy >= 100.0)
+					{
+						YawDeg = FMath::RadiansToDegrees(FMath::Atan2(Gy, Gx) - FMath::Atan2(LC.Spec->OpenNy, LC.Spec->OpenNx)) + CliffRng.FRandRange(-14.0, 14.0);
+					}
+				}
+				const double Scale = CliffRng.FRandRange(LC.Spec->MinScale, LC.Spec->MaxScale);
+				const FBox RotBox = LC.Mesh->GetBoundingBox().TransformBy(FTransform(FRotator(0.f, float(YawDeg), 0.f), FVector::ZeroVector, FVector(Scale)));
+				const double FootXs[3] = { RotBox.Min.X, 0.5 * (RotBox.Min.X + RotBox.Max.X), RotBox.Max.X };
+				const double FootYs[3] = { RotBox.Min.Y, 0.5 * (RotBox.Min.Y + RotBox.Max.Y), RotBox.Max.Y };
+				double LowestZ = 1e30;
+				bool bFootValid = true;
+				for (const double DX : FootXs)
+				{
+					for (const double DY : FootYs)
+					{
+						FVector SubPt, SubN;
+						if (!TraceLandscapeWide(FVector2D(LandPt.X + DX, LandPt.Y + DY), SubPt, SubN))
+						{
+							bFootValid = false;
+							break;
+						}
+						LowestZ = FMath::Min(LowestZ, SubPt.Z);
+					}
+					if (!bFootValid) break;
+				}
+				if (!bFootValid) continue;
+				const double PlacedZ = LowestZ - RotBox.Min.Z - 0.18 * RotBox.GetSize().Z;
+				LC.Xforms.Add(FTransform(FRotator(0.f, float(YawDeg), 0.f), FVector(LandPt.X, LandPt.Y, PlacedZ), FVector(Scale)));
+				PlacedCliffsUE.Add(LandPt);
+			}
+			for (const FLoadedCliff& LC : LoadedCliffs)
+			{
+				MesaCliffCount += EmitRoadsideBatch(LC.Mesh, LC.bHism, LC.bNoNan, LC.Spec->Name, LC.Spec->Name, 2400, LC.Xforms);
+			}
+		}
+	}
+
+	// Macro 5: Exterior stucco foundation wear along +X shop/bay walls (shallow depth to prevent interior bleed) + canopy soffit grime.
+	int32 ExteriorWearCount = 0;
+	if (IsValid(MatEwWallBase))
+	{
+		static const double WallSpotsZ[] = { 2070.3, 2071.8, 2074.4, 2077.5, 2085.2 };
+		for (int32 WI = 0; WI < UE_ARRAY_COUNT(WallSpotsZ); ++WI)
+		{
+			const double WZ = WallSpotsZ[WI];
+			const FVector TraceFrom = FuelFrame.TransformPosition(S47Three::ToUE(7985.2, 5.65, WZ));
+			const FVector TraceTo = FuelFrame.TransformPosition(S47Three::ToUE(7982.0, 5.65, WZ));
+			TArray<FHitResult> WallHits;
+			FCollisionQueryParams WallParams(SCENE_QUERY_STAT(S47CalicheWallWear), true);
+			WallParams.AddIgnoredActor(Host);
+			World->LineTraceMultiByObjectType(WallHits, TraceFrom, TraceTo, FCollisionObjectQueryParams(ECC_WorldStatic), WallParams);
+			const FHitResult* WallHit = nullptr;
+			for (const FHitResult& H : WallHits)
+			{
+				if (H.bStartPenetrating || !Cast<UStaticMeshComponent>(H.GetComponent())) continue;
+				if (H.ImpactNormal.X > 0.70) { WallHit = &H; break; }
+			}
+			if (!WallHit) continue;
+			FVector FootPt, FootNorm;
+			if (!TraceWorldSurface(FVector2D(WallHit->ImpactPoint.X + WallHit->ImpactNormal.X * 22.0, WallHit->ImpactPoint.Y + WallHit->ImpactNormal.Y * 22.0), FootPt, FootNorm))
+			{
+				FootPt.Z = BaseWorldZ + 545.0;
+			}
+			UMaterialInstanceDynamic* WallMid = UMaterialInstanceDynamic::Create(MatEwWallBase, Host);
+			if (!IsValid(WallMid)) continue;
+			WallMid->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.66f, 0.52f, 0.40f, 1.f));
+			WallMid->SetScalarParameterValue(TEXT("Opacity"), 0.42f);
+			UDecalComponent* WallDecal = NewObject<UDecalComponent>(Host, *FString::Printf(TEXT("PilotExteriorWallWear_%d"), WI));
+			WallDecal->SetMobility(EComponentMobility::Movable);
+			WallDecal->SetDecalMaterial(WallMid);
+			WallDecal->DecalSize = FVector(14.f, 26.f, 125.f);
+			WallDecal->FadeScreenSize = 0.001f;
+			WallDecal->SortOrder = -6;
+			WallDecal->SetupAttachment(HostRoot);
+			WallDecal->RegisterComponent();
+			const float YawIntoWall = float((-WallHit->ImpactNormal).Rotation().Yaw);
+			WallDecal->SetWorldLocationAndRotation(FVector(WallHit->ImpactPoint.X, WallHit->ImpactPoint.Y, FootPt.Z + 22.0), FRotator(0.f, YawIntoWall, 90.f));
+			++ExteriorWearCount;
+		}
+	}
+	{
+		const FSurfaceDecalStyle CanopySoffitStyle{
+			TexStuccoBC, TexStuccoN, TexStuccoORH, 2.4f, 0.55, 0.35, 0.80f,
+			FLinearColor(0.48f, 0.45f, 0.41f, 1.f), 0.30f, 1.0f, 0.90f, 1.0f, 0.12f, -6, true, 12.f
+		};
+		static const FVector2D CanopyPts[] = { { 7989.7, 2052.5 }, { 7989.7, 2059.5 } };
+		for (int32 CI = 0; CI < UE_ARRAY_COUNT(CanopyPts); ++CI)
+		{
+			const FVector UpStart = FuelFrame.TransformPosition(S47Three::ToUE(CanopyPts[CI].X, 5.20, CanopyPts[CI].Y));
+			const FVector UpEnd = FuelFrame.TransformPosition(S47Three::ToUE(CanopyPts[CI].X, 10.50, CanopyPts[CI].Y));
+			TArray<FHitResult> UpHits;
+			FCollisionQueryParams UpParams(SCENE_QUERY_STAT(S47CalicheCanopyWear), true);
+			UpParams.AddIgnoredActor(Host);
+			World->LineTraceMultiByObjectType(UpHits, UpStart, UpEnd, FCollisionObjectQueryParams(ECC_WorldStatic), UpParams);
+			const FHitResult* RoofHit = nullptr;
+			for (const FHitResult& H : UpHits)
+			{
+				if (H.bStartPenetrating || !H.GetComponent()) continue;
+				if (H.ImpactNormal.Z < -0.70) { RoofHit = &H; break; }
+			}
+			if (RoofHit && PlaceSurfaceDecal(FString::Printf(TEXT("PilotCanopySoffitWear_%d"), CI),
+				RoofHit->ImpactPoint, 4.6, 3.2, 0.0, 1.0, CanopySoffitStyle))
+			{
+				++ExteriorWearCount;
+			}
+		}
+	}
+
+	UE_LOG(LogS47CalicheNature, Display, TEXT("S47: pilot nature ready in Caliche_E: %d scrub HISM + %d NM rock/cactus HISM + %d NM fallback static + %d bay props + %d decals + %d apron/joint + %d macro asphalt/crack + %d fence spans + %d posts + %d joint weeds + %d mesa cliffs + %d wall/canopy wear (%d HISM comps) around FuelFrame=(%.0f,%.0f,%.0f)"),
+		Total, NmHismCount, NmStaticFallbackCount, StoryPropCount, DecalCount, ForecourtApronCount, MacroOverlayCount, FenceSpanCount, RoadsidePostCount, JointWeedCount, MesaCliffCount, ExteriorWearCount, Components, FuelFrame.GetLocation().X, FuelFrame.GetLocation().Y, FuelFrame.GetLocation().Z);
 
 	// Bolke 5A: SARO yard & north-window desert view (a01, a02, d08, l15, l16) in Caliche_E.
 	// Spawns a separate SARO-local host actor so RebaseOrigin shifts it accurately with Landscape.

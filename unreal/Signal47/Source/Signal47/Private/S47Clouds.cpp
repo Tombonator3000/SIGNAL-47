@@ -373,14 +373,12 @@ void AS47Web::SetClouds(float Cover, float Cirrus, const FVector4& Clear0, const
 	CloudMid->SetScalarParameterValue(TEXT("Ext"), (PureSkyWeight > 0.f ? Ext * CloudWeight : Ext) * CloudFinaleWeatherWeight * Thin * NightThin);
 	FLinearColor Amb = FMath::Lerp(FLinearColor(.0035f, .0045f, .008f), FLinearColor(.40f, .45f, .56f), FMath::Pow(D, 1.4f));
 	const float Dusk = FMath::Clamp(SkyEvening * 2.f, 0.f, 1.f) * (1.f - D) * 4.f * D;
-	Amb *= FMath::Lerp(FLinearColor::White, FLinearColor(.95f, .78f, 1.05f), FMath::Clamp(Dusk, 0.f, 1.f));
+	Amb *= FMath::Lerp(FLinearColor::White, FLinearColor(1.06f, .96f, .84f), FMath::Clamp(Dusk, 0.f, 1.f));
 	const float Amber = 4.f * FMath::Clamp(SkyEvening, 0.f, 1.f) * (1.f - FMath::Clamp(SkyEvening, 0.f, 1.f));
-	Amb = FMath::Lerp(Amb, FLinearColor(.46f, .17f, .055f) * FMath::Pow(D, .8f), Amber * .75f);
+	Amb = FMath::Lerp(Amb, FLinearColor(.52f, .34f, .17f) * FMath::Pow(D, .8f), Amber * .75f);
 	// Critic 8 November: through the twilight the clouds read as dark blots with hard bright rims, only their edges lit by the glow (ambient
-	// about .06 .03 .03 at 18:40). After sunset the sky round them still lights them: a soft mauve-grey on their bodies while the twilight
-	// lasts (the land's own curve), so they are lit through and the glow on their edges reads as colour, not a cut. s47.dusk.CloudAmb, 0 as before.
-	// (w2r3: with 0 the bodies were still teal-grey; .20 .14 .19 only lifted that grey. Red and blue with little green turns them lilac.)
-	Amb += FLinearColor(.22f, .05f, .20f) * (FMath::Clamp(SkyTwilight, 0.f, 1.f) * FMath::Max(0.f, CvDuskCloudAmb.GetValueOnGameThread()));
+	// about .06 .03 .03 at 18:40). Etappe 7 (Bolke 12A): warm dusty cream-sand ambient without purple/magenta cast.
+	Amb += FLinearColor(.19f, .15f, .11f) * (FMath::Clamp(SkyTwilight, 0.f, 1.f) * FMath::Max(0.f, CvDuskCloudAmb.GetValueOnGameThread()));
 	// N51-CLOUD-NIGHT-20261205 (s47.clouds.MoonNight, PLAN.md step E): the moon's faint blue-grey on the shadow side at night: the night's own
 	// ambient again, s47.clouds.MoonAmb times at a full moon high (1.5), a half moon's share of that, none with no moon; fading out as the
 	// daylight comes (as the cloud moon light does) and off the evening's deck
@@ -452,7 +450,7 @@ void AS47Web::UpdateCloudLight(const FVector& SunDirection, float Daylight)
 				CvMoonNight.GetValueOnGameThread(), SkyMoon);
 		}
 	}
-	const FLinearColor GlowColor = FMath::Lerp(FLinearColor(1.f, .20f, .07f), FLinearColor(1.f, .42f, .15f), FMath::SmoothStep(-6.f, -1.f, El));
+	const FLinearColor GlowColor = FMath::Lerp(FLinearColor(1.f, .46f, .20f), FLinearColor(1.f, .74f, .44f), FMath::SmoothStep(-6.f, -1.f, El));
 	FVector MoonDir = FVector::ZeroVector;
 	for (const FLightRef& R : Lights) if (const UDirectionalLightComponent* Moon = Cast<UDirectionalLightComponent>(R.L.Get()))
 		if (R.Base > 0 && (MoonDir.IsZero() || Moon->IsVisible())) { MoonDir = R.Rest.GetForwardVector(); if (Moon->IsVisible()) break; }   // its own direction, not the dusk's it lends
