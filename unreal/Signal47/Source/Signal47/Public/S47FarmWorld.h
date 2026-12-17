@@ -30,7 +30,6 @@ namespace S47FarmWorld
  bool IsGateRemainder(const AS47Web* Web,const UStaticMeshComponent* Component,const UStaticMesh* Source);
  bool GateReady(const US47Main* Main);
  void ReconcileRanch(US47Main* Main);
- void Reconcile(US47Main* Main);
  // The parked truck is an oriented rectangle (three heading: forward is (sin,cos)), tested like FS47DriveController::Hit
  // against obstacles in one frame. Shrink is the drive's own give (.05 wide, .10 long) so a legal park stays legal.
  bool TruckHits(const TArray<FS47Obstacle>& Obstacles,double X,double Z,double Heading,double HalfWidth,double HalfLength,double Shrink=0);

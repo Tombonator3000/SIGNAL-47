@@ -307,7 +307,6 @@ struct FS47NightLightsState
 };
 
 namespace S47Station01Fix { void ReturnBaked(AS47Web* Web,const FS47WorldLayer* Layer); }
-namespace S47FarmWorld { void ReturnBakedMaterials(AS47Web* Web,const FS47WorldLayer* Layer); }
 
 namespace S47PieCleanup
 {
@@ -324,37 +323,16 @@ void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
  const bool bReleaseWorld = Reason == EEndPlayReason::LevelTransition
      || (Reason == EEndPlayReason::EndPlayInEditor && GetWorld() && GetWorld()->WorldType == EWorldType::PIE);
  if (bReleaseWorld) S47PieCleanup::ReleaseSession(this);
-	S47Station01Fix::ReturnBaked(this,OutpostsLayer.Get());
-	S47FarmWorld::ReturnBakedMaterials(this,OutpostsLayer.Get());
+	S47Station01Fix::ReturnBaked(this,nullptr);
 	if (TownLevel) { TownLevel->Unload(); TownLevel.Reset(); }
 	if (CountyRadio) { CountyRadio->Unload(); CountyRadio.Reset(); }
 	if (CountyFuel) { CountyFuel->Unload(); CountyFuel.Reset(); }
 	if (NightLightsState) NightLightsState->ReleaseHold(); // LIGHT-ROOMS-20261203
 	if (SaroLayer) { SaroLayer->Unload(); SaroLayer.Reset(); }
 	if (ArtLayer) { ArtLayer->Unload(); ArtLayer.Reset(); }
-	if (TerrainRoadsRoad) TerrainRoadsRoad->OnLevelShown.RemoveDynamic(this, &AS47Web::OnSublevelShown);
-	if (OutpostsMain) OutpostsMain->OnLevelShown.RemoveDynamic(this, &AS47Web::OnSublevelShown);
-	TerrainRoadsRoad = nullptr;
 	if (MotelV2) MotelV2->ReturnBakedGlows();
-	OutpostsMain = nullptr;
-	S47FreeformTerrain::ReturnBakedMaterials(this, RoadLayer.Get());
-	if (RoadLayer) { RoadLayer->Unload(); RoadLayer.Reset(); }
-	if (OutpostsLayer) { OutpostsLayer->Unload(); OutpostsLayer.Reset(); }
-	// All three transformed projections are private instances.
-	for (TObjectPtr<ULevelStreamingDynamic>* TerrainSublevel : { &TerrainRoadsSaro, &TerrainRoadsStation01, &OutpostsFarmSaro })
-	{
-		if (*TerrainSublevel)
-		{
-			(*TerrainSublevel)->OnLevelShown.RemoveDynamic(this, &AS47Web::OnSublevelShown);
-			FS47WorldLayer::Retire(TerrainSublevel->Get());
-			*TerrainSublevel = nullptr;
-		}
-	}
-	bTerrainRoadsBaked = false;
+	S47FreeformTerrain::ReturnBakedMaterials(this, nullptr);
 	DetachedBakedTerrainNodes.Reset();
-	bOutpostsBaked = false;
-	DetachedBakedOutpostsNodes.Reset();
-	AppliedOutpostsScopeKey.Reset();
 	FS47AnchorRegistry::Get().ClearLiveWorld(GetWorld());
 	FS47AnchorRegistry::Get().DetachWorldHooks(GetWorld());
 	S47Atmos::ResetStart();

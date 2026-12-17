@@ -2592,7 +2592,6 @@ bool S47WorldSnapshot::Dump(US47Main* Main, const FString& OutDir)
 	EnterArea(TEXT("road"));
 	S47FreeformTerrain::Reconcile(Main);
 	S47FreeformTerrain::FollowArea(Web);
-	S47FarmWorld::Reconcile(Main);
 	S47FarmLights::Update(Main, 0.0);
 	S47CalicheAccess::Update();
 	S47StationExterior::Step(Main);

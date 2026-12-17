@@ -1185,7 +1185,6 @@ void US47World::Enter(const FString& NewArea)
 		for (FS47Truck* T : {SaroTruckP.Get(), TruckP.Get(), ParkedP.Get()}) if (T) T->SetPersonalVehicle(bCommuteVehicle);
 		ShowTrucks();
 	}
-	if (!(M && M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld()))) S47FarmWorld::Reconcile(M);
 	if (OnEnter) OnEnter(NewArea);
 	// on foot on the old road (out of the truck anywhere, Tom 22 October 2026): its ground's height,
 	// as the truck has it (the web version is never on foot there)
@@ -2644,7 +2643,7 @@ bool US47World::CabRadio()
 
 // ---------- per frame ----------
 
-void US47World::Update(double Dt, double T) { (void)Dt; (void)T; if (!(M && M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld()))) S47FarmWorld::Reconcile(M); VehicleChoices(); WalkOver(); }
+void US47World::Update(double Dt, double T) { (void)Dt; (void)T; VehicleChoices(); WalkOver(); }
 
 // ---------- Freeform's open land, on foot: over a line between two areas as the truck goes over (TripStep) ----------
 

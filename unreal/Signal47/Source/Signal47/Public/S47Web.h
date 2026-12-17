@@ -129,25 +129,25 @@ public:
 	bool AuditHighwayRanch(TArray<FString>& Lines) const;
 	void ReconcileFarmRanch(bool bFreeform);
 	bool AuditSaroArrival(TArray<FString>& Lines) const;
-	bool HasBakedSublevel(const TCHAR* SublevelName) const;
-	bool HasBakedTerrainRoads() const { return bTerrainRoadsBaked; }
-	bool HasBakedOutposts() const { return bOutpostsBaked; }
+	bool HasBakedSublevel(const TCHAR*) const { return false; }
+	bool HasBakedTerrainRoads() const { return false; }
+	bool HasBakedOutposts() const { return false; }
 	const FString& AreaName() const { return CurrentArea; }
 	bool IsDetachedBakedTerrainNode(int32 InNode) const { return DetachedBakedTerrainNodes.Contains(InNode); }
-	bool IsDetachedBakedOutpostsNode(int32 InNode) const { return DetachedBakedOutpostsNodes.Contains(InNode); }
-	void CollectLoadedTerrainRoadsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const;
-	void CollectLoadedOutpostsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const;
+	bool IsDetachedBakedOutpostsNode(int32) const { return false; }
+	void CollectLoadedTerrainRoadsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const { (void)bVisibleOnly; OutLevels.Reset(); }
+	void CollectLoadedOutpostsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const { (void)bVisibleOnly; OutLevels.Reset(); }
 	TSharedPtr<struct FS47TownLevel> TownLevel;
 	TSharedPtr<FS47TownLevel> CountyRadio, CountyFuel; // Lights only. Never apply the legacy area mask to E.
 	TSharedPtr<struct FS47WorldLayer> SaroLayer;
-	class ULevel* BakedOutpostsMainLevel() const;
-	class ULevel* BakedOutpostsFarmSaroLevel() const;
-	TArray<ULightComponent*> FindBakedLightsByRole(FName RoleTag, bool bIncludeHiddenSublevels = false) const;
+	class ULevel* BakedOutpostsMainLevel() const { return nullptr; }
+	class ULevel* BakedOutpostsFarmSaroLevel() const { return nullptr; }
+	TArray<ULightComponent*> FindBakedLightsByRole(FName, bool = false) const { return {}; }
 	void MarkBakedUsable(class UPrimitiveComponent* Comp, const FString& Id);
-	void RefreshOutpostsVisibility();
-	UPrimitiveComponent* BakedTerrainGroundForArea(const FString& Area, bool bCorridor = false) const;
-	void DetachBakedTerrainRoadsDuplicates();
-	void DetachBakedOutpostsDuplicates();
+	void RefreshOutpostsVisibility() {}
+	UPrimitiveComponent* BakedTerrainGroundForArea(const FString&, bool = false) const { return nullptr; }
+	void DetachBakedTerrainRoadsDuplicates() {}
+	void DetachBakedOutpostsDuplicates() {}
 	bool AuditCalicheHomes(TArray<FString>& Lines) const;
 	// Editor-authored translation shared by the house, door, fixtures and lights.
 	bool CalicheHomeOffset(const FString& Id,FVector& OutThreeMetres) const;
@@ -428,7 +428,6 @@ private:
 	void BuildRetroProps();
 	void BuildFieldModels();
 	void UpdateFieldModels();
-	void DetachBakedFieldModelsDuplicates();
 	TArray<TWeakObjectPtr<class UStaticMeshComponent>> FieldModelComponents, FieldModelRetired;
 	struct FFieldModelBinding { TWeakObjectPtr<class UMaterialInstanceDynamic> Mid; int32 Source; bool Shared; float Emission; };
 	TArray<FFieldModelBinding> FieldModelBindings;
@@ -499,26 +498,11 @@ private:
 	// Exported lamp state feeds native lights; shared material pools never add light twice.
 	UPROPERTY() TObjectPtr<class APostProcessVolume> LightingPost;
 	UPROPERTY() TArray<TObjectPtr<class UPostProcessComponent>> ZonePostVolumes;
-	TSharedPtr<FS47WorldLayer> ArtLayer, RoadLayer, OutpostsLayer;
-	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> TerrainRoadsRoad;
-	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> TerrainRoadsSaro;
-	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> TerrainRoadsStation01;
-	bool bTerrainRoadsBaked = false;
+	TSharedPtr<FS47WorldLayer> ArtLayer;
 	TSet<int32> DetachedBakedTerrainNodes;
-	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> OutpostsMain;
-	UPROPERTY() TObjectPtr<class ULevelStreamingDynamic> OutpostsFarmSaro;
-	bool bOutpostsBaked = false;
-	TSet<int32> DetachedBakedOutpostsNodes;
 	TMap<TWeakObjectPtr<const class UPrimitiveComponent>, FString> BakedUsable;
-	FString AppliedOutpostsScopeKey; // area, mode and loaded levels the scopes were last applied for (skips the per-frame pass)
 	void BuildZonePostVolumes();
 	void BuildArtSublevel();
-	void BuildTerrainRoadsSublevels();
-	void UpdateTerrainRoadsSublevels(const FString& Area, bool bForceFlush = false);
-	void HideRoadOnlyActorsInLevel(class ULevelStreamingDynamic* Sublevel);
-	void BuildOutpostsSublevels();
-	void UpdateOutpostsSublevels(const FString& Area, bool bForceFlush = false);
-	void ApplyOutpostsActorScopes(const FString& Area);
 	UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> LightingFog;
 	UPROPERTY() TObjectPtr<USkyLightComponent> NightSky;
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> DawnSun;
@@ -759,7 +743,4 @@ public:
 
 private:
 	TOptional<double> Chapter6DawnLift, Chapter6SunElevation;
-
-	UFUNCTION()
-	void OnSublevelShown();
 };

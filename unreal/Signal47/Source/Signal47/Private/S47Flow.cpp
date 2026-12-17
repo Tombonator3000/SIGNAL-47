@@ -3414,9 +3414,6 @@ void US47Flow::StartGame(const FStart& Request)
  if(M->UI)M->UI->NbTab=TEXT("tasks");
  M->SessionMode = bFreeform ? ES47SessionMode::Freeform : ES47SessionMode::Story;
  // G2-20261119: NEW STORY (a Freeform session marked as Story) is gone; a save's storyDirector field is read as nothing.
- // The shared world is built before mode selection. Apply its farm layout before
- // any restored truck/player pose is tested against the area's ground.
- if (!S47CountyMap::IsCountyE(GameWorld())) S47FarmWorld::Reconcile(M);
  bDeathShown=false;
 	bStarting = true;
 	if (M->HighwayUfo) M->HighwayUfo->Stop();
@@ -3590,7 +3587,6 @@ void US47Flow::StartGame(const FStart& Request)
  }
  if (M->PhotoLab) M->PhotoLab->Restore(); // the camera on its bench (Story: chapter one's early camera)
 
- if (!S47CountyMap::IsCountyE(GameWorld())) S47FarmWorld::Reconcile(M);
 	// put the player back where they stood, if the restored world lets them stand there
 	const S47J::FObj Pose = S47J::Obj(O.State, TEXT("pose"));
 	bool bPlaced = false;
