@@ -269,6 +269,8 @@ void AS47Web::BeginProductionViews()
   {TEXT("e7-caliche-canopy"),TEXT("diner"),{7986.8,0,2062.0},{7979.5,6.8,2070.5}},
   {TEXT("e7-caliche-approach"),TEXT("diner"),{7998.5,0,2076.0},{7989.0,6.5,2055.0}},
   {TEXT("e7-caliche-desert"),TEXT("diner"),{7996.5,0,2042.5},{7986.5,6.2,2058.5}},
+  {TEXT("b7-caliche-roadside-east"),TEXT("diner"),{8026.5,0,2008.0},{8039.0,5.7,2036.0},-16.*3600.,true},
+  {TEXT("b7-caliche-roadside-west"),TEXT("diner"),{8027.0,0,2124.0},{8014.5,5.7,2152.0},-16.*3600.,true},
  };
  struct FState {
   bool bHeld=false,bWasMenuPaused=false,bWasStoryPaused=false,bLampOverride=false,bPowerCut=false,bFieldLightsOverride=false,bLastCustomClock=false;
@@ -305,7 +307,7 @@ void AS47Web::BeginProductionViews()
   {
    ++SuiteCount;
    static const TCHAR* Suites[]={TEXT("saro"),TEXT("town"),TEXT("motel"),TEXT("signal"),TEXT("homes"),TEXT("documents"),TEXT("cinema-posters"),
-    TEXT("room6"),TEXT("field"),TEXT("archive"),TEXT("photolab"),TEXT("saro-overlays"),TEXT("saro-wall-base"),TEXT("triponpcs"),TEXT("interiors"),TEXT("etappe7"),TEXT("caliche-pilot"),TEXT("all")};
+    TEXT("room6"),TEXT("field"),TEXT("archive"),TEXT("photolab"),TEXT("saro-overlays"),TEXT("saro-wall-base"),TEXT("triponpcs"),TEXT("interiors"),TEXT("etappe7"),TEXT("caliche-pilot"),TEXT("caliche-fence"),TEXT("all")};
    bool Known=false;
    for(const TCHAR* Suite:Suites)Known|=Value==Suite;
    if(!Known)State->bInvalidSelector=true;
@@ -366,7 +368,7 @@ void AS47Web::BeginProductionViews()
     ||(State->Suite==TEXT("saro-overlays")&&!Name.StartsWith(TEXT("saro-overlay-")))
     ||(State->Suite==TEXT("saro-wall-base")&&!Name.StartsWith(TEXT("saro-wall-base-")))
     ||(State->Suite==TEXT("triponpcs")&&!Name.StartsWith(TEXT("tripo-")))||(State->Suite==TEXT("interiors")&&!Interiors)
-    ||(State->Suite==TEXT("etappe7")&&!Etappe7)||(State->Suite==TEXT("caliche-pilot")&&!CalichePilot)
+    ||(State->Suite==TEXT("etappe7")&&!Etappe7)||(State->Suite==TEXT("caliche-pilot")&&!CalichePilot)||(State->Suite==TEXT("caliche-fence")&&!Name.StartsWith(TEXT("b7-")))
     ||(State->Suite.IsEmpty()&&I>12)){++State->Index;continue;}break;
   }
   // This branch is reached only after the final PendingFile has a complete PNG terminator.
@@ -393,7 +395,7 @@ void AS47Web::BeginProductionViews()
    if(M->World->bDriving){Fail(TEXT("fixture starts outside vehicle"));return;}
    RestoreFixtureFloor();
    const FString ViewName(V.Name);
-   const bool bCountyCaliche=(ViewName.StartsWith(TEXT("e7-caliche-"))||ViewName.StartsWith(TEXT("e7-c")))&&S47CountyMap::IsCountyE(W->GetWorld());
+   const bool bCountyCaliche=(ViewName.StartsWith(TEXT("e7-caliche-"))||ViewName.StartsWith(TEXT("e7-c"))||ViewName.StartsWith(TEXT("b7-")))&&S47CountyMap::IsCountyE(W->GetWorld());
    const FString TargetArea=bCountyCaliche?TEXT("saro"):FString(V.Area);
    const bool AreaChanged=M->World->Area!=TargetArea,LightChanged=State->LastLight!=Light||V.bUseClock||State->bLastCustomClock;
    if(!State->bHadCinematic){State->bPreviousCinematic=M->Story->IsCinematic();State->bHadCinematic=true;}
@@ -551,7 +553,7 @@ void AS47Web::BeginProductionViews()
   }
   else if(State->Suite==TEXT("cinema-posters")){Ok=W->TownBuildings&&W->TownBuildings->Audit(Lines);} // (REFACTOR-C-20261119: the old poster module is gone; S47TownRemodel hangs the prints)
   else if(FString(V.Name).StartsWith(TEXT("saro-overlay-"))){Ok=W->Area()==TEXT("saro");}
-  else if(FString(V.Name).StartsWith(TEXT("e7-"))||State->Suite==TEXT("etappe7")){Ok=W!=nullptr;}
+  else if(FString(V.Name).StartsWith(TEXT("e7-"))||State->Suite==TEXT("etappe7")||State->Suite==TEXT("caliche-fence")){Ok=W!=nullptr;}
   else if(FString(V.Name).StartsWith(TEXT("saro-wall-base-")))
   {
    Ok=W->Area()==TEXT("saro")&&M->Player->Walkable(V.Foot.X,V.Foot.Z)&&FMath::Abs(M->Player->FloorY)<.001;

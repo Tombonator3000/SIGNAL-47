@@ -266,6 +266,7 @@ void AS47Web::BuildCalichePilotNature()
 	// Collect highway asphalt, gravel shoulders, and County building/plot footprints so desert
 	// flora never protrudes into roads, curbs, canopies, or neighboring town plots.
 	TArray<const UHierarchicalInstancedStaticMeshComponent*> RoadBands;
+	TArray<const UHierarchicalInstancedStaticMeshComponent*> HighwayPavementBands;
 	TArray<FBox> SiteBoxes;
 	auto CollectSiteBox = [&SiteBoxes](const AActor* A, double PadCm)
 	{
@@ -279,14 +280,24 @@ void AS47Web::BuildCalichePilotNature()
 		{
 			if (!IsValid(Actor)) continue;
 			const bool bGarage = Actor->ActorHasTag(TEXT("Caliche6B.SARO_GarageApproach"));
+			const bool bTownCross = Actor->ActorHasTag(TEXT("Caliche6B.Road_TownCross"));
 			const bool bRoad = bGarage ||
 				Actor->Tags.ContainsByPredicate([](FName Tag) { return Tag.ToString().StartsWith(TEXT("Caliche6B.Road_")); });
 			if (bRoad)
 			{
 				TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Parts(Actor);
 				for (const auto* Part : Parts)
-					if (IsValid(Part) && (Part->GetFName() == TEXT("PilotPavement") || Part->GetFName() == TEXT("CountyBandShoulder") || (bGarage && Part->GetFName() == TEXT("GarageGravel"))))
+				{
+					if (!IsValid(Part)) continue;
+					if (Part->GetFName() == TEXT("PilotPavement") || Part->GetFName() == TEXT("CountyBandShoulder") || (bGarage && Part->GetFName() == TEXT("GarageGravel")))
+					{
 						RoadBands.Add(Part);
+						if (!bGarage && !bTownCross && Part->GetFName() == TEXT("PilotPavement"))
+						{
+							HighwayPavementBands.Add(Part);
+						}
+					}
+				}
 			}
 			const bool bSite = Actor->Tags.ContainsByPredicate([](FName Tag)
 			{
@@ -830,8 +841,225 @@ void AS47Web::BuildCalichePilotNature()
 			8032.35 + Rng.FRandRange(-0.20, 0.20), HZ + 4.0, 50.0 * ScaleE, 50.0 * ScaleE, Rng.FRandRange(0.0, 360.0));
 	}
 
-	UE_LOG(LogS47CalicheNature, Display, TEXT("S47: pilot nature ready in Caliche_E: %d scrub HISM + %d NM rock/cactus HISM + %d NM fallback static + %d bay props + %d decals (%d HISM comps) around FuelFrame=(%.0f,%.0f,%.0f)"),
-		Total, NmHismCount, NmStaticFallbackCount, StoryPropCount, DecalCount, Components, FuelFrame.GetLocation().X, FuelFrame.GetLocation().Y, FuelFrame.GetLocation().Z);
+	// Bolke 5B (7B): 1986 New Mexico ranch barbed-wire fencing outside road corridor + weathered shoulder delineator posts.
+	auto FindHighwayCenterX = [&](double FuelZ) -> double
+	{
+		double MinHitX = 1e9, MaxHitX = -1e9;
+		for (double TestX = 8005.0; TestX <= 8055.0; TestX += 0.25)
+		{
+			const FVector ProbePt = FuelFrame.TransformPosition(S47Three::ToUE(TestX, 0.0, FuelZ));
+			const FBox QueryBox(FVector(ProbePt.X - 60.0, ProbePt.Y - 60.0, BaseWorldZ - 4000.0),
+				FVector(ProbePt.X + 60.0, ProbePt.Y + 60.0, BaseWorldZ + 4000.0));
+			bool bHit = false;
+			for (const UHierarchicalInstancedStaticMeshComponent* Band : HighwayPavementBands)
+			{
+				if (!Band || !Band->IsRegistered() || !Band->IsVisible() || !Band->GetStaticMesh()) continue;
+				if (!Band->Bounds.GetBox().Intersect(QueryBox)) continue;
+				const FBox MeshBox = Band->GetStaticMesh()->GetBoundingBox();
+				for (const int32 Index : Band->GetInstancesOverlappingBox(QueryBox, true))
+				{
+					FTransform InstT;
+					if (!Band->GetInstanceTransform(Index, InstT, true) || !InstT.IsValid() || InstT.GetScale3D().GetMin() <= 0.0) continue;
+					const FVector Inv = InstT.InverseTransformPosition(FVector(ProbePt.X, ProbePt.Y, InstT.GetLocation().Z));
+					if (Inv.X >= MeshBox.Min.X - 25.0 && Inv.X <= MeshBox.Max.X + 25.0 &&
+						Inv.Y >= MeshBox.Min.Y - 25.0 && Inv.Y <= MeshBox.Max.Y + 25.0)
+					{
+						bHit = true;
+						break;
+					}
+				}
+				if (bHit) break;
+			}
+			if (bHit)
+			{
+				MinHitX = FMath::Min(MinHitX, TestX);
+				MaxHitX = FMath::Max(MaxHitX, TestX);
+			}
+		}
+		return (MaxHitX >= MinHitX) ? 0.5 * (MinHitX + MaxHitX) : 8028.3;
+	};
+
+	auto EmitRoadsideBatch = [&](UStaticMesh* MeshPtr, bool bUseHism, bool bDisableNanite, const TCHAR* CompName,
+		const TCHAR* FallbackPrefix, int32 CullMetres, const TArray<FTransform>& Transforms) -> int32
+	{
+		if (!IsValid(MeshPtr) || Transforms.IsEmpty()) return 0;
+		if (bUseHism)
+		{
+			UHierarchicalInstancedStaticMeshComponent* HismComp = NewObject<UHierarchicalInstancedStaticMeshComponent>(Host, CompName);
+			HismComp->SetMobility(EComponentMobility::Movable);
+			HismComp->SetStaticMesh(MeshPtr);
+			HismComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			HismComp->SetCastShadow(true);
+			if (bDisableNanite) HismComp->SetForceDisableNanite(true);
+			const int32 CullCm = CullMetres * 100;
+			HismComp->SetCullDistances(FMath::RoundToInt(CullCm * 0.82), CullCm);
+			HismComp->bAutoRebuildTreeOnInstanceChanges = false;
+			HismComp->SetupAttachment(HostRoot);
+			HismComp->RegisterComponent();
+			for (const FTransform& InstXform : Transforms) HismComp->AddInstance(InstXform, true);
+			HismComp->BuildTreeIfOutdated(false, true);
+			++Components;
+			return Transforms.Num();
+		}
+		int32 Placed = 0;
+		for (int32 Idx = 0; Idx < Transforms.Num() && FallbackStaticBudget > 0; ++Idx)
+		{
+			UStaticMeshComponent* MeshComp = NewObject<UStaticMeshComponent>(Host, *FString::Printf(TEXT("%s_%d"), FallbackPrefix, Idx));
+			MeshComp->SetMobility(EComponentMobility::Movable);
+			MeshComp->SetStaticMesh(MeshPtr);
+			MeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			MeshComp->SetCastShadow(true);
+			if (bDisableNanite) MeshComp->SetForceDisableNanite(true);
+			MeshComp->SetCachedMaxDrawDistance(float(CullMetres * 100));
+			MeshComp->SetupAttachment(HostRoot);
+			MeshComp->RegisterComponent();
+			MeshComp->SetWorldTransform(Transforms[Idx]);
+			--FallbackStaticBudget;
+			++Placed;
+		}
+		return Placed;
+	};
+
+	int32 FenceSpanCount = 0;
+	int32 RoadsidePostCount = 0;
+	UStaticMesh* SpanMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Lived/Farmyard/SM_Yard_BarbedSpan.SM_Yard_BarbedSpan"));
+	UStaticMesh* PostMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Lived/Farmyard/SM_Yard_FencePost.SM_Yard_FencePost"));
+	bool bSpanHism = false, bSpanNoNanite = false;
+	bool bPostHism = false, bPostNoNanite = false;
+	const bool bSpanOk = VerifyNmMeshMaterials(SpanMesh, bSpanHism, bSpanNoNanite);
+	const bool bPostOk = VerifyNmMeshMaterials(PostMesh, bPostHism, bPostNoNanite);
+	FRandomStream FenceRng(19860702);
+
+	TArray<FTransform> SpanTransforms;
+	TArray<FTransform> PostTransforms;
+	const FBox PostBBox = bPostOk ? PostMesh->GetBoundingBox() : FBox(ForceInit);
+	const double PostMinZ = bPostOk ? PostBBox.Min.Z : 0.0;
+	const double PostGroundZ = (PostMinZ < -15.0) ? 0.0 : PostMinZ;
+	const double PostVisibleHeightCm = bPostOk ? FMath::Max(40.0, PostBBox.Max.Z - PostGroundZ) : 120.0;
+	const FVector2D PostCenterXY = bPostOk ? FVector2D(PostBBox.GetCenter().X, PostBBox.GetCenter().Y) : FVector2D::ZeroVector;
+	const double FencePostScale = FMath::Clamp(115.0 / PostVisibleHeightCm, 0.55, 1.45);
+	const double DelineatorScale = FMath::Clamp(105.0 / PostVisibleHeightCm, 0.50, 1.35);
+
+	auto MakePostTransform = [&](const FVector& GroundPt, const FRotator& Rot, double ScaleXY, double ScaleZ, double EmbedCm) -> FTransform
+	{
+		const FVector LocalPivot(PostCenterXY.X * ScaleXY, PostCenterXY.Y * ScaleXY, PostGroundZ * ScaleZ);
+		const FVector WorldLoc = GroundPt - Rot.RotateVector(LocalPivot) - FVector(0.0, 0.0, EmbedCm);
+		return FTransform(Rot, WorldLoc, FVector(ScaleXY, ScaleXY, ScaleZ));
+	};
+
+	if (bSpanOk)
+	{
+		const FBox SpanBBox = SpanMesh->GetBoundingBox();
+		const FVector SpanSz = SpanBBox.GetSize();
+		const bool bXLong = SpanSz.X >= SpanSz.Y;
+		const double SpanMinLong = bXLong ? SpanBBox.Min.X : SpanBBox.Min.Y;
+		const double SpanMaxLong = bXLong ? SpanBBox.Max.X : SpanBBox.Max.Y;
+		const double SpanLenCm = (SpanMinLong > -15.0 && SpanMaxLong > 180.0) ? SpanMaxLong : FMath::Max(180.0, bXLong ? SpanSz.X : SpanSz.Y);
+		const double SpanMinZ = SpanBBox.Min.Z;
+		const double SpanGroundZ = (SpanMinZ < -15.0) ? 0.0 : SpanMinZ;
+		const double SpanVisibleHeightCm = FMath::Max(40.0, SpanBBox.Max.Z - SpanGroundZ);
+		const double SpanVertScale = FMath::Clamp(115.0 / SpanVisibleHeightCm, 0.65, 1.35);
+		const double SpanStepM = SpanLenCm / 100.0;
+		const FVector SpanCenter = SpanBBox.GetCenter();
+		const double SpanCenterX = bXLong ? ((SpanMinLong > -15.0) ? 0.5 * SpanLenCm : SpanCenter.X) : SpanCenter.X;
+		const double SpanCenterY = !bXLong ? ((SpanMinLong > -15.0) ? 0.5 * SpanLenCm : SpanCenter.Y) : SpanCenter.Y;
+
+		for (const int32 SideSign : { 1, -1 })
+		{
+			const double OffsetM = SideSign > 0 ? 13.2 : -13.8;
+			bool bHadPrevSpan = false;
+			FVector PrevEndPt = FVector::ZeroVector;
+			for (double FZ = 1860.0; FZ + SpanStepM <= 2220.0; FZ += SpanStepM)
+			{
+				const double Z1 = FZ + SpanStepM;
+				if (SideSign < 0 && Z1 >= 2012.0 && FZ <= 2116.0)
+				{
+					if (bHadPrevSpan && bPostOk)
+					{
+						PostTransforms.Add(MakePostTransform(PrevEndPt,
+							FRotator(0.f, float(FenceRng.FRandRange(0.0, 360.0)), float(FenceRng.FRandRange(-2.0, 2.0))),
+							FencePostScale, FencePostScale, 8.0));
+					}
+					bHadPrevSpan = false;
+					continue;
+				}
+				const double X0 = FindHighwayCenterX(FZ) + OffsetM;
+				const double X1 = FindHighwayCenterX(Z1) + OffsetM;
+				FVector PtA, PtB, PtMid, NormA, NormB, NormMid;
+				const bool bValidPoints = CanPlaceAt(X0, FZ, PtA, NormA) && CanPlaceAt(X1, Z1, PtB, NormB) &&
+					CanPlaceAt(0.5 * (X0 + X1), 0.5 * (FZ + Z1), PtMid, NormMid) &&
+					!NearRoadBand(PtA, 620.0) && !NearRoadBand(PtB, 620.0) && !NearRoadBand(PtMid, 620.0) &&
+					FMath::Abs(PtB.Z - PtA.Z) <= 55.0;
+				const bool bWeatheredGap = FenceRng.FRand() < 0.08;
+				if (!bValidPoints || bWeatheredGap)
+				{
+					if (bHadPrevSpan && bPostOk)
+					{
+						PostTransforms.Add(MakePostTransform(PrevEndPt,
+							FRotator(0.f, float(FenceRng.FRandRange(0.0, 360.0)), float(FenceRng.FRandRange(-2.0, 2.0))),
+							FencePostScale, FencePostScale, 8.0));
+					}
+					bHadPrevSpan = false;
+					continue;
+				}
+
+				const FVector Delta = PtB - PtA;
+				const double DistCm = Delta.Size();
+				const double HorizCm = FVector2D(Delta.X, Delta.Y).Size();
+				if (HorizCm < 50.0 || DistCm < 50.0) { bHadPrevSpan = false; continue; }
+				const FVector DirUnit = Delta / DistCm;
+				const FQuat BaseQuat = bXLong
+					? FRotationMatrix::MakeFromXZ(DirUnit, FVector::UpVector).ToQuat()
+					: FRotationMatrix::MakeFromYZ(DirUnit, FVector::UpVector).ToQuat();
+				const double RollRad = FMath::DegreesToRadians(FenceRng.FRandRange(-2.0, 2.0));
+				const FQuat SpanQuat = BaseQuat * FQuat(bXLong ? FVector::ForwardVector : FVector::RightVector, RollRad);
+				const double LongScale = DistCm / SpanLenCm;
+				const FVector SpanScale = bXLong ? FVector(LongScale, SpanVertScale, SpanVertScale) : FVector(SpanVertScale, LongScale, SpanVertScale);
+				const FVector SpanPivot(SpanCenterX * SpanScale.X, SpanCenterY * SpanScale.Y, SpanGroundZ * SpanScale.Z);
+				const FVector SpanLoc = 0.5 * (PtA + PtB) - SpanQuat.RotateVector(SpanPivot) - FVector(0.0, 0.0, 3.0);
+				SpanTransforms.Add(FTransform(SpanQuat, SpanLoc, SpanScale));
+				bHadPrevSpan = true;
+				PrevEndPt = PtB;
+			}
+			if (bHadPrevSpan && bPostOk)
+			{
+				PostTransforms.Add(MakePostTransform(PrevEndPt,
+					FRotator(0.f, float(FenceRng.FRandRange(0.0, 360.0)), float(FenceRng.FRandRange(-2.0, 2.0))),
+					FencePostScale, FencePostScale, 8.0));
+			}
+		}
+	}
+
+	if (bPostOk)
+	{
+		for (double FZ = 1865.0; FZ <= 2215.0; FZ += 22.0)
+		{
+			const double CenterX = FindHighwayCenterX(FZ);
+			for (const int32 SideSign : { 1, -1 })
+			{
+				if (SideSign < 0 && FZ >= 2025.0 && FZ <= 2106.0) continue;
+				for (double DistM = 6.2; DistM <= 9.5; DistM += 0.5)
+				{
+					FVector PostPt, PostNorm;
+					if (!CanPlaceAt(CenterX + SideSign * DistM, FZ, PostPt, PostNorm)) continue;
+					if (NearRoadBand(PostPt, 210.0) || !NearRoadBand(PostPt, 460.0)) continue;
+					const double LeanPitch = FenceRng.FRandRange(-2.2, 2.2);
+					const double LeanRoll = FenceRng.FRandRange(-2.2, 2.2);
+					const double PostYaw = FenceRng.FRandRange(0.0, 360.0);
+					PostTransforms.Add(MakePostTransform(PostPt,
+						FRotator(float(LeanPitch), float(PostYaw), float(LeanRoll)),
+						DelineatorScale * 0.85, DelineatorScale, 12.0));
+					break;
+				}
+			}
+		}
+	}
+
+	FenceSpanCount = EmitRoadsideBatch(SpanMesh, bSpanHism, bSpanNoNanite, TEXT("PilotRanchFenceSpans"), TEXT("PilotRanchFenceSpan"), 260, SpanTransforms);
+	RoadsidePostCount = EmitRoadsideBatch(PostMesh, bPostHism, bPostNoNanite, TEXT("PilotRoadsidePosts"), TEXT("PilotRoadsidePost"), 260, PostTransforms);
+
+	UE_LOG(LogS47CalicheNature, Display, TEXT("S47: pilot nature ready in Caliche_E: %d scrub HISM + %d NM rock/cactus HISM + %d NM fallback static + %d bay props + %d decals + %d fence spans + %d posts (%d HISM comps) around FuelFrame=(%.0f,%.0f,%.0f)"),
+		Total, NmHismCount, NmStaticFallbackCount, StoryPropCount, DecalCount, FenceSpanCount, RoadsidePostCount, Components, FuelFrame.GetLocation().X, FuelFrame.GetLocation().Y, FuelFrame.GetLocation().Z);
 
 	// Bolke 5A: SARO yard & north-window desert view (a01, a02, d08, l15, l16) in Caliche_E.
 	// Spawns a separate SARO-local host actor so RebaseOrigin shifts it accurately with Landscape.
