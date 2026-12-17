@@ -9,7 +9,6 @@ class UWorld;
 namespace S47CountyMap
 {
 	// Canonical game packages. In particular Fuel and AM1420 share a short map name.
-	inline constexpr TCHAR Main[] = TEXT("/Game/Signal47/Maps/CalicheCounty_Main");
 	inline constexpr TCHAR CountyE[] = TEXT("/Game/Signal47/Maps/Caliche6B/Caliche_E");
 	inline constexpr TCHAR Saro[] = TEXT("/Game/Signal47/Maps/Caliche6B/SARO/SARO_Observatory");
 	inline constexpr TCHAR Art[] = TEXT("/Game/Signal47/Maps/Caliche6B/SaroArt/CalicheWorld_Art");

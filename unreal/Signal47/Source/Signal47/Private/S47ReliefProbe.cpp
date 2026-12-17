@@ -219,10 +219,9 @@ namespace
 	{
 		UWorld* World = Web->GetWorld();
 		const bool Grass = (I & 1) != 0;
-		const FString Package = Grass ? TEXT("/Game/Signal47/Maps/Caliche_TerrainRoads")
-			: (S47CountyMap::IsCountyE(World) ? FString(S47CountyMap::Art) : FString(TEXT("/Game/Signal47/Maps/CalicheWorld_Art")));
+		const FString Package = Grass ? TEXT("/Game/Signal47/Maps/Caliche_TerrainRoads") : FString(S47CountyMap::Art);
 		const FString Guid = Grass ? TEXT("01A2674530CF780FBCCF63734F9FECAE") : TEXT("01A25C707B24770FB45E6801340B40D2");
-		if (!World || (!S47CountyMap::IsCountyE(World) && World->GetOutermost()->GetName() != S47CountyMap::Main)
+		if (!World || !S47CountyMap::IsCountyE(World)
 			|| Web->Area() != (Grass ? TEXT("diner") : TEXT("saro"))) return false;
 		AActor* Owner = nullptr;
 		int32 Levels = 0;

@@ -286,9 +286,8 @@ namespace
    if (IsValid(Other) && Other != Level)
     for (AActor* A : Other->Actors)
      if (IsValid(A) && (A->ActorHasTag(Schema) || A->ActorHasTag(Key) || !Set.Observe(A, false))) return false;
-  // Main / CountyE requires the split even if the marker and all three owners were deleted.
-  const bool bCountyMain = S47CountyMap::IsCountyE(W->GetWorld())
-      || UWorld::RemovePIEPrefix(W->GetWorld()->GetOutermost()->GetName()) == S47CountyMap::Main;
+  // Caliche_E requires the split even if the marker and all three owners were deleted.
+  const bool bCountyMain = S47CountyMap::IsCountyE(W->GetWorld());
   if (!Level) return !Audit && !bCountyMain;
   bool bDeclared = false;
   AActor* Owner = nullptr;

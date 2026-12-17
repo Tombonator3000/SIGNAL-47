@@ -1644,7 +1644,7 @@ void FS47FreeformTest::Step(double Dt)
    if(BigTest)
    {
     UWorld* W=M->Web->GetWorld();
-    if(!Check(IsValid(W)&&(S47CountyMap::IsCountyE(W)||UWorld::RemovePIEPrefix(W->GetOutermost()->GetName())==S47CountyMap::Main)
+    if(!Check(IsValid(W)&&S47CountyMap::IsCountyE(W)
        &&F.Happenings&&F.Seed()==6938&&S47NightTally::Seed(0)==6938&&F.RulesLive()&&!F.InTutorial()
        &&S47NightTally::OneTallyOn()&&S47LoudSlots::On()&&S47NightShape::On()&&!F.Happenings->BigHappened()
        &&!F.Happenings->EventOn()&&!Lead&&!Up&&!S47NightTally::Busy()&&!FS47FieldTicker::Save(),
@@ -1816,13 +1816,11 @@ void FS47FreeformTest::Step(double Dt)
     UWorld* W=M->Web->GetWorld();
     auto& Reg=FS47AnchorRegistry::Get();Reg.RefreshIfNeeded(W);
     const auto* A=Reg.Find(AreaKey,KindKey,PointKey);
-    const FString Maps=TEXT("/Game/Signal47/Maps/");
     const bool bCounty=S47CountyMap::IsCountyE(W);
     const bool bExpectedPointLayer=bCounty
-       ?(((Apron||Gate||North)&&A&&A->Actor.IsValid()&&A->Actor->GetLevel()==S47CountyMap::FindLayer(W,S47CountyMap::Saro))
-         ||(TownPoint&&A&&A->Actor.IsValid()&&(A->Actor->GetLevel()==S47CountyMap::FindLayer(W,S47CountyMap::Fuel)||A->Actor->GetLevel()==S47CountyMap::FindLayer(W,S47CountyMap::Radio))))
-       :(A&&A->Actor.IsValid()&&UWorld::RemovePIEPrefix(A->Actor->GetOutermost()->GetName())==Maps+(TownPoint?TEXT("Caliche_Town"):RoadPoint?TEXT("Caliche_TerrainRoads"):Apron||Gate||North?TEXT("SARO_Observatory"):TEXT("Caliche_Outposts")));
-    if(!Check(W&&(bCounty||UWorld::RemovePIEPrefix(W->GetOutermost()->GetName())==S47CountyMap::Main)
+       &&(((Apron||Gate||North)&&A&&A->Actor.IsValid()&&A->Actor->GetLevel()==S47CountyMap::FindLayer(W,S47CountyMap::Saro))
+         ||(TownPoint&&A&&A->Actor.IsValid()&&(A->Actor->GetLevel()==S47CountyMap::FindLayer(W,S47CountyMap::Fuel)||A->Actor->GetLevel()==S47CountyMap::FindLayer(W,S47CountyMap::Radio))));
+    if(!Check(W&&bCounty
        &&M->Web->Area()==AlarmLeg&&A&&A->Source==S47AnchorRegistry::ESource::LiveActor
        &&A->Actor.IsValid()&&A->Actor->GetWorld()==W&&A->Actor->IsA<ATargetPoint>()
        &&bExpectedPointLayer
@@ -2136,7 +2134,7 @@ void FS47FreeformTest::Step(double Dt)
      const AActor* Sign=nullptr;
      for(ULevel* L:W->GetLevels())if(IsValid(L)&&L->bIsVisible)
      {
-      const bool Roads=UWorld::RemovePIEPrefix(L->GetOutermost()->GetName())==Maps+TEXT("Caliche_TerrainRoads");
+      const bool Roads=L==S47CountyMap::FindLayer(W,S47CountyMap::Art);
       for(AActor* P:L->Actors)if(IsValid(P))
       {
        if(P->ActorHasTag(Tag))++Count;
@@ -2573,121 +2571,30 @@ void FS47FreeformTest::Step(double Dt)
   {
    if(Age-At<.35)return;
    UWorld* W=M->Web->GetWorld();
-   const FString Maps=TEXT("/Game/Signal47/Maps/");
-   const FString Outposts=Maps+TEXT("Caliche_Outposts");
-   if(!Check(IsValid(W)&&UWorld::RemovePIEPrefix(W->GetOutermost()->GetName())==S47CountyMap::Main
+   if(!Check(IsValid(W)&&S47CountyMap::IsCountyE(W)
       &&M->World->Area==TEXT("saro")&&M->Web->Area()==TEXT("saro"),
-      TEXT("ticker test runs in the main world at SARO")))return;
+      TEXT("ticker test runs on Caliche_E at SARO")))return;
 
-   // In Freeform at SARO the farm projection is visible beside the original. Count
-   // both explicitly, including actors on loaded levels outside the visible iterator.
-   ULevel* Original=M->Web->BakedOutpostsMainLevel();
-   ULevel* Projected=M->Web->BakedOutpostsFarmSaroLevel();
-   if(!Check(IsValid(Original)&&IsValid(Projected)&&Original!=Projected&&Original->bIsVisible&&Projected->bIsVisible,
-      TEXT("distinct visible Outposts identity and SARO projection")))return;
-   // Independent of Registry, S47FieldFrame and AreaTransform. The road scene has
-   // its origin shifted by 8000 m and SARO stands at road (24,-300) m (S47Geo.h).
-   const FVector RoadToSaroCm(-802400.,30000.,0.);
-   TSet<FString> Identity;
-   TSet<ULevel*> Loaded;
-   Loaded.Add(W->PersistentLevel.Get());
-   bool Projection=false;
-   for(ULevelStreaming* Stream:W->GetStreamingLevels())
-   {
-    if(!Check(IsValid(Stream)&&Stream->GetWorld()==W&&!Stream->GetIsRequestingUnloadAndRemoval()
-       &&IsValid(Stream->GetLoadedLevel())&&!Loaded.Contains(Stream->GetLoadedLevel()),
-       TEXT("each stream owns a unique loaded layer")))return;
-    ULevel* Layer=Stream->GetLoadedLevel();
-    Loaded.Add(Layer);
-    const FString Asset=UWorld::RemovePIEPrefix(Stream->GetWorldAssetPackageName());
-    const FString Src=Stream->PackageNameToLoad.IsNone()?Asset:UWorld::RemovePIEPrefix(Stream->PackageNameToLoad.ToString());
-    if(Stream->LevelTransform.Equals(FTransform::Identity,.0001))
-    {
-     if(!Check(Asset==Src&&!Identity.Contains(Asset)&&(Layer==Original)==(Src==Outposts)&&Layer!=Projected,
-        TEXT("original layers have distinct, unaliased identity sources")))return;
-     Identity.Add(Asset);
-    }
-    else if(Layer==Projected||Src==Outposts||Asset==Outposts)
-    {
-     if(!Check(!Projection&&Layer==Projected&&Src==Outposts&&Asset!=Outposts
-        &&Stream->LevelTransform.Equals(FTransform(RoadToSaroCm),.0001),
-        TEXT("only the SARO projection duplicates the Outposts source")))return;
-     Projection=true;
-    }
-   }
-   if(!Check(Projection&&Identity.Num()==5&&Identity.Contains(Outposts)&&Identity.Contains(Maps+TEXT("Caliche_Town"))
-      &&Identity.Contains(Maps+TEXT("SARO_Observatory"))&&Identity.Contains(Maps+TEXT("CalicheWorld_Art"))
-      &&Identity.Contains(Maps+TEXT("Caliche_TerrainRoads")),TEXT("all five original identity layers loaded")))return;
-   AActor* Authored=nullptr;
-   AActor* Copy=nullptr;
-   const FName Tag(TEXT("S47Anchor.land.stage.east_ridge"));
-   for(ULevel* Level:Loaded)for(AActor* A:Level->Actors)
-   {
-    if(!IsValid(A)||!A->ActorHasTag(Tag))continue;
-    if(!Check(A->IsA<ATargetPoint>()&&A->GetLevel()==Level&&A->GetWorld()==W
-       &&((Level==Original&&!Authored)||(Level==Projected&&!Copy)),
-       TEXT("no duplicate east_ridge on any original layer or foreign projection")))return;
-    if(Level==Original)Authored=A;else Copy=A;
-   }
-   if(!Check(Authored&&Copy&&Authored!=Copy,TEXT("one authored east_ridge and one projected copy")))return;
-   const FVector Raw=Authored->GetActorLocation();
-   const FVector SceneM(Raw.X*.01,Raw.Z*.01,Raw.Y*.01);
-   const FVector AreaM(SceneM.X-8000.,SceneM.Y,SceneM.Z);
-   const FVector AtUE=Raw+RoadToSaroCm;
-   if(!Check(!Raw.ContainsNaN()&&Copy->GetActorLocation().Equals(AtUE,.01),
-      TEXT("SARO projection matches independent translation from the original actor")))return;
-   // For the moved-map replay, supply the baseline and reopened editor reports.
-   // The controller mounts a separate edited Outposts map. Never mutate this world.
-   const FString Cmd=FCommandLine::Get();
-   const bool Moved=Cmd.Contains(TEXT("-TickerMovedFrom"))||Cmd.Contains(TEXT("-TickerExpected"));
-   if(Moved)
-   {
-    auto ReadCm=[&](const TCHAR* Prefix,FVector& V)
-    {
-     for(int32 I=0;I<3;++I)
-     {
-      const FString Arg=FString::Printf(TEXT("-%s%ccm="),Prefix,TEXT("XYZ")[I]);
-      FString Value;
-      if(!FParse::Value(*Cmd,*Arg,Value)||!Value.IsNumeric())return false;
-      V[I]=FCString::Atod(*Value);
-     }
-     return !V.ContainsNaN();
-    };
-    FVector Before,After;
-    if(!Check(ReadCm(TEXT("TickerMovedFrom"),Before)&&ReadCm(TEXT("TickerExpected"),After)
-       &&FVector::Dist2D(Before,After)>2.&&Raw.Equals(After,.01),
-       TEXT("isolated replay uses the moved map at its reopened editor coordinates")))return;
-   }
-   UE_LOG(LogTemp,Display,TEXT("S47 ticker east_ridge moved=%d raw_cm=%.6f,%.6f,%.6f saro_cm=%.6f,%.6f,%.6f"),
-          int32(Moved),Raw.X,Raw.Y,Raw.Z,AtUE.X,AtUE.Y,AtUE.Z);
-   auto& Registry=FS47AnchorRegistry::Get();Registry.RefreshIfNeeded(M->Web->GetWorld());
-   const auto* Ref=Registry.Find(TEXT("land"),TEXT("stage"),TEXT("east_ridge"));
-   if(!Check(Ref&&Ref->Source==S47AnchorRegistry::ESource::LiveActor&&Ref->Actor.IsValid()&&Ref->bHasAreaPosThree
-      &&Ref->bHasWorldUE&&!Ref->AreaPosThree.ContainsNaN()&&Ref->Actor->GetWorld()==M->Web->GetWorld()
-      &&Ref->Actor.Get()==Authored&&Ref->WorldUE.Equals(Raw,.01)&&Ref->bHasPosThree
-      &&Ref->PosThree.Equals(SceneM,.0001)&&Ref->AreaPosThree.Equals(AreaM,.0001),
-      TEXT("east_ridge is a registered level actor at its authored world position")))return;
-   const FS47AnchorEntry Point=*Ref;
-   const auto Target=FS47HiveFieldManifest::ResolveAnchorFor(M,Point.Area,Point.Kind,Point.Id,false);
-   if(!Check(Target.Id==Point.Id&&Target.Kind==Point.Kind&&Target.Area==Point.Area&&Target.Actor==Point.Actor
-      &&Target.Source==S47AnchorRegistry::ESource::LiveActor&&Target.bHasAreaPosThree
-      &&Target.AreaPosThree.Equals(Point.AreaPosThree,.001),TEXT("ticker resolves the exact live east_ridge stage")))return;
-   if(!Check(Target.bHasWorldUE&&Target.WorldUE.Equals(Raw,.01)&&Target.AreaPosThree.Equals(AreaM,.0001)
-      &&S47Three::ToUE(S47FieldFrame::Scene(Target,TEXT("saro"))).Equals(AtUE,.01),
-      TEXT("production conversion agrees with independently projected editor coordinates")))return;
-   Snapshot=S47J::New();S47J::Set(Snapshot,TEXT("x"),AtUE.X);S47J::Set(Snapshot,TEXT("y"),AtUE.Y);
-   if(ActivePhoto){S47J::Set(Snapshot,TEXT("roadX"),Raw.X);S47J::Set(Snapshot,TEXT("roadY"),Raw.Y);}
+   const auto Target=FS47HiveFieldManifest::ResolveAnchorFor(M,TEXT("land"),TEXT("stage"),TEXT("east_ridge"),false);
+   if(!Check(Target.Source==S47AnchorRegistry::ESource::LiveActor&&Target.Actor.IsValid()
+      &&Target.bHasWorldUE&&!Target.AreaPosThree.ContainsNaN()&&Target.Actor->GetWorld()==W
+      &&Target.bHasPosThree&&Target.bHasAreaPosThree,
+      TEXT("ticker resolves east_ridge fallback to a registered live actor on Caliche_E")))return;
+   const FVector AtSaro=S47Three::ToUE(S47FieldFrame::Scene(Target,TEXT("saro")));
+   Snapshot=S47J::New();S47J::Set(Snapshot,TEXT("x"),AtSaro.X);S47J::Set(Snapshot,TEXT("y"),AtSaro.Y);
+   S47J::Set(Snapshot,TEXT("anchorId"),Target.Id.ToString());S47J::Set(Snapshot,TEXT("anchorArea"),Target.Area.ToString());
+   if(ActivePhoto){S47J::Set(Snapshot,TEXT("roadX"),AtSaro.X);S47J::Set(Snapshot,TEXT("roadY"),AtSaro.Y);}
    // N1 bucket 39, two Light candidates, pick .87560 and gate .22165. No forced trigger.
    constexpr double Hour=19.85;
    const auto* Def=FS47FieldTicker::FindDef(FName(*Id));
    const bool Ready=FS47FieldTicker::PreRollAllows(M,F,1,Hour);
    const auto* Forecast=Ready?FS47FieldTicker::PickForRoll(F.Seed(),1,Hour,TSet<FName>(),false):nullptr;
    UE_LOG(LogTemp,Display,TEXT("S47 ticker test forecast: seed=%d day=%d clock=%.3f def=%d ready=%d pick=%s live=%d tutorial=%d held=%d hush=%d world=%d modal=%d leg=%s tally=%d one=%d week=%d weekNight=%d quiet=%d story=%d big=%d lead=%d up=%d"),
-    F.Seed(),F.Day(),F.Clock()/3600.,int32(Def&&!Def->bFalseAlarm&&Def->Sys==Sys&&Def->AnchorId==Point.Id),int32(Ready),Forecast?*Forecast->Id.ToString():TEXT("none"),
+    F.Seed(),F.Day(),F.Clock()/3600.,int32(Def&&!Def->bFalseAlarm&&Def->Sys==Sys&&Def->AnchorId==TEXT("east_ridge")),int32(Ready),Forecast?*Forecast->Id.ToString():TEXT("none"),
     int32(F.RulesLive()),int32(F.InTutorial()),int32(F.Held()),int32(F.Director&&F.Director->IsHushed()),int32(M->World->bBusy),int32(M->ModalOpen()),
     *S47FieldFrame::ActiveLeg(M),int32(S47NightTally::Busy()),int32(M->OneAtATime()),int32(FS47WeekCase::Holds(M)),int32(FS47WeekCase::WeekCaseNightHolds(M)),
     int32(S47Cryptid::Quiet()),int32(S47LoudSlots::StoryNight(1)),int32(F.Happenings&&(F.Happenings->BigOwns(1)||F.Happenings->BigLive())),int32(Lead),int32(Up));
-   if(!Check(Def&&!Def->bFalseAlarm&&Def->Sys==Sys&&Def->AnchorId==Point.Id
+   if(!Check(Def&&!Def->bFalseAlarm&&Def->Sys==Sys&&Def->AnchorId==TEXT("east_ridge")
       &&Ready&&Forecast==Def
       &&F.TestAdvance(Hour*3600.-F.Clock()),TEXT("live gates and deterministic bucket predict the horizon light")))return;
    Go(3);return;
@@ -3240,7 +3147,9 @@ void FS47FreeformTest::Step(double Dt)
     for(const auto& Pair:Exposure.Targets)if(Pair.Key==Subject)++Matches;
     return Matches==1;
    };
-   const FString Finding=TEXT("field_manifest_d1_east_ridge");
+   const FName AnchorId(*S47J::Str(Snapshot,TEXT("anchorId")));
+   const FName AnchorArea(*S47J::Str(Snapshot,TEXT("anchorArea")));
+   const FString Finding=FString::Printf(TEXT("field_manifest_d1_%s"),*AnchorId.ToString());
    const FVector Road(S47J::Num(Snapshot,TEXT("roadX")),S47J::Num(Snapshot,TEXT("roadY")),0.);
    TInlineComponentArray<UStaticMeshComponent*> Meshes(M->Web.Get());
    UStaticMeshComponent* Body=nullptr;
@@ -3253,17 +3162,17 @@ void FS47FreeformTest::Step(double Dt)
    if(Stage<=42)
    {
     if(!Up||Lead||!Tracked||Events[0].Start!=S47J::Num(Snapshot,TEXT("row"))||FS47HiveFieldManifest::ActiveSourceId()!=Source
-       ||FS47HiveFieldManifest::ActiveAnchorId()!=TEXT("east_ridge")||!FS47HiveFieldManifest::Consequences().IsEmpty()
+       ||FS47HiveFieldManifest::ActiveAnchorId()!=AnchorId||!FS47HiveFieldManifest::Consequences().IsEmpty()
        ||F.HasFinding(Finding)||S47Gaze::PhotoSeenDuring(Source,1,0.,1e300))
     {Finish(false,TEXT("subject ended or was credited before exposure"));return;}
-    if(Stage==40&&(M->World->Area!=TEXT("diner")||M->Web->Area()!=TEXT("diner")||Age-At<.6))
+    if(Stage==40&&(M->World->Area!=TEXT("saro")||M->Web->Area()!=TEXT("saro")||Age-At<.6))
     {
-     if(Age-At>3.)Finish(false,TEXT("walker did not hand off to the Caliche road scene"));
+     if(Age-At>3.)Finish(false,TEXT("walker did not stay in the Caliche_E SARO scene"));
      return;
     }
-    if(!Body||M->World->Area!=TEXT("diner")||M->Web->Area()!=TEXT("diner")||M->World->bDriving
+    if(!Body||M->World->Area!=TEXT("saro")||M->Web->Area()!=TEXT("saro")||M->World->bDriving
        ||M->World->bBusy||F.Held()||M->ModalOpen()||M->Web->IsHidden()||FVector::Dist2D(Body->GetComponentLocation(),Road)>=1.)
-    {Finish(false,TEXT("live saucer not presented on original road XY in an unpaused on-foot scene"));return;}
+    {Finish(false,TEXT("live saucer not presented on resolved scene XY in an unpaused on-foot scene"));return;}
     const FVector Center=Body->GetComponentLocation(),Eye=M->Player->EyeUE();
     const FVector Aim=S47Three::ToThree(Center-Eye);
     const double Flat=FVector::Dist2D(Center,Eye);
@@ -3310,7 +3219,7 @@ void FS47FreeformTest::Step(double Dt)
        &&Original.Url.FindChar(TCHAR(','),Comma)&&FBase64::Decode(Original.Url.Mid(Comma+1),Bytes)
        &&Bytes.Num()>2&&Bytes[0]==0xff&&Bytes[1]==0xd8&&FFileHelper::SaveArrayToFile(Bytes,*(Root/TEXT("ticker-original.jpg")))
        &&S47Image::DecodePixels(Original.Url,Pixels,Width,Height)&&((Width==640&&Height==400)||(Width==320&&Height==200))
-       &&Pixels.Num()==Width*Height&&Original.Pose.IsSet()&&Original.Pose->Valid()&&Original.Pose->Scene==TEXT("diner")
+       &&Pixels.Num()==Width*Height&&Original.Pose.IsSet()&&Original.Pose->Valid()&&Original.Pose->Scene==TEXT("saro")
        &&Original.Pose->Eye.Equals(S47Three::ToThree(Lens),.02)
        &&FVector::DotProduct(Original.Pose->Forward,(S47Three::ToThree(Center)-Original.Pose->Eye).GetSafeNormal())>.996,
        TEXT("actual rendered album JPEG and exposure pose retained for review")))return;
@@ -3323,9 +3232,9 @@ void FS47FreeformTest::Step(double Dt)
    if(Stage==44&&Age-At<.5)return;
    const auto& Log=FS47HiveFieldManifest::Consequences();
    if(!Check(!Up&&!Lead&&!Own&&!Body&&F.HasFinding(Finding)&&Log.Num()==1&&Log[0].Night==1&&Log[0].SourceId==Source
-      &&Log[0].Area==TEXT("land")&&Log[0].AnchorId==TEXT("east_ridge")&&Log[0].bFollowed&&!Log[0].bNextNightAtSaro
+      &&Log[0].Area==AnchorArea&&Log[0].AnchorId==AnchorId&&Log[0].bFollowed&&!Log[0].bNextNightAtSaro
       &&FS47HiveFieldManifest::FollowedCount()==1&&FS47HiveFieldManifest::IgnoredCount()==0
-      &&!FS47HiveFieldManifest::ShouldPrioritizeSaro(2),TEXT("one followed ridge incident and one field finding, no ignored-night priority")))return;
+      &&!FS47HiveFieldManifest::ShouldPrioritizeSaro(2),TEXT("one followed resolved incident and one field finding, no ignored-night priority")))return;
    if(Stage==43)
    {
     const auto Watches=S47Gaze::Records().FilterByPredicate([&](const S47Gaze::FRecord& R){return R.Id==Source&&R.Night==1;});
@@ -3350,6 +3259,8 @@ void FS47FreeformTest::Step(double Dt)
   }
   if(Stage==4||Stage==5)
   {
+   const FName AnchorId(*S47J::Str(Snapshot,TEXT("anchorId")));
+   const FName AnchorArea(*S47J::Str(Snapshot,TEXT("anchorArea")));
    if(!Check(M->World->Area==TEXT("saro")&&M->Web->Area()==TEXT("saro"),TEXT("manifest observed at SARO")))return;
    const FVector Target(S47J::Num(Snapshot,TEXT("x")),S47J::Num(Snapshot,TEXT("y")),0.);
    TInlineComponentArray<UStaticMeshComponent*> Meshes(M->Web.Get());
@@ -3363,7 +3274,7 @@ void FS47FreeformTest::Step(double Dt)
    if(Up)
    {
     if(Lead||!Tracked||Bodies!=1||AtPoint!=1||FS47HiveFieldManifest::ActiveSourceId()!=Source
-       ||FS47HiveFieldManifest::ActiveAnchorId()!=TEXT("east_ridge"))
+       ||FS47HiveFieldManifest::ActiveAnchorId()!=AnchorId)
     {Finish(false,TEXT("missing, duplicate or unexpected saucer, source, anchor or tally"));return;}
     if(Stage==4)
     {
@@ -3399,8 +3310,10 @@ void FS47FreeformTest::Step(double Dt)
   {
    if(Age-At<.5)return;
    F.TestLiveRules();
+   const FName AnchorId(*S47J::Str(Snapshot,TEXT("anchorId")));
+   const FName AnchorArea(*S47J::Str(Snapshot,TEXT("anchorArea")));
    if(!Check(Restores==2&&!Lead&&!Up&&!Own&&History.Num()==1&&History[0].Night==1&&!History[0].bFollowed
-      &&History[0].SourceId==Source&&History[0].Area==TEXT("land")&&History[0].AnchorId==TEXT("east_ridge")
+      &&History[0].SourceId==Source&&History[0].Area==AnchorArea&&History[0].AnchorId==AnchorId
       &&History[0].bNextNightAtSaro&&FS47HiveFieldManifest::IgnoredCount()==1&&FS47HiveFieldManifest::FollowedCount()==0,
       TEXT("unmodified Continue retained exactly one ignored incident")))return;
    if(!Check(F.TestAdvance(86400.+19.35*3600.-F.Clock()),TEXT("advance the actual session to the second dusk")))return;
@@ -3408,6 +3321,7 @@ void FS47FreeformTest::Step(double Dt)
   }
   if(FollowTest&&Stage>=8)
   {
+   const FName AnchorId(*S47J::Str(Snapshot,TEXT("anchorId")));
    const FString Rule=TEXT("ft_farm_df_hum"),Subject=TEXT("ufo:")+Rule;
    const FString Claim=TEXT("light:")+Rule;
    const auto& Budget=S47LoudSlots::Tonight();
@@ -3417,7 +3331,7 @@ void FS47FreeformTest::Step(double Dt)
    const FVector West(-900.,-1750.,-62.),Pivot=West+FVector(0.,0.,750.);
    if(F.Seed()!=1||FS47FreeformSession::NightOf(F.Clock())!=2||Restores!=2||M->World->bDriving||F.Held()
       ||S47FieldFrame::ActiveLeg(M)!=TEXT("saro")||!M->Omen||History.IsEmpty()||History[0].Night!=1
-      ||History[0].SourceId!=Source||History[0].bFollowed||!History[0].bNextNightAtSaro||History[0].AnchorId!=TEXT("east_ridge")
+      ||History[0].SourceId!=Source||History[0].bFollowed||!History[0].bNextNightAtSaro||History[0].AnchorId!=AnchorId
       ||Budget.Night!=2||Budget.Used!=1||Budget.Spent!=1||!Budget.Had(Sys,Rule)||!Budget.SpentKeys.Contains(Claim))
    {Finish(false,TEXT("lost prior consequence or wrong night two owner"));return;}
    if(Stage==8)

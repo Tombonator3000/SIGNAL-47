@@ -94,7 +94,7 @@ static void S47SiteSignProbe(AS47Web* W, US47Main* M, bool bOn)
 	const auto* C = N ? Cast<UPrimitiveComponent>(N->Comp.Get()) : nullptr;
 	if (!IsValid(C) || !C->IsRegistered() || !Item->bBox || !Item->bLook || W->UsableAt(C) != Id ||
 		!M->Inter || M->Web != W || !M->IsFreeform() || W->Area() != TEXT("saro") || M->World->bDriving ||
-		(!S47CountyMap::IsCountyE(W->GetWorld()) && W->GetWorld()->GetOutermost()->GetName() != S47CountyMap::Main))
+		!S47CountyMap::IsCountyE(W->GetWorld()))
 	{
 		UE_LOG(LogS47AtmosViews, Display, TEXT("S47 siteSign unavailable"));
 		return;

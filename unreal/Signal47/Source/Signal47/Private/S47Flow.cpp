@@ -998,15 +998,6 @@ void US47Flow::Boot()
 		const S47J::FObj State = Meta.IsValid() ? S47J::Obj(Meta, TEXT("state")) : S47J::FObj();
 		if (!State.IsValid()) { UE_LOG(LogS47Flow, Error, TEXT("S47: save compat FAIL: no save state in %s (or UserDir not under /tmp)"), *File); FPlatformMisc::RequestExitWithStatus(false, 1); return; }
 		FStart S; S.bDev = true; S.State = State; S.bFreeform = S47J::Str(State, TEXT("sessionMode"), TEXT("story")) == TEXT("freeform");
-		if (CaseMap(State) == ECaseMap::Legacy && S47CountyMap::IsCountyE(Scene))
-		{
-			if (!TravelToCase(Scene, S47CountyMap::Main, S))
-			{
-				UE_LOG(LogS47Flow, Error, TEXT("S47: save compat FAIL: could not travel to %s"), S47CountyMap::Main);
-				FPlatformMisc::RequestExitWithStatus(false, 1);
-			}
-			return;
-		}
 		StartGame(S);
 		StartSaveCompatTicker();
 		return;
@@ -3121,11 +3112,10 @@ void US47Flow::OpenSave(const FS47SaveMeta& Meta)
 	if (bCounty != S47CountyMap::IsCountyE(GameWorld()))
 	{
 		MenuShotClear();
-		// D335 cases return to their own reference map. Never overwrite them with an inferred position.
-		if (!TravelToCase(GameWorld(), bCounty ? S47CountyMap::CountyE : S47CountyMap::Main, S, Meta.Id))
+		if (!bCounty || !TravelToCase(GameWorld(), S47CountyMap::CountyE, S, Meta.Id))
 		{
 			if (M->Mode != EMode::Play) ShowTitleAgain();
-			M->UI->Toast(TEXT("The saved map could not be opened."), 5);
+			M->UI->Toast(bCounty ? TEXT("The saved map could not be opened.") : TEXT("This save needs an older world version."), 5);
 			return;
 		}
 		Opening->Dismiss();
