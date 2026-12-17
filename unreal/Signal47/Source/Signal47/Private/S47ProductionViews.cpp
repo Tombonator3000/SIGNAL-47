@@ -398,6 +398,7 @@ void AS47Web::BeginProductionViews()
    RestoreFixtureFloor();
    const FString ViewName(V.Name);
    const bool bCountyCaliche=(ViewName.StartsWith(TEXT("e7-caliche-"))||ViewName.StartsWith(TEXT("e7-c"))||ViewName.StartsWith(TEXT("b7-")))&&S47CountyMap::IsCountyE(W->GetWorld());
+   if(bCountyCaliche&&!bFree){Fail(TEXT("County E Caliche views require -S47Freeform (otherwise CountyActive() is false and camera falls back +91m)"));return;}
    const FString TargetArea=bCountyCaliche?TEXT("saro"):FString(V.Area);
    const bool AreaChanged=M->World->Area!=TargetArea,LightChanged=State->LastLight!=Light||V.bUseClock||State->bLastCustomClock;
    if(!State->bHadCinematic){State->bPreviousCinematic=M->Story->IsCinematic();State->bHadCinematic=true;}
