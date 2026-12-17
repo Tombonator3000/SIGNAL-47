@@ -3033,11 +3033,13 @@ void Init(US47Main* M)
   return;
  }
  bool bBoardApplied = false;
+ const bool bCountyE = S47CountyMap::IsCountyE(M->Web->GetWorld());
  const bool bAuditLights = FParse::Param(FCommandLine::Get(), TEXT("S47TownLightAudit"));
  TSet<FName> LightKeys;
  bool bLightsOk = true;
  for (const FString& Id : Asked())
  {
+  if (bCountyE && Id != TEXT("radio")) continue;
   FBuilt& B = Built.Add(Id);
   bool bMissing = false;
   TArray<FString> Fails;
@@ -3407,8 +3409,9 @@ bool WorldTest(US47Main* M, TArray<FString>& Lines)
  const auto Check = [&](bool bOk, const FString& What) { ++Checks; if (!bOk) { ++Bad; Lines.Add(TEXT("FAIL town remodel test: ") + What); } };
  if (!M || !M->Player || !M->Web || !M->World) { Lines.Add(TEXT("FAIL town remodel test: no world")); return false; }
  AS47Walker* Pl = M->Player.Get();
- Check(Asked().Num() == Ids().Num(), TEXT("all four buildings asked for"));
- for (const FString& Id : Asked()) { const FBuilt* B = Find(Id); Check(B && B->bOn, FString::Printf(TEXT("%s asked for and does not stand: %s"), *Id, B ? *B->Why : TEXT("not read"))); }
+ const bool bCountyE = S47CountyMap::IsCountyE(M->Web->GetWorld());
+ if (!bCountyE) Check(Asked().Num() == Ids().Num(), TEXT("all four buildings asked for"));
+ for (const FString& Id : Asked()) { if (bCountyE && Id != TEXT("radio")) continue; const FBuilt* B = Find(Id); Check(B && B->bOn, FString::Printf(TEXT("%s asked for and does not stand: %s"), *Id, B ? *B->Why : TEXT("not read"))); }
  // ASYNC-TOWN-20261123: with the preload on, every asset Init loaded by name was on its list (one missing from the pack is on it too:
  // the list is what Init asks for, imported or not)
  if (PreVerdict.bRan)

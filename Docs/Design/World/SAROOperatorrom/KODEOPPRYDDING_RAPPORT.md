@@ -1,0 +1,65 @@
+# SIGNAL / 47 — Kodeopprydding Rapport (Etappe 7)
+
+**Gren:** `codex/caliche-originalbutikk` · **Start-HEAD (etter Caliche_E-løft):** `d810eccc4` · **Dato:** 17. desember 2026
+
+## 1. Del 1 fullført: `Caliche_E.umap` 100 % gråboksfri på alle aktive spillsteder
+- `92c86734a`: Caliche Fuel + 300 m vei
+- `2d1bc9d95` + `a06996970`: Alderete-gården + SARO kontrollrom & gårdsplass
+- `a05d2f6c9`: Sierra Sands Motel
+- `bab81725f`: Western Ranch
+- `5a1f54fc2`: Caliche Town Sør (Feed, Laundry, Diner)
+- `bf8ad3183`: Caliche Town Midt/Nord (Cinema, Sheriff, Grange, Church, Souvenir)
+- `c74e89da5`: Caliche Town Boliger (`H01–H08`) & Caliche School
+- `297e922d6`: Område 7 (`mine`, `oldPump`, `testSite`) — verifisert i live PIE (`sites_01_mine.png`..`sites_04_testsite_hut.png`)
+- `01b6b36f0`: Område 8 (`TrailerPark`, `loneTrailer`) — verifisert i live PIE (`trailerpark_01..03.png`, `lonetrailer_04.png`)
+- `d810eccc4`: Null-gråboks-audit (`0` bygningsgråbokser i `Caliche_E.umap`) + fjernet revne bakgrunnsklipper (`E7_Caliche_Mesa_03..08`) verifisert i `town_6c_horizon_fix_tower.png`.
+
+---
+
+## 2. Før- og etter-måling (`unreal/Signal47/Source`)
+
+| Måltall | FØR (Fase A, `d810eccc4`) | ETTER (Fase E + Slutt) | Diff |
+|---|---:|---:|---:|
+| Totalt kildefiler (`.cpp` + `.h` + `.inl`) | **1 716** (`923` `.cpp`, `778` `.h`, `15` `.inl`) | *venter* | — |
+| Linjer C++ (`Source/`) | **678 768** | *venter* | — |
+| Registrerte `s47.*`-CVars | **1 280** (`147` prefiksgrupper; `1 594` unike `s47.*`-strenger) | *venter* | — |
+| `IsCountyE`-referanser | **77** | *venter* | — |
+| `CalicheCounty_Main`-referanser | **9** | *venter* | — |
+| `S47FarmWorld`-referanser | **393** | *venter* | — |
+| Filer > 3 500 linjer | **15** (topp: `S47MidnightStation.cpp` 10 401, `S47Happenings.cpp` 10 270, `S47Freeform.cpp` 10 179, `S47FreeformTest.cpp` 6 529, `S47Flow.cpp` 6 267, `S47FreeformDirector.cpp` 4 718, `S47DevWaves.cpp` 4 524, `S47TownRemodel.cpp` 4 401, `S47Web.cpp` 4 285, `S47TownSites.cpp` 4 246, `SS47Notebook.cpp` 3 918, `S47CalicheLift.cpp` 3 844, `S47MidnightTest.cpp` 3 780, `S47Places.cpp` 3 727, `S47World.cpp` 3 652) | *venter* | — |
+| Ledig diskplass på `/home` | **139 GB** (`>= 100 GB` krav oppfylt) | *venter* | — |
+
+---
+
+## 3. Klassifisering fra Fase A (parallelle `research`-subagenter)
+
+### A. `s47.*`-CVars (`1 280` stk i `147` prefiksgrupper)
+- **BEHOLDES:**
+  - Spillerinnstillinger: `s47.hud.AimDot`, `s47.Look86`, `s47.display.*` (7).
+  - Aktiv Etappe 7C atmosfære/himmel/lys: `s47.sky` (1), `s47.clouds` (12), `s47.fog` (30), `s47.nighthaze` (23), `s47.dusk` (14), `s47.flood` (24), `s47.moon` (4), `s47.heathaze` (3), `s47.haze` (4), `s47.eastwing` (16).
+  - Aktiv Etappe 7F lyd: `s47.audio.*` (29, bl.a. `NoYtAll=1`).
+  - Åpne `TODO.md`-valg / aktive QA-/dev-brytere: `s47.dev` (3), `s47.caliche` (51), `s47.look.GasModels*` (25), `s47.look.Megaplants`, `s47.look.SaroLightMercury`, `s47.look.Fab1123*`, `s47.look.*` testbrytere, `s47.townmap` (7), `s47.tv.Programme`, `s47.nature.Set`, `s47.pointer.OriginWatch`, `s47.fix.World04`, `s47.econ.FirstSheet40`/`CaseTestsUnpaid`, `s47.tension.Finale47`, `s47.cryptid.FigureShade`/`NewShade`, `s47.invasion.Lock`/`PathDebug`/`Anim2`, `s47.perf.MirrorEveryOther`/`MirrorLite*`, `s47.gaze.Log`, `s47.ui.TextAudit`, `s47.alien.InPlay`/`Hive*`, `s47.hive.Mark*`, `s47.input.PadAll`, `s47.startup.*`, `s47.save.AsyncWrite`.
+- **BRENNES INN (Fase C):** Alle godkjente standarder (~635+ CVars), inkludert `s47.dread` (29), `s47.body` (13), `s47.horror` (12), `s47.ufo` (21), `s47.photo` (26), `s47.m1` (19), `s47.saro` (22), `s47.anchor` (8), `s47.dossier` (8), `s47.case` (6), `s47.story` (6), `s47.ward` (5), `s47.motel` (5), `s47.taken` (6), `s47.farm` (10), `s47.flash` (9), `s47.shedglow` (9), `s47.light` (7), `s47.place` (7), `s47.bignight`/`farmlights`/`felt`/`sneak`/`spine`/`text` (24), vedtatte `s47.loop` (39) / `s47.scen` (31) / `s47.econ` (12 av 14) / `s47.town` (25) / `s47.fx` (17) / `s47.night` (16) / `s47.array` (15) / `s47.field` (11) / `s47.signal` (11) / `s47.week` (11) / `s47.neon` (11–12), 2- og 1-CVar-grupper (~79), samt godkjente `s47.look.*`-delgrupper (`LampLift`, `SaroLight`, `GasPhoto`, `OneStation`, `Saro`, `EyeAdapt`, `DarkGrain`, `PP`, osv.). Tilhørende `SelfTest()`-oppslag oppdateres samtidig.
+
+### B. Fase B — Pensjonering av `CalicheCounty_Main` & prosedyrell dobbeltspawning
+- **B1:** Lukk aktiv prosedyrell lekkasje i Caliche Town på `Caliche_E` (`S47TownRemodel.cpp`: kun `radio` på `IsCountyE`; `S47CalicheAccess.cpp`: hopp over `assembly.json` gråboks-/skallbygg på `IsCountyE`; `S47Flow.cpp`: skjerme `S47FarmWorld::Reconcile` på `IsCountyE`).
+- **B2:** Flytt tester/prober (`S47FirstHourTest.cpp`, `S47MissionAldereteTest.cpp`, `S47FreeformTest.cpp`, `S47GameMode.cpp`, `S47Office.cpp`, `S47AtmosViews.cpp`, `S47AnchorShotsTest.cpp`, `S47ReliefProbe.cpp`, `S47Flow.cpp`) og Alderete-oppdragsankere fra `CalicheCounty_Main`/`S47FarmWorld` over på `Caliche_E.umap`.
+- **B3:** Pensjoner `S47FarmWorld`, `CalicheCounty_Main` / legacy sublevel-cook i `DefaultGame.ini`, og `!bCounty`-prosedyrell verdensbygging i `S47Web.cpp`, `S47TownSites.cpp`, `S47CalicheNewHomes.cpp`, `S47CalicheNature.cpp` (behold `bCountyRadio` i `S47TownRemodel`, `bCountyTown` i `S47Props`, `S47CountyPlaces`, `S47CountyAudio`, `S47CountySave`, `FCountyGround`, `S47FreeformWorld`).
+- **B4:** Forenkle overflødige `IsCountyE()`-grener som bare skilte gammelt og nytt kart.
+
+### C. Fase D — Fullfør `STORY-OUT` & slett død kode
+- **D1:** Rut gjenværende testflagg i `US47Flow::Boot()` (`S47Flow.cpp`) til Freeform; fjern `-S47Jump=` og `-S47EveningTimeline` (også fra `caliche-nature-review.py`/`graphics-review.py`).
+- **D2:** Fjern `S47Evening*`, `S47EveningPack*`, `S47EveningPackTest`, `S47EveningVisual*`, `S47Takeaway*`, gi `FS47OfficePapers` rent Freeform-eierskap (11 dokumenter), fold døde `M->Evening && M->Evening->Enabled()`-vakter.
+- **D3:** Fjern prolog-metoder og `bEveningTimeline` fra `AS47Story` (`S47Story.cpp/.h` + ~24 filer) og rydd `S47SelfSession`, mens Freeform-verten (`BeginFreeform`, `ApplyFeederPower`, klokke, notater, `SaveRoutine`) beholdes.
+- **D4:** Slett døde moduler uten kallere (`S47Panels2.*`, døde paneler i `S47Panels.*`, `S47CosmicPreviewCommandlet.*`, `S47IsolatedRoute.cpp`, ubrukt `S47EventScript::SceneKnown`, ubrukte `#include`).
+
+### D. Fase E — Trygg oppdeling av gjenstående store filer (> ~3 500 linjer)
+- Splitt eventuelle gjenværende store filer (`S47MidnightStation.cpp`, `S47Happenings.cpp`, `S47Freeform.cpp`, `S47Flow.cpp`, `S47Web.cpp` osv.) etter rene ansvarsområder uten atferdsendring.
+
+---
+
+## 4. Gjennomføringslogg (bolke for bolke)
+
+- **Fase B1 (lukket dobbeltspawning i Caliche Town & FarmWorld-reconcile på `Caliche_E`):**
+  - Endrede filer: `S47TownRemodel.cpp`, `S47CalicheAccess.cpp`, `S47Flow.cpp` (beholder `radio`/1420 AM, `gasDoor`, `radioLobbyDoor`, `S47GasBayDoor` og `Update()`/`Save`/`Restore`).
+  - Kontroller: `syntaxcheck.sh` PASS, inkrementelt bygg PASS (`58.77 s`, `0` feil), kodegjennomgang `798c9a36` **APPROVED**, `-S47SelfTest` **PASS (`11 402` checks, `0 FAIL`)**.

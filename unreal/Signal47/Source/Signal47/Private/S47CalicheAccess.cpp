@@ -1,4 +1,5 @@
 #include "S47CalicheAccess.h"
+#include "S47CountyMap.h"
 #include "S47Startup.h"
 #include "S47GasBayDoor.h"
 #include "S47Convent.h"
@@ -801,6 +802,18 @@ void Init(US47Main* M)
   if(R.Use.IsEmpty())R.Use=Re.Use;
   return Re.DoorNode;
  };
+ if(S47CountyMap::IsCountyE(W->GetWorld()))
+ {
+  if(const FString Extra=S47TownRemodel::ExtraAccessRoom();!Extra.IsEmpty())
+  {
+   FRoom R;R.Id=Extra;R.Hinge=FVector::ZeroVector;R.Floor=0;const int32 Node=TakeRemodel(R);
+   if(R.bRemodel){if(Node>=0)AddDoorUse(W,R.Id,Node);Rooms.Add(R);Sync(Rooms.Last());}
+  }
+  for(const TCHAR* Door:{TEXT("gasDoor"),TEXT("radioLobbyDoor")})if(!AS47Props::IsDoorOpen(Door))AS47Props::UseDoor(Door);
+  PendingHomeDoors=W;
+  Update();
+  return;
+ }
  if(!FFileHelper::LoadFileToString(Text,*(FPaths::ProjectContentDir()/TEXT("CalicheAccess/assembly.json")))||!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),J)||!J)return;
  if(J->GetStringField(TEXT("status"))!=TEXT("NATIVE_READY"))return;
  const int32 Parent=W->Handle(TEXT("world.town.group"));const auto* PN=W->Node(Parent);if(!PN||!PN->Comp.IsValid())return;const TWeakObjectPtr<USceneComponent> ParentComp=PN->Comp;
