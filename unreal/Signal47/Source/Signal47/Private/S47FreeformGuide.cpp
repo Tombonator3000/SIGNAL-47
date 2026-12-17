@@ -12,7 +12,6 @@
 #include "S47EastWing.h"
 #include "SS47FieldMap.h"
 #include "S47Flow.h"
-#include "HAL/IConsoleManager.h"
 
 namespace
 {
@@ -105,9 +104,7 @@ bool FS47FreeformSession::CompleteServiceGuide(bool bByItself)
  ServiceGuide=2;bGuideFocus=false;Feedback=FString::Printf(TEXT("WORK ORDER SIGNED OFF%s / %s is back on remote. The record is filed under RECORDS at OPS."),bByItself?TEXT(" BY ITS TEST"):TEXT(""),*Field->ServiceDishId());Changed(Feedback);return true;
 }
 // ---- PLAY2-REPAIR-20261124: the chosen repair as one row (see the header) ----
-static TAutoConsoleVariable<int32> CVarRepairRow(TEXT("s47.loop.RepairRow"),1,
- TEXT("PLAY2-REPAIR: a repair chosen on the ARRAY PC (a down dish picked, its MAINTENANCE row, MAKE THIS NEXT, the alarm acknowledged) or by OPS's SHOW ON ARRAY PC is pinned as one task row with the part, where it comes from, the dish's place and the next step, until it is back in service; marked on the notebook map. 0 = as before."),ECVF_Default);
-bool FS47FreeformSession::RepairRowOn(){return CVarRepairRow.GetValueOnGameThread()!=0;}
+bool FS47FreeformSession::RepairRowOn(){return true;}
 FString FS47FreeformSession::RepairPlace(double X,double Z)
 {
  if(FVector2D(X,Z).Size()<30.)return TEXT("beside the station");

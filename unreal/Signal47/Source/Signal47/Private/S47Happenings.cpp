@@ -4506,13 +4506,11 @@ void FS47Happenings::StepLull()
  if(bHeardFirst&&!bTape)TrySmall(2); // (the tape's: nothing only to be seen)
 }
 // TAPE-LULL-20261124 (S47Happenings.h): the tape's fill.
-static TAutoConsoleVariable<int32> CVarS47TapeLull(TEXT("s47.loop.TapeLull"),1,
- TEXT("T16-17 (15) TAPE-LULL-20261124: while the field recorder runs, the lull fill may come after 12 game minutes of tape with nothing noticed, once a night on a draw (0.5 week 1, 0.7 week 2, 0.85 from week 3), one over the night's lull count, only what is heard at the player. 0 = as before."),ECVF_Default);
 bool FS47Happenings::UneaseHeard(int32 I)
 {
  switch(I){case 0:case 1:case 3:case 4:case 5:case 6:case 7:case 8:case 9:return true;default:return false;}
 }
-bool FS47Happenings::TapeLullOn(){return CVarS47TapeLull.GetValueOnAnyThread()!=0;}
+bool FS47Happenings::TapeLullOn(){return true;}
 bool FS47Happenings::TapeLullDue(int32 Night,double Hour,double LastNoticedHour,double RecFromH,int32 Done,int32 Most,int32 TapeDone,float Roll)
 {
  if(Night<2||RecFromH<0||TapeDone>=TapeLullMost||Roll>=TapeLullChance(Night)||Hour<RecFromH)return false;
@@ -4547,9 +4545,7 @@ TArray<FString> FS47Happenings::FloorOrder(uint32 Sit,bool bQuiet,int32 Seed,int
  return Dangers;
 }
 // WARNING-KEPT-20261124 (S47Happenings.h)
-static TAutoConsoleVariable<int32> CVarS47WarningKept(TEXT("s47.loop.WarningKept"),1,
- TEXT("WARNING-KEPT-20261124: 1 on a night Dale's read says stay in after an hour, from night 8, the player out in the county after it with no danger met yet gets one danger-first try of the floor (the rhythm, the danger limit, rest, tiers and FS47Taken::Gate still asked; nothing if none fits); 0 = as before."),ECVF_Default);
-bool FS47Happenings::WarningKeptOn(){return CVarS47WarningKept.GetValueOnAnyThread()!=0;}
+bool FS47Happenings::WarningKeptOn(){return true;}
 bool FS47Happenings::WarningKeptDue(bool bStayIn,int32 Night,double Hour,double StayInClockHour,bool bAway,bool bDangerMet,int32 KeptNight)
 {
  if(!bStayIn||Night<WarningKeptFrom||KeptNight==Night||!bAway||bDangerMet||!FMath::IsFinite(StayInClockHour))return false;

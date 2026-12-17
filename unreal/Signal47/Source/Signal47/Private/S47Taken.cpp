@@ -43,6 +43,7 @@
 #include "S47Predecessor.h"
 #include "S47Calm.h"
 #include "S47Truck.h"
+#include "S47CasesWard.h"
 #include "S47Tape.h"
 #include "S47Hive.h"
 #include "S47UfoPresentation.h"
@@ -77,7 +78,6 @@ namespace
  // TOM-1127-23 (Tom 27 Nov, 30-nattershistorien runde 2): two nights, not four (taken on night T: shut T and T+1, open T+2), so more
  // nights of the month carry real stakes; 4 = the PROOF-1 rest (shut T to T+3).
  // S47: MarkMoved always enabled (dread cvar burned in)
- TAutoConsoleVariable<int32> CVarS47TakenRest(TEXT("s47.loop.TakenRest"),2,TEXT("Nights the gate stays shut after a taking, the taking's own night counted (TOM-1127-23: 2; 4 = the PROOF-1 rest; 0 = old: no rest)"),ECVF_Default);
  bool RestRefuses(int32 Rest,int32 LastNight,int32 Night){return Rest>0&&LastNight>0&&Night>=LastNight&&Night-LastNight<Rest;}
  // PROOF-W4-20261125: a taking's stages always age at the natural run's pace (s47.taken.AgeAtPace burned in)
  double AgePace(bool bOn,double TestPace){return bOn&&FMath::IsFinite(TestPace)?FMath::Clamp(TestPace,1.,60.):1.;}
@@ -86,7 +86,6 @@ namespace
  // 15 a door visit or the lit room can take the player indoors, so her advice did not hold for the one that ends the post. With the next
  // stretch the last (TimesTaken one short of FS47Predecessor::TakenTooOften, her assessment still open), the gate refuses a taking under
  // a roof or on SARO's ground (not AwayOutdoorsNow); out in the county it may still come, and the rule (three, then somebody else) stands.
- TAutoConsoleVariable<int32> CVarS47LastStretchOut(TEXT("s47.loop.LastStretchOut"),1,TEXT("PROOF-W4-20261125: when the next stretch of lost time would be the one that gives the post to somebody else, no taking under a roof or at SARO's ground: Ward's 'stay in the building after dark' holds for it; out in the county it may still come. Default 1 (Tom 26 Nov); 0 = as before (indoors too from night 15)."),ECVF_Default);
  bool LastStretchRefuses(bool bOn,int32 Taken,int32 TooOften,bool bAssessOpen,bool bAway){return bOn&&bAssessOpen&&TooOften>0&&Taken+1>=TooOften&&!bAway;}
  FString ClockText(double Seconds)
  {
@@ -131,10 +130,10 @@ bool FS47Taken::Indoors() const
 
 namespace S47TakenCase
 {
- TAutoConsoleVariable<int32> CVarS47WeekCaseEarlyTake(TEXT("s47.loop.WeekCaseEarlyTake"),1,
-  TEXT("WEEKCASE-E-20261127 (Tom 27 Nov: ignore the week curve's night-8 gate for the week case's outcome E): while the week's case holds the ground, a taking is let by s47.loop.WeekCurveGates' night-8 and roof gates (never before night 5 or outside the hours); all other takings keep the gate. 0 = as before."),ECVF_Default);
+ bool bWeekCaseEarlyForTest=true;
 }
-bool FS47Taken::WeekCaseEarlyOn(){return S47TakenCase::CVarS47WeekCaseEarlyTake.GetValueOnAnyThread()!=0;}
+bool FS47Taken::WeekCaseEarlyOn(){return S47TakenCase::bWeekCaseEarlyForTest;}
+void S47LoopTest::SetWeekCaseEarly(bool bOn){S47TakenCase::bWeekCaseEarlyForTest=bOn;}
 bool FS47Taken::CaseTakeHere(const FS47FreeformSession* F) const
 {
  if(!WeekCaseEarlyOn())return false;
@@ -171,25 +170,25 @@ bool FS47Taken::Gate(bool bForced)
  const FS47FreeformSession* F=GateSession?GateSession:M?M->Freeform.Get():nullptr;
  if(bForced||!F||!F->RulesLive()){if(bForced)UE_LOG(LogTemp,Display,TEXT("S47: taken: gate bypassed (forced, F10 or test)"));return true;}
  const double C=F->Clock();
- if(F->Aftermath&&RestRefuses(CVarS47TakenRest.GetValueOnGameThread(),F->Aftermath->TakenOn(),FS47FreeformSession::NightOf(C)))
+ if(F->Aftermath&&RestRefuses(2,F->Aftermath->TakenOn(),FS47FreeformSession::NightOf(C)))
  {
   ++GateRefused;
   const int32 Night=FS47FreeformSession::NightOf(C);
-  if(GateRestNight!=Night){GateRestNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: taken: not yet, rest after the taking on night %d (night %d, %.2f h, s47.loop.TakenRest); the meeting ends without it"),F->Aftermath->TakenOn(),Night,FS47Happenings::NightHour(C));}
+  if(GateRestNight!=Night){GateRestNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: taken: not yet, rest after the taking on night %d (night %d, %.2f h); the meeting ends without it"),F->Aftermath->TakenOn(),Night,FS47Happenings::NightHour(C));}
   return false;
  }
- // PROOF-W4-20261125 (s47.loop.LastStretchOut): the stretch that would end the post is not had in the building or at SARO.
+ // PROOF-W4-20261125: the stretch that would end the post is not had in the building or at SARO.
  if(!GateSession&&M&&M->Web&&M->Player)
  {
   const bool bAssessOpen=!F->Predecessor.IsValid()||F->Predecessor->Result()==FS47Predecessor::EOutcome::None;
-  if(LastStretchRefuses(CVarS47LastStretchOut.GetValueOnGameThread()!=0,F->TimesTaken(),FS47Predecessor::TakenTooOften,bAssessOpen,F->AwayOutdoorsNow()))
+  if(LastStretchRefuses(true,F->TimesTaken(),FS47Predecessor::TakenTooOften,bAssessOpen,F->AwayOutdoorsNow()))
   {
    ++GateRefused;
    const int32 Night=FS47FreeformSession::NightOf(C);
    if(GateLastNight!=Night)
    {
     GateLastNight=Night;FS47Calm::OweRelief(); // as a refusal by the week's gates: the meeting ends as a scare, the night's relief owed
-    UE_LOG(LogTemp,Display,TEXT("S47: taken: not in the building or at SARO, the next would be the last stretch (night %d, %.2f h, taken %d, s47.loop.LastStretchOut); the meeting ends without it"),Night,FS47Happenings::NightHour(C),F->TimesTaken());
+    UE_LOG(LogTemp,Display,TEXT("S47: taken: not in the building or at SARO, the next would be the last stretch (night %d, %.2f h, taken %d); the meeting ends without it"),Night,FS47Happenings::NightHour(C),F->TimesTaken());
    }
    return false;
   }

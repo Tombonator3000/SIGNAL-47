@@ -6,7 +6,6 @@
 #include "S47PhotoOwn.h"
 #include "S47Album.h"
 #include "S47Night.h"
-#include "HAL/IConsoleManager.h"
 #include "Math/RandomStream.h"
 #include "S47Audio.h"
 #include "S47Freeform.h"
@@ -20,7 +19,6 @@
 
 namespace S47LoopDeskLocal
 {
- TAutoConsoleVariable<int32> CVarLoopDesk(TEXT("s47.loop.Desk"),1,TEXT("LOOP-DESK-20261120: the desk is played (the take level drifts and GAIN holds it for the clean bonus, the calibration cross by hand on TRACKING, a print paid at the wet bench). 1 on, 0 as before."));
  double HalfWidth(const FS47Profile& P){return FMath::Max(0.,(P.Gain[1]-P.Gain[0])*.5);}
  const TCHAR* const Names[5]={TEXT("NORTH"),TEXT("SOUTH"),TEXT("EAST"),TEXT("WEST"),TEXT("CENTRE")};
  // FS47FreeformSession's cross (S47Freeform.cpp), az and el offsets in degrees, the same order
@@ -28,7 +26,7 @@ namespace S47LoopDeskLocal
  uint32 JobSeed(const FS47FreeformSession::FJob& J){return HashCombine(GetTypeHash(J.Id),GetTypeHash(J.Day*7919+3));}
 }
 
-bool S47LoopDesk::On(){return S47LoopDeskLocal::CVarLoopDesk.GetValueOnAnyThread()!=0;}
+bool S47LoopDesk::On(){return true;}
 double S47LoopDesk::Range(const FS47Profile& P){return FMath::Clamp(.75*S47LoopDeskLocal::HalfWidth(P),2.,8.);}
 double S47LoopDesk::Tolerance(const FS47Profile& P){return FMath::Clamp(.3*S47LoopDeskLocal::HalfWidth(P),1.5,3.);}
 double S47LoopDesk::Centre(const FS47Profile& P){return (P.Gain[0]+P.Gain[1])*.5;}

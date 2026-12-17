@@ -10,13 +10,13 @@
 #include "S47Happenings.h"
 #include "S47MissionAlderete.h"
 #include "S47Main.h"
+#include "S47CasesWard.h"
 #include "S47OpenLand.h"
 #include "S47Places.h"
 #include "S47Story.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
-#include "HAL/IConsoleManager.h"
 
 void FS47DevFreeform::AddFirstHour(FS47DevEvents& E)
 {
@@ -113,12 +113,10 @@ void FS47DevFreeform::AddFirstHour(FS47DevEvents& E)
   FStage S=Room(.65,1.4);
   Go(S,[this]{Tell(true,TEXT("At 00:41 every dish on remote turns to the night's line: listen for the rack's relays, look out at the dishes' red lamps."),8);});
  });
- E.AddFreeform(G,TEXT("00:37 night 2: the dishes swing out and back (N-15)"),TEXT("the control room window: owed when night 1's turn was found; s47.loop.FoundQuiet and s47.loop.TurnAgain"),[this,Room]
+ E.AddFreeform(G,TEXT("00:37 night 2: the dishes swing out and back (N-15)"),TEXT("the control room window: owed when night 1's turn was found; FoundQuiet and TurnAgain"),[this,Room]
  {
   auto* F=Session();
   if(!F||!F->Happenings){Tell(false,TEXT("Freeform only"));return;}
-  const IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.TurnAgain"));
-  if(!Cv||Cv->GetInt()==0){Tell(false,TEXT("s47.loop.TurnAgain is 0: nothing swings"));return;}
   FStage S=Room(37./60.,1.2);S.Day=2;
   Go(S,[this]{if(auto* G=Session();G&&G->Happenings)G->Happenings->DevOweAgain();Tell(true,TEXT("00:38 night 2: look at the dishes from the window; if night 1's turn was found (not seen) they swing 20 degrees out and back once. Log: 'again 00:38'."),9);});
  });
@@ -128,11 +126,9 @@ void FS47DevFreeform::AddFirstHour(FS47DevEvents& E)
   FStage S=Room(7.+59./60.,9.); // (on to the next 07:59: the first night is over at 08:00, so no day is added)
   Go(S,[this]{Tell(true,TEXT("08:00: the chores' pay slip (FIRST NIGHT), Ward's receipt on the telex, THE REPEATED INTERVAL open with its two tests on NOW."),9);});
  });
- E.AddFreeform(G,TEXT("Switch the first hour off / on"),TEXT("s47.loop.FirstHour (0 is night 1 exactly as before)"),[this]
+ E.AddFreeform(G,TEXT("Switch the first hour off / on"),TEXT("FirstHour test hold (off is night 1 exactly as before)"),[this]
  {
-  IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.FirstHour"));
-  if(!V){Tell(false,TEXT("no s47.loop.FirstHour in this build"));return;}
-  const int32 Now=V->GetInt()!=0?0:1;V->Set(Now,ECVF_SetByConsole);
-  Tell(true,FString::Printf(TEXT("s47.loop.FirstHour %d: %s"),Now,Now?TEXT("night 1 on one line"):TEXT("night 1 as before")),6);
+  const bool bNow=!S47LoopTest::FirstHour();S47LoopTest::SetFirstHour(bNow);
+  Tell(true,FString::Printf(TEXT("FirstHour %d: %s"),bNow?1:0,bNow?TEXT("night 1 on one line"):TEXT("night 1 as before")),6);
  });
 }

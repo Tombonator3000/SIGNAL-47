@@ -4,6 +4,7 @@
 #include "S47Observing.h"
 #include "S47Json.h"
 #include "S47SkySphere.h"
+#include "S47CasesWard.h"
 #include "HAL/IConsoleManager.h"
 
 namespace
@@ -58,14 +59,7 @@ namespace
 bool FS47FreeformJobs::DayWork(){return CVarDayWork.GetValueOnAnyThread()!=0;}
 namespace
 {
- TAutoConsoleVariable<int32> CVarDayWorkMore(TEXT("s47.loop.DayWorkMore"),1,
-  TEXT("DAY-WORK-MORE-20261125 (Tom 25 Nov): 1 (default): from day 2 a day has 5 to 7 cards (7 rare, fixed by the seed and the day): the three as before and day surveys (hydrogen-line strips) opening from 08:00 through the day, so there is work from waking; DAY-PAY-20261125 (Tom: «Full pay, small extras»): the three cards pay as before and each day survey a flat $1 (on time; $0 once lapsed), at most $10 a week. 0: three cards a day as before."));
-}
-bool FS47FreeformJobs::DayWorkMore(){return CVarDayWorkMore.GetValueOnAnyThread()!=0;}
-namespace
-{
- TAutoConsoleVariable<int32> CVarDayWorkWeeks(TEXT("s47.loop.DayWorkWeeks"),1,
-  TEXT("DAY-WORK-WEEKS-20261203 (Tom's playtest 3 Dec: day 1 done before 13:00, only HI by day): 1 (default): with s47.loop.DayWorkMore the day surveys open at set hours through the working day (day 1 from about 11:00 to about 15:45, later days from 08:30 through the hours before the two early cards open by day), day 1 gets 2-3 of them, and the count grows by the week (5-6 cards, 6-8 in week two, 7-9 from week three); new kinds by the week (hydrogen strip and receiver baseline; band watch and pointing recheck; second pulsar epoch and Virgo A flux), each on a known source and its own control; the surveys' weekly cap $12. 0: exactly as before."));
+ bool bDayWorkMoreForTest=true;
  struct FDayKindInfo { const TCHAR* Name; int32 Source,Week; double Seconds; };
  // Seconds: the take's length for the kind (0: the source's own draw, FSourceRule::Seconds); inside Valid's 12-24 s
  const FDayKindInfo DayKinds[int32(FS47FreeformJobs::EDayKind::Count)]={
@@ -73,8 +67,13 @@ namespace
   {TEXT("POINTING RECHECK"),0,1,0},{TEXT("PULSAR EPOCH"),1,2,0},{TEXT("FLUX CHECK"),3,2,0}}; // short: the card's second line (the OPS paper wraps)
  const FDayKindInfo& KindInfo(FS47FreeformJobs::EDayKind K){return DayKinds[FMath::Clamp(int32(K),0,int32(FS47FreeformJobs::EDayKind::Count)-1)];}
 }
+bool FS47FreeformJobs::DayWorkMore(){return bDayWorkMoreForTest;}
+S47LoopTest::FDayWorkMoreHold::FDayWorkMoreHold(bool bOn):bPrev(bDayWorkMoreForTest){bDayWorkMoreForTest=bOn;}
+S47LoopTest::FDayWorkMoreHold::~FDayWorkMoreHold(){bDayWorkMoreForTest=bPrev;}
 int32 FS47FreeformJobs::TestWeeks=-1;
-bool FS47FreeformJobs::DayWorkWeeks(){return TestWeeks>=0?TestWeeks!=0:CVarDayWorkWeeks.GetValueOnAnyThread()!=0;}
+bool FS47FreeformJobs::DayWorkWeeks(){return TestWeeks!=0;}
+S47LoopTest::FDayWorkWeeksHold::FDayWorkWeeksHold(int32 Value):Prev(FS47FreeformJobs::TestWeeks){FS47FreeformJobs::TestWeeks=Value;}
+S47LoopTest::FDayWorkWeeksHold::~FDayWorkWeeksHold(){FS47FreeformJobs::TestWeeks=Prev;}
 int32 FS47FreeformJobs::KindSource(EDayKind Kind){return KindInfo(Kind).Source;}
 int32 FS47FreeformJobs::KindWeek(EDayKind Kind){return KindInfo(Kind).Week;}
 const TCHAR* FS47FreeformJobs::KindName(EDayKind Kind){return KindInfo(Kind).Name;}

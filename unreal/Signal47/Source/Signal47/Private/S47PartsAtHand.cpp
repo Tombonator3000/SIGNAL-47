@@ -8,12 +8,12 @@
 #include "S47Main.h"
 #include "S47Walker.h"
 #include "S47World.h"
-#include "HAL/IConsoleManager.h"
+#include "S47CasesWard.h"
 
 // PARTS-AT-HAND-20261124: see S47PartsAtHand.h.
 namespace S47PartsAtHandLocal
 {
- TAutoConsoleVariable<int32> CvPartsAtHand(TEXT("s47.loop.PartsAtHand"),1,TEXT("PARTS-AT-HAND-20261124 (Tom, 24 November: \"remove unnecessary extra steps if the player has the parts\"): a repair part counts as at hand in the pouch, in the parcel carried or set down close by, or in the parcel in the truck parked within 40 m of the box; the repair takes it out of the parcel and says so. Parts and small things bought over the counter go straight in the pouch; a parcel opens anywhere in one go; the counts say where the parts are and where to get them. 1 on, 0 exactly as before. Read live."));
+ bool bOnForTest=true;
  const TCHAR* const Hand[]={TEXT("fuse"),TEXT("relay"),TEXT("drive_motor"),TEXT("foil"),TEXT("cell"),TEXT("film"),TEXT("cigarettes"),TEXT("trail_film"),TEXT("flagging"),TEXT("gloves")};
  // the parcel's parts by name, more than one
  FString Many(const FString& Item,int32 N)
@@ -28,7 +28,10 @@ namespace S47PartsAtHandLocal
  double Flat(const FVector& A,const FVector& B){return FVector2D(A.X-B.X,A.Z-B.Z).Size();}
  bool Supply(const FString& Item){return Item!=TEXT("fieldlogger")&&Item!=TEXT("service_case");}
 }
-bool S47PartsAtHand::On(){return S47PartsAtHandLocal::CvPartsAtHand.GetValueOnGameThread()!=0;}
+bool S47PartsAtHand::On(){return S47PartsAtHandLocal::bOnForTest;}
+void S47LoopTest::SetPartsAtHand(bool bOn){S47PartsAtHandLocal::bOnForTest=bOn;}
+S47LoopTest::FPartsAtHandHold::FPartsAtHandHold(bool bOn):bPrev(S47PartsAtHandLocal::bOnForTest){S47PartsAtHandLocal::bOnForTest=bOn;}
+S47LoopTest::FPartsAtHandHold::~FPartsAtHandHold(){S47PartsAtHandLocal::bOnForTest=bPrev;}
 bool S47PartsAtHand::HandItem(const FString& Id){for(const TCHAR* H:S47PartsAtHandLocal::Hand)if(Id==H)return true;return false;}
 bool S47PartsAtHand::CounterToPouch(const FString& Id){return On()&&HandItem(Id);}
 FString S47PartsAtHand::ParcelNote(int32 Stage,const FString& Item)
@@ -196,9 +199,8 @@ bool FS47FreeformWorld::PartsSelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
  const auto Check=[&](bool B,const TCHAR* Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s parts at hand: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
- IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.PartsAtHand"));
- Check(Cv&&(Cv->GetInt()!=0)==S47PartsAtHand::On(),TEXT("s47.loop.PartsAtHand exists and is what On() reads (1 by default; 0 as before)"));
- FS47FreeformSession::FSwitchScope Hold(TEXT("s47.loop.PartsAtHand"),1);
+ S47LoopTest::FPartsAtHandHold Hold(true);
+ Check(S47PartsAtHand::On(),TEXT("parts at hand is on by default (0 as before for legacy journey tests)"));
  const auto Fresh=[](FS47FreeformWorld& W,int32 Relays,int32 Stage,int32 InParcel)
  {
   W.Begin();W.Stock.Add(TEXT("relay"),Relays);W.Contents.Reset();W.Payload=Stage;W.Item=InParcel>0?FString(TEXT("relay")):FString();
@@ -263,7 +265,7 @@ bool FS47FreeformWorld::PartsSelfTest(TArray<FString>& Lines)
  {
   // with the switch off nothing of it: the parcel does not count and nothing comes out of it
   FS47FreeformWorld W(nullptr);Fresh(W,0,3,2);W.TestReach=1;
-  FS47FreeformSession::FSwitchScope Off(TEXT("s47.loop.PartsAtHand"),0);
+  S47LoopTest::FPartsAtHandHold Off(false);
   const FS47ArrayWear::FBranch* East=FS47ArrayWear::Branch(TEXT("east"));
   Check(W.PartsAtHand(TEXT("relay"))==0&&W.PullParts(TEXT("relay"),2).IsEmpty()&&W.Payload==3&&!W.OpenParcelHere()&&East&&W.BranchNeeds(*East,true)==TEXT("2 x drive relay (have 0)")&&W.PartsSource(TEXT("relay"),TEXT("old"))==TEXT("old"),
    TEXT("s47.loop.PartsAtHand 0: the pouch only, the old words"));
@@ -274,7 +276,7 @@ bool FS47FreeformWorld::PartsSelfTest(TArray<FString>& Lines)
   FS47FreeformWorld W(nullptr);Fresh(W,0,0,0);W.TestReach=0;W.Stock.FindOrAdd(TEXT("fuse"))=0;
   const bool bRule=S47PartsAtHand::CounterToPouch(TEXT("fuse"))&&S47PartsAtHand::CounterToPouch(TEXT("relay"))&&S47PartsAtHand::CounterToPouch(TEXT("drive_motor"))
    &&S47PartsAtHand::CounterToPouch(TEXT("foil"))&&S47PartsAtHand::CounterToPouch(TEXT("cell"))&&!S47PartsAtHand::CounterToPouch(TEXT("fuel"))&&!S47PartsAtHand::CounterToPouch(TEXT("donor"));
-  bool bOffRule=false;{FS47FreeformSession::FSwitchScope Off(TEXT("s47.loop.PartsAtHand"),0);bOffRule=!S47PartsAtHand::CounterToPouch(TEXT("fuse"))&&!S47PartsAtHand::CounterToPouch(TEXT("relay"));}
+  bool bOffRule=false;{S47LoopTest::FPartsAtHandHold Off(false);bOffRule=!S47PartsAtHand::CounterToPouch(TEXT("fuse"))&&!S47PartsAtHand::CounterToPouch(TEXT("relay"));}
   const FS47ArrayWear::FBranch* West=FS47ArrayWear::Branch(TEXT("west"));
   const bool bShort=West&&W.BranchNeeds(*West,true)==TEXT("2 x control fuse (have 0)");
   for(int32 I=0;I<2;++I)W.Stock.FindOrAdd(TEXT("fuse"))+=SupplyUnits(TEXT("fuse")); // (BuyToPouch's commit, twice; its counter and budget need a live session)
@@ -296,7 +298,7 @@ bool FS47FreeformWorld::PartsSelfTest(TArray<FString>& Lines)
    &&S47PartsAtHand::ParcelNote(1,TEXT("relay")).Contains(TEXT("Caliche counter"))&&S47PartsAtHand::ParcelNote(2,TEXT("service_case")).Contains(TEXT("GARAGE RECEIVING"));
   bool bOff=false;
   {
-   FS47FreeformSession::FSwitchScope Off(TEXT("s47.loop.PartsAtHand"),0);
+   S47LoopTest::FPartsAtHandHold Off(false);
    bOff=W.ServicePartsLine(false,1)==TEXT("DRIVE RELAYS IN POUCH: 0 / required: 1")&&W.ServiceRelayHint().Contains(TEXT("GARAGE RECEIVING: Unload and unpack its parcel"))
     &&W.ServicePartsLine(true,0)==TEXT("IN YOUR POUCH: relays 0 / fuses 0 / drive motors 0")&&W.FeederNoFuse().Contains(TEXT("Unpack it at GARAGE RECEIVING"))&&S47PartsAtHand::ParcelNote(3,TEXT("relay")).Contains(TEXT("Unpack it at GARAGE RECEIVING"));
   }

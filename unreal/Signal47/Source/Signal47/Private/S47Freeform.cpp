@@ -1086,7 +1086,6 @@ void FS47FreeformSession::InterruptCapture(const FString& Why)
 // take stayed Integrating: every card of nights 12-16 was refused, "Finish the active recording...", until night 16's taking reset it
 // (TakenAway). The week's cash fell $50 short, weeks 2 and 3 ended at -$12 and -$4.) At the turn of the day a take from an earlier day
 // that is not rolling now goes back to Pointed, as TakenAway and Recover do; the card stays and is recorded again. 0 = as before.
-static TAutoConsoleVariable<int32> CVarStaleTakeReset(TEXT("s47.loop.StaleTakeReset"),1,TEXT("PROOF1-TUNE-20261126: at 08:00 a take begun on an earlier day that is not recording now (power, pointing or tuning lost) goes back to Pointed, so it no longer blocks every new card. Default 1 (Tom 26 Nov); 0 = as before (it waits until a taking or a lost-contact resets it)."),ECVF_Default);
 void FS47FreeformSession::Step(double Dt)
 {
  if(!bActive||!M||!M->Web||!M->Story||!FMath::IsFinite(Dt)||Dt<=0)return;
@@ -1205,7 +1204,7 @@ void FS47FreeformSession::Step(double Dt)
   const bool bDayTurned=NowDay!=DayNumber; // PROOF1-TUNE-20261126
   if(NowDay!=DayNumber){DayNumber=NowDay;AddDay(DayNumber);const int32 Lapsed=LapseUntakenCards();Changed(Lapsed>0?FString::Printf(TEXT("New daily observing jobs are on the operations terminal. %d card%s nobody began lapsed at 08:00; work under way remains available."),Lapsed,Lapsed==1?TEXT(""):TEXT("s")):FString(TEXT("New daily observing jobs are on the operations terminal. Work under way remains available.")));}
   // PROOF1-TUNE-20261126 (s47.loop.StaleTakeReset): a take from an earlier day left stalled does not hold the new day's cards
-  if(bDayTurned&&CVarStaleTakeReset.GetValueOnAnyThread()!=0)if(FJob* StaleJob=Job())
+  if(bDayTurned)if(FJob* StaleJob=Job())
    if(StaleJob->Stage==EJobStage::Integrating&&StaleJob->Day<DayNumber&&!(PointReady()&&Settle>=1&&M->Story&&M->Story->Rx.Pass(EffectiveProfile(*StaleJob))))
    {
     UnfitCaseRelay(*StaleJob);StaleJob->Stage=EJobStage::Pointed;StaleJob->Elapsed=0;Settle=0;bCrossRunning=false;
@@ -5752,11 +5751,15 @@ static TAutoConsoleVariable<int32> CVarFirstSheet40(TEXT("s47.econ.FirstSheet40"
 bool FS47FreeformSession::CaseTestsUnpaid(){return CVarCaseTestsUnpaid.GetValueOnAnyThread()!=0;}
 int32 FS47FreeformSession::UpkeepFirst(){return CVarFirstSheet40.GetValueOnAnyThread()!=0?40:25;}
 // LOOP-SIMPLE-20261124 (Tom 24 Nov: the loop is too advanced; ANALYSE-SPILLET-20261124 section 7, proposals 1, 2, 3 and 5).
-static TAutoConsoleVariable<int32> CVarDeckDecides(TEXT("s47.loop.DeckDecides"),1,TEXT("LOOP-SIMPLE-20261124: 1 (default): the reel deck decides odd or not; an odd take is kept with its 8 s reference by itself as it ends (no RETAIN TAKE on the receiver), and MARK IN/OUT + RETAIN at the deck registers it and prints the packet with the bearing. 0 = old (RETAIN TAKE on the receiver's RECORD tab first)."));
-static TAutoConsoleVariable<int32> CVarAutoFile(TEXT("s47.loop.AutoFile"),1,TEXT("LOOP-SIMPLE-20261124: 1 (default): a routine card keeps its original by itself (no chart to collect at the printer) and is stamped filed in the binder when OPS registers it. Anomaly packets still come off the printer. 0 = old."));
+static bool bDeckDecidesForTest=true;
+static bool bAutoFileForTest=true;
 bool FS47FreeformSession::EvidenceLeads(){return bEconEvidenceLeadsForTest;}
-bool FS47FreeformSession::DeckDecides(){return CVarDeckDecides.GetValueOnAnyThread()!=0;}
-bool FS47FreeformSession::AutoFile(){return CVarAutoFile.GetValueOnAnyThread()!=0;}
+bool FS47FreeformSession::DeckDecides(){return bDeckDecidesForTest;}
+bool FS47FreeformSession::AutoFile(){return bAutoFileForTest;}
+S47LoopTest::FDeckDecidesHold::FDeckDecidesHold(bool bOn):bPrev(bDeckDecidesForTest){bDeckDecidesForTest=bOn;}
+S47LoopTest::FDeckDecidesHold::~FDeckDecidesHold(){bDeckDecidesForTest=bPrev;}
+S47LoopTest::FAutoFileHold::FAutoFileHold(bool bOn):bPrev(bAutoFileForTest){bAutoFileForTest=bOn;}
+S47LoopTest::FAutoFileHold::~FAutoFileHold(){bAutoFileForTest=bPrev;}
 bool FS47FreeformSession::SlipTruth(){return true;}
 FString FS47FreeformSession::SlipNetLine(int32 Pay,int32 Standby,int32 Held)
 {
@@ -5797,9 +5800,8 @@ FS47FreeformSession::FSwitchScope::~FSwitchScope(){S47CasesWard::HoldRestore(Cv,
 void FS47FreeformSession::JourneyLadder()
 {
  if(FParse::Param(FCommandLine::Get(),TEXT("S47LoopSimple")))return;
- static const TCHAR* const Names[]={TEXT("s47.loop.DeckDecides"),TEXT("s47.loop.AutoFile")};
- for(const TCHAR* Name:Names)if(IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(Name))Cv->Set(0,ECVF_SetByCode);
- UE_LOG(LogTemp,Display,TEXT("S47: journey test on the old ladder (s47.loop.DeckDecides 0, s47.loop.AutoFile 0; -S47LoopSimple keeps them on)"));
+ bDeckDecidesForTest=false;bAutoFileForTest=false;
+ UE_LOG(LogTemp,Display,TEXT("S47: journey test on the old ladder (DeckDecides 0, AutoFile 0; -S47LoopSimple keeps them on)"));
 }
 bool FS47FreeformSession::AutoFiles(const FJob& J)const
 {
@@ -9669,7 +9671,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    bool DwmbIssued=false,DwmbUp=false,DwmbWorth=false,DwmbCut=false,DwmbSaved=false,DwmbOff=false;int32 DwmN=0,DwmSum=-1,DwmThree=-1,DwmOffThree=-2;
    const auto DwmGood=[](FJob& DwmX){DwmX.Stage=EJobStage::Recorded;DwmX.RecordingSoundVersion=2;DwmX.RecordingQuality=.8;DwmX.SkyBy=1;};
    {
-    FSwitchScope DwmOn(TEXT("s47.loop.DayWorkMore"),1);FSwitchScope DwmWeeks(TEXT("s47.loop.DayWorkWeeks"),0); // as before DAY-WORK-WEEKS (its own check below)
+    S47LoopTest::FDayWorkMoreHold DwmOn(true);S47LoopTest::FDayWorkWeeksHold DwmWeeks(0); // as before DAY-WORK-WEEKS (its own check below)
     FS47FreeformSession DwmD(nullptr);DwmD.Begin(nullptr);DwmD.Tutorial=0;DwmD.TestLiveRules();DwmD.TestDayMore();DwmD.TestEveningGate();DwmD.AddDay(2);DwmD.DayNumber=2;DwmD.WorldClock=86400.+8.25*3600.;
     DwmN=FS47FreeformJobs::DayCount(DwmD.JobSeed,2);
     TArray<int32> DwmDay;for(int32 DwmI=0;DwmI<DwmD.Work.Num();++DwmI)if(DwmD.Work[DwmI].Day==2&&DwmD.Work[DwmI].bGenerated&&DwmD.Work[DwmI].CaseTest<0)DwmDay.Add(DwmI);
@@ -9705,7 +9707,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     DwmD.Stop();
    }
    {
-    FSwitchScope DwmOff(TEXT("s47.loop.DayWorkMore"),0);FSwitchScope DwmWeeks(TEXT("s47.loop.DayWorkWeeks"),0);
+    S47LoopTest::FDayWorkMoreHold DwmOff(false);S47LoopTest::FDayWorkWeeksHold DwmWeeks(0);
     FS47FreeformSession DwmD(nullptr);DwmD.Begin(nullptr);DwmD.Tutorial=0;DwmD.TestLiveRules();DwmD.TestDayMore();DwmD.AddDay(2);DwmD.DayNumber=2;
     int32 DwmCards=0;DwmbOff=true;DwmOffThree=0;
     for(FJob& DwmX:DwmD.Work)if(DwmX.Day==2&&DwmX.bGenerated&&DwmX.CaseTest<0){++DwmCards;DwmGood(DwmX);const int32 DwmP=DwmD.JobPay(DwmX);DwmOffThree+=DwmP;DwmbOff&=DwmX.DayCards==FS47FreeformJobs::DailyCount&&!DaySurveyCard(DwmX)&&DwmP==PayAfterDays(0)+DwmD.JobBonus(DwmX);}
@@ -9720,7 +9722,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    // 08:15 the three are up and no survey; each survey opens at its own hour (EveningUp is its OpensAt, past 15:00 for the last), is up
    // from then and pays $1; at the next 08:00 a day-1 survey not begun is still there (two days, as its card says); Continue keeps them.
    bool DwwbIssued=false,DwwbGate=true,DwwbOpen=true,DwwbLate=false,DwwbKept=false,DwwbSaved=true;int32 DwwN=0;double DwwLast=0;
-   FSwitchScope DwwMore(TEXT("s47.loop.DayWorkMore"),1);FSwitchScope DwwOn(TEXT("s47.loop.DayWorkWeeks"),1);
+   S47LoopTest::FDayWorkMoreHold DwwMore(true);S47LoopTest::FDayWorkWeeksHold DwwOn(1);
    FS47FreeformSession DwwD(nullptr);DwwD.Begin(nullptr);DwwD.Tutorial=0;DwwD.TutorialJobId.Empty();DwwD.TestLiveRules();DwwD.TestDayMore();DwwD.TestEveningGate();
    DwwD.Work.RemoveAll([](const FJob& DwwX){return DwwX.Day==1;});DwwD.Selected=0;DwwD.AddDay(1);DwwD.DayNumber=1;DwwD.WorldClock=8.25*3600.;
    DwwN=FS47FreeformJobs::DayCount(DwwD.JobSeed,1);
@@ -9957,13 +9959,13 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    FS47FreeformSession D(nullptr);D.Begin(nullptr);FJob& K=D.Work[0];K.bAnomaly=true;K.CaseTest=-1;K.Phenomenon.Empty();K.Stage=EJobStage::Recorded;K.bPrinted=false;K.bAudioReviewed=false;
    bool bNoM=false,bWords=false;FString Waits,Kept;
    {
-    const FCv On(TEXT("s47.loop.DeckDecides"),1);
+    const S47LoopTest::FDeckDecidesHold On(true);
     bNoM=!D.DeckRetain()&&RetainWaits(K); // no world, no paper: the old step stands, never a silent skip
     Waits=D.JobNextAction(K);K.bPrinted=true;Kept=D.JobNextAction(K);K.bPrinted=false;
     bWords=FString(DeckNextLine()).Contains(TEXT("REEL DECK"))&&!FString(DeckNextLine()).Contains(TEXT("RECORD tab"))&&S47LoopLedger::PulsarControl().Contains(TEXT("kept by itself"))&&!S47LoopLedger::ReferenceControl().Contains(TEXT("RETAIN TAKE"));
    }
    {
-    const FCv Off(TEXT("s47.loop.DeckDecides"),0);
+    const S47LoopTest::FDeckDecidesHold Off(false);
     bWords&=S47LoopLedger::PulsarControl().Contains(TEXT("RETAIN TAKE on the RECORD tab"));
     bNoM&=!D.DeckRetain();
    }
@@ -9974,7 +9976,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   { // s47.loop.AutoFile: a routine card is stamped filed in the binder as OPS registers it; anomalies, case tests and the first shift's not
    const auto Register=[](int32 On,bool& bStamped,FString& Said,bool& bWho)
    {
-    const FCv Cv(TEXT("s47.loop.AutoFile"),On);
+    const S47LoopTest::FAutoFileHold Cv(On!=0);
     FS47FreeformSession R(nullptr);R.Begin(nullptr);R.Tutorial=0;R.TestLiveRules();R.AddDay(2);R.DayNumber=2;R.WorldClock=86400.+21*3600.;
     const int32 Card=R.Work.IndexOfByPredicate([](const FJob& X){return X.Day==2&&X.Slot==1&&X.bGenerated&&X.CaseTest<0;});
     bool bReg=false;bStamped=false;Said.Reset();bWho=false;

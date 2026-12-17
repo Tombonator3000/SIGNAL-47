@@ -5,7 +5,7 @@
 #include "S47ArrayWear.h"
 #include "S47ArrayWork.h"
 #include "S47ArrayMini.h"
-#include "HAL/IConsoleManager.h"
+#include "S47CasesWard.h"
 #include "ImageUtils.h"
 #include "S47Image.h"
 #include "Slate/WidgetRenderer.h"
@@ -74,14 +74,14 @@ void FS47FreeformTest::StepArrayWear(double Dt)
  auto Shot=[&](const TCHAR* Name){FScreenshotRequest::RequestScreenshot(Root/Name,true,false);};
  static const TCHAR* Junctions[]={TEXT("S-13"),TEXT("S-16"),TEXT("S-14"),TEXT("S-17")};
  const int32 B=Stage>=100?(Stage-100)/10:0;const int32 Sub=Stage>=100?(Stage-100)%10:0;
- // QUICK-REPAIR-20261124: the west, east and centre branches walk the panels and steps (s47.loop.QuickRepair 0); the far branch is done in
+ // QUICK-REPAIR-20261124: the west, east and centre branches walk the panels and steps (QuickRepair false); the far branch is done in
  // one go when the switch was on at the start (else stepwise too)
- static bool bQuickAfter=false;static IConsoleVariable* const QuickCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair"));
+ static bool bQuickAfter=false;
  const bool bQuickLeg=bQuickAfter&&Stage>=100&&B==3;
  if(Stage==0)
  {
   if(Age<3)return;M->UI->Close(true);
-  if(QuickCv){bQuickAfter=QuickCv->GetInt()!=0;QuickCv->Set(0,ECVF_SetByCode);}
+  bQuickAfter=S47LoopTest::QuickRepair();S47LoopTest::SetQuickRepair(false);
   W.SkipFaultToday(); // ARRAY-WORK-20261120: DECLARED fixture: the repairs in steps take game time; no scheduled ordinary fault today
   if(!Check(A.bActive&&F.AvailableDishCount()==12,TEXT("a new game starts on twelve of twenty-seven antennas")))return;
   if(!Check(FMath::IsNearlyEqual(F.ArrayMeasurementRate(),FS47ArrayWear::RateForCount(12))&&F.ArrayMeasurementRate()>.45&&F.ArrayMeasurementRate()<.55,TEXT("twelve antennas measure slowly but not unbearably")))return;
@@ -145,7 +145,7 @@ void FS47FreeformTest::StepArrayWear(double Dt)
   {
    if(B==1)Check(true,TEXT("DECLARED fixture: relays, splice and motor placed in stock from here; the shop and workshop routes are tested separately"));
    if(B>=1)for(const auto& N:Br.Needs)W.AddItem(N.Item,N.Count);
-   if(bQuickLeg&&QuickCv)QuickCv->Set(1,ECVF_SetByCode);
+   if(bQuickLeg)S47LoopTest::SetQuickRepair(true);
    Approach(Junctions[B]);Go(Stage+1,.5);return;
   }
   if(Sub==1&&bQuickLeg)

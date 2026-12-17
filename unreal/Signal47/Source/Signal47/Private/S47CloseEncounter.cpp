@@ -10,12 +10,12 @@
 #include "S47Main.h"
 #include "S47Openings.h"
 #include "S47NightRhythm.h"
+#include "S47CasesWard.h"
 #include "S47NightTiers.h"
 #include "S47Rhythm.h"
 #include "S47WeekCurve.h"
 #include "S47Taken.h"
 #include "S47WeekCase.h"
-#include "HAL/IConsoleManager.h"
 #include "S47Truck.h"
 
 namespace S47CloseEncounter
@@ -655,22 +655,22 @@ bool FS47FreeformSession::CloseEncounterSelfTest(TArray<FString>& Lines)
   const bool bEvening=(Tk.GateRefused==3)==TakingMay(S.Seed(),OpenN,20.);
   Check(bEarly&&bForced&&bLate&&bEvening,FString::Printf(TEXT("every taking path (Begin, BeginOver, TakeNow) asks the one gate: refused on night 4, open on night 6 at 23:30, at 20:00 only on an early taking night; F10's forced start passes (asked %d, refused %d)"),Tk.GateAsked,Tk.GateRefused));
   // WEEKCASE-E-20261127: night 5 at 23:30. A generic taking is refused by the night-8 gate (gates on); the week case's own passes with
-  // s47.loop.WeekCaseEarlyTake 1 and is refused with 0; night 4 stays shut for it.
+  // WeekCaseEarlyOn true and is refused with false; night 4 stays shut for it.
   {
-   IConsoleVariable* CV=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.WeekCaseEarlyTake"));const int32 WasCv=CV?CV->GetInt():1;
+   const bool bWasCaseEarly=FS47Taken::WeekCaseEarlyOn();
    S.WorldClock=At(LateNight,23.5);S.DayNumber=LateNight;
    const auto Ask=[&](bool bCaseOn){Tk.GateCaseOverride=bCaseOn;const int32 R=Tk.GateRefused;Tk.Begin(ES47Taker::Roswell,TEXT("a test"));return Tk.GateRefused==R;}; // true: let through
    const bool bGatesOn=S47WeekCurve::Gates();
-   if(CV)CV->Set(TEXT("1"),ECVF_SetByCode);
+   S47LoopTest::SetWeekCaseEarly(true);
    const bool bGeneric=Ask(false)==!bGatesOn;
    const bool bCaseYes=Ask(true);
-   if(CV)CV->Set(TEXT("0"),ECVF_SetByCode);
+   S47LoopTest::SetWeekCaseEarly(false);
    const bool bGenericOff=Ask(false)==!bGatesOn;
    const bool bCaseOff=Ask(true)==!bGatesOn;
-   if(CV)CV->Set(TEXT("1"),ECVF_SetByCode);
+   S47LoopTest::SetWeekCaseEarly(true);
    S.WorldClock=At(LateNight-1,23.5);S.DayNumber=LateNight-1;
    const bool bBefore=!Ask(true);
-   if(CV)CV->Set(*FString::FromInt(WasCv),ECVF_SetByCode);
+   S47LoopTest::SetWeekCaseEarly(bWasCaseEarly);
    Tk.GateCaseOverride.Reset();
    // At the shed (the door's own spot) passes, elsewhere (three reaches away, the SARO fence, the road) does not: CaseTakeHere's place test.
    const FVector Door=FS47WeekCase::ShedDoor();

@@ -6,6 +6,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "S47WorldLife.h"
 #include "S47Sky.h"
+#include "S47CasesWard.h"
 #if !UE_BUILD_SHIPPING
 #include "UObject/UObjectIterator.h"
 #endif
@@ -3563,7 +3564,7 @@ void FS47FreeformTest::Step(double Dt)
    if(!Check(OnlyWalk,TEXT("standalone convent walk flags")))return;
   }
   FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
-  if(IConsoleVariable* Pa=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.PartsAtHand")))Pa->Set(0,ECVF_SetByCode); // PARTS-AT-HAND-20261124: the shop, service, mail, broke, rescue and array wear journeys walk the old supply steps (the parcel collected, carried, loaded, unpacked at GARAGE RECEIVING; parts from the pouch only); the new rule is in FS47FreeformWorld::PartsSelfTest
+  S47LoopTest::SetPartsAtHand(false); // PARTS-AT-HAND-20261124: the shop, service, mail, broke, rescue and array wear journeys walk the old supply steps (the parcel collected, carried, loaded, unpacked at GARAGE RECEIVING; parts from the pouch only); the new rule is in FS47FreeformWorld::PartsSelfTest
   if(IConsoleVariable* Sc=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ui.ShopClear")))Sc->Set(0,ECVF_SetByCode); // SHOP-CLEAR-20261125: these journeys press the old counter's keys by their labels ("drive relay / $25"); the plain list is checked by S47ShopClear::SelfTest
  }
 #if !UE_BUILD_SHIPPING
@@ -4396,7 +4397,7 @@ void FS47FreeformTest::Step(double Dt)
    }
 #endif
    F.Director->Stop();W.AddItem(TEXT("relay"),4);ServiceTrial=0;
-   if(IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair"))){bQuickAfter=Cv->GetInt()!=0;Cv->Set(0,ECVF_SetByCode);}
+   bQuickAfter=S47LoopTest::QuickRepair();S47LoopTest::SetQuickRepair(false);
    // D45-20261110: the work order is issued on the array PC's MAINTENANCE tab
    const FVector P=S47Three::ToThree(M->Web->PropLocation(TEXT("crtLeft")));M->Player->Place(P.X,P.Z+1.1,0);F.Use(TEXT("crtLeft"));Go(9200,.5);return;
   }
@@ -4505,7 +4506,7 @@ void FS47FreeformTest::Step(double Dt)
     if(!Check(F.CompleteServiceGuide(),TEXT("initial S-03 tutorial archives only after actual repair")))return;
    }
    if(++ServiceTrial<4){Go(9205,.2);return;}
-   if(bQuickAfter){if(IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair")))Cv->Set(1,ECVF_SetByCode);Go(9300,.2);return;}
+   if(bQuickAfter){S47LoopTest::SetQuickRepair(true);Go(9300,.2);return;}
    Finish(true,TEXT("Initial tutorial and three ordinary arm repairs, wrong cabinet guards, fitted-part and power-loss recovery, and six disk Continue restores passed."));return;
   }
   // QUICK-REPAIR-20261124: S-05 NO DRIVE as in Tom's 0.9.198 night: the line names the part, one E at its cabinet, no panel, the time at
@@ -6203,7 +6204,7 @@ void FS47FreeformTest::Step(double Dt)
  if(Stage==441)
  {
   // QUICK-REPAIR-20261124: stages 44-47 walk the stepwise cabinet (E opens, E mounts and closes), so the old flow is held here
-  if(IConsoleVariable* QuickCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair")))QuickCv->Set(0,ECVF_SetByCode);
+  S47LoopTest::SetQuickRepair(false);
   if(!F.Field->HasArrayFault())F.Field->TriggerServiceFault(true);
   F.Field->DiagnoseService();const FVector P=F.Field->InteractionPoint(TEXT("ff:service"));M->Player->Place(P.X-1.4,P.Z,0);Go(45,.4);return;
  }

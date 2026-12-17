@@ -43,7 +43,7 @@
 #include "Components/MaterialBillboardComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
+#include "S47CasesWard.h"
 #include "S47PlaylogFixes.h"
 #include "S47SkyVisitors.h"
 #include "S47SaroAnchors.h"
@@ -119,11 +119,7 @@ namespace
 //   01:10  50.6  n1_array_log      the array's remote log: tomorrow's repairs
 namespace
 {
- TAutoConsoleVariable<int32> CvFn1Night1(TEXT("s47.loop.Night1"),1,TEXT("Night 1 paced: 1 the first day's lessons between the script's beats (nothing longer than about four real minutes without something), a notebook line for every beat and small pay for the chores; 0 the first-day script as before."));
- // FIRSTHOUR-20261122 (Tom 22 Nov, «Ta nr 1»): night 1 as one line (FS47Happenings::FirstHourOn, S47Happenings.h). Needs s47.loop.Night1.
- TAutoConsoleVariable<int32> CvFoundQuiet(TEXT("s47.loop.FoundQuiet"),1,TEXT("First night: 1 a turn of the dishes found after the fact (missed at 00:41) shows itself by the look at the dishes from the yard or the control room window (the red lamps, the strip in the printer), not by a toast the moment the player is anywhere at SARO; 0 the toast at once, as before."));
- TAutoConsoleVariable<int32> CvTurnAgain(TEXT("s47.loop.TurnAgain"),1,TEXT("Night 2: 1 at 00:38, when night 1's turn was found and not seen, the dishes on remote swing 20 degrees out and back once, only while the player has them in view from the yard or the control room window (never text); 0 nothing."));
- TAutoConsoleVariable<int32> CvFirstHour(TEXT("s47.loop.FirstHour"),1,TEXT("Night 1 on one line: 1 the burst between 22:00 and 22:15 at the receiver or on the truck's radio points at the Alderete barn and opens the mission there, the radio wakes by the farm and the barn answers, a small figure only the enlarger finds, the 00:41 turn heard and seen from the control room, and at 08:00 the chores' pay slip, Ward's telex receipt and THE REPEATED INTERVAL; 0 night 1 exactly as before."));
+ bool bNight1ForTest=true,bFirstHourForTest=true;
  // the morning's record (a finding: the case is open, its NOW rows may show; FS47FreeformSession::FirstHourCaseRows). (Review:) kept once
  // the case has opened, no longer before the receipt and the case went (a Continue between lost both); the steps are FhMorning's
  const FString FhMorningKey(TEXT("firsthour-morning"));
@@ -250,8 +246,7 @@ namespace
  // the lab: ...") the first time the player has an exposed frame waiting for the tanks, any subject, the lesson heard or not. A save with
  // the old errand pending is done by that frame too; one with it done keeps it. The array stays an ordinary landmark (S47PhotoLoop).
  // These lessons are caption-only on the walkie (no take in Dale's bank for any of them): the words are the old lines' own, cut short.
- TAutoConsoleVariable<int32> CvNoArrayPhoto(TEXT("s47.loop.NoArrayPhoto"),1,TEXT("First day: 1 no frame of the dishes asked for; the 16:00 lesson says where the camera is, and the camera chore (its pay, the photo lab's introduction) comes with the first exposed frame of anything; 0 the array-photo errand as before."));
- bool NapOn(){return CvNoArrayPhoto.GetValueOnGameThread()!=0;}
+ bool NapOn(){return true;}
  const TCHAR* const NapNote=TEXT("{at} The camera lives in the photo lab, loaded.");
  const TCHAR* const NapDale=TEXT("Camera is in the photo lab, loaded. Take it. Out.");
  const TCHAR* const NapOps=TEXT("OPS / The field camera is in the photo lab, loaded.");
@@ -264,10 +259,13 @@ namespace
  }
 }
 
-bool FS47Happenings::Night1On(){return CvFn1Night1.GetValueOnGameThread()!=0;}
-bool FS47Happenings::FoundQuietOn(){return CvFoundQuiet.GetValueOnGameThread()!=0;}
-bool FS47Happenings::TurnAgainOn(){return CvTurnAgain.GetValueOnGameThread()!=0;}
-bool FS47Happenings::FirstHourOn(){return CvFirstHour.GetValueOnGameThread()!=0&&Night1On();}
+bool FS47Happenings::Night1On(){return bNight1ForTest;}
+bool FS47Happenings::FoundQuietOn(){return true;}
+bool FS47Happenings::TurnAgainOn(){return true;}
+bool FS47Happenings::FirstHourOn(){return bFirstHourForTest&&bNight1ForTest;}
+void S47LoopTest::SetNight1(bool bOn){bNight1ForTest=bOn;}
+void S47LoopTest::SetFirstHour(bool bOn){bFirstHourForTest=bOn;}
+bool S47LoopTest::FirstHour(){return bFirstHourForTest;}
 const TArray<FS47Happenings::FFirstBeat>& FS47Happenings::FirstBeats(){return FirstHourOn()?FirstBeatsFirstHour():FirstBeatsFor(Night1On());}
 const TArray<FS47Happenings::FFirstBeat>& FS47Happenings::FirstBeatsFirstHour()
 {

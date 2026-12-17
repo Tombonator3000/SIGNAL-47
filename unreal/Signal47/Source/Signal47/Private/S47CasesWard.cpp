@@ -32,17 +32,7 @@
 
 namespace
 {
- TAutoConsoleVariable<int32> CVarSimpleCases(TEXT("s47.loop.SimpleCases"),1,
-  TEXT("CASES-WARD-20261124: 1 a case is one open question on the OPS case board; each fitting piece of evidence brought in (a recording, a photograph, a field record, a sample) ticks it on with one plain line, and three (a two-place question: two) close it. No explanations to pick, no control tests. 0 the three explanations and their tests as before."));
- TAutoConsoleVariable<int32> CVarCasesFromWeek2(TEXT("s47.loop.CasesFromWeek2"),1,
-  TEXT("CASES-WARD-20261124: 1 the case board is shut in week one (nights 1 to 7) with one line saying it opens Monday, and the job cards' instrument comparisons wait for week two. 0 as before."));
- // S47: ward.{Ledger,OriginalsEarly}, story.{Routing16,Part4After,Rest1201}, case.Honest cvars burned in; keep loop.* until C3
- int32 HoldWard[2]={1,1};
- IConsoleVariable* const* Vars()
- {
-  static IConsoleVariable* const All[2]={CVarSimpleCases.AsVariable(),CVarCasesFromWeek2.AsVariable()};
-  return All;
- }
+ int32 HoldWard[4]={1,1,1,1};
  const TCHAR* const DayNames[]={TEXT("Monday"),TEXT("Tuesday"),TEXT("Wednesday"),TEXT("Thursday"),TEXT("Friday"),TEXT("Saturday"),TEXT("Sunday")};
  // The first sentence (or line) of a record, plain and short.
  FString FirstSentence(const FString& Text)
@@ -70,9 +60,7 @@ bool S47CasesWard::OldRulesRun()
 }
 bool S47CasesWard::On(ESwitch S)
 {
- const int32 I=int32(S);
- const bool bVal=I<2?Vars()[I]->GetInt()!=0:HoldWard[I-2]!=0;
- return bVal&&!OldRulesRun();
+ return HoldWard[FMath::Clamp(int32(S),0,3)]!=0&&!OldRulesRun();
 }
 void S47CasesWard::HoldSet(IConsoleVariable* V,int32 Value,int32& Was,uint32& WasFlags)
 {
@@ -87,13 +75,11 @@ void S47CasesWard::HoldRestore(IConsoleVariable* V,int32 Was,uint32 WasFlags)
 }
 S47CasesWard::FSwitches::FSwitches(int32 Value)
 {
- for(int32 I=0;I<2;++I)HoldSet(Vars()[I],Value,Was[I],WasFlags[I]);
- for(int32 I=2;I<4;++I){Was[I]=HoldWard[I-2];WasFlags[I]=0;HoldWard[I-2]=Value;}
+ for(int32 I=0;I<4;++I){Was[I]=HoldWard[I];WasFlags[I]=0;HoldWard[I]=Value;}
 }
 S47CasesWard::FSwitches::~FSwitches()
 {
- for(int32 I=0;I<2;++I)HoldRestore(Vars()[I],Was[I],WasFlags[I]);
- for(int32 I=2;I<4;++I)HoldWard[I-2]=Was[I];
+ for(int32 I=0;I<4;++I)HoldWard[I]=Was[I];
 }
 
 // ---------------------------------------------------------------- the session: one question, a few pieces
@@ -590,11 +576,11 @@ bool FS47FreeformSession::CasesWardSelfTest(TArray<FString>& Lines)
   {
    bool bWords=true;
    {
-    const FSwitchScope Deck(TEXT("s47.loop.DeckDecides"),1),Ledger(TEXT("s47.loop.Ledger"),0);
+    const S47LoopTest::FDeckDecidesHold Deck(true);const S47LoopTest::FLedgerHold Ledger(false);
     bWords&=!FS47FreeformJobs::ControlText(FS47FreeformJobs::EControl::PulsarTiming).Contains(TEXT("RETAIN TAKE"))&&!FS47FreeformJobs::ControlText(FS47FreeformJobs::EControl::InternalReference).Contains(TEXT("RETAIN TAKE"));
    }
    {
-    const FSwitchScope Deck(TEXT("s47.loop.DeckDecides"),0),Ledger(TEXT("s47.loop.Ledger"),0);
+    const S47LoopTest::FDeckDecidesHold Deck(false);const S47LoopTest::FLedgerHold Ledger(false);
     bWords&=FS47FreeformJobs::ControlText(FS47FreeformJobs::EControl::PulsarTiming).Contains(TEXT("RETAIN TAKE"));
    }
    Check(bWords,TEXT("CASES-WARD: the cards' fallback words follow s47.loop.DeckDecides (no RETAIN TAKE with it on, as before with it off)"));

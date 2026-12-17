@@ -8,8 +8,6 @@
 namespace S47GearEdgeLocal
 {
  TAutoConsoleVariable<int32> CvEdge(TEXT("s47.gear.Edge"),1,TEXT("GEAR-EDGE-20261124 (Tom: each piece of gear makes the job some percent easier): the table in S47GearEdge.cpp acts (the magnetometer's smaller circle, the counter's way, the alarm's reach, fewer flat tires, ...) and the stores list and the bought line say it with the number. 1 on, 0 exactly as before. Read live."));
- TAutoConsoleVariable<int32> CvParcel(TEXT("s47.loop.ParcelToDepot"),1,TEXT("GEAR-EDGE-20261124 (analysis 24 November, point 7): a mail parcel the carrier brings is left at GARAGE RECEIVING and unpacked into SARO's stock at once (its gear signed for); no carry from the mailbox. Letters still come to the box. 1 on, 0 as before. Read at each mail round."));
- TAutoConsoleVariable<int32> CvWeek2(TEXT("s47.loop.KitFromWeek2"),1,TEXT("GEAR-EDGE-20261124 (analysis 24 November, point 8): the second field logger, the trail camera and its film, plaster, sample jars and flagging are not sold before day 8, so week 1 has a short list. What a save already holds stays. 1 on, 0 as before. Read live."));
 
  // GEAR-EDGE-20261124: the table. Tune Percent here; the words follow it (Fraction). Typical 10 to 25 percent, stacking capped.
  const TArray<S47GearEdge::FEdge>& Rows()
@@ -67,8 +65,8 @@ void S47GearEdge::ShrinkRing(double ToX,double ToZ,double& X,double& Z,double& R
 const TArray<S47GearEdge::FEdge>& S47GearEdge::Table(){return S47GearEdgeLocal::Rows();}
 const S47GearEdge::FEdge* S47GearEdge::Of(const FString& Id){return Table().FindByPredicate([&Id](const FEdge& E){return Id==E.Id;});}
 bool S47GearEdge::On(){return S47GearEdgeLocal::CvEdge.GetValueOnAnyThread()!=0;}
-bool S47GearEdge::ParcelToDepot(){return S47GearEdgeLocal::CvParcel.GetValueOnAnyThread()!=0;}
-bool S47GearEdge::KitFromWeek2(){return S47GearEdgeLocal::CvWeek2.GetValueOnAnyThread()!=0;}
+bool S47GearEdge::ParcelToDepot(){return true;}
+bool S47GearEdge::KitFromWeek2(){return true;}
 double S47GearEdge::Frac(const TCHAR* Id){return S47GearEdgeLocal::FracFor(Id,On());}
 double S47GearEdge::Held(const FS47FreeformSession* F,const TCHAR* Id){return F&&Id&&F->HasKit(Id)?Frac(Id):0.;}
 double S47GearEdge::Capped(double Sum,double Ceiling){return FMath::Clamp(Sum,0.,FMath::Max(0.,Ceiling));}

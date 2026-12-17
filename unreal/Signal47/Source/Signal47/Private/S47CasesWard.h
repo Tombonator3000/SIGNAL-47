@@ -59,3 +59,20 @@ namespace S47CaseHonest
  // Dr. Ward's Monday words on the field reports filed since her last note (empty: none filed).
  FString WardLine(int32 Filed,int32 Agree);
 }
+
+namespace S47LoopTest
+{
+ void SetQuickRepair(bool bOn);
+ bool QuickRepair();
+ void SetPartsAtHand(bool bOn);
+ struct FPartsAtHandHold{bool bPrev=true;explicit FPartsAtHandHold(bool bOn);~FPartsAtHandHold();FPartsAtHandHold(const FPartsAtHandHold&)=delete;FPartsAtHandHold& operator=(const FPartsAtHandHold&)=delete;};
+ struct FLedgerHold{bool bPrev=true;explicit FLedgerHold(bool bOn);~FLedgerHold();FLedgerHold(const FLedgerHold&)=delete;FLedgerHold& operator=(const FLedgerHold&)=delete;};
+ struct FDeckDecidesHold{bool bPrev=true;explicit FDeckDecidesHold(bool bOn);~FDeckDecidesHold();FDeckDecidesHold(const FDeckDecidesHold&)=delete;FDeckDecidesHold& operator=(const FDeckDecidesHold&)=delete;};
+ struct FAutoFileHold{bool bPrev=true;explicit FAutoFileHold(bool bOn);~FAutoFileHold();FAutoFileHold(const FAutoFileHold&)=delete;FAutoFileHold& operator=(const FAutoFileHold&)=delete;};
+ struct FDayWorkMoreHold{bool bPrev=true;explicit FDayWorkMoreHold(bool bOn);~FDayWorkMoreHold();FDayWorkMoreHold(const FDayWorkMoreHold&)=delete;FDayWorkMoreHold& operator=(const FDayWorkMoreHold&)=delete;};
+ struct FDayWorkWeeksHold{int32 Prev=-1;explicit FDayWorkWeeksHold(int32 Value);~FDayWorkWeeksHold();FDayWorkWeeksHold(const FDayWorkWeeksHold&)=delete;FDayWorkWeeksHold& operator=(const FDayWorkWeeksHold&)=delete;};
+ void SetNight1(bool bOn);
+ void SetFirstHour(bool bOn);
+ bool FirstHour();
+ void SetWeekCaseEarly(bool bOn);
+}

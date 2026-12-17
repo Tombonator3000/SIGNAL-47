@@ -29,7 +29,6 @@
 #include "S47UI.h"
 #include "S47TextFix.h"
 #include "S47Json.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -39,10 +38,7 @@ namespace S47Hap
 }
 namespace
 {
- TAutoConsoleVariable<int32> CVarLoopDirection(TEXT("s47.loop.Direction"),1,
-  TEXT("LOOP-DIRECTION-20261120: 1 the night's errand, the floor's traces and Dale's night read; 0 the lines as before."));
- TAutoConsoleVariable<int32> CVarErrandAges(TEXT("s47.loop.ErrandAges"),1,
-  TEXT("ERRAND-AGES-20261124: 1 a mission's NOW row is the errand for two nights, then the newest; the next evening Dr. Ward's office takes the old one over (one line, its pay given up); 0 the first open row is the errand for as long as it stands."));
+ bool bDirectionForTest=true;
  constexpr double SecondsInDay=86400.;
  constexpr double WakeNameWithin=30*60.; // a floor wake is named by what comes within half an hour of the clock
  double ShiftHourOf(double Clock){return FS47FreeformJobs::ShiftClock(FMath::Fmod(FMath::Max(0.,Clock),SecondsInDay))/3600.;}
@@ -58,8 +54,8 @@ namespace
  }
 }
 
-bool FS47FreeformSession::DirectionOn(){return CVarLoopDirection.GetValueOnAnyThread()!=0;}
-bool FS47FreeformSession::ErrandAgesOn(){return CVarErrandAges.GetValueOnAnyThread()!=0;}
+bool FS47FreeformSession::DirectionOn(){return bDirectionForTest;}
+bool FS47FreeformSession::ErrandAgesOn(){return true;}
 
 // ---------- ERRAND-AGES-20261124: a mission row's age ----------
 int32 FS47FreeformSession::ErrandRowPick(const TArray<TPair<FString,bool>>& Rows,const TMap<FString,int32>& Opened,int32 Night,bool bAges)
@@ -479,9 +475,8 @@ bool FS47FreeformSession::DirectionSelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s loop direction: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
- IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.Direction"));
- const int32 Was=Cv?Cv->GetInt():1;
- if(Cv)Cv->Set(1,ECVF_SetByCode);
+ const bool bDirectionWas=bDirectionForTest;
+ bDirectionForTest=true;
  double SaroX=0,SaroZ=0;SaroRoad(SaroX,SaroZ);
  // a second night as an ordinary game has it: the first day's cards in, day 2's two early cards in by 20:30, the watch ahead
  const auto Night2=[](FS47FreeformSession& S,double Hour)
@@ -712,11 +707,9 @@ bool FS47FreeformSession::DirectionSelfTest(TArray<FString>& Lines)
    bOnly&=H::FloorOrder(Sit,true,Seed,12,true,false).FilterByPredicate([](const FString& Id){return FS47Happenings::IsDanger(Id);}).IsEmpty();
   }
   Check(bAny&&bOnly,TEXT("WARNING-KEPT: in the truck or on foot the floor's danger-first order has dangers to ask; on a calm night none"));
-  IConsoleVariable* Wk=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.WarningKept"));
-  IConsoleVariable* Ea=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.ErrandAges"));
-  Check(Wk&&Wk->GetInt()==1&&H::WarningKeptOn()&&Ea&&ErrandAgesOn(),TEXT("s47.loop.WarningKept and s47.loop.ErrandAges are 1 by default"));
+  Check(H::WarningKeptOn()&&ErrandAgesOn(),TEXT("s47.loop.WarningKept and s47.loop.ErrandAges are 1 by default"));
  }
- if(Cv)Cv->Set(0,ECVF_SetByCode);
+ bDirectionForTest=false;
  {
   FS47FreeformSession S(nullptr);Night2(S,21.);
   FString Card;S.WorkActivities(&Card);
@@ -726,6 +719,6 @@ bool FS47FreeformSession::DirectionSelfTest(TArray<FString>& Lines)
   Check(S.FloorTraces.IsEmpty(),TEXT("s47.loop.Direction 0: no trace kept"));
   S.Stop();
  }
- if(Cv)Cv->Set(Was,ECVF_SetByCode);
+ bDirectionForTest=bDirectionWas;
  return OK;
 }

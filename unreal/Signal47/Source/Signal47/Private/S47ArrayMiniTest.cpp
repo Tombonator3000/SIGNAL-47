@@ -10,6 +10,7 @@
 #include "S47ArrayWork.h"
 #include "S47ArrayMini.h"
 #include "S47FreeformDirector.h"
+#include "S47CasesWard.h"
 #include "S47Flow.h"
 #include "S47UI.h"
 #include "S47HUD.h"
@@ -96,7 +97,7 @@ void FS47FreeformTest::StepArrayMini(double Dt)
  case 0:
   if(Age<3)return;M->UI->Close(true);
   W.SkipFaultToday(); // DECLARED fixture: no scheduled ordinary fault today
-  if(IConsoleVariable* Q=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair")))Q->Set(0,ECVF_SetByCode); // QUICK-REPAIR-20261124: this walks the stepwise cabinet (the panels and the jobs by hand); the one-go repair is tested in S47ServiceArrayTest and the array wear journey
+  S47LoopTest::SetQuickRepair(false); // QUICK-REPAIR-20261124: this walks the stepwise cabinet (the panels and the jobs by hand); the one-go repair is tested in S47ServiceArrayTest and the array wear journey
   if(!Check(Cv&&S47ArrayMini::On(),TEXT("s47.array.MiniGames exists and is 1 by default")))return;
   if(!Check(A.bActive&&F.AvailableDishCount()==12&&W.InventoryCount(TEXT("fuse"))>=2,TEXT("a new game starts on twelve of twenty-seven antennas, with fuses in stock")))return;
   Check(true,TEXT("DECLARED fixture: relays, splice and motor placed in stock; player placed at each junction; the shop and workshop routes are tested separately"));

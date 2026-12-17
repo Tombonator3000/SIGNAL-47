@@ -14,7 +14,6 @@
 #include "S47UI.h"
 #include "S47Web.h"
 #include "S47World.h"
-#include "HAL/IConsoleManager.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Text/STextBlock.h"
@@ -24,15 +23,13 @@
 
 namespace S47LoopWeek1Local
 {
- TAutoConsoleVariable<int32> CvWeek1(TEXT("s47.loop.Week1"),1,
-  TEXT("LOOP-WEEK1-20261120: week one's choices. 1 (default): the big night's take at the receiver or frame on the camera, the driving lamps and the field recorder from day 4, the mid-week sheet on day 5. 0: as before."));
  // The big night's bearing from the receiver's take: every dish on remote stood on it, so the narrowest give or take there is.
  constexpr int32 BigTakeSteps=4;
  constexpr uint32 SaltTakeLine=0x4249475au,SaltTakeRing=0x4249475bu;
  int32 UpTo(double X){return FMath::IsFinite(X)&&X>0?FMath::CeilToInt(X-1e-9):0;}
 }
 
-bool S47LoopWeek1::On(){return S47LoopWeek1Local::CvWeek1.GetValueOnAnyThread()!=0;}
+bool S47LoopWeek1::On(){return true;}
 bool S47LoopWeek1::EarlyKit(const FString& Id){return Id==TEXT("truck_lamps")||Id==TEXT("field_recorder");}
 
 FString S47LoopWeek1::BigPrompt(bool bAtSaro)

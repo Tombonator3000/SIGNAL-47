@@ -1,5 +1,5 @@
 #include "S47LoopLedger.h"
-#include "HAL/IConsoleManager.h"
+#include "S47CasesWard.h"
 #include "S47ArrayWear.h"
 #include "S47Attention.h"
 #include "S47Dossier.h"
@@ -10,9 +10,7 @@
 // (Not the Caliche Ledger, the town's paper: S47Ledger.)
 namespace S47LoopLedgerLocal
 {
- TAutoConsoleVariable<int32> CVarLoopLedger(TEXT("s47.loop.Ledger"),1,TEXT("LOOP-LEDGER-20261120: the player sees what things cost and earned (darkroom, truck wear, one pay slip, the night card's choice, careful takes, hot frames). 1 on, 0 as before."));
- TAutoConsoleVariable<int32> CVarLookedBackOnce(TEXT("s47.loop.LookedBackOnce"),1,TEXT("LOOP-ATTN-20261124 (proof30: 'THEY LOOKED BACK' came as new on ten nights): the full notebook line once a game (from night 2), later warnings the burst and flicker and at most one short line a week. 0 = the full line every warning night."));
- TAutoConsoleVariable<int32> CVarArrayPulls(TEXT("s47.loop.ArrayPulls"),1,TEXT("LOOP-ARRAYPULLS-20261124: a take that leaned toward a branch that is out names that branch's fault and parts on its packet, a careful take rings the nearest place on that line with a question mark when none is found there, and the branch-out toast and the slow-receiver thought come once a week. 1 on, 0 as before."));
+ bool bLedgerForTest=true;
  FString PartWords(const FString& Item,int32 Count)
  {
   const TCHAR* One=Item==TEXT("fuse")?TEXT("fuse"):Item==TEXT("relay")?TEXT("relay"):Item==TEXT("splice_kit")?TEXT("splice kit"):Item==TEXT("drive_motor")?TEXT("drive motor"):nullptr;
@@ -27,7 +25,9 @@ namespace S47LoopLedgerLocal
 }
 static_assert(S47LoopLedger::HotAt==FS47Attention::WarnAt,"the hot frame starts with the first warning");
 
-bool S47LoopLedger::On(){return S47LoopLedgerLocal::CVarLoopLedger.GetValueOnAnyThread()!=0;}
+bool S47LoopLedger::On(){return S47LoopLedgerLocal::bLedgerForTest;}
+S47LoopTest::FLedgerHold::FLedgerHold(bool bOn):bPrev(S47LoopLedgerLocal::bLedgerForTest){S47LoopLedgerLocal::bLedgerForTest=bOn;}
+S47LoopTest::FLedgerHold::~FLedgerHold(){S47LoopLedgerLocal::bLedgerForTest=bPrev;}
 
 FString S47LoopLedger::DarkroomCounterNote()
 {
@@ -118,7 +118,7 @@ FString S47LoopLedger::CareToast(bool bHandFix,bool bTight,const FString& PlaceT
   :bGuess?FString::Printf(TEXT("Packet collected. %s: no bearing tonight, but a ring and a question mark are pencilled round %s on your map."),*Who,*PlaceTitle)
   :FString::Printf(TEXT("Packet collected. %s: no bearing tonight, but a ring is pencilled round %s on your map."),*Who,*PlaceTitle);
 }
-bool S47LoopLedger::ArrayPulls(){return S47LoopLedgerLocal::CVarArrayPulls.GetValueOnAnyThread()!=0;}
+bool S47LoopLedger::ArrayPulls(){return true;}
 bool S47LoopLedger::WeekDue(bool bOn,int32 Night,int32 SaidWeek){return !bOn||WeekOf(Night)!=SaidWeek;}
 bool S47LoopLedger::DeafToastDue(bool bOn,bool bNamed,int32 Night,int32 SaidWeek){return !(bOn&&bNamed)||WeekDue(true,Night,SaidWeek);}
 FString S47LoopLedger::BranchFault(const FString& BranchId)
@@ -156,7 +156,7 @@ FString S47LoopLedger::LookedBackToast()
 {
  return FString::Printf(TEXT("NOTEBOOK / Pencilled: THEY LOOKED BACK. A frame of them now pays $%d more at OPS, and draws them closer."),HotFramePay);
 }
-bool S47LoopLedger::LookedBackOnce(){return S47LoopLedgerLocal::CVarLookedBackOnce.GetValueOnAnyThread()!=0;}
+bool S47LoopLedger::LookedBackOnce(){return true;}
 S47LoopLedger::ELookedBack S47LoopLedger::LookedBackSay(bool bOnce,int32 Night,bool bFullSaid,int32 SaidWeek)
 {
  if(!bOnce)return ELookedBack::Full;

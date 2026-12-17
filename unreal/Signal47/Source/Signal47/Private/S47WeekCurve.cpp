@@ -9,7 +9,6 @@
 #include "S47NightTiers.h"
 #include "S47Rhythm.h"
 #include "S47UI.h"
-#include "HAL/IConsoleManager.h"
 
 // WEEK-CURVE-20261122: see S47WeekCurve.h. The hooks are one line each where the systems already decide: FS47Happenings (UneaseWantFor,
 // PlanUnease, FireUnease, FloorOpen, StepFloor), FS47Rhythm (WidenRhythm), S47CloseEncounter::TakingMay, FS47Taken::Gate, FS47Calm,
@@ -19,38 +18,14 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47WeekCurve,Log,All);
 
 namespace S47WeekCurveLocal
 {
- TAutoConsoleVariable<int32> CVarS47WeekCurve(TEXT("s47.loop.WeekCurve"),1,
-  TEXT("WEEK-CURVE-20261122 (Tom 22 Nov: week 1 not silent, worse each week): unease twice a night from night 1 (the second in SARO's 00:00-02:00 hole), the figure by the antennas and the dish lights more often in week 1, the floor on night 1 and a calm second offer in week 1, 'your name' from week 2, a telex from Dr. Ward at each week's turn. 0 = the curve as before."),ECVF_Default);
- TAutoConsoleVariable<int32> CVarS47WeekCurveGates(TEXT("s47.loop.WeekCurveGates"),1,
-  TEXT("WEEK-CURVE-20261122 (Tom 22 Nov 20:50 took the recommendation: on): takings outdoors from night 8, under a roof or at SARO from night 15; the service yard from day 8, the lit room from day 15; a refused taking owes the night its relief. 0 = as Tom decided 16-18 Nov."),ECVF_Default);
- TAutoConsoleVariable<int32> CVarS47WeekCurveScreen(TEXT("s47.loop.WeekCurveScreen"),1,
-  TEXT("WEEK-CURVE-20261122 (Tom 22 Nov 20:50: yes): the tall one at the screen's edge more often each week (1/8, 0.18, 0.25, 0.3). 0 = one night in eight."),ECVF_Default);
- // LOOP-CURVE-20261123 (S47WeekCurve.h)
- TAutoConsoleVariable<float> CVarS47FieldVisitHours(TEXT("s47.loop.FieldVisitHours"),1.5f,
-  TEXT("LOOP-CURVE-20261123 (proof30 of 0.9.193: week 4's field visits in Caliche's street held the ground 22:00-01:00 and never resolved): a field visit that has not taken the player lets go after this many hours of the clock. 0 = the three hours of FS47FarmSite::MaxVisitHours."),ECVF_Default);
- TAutoConsoleVariable<int32> CVarS47WeekRise(TEXT("s47.loop.WeekRise"),1,
-  TEXT("LOOP-CURVE-20261123: unease three a night on most second-week nights; the lull fill sooner and more often in weeks 3-4 (60 min/3, 45 min/4) and a stronger thing at the player first from week 3. 0 = as WEEK-CURVE-20261122 left it."),ECVF_Default);
- TAutoConsoleVariable<int32> CVarS47WeekRiseQuiet(TEXT("s47.loop.WeekRiseQuiet"),1,
-  TEXT("LOOP-CURVE-20261123: the director's small budget one fewer a day in weeks 3-4 (never under two): fewer filler small sounds late. 0 = as drawn."),ECVF_Default);
- // LOOP-ATTN-20261124 (S47WeekCurve.h)
- TAutoConsoleVariable<int32> CVarS47WeekAttention(TEXT("s47.loop.WeekAttention"),1,
-  TEXT("LOOP-ATTN-20261124 (proof30 of 0.9.193: attention calm from night 7 to 30, no sabotage, no visit): the attention number falls slower each week (20, 12, 6, 2 a day) and each night starts from the week's floor (0, 10, 22, 40); week 1 as before. 0 = 20 a day and no floor."),ECVF_Default);
  // S47: HorrorAttentionFloor and HorrorLull always enabled (horror cvars burned in)
  constexpr double LullW1Horror=50.;
  double Lull1MinutesWith(bool bOn,int32 Night,double Was){return bOn&&S47NightTiers::WeekOf(Night)==1?FMath::Min(Was,LullW1Horror):Was;}
  constexpr double LullW3=60.,LullW4=45.;constexpr int32 LullMostW3=3,LullMostW4=4,MinorFloor=2;
- // PROOF-W4-20261125 (s47.loop.Week4Lull, S47WeekCurve.h)
- TAutoConsoleVariable<int32> CVarS47Week4Lull(TEXT("s47.loop.Week4Lull"),1,
-  TEXT("PROOF-W4-20261125 (proof30 of 0.9.208: felt a night w3 10.6, w4 9.9; week 4's ordinary nights no fuller than week 3's): in week 4 the lull fill after 30 minutes with nothing noticed (was 45) and up to six a night (was four); weeks 1-3 as before. 0 = 45 and four."),ECVF_Default);
  constexpr double LullW4Late=30.;constexpr int32 LullMostW4Late=6;
  double Lull4MinutesWith(bool bOn,int32 Night,double Was){return bOn&&S47NightTiers::WeekOf(Night)>=4?FMath::Min(Was,LullW4Late):Was;}
  int32 Lull4MaxWith(bool bOn,int32 Night,int32 Was){return bOn&&S47NightTiers::WeekOf(Night)>=4?FMath::Max(Was,LullMostW4Late):Was;}
  constexpr float Week2Third=.2f;
- // PROOF1-TUNE-20261126 (proof30 of 0.9.213: felt a night w1 8.3, w2 8.0; week 1's extras, the floor's second offer and the unease hours,
- // end at night 8 and week 2's lull fill stayed week 1's 75 minutes and two a night): in week 2 the lull fill after 65 minutes and up to
- // three a night, between week 1 (75, two) and week 3 (60, three). 0 = as before.
- TAutoConsoleVariable<int32> CVarS47Week2Lull(TEXT("s47.loop.Week2Lull"),0,
-  TEXT("PROOF1-TUNE-20261126 (proof30 of 0.9.213: felt a night w1 8.3, w2 8.0): in week 2 (nights 8-14) the lull fill after 65 minutes with nothing noticed (was 75) and up to three a night (was two); the other weeks as before. 0 = as before."),ECVF_Default);
  constexpr double LullW2=65.;constexpr int32 LullMostW2=3;
  double Lull2MinutesWith(bool bOn,int32 Night,double Was){return bOn&&S47NightTiers::WeekOf(Night)==2?FMath::Min(Was,LullW2):Was;}
  int32 Lull2MaxWith(bool bOn,int32 Night,int32 Was){return bOn&&S47NightTiers::WeekOf(Night)==2?FMath::Max(Was,LullMostW2):Was;}
@@ -161,7 +136,7 @@ double S47WeekCurve::AttentionFloorWith(bool bOn,int32 Night)
  const int32 W=S47NightTiers::WeekOf(Night);
  return !bOn||W<=1?0.:AttnFloor[FMath::Clamp(W,1,4)-1];
 }
-bool S47WeekCurve::WeekAttention(){return S47WeekCurveLocal::CVarS47WeekAttention.GetValueOnAnyThread()!=0;}
+bool S47WeekCurve::WeekAttention(){return true;}
 double S47WeekCurve::AttentionFallPerDay(int32 Night,double Usual){return AttentionFallWith(WeekAttention(),Night,Usual);}
 double S47WeekCurve::AttentionFloor(int32 Night){return HorrorFloorWith(HorrorFloor(),Night,AttentionFloorWith(WeekAttention(),Night));}
 double S47WeekCurve::HorrorFloorWith(bool bOn,int32 Night,double Was)
@@ -175,16 +150,16 @@ double S47WeekCurve::HorrorLiftWith(bool bOn,bool bWeek,int32 Night){const doubl
 double S47WeekCurve::HorrorLift(int32 Night){return HorrorLiftWith(HorrorFloor(),WeekAttention(),Night);}
 bool S47WeekCurve::HorrorFloor(){return true;}
 bool S47WeekCurve::HorrorLull(){return true;}
-bool S47WeekCurve::On(){return S47WeekCurveLocal::CVarS47WeekCurve.GetValueOnAnyThread()!=0;}
-bool S47WeekCurve::Gates(){return S47WeekCurveLocal::CVarS47WeekCurveGates.GetValueOnAnyThread()!=0;}
-bool S47WeekCurve::Screen(){return S47WeekCurveLocal::CVarS47WeekCurveScreen.GetValueOnAnyThread()!=0;}
+bool S47WeekCurve::On(){return true;}
+bool S47WeekCurve::Gates(){return true;}
+bool S47WeekCurve::Screen(){return true;}
 int32 S47WeekCurve::UneaseWant(int32 Night,float Many,bool bCalm){return S47WeekCurveLocal::UneaseWantRiseWith(Rise(),Night,Many,bCalm);} // (LOOP-CURVE-20261123)
-bool S47WeekCurve::Rise(){return S47WeekCurveLocal::CVarS47WeekRise.GetValueOnAnyThread()!=0;}
-bool S47WeekCurve::RiseQuiet(){return S47WeekCurveLocal::CVarS47WeekRiseQuiet.GetValueOnAnyThread()!=0;}
-double S47WeekCurve::FieldVisitHours(){return double(S47WeekCurveLocal::CVarS47FieldVisitHours.GetValueOnAnyThread());}
-bool S47WeekCurve::Week4Lull(){return S47WeekCurveLocal::CVarS47Week4Lull.GetValueOnAnyThread()!=0;}
-double S47WeekCurve::LullMinutesFor(int32 Night,double Usual){return S47WeekCurveLocal::Lull1MinutesWith(HorrorLull(),Night,S47WeekCurveLocal::Lull2MinutesWith(HorrorLull()||S47WeekCurveLocal::CVarS47Week2Lull.GetValueOnAnyThread()!=0,Night,S47WeekCurveLocal::Lull4MinutesWith(Week4Lull(),Night,S47WeekCurveLocal::LullMinutesWith(Rise(),Night,Usual))));} // (PROOF-W4-20261125)
-int32 S47WeekCurve::LullMaxFor(int32 Night,int32 Usual){return S47WeekCurveLocal::Lull2MaxWith(HorrorLull()||S47WeekCurveLocal::CVarS47Week2Lull.GetValueOnAnyThread()!=0,Night,S47WeekCurveLocal::Lull4MaxWith(Week4Lull(),Night,S47WeekCurveLocal::LullMaxWith(Rise(),Night,Usual)));}
+bool S47WeekCurve::Rise(){return true;}
+bool S47WeekCurve::RiseQuiet(){return true;}
+double S47WeekCurve::FieldVisitHours(){return 1.5;}
+bool S47WeekCurve::Week4Lull(){return true;}
+double S47WeekCurve::LullMinutesFor(int32 Night,double Usual){return S47WeekCurveLocal::Lull1MinutesWith(HorrorLull(),Night,S47WeekCurveLocal::Lull2MinutesWith(HorrorLull(),Night,S47WeekCurveLocal::Lull4MinutesWith(Week4Lull(),Night,S47WeekCurveLocal::LullMinutesWith(Rise(),Night,Usual))));} // (PROOF-W4-20261125)
+int32 S47WeekCurve::LullMaxFor(int32 Night,int32 Usual){return S47WeekCurveLocal::Lull2MaxWith(HorrorLull(),Night,S47WeekCurveLocal::Lull4MaxWith(Week4Lull(),Night,S47WeekCurveLocal::LullMaxWith(Rise(),Night,Usual)));}
 bool S47WeekCurve::LullStrongFirst(int32 Night,bool bCalm){return S47WeekCurveLocal::LullStrongWith(Rise(),Night,bCalm);}
 double S47WeekCurve::FieldVisitUntil(double Start,double Usual,double Hours){return Hours>0.&&FMath::IsFinite(Hours)?FMath::Min(Usual,FMath::Max(0.,Start)+Hours*3600.):Usual;}
 int32 S47WeekCurve::MinorBudgetFor(int32 Day,int32 Usual){return S47WeekCurveLocal::MinorBudgetWith(RiseQuiet(),Day,Usual);}

@@ -10,6 +10,7 @@
 #include "S47Happenings.h"
 #include "S47Places.h"
 #include "S47Taken.h"
+#include "S47CasesWard.h"
 #include "S47OpenLand.h"
 #include "S47RoadShape.h"
 #include "S47Flow.h"
@@ -30,7 +31,6 @@
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
-#include "HAL/IConsoleManager.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -430,7 +430,7 @@ void FS47FreeformTest::StepBrokeJourney(double Dt)
  if(Stage==0)
  {
   if(Age<3)return;M->UI->Close(true);F.Director->Stop();Live();
-  if(IConsoleVariable* Q=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair")))Q->Set(0,ECVF_SetByCode); // QUICK-REPAIR-20261124: this walks the stepwise cabinet (E opens, E fits, E tests); the one-go repair is tested in S47ServiceArrayTest and the array wear journey
+  S47LoopTest::SetQuickRepair(false); // QUICK-REPAIR-20261124: this walks the stepwise cabinet (E opens, E fits, E tests); the one-go repair is tested in S47ServiceArrayTest and the array wear journey
   if(!Check(M->Flow->bDevRun&&W.ArrayWear().bActive&&F.AvailableDishCount()==12,TEXT("isolated new game on the worn twelve-antenna station")))return;
   const double Clock0=(S.ShiftDay-1)*86400.+S.StartHour*3600.;const int32 Owed=S.Debt;
   RestorePatch=[Clock0,Owed](const S47J::FObj& State)

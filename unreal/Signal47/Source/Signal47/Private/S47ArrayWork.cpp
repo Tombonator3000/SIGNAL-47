@@ -6,17 +6,17 @@
 #include "S47SoundExport.h"
 #include "S47ArrayMini.h"
 #include "S47DreadArray.h"
+#include "S47CasesWard.h"
 
 // ARRAY-WORK-20261120: see the header.
 namespace S47ArrayWorkLocal
 {
+ bool bQuickRepairForTest=true;
  TAutoConsoleVariable<int32> CvArwSectors(TEXT("s47.array.Sectors"),1,TEXT("Array sectors: 1 a burst, the lights over the dishes and a bearing are only registered from a sky sector with a working antenna (core: 026 give or take 15, always), and the printout names the dish that heard it; 0 as before."));
  TAutoConsoleVariable<int32> CvArwFaults(TEXT("s47.array.Faults"),1,TEXT("Array faults: 1 faults of three kinds (NO DRIVE, NO POWER, SKEWED) that read at the dish, and the array PC lists the antennas out without naming the part; 0 as before (relays only, parts on the PC)."));
  TAutoConsoleVariable<int32> CvArwSteps(TEXT("s47.array.Steps"),1,TEXT("Branch repair: 1 in steps at the junction cabinet (open, swap each part, close, the dishes slew up; about 30 to 60 s, the movement test on mains or the generator); 0 the three-second test as before."));
  TAutoConsoleVariable<int32> CvArwSabotage(TEXT("s47.array.Sabotage"),1,TEXT("Array sabotage: 1 sparks, an arc's crackle, the pilot flickering and a trace at the cabinet that can be photographed; 0 a plain relay fault as before."));
  TAutoConsoleVariable<int32> CvArwAlarm(TEXT("s47.array.Alarm"),1,TEXT("Array alarm: 1 the array PC sounds and blinks when an antenna stops working (heard in the control building, a line on the HUD elsewhere at SARO) until acknowledged there; 0 none."));
- TAutoConsoleVariable<int32> CvArwQuick(TEXT("s47.loop.QuickRepair"),1,TEXT("QUICK-REPAIR-20261124: 1 an array fault is one line with its part and where; E at the cabinet with the part in the pouch starts the repair at once (time at the box, no panels, no peaking), the test runs by itself and the dish reports itself back in service; 0 the panels, steps, jobs by hand and the sign-off at the array PC as before."));
- TAutoConsoleVariable<int32> CvArwRepairSteps(TEXT("s47.loop.RepairSteps"),4,TEXT("QUICK-REPAIR-20261124: the presses of E at the box in a repair by hand (s47.loop.QuickRepair 1), each a step of the work (loosen, swap, tighten, reconnect); 1 to 12, 0 or 1 one press and the rest by itself."));
  TAutoConsoleVariable<int32> CvArwSoundDishes(TEXT("s47.array.SoundDishes"),6,TEXT("ARRAY-SOUND2-20261124: how many of the nearest turning dishes are heard where they stand (0 to 12; 6)."));
  TAutoConsoleVariable<float> CvArwSoundIndoor(TEXT("s47.array.SoundIndoorGain"),1.2f,TEXT("ARRAY-SOUND2-20261124: the turning dishes heard from inside a building, low-passed to 550 Hz, at this times their level outdoors at the same distance (1.2; 0 silent indoors)."));
  TAutoConsoleVariable<float> CvArwSoundLevel(TEXT("s47.array.SoundLevel"),1.f,TEXT("ARRAY-SOUND4-20261124: the turning dishes, their whine and the brake's thunk as they settle, at this times their made level (1; 0 to 4)."));
@@ -37,8 +37,10 @@ bool S47ArrayWork::Faults(){return CvArwFaults.GetValueOnGameThread()!=0;}
 bool S47ArrayWork::Steps(){return CvArwSteps.GetValueOnGameThread()!=0;}
 bool S47ArrayWork::Sabotage(){return CvArwSabotage.GetValueOnGameThread()!=0;}
 bool S47ArrayWork::Alarm(){return CvArwAlarm.GetValueOnGameThread()!=0;}
-bool S47ArrayWork::QuickRepair(){return CvArwQuick.GetValueOnGameThread()!=0;}
+bool S47ArrayWork::QuickRepair(){return bQuickRepairForTest;}
 bool S47ArrayWork::Sound(){return CvArwSound.GetValueOnGameThread()!=0;}
+void S47LoopTest::SetQuickRepair(bool bOn){bQuickRepairForTest=bOn;}
+bool S47LoopTest::QuickRepair(){return S47ArrayWork::QuickRepair();}
 
 // ---- QUICK-REPAIR-20261124 / ARRAY-SOUND-20261124 (see the header) ----
 double S47ArrayWork::QuickSeconds(const FString& Part,bool bTwist){return QuickHatchSeconds+(bTwist?QuickTwistSeconds:0.)+SwapSeconds(Part);}
@@ -58,7 +60,7 @@ FString S47ArrayWork::QuickWorkLine(const FString& Dish,const FString& What,doub
  FString W=What;if(!W.IsEmpty())W[0]=FChar::ToUpper(W[0]);
  return FString::Printf(TEXT("%s / %s, %d%%. Stay at its cabinet; it reports back by itself."),*Dish,*W,FMath::Clamp(FMath::FloorToInt32(100*Done),0,99));
 }
-int32 S47ArrayWork::RepairSteps(){return FMath::Clamp(CvArwRepairSteps.GetValueOnGameThread(),1,12);}
+int32 S47ArrayWork::RepairSteps(){return 4;}
 double S47ArrayWork::HandGate(double Total,int32 Steps,int32 Pressed)
 {
  const int32 N=FMath::Max(1,Steps);
@@ -465,8 +467,7 @@ bool S47ArrayWork::SelfTest(TArray<FString>& Lines)
  }
  {
   // QUICK-REPAIR-20261124: the switch, the work's time, the one line
-  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.QuickRepair"));
-  C(Cv&&(Cv->GetInt()!=0)==QuickRepair(),TEXT("QUICK-REPAIR: s47.loop.QuickRepair exists and is what QuickRepair() reads (1 by default; 0 the panels and steps as before)"));
+  C(QuickRepair(),TEXT("QUICK-REPAIR: QuickRepair() is on by default (1 by default; 0 the panels and steps as before)"));
   C(FMath::IsNearlyEqual(QuickSeconds(TEXT("drive_motor"),false),QuickHatchSeconds+20.)&&FMath::IsNearlyEqual(QuickSeconds(TEXT("fuse"),true),QuickHatchSeconds+QuickTwistSeconds+6.)&&QuickSeconds(TEXT("relay"),false)>=QuickHatchSeconds+7.-1e-9
    &&QuickReach>StepReach,TEXT("QUICK-REPAIR: the work at a dish's cabinet is the part's own swap time (drive motor 20 s, fuse 6, relay 7) and the hatch, plus 8 s for a cut feed"));
   const FString Have=QuickFaultLine(TEXT("S-05"),EFault::NoDrive,false,TEXT("reconditioned drive motor"),1),None=QuickFaultLine(TEXT("S-05"),EFault::NoDrive,false,TEXT("reconditioned drive motor"),0),Old=QuickFaultLine(TEXT("S-07"),EFault::None,false,TEXT("drive relay"),2);
@@ -475,8 +476,7 @@ bool S47ArrayWork::SelfTest(TArray<FString>& Lines)
    TEXT("QUICK-REPAIR: the fault's one line says what, where, the part and whether it is in the pouch, and one next step (no trip to the PC first): ")+Have);
   C(QuickWorkLine(TEXT("S-05"),TEXT("lift the seized motor out"),.4).Contains(TEXT("Lift the seized motor out, 40%"))&&QuickWorkLine(TEXT("S-05"),TEXT("x"),1.).Contains(TEXT("99%")),TEXT("QUICK-REPAIR: the work in hand shows its step and its progress"));
   // the short hand job: the presses, what each is, the time between them
-  IConsoleVariable* Sv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.RepairSteps"));
-  C(Sv&&RepairSteps()==FMath::Clamp(Sv->GetInt(),1,12)&&RepairSteps()>=1&&RepairSteps()<=12,FString::Printf(TEXT("QUICK-REPAIR: s47.loop.RepairSteps exists (4 by default, 1 to 12, 0 reads 1); now %d"),RepairSteps()));
+  C(RepairSteps()==4&&RepairSteps()>=1&&RepairSteps()<=12,FString::Printf(TEXT("QUICK-REPAIR: RepairSteps (4 by default, 1 to 12); now %d"),RepairSteps()));
   C(FMath::IsNearlyEqual(HandGateRuns({22,7},4,0),0.)&&FMath::IsNearlyEqual(HandGateRuns({22,7},4,2),11.)&&FMath::IsNearlyEqual(HandGateRuns({22,7},4,4),22.)&&FMath::IsNearlyEqual(HandGateRuns({22,7},4,5),23.75)&&FMath::IsNearlyEqual(HandGateRuns({22,7},4,8),29.)&&FMath::IsNearlyEqual(HandGateRuns({22,7},4,99),29.),
    TEXT("QUICK-REPAIR: over a branch's parts in turn (motor 22 s, relay 7 s, four steps each) the time runs part by part, so the motor is in as its last step's share ends"));
   C(FMath::IsNearlyEqual(HandGate(22,4,1),5.5)&&FMath::IsNearlyEqual(HandGate(22,4,4),22.)&&FMath::IsNearlyEqual(HandGate(22,4,9),22.)&&HandGate(22,4,0)==0&&FMath::IsNearlyEqual(HandGate(22,1,1),22.)&&HandGate(-3,4,2)==0,

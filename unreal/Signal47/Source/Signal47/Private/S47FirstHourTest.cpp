@@ -10,6 +10,7 @@
 #include "S47FarmBuildings.h"
 #include "S47Main.h"
 #include "S47Flow.h"
+#include "S47CasesWard.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47FreeformWorld.h"
@@ -38,7 +39,6 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/OutputDevice.h"
@@ -589,7 +589,7 @@ namespace S47FirstHourTest
    if(!User.StartsWith(TEXT("/tmp/"))||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||!M->Flow->bDevRun||M->Flow->CaseId!=0)
    {Finish(M,TEXT("needs -S47Freeform, a developer run of case 0 and a UserDir under /tmp"));return;}
    if(!(Mis(M)?Mis(M)->IsFarmReady():FS47Missions::FarmReady())){Finish(M,TEXT("the farm's buildings are not in (Caliche_E / S47FarmBuildings): the mission lies dormant"));return;}
-   for(const TCHAR* Cv:{TEXT("s47.loop.Night1"),TEXT("s47.loop.FirstHour")})if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(Cv))V->Set(1,ECVF_SetByCode);
+   S47LoopTest::SetNight1(true);S47LoopTest::SetFirstHour(true);
    S47SaroAnchors::TestOffDish(true); // ANCHOR-SARO-MORE-20261203: the 00:41 turn as this test was written for (only the array's moves held off; Finish lets go)
    S.Catch=new FCatch();if(GLog)GLog->AddOutputDevice(S.Catch);
    S.Stage=0;S.At=Now;return;
