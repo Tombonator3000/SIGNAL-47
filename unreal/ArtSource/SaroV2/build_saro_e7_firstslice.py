@@ -282,8 +282,55 @@ def add_crt_cable_harness(g: G.Geo, base_x: float, surf_y: float, include_brass_
     cyl_center(g, 'M_SaroV2_DarkSteel', (sx(0.456), surf_y + 0.0091, -4.156), 0.0045, 0.004, axis='y', sides=10)
 
 
+def add_d08_tape_transport(g: G.Geo):
+    """Build 1986 instrumentation tape transport deck, 3-head block, guide/pinch rollers, 1/2-inch tape & 5 transport keys."""
+    # Flush steel transport chassis below reels (X = -5.386..-5.363, clear of patch panel Y <= 1.14 & reels Y >= 1.365)
+    g.box('M_SaroV2_DarkSteel', (-5.3835, 1.245, -4.050), (0.005, 0.118, 0.620), bevel=0.002)
+
+    # 2 outer brushed-steel guide rollers with rear flange washers & dark steel center bolts
+    for gz in (-4.315, -3.785):
+        cyl_center(g, 'M_SaroV2_BrushedSteel', (-5.381, 1.300, gz), 0.019, 0.003, axis='x', sides=18)
+        cyl_center(g, 'M_SaroV2_BrushedSteel', (-5.374, 1.300, gz), 0.015, 0.020, axis='x', sides=18)
+        cyl_center(g, 'M_SaroV2_DarkSteel', (-5.374, 1.300, gz), 0.006, 0.023, axis='x', sides=12)
+
+    # Left tension roller & right capstan/rubber pinch roller
+    cyl_center(g, 'M_SaroV2_BrushedSteel', (-5.374, 1.258, -4.165), 0.013, 0.020, axis='x', sides=18)
+    cyl_center(g, 'M_SaroV2_DarkSteel', (-5.374, 1.258, -4.165), 0.005, 0.023, axis='x', sides=12)
+
+    cyl_center(g, 'M_SaroV2_RubberBase', (-5.374, 1.258, -3.935), 0.0145, 0.020, axis='x', sides=18)
+    cyl_center(g, 'M_SaroV2_BrushedSteel', (-5.374, 1.258, -3.935), 0.0065, 0.023, axis='x', sides=12)
+
+    # Central 3-head magnetic read/write headblock + brass calibration plate
+    g.box('M_SaroV2_DarkSteel', (-5.374, 1.272, -4.050), (0.020, 0.044, 0.096), bevel=0.003)
+    for hz in (-4.082, -4.050, -4.018):
+        g.box('M_SaroV2_BrushedSteel', (-5.374, 1.250, hz), (0.016, 0.014, 0.016), bevel=0.0015)
+    g.box('M_SaroE7_BrassTag', (-5.3635, 1.278, -4.050), (0.0025, 0.012, 0.048), bevel=0.0005)
+
+    # Physical 1/2" instrumentation tape threading reels -> outer guides -> tension/capstan rollers -> headblock
+    tape_ctrl = [
+        (-5.374, 1.430, -4.316),
+        (-5.374, 1.345, -4.326),
+        (-5.374, 1.292, -4.327),
+        (-5.374, 1.268, -4.255),
+        (-5.374, 1.243, -4.165),
+        (-5.374, 1.244, -4.050),
+        (-5.374, 1.243, -3.935),
+        (-5.374, 1.268, -3.845),
+        (-5.374, 1.292, -3.773),
+        (-5.374, 1.345, -3.774),
+        (-5.374, 1.430, -3.784),
+    ]
+    add_smooth_tube(g, 'M_SaroE7_Cable', catmull_rom(tape_ctrl, 4), radius=0.0036, sides=8)
+
+    # 5 physical transport keys along lower edge (center STOP key in dark rubber)
+    for idx, kz in enumerate((-4.17, -4.11, -4.05, -3.99, -3.93)):
+        g.box('M_SaroV2_DarkSteel', (-5.378, 1.202, kz), (0.006, 0.022, 0.036), bevel=0.001)
+        key_mat = 'M_SaroV2_RubberBase' if idx == 2 else 'M_SaroV2_BrushedSteel'
+        g.box(key_mat, (-5.372, 1.202, kz), (0.014, 0.016, 0.028), bevel=0.0015)
+
+
 def build_operator_desk_kit():
-    """Hero First Slice Kit (Etappe 7 D05/D06/D09/D10) for SARO Operator Desk (crtCenter bay) + crtLeft/crtRight harnesses."""
+    """Hero First Slice Kit (Etappe 7 D05/D06/D08/D09/D10) for SARO Operator Desk + D08 Tape Transport."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     g = G.Geo()
 
@@ -295,6 +342,7 @@ def build_operator_desk_kit():
     add_crt_cable_harness(g, 0.0, by, include_brass_tag=True, side_sign=1.0)
     add_crt_cable_harness(g, -2.15, 0.7800, include_brass_tag=False, side_sign=1.0)
     add_crt_cable_harness(g, +2.15, 0.7800, include_brass_tag=False, side_sign=-1.0)
+    add_d08_tape_transport(g)
 
     # C. D10 — Articulated 1986 Architect Desk Lamp (stands cleanly ON blotter at X = +0.76, Z = -4.08)
     lx, lz = 0.76, -4.08
@@ -429,6 +477,7 @@ def build_operator_desk_kit():
         ('D06_cable_rear', (0.60, 0.95, -3.72), (0.43, 0.81, -4.10)),
         ('A03_crtLeft_cable', (-1.55, 0.96, -3.68), (-1.73, 0.81, -4.10)),
         ('A04_crtRight_cable', (1.55, 0.96, -3.68), (1.73, 0.81, -4.10)),
+        ('D08_tape_transport', (-4.82, 1.38, -3.55), (-5.38, 1.32, -4.05)),
         ('D09_log_lamp', (0.35, 1.15, -3.38), (0.62, 0.80, -3.85)),
     ], lens=38.0)
 
