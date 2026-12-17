@@ -43,12 +43,19 @@ def load_or_build_e7_materials():
     )
     mats = {}
     reimport_tex = os.environ.get('S47_E7_REIMPORT_TEX') == '1'
+    rebuild_brass = os.environ.get('S47_E7_REBUILD_BRASS') == '1'
     missing = [m for m in e7_names if not E.does_asset_exist(f'{MAT_PKG}/{m}')]
     if not missing and not reimport_tex:
         for m in e7_names:
-            obj = E.load_asset(f'{MAT_PKG}/{m}')
-            R.check(f'e7 material loaded {m}', isinstance(obj, unreal.MaterialInterface), f'{MAT_PKG}/{m}')
-            mats[m] = obj
+            if m == 'M_SaroE7_BrassTag' and rebuild_brass:
+                mats[m] = v2.build_pbr_material(
+                    MAT_PKG, 'M_SaroE7_BrassTag',
+                    tint=(0.74, 0.55, 0.20), roughness=0.26, metallic=0.88, specular=0.55,
+                )
+            else:
+                obj = E.load_asset(f'{MAT_PKG}/{m}')
+                R.check(f'e7 material loaded {m}', isinstance(obj, unreal.MaterialInterface), f'{MAT_PKG}/{m}')
+                mats[m] = obj
         return mats
     if not missing and reimport_tex:
         for m in e7_names:
@@ -106,7 +113,7 @@ def load_or_build_e7_materials():
         ),
         'M_SaroE7_BrassTag': lambda: v2.build_pbr_material(
             MAT_PKG, 'M_SaroE7_BrassTag',
-            tint=(0.62, 0.54, 0.28), roughness=0.58, metallic=0.22, specular=0.50,
+            tint=(0.74, 0.55, 0.20), roughness=0.26, metallic=0.88, specular=0.55,
         ),
         'M_SaroE7_BulbGlow': lambda: v2.build_pbr_material(
             MAT_PKG, 'M_SaroE7_BulbGlow',
@@ -137,7 +144,8 @@ def import_all():
         mats[slot_alias] = mat_obj
 
     imported = {}
-    for stem in ('SM_SaroV2_HeroConsoles', 'SM_SaroE7_OperatorDeskKit'):
+    stems = ('SM_SaroE7_OperatorDeskKit',) if os.environ.get('S47_E7_ONLY_DESK_KIT') == '1' else ('SM_SaroV2_HeroConsoles', 'SM_SaroE7_OperatorDeskKit')
+    for stem in stems:
         fbx = FBX_SRC / f'{stem}.fbx'
         R.check(f'fbx exists {stem}', fbx.is_file(), str(fbx))
         mesh = R.import_mesh(fbx, ROOT_GAME)

@@ -246,7 +246,7 @@ void AS47Web::BeginProductionViews()
   {TEXT("e7-a03-console-angle"),TEXT("saro"),{-3.35,0,-2.55},{1.8,1.05,-3.95}},
   {TEXT("e7-a04-window-back"),TEXT("saro"),{-.6,0,-2.75},{-1.4,1.35,4.4}},
   {TEXT("e7-d05-crt-desk"),TEXT("saro"),{-.38,.90,-3.48},{.0,.88,-3.92}},
-  {TEXT("e7-d06-cable-rear"),TEXT("saro"),{.48,.96,-3.65},{.14,.84,-4.10}},
+  {TEXT("e7-d06-cable-rear"),TEXT("saro"),{.60,.95,-3.72},{.43,.81,-4.10}},
   {TEXT("e7-d07-receiver"),TEXT("saro"),{4.35,0,-2.38},{5.34,1.05,-2.44}},
   {TEXT("e7-d08-recorder"),TEXT("saro"),{-4.45,1.40,-3.10},{-5.40,1.44,-4.02}},
   {TEXT("e7-d09-log-lamp"),TEXT("saro"),{.38,1.15,-3.40},{.56,.80,-3.82}},

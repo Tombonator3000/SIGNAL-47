@@ -13,7 +13,9 @@
 #include "Engine/HitResult.h"
 #include "Engine/Level.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -841,11 +843,12 @@ void AS47Web::BuildCalichePilotNature()
 			8032.35 + Rng.FRandRange(-0.20, 0.20), HZ + 4.0, 50.0 * ScaleE, 50.0 * ScaleE, Rng.FRandRange(0.0, 360.0));
 	}
 
-	// Bolke 5B (7B): 1986 New Mexico ranch barbed-wire fencing outside road corridor + weathered shoulder delineator posts.
-	auto FindHighwayCenterX = [&](double FuelZ) -> double
+	// Shared 0.25 m pavement-band scanner for both highway centerlines and station driveway edges.
+	auto ScanPavementBounds = [&](double FuelZ, double MinTestX, double MaxTestX, double& OutMinX, double& OutMaxX) -> bool
 	{
-		double MinHitX = 1e9, MaxHitX = -1e9;
-		for (double TestX = 8005.0; TestX <= 8055.0; TestX += 0.25)
+		OutMinX = 1e9;
+		OutMaxX = -1e9;
+		for (double TestX = MinTestX; TestX <= MaxTestX; TestX += 0.25)
 		{
 			const FVector ProbePt = FuelFrame.TransformPosition(S47Three::ToUE(TestX, 0.0, FuelZ));
 			const FBox QueryBox(FVector(ProbePt.X - 60.0, ProbePt.Y - 60.0, BaseWorldZ - 4000.0),
@@ -872,11 +875,166 @@ void AS47Web::BuildCalichePilotNature()
 			}
 			if (bHit)
 			{
-				MinHitX = FMath::Min(MinHitX, TestX);
-				MaxHitX = FMath::Max(MaxHitX, TestX);
+				OutMinX = FMath::Min(OutMinX, TestX);
+				OutMaxX = FMath::Max(OutMaxX, TestX);
 			}
 		}
-		return (MaxHitX >= MinHitX) ? 0.5 * (MinHitX + MaxHitX) : 8028.3;
+		return OutMaxX >= OutMinX;
+	};
+
+	// Bolke 6B: 2K Megascans gravel edge decals + 3D roadside pebbles snapped directly to the scanned pump_in/pump_out/approach edges.
+	UMaterialInterface* MatFabSurfaceDecal = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/M_Fab1123_SurfaceDecal.M_Fab1123_SurfaceDecal"));
+	UTexture* TexGravelBC = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_GravelRoad_BaseColor.T_Fab1123_GravelRoad_BaseColor"));
+	UTexture* TexGravelN = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_GravelRoad_Normal.T_Fab1123_GravelRoad_Normal"));
+	UTexture* TexGravelORH = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_GravelRoad_ORH.T_Fab1123_GravelRoad_ORH"));
+	UStaticMesh* MeshPebA = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Licensed/RouteNature/Meshes/SM_RN_Pebble_A.SM_RN_Pebble_A"));
+	UStaticMesh* MeshPebB = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Licensed/RouteNature/Meshes/SM_RN_Pebble_B.SM_RN_Pebble_B"));
+
+	bool bPebAHism = false, bPebADisableNanite = false;
+	if (!VerifyNmMeshMaterials(MeshPebA, bPebAHism, bPebADisableNanite) || !bPebAHism) MeshPebA = nullptr;
+	bool bPebBHism = false, bPebBDisableNanite = false;
+	if (!VerifyNmMeshMaterials(MeshPebB, bPebBHism, bPebBDisableNanite) || !bPebBHism) MeshPebB = nullptr;
+
+	struct FDrivewayBandSample
+	{
+		double FZ = 0.0;
+		double MinX = 0.0;
+		double MaxX = 0.0;
+	};
+	TArray<FDrivewayBandSample> DrivewaySamples;
+	for (double FZ = 2044.0; FZ <= 2096.5; FZ += 4.5)
+	{
+		double MinHitX = 0.0, MaxHitX = 0.0;
+		if (!ScanPavementBounds(FZ, 7986.0, 8021.0, MinHitX, MaxHitX)) continue;
+		const double WidthM = MaxHitX - MinHitX;
+		if (WidthM < 2.5 || WidthM > 12.0) continue;
+		DrivewaySamples.Add({ FZ, MinHitX, MaxHitX });
+	}
+
+	int32 DrivewayDecalCount = 0;
+	TArray<FTransform> DrivewayPebblesA, DrivewayPebblesB;
+	auto PlaceDrivewayEdge = [&](int32 Idx, bool bEast, double EdgeFuelX, double FZ, double TangentDX, double TangentDZ)
+	{
+		const FVector ProbePt = FuelFrame.TransformPosition(S47Three::ToUE(EdgeFuelX, 0.0, FZ));
+		FVector SurfPt, SurfNorm;
+		if (!TraceWorldSurface(FVector2D(ProbePt.X, ProbePt.Y), SurfPt, SurfNorm)) return;
+
+		if (IsValid(MatFabSurfaceDecal) && IsValid(TexGravelBC) && IsValid(TexGravelN) && IsValid(TexGravelORH))
+		{
+			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(MatFabSurfaceDecal, Host);
+			if (IsValid(Mid))
+			{
+				const float SpanM = 2.4f;
+				const double RadiusAlongM = Rng.FRandRange(1.85, 2.55);
+				const double RadiusAcrossM = Rng.FRandRange(0.75, 1.05);
+				const double FadeM = 0.48 * RadiusAcrossM;
+				const double TearM = 0.42 * RadiusAcrossM;
+				const double WorldXm = SurfPt.X * 0.01;
+				const double WorldYm = SurfPt.Y * 0.01;
+				const double Ox = FMath::FloorToDouble(WorldXm / SpanM) * SpanM;
+				const double Oy = FMath::FloorToDouble(WorldYm / SpanM) * SpanM;
+				const FVector DirUE = FuelFrame.TransformVector(S47Three::DirToUE(FVector(TangentDX, 0.0, TangentDZ)));
+				const double TurnRad = FMath::Atan2(DirUE.Y, DirUE.X);
+
+				Mid->SetTextureParameterValue(TEXT("BaseColor"), TexGravelBC);
+				Mid->SetTextureParameterValue(TEXT("Normal"), TexGravelN);
+				Mid->SetTextureParameterValue(TEXT("ORH"), TexGravelORH);
+				Mid->SetVectorParameterValue(TEXT("Origin"), FLinearColor(float(Ox), float(Oy), 0.f, 0.f));
+				Mid->SetScalarParameterValue(TEXT("SpanM"), SpanM);
+				Mid->SetVectorParameterValue(TEXT("Region"), FLinearColor(float(WorldXm - Ox), float(WorldYm - Oy), float(RadiusAlongM), float(RadiusAcrossM)));
+				Mid->SetScalarParameterValue(TEXT("Turn"), float(TurnRad));
+				Mid->SetScalarParameterValue(TEXT("Fade"), float(FadeM));
+				Mid->SetScalarParameterValue(TEXT("Tear"), float(TearM));
+				Mid->SetScalarParameterValue(TEXT("TearSpan"), 0.85f);
+				Mid->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.88f, 0.78f, 0.65f, 1.f));
+				Mid->SetScalarParameterValue(TEXT("Opacity"), 0.88f);
+				Mid->SetScalarParameterValue(TEXT("NormalStrength"), 1.0f);
+				Mid->SetScalarParameterValue(TEXT("AOStrength"), 0.85f);
+				Mid->SetScalarParameterValue(TEXT("RoughnessScale"), 1.0f);
+				Mid->SetScalarParameterValue(TEXT("RoughnessAdd"), 0.06f);
+
+				const float HalfCm = float((FMath::Max(RadiusAlongM, RadiusAcrossM) + TearM + 0.10) * 100.0);
+				UDecalComponent* DecalComp = NewObject<UDecalComponent>(Host, *FString::Printf(TEXT("PilotDecalDrivewayGravel%s_%d"), bEast ? TEXT("E") : TEXT("W"), Idx));
+				DecalComp->SetMobility(EComponentMobility::Movable);
+				DecalComp->SetDecalMaterial(Mid);
+				DecalComp->DecalSize = FVector(40.f, HalfCm, HalfCm);
+				DecalComp->FadeScreenSize = 0.001f;
+				DecalComp->SortOrder = 4;
+				DecalComp->SetupAttachment(HostRoot);
+				DecalComp->RegisterComponent();
+				DecalComp->SetWorldLocationAndRotation(SurfPt + FVector(0.0, 0.0, 4.0), FRotator(-90.f, 0.f, 0.f));
+				++DrivewayDecalCount;
+			}
+		}
+
+		const FVector2D Tang2D(TangentDX, TangentDZ);
+		const FVector2D TangDir = Tang2D.IsNearlyZero(0.001) ? FVector2D(0.0, 1.0) : Tang2D.GetSafeNormal();
+		const FVector2D PerpDir(-TangDir.Y, TangDir.X);
+		const int32 PebN = Rng.RandRange(3, 4);
+		for (int32 P = 0; P < PebN; ++P)
+		{
+			const double AlongOff = Rng.FRandRange(-1.6, 1.6);
+			const double AcrossOff = Rng.FRandRange(-0.45, 0.45);
+			const double PX = EdgeFuelX + TangDir.X * AlongOff + PerpDir.X * AcrossOff;
+			const double PZ = FZ + TangDir.Y * AlongOff + PerpDir.Y * AcrossOff;
+			const FVector PebProbe = FuelFrame.TransformPosition(S47Three::ToUE(PX, 0.0, PZ));
+			FVector PebSurf, PebNorm;
+			if (!TraceWorldSurface(FVector2D(PebProbe.X, PebProbe.Y), PebSurf, PebNorm)) continue;
+			const double PebScale = Rng.FRandRange(0.70, 1.40);
+			const FQuat PebYaw(FVector::UpVector, FMath::DegreesToRadians(Rng.FRandRange(0.0, 360.0)));
+			const FTransform PebT(PebYaw, PebSurf - FVector(0.0, 0.0, 1.5), FVector(PebScale));
+			const bool bUseA = IsValid(MeshPebA) && (!IsValid(MeshPebB) || ((Idx + P) & 1) == 0);
+			if (bUseA) DrivewayPebblesA.Add(PebT);
+			else if (IsValid(MeshPebB)) DrivewayPebblesB.Add(PebT);
+		}
+	};
+
+	for (int32 K = 0; K < DrivewaySamples.Num(); ++K)
+	{
+		const int32 Prev = FMath::Max(0, K - 1);
+		const int32 Next = FMath::Min(DrivewaySamples.Num() - 1, K + 1);
+		const double TangentDZ = FMath::Max(0.1, DrivewaySamples[Next].FZ - DrivewaySamples[Prev].FZ);
+		const FDrivewayBandSample& S = DrivewaySamples[K];
+
+		if (S.MaxX < 8020.75)
+		{
+			const double TangentDX = DrivewaySamples[Next].MaxX - DrivewaySamples[Prev].MaxX;
+			PlaceDrivewayEdge(K, true, S.MaxX - 0.15, S.FZ, TangentDX, TangentDZ);
+		}
+		if (!(S.MinX < 7992.0 && S.FZ >= 2048.0 && S.FZ <= 2070.0))
+		{
+			const double TangentDX = DrivewaySamples[Next].MinX - DrivewaySamples[Prev].MinX;
+			PlaceDrivewayEdge(K, false, S.MinX + 0.15, S.FZ, TangentDX, TangentDZ);
+		}
+	}
+
+	auto EmitPebbleHism = [&](UStaticMesh* PebMesh, bool bDisableNanite, const TCHAR* CompName, const TArray<FTransform>& Transforms)
+	{
+		if (!IsValid(PebMesh) || Transforms.IsEmpty()) return;
+		UHierarchicalInstancedStaticMeshComponent* HismComp = NewObject<UHierarchicalInstancedStaticMeshComponent>(Host, CompName);
+		HismComp->SetMobility(EComponentMobility::Movable);
+		HismComp->SetStaticMesh(PebMesh);
+		HismComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		HismComp->SetCastShadow(false);
+		if (bDisableNanite) HismComp->SetForceDisableNanite(true);
+		HismComp->SetCullDistances(5300, 6500);
+		HismComp->bAutoRebuildTreeOnInstanceChanges = false;
+		HismComp->SetupAttachment(HostRoot);
+		HismComp->RegisterComponent();
+		for (const FTransform& InstXform : Transforms) HismComp->AddInstance(InstXform, true);
+		HismComp->BuildTreeIfOutdated(false, true);
+		++Components;
+	};
+	EmitPebbleHism(MeshPebA, bPebADisableNanite, TEXT("PilotDrivewayPebblesA"), DrivewayPebblesA);
+	EmitPebbleHism(MeshPebB, bPebBDisableNanite, TEXT("PilotDrivewayPebblesB"), DrivewayPebblesB);
+	UE_LOG(LogS47CalicheNature, Display, TEXT("S47: Caliche driveway gravel decals=%d pebbles=%d"),
+		DrivewayDecalCount, DrivewayPebblesA.Num() + DrivewayPebblesB.Num());
+
+	// Bolke 5B (7B): 1986 New Mexico ranch barbed-wire fencing outside road corridor + weathered shoulder delineator posts.
+	auto FindHighwayCenterX = [&](double FuelZ) -> double
+	{
+		double MinHitX = 0.0, MaxHitX = 0.0;
+		return ScanPavementBounds(FuelZ, 8005.0, 8055.0, MinHitX, MaxHitX) ? 0.5 * (MinHitX + MaxHitX) : 8028.3;
 	};
 
 	auto EmitRoadsideBatch = [&](UStaticMesh* MeshPtr, bool bUseHism, bool bDisableNanite, const TCHAR* CompName,
