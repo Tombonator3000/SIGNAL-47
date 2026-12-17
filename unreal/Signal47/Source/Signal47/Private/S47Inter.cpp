@@ -212,10 +212,7 @@ bool US47Inter::Occluded(const FVector& EyeUE, const FVector& AtUE, double Slack
 
 // M1-TRUCKNEAR-20261122 (critics d165 and d169: at the parked truck's driver door, no prompt): the hidden box proxy may have no simple
 // collision or stand off the jeep, so no trace answers. As the last fallback the eye's distance to the truck's footprint and the
-// view's turn toward it decide, with no trace. 0 = as before.
-static TAutoConsoleVariable<int32> CVarTruckNear(TEXT("s47.m1.TruckNear"), 1,
-	TEXT("M1: on foot within 2.6 m of the parked truck and looking toward it (70 degrees), the truck answers the use prompt even when no ray hits its proxy. 0 = as before."), ECVF_Default);
-
+// view's turn toward it decide, with no trace.
 bool US47Inter::TruckAimOk(double EyeX, double EyeZ, double DirX, double DirZ, double BoxX, double BoxZ, double Heading, double HalfW, double HalfL, double ReachM, double& OutDistM, double& OutNearX, double& OutNearZ)
 {
 	// Metres, three's X/Z. The nearest point of the rotated rectangle (the walker's InVehicle frame), the distance to it, and the
@@ -232,9 +229,6 @@ bool US47Inter::TruckAimOk(double EyeX, double EyeZ, double DirX, double DirZ, d
 	if (DLen < 1e-3) return false; // straight up or down
 	return (Ex * DirX + Ez * DirZ) / (OutDistM * DLen) >= 0.3420; // cos 70 degrees
 }
-
-static TAutoConsoleVariable<int32> CVarTruckRearCargo(TEXT("s47.m1.TruckRearCargo"), 1,
-	TEXT("PLAY2-TRUCKREAR: aiming at the rear of the parked truck (tailgate, rack, the bed from behind or its sides) offers the cargo rack; the cab, doors and hood get in. 0 = as before (only the small rack slab)."), ECVF_Default);
 
 bool US47Inter::TruckFootAim(double EyeX, double EyeZ, double DirX, double DirZ, double BoxX, double BoxZ, double Heading, double HalfW, double HalfL, double& OutDistM, double& OutLocalZ)
 {
@@ -262,7 +256,7 @@ bool US47Inter::TruckFootAim(double EyeX, double EyeZ, double DirX, double DirZ,
 
 FString US47Inter::TruckRearCargo(const FVector& EyeUE, const FVector& DirUE, const double* NearLocalZ) const
 {
-	if (CVarTruckRearCargo.GetValueOnGameThread() == 0 || !Web) return FString();
+	if (!Web) return FString();
 	US47Main* M = US47Main::Get(Web);
 	if (!M || !M->IsFreeform() || !M->Freeform || !M->Freeform->Active() || !M->Freeform->Field || !M->Player || !M->Player->TruckBox || !M->World) return FString();
 	if (M->World->bDriving || M->World->bCommuteVehicle) return FString(); // (the rack is drawn only then: FS47FreeformWorld::Apply)
@@ -287,7 +281,7 @@ FString US47Inter::TruckRearCargo(const FVector& EyeUE, const FVector& DirUE, co
 FString US47Inter::PickTruckNear(const FVector& EyeUE, const FVector& DirUE) const
 {
 	// The last fallback of Pick: nothing else was picked, so this steals nothing nearer.
-	if (CVarTruckNear.GetValueOnGameThread() == 0 || !Web) return FString();
+	if (!Web) return FString();
 	US47Main* M = US47Main::Get(Web);
 	if (!M || !M->IsFreeform() || !M->Player || !M->Player->TruckBox || !M->World || M->World->bDriving) return FString();
 	const AS47Walker::FTruckBox& B = *M->Player->TruckBox;

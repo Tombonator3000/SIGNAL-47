@@ -7,7 +7,7 @@
 #include "S47Happenings.h"
 #include "S47ArrayWork.h"
 #include "S47ArrayMini.h"
-#include "HAL/IConsoleManager.h"
+#include "S47CasesWard.h"
 #include "S47Main.h"
 #include "S47Web.h"
 #include "S47Audio.h"
@@ -97,11 +97,10 @@ void FS47DevFreeform::AddArrayWork(FS47DevEvents& E)
   Tell(true,TEXT("In the pouch: two fuses, three relays, a drive motor and a splice."),5);
  });
  // ARRAY-MINI-20261120: the repair by hand: the switch, and each job to try anywhere (nothing spent, nothing mended)
- E.AddFreeform(G,TEXT("Repair by hand: switch on / off (s47.array.MiniGames)"),TEXT("anywhere; 1 the jobs in the open box, 0 the timed buttons as before"),[this]
+ E.AddFreeform(G,TEXT("Repair by hand: switch on / off (MiniGames)"),TEXT("anywhere; 1 the jobs in the open box, 0 the timed buttons as before"),[this]
  {
-  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.MiniGames"));if(!Cv){Tell(false,TEXT("no such switch"));return;}
-  const int32 To=Cv->GetInt()!=0?0:1;Cv->Set(To);
-  Tell(true,To?TEXT("s47.array.MiniGames 1: fuses, relays, splice, drive motor and the peaking are done by hand in the open box."):TEXT("s47.array.MiniGames 0: the timed buttons, as before."),5);
+  const bool bNow=!S47LoopTest::MiniGames();S47LoopTest::SetMiniGames(bNow);
+  Tell(true,bNow?TEXT("MiniGames 1: fuses, relays, splice, drive motor and the peaking are done by hand in the open box."):TEXT("MiniGames 0: the timed buttons, as before."),5);
  });
  struct FTry{S47ArrayMini::EGame Game;const TCHAR* Label;};
  static const FTry Tries[]={

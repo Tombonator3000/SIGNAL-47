@@ -4,12 +4,10 @@
 #include "S47Main.h"
 #include "S47SmallHints.h"
 #include "S47Walker.h"
-#include "HAL/IConsoleManager.h"
 
 // M1-FOLLOW-20261122 (critic d165: the answer key in words, and the small sounds that end on a pencil mark alone).
 
-static TAutoConsoleVariable<int32> CVarM1Follow(TEXT("s47.m1.Follow"),1,TEXT("M1 follow: the notebook line, pencil mark and thought of a small sound at SARO come a few seconds after the cue and only if the player could perceive it; the printer line, the phone ring and the antenna creak are read by the morning sheet, Dale's next call and the array PC the next day. 0 = as before."),ECVF_Default);
-bool S47M1::Follow(){return CVarM1Follow.GetValueOnAnyThread()!=0;}
+bool S47M1::Follow(){return true;}
 
 namespace
 {

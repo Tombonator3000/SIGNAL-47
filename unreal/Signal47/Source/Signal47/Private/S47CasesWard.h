@@ -75,4 +75,8 @@ namespace S47LoopTest
  void SetFirstHour(bool bOn);
  bool FirstHour();
  void SetWeekCaseEarly(bool bOn);
+ void SetMiniGames(bool bOn);
+ bool MiniGames();
+ void SetMiniLook(bool bOn);
+ void SetM1Reach(bool bOn);
 }

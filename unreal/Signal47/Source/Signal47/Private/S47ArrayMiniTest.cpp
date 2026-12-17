@@ -19,7 +19,6 @@
 #include "S47Walker.h"
 #include "S47Startup.h"
 #include "UnrealClient.h"
-#include "HAL/IConsoleManager.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -68,8 +67,6 @@ void FS47FreeformTest::StepArrayMini(double Dt)
  // DECLARED fixture: the Director's own faults and events stay out of the count
  if(F.Director&&Age-Amt.DirectorQuiet>1.){Amt.DirectorQuiet=Age;F.Director->Stop();}
  static const TCHAR* Junctions[]={TEXT("S-13"),TEXT("S-16"),TEXT("S-14"),TEXT("S-17")};
- static IConsoleVariable* const Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.MiniGames"));
- static IConsoleVariable* const MiniLook=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.MiniLook"));
  auto Approach=[&](const TCHAR* Id)
  {
   M->UI->Close(true);const FVector T=W.InteractionPoint(FString(TEXT("field:"))+Id);M->Player->Place(T.X+1.6,T.Z+.8,0);
@@ -98,7 +95,7 @@ void FS47FreeformTest::StepArrayMini(double Dt)
   if(Age<3)return;M->UI->Close(true);
   W.SkipFaultToday(); // DECLARED fixture: no scheduled ordinary fault today
   S47LoopTest::SetQuickRepair(false); // QUICK-REPAIR-20261124: this walks the stepwise cabinet (the panels and the jobs by hand); the one-go repair is tested in S47ServiceArrayTest and the array wear journey
-  if(!Check(Cv&&S47ArrayMini::On(),TEXT("s47.array.MiniGames exists and is 1 by default")))return;
+  if(!Check(S47ArrayMini::On(),TEXT("array MiniGames is on by default")))return;
   if(!Check(A.bActive&&F.AvailableDishCount()==12&&W.InventoryCount(TEXT("fuse"))>=2,TEXT("a new game starts on twelve of twenty-seven antennas, with fuses in stock")))return;
   Check(true,TEXT("DECLARED fixture: relays, splice and motor placed in stock; player placed at each junction; the shop and workshop routes are tested separately"));
   Amt=FAmtState();Amt.Stock[0]=W.InventoryCount(TEXT("relay"));Amt.Stock[1]=W.InventoryCount(TEXT("splice_kit"));Amt.Stock[2]=W.InventoryCount(TEXT("drive_motor"));
@@ -112,7 +109,7 @@ void FS47FreeformTest::StepArrayMini(double Dt)
  case 13:
   if(A.Job!=Br.Id||A.Step!=2)return; // the box opening
   if(!bModal){if(!Use(Jn))return;Hold=.5;return;}
-  if(B==0&&!Amt.bOld){Cv->Set(0);M->UI->Close(true);Go(14,.3);return;}
+  if(B==0&&!Amt.bOld){S47LoopTest::SetMiniGames(false);M->UI->Close(true);Go(14,.3);return;}
   Go(20,.2);return;
  // ---- the switch at 0: the timed button of before ----
  case 14:if(!Use(Jn))return;Go(15,.5);return;
@@ -124,7 +121,7 @@ void FS47FreeformTest::StepArrayMini(double Dt)
  case 16:
   if(A.Step!=2)return;
   if(!Check(A.Swapped==1&&W.InventoryCount(TEXT("fuse"))==Amt.Before-1,TEXT("s47.array.MiniGames 0: one fuse fitted and spent by the timer")))return;
-  Cv->Set(1);Amt.bOld=true;M->UI->Close(true);Go(17,.3);return;
+  S47LoopTest::SetMiniGames(true);Amt.bOld=true;M->UI->Close(true);Go(17,.3);return;
  case 17:if(!Use(Jn))return;Go(20,.5);return;
  // ---- the parts, by hand ----
  case 20:
@@ -233,14 +230,14 @@ void FS47FreeformTest::StepArrayMini(double Dt)
  // ---- Round 2: the look's switch: 0 is the drawn box of round 1 (the F10 practice job, nothing spent) ----
  case 57:
  {
-  if(!Check(MiniLook&&S47ArrayMini::Photo(),TEXT("s47.array.MiniLook exists and is 1 by default")))return;
-  MiniLook->Set(0);M->UI->Close(true);
+  if(!Check(S47ArrayMini::Photo(),TEXT("array MiniLook is on by default")))return;
+  S47LoopTest::SetMiniLook(false);M->UI->Close(true);
   if(!Check(W.DevMini(EGame::Fuse)&&W.MiniGame()&&!W.MiniGame()->bPhoto,TEXT("s47.array.MiniLook 0: the job opens as the drawn box of round 1")))return;
   Go(58,.9);return;
  }
  case 58:Snap(TEXT("mini-look0-fuse"));Go(59,.5);return;
  case 59:
-  if(MiniLook)MiniLook->Set(1);
+  S47LoopTest::SetMiniLook(true);
   M->UI->Close(true);Go(60,.5);return;
  // ---- a sabotaged dish: the cut feed twisted back by hand, then its fuse ----
  case 60:

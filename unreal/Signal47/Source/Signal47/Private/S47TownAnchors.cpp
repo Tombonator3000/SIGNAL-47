@@ -40,7 +40,6 @@
 namespace S47TownAnchorsLocal
 {
 	using namespace S47TownAnchors;
-	TAutoConsoleVariable<int32> CvAnchorTown(TEXT("s47.anchor.Town"), 1, TEXT("ANCHOR-TOWN-20261204 (NattForNatt ANKERPUNKTER 3.4): 1 Caliche's six anchors, each with its own small act made in code, waiting for the player on its Seat on its nights and hours: town:gas_forecourt (17, 18, 21: a light low over the pump canopy, seen from the diner's lot), town:diner_window (17: a light holds on the lot outside the diner's front windows), town:church_side_door (11, 12: the tall one just inside the back door, seen from the nave), town:church_tower (11: the bell under the gable, three strokes, a small shape in the opening), town:plaza_marquee (22, 24, 29: small lights go round the cinema at the edge of its marquee's light, never in it; on 29 the marquee's warm light stays up), town:room6_window (22: a shadow too tall for room 6's window glides across it, seen from the highway); each waits up to 20 s for the gaze, once a night, then its rest; counted in the night's loud book. 0: none of this."));
 
 	TAutoConsoleVariable<int32> CvWitness17(TEXT("s47.town.Witness17"), 1, TEXT("N-17 (NETTENE night 17, KRITIKK 3.3): 1 on night 17, while town:gas_forecourt's light is up, the attendant walks out to the pumps and stands under it; seen 2 s from the diner's lot, the light sinks, a beam, and he is gone (FS47Townsfolk::Vanish, back on day 19: the week-three case lands on night 18; his counter the day after a note on the door). Not seen: only the light. Refused while anyone else in town is gone (logged). 0: the act exactly as before."));
 
@@ -871,7 +870,7 @@ namespace S47TownAnchorsLocal
 	}
 }
 
-bool S47TownAnchors::On() { return !S47TownAnchorsLocal::TestOffFlag() && S47TownAnchorsLocal::CvAnchorTown.GetValueOnGameThread() != 0; }
+bool S47TownAnchors::On() { return !S47TownAnchorsLocal::TestOffFlag(); }
 void S47TownAnchors::TestOff(bool bOff) { S47TownAnchorsLocal::TestOffFlag() = bOff; }
 
 bool S47TownAnchors::Witness17On() { return S47TownAnchorsLocal::CvWitness17.GetValueOnGameThread() != 0; }
@@ -1785,11 +1784,10 @@ bool S47TownAnchors::SelfTest(TArray<FString>& Lines)
 		Check(bRises, TEXT("N-49 witness lit: the beam only grows from its hold to full over the sink (no dip when the taking begins)"));
 	}
 	{
-		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.anchor.Town"));
-		Check(Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1, TEXT("s47.anchor.Town is there, 1 by default"));
 		const bool bWas = S47TownAnchorsLocal::TestOffFlag();
+		TestOff(false); const bool bDefaultOn = On();
 		TestOff(true); const bool bHeldOff = !On(); TestOff(bWas);
-		Check(bHeldOff, TEXT("a test holds the town's anchors off"));
+		Check(bDefaultOn && bHeldOff, TEXT("town anchors are on by default and a test holds them off"));
 	}
 	return bOk;
 }

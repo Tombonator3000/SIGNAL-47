@@ -15,7 +15,6 @@
 #include "S47TownLevel.h"
 #include "S47Walker.h"
 #include "S47Web.h"
-#include "HAL/IConsoleManager.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/World.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -23,7 +22,6 @@
 
 namespace S47FarmAnchorsLocal
 {
-	TAutoConsoleVariable<int32> CvAnchorFarm(TEXT("s47.anchor.Farm"), 1, TEXT("ANCHOR-FARM-20261203 (NattForNatt PLAN item 2): 1 the two farm anchors: farm:mesa_light (the lights over the Alderete place stand low in front of the mesa at a fixed distance from the player on the yard, wait up to 20 s for the gaze, then go up) and farm:lamp_edge (a farm visit's Pale One is put at the edge of the lamp's light and stands still there; only its head turns, toward what it perceives, while not looked at); each once a night at most, then two nights' rest; marks with the anchor's id as their note place them, else the farm's own geometry. 0: exactly as before."));
 	// Cap and rest, for the game being played (its seed); not saved.
 	struct FUse { int32 Seed = 0; int32 Night[int32(S47FarmAnchors::EAnchor::Num)] = { 0, 0 }; };
 	FUse& Uses() { static FUse U; return U; }
@@ -46,7 +44,7 @@ namespace S47FarmAnchorsLocal
 	int32& YardIncident() { static int32 I = -1; return I; } // ANCHOR-YARD-20261203 (MesaFromYard)
 }
 
-bool S47FarmAnchors::On() { return S47FarmAnchorsLocal::CvAnchorFarm.GetValueOnGameThread() != 0; }
+bool S47FarmAnchors::On() { return true; }
 
 const TCHAR* S47FarmAnchors::IdOf(EAnchor A)
 {
@@ -464,8 +462,7 @@ bool S47FarmAnchors::SelfTest(TArray<FString>& Lines)
 			TEXT("the lamp edge's spot: 70 degrees off the view on the side it came out on, taken only when more than 55 degrees off (out of the picture)"));
 	}
 	{
-		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.anchor.Farm"));
-		Check(Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1, TEXT("s47.anchor.Farm is there, 1 by default"));
+		Check(On(), TEXT("farm anchors are on by default"));
 	}
 	return bOk;
 }

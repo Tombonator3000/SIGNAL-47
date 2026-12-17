@@ -74,15 +74,13 @@
 #include <limits>
 #include "S47PlaylogFixes.h"
 #include "S47DreadArray.h"
-#include "HAL/IConsoleManager.h"
 
 namespace
 {
-	// s47.m1.TruckNear (S47Inter.cpp) also words the parked truck's prompt; found once, read as a plain int after.
+	// M1 truck-near prompt wording for the parked truck.
 	bool TruckGetInLabel()
 	{
-		static IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.m1.TruckNear"));
-		return !Cv || Cv->GetInt() != 0;
+		return true;
 	}
 }
 

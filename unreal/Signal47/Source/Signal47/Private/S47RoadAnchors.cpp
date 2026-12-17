@@ -34,7 +34,6 @@
 namespace S47RoadAnchorsLocal
 {
 	using namespace S47RoadAnchors;
-	TAutoConsoleVariable<int32> CvAnchorRoad(TEXT("s47.anchor.Road"), 1, TEXT("ANCHOR-ROAD-20261203 (NattForNatt ANKERPUNKTER 3.3): 1 the road's anchors: road:county_bend (the road glimpse, started with the truck on the approach to the county road turnoff, crosses at the turnoff: out of sight until the truck is its own distance off, its stop on the crown kept for the driver's gaze up to 4 s; gone within 45 m as ever) and road:rearview (the woman by the road, passed, from night 8 with the truck's mirrors live: she stays on the shoulder behind until looked at in a mirror, up to 20 s, then is gone as before); each once a night at most, then its rest; marks with the anchor's id as their note place them. 0: exactly as before."));
 
 	TAutoConsoleVariable<int32> CvMirrorStart(TEXT("s47.road.MirrorStart"), 1, TEXT("N-42 (RANKING-5; NETTENE night 10, the price): 1 from night 10 after 22:00, on a night the player has been near (a figure seen or glimpsed within 40 m, or the nearness band close), the first engine start after it puts the Pale One 6-9 m behind the truck in the mirrors, lit by the tail lights; only in the mirror: gone when the view turns to it, the truck has gone 15 m, or after it was seen; once a game (given back if never looked at). Needs s47.anchor.Road. 0: exactly as before."));
 	TAutoConsoleVariable<float> CvMirrorStartLm(TEXT("s47.road.MirrorStartLm"), 1400.f, TEXT("N-42: the tail lights' red glow on the Pale One behind the truck at the start, lumens, on its body alone (lighting channel 1). 0: none."));
@@ -157,7 +156,7 @@ namespace S47RoadAnchorsLocal
 	int32 NightNow(US47Main* M) { return FS47FreeformSession::NightOf(M->Freeform->Clock()); }
 }
 
-bool S47RoadAnchors::On() { return !S47RoadAnchorsLocal::TestOffFlag() && S47RoadAnchorsLocal::CvAnchorRoad.GetValueOnGameThread() != 0; }
+bool S47RoadAnchors::On() { return !S47RoadAnchorsLocal::TestOffFlag(); }
 void S47RoadAnchors::TestOff(bool bOff) { S47RoadAnchorsLocal::TestOffFlag() = bOff; }
 
 const TCHAR* S47RoadAnchors::TypeName(EType T)
@@ -856,11 +855,10 @@ bool S47RoadAnchors::SelfTest(TArray<FString>& Lines)
 		Check(MirrorHoldAge > .4 && MirrorHoldAge < 1.3 && MirrorShowS > 0, TEXT("rearview: her held pose is the turned one, shown (stage 4 turns at .4 s, hides at 1.3 s)"));
 	}
 	{
-		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.anchor.Road"));
-		Check(Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1, TEXT("s47.anchor.Road is there, 1 by default"));
 		const bool bWas = S47RoadAnchorsLocal::TestOffFlag();
+		TestOff(false); const bool bDefaultOn = On();
 		TestOff(true); const bool bHeldOff = !On(); TestOff(bWas);
-		Check(bHeldOff, TEXT("a test holds the road's anchors off"));
+		Check(bDefaultOn && bHeldOff, TEXT("road anchors are on by default and a test holds them off"));
 	}
 	return bOk;
 }

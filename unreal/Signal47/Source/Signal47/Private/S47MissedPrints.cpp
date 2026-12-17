@@ -11,7 +11,6 @@
 #include "S47TownAnchors.h"
 #include "S47Walker.h"
 #include "S47Web.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -22,7 +21,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47MissedPrints,Log,All);
 
 namespace S47MissedPrintsLocal
 {
- TAutoConsoleVariable<int32> CvMissedPrints(TEXT("s47.anchor.MissedPrints"),1,TEXT("MISSED-PRINTS-20261205 (N-46): 1 a body of an anchor's act that ends missed (road:cairn_rise, road:wagon23's headlights, the town's doorway figure, farm:lamp_edge) leaves a line of 6-10 bare long prints from where it stood toward where the player stood, drawn near it until the morning after, castable, saved; 0 none of it, as before."));
  const TCHAR* const FarmId=TEXT("farm:lamp_edge");
  const TCHAR* const DevId=TEXT("dev:missed");
  struct FFollow{int32 Night=0;FVector2D Stage=FVector2D::ZeroVector,Seat=FVector2D::ZeroVector;bool bStage=false,bSeat=false;};
@@ -189,7 +187,7 @@ namespace S47MissedPrintsLocal
  }
 }
 
-bool S47MissedPrints::On(){return S47MissedPrintsLocal::CvMissedPrints.GetValueOnGameThread()!=0;}
+bool S47MissedPrints::On(){return true;}
 
 bool S47MissedPrints::Tracked(const FString& Id)
 {

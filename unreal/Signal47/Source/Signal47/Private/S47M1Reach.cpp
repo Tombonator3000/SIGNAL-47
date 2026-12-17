@@ -19,56 +19,25 @@
 #include "S47Taken.h"
 #include "S47Web.h"
 #include "S47WebAudio.h"
-#include "HAL/IConsoleManager.h"
+#include "S47CasesWard.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47M1Reach,Log,All);
 
-// M1-REACH-20261121 (the audit of the night's events, ~/scratch-bm/m1-20261121/AUDIT.md; TODO "Milepæler for Freeform", M1: noticed by
-// sound or picture, a consequence another system reads, and where the player is). Everything here is behind s47.m1.Reach (default 1);
-// 0 gives the game as it was before. The pieces are told in the order of the audit's gaps (1 to 8).
-static TAutoConsoleVariable<int32> CVarM1Reach(TEXT("s47.m1.Reach"),1,TEXT("M1 reach: background sites told of to a player under a roof, small SARO sounds leaving a pencil mark, wider hours for the town's night and the road, humour and the AM caller as night records, room 6 and the blackout seen from afar. 0 = as before."),ECVF_Default);
-bool S47M1::Reach(){return CVarM1Reach.GetValueOnAnyThread()!=0;}
-// M1-WHEREIAM-20261122: things must happen where the player is, and be perceivable there (M1 rule c): a draw turned away for its place is
-// drawn again among those that fit where the player is; the SARO control room counts as a view of the dishes; a figure on the rise is kept
-// in view of a window while the player is in the room. 0 = as before.
-static TAutoConsoleVariable<int32> CVarM1WhereIAm(TEXT("s47.m1.WhereIAm"),1,TEXT("M1 where I am: a happening refused for its place is redrawn among those that fit where the player is, the SARO control room counts as a view of the dishes, a figure on the rise is kept in view of a control room window. 0 = as before."),ECVF_Default);
-bool S47M1::WhereIAm(){return CVarM1WhereIAm.GetValueOnAnyThread()!=0;}
-// M1-ROOM6SEEN-20261122: room 6's lit window (room6_tv) is only a point light on a wall, which from the road, 650 m off, is nothing (d164 pictures
-// R1/R2 equal the baseline). With this the window is also a card of blue additive light that grows with distance, and "seen" is counted within 700 m.
-static TAutoConsoleVariable<int32> CVarM1Room6Seen(TEXT("s47.m1.Room6Seen"),1,TEXT("M1: room 6's lit window seen from the road is a blue additive glow that grows with distance and flickers like a screen, counted as seen only within 700 m. 0 = as before (a point light on the wall, counted within 1000 m)."),ECVF_Default);
-bool S47M1::Room6Seen(){return CVarM1Room6Seen.GetValueOnAnyThread()!=0;}
-static TAutoConsoleVariable<int32> CVarM1SoftGlow(TEXT("s47.m1.SoftGlow"),1,TEXT("M1: the glow of Caliche seen from SARO is a soft additive dome of sodium light that fades to nothing (no edge), not one flat emissive ball. 0 = the old ball."),ECVF_Default);
-bool S47M1::SoftGlow(){return CVarM1SoftGlow.GetValueOnAnyThread()!=0;}
-static TAutoConsoleVariable<int32> CVarM1FarShade(TEXT("s47.m1.FarShade"),1,TEXT("M1: the far tall shade (far sign F) gets a stronger cold fill so that it reads against the dark ground at 140 m. 0 = the d166 rim."),ECVF_Default);
-bool S47M1::FarShade(){return CVarM1FarShade.GetValueOnAnyThread()!=0;}
-static TAutoConsoleVariable<int32> CVarM1ShadeSeen(TEXT("s47.m1.ShadeSeen"),1,TEXT("M1: the far tall shade (far sign F) stands in front of a soft card of cold backlight and has a stronger rim, so that it reads as a tall shape at 140 m at night. 0 = as with s47.m1.FarShade alone."),ECVF_Default);
-bool S47M1::ShadeSeen(){return CVarM1ShadeSeen.GetValueOnAnyThread()!=0;}
-// M1-LULL-20261122
-static TAutoConsoleVariable<int32> CVarM1Lull(TEXT("s47.m1.Lull"),1,TEXT("M1 lull: after 75 game minutes with nothing noticed (19:00-05:30, nothing on the ground) one small happening that fits where the player is, at most two a night. 0 = as before."),ECVF_Default);
-bool S47M1::Lull(){return CVarM1Lull.GetValueOnAnyThread()!=0;}
-// M1 proof 22 Nov (d166 tour, Caliche's street, night 8): the lull's fill was cattle 228 m out, never heard or seen, and its 75 minutes went.
-static TAutoConsoleVariable<int32> CVarM1LullHeard(TEXT("s47.m1.LullHeard"),1,TEXT("M1 lull heard first: the lull's fill tries what is heard at the player where they are, then a piece of unease, and only then what is only to be seen. 0 = as before (tonight's order, seen or heard)."),ECVF_Default);
-bool S47M1::LullHeard(){return CVarM1LullHeard.GetValueOnAnyThread()!=0;}
-// M1 proof 22 Nov (d166 tour, the street on nights 6-8): a redraw put house_lit in the street, where no empty house lies 120-900 m away;
-// it fitted the place by its mask, so it was never drawn again and the street's night draw was dead.
-static TAutoConsoleVariable<int32> CVarM1RedrawSite(TEXT("s47.m1.RedrawSite"),1,TEXT("M1 redraw on a missing site: a planned happening that fits the place but finds nothing of its own there (no empty house in sight, no phone in an empty building, no ground, no door, no open ground) is drawn again like a wrong place. 0 = as before."),ECVF_Default);
-bool S47M1::RedrawSite(){return CVarM1RedrawSite.GetValueOnAnyThread()!=0;}
-// M1 proof 22 Nov (d166 town stand, nights 3-6): the school's swing started twelve times 120-240 m from the player and was never heard
-// (a place's sound counts as heard within half its reach, PlaceHeardAt); each unheard end let it start again, a lull fill went with two.
-static TAutoConsoleVariable<int32> CVarM1HeardBand(TEXT("s47.m1.HeardBand"),1,TEXT("M1 heard band: a night place's sound (windmill, swing, mine, bay door) starts only where it counts as heard, within half its reach. 0 = as before (anywhere in its reach)."),ECVF_Default);
-bool S47M1::HeardBand(){return CVarM1HeardBand.GetValueOnAnyThread()!=0;}
-// M1 proof 22 Nov (d166 road stand: the truck parked on the highway, nights 1 and 5 with nothing at all): the one small thing the seat had,
-// the radio finding an old song, needed the radio on.
-static TAutoConsoleVariable<int32> CVarM1RadioWakes(TEXT("s47.m1.RadioWakes"),1,TEXT("M1 radio wakes: in the truck with the radio off, the unease of the radio finding an old song switches the set on by itself (dial lit) and off again 7 s later. 0 = as before (only with the radio on)."),ECVF_Default);
-bool S47M1::RadioWakes(){return CVarM1RadioWakes.GetValueOnAnyThread()!=0;}
-// M1-UNEASENOTICED-20261122: an unease the player heard or saw where they sit (the regular path, not only the floor's) counts as noticed, as the
-// other events do (the d172 road proof: night 1's radio at 23:42 was heard and counted for nothing). 0 = as before.
-static TAutoConsoleVariable<int32> CVarM1UneaseNoticed(TEXT("s47.m1.UneaseNoticed"),1,TEXT("M1 unease noticed: a piece of unease that fired at the player counts as noticed (tally, lull, late-night near count). 0 = as before (only the floor's unease counted)."),ECVF_Default);
-bool S47M1::UneaseNoticed(){return CVarM1UneaseNoticed.GetValueOnAnyThread()!=0;}
-// M1-POWERFELT-20261122: a power cut is felt in the room before it is read: a two-step sag (dip, brief recovery, deeper dip) about 1.2 s long,
-// then the cut with the room hum falling away and a relay clack from the rack; the toast follows about 1.5 s later. 0 = as before.
-static TAutoConsoleVariable<int32> CVarM1PowerFelt(TEXT("s47.m1.PowerFelt"),1,TEXT("M1 power felt: the feeder cut is a two-step sag of the lights, then the cut with the room hum dropping out and a relay clack in the control room, the toast 1.5 s later. 0 = as before."),ECVF_Default);
-bool S47M1::PowerFelt(){return CVarM1PowerFelt.GetValueOnAnyThread()!=0;}
+static bool bReachForTest=true;
+bool S47M1::Reach(){return bReachForTest;}
+void S47LoopTest::SetM1Reach(bool bOn){bReachForTest=bOn;}
+bool S47M1::WhereIAm(){return true;}
+bool S47M1::Room6Seen(){return true;}
+bool S47M1::SoftGlow(){return true;}
+bool S47M1::FarShade(){return true;}
+bool S47M1::ShadeSeen(){return true;}
+bool S47M1::Lull(){return true;}
+bool S47M1::LullHeard(){return true;}
+bool S47M1::RedrawSite(){return true;}
+bool S47M1::HeardBand(){return true;}
+bool S47M1::RadioWakes(){return true;}
+bool S47M1::UneaseNoticed(){return true;}
+bool S47M1::PowerFelt(){return true;}
 // M1-POWERFELT-20261122: the sag schedule by seconds since it began: 0 dip, 1 recovery, 2 deeper dip, 3 the cut (from 1.2 s).
 int32 S47M1::PowerSagStage(double T){return T<.35?0:T<.75?1:T<1.2?2:3;}
 // FIRSTHOUR-20261122: unease 6's own wake of the truck's radio, for the first hour's burst and the farm's answer as well (S47FirstDay.cpp,
@@ -279,8 +248,7 @@ bool FS47Happenings::HumorHourFits(const FString& Kind,double HourOfNightNow)
 // through (the player could perceive it where they were, S47M1Follow) is counted in the night's tally as its own kind, "small sound"
 // (OtherNoticed: once a night for each of the eleven), so that the proof counts SARO's small sounds and can still compare like for like
 // without that kind. Only with s47.m1.Follow on (without it nothing says the player could have heard it). 0 = as before (not counted).
-static TAutoConsoleVariable<int32> CVarM1SmallTally(TEXT("s47.m1.SmallTally"),1,TEXT("M1 small tally: a small SARO sound the follow lets through (s47.m1.Follow: the player could perceive it) is counted in the night's tally as 'small sound'. 0 = as before (not counted)."),ECVF_Default);
-static bool M1SmallTally(){return CVarM1SmallTally.GetValueOnAnyThread()!=0;}
+static bool M1SmallTally(){return true;}
 bool FS47Happenings::IsSmallTraceId(const FString& Id)
 {
  static const TCHAR* const L[]={TEXT("roof_steps"),TEXT("fence_tap"),TEXT("antenna_creak"),TEXT("rack_click"),TEXT("printer_line"),TEXT("phone_one_ring"),TEXT("radio_crackle"),TEXT("service_door_open"),TEXT("night_hush"),TEXT("roof_tick"),TEXT("empty_car")};
@@ -356,9 +324,8 @@ bool FS47Happenings::ReachSelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
  const auto Check=[&](bool B,const FString& What){OK&=B;Lines.Add(FString::Printf(TEXT("%s m1 reach: %s"),B?TEXT("PASS"):TEXT("FAIL"),*What));};
- IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.m1.Reach"));
- const int32 Was=Cv?Cv->GetInt():1;
- if(Cv)Cv->Set(1,ECVF_SetByCode);
+ const bool bWasReach=bReachForTest;
+ bReachForTest=true;
  // Gap 1: the six lasting things are told of to a player indoors or at SARO, never to one who drives, who has nothing to hear it on, who is busy or who would meet it.
  {
   FSite S;S.Kind=TEXT("cattle");S.Place=TEXT("wash_west");S.Title=TEXT("the west wash");S.Night=6;S.Serial=3;
@@ -407,9 +374,9 @@ bool FS47Happenings::ReachSelfTest(TArray<FString>& Lines)
  {
   const TArray<FString> Town=FloorOrder(Hap::NeedTown|Hap::NeedFoot,false,47,12,false,false);
   Check(Town.Contains(TEXT("school_swing"))&&Town.Contains(TEXT("bay_door")),TEXT("the 02:00 floor offers the swing and the bay door to a player in town"));
-  Cv->Set(0,ECVF_SetByCode);
+  bReachForTest=false;
   const TArray<FString> Off=FloorOrder(Hap::NeedTown|Hap::NeedFoot,false,47,12,false,false);
-  Cv->Set(1,ECVF_SetByCode);
+  bReachForTest=true;
   Check(!Off.Contains(TEXT("school_swing"))&&Off.Contains(TEXT("bay_door")),TEXT("with s47.m1.Reach 0 the floor is as it was"));
  }
  // Gap 6: humour's hours by kind
@@ -430,6 +397,6 @@ bool FS47Happenings::ReachSelfTest(TArray<FString>& Lines)
   Check(S47M1::PowerSagStage(0.)==0&&S47M1::PowerSagStage(.5)==1&&S47M1::PowerSagStage(.9)==2&&S47M1::PowerSagStage(1.2)==3&&S47M1::PowerSagStage(5.)==3,TEXT("the power sag is dip, recovery, deeper dip and then the cut, 1.2 s in all"));
   Check(S47M1::PowerToastDelay>1.2,TEXT("the power cut's toast comes after the cut"));
  }
- if(Cv)Cv->Set(Was,ECVF_SetByCode);
+ bReachForTest=bWasReach;
  return OK;
 }

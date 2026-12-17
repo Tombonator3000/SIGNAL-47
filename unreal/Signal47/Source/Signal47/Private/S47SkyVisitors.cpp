@@ -62,7 +62,6 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
 #include "UnrealClient.h"
 #include "CoreGlobals.h"
@@ -1111,13 +1110,9 @@ bool FS47SkyVisitors::StepEyesAway(double Dt,const FString& Area,bool bOutdoor)
  return true;
 }
 // SELF-TURN-SIGN-20261124 (S47SkyVisitors.h)
-static TAutoConsoleVariable<int32> CVarSelfTurnSign(TEXT("s47.array.SelfTurnSign"),1,
- TEXT("SELF-TURN-SIGN-20261124: 1 (default): when the array turns by itself (00:41 on night 1) the dishes turn visibly at SARO and a light answers low in the sky on the same bearing for about half a minute, then goes straight up with the low lights' whoosh and boom; seen from SARO and the road south of it. 0: as before (toasts only)."));
-bool S47SelfTurnSign::On(){return CVarSelfTurnSign.GetValueOnAnyThread()!=0;}
+bool S47SelfTurnSign::On(){return true;}
 // TURN-LIGHT-20261201 (S47SkyVisitors.h)
-static TAutoConsoleVariable<int32> CVarTurnLightShow(TEXT("s47.array.TurnLightShow"),1,
- TEXT("TURN-LIGHT-20261201 (Tom: only luck that he saw the light go up when the array turned on night 1): 1 (default): the light that answers the array's own turn keeps hanging after its half minute until it can be seen from where the player is (the yard, or a window facing it; at most two minutes more), then the camera glance takes the view to it as the second half of the turn (no extra take counted) and it climbs twice as long and high. 0: exactly as before (the climb at 30 s, 2.2 s, no glance)."));
-bool S47SelfTurnSign::ShowOn(){return CVarTurnLightShow.GetValueOnAnyThread()!=0;}
+bool S47SelfTurnSign::ShowOn(){return true;}
 bool FS47SkyVisitors::StartSelfTurnSign(double Az,double El,bool bIndoors)
 {
  auto* Session=M?M->Freeform.Get():nullptr;

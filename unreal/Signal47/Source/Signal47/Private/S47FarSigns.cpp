@@ -11,7 +11,7 @@
 // M1-FARSIGNS-20261121: the pure part of the far signs (S47FarSigns.h). The world's part is S47FarSignsPlay.cpp.
 namespace S47FarSignsLocal
 {
- TAutoConsoleVariable<int32> CvFarSigns(TEXT("s47.m1.FarSigns"),1,TEXT("M1 gap 9: the far signs of scenarios C, E, F and G (S47FarSigns.h): on their own nights a player at SARO outdoors hears the coyotes cut off and the knocking up the arroyo (C), sees a pale point on the rise toward the cairn (E), hears a windmill's vane screech and sees a tall dark shape on the sky line (F), hears the town's dogs stop together (G); on the road the feed store's lights flicker. Each writes a finding and pencils the map. 0 turns them all off."));
+ bool bEnabledForTest=true;
  constexpr uint32 SaltStart=0x46415253u;
  struct FDef{const TCHAR* Id;double From,To;};
  // Night hours. C before its visit hour (23:00); E and F from the glimpse hour; G from 21:00 (its log), before its wait (01:00, or 00:00 from night 22).
@@ -19,7 +19,7 @@ namespace S47FarSignsLocal
  const TCHAR* Words8[]={TEXT("north"),TEXT("north-east"),TEXT("east"),TEXT("south-east"),TEXT("south"),TEXT("south-west"),TEXT("west"),TEXT("north-west")};
 }
 
-bool FS47FarSigns::Enabled(){return S47FarSignsLocal::CvFarSigns.GetValueOnGameThread()!=0;}
+bool FS47FarSigns::Enabled(){return S47FarSignsLocal::bEnabledForTest;}
 const TCHAR* FS47FarSigns::Id(EKind K){return S47FarSignsLocal::Defs[FMath::Clamp(int32(K),0,Count-1)].Id;}
 
 bool FS47FarSigns::NightOn(EKind K,int32 Seed,int32 Night)
@@ -105,9 +105,8 @@ bool FS47FarSigns::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s far signs: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
- IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.m1.FarSigns"));
- const int32 Was=Cv?Cv->GetInt():1;
- if(Cv)Cv->Set(1,ECVF_SetByCode);
+ const bool bWasEnabled=S47FarSignsLocal::bEnabledForTest;
+ S47FarSignsLocal::bEnabledForTest=true;
  // Only on the scenario's own nights: C on the low one's nights of week two, E on his nights of 8 to 21, F from its open night to 21, G from its open night to 24.
  // (WEEK4-CURVE-20261125: with s47.alien.AgendaFarSigns 0, as written; its own check follows.)
  IConsoleVariable* CvRet=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.AgendaFarSigns"));
@@ -152,11 +151,10 @@ bool FS47FarSigns::SelfTest(TArray<FString>& Lines)
   bool bWeekOne=true;
   for(int32 Seed=1;Seed<=120;++Seed)for(int32 N=1;N<=7;++N)for(int32 K=0;K<Count;++K)bWeekOne&=!NightOn(EKind(K),Seed,N);
   bool bOff=true;
-  if(Cv)
   {
-   Cv->Set(0,ECVF_SetByCode);
+   S47FarSignsLocal::bEnabledForTest=false;
    for(int32 Seed=1;Seed<=60;++Seed)for(int32 N=1;N<=30;++N)for(int32 K=0;K<Count;++K)bOff&=!NightOn(EKind(K),Seed,N);
-   Cv->Set(1,ECVF_SetByCode);
+   S47FarSignsLocal::bEnabledForTest=true;
   }
   Check(bWeekOne&&bOff&&Enabled(),TEXT("none in the first week, and s47.m1.FarSigns 0 turns every one of them off"));
  }
@@ -210,7 +208,7 @@ bool FS47FarSigns::SelfTest(TArray<FString>& Lines)
   FRun R;R.Start(EKind::Tank,false,FVector2D(1,2),FVector2D(3,4));const bool bStart=R.Active==int32(EKind::Tank)&&R.Where.X==1&&R.Place.Y==4;R.Stop();
   Check(bLen&&bStart&&R.Active==-1,TEXT("a run lasts as long as its beats and stops clean"));
  }
- if(Cv)Cv->Set(Was,ECVF_SetByCode);
+ S47FarSignsLocal::bEnabledForTest=bWasEnabled;
  if(CvRet)CvRet->Set(WasRet,ECVF_SetByCode);
  return OK;
 }

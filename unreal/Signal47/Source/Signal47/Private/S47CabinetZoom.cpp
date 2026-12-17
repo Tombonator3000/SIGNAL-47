@@ -8,7 +8,6 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
-#include "HAL/IConsoleManager.h"
 #include "Layout/Geometry.h"
 #include "SceneView.h"
 
@@ -16,8 +15,6 @@
 
 namespace S47CabinetZoomLocal
 {
-	TAutoConsoleVariable<int32> CvCabinetZoom(TEXT("s47.array.CabinetZoom"), 1,
-		TEXT("Array repair by hand (TOM-1127-11): 1 the camera goes in to the cabinet's open face, as at a SARO PC, and the job's photograph is laid on it, its step and keys in a strip under it; 0 the framed box low in the view as before."));
 	float Ease(float K) { K = FMath::Clamp(K, 0.f, 1.f); return K * K * (3.f - 2.f * K); }
 	// the walker's yaw and pitch looking along D (three.js terms: S47CameraMoment::LookAt)
 	void Aim(const FVector& D, double& Yaw, double& Pitch)
@@ -47,7 +44,7 @@ namespace S47CabinetZoomLocal
 	}
 }
 
-bool FS47CabinetZoom::On() { return S47CabinetZoomLocal::CvCabinetZoom.GetValueOnGameThread() != 0; }
+bool FS47CabinetZoom::On() { return true; }
 
 FVector2D FS47CabinetZoom::PhotoOn(double Width, double Height)
 {

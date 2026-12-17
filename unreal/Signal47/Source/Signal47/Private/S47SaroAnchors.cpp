@@ -21,13 +21,10 @@
 #include "S47Web.h"
 #include "S47WindowWarn.h"
 #include "S47World.h"
-#include "HAL/IConsoleManager.h"
 
 namespace S47SaroAnchorsLocal
 {
 	using namespace S47SaroAnchors;
-	// N-19: the dusk orb waits for the gaze anywhere out of doors on SARO's ground, not only at the window or the truck's spot.
-	TAutoConsoleVariable<int32> CvDuskYard(TEXT("s47.anchor.DuskYard"), 1, TEXT("N-19 (1): the low lights of a dusk visit also wait for the gaze (up to 20 s, 1 s of it is enough) from anywhere out of doors on SARO's ground within 150 m of them (the gate, the lot, the fence, the ramp), their flight held and drawn toward the player's view by at most 40 degrees; not indoors, not at the wheel, not in scenario A. 0: exactly as before (window and the truck's spot only)."));
 	constexpr double GroundsRangeM = 150, GroundsTurnDeg = 40, GroundsMaxElevDeg = 25, GroundsRampS = 2.5, GroundsFloorM = 3;
 	// The drawn lights moved toward the view: the angle off the view direction cut by at most TurnDeg, the distance kept. Pure (scene metres).
 	FVector GroundsShift(const FVector& Eye, const FVector& Fwd, const FVector& Pos, double TurnDeg)
@@ -47,7 +44,6 @@ namespace S47SaroAnchorsLocal
 		New.Y = FMath::Min(New.Y, FMath::Max(Pos.Y, Eye.Y + Horiz * FMath::Tan(FMath::DegreesToRadians(GroundsMaxElevDeg))));
 		return New - Pos;
 	}
-	TAutoConsoleVariable<int32> CvAnchorSaro(TEXT("s47.anchor.Saro"), 1, TEXT("ANCHOR-SARO-20261203 (NattForNatt PLAN item 8): 1 the station's anchors: saro:ctrl_window (a visit of the low lights at the station's own first spot with the player in the control room: the drawn lights lifted a few metres, out of view, so the first hangs over the dishes outside the north glass, its flight held there up to 20 s for the gaze or until the player leaves the Seat, then it plays on) and saro:yard_lamp_edge (the light over the truck in the yard, from night 8 and 22:00: the visit holds and nothing startles until the player out on the yard has looked, or 20 s); each once a night at most, then its rest; marks with the anchor's id as their note place them, else the station's own geometry. ANCHOR-SARO-MORE-20261203: also saro:ctrl_window for the array's own moves (night 1's turn at 00:41, night 4's drives at 02:14: with the player in the control room on its Seat and the dishes out of view, the move waits up to 20 s for the view to come to them, then plays as before; watched 12 s) and saro:hall_service_door (from night 15, the service door the small hint opened, watched up to 20 s from the corridor); every wired anchor stands for the camera while it holds. 0: exactly as before."));
 
 	// ANKERPUNKTER 3.1, in its order. Scene metres (x east, y up, z south). See the header for where each number comes from.
 	const FDef Defs[] = {
@@ -315,7 +311,7 @@ namespace S47SaroAnchorsLocal
 	bool GroundsMay(bool bSwitch, bool bTruck, bool bOpen, bool bFree) { return bSwitch && (!bTruck || (bOpen && bFree)); }
 	bool TryGrounds(US47Main* M, const FOrbFrame& In, int32 Seed, int32 Night, double Hour, const FVector& Anchor, double Age, FHold& S)
 	{
-		if (CvDuskYard.GetValueOnGameThread() == 0 || Age > In.Visit - LateS) return false;
+		if (Age > In.Visit - LateS) return false;
 		if (In.bTruck && !GroundsMay(true, true, OpenOn(Def(EAnchor::YardLampEdge), Night, Hour), Free(EAnchor::YardLampEdge, Seed, Night))) return false; // (the light over the truck keeps the yard anchor's own gate and rest)
 		const double H = FMath::Max(Age, HoldFromS);
 		const FVector At = In.bTruck ? In.TruckAt : FS47DuskOrb::Position(Anchor, H, 0, In.Seed);
@@ -345,7 +341,7 @@ namespace S47SaroAnchorsLocal
 	}
 }
 
-bool S47SaroAnchors::On() { return !S47SaroAnchorsLocal::TestOffFlag() && S47SaroAnchorsLocal::CvAnchorSaro.GetValueOnGameThread() != 0; }
+bool S47SaroAnchors::On() { return !S47SaroAnchorsLocal::TestOffFlag(); }
 void S47SaroAnchors::TestOff(bool bOff) { S47SaroAnchorsLocal::TestOffFlag() = bOff; }
 
 const TCHAR* S47SaroAnchors::TypeName(EType T)
@@ -1030,8 +1026,7 @@ bool S47SaroAnchors::SelfTest(TArray<FString>& Lines)
 			TEXT("hall_service_door: the Stage at S47SmallHints' service door, the Seat in the corridor, from week 3, waits at most 20 s"));
 	}
 	{
-		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.anchor.Saro"));
-		Check(Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1, TEXT("s47.anchor.Saro is there, 1 by default"));
+		Check(On() || S47SaroAnchorsLocal::TestOffFlag(), TEXT("saro anchors are on by default"));
 	}
 	return bOk;
 }

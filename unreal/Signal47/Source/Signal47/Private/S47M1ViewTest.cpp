@@ -13,7 +13,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
-#include "HAL/IConsoleManager.h"
+#include "S47CasesWard.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
@@ -57,7 +57,6 @@ void FS47M1ViewTest::Step(double Dt)
  if(!M||!M->Flow||!M->Freeform||!M->Freeform->Active()||!M->Freeform->Happenings||!M->World||!M->Web||!M->Web->IsLoaded()||!M->Player||M->Flow->bStarting||S47Startup::Blocking())return;
  auto& F=*M->Freeform;auto& H=*F.Happenings;US47World& W=*M->World;AS47Walker& P=*M->Player;
  if(M->UI)M->UI->ClearToasts(); // nothing lies over the view (the toasts covered the crosshair in the first round)
- static IConsoleVariable* const Reach=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.m1.Reach"));
  const FVector House=S47FarmHouse::Point(6,4.4)+FVector(-24,0,300);
  if(Stage==0)
  {
@@ -139,7 +138,7 @@ void FS47M1ViewTest::Step(double Dt)
   if(!T||!H.DevWorldOf(T->X,T->Z,Town)){Finish(false,TEXT("no town in this area"));return;}
   Src=Town;
   Face(Town,0);P.Pitch=.06; // the horizon a little under the middle, sky above
-  if(Reach)Reach->Set(0,ECVF_SetByCode);
+  S47LoopTest::SetM1Reach(false);
   Stage=11;At=Now;return;
  }
  if(Stage==11){if(Now-At<2)return;Shot(TEXT("G0-glow-baseline-reach0-a"));Stage=12;At=Now;return;}
@@ -147,7 +146,7 @@ void FS47M1ViewTest::Step(double Dt)
  if(Stage==13)
  {
   if(Now-At<2)return;
-  if(Reach)Reach->Set(1,ECVF_SetByCode);
+  S47LoopTest::SetM1Reach(true);
   FString Why;if(!H.DevGlowOut(Why)){Finish(false,TEXT("glow: ")+Why);return;}
   Stage=14;At=Now;return;
  }

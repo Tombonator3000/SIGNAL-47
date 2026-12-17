@@ -128,9 +128,7 @@ namespace S47AnchorActsLocal
 		double CheckAge = 0, CheckInM = 0, StepIn = 0, Low = 0;
 	};
 	FAct& Act() { static FAct A; return A; }
-	// N-53: the inspector's car by wagon 23 (s47.anchor.InspectorCar), its parts and where it stands (the scene's terms)
-	TAutoConsoleVariable<int32> CvInspectorCar(TEXT("s47.anchor.InspectorCar"), 1,
-		TEXT("N-53: 1 the inspector's car stands by wagon 23 from the moment the light searching round it shows on night 25 (door open, cab lit, its radio on, nobody there; the light circles both), and stays there shut, dark and silent on nights 26-28, his notebook open by the door; 0 none of it, as before."));
+	// N-53: the inspector's car by wagon 23
 	struct FCar
 	{
 		TWeakObjectPtr<AS47Web> Web;
@@ -1114,9 +1112,7 @@ namespace S47AnchorActsLocal
 		}
 	}
 
-	// ---- N-60: the pale one from the south at the cairn, night 28 (s47.anchor.CairnSouth) ----
-	TAutoConsoleVariable<int32> CvCairnSouth(TEXT("s47.anchor.CairnSouth"), 1,
-		TEXT("N-60: 1 on night 28, once the tall one on the rise (road:cairn_rise) is over, the player on foot right at the cairn (within 4 m of its Stage) gets the pale one standing 10-14 m south on the slope, facing them, only while not looked at (its head turns after them); 1.5 s in the gaze and it is gone, the lamp flickering. Never nearer than 8 m, no touch, no text; once a game (saved). 0: nothing of it, as before."));
+	// ---- N-60: the pale one from the south at the cairn, night 28 ----
 	const TCHAR* const SouthId = TEXT("road:cairn_south");
 	const TCHAR* const SouthFlick = TEXT("cairn_south");
 	constexpr double SouthScale = 1.12, SouthHeadMax = 1.3, SouthFlickS = 1.4;
@@ -1696,7 +1692,7 @@ double S47AnchorActs::CheckInOf(const FVector2D& Stage, const FVector2D& Seat, d
 int32 S47AnchorActs::HidCount(int32 Slot) { return Slot >= 0 && Slot < HideSlots ? S47AnchorActsLocal::Uses().Hid[Slot] : 0; }
 
 // ---- N-53: the inspector's car by wagon 23 ----
-bool S47AnchorActs::InspectorCarOn() { return S47AnchorActsLocal::CvInspectorCar.GetValueOnGameThread() != 0; }
+bool S47AnchorActs::InspectorCarOn() { return true; }
 bool S47AnchorActs::CarShown(int32 Night, bool bAct25Shown)
 {
 	return bAct25Shown && Night >= InspectorNight && Night <= InspectorLastNight;
@@ -1804,7 +1800,7 @@ bool S47AnchorActs::InspectorCarSelfTest(TArray<FString>& Lines)
 }
 
 // ---- N-60: the pale one from the south at the cairn ----
-bool S47AnchorActs::CairnSouthOn() { return S47AnchorActsLocal::CvCairnSouth.GetValueOnGameThread() != 0; }
+bool S47AnchorActs::CairnSouthOn() { return true; }
 bool S47AnchorActs::SouthDue(int32 Night, bool bRiseOver, double DistToStage)
 {
 	return Night == SouthNight && bRiseOver && FMath::IsFinite(DistToStage) && DistToStage >= 0 && DistToStage <= SouthReachM;

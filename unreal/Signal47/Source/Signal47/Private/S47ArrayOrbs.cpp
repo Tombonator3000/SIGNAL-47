@@ -2,13 +2,11 @@
 #include "S47NightRhythm.h"
 #include "S47DuskOrb.h"
 #include "S47Sneak.h"
-#include "HAL/IConsoleManager.h"
 #include <limits>
 
 // SCEN-ARRAYORBS-20261121: the pure part of scenario A (S47ArrayOrbs.h). The world's part is S47ArrayOrbsPlay.cpp.
 namespace S47ArrayOrbsLocal
 {
- TAutoConsoleVariable<int32> CvOrbsNight(TEXT("s47.m1.OrbsNight"),1,TEXT("M1 orbs night: scenario A's forewarning always leads to a visit the same evening (seen from the yard and the control room), and the Director's older dusk lights do not come the night before the scenario's first. 0 = as before."),ECVF_Default);
  constexpr uint32 SaltOwed=0x4f574431u;
  constexpr uint32 SaltPlace=0x414f5031u,SaltTarget=0x414f5432u,SaltDrop=0x414f4433u;
  // The words a record may not have (the brief's list, as the cattle guard's Plain).
@@ -25,7 +23,7 @@ namespace S47ArrayOrbsLocal
 const TCHAR* const FS47ArrayOrbs::Places[3]={TEXT("array"),TEXT("saro_yard"),TEXT("land:flat_north")};
 
 bool FS47ArrayOrbs::Enabled(){return true;}
-bool FS47ArrayOrbs::OrbsNight(){return S47ArrayOrbsLocal::CvOrbsNight.GetValueOnAnyThread()!=0;}
+bool FS47ArrayOrbs::OrbsNight(){return true;}
 double FS47ArrayOrbs::OwedHour(int32 GameSeed,int32 Night)
 {
  // The seed's and the night's: a Continue draws the same hour.

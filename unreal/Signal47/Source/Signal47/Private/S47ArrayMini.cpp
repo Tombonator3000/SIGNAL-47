@@ -4,14 +4,13 @@
 #include "S47Audio.h"
 #include "S47SoundExport.h"
 #include "S47ArrayWork.h"
-#include "HAL/IConsoleManager.h"
+#include "S47CasesWard.h"
 
 // ARRAY-MINI-20261120: see the header.
 namespace S47ArrayMiniLocal
 {
- TAutoConsoleVariable<int32> CvArmMiniLook(TEXT("s47.array.MiniLook"),1,TEXT("Array repair by hand, how the open box is shown: 1 a 1986 photograph of the cabinet with the parts on it (flashlight, dust, the arc); 0 the drawn box of round 1."));
+ bool bMiniLookForTest=true,bMiniGamesForTest=true;
 #include "S47ArrayMiniAtlas.inl"
- TAutoConsoleVariable<int32> CvArmMiniGames(TEXT("s47.array.MiniGames"),1,TEXT("Array repair by hand: 1 the fuses, relays, splice, drive motor and the peaking after the movement test are small jobs done in the open junction box (20 to 60 s each); 0 the timed buttons as before."));
  uint32 ArmMix(uint32 H){H^=H>>16;H*=0x7feb352du;H^=H>>15;H*=0x846ca68bu;H^=H>>16;return H;}
  FBox2D ArmBox(double X0,double Y0,double X1,double Y1){return FBox2D(FVector2D(X0,Y0),FVector2D(X1,Y1));}
  double ArmEndY(int32 I){return 105.+I*78.;}
@@ -28,8 +27,11 @@ namespace S47ArrayMiniLocal
 }
 using namespace S47ArrayMiniLocal;
 
-bool S47ArrayMini::On(){return CvArmMiniGames.GetValueOnGameThread()!=0;}
-bool S47ArrayMini::Photo(){return CvArmMiniLook.GetValueOnGameThread()!=0;}
+bool S47ArrayMini::On(){return bMiniGamesForTest;}
+bool S47ArrayMini::Photo(){return bMiniLookForTest;}
+void S47LoopTest::SetMiniGames(bool bOn){bMiniGamesForTest=bOn;}
+bool S47LoopTest::MiniGames(){return bMiniGamesForTest;}
+void S47LoopTest::SetMiniLook(bool bOn){bMiniLookForTest=bOn;}
 FBox2D S47ArrayMini::PhotoView(EGame G)
 {
  // each as wide as it is, CanvasH / CanvasW as high
