@@ -882,13 +882,13 @@ void AS47Web::BuildCalichePilotNature()
 		return OutMaxX >= OutMinX;
 	};
 
-	// Bolke 6B: 2K Megascans gravel edge decals + 3D roadside pebbles snapped directly to the scanned pump_in/pump_out/approach edges.
+	// Bolke 7A (6B polish): 2K Megascans gravel edge decals + clustered warm NM sandstone pebbles along pump_in/pump_out/approach & sign/island transitions.
 	UMaterialInterface* MatFabSurfaceDecal = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/M_Fab1123_SurfaceDecal.M_Fab1123_SurfaceDecal"));
 	UTexture* TexGravelBC = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_GravelRoad_BaseColor.T_Fab1123_GravelRoad_BaseColor"));
 	UTexture* TexGravelN = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_GravelRoad_Normal.T_Fab1123_GravelRoad_Normal"));
 	UTexture* TexGravelORH = LoadObject<UTexture>(nullptr, TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_GravelRoad_ORH.T_Fab1123_GravelRoad_ORH"));
-	UStaticMesh* MeshPebA = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Licensed/RouteNature/Meshes/SM_RN_Pebble_A.SM_RN_Pebble_A"));
-	UStaticMesh* MeshPebB = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Licensed/RouteNature/Meshes/SM_RN_Pebble_B.SM_RN_Pebble_B"));
+	UStaticMesh* MeshPebA = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_PileRock.SM_Fab1116_PileRock"));
+	UStaticMesh* MeshPebB = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_ClusterRock.SM_Fab1116_ClusterRock"));
 
 	bool bPebAHism = false, bPebADisableNanite = false;
 	if (!VerifyNmMeshMaterials(MeshPebA, bPebAHism, bPebADisableNanite) || !bPebAHism) MeshPebA = nullptr;
@@ -912,6 +912,53 @@ void AS47Web::BuildCalichePilotNature()
 	}
 
 	int32 DrivewayDecalCount = 0;
+	auto PlaceGravelSurfaceDecal = [&](const FString& CompName, const FVector& SurfPt, double RadiusAlongM, double RadiusAcrossM,
+		double TangentDX, double TangentDZ, float OpacityVal)
+	{
+		if (!IsValid(MatFabSurfaceDecal) || !IsValid(TexGravelBC) || !IsValid(TexGravelN) || !IsValid(TexGravelORH)) return;
+		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(MatFabSurfaceDecal, Host);
+		if (!IsValid(Mid)) return;
+
+		const float SpanM = 2.4f;
+		const double FadeM = 0.48 * RadiusAcrossM;
+		const double TearM = 0.42 * RadiusAcrossM;
+		const double WorldXm = SurfPt.X * 0.01;
+		const double WorldYm = SurfPt.Y * 0.01;
+		const double Ox = FMath::FloorToDouble(WorldXm / SpanM) * SpanM;
+		const double Oy = FMath::FloorToDouble(WorldYm / SpanM) * SpanM;
+		const FVector DirUE = FuelFrame.TransformVector(S47Three::DirToUE(FVector(TangentDX, 0.0, TangentDZ)));
+		const double TurnRad = FMath::Atan2(DirUE.Y, DirUE.X);
+
+		Mid->SetTextureParameterValue(TEXT("BaseColor"), TexGravelBC);
+		Mid->SetTextureParameterValue(TEXT("Normal"), TexGravelN);
+		Mid->SetTextureParameterValue(TEXT("ORH"), TexGravelORH);
+		Mid->SetVectorParameterValue(TEXT("Origin"), FLinearColor(float(Ox), float(Oy), 0.f, 0.f));
+		Mid->SetScalarParameterValue(TEXT("SpanM"), SpanM);
+		Mid->SetVectorParameterValue(TEXT("Region"), FLinearColor(float(WorldXm - Ox), float(WorldYm - Oy), float(RadiusAlongM), float(RadiusAcrossM)));
+		Mid->SetScalarParameterValue(TEXT("Turn"), float(TurnRad));
+		Mid->SetScalarParameterValue(TEXT("Fade"), float(FadeM));
+		Mid->SetScalarParameterValue(TEXT("Tear"), float(TearM));
+		Mid->SetScalarParameterValue(TEXT("TearSpan"), 0.85f);
+		Mid->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.80f, 0.70f, 0.58f, 1.f));
+		Mid->SetScalarParameterValue(TEXT("Opacity"), OpacityVal);
+		Mid->SetScalarParameterValue(TEXT("NormalStrength"), 1.0f);
+		Mid->SetScalarParameterValue(TEXT("AOStrength"), 0.85f);
+		Mid->SetScalarParameterValue(TEXT("RoughnessScale"), 1.0f);
+		Mid->SetScalarParameterValue(TEXT("RoughnessAdd"), 0.06f);
+
+		const float HalfCm = float((FMath::Max(RadiusAlongM, RadiusAcrossM) + TearM + 0.10) * 100.0);
+		UDecalComponent* DecalComp = NewObject<UDecalComponent>(Host, *CompName);
+		DecalComp->SetMobility(EComponentMobility::Movable);
+		DecalComp->SetDecalMaterial(Mid);
+		DecalComp->DecalSize = FVector(40.f, HalfCm, HalfCm);
+		DecalComp->FadeScreenSize = 0.001f;
+		DecalComp->SortOrder = 4;
+		DecalComp->SetupAttachment(HostRoot);
+		DecalComp->RegisterComponent();
+		DecalComp->SetWorldLocationAndRotation(SurfPt + FVector(0.0, 0.0, 4.0), FRotator(-90.f, 0.f, 0.f));
+		++DrivewayDecalCount;
+	};
+
 	TArray<FTransform> DrivewayPebblesA, DrivewayPebblesB;
 	auto PlaceDrivewayEdge = [&](int32 Idx, bool bEast, double EdgeFuelX, double FZ, double TangentDX, double TangentDZ)
 	{
@@ -919,73 +966,41 @@ void AS47Web::BuildCalichePilotNature()
 		FVector SurfPt, SurfNorm;
 		if (!TraceWorldSurface(FVector2D(ProbePt.X, ProbePt.Y), SurfPt, SurfNorm)) return;
 
-		if (IsValid(MatFabSurfaceDecal) && IsValid(TexGravelBC) && IsValid(TexGravelN) && IsValid(TexGravelORH))
+		PlaceGravelSurfaceDecal(
+			FString::Printf(TEXT("PilotDecalDrivewayGravel%s_%d"), bEast ? TEXT("E") : TEXT("W"), Idx),
+			SurfPt, Rng.FRandRange(1.85, 2.55), Rng.FRandRange(0.75, 1.05), TangentDX, TangentDZ, 0.88f);
+
+		// Varied natural NM sandstone clusters (~65% of edge samples) with bare sand gaps between clusters.
+		// Note: SM_Fab1116_PileRock Z = -1.29..30.50 cm, SM_Fab1116_ClusterRock Z = -1.52..68.96 cm.
+		if (Rng.FRand() < 0.65)
 		{
-			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(MatFabSurfaceDecal, Host);
-			if (IsValid(Mid))
+			const FVector2D Tang2D(TangentDX, TangentDZ);
+			const FVector2D TangDir = Tang2D.IsNearlyZero(0.001) ? FVector2D(0.0, 1.0) : Tang2D.GetSafeNormal();
+			const FVector2D PerpDir(-TangDir.Y, TangDir.X);
+			const double OutSignX = bEast ? 1.0 : -1.0;
+			const double ClusterAlong = Rng.FRandRange(-1.15, 1.15);
+			const double ClusterAcross = Rng.FRandRange(0.20, 0.75) * OutSignX;
+			const int32 PebN = Rng.RandRange(1, 3);
+			for (int32 P = 0; P < PebN; ++P)
 			{
-				const float SpanM = 2.4f;
-				const double RadiusAlongM = Rng.FRandRange(1.85, 2.55);
-				const double RadiusAcrossM = Rng.FRandRange(0.75, 1.05);
-				const double FadeM = 0.48 * RadiusAcrossM;
-				const double TearM = 0.42 * RadiusAcrossM;
-				const double WorldXm = SurfPt.X * 0.01;
-				const double WorldYm = SurfPt.Y * 0.01;
-				const double Ox = FMath::FloorToDouble(WorldXm / SpanM) * SpanM;
-				const double Oy = FMath::FloorToDouble(WorldYm / SpanM) * SpanM;
-				const FVector DirUE = FuelFrame.TransformVector(S47Three::DirToUE(FVector(TangentDX, 0.0, TangentDZ)));
-				const double TurnRad = FMath::Atan2(DirUE.Y, DirUE.X);
-
-				Mid->SetTextureParameterValue(TEXT("BaseColor"), TexGravelBC);
-				Mid->SetTextureParameterValue(TEXT("Normal"), TexGravelN);
-				Mid->SetTextureParameterValue(TEXT("ORH"), TexGravelORH);
-				Mid->SetVectorParameterValue(TEXT("Origin"), FLinearColor(float(Ox), float(Oy), 0.f, 0.f));
-				Mid->SetScalarParameterValue(TEXT("SpanM"), SpanM);
-				Mid->SetVectorParameterValue(TEXT("Region"), FLinearColor(float(WorldXm - Ox), float(WorldYm - Oy), float(RadiusAlongM), float(RadiusAcrossM)));
-				Mid->SetScalarParameterValue(TEXT("Turn"), float(TurnRad));
-				Mid->SetScalarParameterValue(TEXT("Fade"), float(FadeM));
-				Mid->SetScalarParameterValue(TEXT("Tear"), float(TearM));
-				Mid->SetScalarParameterValue(TEXT("TearSpan"), 0.85f);
-				Mid->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.88f, 0.78f, 0.65f, 1.f));
-				Mid->SetScalarParameterValue(TEXT("Opacity"), 0.88f);
-				Mid->SetScalarParameterValue(TEXT("NormalStrength"), 1.0f);
-				Mid->SetScalarParameterValue(TEXT("AOStrength"), 0.85f);
-				Mid->SetScalarParameterValue(TEXT("RoughnessScale"), 1.0f);
-				Mid->SetScalarParameterValue(TEXT("RoughnessAdd"), 0.06f);
-
-				const float HalfCm = float((FMath::Max(RadiusAlongM, RadiusAcrossM) + TearM + 0.10) * 100.0);
-				UDecalComponent* DecalComp = NewObject<UDecalComponent>(Host, *FString::Printf(TEXT("PilotDecalDrivewayGravel%s_%d"), bEast ? TEXT("E") : TEXT("W"), Idx));
-				DecalComp->SetMobility(EComponentMobility::Movable);
-				DecalComp->SetDecalMaterial(Mid);
-				DecalComp->DecalSize = FVector(40.f, HalfCm, HalfCm);
-				DecalComp->FadeScreenSize = 0.001f;
-				DecalComp->SortOrder = 4;
-				DecalComp->SetupAttachment(HostRoot);
-				DecalComp->RegisterComponent();
-				DecalComp->SetWorldLocationAndRotation(SurfPt + FVector(0.0, 0.0, 4.0), FRotator(-90.f, 0.f, 0.f));
-				++DrivewayDecalCount;
+				const double AlongOff = ClusterAlong + Rng.FRandRange(-0.55, 0.55);
+				const double AcrossOff = ClusterAcross + Rng.FRandRange(-0.22, 0.30) * OutSignX;
+				const double PX = EdgeFuelX + TangDir.X * AlongOff + AcrossOff;
+				const double PZ = FZ + TangDir.Y * AlongOff + PerpDir.Y * Rng.FRandRange(-0.20, 0.20);
+				const FVector PebProbe = FuelFrame.TransformPosition(S47Three::ToUE(PX, 0.0, PZ));
+				FVector PebSurf, PebNorm;
+				if (!TraceWorldSurface(FVector2D(PebProbe.X, PebProbe.Y), PebSurf, PebNorm)) continue;
+				const bool bUseA = IsValid(MeshPebA) && (!IsValid(MeshPebB) || ((Idx + P) & 1) == 0);
+				if (!bUseA && !IsValid(MeshPebB)) continue;
+				const double StoneScale = bUseA ? Rng.FRandRange(0.28, 0.42) : Rng.FRandRange(0.18, 0.28);
+				const double EmbedCm = bUseA ? 2.0 : 3.2;
+				const FVector TiltedUp = FMath::Lerp(FVector::UpVector, PebNorm, 0.75).GetSafeNormal();
+				const FQuat SlopeQuat = FQuat::FindBetweenNormals(FVector::UpVector, TiltedUp);
+				const FQuat PebYaw(FVector::UpVector, FMath::DegreesToRadians(Rng.FRandRange(0.0, 360.0)));
+				const FTransform PebT(SlopeQuat * PebYaw, PebSurf - FVector(0.0, 0.0, EmbedCm), FVector(StoneScale));
+				if (bUseA) DrivewayPebblesA.Add(PebT);
+				else DrivewayPebblesB.Add(PebT);
 			}
-		}
-
-		const FVector2D Tang2D(TangentDX, TangentDZ);
-		const FVector2D TangDir = Tang2D.IsNearlyZero(0.001) ? FVector2D(0.0, 1.0) : Tang2D.GetSafeNormal();
-		const FVector2D PerpDir(-TangDir.Y, TangDir.X);
-		const int32 PebN = Rng.RandRange(3, 4);
-		for (int32 P = 0; P < PebN; ++P)
-		{
-			const double AlongOff = Rng.FRandRange(-1.6, 1.6);
-			const double AcrossOff = Rng.FRandRange(-0.45, 0.45);
-			const double PX = EdgeFuelX + TangDir.X * AlongOff + PerpDir.X * AcrossOff;
-			const double PZ = FZ + TangDir.Y * AlongOff + PerpDir.Y * AcrossOff;
-			const FVector PebProbe = FuelFrame.TransformPosition(S47Three::ToUE(PX, 0.0, PZ));
-			FVector PebSurf, PebNorm;
-			if (!TraceWorldSurface(FVector2D(PebProbe.X, PebProbe.Y), PebSurf, PebNorm)) continue;
-			const double PebScale = Rng.FRandRange(0.70, 1.40);
-			const FQuat PebYaw(FVector::UpVector, FMath::DegreesToRadians(Rng.FRandRange(0.0, 360.0)));
-			const FTransform PebT(PebYaw, PebSurf - FVector(0.0, 0.0, 1.5), FVector(PebScale));
-			const bool bUseA = IsValid(MeshPebA) && (!IsValid(MeshPebB) || ((Idx + P) & 1) == 0);
-			if (bUseA) DrivewayPebblesA.Add(PebT);
-			else if (IsValid(MeshPebB)) DrivewayPebblesB.Add(PebT);
 		}
 	};
 
@@ -1008,6 +1023,37 @@ void AS47Web::BuildCalichePilotNature()
 		}
 	}
 
+	// Extra gravel blends at exact MESA sign base (7993.15, 2042.00) and south pump-island transition (7990.80, 2064.20).
+	struct FExtraGravelSpec { const TCHAR* Name; double FuelX; double FuelZ; double RadAlong; double RadAcross; float Opacity; };
+	static const FExtraGravelSpec ExtraGravelSpecs[] = {
+		{ TEXT("PilotDecalMesaSignGravel"),     7993.15, 2042.00, 2.15, 1.75, 0.90f },
+		{ TEXT("PilotDecalSouthIslandGravel"),  7990.80, 2064.20, 2.10, 1.35, 0.88f },
+	};
+	for (const FExtraGravelSpec& ESpec : ExtraGravelSpecs)
+	{
+		const FVector EProbe = FuelFrame.TransformPosition(S47Three::ToUE(ESpec.FuelX, 0.0, ESpec.FuelZ));
+		FVector ESurf, ENorm;
+		if (TraceWorldSurface(FVector2D(EProbe.X, EProbe.Y), ESurf, ENorm))
+		{
+			PlaceGravelSurfaceDecal(ESpec.Name, ESurf, ESpec.RadAlong, ESpec.RadAcross, 0.0, 1.0, ESpec.Opacity);
+		}
+	}
+	// Anchor MESA roadside sign pole base on the west/south sand shoulder (well clear of route In1 at X >= 7995.6).
+	if (IsValid(MeshPebA))
+	{
+		static const FVector2D SignStoneCoords[] = { { 7992.45, 2042.35 }, { 7993.05, 2041.25 } };
+		for (const FVector2D& SC : SignStoneCoords)
+		{
+			const FVector SProbe = FuelFrame.TransformPosition(S47Three::ToUE(SC.X, 0.0, SC.Y));
+			FVector SSurf, SNorm;
+			if (!TraceWorldSurface(FVector2D(SProbe.X, SProbe.Y), SSurf, SNorm)) continue;
+			const FVector TiltedUp = FMath::Lerp(FVector::UpVector, SNorm, 0.75).GetSafeNormal();
+			const FQuat SlopeQuat = FQuat::FindBetweenNormals(FVector::UpVector, TiltedUp);
+			const FQuat YawQuat(FVector::UpVector, FMath::DegreesToRadians(Rng.FRandRange(0.0, 360.0)));
+			DrivewayPebblesA.Add(FTransform(SlopeQuat * YawQuat, SSurf - FVector(0.0, 0.0, 2.2), FVector(Rng.FRandRange(0.28, 0.36))));
+		}
+	}
+
 	auto EmitPebbleHism = [&](UStaticMesh* PebMesh, bool bDisableNanite, const TCHAR* CompName, const TArray<FTransform>& Transforms)
 	{
 		if (!IsValid(PebMesh) || Transforms.IsEmpty()) return;
@@ -1015,7 +1061,7 @@ void AS47Web::BuildCalichePilotNature()
 		HismComp->SetMobility(EComponentMobility::Movable);
 		HismComp->SetStaticMesh(PebMesh);
 		HismComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		HismComp->SetCastShadow(false);
+		HismComp->SetCastShadow(true);
 		if (bDisableNanite) HismComp->SetForceDisableNanite(true);
 		HismComp->SetCullDistances(5300, 6500);
 		HismComp->bAutoRebuildTreeOnInstanceChanges = false;
@@ -1027,7 +1073,7 @@ void AS47Web::BuildCalichePilotNature()
 	};
 	EmitPebbleHism(MeshPebA, bPebADisableNanite, TEXT("PilotDrivewayPebblesA"), DrivewayPebblesA);
 	EmitPebbleHism(MeshPebB, bPebBDisableNanite, TEXT("PilotDrivewayPebblesB"), DrivewayPebblesB);
-	UE_LOG(LogS47CalicheNature, Display, TEXT("S47: Caliche driveway gravel decals=%d pebbles=%d"),
+	UE_LOG(LogS47CalicheNature, Display, TEXT("S47: Caliche driveway gravel decals=%d rock_clusters_stones=%d"),
 		DrivewayDecalCount, DrivewayPebblesA.Num() + DrivewayPebblesB.Num());
 
 	// Bolke 5B (7B): 1986 New Mexico ranch barbed-wire fencing outside road corridor + weathered shoulder delineator posts.

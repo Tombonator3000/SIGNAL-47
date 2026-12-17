@@ -219,8 +219,71 @@ def build_hero_consoles():
     print(f'SM_SaroV2_HeroConsoles exported: {exported_tris} tris')
 
 
+def add_crt_cable_harness(g: G.Geo, base_x: float, surf_y: float, include_brass_tag: bool = False, side_sign: float = 1.0):
+    """Build reusable rear-flank CRT I/O breakout hood, dual cables, P-clip, desk grommet & under-desk tray clamp."""
+    def sx(dx: float) -> float:
+        return base_x + side_sign * dx
+
+    g.box('M_SaroE7_BeigeChassis', (sx(0.320), 0.838, -4.115), (0.070, 0.096, 0.114), bevel=0.004)
+    g.box('M_SaroV2_DarkSteel', (sx(0.358), 0.838, -4.115), (0.010, 0.068, 0.086), bevel=0.002)
+    g.box('M_SaroV2_RubberBase', (sx(0.373), 0.832, -4.132), (0.022, 0.028, 0.034), bevel=0.002)
+    for k in range(5):
+        rx = sx(0.388 + k * 0.0060)
+        rr = 0.0126 - k * 0.0008
+        cyl_center(g, 'M_SaroV2_RubberBase', (rx, 0.832, -4.132), rr, 0.0042, axis='x', sides=12)
+
+    # Physical desk cable grommet seated flush on blotter/desk top (surf_y) with under-desk sleeve
+    cyl_center(g, 'M_SaroV2_BrushedSteel', (sx(0.515), surf_y + 0.0025, -4.085), 0.030, 0.005, axis='y', sides=20)
+    cyl_center(g, 'M_SaroV2_RubberBase', (sx(0.515), surf_y + 0.0038, -4.085), 0.021, 0.006, axis='y', sides=18)
+    cyl_center(g, 'M_SaroV2_DarkSteel', (sx(0.515), 0.758, -4.085), 0.020, 0.048, axis='y', sides=16)
+
+    # Cable termination clamp inside under-desk steel cable tray (joins power, coax, and lamp cord cleanly)
+    g.box('M_SaroV2_DarkSteel', (sx(0.395), 0.582, -4.272), (0.110, 0.026, 0.038), bevel=0.002)
+
+    power_ctrl = [
+        (sx(0.373), 0.832, -4.132),
+        (sx(0.404), 0.818, -4.134),
+        (sx(0.422), 0.800, -4.136),  # brass tag collar
+        (sx(0.456), 0.794, -4.134),  # P-clip saddle on surface
+        (sx(0.492), 0.796, -4.116),
+        (sx(0.515), 0.784, -4.096),  # enters rear half of lit desk grommet
+        (sx(0.515), 0.736, -4.096),
+        (sx(0.475), 0.652, -4.175),
+        (sx(0.412), 0.592, -4.252),
+        (sx(0.355), 0.582, -4.272),
+    ]
+    add_smooth_tube(g, 'M_SaroE7_Cable', catmull_rom(power_ctrl, 4), radius=0.0076, sides=16)
+
+    cyl_center(g, 'M_SaroV2_BrushedSteel', (sx(0.372), 0.852, -4.088), 0.0094, 0.022, axis='x', sides=12)
+    cyl_center(g, 'M_SaroV2_RubberBase', (sx(0.389), 0.852, -4.088), 0.0078, 0.016, axis='x', sides=10)
+    coax_ctrl = [
+        (sx(0.372), 0.852, -4.088),
+        (sx(0.408), 0.832, -4.094),
+        (sx(0.448), 0.802, -4.100),  # >= 34 mm clear in +Z from P-clip saddle
+        (sx(0.492), 0.795, -4.076),
+        (sx(0.515), 0.784, -4.074),  # enters front half of lit desk grommet
+        (sx(0.515), 0.736, -4.074),
+        (sx(0.495), 0.652, -4.155),
+        (sx(0.435), 0.594, -4.236),
+        (sx(0.404), 0.576, -4.256),
+    ]
+    add_smooth_tube(g, 'M_SaroV2_RubberBase', catmull_rom(coax_ctrl, 4), radius=0.0054, sides=12)
+
+    if include_brass_tag:
+        cyl_center(g, 'M_SaroV2_RubberBase', (sx(0.422), 0.800, -4.136), 0.0108, 0.012, axis='x', sides=12)
+        g.box('M_SaroV2_RubberBase', (sx(0.422), 0.787, -4.105), (0.008, 0.006, 0.064), bevel=0.0005)
+        g.box('M_SaroE7_BrassTag', (sx(0.422), surf_y + 0.0022, -4.064), (0.044, 0.0044, 0.022), yaw=0.18 * side_sign, bevel=0.0006)
+        cyl_center(g, 'M_SaroV2_BrushedSteel', (sx(0.422), surf_y + 0.0048, -4.072), 0.0048, 0.0032, axis='y', sides=12)
+        cyl_center(g, 'M_SaroV2_DarkSteel', (sx(0.422), surf_y + 0.0056, -4.072), 0.0024, 0.0024, axis='y', sides=10)
+
+    # P-clip saddle + brushed-steel mounting bracket + screw head seated cleanly onto surf_y
+    cyl_center(g, 'M_SaroV2_BrushedSteel', (sx(0.456), 0.794, -4.134), 0.0135, 0.018, axis='x', sides=12)
+    g.box('M_SaroV2_BrushedSteel', (sx(0.456), surf_y + 0.0036, -4.150), (0.042, 0.0072, 0.026), bevel=0.001)
+    cyl_center(g, 'M_SaroV2_DarkSteel', (sx(0.456), surf_y + 0.0091, -4.156), 0.0045, 0.004, axis='y', sides=10)
+
+
 def build_operator_desk_kit():
-    """Hero First Slice Kit (Etappe 7 D05/D06/D09/D10) for SARO Operator Desk (crtCenter bay)."""
+    """Hero First Slice Kit (Etappe 7 D05/D06/D09/D10) for SARO Operator Desk (crtCenter bay) + crtLeft/crtRight harnesses."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     g = G.Geo()
 
@@ -228,63 +291,10 @@ def build_operator_desk_kit():
     g.box('M_SaroV2_DarkSteel', (0.57, 0.7799, -3.910), (0.58, 0.0050, 0.620), bevel=0.0008)
     by = 0.7824  # Exact top of blotter pad
 
-    # B. D06 — Right-Rear Flank I/O Breakout Hood on crtCenter + Dual 1986 Cables + Metallic Brass Tag w/ Rivet + P-Clip + Lit Desk Grommet
-    g.box('M_SaroE7_BeigeChassis', (0.320, 0.838, -4.115), (0.070, 0.096, 0.114), bevel=0.004)
-    g.box('M_SaroV2_DarkSteel', (0.358, 0.838, -4.115), (0.010, 0.068, 0.086), bevel=0.002)
-    g.box('M_SaroV2_RubberBase', (0.373, 0.832, -4.132), (0.022, 0.028, 0.034), bevel=0.002)
-    for k in range(5):
-        rx = 0.388 + k * 0.0060
-        rr = 0.0126 - k * 0.0008
-        cyl_center(g, 'M_SaroV2_RubberBase', (rx, 0.832, -4.132), rr, 0.0042, axis='x', sides=12)
-
-    # Physical desk cable grommet seated flush on blotter in direct lamp cone (X=0.515, Z=-4.085; clears ShiftLog & lamp base by >12 cm)
-    cyl_center(g, 'M_SaroV2_BrushedSteel', (0.515, by + 0.0025, -4.085), 0.030, 0.005, axis='y', sides=20)
-    cyl_center(g, 'M_SaroV2_RubberBase', (0.515, by + 0.0038, -4.085), 0.021, 0.006, axis='y', sides=18)
-    cyl_center(g, 'M_SaroV2_DarkSteel', (0.515, 0.758, -4.085), 0.020, 0.048, axis='y', sides=16)
-
-    # Cable termination clamp inside under-desk steel cable tray (joins power, coax, and lamp cord cleanly)
-    g.box('M_SaroV2_DarkSteel', (0.395, 0.582, -4.272), (0.110, 0.026, 0.038), bevel=0.002)
-
-    power_ctrl = [
-        (0.373, 0.832, -4.132),
-        (0.404, 0.818, -4.134),
-        (0.422, 0.800, -4.136),  # brass tag collar
-        (0.456, 0.794, -4.134),  # P-clip saddle on blotter
-        (0.492, 0.796, -4.116),
-        (0.515, 0.784, -4.096),  # enters rear half of lit desk grommet
-        (0.515, 0.736, -4.096),
-        (0.475, 0.652, -4.175),
-        (0.412, 0.592, -4.252),
-        (0.355, 0.582, -4.272),
-    ]
-    add_smooth_tube(g, 'M_SaroE7_Cable', catmull_rom(power_ctrl, 4), radius=0.0076, sides=16)
-
-    cyl_center(g, 'M_SaroV2_BrushedSteel', (0.372, 0.852, -4.088), 0.0094, 0.022, axis='x', sides=12)
-    cyl_center(g, 'M_SaroV2_RubberBase', (0.389, 0.852, -4.088), 0.0078, 0.016, axis='x', sides=10)
-    coax_ctrl = [
-        (0.372, 0.852, -4.088),
-        (0.408, 0.832, -4.094),
-        (0.448, 0.802, -4.100),  # >= 34 mm clear in +Z from P-clip saddle (Z=-4.134)
-        (0.492, 0.795, -4.076),
-        (0.515, 0.784, -4.074),  # enters front half of lit desk grommet (22 mm clear of power_ctrl)
-        (0.515, 0.736, -4.074),
-        (0.495, 0.652, -4.155),
-        (0.435, 0.594, -4.236),
-        (0.404, 0.576, -4.256),
-    ]
-    add_smooth_tube(g, 'M_SaroV2_RubberBase', catmull_rom(coax_ctrl, 4), radius=0.0054, sides=12)
-
-    # Patinated Brass Maintenance Tag seated flat on blotter with strap + brushed-steel eyelet & rivet
-    cyl_center(g, 'M_SaroV2_RubberBase', (0.422, 0.800, -4.136), 0.0108, 0.012, axis='x', sides=12)
-    g.box('M_SaroV2_RubberBase', (0.422, 0.787, -4.105), (0.008, 0.006, 0.064), bevel=0.0005)
-    g.box('M_SaroE7_BrassTag', (0.422, by + 0.0022, -4.064), (0.044, 0.0044, 0.022), yaw=0.18, bevel=0.0006)
-    cyl_center(g, 'M_SaroV2_BrushedSteel', (0.422, by + 0.0048, -4.072), 0.0048, 0.0032, axis='y', sides=12)
-    cyl_center(g, 'M_SaroV2_DarkSteel', (0.422, by + 0.0056, -4.072), 0.0024, 0.0024, axis='y', sides=10)
-
-    # P-clip saddle + brushed-steel mounting bracket + screw head seated cleanly onto blotter (by = 0.7824)
-    cyl_center(g, 'M_SaroV2_BrushedSteel', (0.456, 0.794, -4.134), 0.0135, 0.018, axis='x', sides=12)
-    g.box('M_SaroV2_BrushedSteel', (0.456, 0.7860, -4.150), (0.042, 0.0072, 0.026), bevel=0.001)
-    cyl_center(g, 'M_SaroV2_DarkSteel', (0.456, 0.7915, -4.156), 0.0045, 0.004, axis='y', sides=10)
+    # B. D06 — Rear-Flank I/O Breakout Hood + Cables across crtCenter (with unique BrassTag), crtLeft (+X) & crtRight (-X inward visible)
+    add_crt_cable_harness(g, 0.0, by, include_brass_tag=True, side_sign=1.0)
+    add_crt_cable_harness(g, -2.15, 0.7800, include_brass_tag=False, side_sign=1.0)
+    add_crt_cable_harness(g, +2.15, 0.7800, include_brass_tag=False, side_sign=-1.0)
 
     # C. D10 — Articulated 1986 Architect Desk Lamp (stands cleanly ON blotter at X = +0.76, Z = -4.08)
     lx, lz = 0.76, -4.08
@@ -417,6 +427,8 @@ def build_operator_desk_kit():
     G.QA_DIR = QA_OUT
     G.render_qa('blender_e7', [
         ('D06_cable_rear', (0.60, 0.95, -3.72), (0.43, 0.81, -4.10)),
+        ('A03_crtLeft_cable', (-1.55, 0.96, -3.68), (-1.73, 0.81, -4.10)),
+        ('A04_crtRight_cable', (1.55, 0.96, -3.68), (1.73, 0.81, -4.10)),
         ('D09_log_lamp', (0.35, 1.15, -3.38), (0.62, 0.80, -3.85)),
     ], lens=38.0)
 
