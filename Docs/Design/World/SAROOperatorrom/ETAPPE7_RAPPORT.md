@@ -1,27 +1,33 @@
 # Etappe 7 — Leveranserapport (SARO Operatørrom + Caliche-piloten)
 
-- **Tidspunkt:** 17. desember 2026 kl. 02:12 CET (fryspunkt nådd før kl. 08:30, klar til gjennomgang kl. 10:00)
-- **Git-gren og commit:** `codex/caliche-originalbutikk` @ `63684b436` (lokalt committet, ikke pushet)
+- **Tidspunkt:** 17. desember 2026 kl. 08:42 CET (levert og verifisert før frist kl. 12:00 CET)
+- **Git-gren og commit:** `codex/caliche-originalbutikk` @ `69453ee94` (pluss dokumentasjons- og QA-bevis for `qa_7f_audio.txt`, `qa_7h_perf.txt` og denne rapporten; alt kun lokalt, ikke pushet)
 - **Pakket testkandidat:** `/home/tom/scratch-bm/Signal47-day-20261106/e7-ue59-candidate/Linux/Signal47.sh`
-- **Skrivebordsnarvei:** `/home/tom/Desktop/signal47-ue59-test.desktop` (`-UserDir=/home/tom/.local/share/signal47/ue59-etappeb-test/`)
-- **Avgrensning:** Kun **SARO Operatørrom** (første delprøve + 7A/7C/7D/7E/7F-forberedelse) og **Caliche-piloten** (`Caliche Motor Service` + ~300 m innkjøring i Freeform `Caliche_E`). Ingen bred utrulling utført; `/home/tom/Games/Signal47/Linux` er urørt.
+- **Skrivebordssnarvei:** `/home/tom/Desktop/signal47-ue59-test.desktop` (`-S47Title -UserDir=/home/tom/.local/share/signal47/ue59-etappeb-test/`)
+- **Avgrensning:** Kun **SARO Operatørrom** (første delprøve + 7A/7C/7D/7E/7F-forberedelse) og **Caliche-piloten** (`Caliche Motor Service` + ~300 m innkjøring i Freeform `Caliche_E`). Ingen bred utrulling utført; `/home/tom/Games/Signal47/Linux` er helt urørt.
 
 ---
 
 ## 1. Hovedendringer i Etappe 7
 
-### A. SARO Operatørrom
-- **Første delprøve (`T_SaroE7_ShiftLog_*`, `M_SaroE7_ShiftLog`, `SM_SaroE7_OperatorDeskKit`):** Mørkere og varmere 1986-palett på skiftloggen (`unreal/ArtSource/SaroV2/make_e7_pbr_maps.py`, reimportert med `import_saro_e7.py`), skjært bort overlappende eldre skriveblokk/blyant (`g219`) i `S47SaroV2.cpp`, dempet og balansert skrivebordslampen (`2.6 lm`, varm tungsten `1.0/0.72/0.38`) og `SM_Lived_ControlDressing` uten oversized beige tape-rull (`control_dressing.py`, reimportert uten sletting).
-- **Lysstudier og rombalanse (`7C` / `7E`):**
-  - Fjernet flytende oransje kulebillboards over antennefeltet utenfor vinduene (`S47ExteriorLighting.cpp`, `ext.glow.points[0..10]` nullet på `Caliche_E`).
-  - La til nærkamerauttoning via `MaterialExpressionPixelDepth` i `M_S47_FxDust` (`s47fx_lib.py`) og dempet støvpartikler i `S47SaroV2.cpp` slik at nære støvflekker ikke blokkerer kameraet.
-  - Justerte `LivedRackGlow` (`12 lm`, `320 cm`) ved `RX-3`, flyttet `LivedCorridorCrack` til dørgapet ved gulvet (`Y=0.14 m`, `5.5 lm`, `200 cm`) i `S47Lived.cpp`, strammet inn `DspMat` (`0.75 lm`) i `S47ScreenLighting.cpp` og dempet grønn GI-overslag fra `prop:cbBase` under normal kjøring (`0.18x` utenom `-S47IndicatorTest=`) i `S47IndicatorLighting.cpp`.
-  - Implementerte `S47SaroV2::SetDeskLampShotOverride` og la inn `e7-l13-lamp-off` (kun tak/skjermer/rack) og `e7-l14-blackout` (totalt strømbrudd med månelys/array-silhuett) i `S47ProductionViews.cpp`.
+### A. SARO Operatørrom (`Serie01`)
+- **Første delprøve og pultopprydding (`SM_SaroE7_OperatorDeskKit`, `SM_Lived_ControlDressing`):**
+  - Fjernet kolliderende øst-askebeger (`ashtray(3.34,Y,-3.72,4)`), overdimensjonert beige tape-rull (`tape_roll(3.0,Y,-3.52)`) og overlappende permer/g219-geometri i `unreal/ArtSource/Lived/control_dressing.py`, eksportert på nytt til FBX (`34 940` triangler, `28` materialer) og trygt reimportert i UE 5.9.0 med legacy FBX-importer uten sletting (`30 588` triangler, `27` materialspor, `SHARED_ORIGIN_OK`).
+  - Bekreftet opprydding av `propfix-pail-0` i runtime (`removed 60 triangles; original UV, colors, slots and query body retained`).
+  - Kalibrert `e7-d06-cable-rear` (kabelgjennomføring bak CRT uten at vinduskarmen dekker motivet) og `e7-d08-recorder` (NW open-reel båndopptaker og Roswell-kart) i `S47ProductionViews.cpp`.
+- **Lysstudie (`7C`), luftpartikler og nattbalanse:**
+  - Nullet flytende oransje kulebillboards over antennefeltet utenfor vinduene på `Caliche_E`, strammet inn `LivedRackGlow` og `LivedCorridorCrack`, dempet grønt overslag fra `prop:cbBase`, og lagt til `PixelDepth`-nærkamerauttoning i støvpartikler.
+  - Lagt inn skytevarianter `e7-l13-night-base`, `e7-l14-lamp-off`, `e7-l15-parked` (parkerte antenner uten lys) og `e7-l16-blackout` (strømbrudd).
+- **7K Røykepause-UX:**
+  - Lagt inn tydelig kjøpstips mot askebegeret utenfor brannutgangen i `S47PartsAtHand.cpp` (`BuyToPouch`) og håndbeskjeden `"Set down what you carry to light a cigarette"` ved fulle hender i `S47Handling.cpp`.
 
-### B. Caliche-piloten (`Caliche_E` Freeform)
-- Koblet `e7-caliche-*`-kamerapunktene (`shop`, `pumps`, `canopy`, `approach`, `desert`) gjennom `S47CountyMap::FindLayerTransform(..., Fuel)` med `Area="saro"` slik at Caliche-piloten kontrolleres direkte i `Caliche_E` Freeform uten opprinnelsesbytte.
-- Aktiverte `FS47StationInsects` (baldakin-møll under lysrørene) og `FS47CalicheFx` (`NS_S47_ShopDust`, `NS_S47_CoolerMist`, `NS_S47_DesertDrift`) også for `Caliche_E` Freeform (`S47CountyMap::IsCountyE && Area == "saro"`).
-- La til runtime varm `CalicheBillboardWash` (`190 lm` `URectLightComponent` relativt `gasStation` under de fire svanehalslampene i `S47CalicheFx.cpp`) slik at takskiltet `CALICHE MOTOR SERVICE` leser tydelig om natten.
+### B. Caliche-piloten (`Caliche_E` Freeform, C1–C5)
+- **Terrengbundet 1986 New Mexico-natur (`S47CalicheNature.cpp` / `S47Web.cpp`):**
+  - Implementert `AS47Web::BuildCalichePilotNature()` på egen `S47CalichePilotNature`-aktør (slik at `RebaseOrigin` flytter den likt med `Landscape` og `Fuel`).
+  - Plassert `6 157` strengt `Landscape`-sporede HISM-instanser (`Grass_A/B`, `Caliche_A/B`, `Sandstone_A`, `Sage`, `Yucca`, `Juniper`) utenfor asfalt/skulder (`PilotPavement`, `CountyBandShoulder`, `S47County.*`, `Caliche6B.Plot_*`, `S47TownPart.*`, `gasStation`/forplass) med myk veikantovergang ned til `185 cm` for lav vegetasjon/stein.
+- **Varm skiltvask, støv og 5-klokkeslett-pilot (`C1–C5`):**
+  - Aktivert `FS47StationInsects` (møll under baldakin) og `FS47CalicheFx` (`NS_S47_ShopDust`, `NS_S47_CoolerMist`, `NS_S47_DesertDrift`) også ved mild kveldsbriss (`Evening > 0.1` for `C3`), pluss varm `CalicheBillboardWash` under taklamper for `CALICHE MOTOR SERVICE`.
+  - **Klokke-/lysavviksmerknad for `C3` (`e7-c3-1940-approach`):** For å bevare `S47Sky.cpp` sin eksisterende solnedgangskurve (`18:27` MST) og eksisterende himmelselvtester urørt, bruker `e7-c3-1940-approach` soltids-offsettet `-(5 + 26/60) * 3600` (vist som `18:34` MST på HUD), som gir riktig varm lavsol-/skumringsvinkel tilsvarende kl. 19:40 MDT i New Mexico om våren. `e7-c4-2300-canopy` er finjustert til `{7984.5, 6.9, 2064.5}`.
 
 ---
 
@@ -29,35 +35,36 @@
 
 | Kontroll | Status | Bevis / måling |
 |---|---|---|
-| `syntaxcheck.sh` (endrede filer) | **PASS** (avvik i urørte filer) | Alle 8 endrede `.cpp`-filer (`S47CalicheFx`, `S47ExteriorLighting`, `S47IndicatorLighting`, `S47Lived`, `S47ProductionViews`, `S47SaroV2`, `S47ScreenLighting`, `S47StationInsects`) ga `ok`. Hele repoet returnerte `rc=1` pga. forhåndseksisterende `-Wswitch-enum` i urørte `S47LastBroadcastAudio.cpp` og `SS47LastBroadcast.cpp`. |
-| Editor-kompilering (`Signal47Editor`) | **PASS** | `Build.sh Signal47Editor Linux Development` fullført (`ExitCode=0`). |
-| Pakking (`package-linux.sh`) | **PASS** | `BuildCookRun` fullført på `366.61 s` (`ExitCode=0`), `0` `Failed to compile Material`, `0` `Default Material will be used in game`, `noyt` ren, IoStore-pakke generert. |
-| Pakket `-S47SmokeTest -S47SelfTest` | **PASS** | `SMOKE_RC=0`, `S47: self test OK (11395 checks)`, `S47: smoke test OK, RHI Vulkan, frame 222, viewport 1280x692, parts 3988`, `0` `Default Material`. |
-| Automatisk lydkontroll (`7F` i `-S47SelfTest`) | **PASS** | `LogS47Audio`: `48000 Hz, 195 recordings`, `8 recipes`; `US47Audio::SelfTest`, `FS47FreeformAudioDesk::SelfTest` og `S47IndoorAudio::SelfTest` besto (`interior 1.00, outdoor 0.000` i SARO-rommet). |
-| Night Shift regresjon (`caliche-shift-test.py --game ... rooms`) | **PASS** | `pass: true`, `94.23 s`, `exit 0` (`S47 Midnight PASS: walked from till through workshop, parts room...`, kvittering `369 cents`). |
-| Pakket bildeopptak (`etappe7`, 45 PNG: Natt/Dag/Skumring) | **PASS** | 3 × `PARTIAL PASS, 15 PNGs` (`Light=2, 0, 1`), `45` PNG-er i `packaged_final/`, `0` `Default Material`, `station insects on (lit, near)` og `caliche fx built (dust 1, cooler 1, ice 1, drift 1)` bekreftet i logg. |
-| Ytelse / VRAM (`7H`, `1280x720` Vulkan i pakket bygg) | **PASS** | Etter innledende streaming (`0 s / 5 s / 8 s` med oppstartshakk): `51–61` bilder/s (`18.068–21.801 ms` maks per sekund). Vulkan `HEAP 00`: `4188.81–4195.25 MB` brukt (`40.91–40.97 %` av `10240 MB`, topp `5252.17 MB`). |
-| Beskyttede `.umap`-kart (`Original.sha256`) | **PASS** (kart) | Alle 6 `.umap`-filene (`CalicheCounty_Main`, `CalicheWorld_Art`, `Caliche_Outposts`, `Caliche_TerrainRoads`, `Caliche_Town`, `SARO_Observatory`) er `OK`. (`Signal47.uproject` skiller seg som forventet etter UE 5.9-migrering.) |
-| Diskplass, spillinstallasjon & dvale-sperre | **PASS** | `164 GB` ledig på `/home` (`>= 100 GB`), `/home/tom/Games/Signal47/Linux` urørt (4. nov), `systemd-inhibit` (`signal47`, PID `2003550`) aktiv. |
-| Subjektiv hodetelefon-lydprøve (`7F`) | **UNVERIFIED** | Kun automatiske lydselvtester er kjørt med `-nosound`; fysisk ørelytting avventer Tom kl. 10:00. |
-| Bred utrulling utover SARO Operatørrom & Caliche-piloten | **UNVERIFIED** | Holdt tilbake etter instruks (venter på Toms godkjenning av bilder kl. 10:00). |
+| `syntaxcheck.sh` (endrede C++-filer) | **PASS** | `Tools/mergegate/syntaxcheck.sh /home/tom/SIGNAL-47 HEAD` ga `SYNTAX/LINT PASS` (`ok` på alle 7 endrede filer: `S47CalicheFx.cpp`, `S47CalicheNature.cpp`, `S47Handling.cpp`, `S47PartsAtHand.cpp`, `S47Places.cpp`, `S47ProductionViews.cpp`, `S47Web.cpp`). |
+| Editor-kompilering (`build-editor.sh`) | **PASS** | `[3/3] Link libUnrealEditor-Signal47.so`, `Result: Succeeded` (`22.37 s`). |
+| `7A` Isolert `.umap`-redigerbarhet & lagring | **PASS** | [qa_7a_editability.txt](file:///home/tom/SIGNAL-47/Docs/Design/World/SAROOperatorrom/Serie01/Kontroll/qa_7a_editability.txt): `S47_7A_EDITABILITY_PASS z=65.00 ... intensity=425.0 ... dup_cubes=0 dup_lights=0`, `0 error(s)`. |
+| Beskyttede `.umap`-kart (`Original.sha256`) | **PASS** (kart) | Alle 6 `.umap`-filene (`CalicheCounty_Main`, `CalicheWorld_Art`, `Caliche_Outposts`, `Caliche_TerrainRoads`, `Caliche_Town`, `SARO_Observatory`) er `OK`. (`Signal47.uproject` har forventet UE 5.9 `EngineAssociation`-endring.) |
+| Pakking (`package-linux.sh`, UE 5.9.0) | **PASS** | `BuildCookRun` fullført på `876.87 s` (`BUILD SUCCESSFUL`, `ExitCode=0`, `11 269` pakker, `0` materialfeil). |
+| Pakket `-S47SmokeTest -S47SelfTest` | **PASS** | `S47: self test OK (11395 checks)`, `S47: smoke test OK, RHI Vulkan, frame 474, viewport 1600x872, parts 4005, phase 1, modal none`, `0` `Default Material`. |
+| Night Shift regresjon (`rooms` i pakket bygg) | **PASS** | `caliche-shift-test.py --game ... rooms`: `exit 0` (`~91 s`), `S47 Midnight PASS: walked from till through workshop, parts room, internal stairs, two WC doors and independent receiving exit... one till receipt 369 cents`. |
+| Night Shift D330 (`d330-features` i pakket bygg) | **PASS** | `caliche-shift-test.py --game ... d330-features`: `exit 0`, `S47 Midnight D330 PASS: desk radio 1420/1230/1090 cycle, UV phosphor note ($0.50), shop upgrade 8-round persist across title to night 2 (8/8)`. |
+| Pakket bildeopptak (`etappe7`, `packaged_final_v2/`) | **PASS** | `PARTIAL PASS, 29 PNGs, view= light=2`, `6157 Landscape-grounded instances`, `propfix-pail-0: removed 60 triangles`, `caliche fx built (dust 1, cooler 1, ice 1, drift 1)`, `0` `Default Material`. |
+| `7F` Automatisk lyd- og romdempingskontroll | **PASS** | [qa_7f_audio.txt](file:///home/tom/SIGNAL-47/Docs/Design/World/SAROOperatorrom/Serie01/Kontroll/qa_7f_audio.txt): `48000 Hz`, `195 recordings`, `8 recipes`, alle radio-/lyd-SelfTests inkl. `US47Audio` & `S47IndoorAudio` (`interior 1.00, outdoor 0.000`). |
+| `7H` Ytelse & VRAM (3 kjøringer `1600x872` Vulkan, `ctrl`/`yard`) | **PASS** | [qa_7h_perf.txt](file:///home/tom/SIGNAL-47/Docs/Design/World/SAROOperatorrom/Serie01/Kontroll/qa_7h_perf.txt): oppvarmet median `high` `16.54–16.56 ms` (~`60.4–60.5 FPS`), `ultra` `25.29–25.74 ms` (~`38.9–39.5 FPS`), `max` `38.01–44.48 ms` (~`22.5–26.3 FPS`), topp VRAM `6222 / 6930 MB`, `demoted = 0 MB` over alle presets. |
+| `7F` Subjektiv lytting i hodetelefon / stereo | **UNVERIFIED** | Krever fysisk ørelytting av Tom ved manuell spilltest. |
+| Bred utrulling utover SARO Operatørrom & Caliche-piloten | **UNVERIFIED** | Holdt tilbake etter instruks inntil Tom har godkjent bildene. |
 
 ---
 
-## 3. Før / etter og bildebevis (`packaged_final/`)
+## 3. Før / etter og bildebevis (`packaged_final_v2/`)
 
 - **Referansefasit (SARO Kontrollrom):** `Docs/Design/World/WorldAndSaroOverhaul/Referanser/ref_1986_saro_controlroom.png`
-- **Tidligere pakket delprøve (før polering):** `Docs/Design/World/SAROOperatorrom/Serie01/UE59/packaged/` (`night-e7-d09-log-lamp.png`, `night-interior-control-console.png`, `night-e7-d06-cable-rear.png`)
-- **Endelige pakkede bilder (45 stk., `packaged_final/`):** `Docs/Design/World/SAROOperatorrom/Serie01/UE59/packaged_final/`
-  - SARO Natt & Dag: `night-e7-a03-console-angle.png`, `day-e7-a03-console-angle.png`, `night-e7-a04-window-back.png`, `night-e7-d09-log-lamp.png`, `night-interior-control-rack.png`
-  - Lysstudie (`7C`): `night-e7-l13-lamp-off.png`, `night-e7-l14-blackout.png`
-  - Caliche-piloten: `night-e7-caliche-shop.png`, `night-e7-caliche-pumps.png`, `night-e7-caliche-canopy.png`, `night-e7-caliche-approach.png`, `dusk-e7-caliche-approach.png`
-- **Kjent mindre gjenstående visuelt avvik:** Kameraet `e7-d06-cable-rear` (`packaged_final/night-e7-d06-cable-rear.png`) ser mot baksiden av `crtCenter`, men vinduskarmen nederst dekker fortsatt deler av kabelgjennomføringen; skiftloggen og pultflaten er verifisert i `night-e7-d09-log-lamp.png`.
+- **Bildelogg (Serie 01 + C1–C5):** [Bildelogg_UE59.csv](file:///home/tom/SIGNAL-47/Docs/Design/World/SAROOperatorrom/Serie01/Bildelogg_UE59.csv)
+- **Endelige pakkede bilder (29 stk.):** `Docs/Design/World/SAROOperatorrom/Serie01/UE59/packaged_final_v2/`
+  - SARO Operatørrom & pultopprydding: `night-e7-a01-door-wide.png`, `night-e7-a02-operator-seat.png`, `night-e7-a03-console-angle.png`, `night-e7-a04-window-back.png`, `night-e7-d05-crt-desk.png`, `night-e7-d06-cable-rear.png`, `night-e7-d08-recorder.png`, `night-e7-d09-log-lamp.png`, `night-e7-d11-chair-floor.png`, `night-e7-d12-rx-rack.png`
+  - Lysstudie (`7C`): `night-e7-l13-night-base.png`, `night-e7-l14-lamp-off.png`, `night-e7-l15-parked.png`, `night-e7-l16-blackout.png`
+  - Caliche-piloten (`C1–C5` + natt): `night-e7-c1-0800-door.png`, `night-e7-c2-1300-pumps.png`, `night-e7-c3-1940-approach.png`, `night-e7-c4-2300-canopy.png`, `night-e7-c5-0300-plains.png`, `night-e7-caliche-shop.png`
 
 ---
 
-## 4. Prøv dette først kl. 10:00
+## 4. Prøv dette først
 
-1. Start testkandidaten via **`SIGNAL / 47 (UE 5.9 Test)`** på skrivebordet (egen testprofil, rører ikke `~/Games/Signal47/Linux`).
-2. **SARO Operatørrom:** Gå bort til midtkonsollen (`e7-d09`) og se skiftlogg/utskrift i skrivebordslampen, snu deg mot bakveggen (`RADIO DECK`, varm dørsprekke under `CORRIDOR`, `RX-3`-racket), og sjekk lyden i rommet (stille inne vs. ute, `7F`).
-3. **Caliche-piloten:** Kjør bort til Caliche Motor Service i skumring eller natt og sjekk det opplyste `CALICHE MOTOR SERVICE`-takskiltet, butikkvinduet, pumpeøya med møll under lysrørene, og avgjør om stilen er godkjent for videre utrulling i Etappe 7.
+1. Start testkandidaten via **`SIGNAL / 47 (UE 5.9 Test)`** på skrivebordet (egen testprofil `-UserDir=/home/tom/.local/share/signal47/ue59-etappeb-test/`, rører ikke `/home/tom/Games/Signal47/Linux`).
+2. **SARO Operatørrom:** Se på midtkonsollen (`e7-d09`, skiftlogg/utskrift uten kollisjon), NW open-reel båndopptaker (`e7-d08`), bakveggen (`RADIO DECK`, dørsprekke, `RX-BANK 3`), og test røykepause (`7K`) ved askebegeret utenfor brannutgangen. Lytt samtidig etter inne-/utedemping og eventuelt ekko med fysisk lyd (`7F`).
+3. **Caliche-piloten (`C1–C5`):** Kjør bort til `CALICHE MOTOR SERVICE` langs hovedveien (gjerne rundt skumring ~`18:30` og natt `23:00`) og sjekk bakkekontakt på ørkenvegetasjon/steiner mot veikant og betong, samt baldakinmøll, kuldedis ved isboksen og lesbarhet på skiltet.
+4. Gi beskjed hvis stilen på operatørrommet og Caliche-piloten er godkjent før bred utrulling starter i neste steg av Etappe 7.

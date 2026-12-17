@@ -1,0 +1,47 @@
+# 7F Lydprøve og automatisert lydsjekk i pakket kandidat (UE 5.9.0)
+
+- **Dato / tidspunkt:** 2026-12-17 08:29 CET (pakket røyktest kjørt 07:27 UTC / 08:27 CET)
+- **Kandidat:** `/home/tom/scratch-bm/Signal47-day-20261106/e7-ue59-candidate/Linux/Signal47.sh` (`69453ee94`)
+- **Logg:** `/tmp/s47-e7-pkg-smoke/smoke.log`
+- **Kommando:**
+  `python3 ~/.claude/skills/signal47-nattskift/scripts/q.py /home/tom/scratch-bm/Signal47-day-20261106/e7-ue59-candidate/Linux/Signal47.sh -S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room -UserDir=/tmp/s47-e7-pkg-smoke -unattended -windowed -ResX=1600 -ResY=900 -log`
+
+## Hva som ble testet automatisk i pakket bygg
+- Lydkontekst og oppskrifter: `48000 Hz`, `195 recordings`, `8 recipes, staged recordings`.
+- Automatiske SelfTest-steg:
+  - `US47Audio::SelfTest`
+  - `FS47Radio::SelfTest`
+  - `FS47TripRadio::SelfTest`
+  - `FS47Score::SelfTest`
+  - `FS47MediaSource::SelfTest`
+  - `FS47RadioVoice::SelfTest`
+  - `SS47Ending::SelfTest`
+  - `FS47EngineSound::SelfTest`
+  - `S47SaroNoRadio::SelfTest`
+  - `FS47FieldRadio::SelfTest`
+  - `FS47RadioTips::SelfTest`
+  - `FS47FreeformAudioDesk::SelfTest`
+  - `S47IndoorAudio::SelfTest`
+- Samlet SelfTest-resultat: `11395 checks` fullført uten feil (`Default Material`-feil i loggen: `0`).
+- Romlig inne/ute-lydbalanse i SARO Operatørrom (`-S47Face=room`): `interior 1.00, outdoor 0.000` (`area saro, x 1.6 z 3.7`).
+
+## Råutskrift fra pakket logg
+```text
+[2026.12.17-07.27.09:136][  1]LogS47Audio: Display: S47: audio context 48000 Hz, 195 recordings
+[2026.12.17-07.27.09:168][  1]LogS47Audio: Display: S47: runtime sound design loaded: 8 recipes, staged recordings
+[2026.12.17-07.27.10:325][  1]LogS47HUD: Display: S47: self test step: US47Audio::SelfTest
+[2026.12.17-07.27.16:216][  1]LogS47HUD: Display: S47: self test step: FS47Radio::SelfTest & FS47TripRadio::SelfTest & FS47Score::SelfTest & FS47MediaSource::SelfTest & FS47RadioVoice::SelfTest
+[2026.12.17-07.27.22:887][  1]LogS47HUD: Display: S47: self test step: SS47Ending::SelfTest & FS47EngineSound::SelfTest
+[2026.12.17-07.27.25:023][  1]LogS47HUD: Display: S47: self test step: S47SaroNoRadio::SelfTest
+[2026.12.17-07.27.30:427][  1]LogS47HUD: Display: S47: self test step: FS47FieldRadio::SelfTest
+[2026.12.17-07.27.34:617][  1]LogS47HUD: Display: S47: self test step: FS47RadioTips::SelfTest
+[2026.12.17-07.27.38:102][  1]LogS47HUD: Display: S47: self test step: FS47FreeformAudioDesk::SelfTest
+[2026.12.17-07.27.38:107][  1]LogS47HUD: Display: S47: self test step: S47IndoorAudio::SelfTest
+[2026.12.17-07.27.38:768][  1]LogS47HUD: Display: S47: self test OK (11395 checks)
+[2026.12.17-07.27.39:999][  1]LogS47IndoorAudio: Display: S47: indoor quiet: SARO/Story room (space room), interior 1.00, outdoor 0.000 (area saro, x 1.6 z 3.7)
+[2026.12.17-07.27.50:161][474]LogS47HUD: Display: S47: smoke test OK, RHI Vulkan, frame 474, viewport 1600x872, parts 4005, phase 1, modal none
+```
+
+## Status
+- **7F Automatisert lyd- og romdempingskontroll (`US47Audio` + radio/felt/inne-mute + 11395 SelfTests):** PASS
+- **7F Subjektiv lytting i hodetelefon/stereo (ekko, frekvensbalanse, reel-to-reel/konsoll-tilbakemelding ved manuell spilling):** UNVERIFIED (venter på Tom)
