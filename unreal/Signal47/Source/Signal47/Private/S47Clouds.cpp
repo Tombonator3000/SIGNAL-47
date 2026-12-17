@@ -59,7 +59,7 @@ namespace
 	TAutoConsoleVariable<int32> CvNightLit(TEXT("s47.clouds.NightLit"), 1, TEXT("N92-NIGHT-CLOUD-LIGHT-20261205: the night's clouds faint blue-grey (a skyglow floor), lit from the moon's disc itself with silver toward it and a faint moon-lit body by phase and height, softer fringes. 0: as d277 (black holes in the stars)."));
 	TAutoConsoleVariable<float> CvNightFloor(TEXT("s47.clouds.NightFloor"), 10.f, TEXT("N92-NIGHT-CLOUD-LIGHT-20261205: the clouds' night floor (airglow, skyglow), times the night's own cloud ambient (.0035 .0045 .008) (with s47.clouds.NightLit 1)."));
 	TAutoConsoleVariable<float> CvNightMoonBody(TEXT("s47.clouds.NightMoonBody"), 6.f, TEXT("N92-NIGHT-CLOUD-LIGHT-20261205: a full moon high's light on the clouds' bodies, times the night's blue ambient .008, in the moon's cool colour (a half moon its share, none with no moon; with s47.clouds.NightLit 1)."));
-	TAutoConsoleVariable<float> CvNightThin(TEXT("s47.clouds.NightThin"), .85f, TEXT("N92-NIGHT-CLOUD-LIGHT-20261205: the night's cloud extinction, times (softer fringes; with s47.clouds.NightLit 1, not on the evening's deck)."));
+	TAutoConsoleVariable<float> CvNightThin(TEXT("s47.clouds.NightThin"), .76f, TEXT("N92-NIGHT-CLOUD-LIGHT-20261205: the night's cloud extinction, times (softer fringes; with s47.clouds.NightLit 1, not on the evening's deck)."));
 	// The way to the moon's disc (Unreal, world), handed over by the life each frame after the sky is drawn (S47SetCloudMoonDir).
 	FVector GCloudMoonDir = FVector::ZeroVector;
 	bool bGCloudMoonUp = false;
