@@ -1311,10 +1311,7 @@ void US47World::Roam(const FString& From)
 		}
 		if (bTruckHint)
 		{
-			if (S47CountyMap::IsCountyE(M && M->Web ? M->Web->GetWorld() : nullptr))
-				Say.Add(TEXT("MESA SERVICE & CALICHE: follow the highway south then west across the ravine to MESA Gas Station, then east past 1420 AM and south into Caliche. GARAGE RECEIVING: unload at the labeled table in the SARO garage, east wing."));
-			else
-				Say.Add(TEXT("CALICHE GAS STATION: south past the motel, west side of the highway, just past Mesa Diner. Parts 08:00-20:00, essentials after hours. GARAGE RECEIVING: unload at the labeled table in the SARO garage, east wing. Both are on the notebook map."));
+			Say.Add(TEXT("MESA SERVICE & CALICHE: follow the highway south then west across the ravine to MESA Gas Station, then east past 1420 AM and south into Caliche. GARAGE RECEIVING: unload at the labeled table in the SARO garage, east wing."));
 		}
 		else if (!bFreeform && FirstTime(TEXT("roam"))) Say.Add(TEXT("On the highway, stop at the motel or the diner."));
 		if (Say.Num()) Toast(FString::Join(Say, TEXT(" ")), bTruckHint ? 12.f : 5.5f);

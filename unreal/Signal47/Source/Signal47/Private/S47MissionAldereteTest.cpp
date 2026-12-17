@@ -84,7 +84,7 @@ namespace S47MissionAldTest
  }
  FVector Ground(double X,double Z)
  {
-  if(US47Main* M=S.Cur.Get();M&&M->Web&&S47CountyMap::IsCountyE(M->Web->GetWorld()))
+  if(US47Main* M=S.Cur.Get();M&&M->Web)
   {
    if(UWorld* W=M->Web->GetWorld())
    {
@@ -883,7 +883,6 @@ namespace S47MissionAldereteTest
   if(Now<S.Hold)return;
   if(S.Stage==0)
   {
-   if(!S47CountyMap::IsCountyE(M->Web->GetWorld())&&!S47FarmWorld::Ready(M)){if(Now-S.At>30)Finish(M,TEXT("gården ble ikke klar"));return;}
    if(M->UI)M->UI->Close(true);
    // The ordinary start, past the first shift: night one at 21:40, at SARO, the mission not yet opened.
    auto Save=M->Flow->GameState();

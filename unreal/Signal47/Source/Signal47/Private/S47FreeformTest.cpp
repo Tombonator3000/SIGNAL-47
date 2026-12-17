@@ -3423,7 +3423,7 @@ void FS47FreeformTest::Step(double Dt)
       &&Normal.Area==TEXT("farm")&&Normal.Id==Def->AnchorId&&Shift.Area==TEXT("saro")&&Shift.Kind==TEXT("lure")
       &&Shift.Id==TEXT("gate_west")&&Shift.Actor==Next.Actor&&Shift.Actor.IsValid()&&Shift.Actor->IsA<ATargetPoint>()
       &&Shift.Actor->ActorHasTag(FName(TEXT("S47Anchor.saro.lure.gate_west")))&&Shift.Actor->GetLevel()->bIsVisible
-      &&(S47CountyMap::IsCountyE(Shift.Actor->GetWorld())?Shift.Actor->GetLevel()==S47CountyMap::FindLayer(Shift.Actor->GetWorld(),S47CountyMap::Saro):UWorld::RemovePIEPrefix(Shift.Actor->GetOutermost()->GetName())==TEXT("/Game/Signal47/Maps/SARO_Observatory"))
+      &&Shift.Actor->GetLevel()==S47CountyMap::FindLayer(Shift.Actor->GetWorld(),S47CountyMap::Saro)
       &&Shift.Actor->GetActorLocation().Equals(West,.1)&&S47Three::ToUE(S47FieldFrame::Scene(Shift,TEXT("saro"))).Equals(West,.1)
       &&M->Audio&&M->Omen&&!F.HasFinding(TEXT("field_manifest_d2_gate_west"))&&!F.HasFinding(TEXT("field_manifest_d2_windmill_pad"))
       &&S47LoudSlots::Tonight().Night==2&&S47LoudSlots::Tonight().Used==0&&S47LoudSlots::Tonight().Spent==0,

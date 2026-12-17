@@ -36,21 +36,6 @@ namespace
 	// Critic round 4: at night a ragged orange cloud hung beside each head (the head's own volumetric shadow cut into the coarse fog
 	// froxels, and the glint half behind the bowl). The scattering is off for the heads, the glint smaller and up inside the bowl.
 	constexpr float StreetGlint = .16f, StreetGlintGain = .5f, StreetScatter = 0.f;
-	// Critic round 4: two soft orange discs stood over Caliche at noon. Every one of the town's runtime glows is a visible node of its
-	// own (world.town.runtime.glows[N]), lit day and night in Freeform (the town's timetable does not run there); only the street
-	// lamps' were masked. The rest (the radio mast's two red beacons with six-metre halos, signs, windows, the crossing signal) get
-	// the night mask here, halos over three metres come down to at most 2.5 m, and the crossing signal (0 and 1, blinking in Story)
-	// keeps a lens-sized glint and no halo. Per world: the glow nodes this owns.
-	TMap<TWeakObjectPtr<const AS47Web>, TArray<int32>>& TownNightGlows() { static TMap<TWeakObjectPtr<const AS47Web>, TArray<int32>> A; return A; }
-	// TOWN-LOOK2-20261119 (critic: the mast beacon a blurry red disc): the radio mast's red obstruction lamps are a small sharp lens
-	// that flashes as an L-864 beacon does (30 a minute, a third of the period on, a short rise and fall), dark by day. Per world:
-	// (node, point) of each.
-	TMap<TWeakObjectPtr<const AS47Web>, TArray<TPair<int32, int32>>>& TownBeacons() { static TMap<TWeakObjectPtr<const AS47Web>, TArray<TPair<int32, int32>>> A; return A; }
-	float BeaconFlash(double T, double Phase)
-	{
-		const double P = FMath::Frac(T / 2.0 + Phase);
-		return P < .06 ? float(P / .06) : P < .30 ? 1.f : P < .36 ? float(1 - (P - .30) / .06) : 0.f;
-	}
 	// SARO-ENTRANCE-20261203 (s47.look.SaroLightB12Fixture): the B-12 comparison vane's reference lamp (S47Exterior_B12Reference) stood in
 	// the air 65 cm before the vane with only a glint. Its fixture: a gooseneck from the vane's top edge (the vane, yard.vane, a 34 x 136 cm
 	// board centred at (9.9, 2.35, -18.35), facing +z), a small hood round the light and a lens in its mouth lit with the lamp. Built once,
@@ -357,29 +342,6 @@ void AS47Web::BuildExteriorLighting()
 			if (G->Pos.IsValidIndex(I * 2 + 1)) G->SetSize(I * 2 + 1, 0.f);
 		}
 	}
-	if (!bCountyE)
-	{
-		TArray<int32>& Night = TownNightGlows().FindOrAdd(this);
-		Night.Reset();
-		TArray<TPair<int32, int32>>& Beacons = TownBeacons().FindOrAdd(this);
-		Beacons.Reset();
-		for (int32 N = 0; N < 64; ++N)
-		{
-			const bool bLamp = N >= 2 && N <= 15; // the seven street lamps' glint and halo, above
-			const int32 Node = Handle(FString::Printf(TEXT("world.town.runtime.glows[%d]"), N));
-			FS47GlowPoints* G = Glow(Node);
-			if (bLamp || !G || G->Num() < 1) continue;
-			if (N <= 1) { G->SetSize(0, N == 0 ? .3f : 0.f); continue; } // the crossing signal: a lens, no halo, its own blink
-			if (G->Size[0] > 3.f) G->SetSize(0, FMath::Min(2.5f, G->Size[0] * .4f));
-			// (red and high: the mast's obstruction lamps; a lens of 45 cm, flashed below, not in the night list)
-			bool bBeacon = false;
-			for (int32 K = 0; K < G->Num(); ++K)
-				if (G->Col.IsValidIndex(K) && G->Col[K].R > .5f && G->Col[K].G < .3f * G->Col[K].R && G->Col[K].B < .3f * G->Col[K].R && G->Pos[K].Y > 12)
-				{ G->SetSize(K, .45f); G->SetBlink(K, FVector2D::ZeroVector); Beacons.Emplace(Node, K); bBeacon = true; }
-			if (!bBeacon) Night.Add(Node);
-		}
-		UE_LOG(LogTemp, Display, TEXT("S47: town mast beacons: %d red obstruction lamps flash (L-864, 30 a minute, 45 cm lens)"), Beacons.Num());
-	}
 	// Only the four exported lamp-bulb faces use this material in the yard. Resolve their
 	// material id through Nodes.Mats and then their named GLB slot; never assume slot zero.
 	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
@@ -422,35 +384,6 @@ void AS47Web::UpdateExteriorLighting()
 	const FVector Camera = S47Three::ToThree(Eye);
 	const int32 Court = FloodSet(TEXT("court"));
 	const int32 HeroSite = FloodSet(TEXT("site"));
- if (!S47CountyMap::IsCountyE(GetWorld()))
- {
- // These legacy sprites retain their original coordinates for station/town event lookup.
- // Apply an output mask without rebinding them to the displaced native fixture apertures.
- if (FS47GlowPoints* G = Glow(TEXT("world.site.glow.points")))
- {
-  const int32 Field = FloodSet(TEXT("field"));
-  G->SetOutputScale(3, ExteriorDaylightMask(Field, 2));
-  G->SetOutputScale(6, ExteriorDaylightMask(Field, 3));
-  G->SetOutputScale(10, ExteriorDaylightMask(Field, 5));
- }
- if (const TArray<int32>* Night = TownNightGlows().Find(this))
- {
-  // (the first street lamp's photocell stands for the town's night)
-  const float Dark = ExteriorDaylightMask(FloodSet(TEXT("town")), 1);
-  for (const int32 Node : *Night) if (FS47GlowPoints* G = Glow(Node)) G->SetOutputScale(0, Dark);
-  if (const TArray<TPair<int32, int32>>* Beacons = TownBeacons().Find(this))
-  {
-   const double T = GetWorld() ? GetWorld()->GetTimeSeconds() : 0;
-   for (const TPair<int32, int32>& B : *Beacons) if (FS47GlowPoints* G = Glow(B.Key)) G->SetOutputScale(B.Value, Dark * BeaconFlash(T, B.Value * .5));
-  }
- }
- if (FS47GlowPoints* G = Glow(TEXT("world.town.glow.points")))
-  for (int32 I = 1; I <= 7; ++I)
-  {
-   const float Mask = ExteriorDaylightMask(FloodSet(TEXT("town")), I);
-   G->SetOutputScale(I * 2, Mask); G->SetOutputScale(I * 2 + 1, Mask);
-  }
- }
 	TMap<UMaterialInstanceDynamic*, float> Emission;
 	// SARO-FAR-20261201: shown but for the area roots Enter hid (in SARO's own area the same as Shown)
 	const bool bFarOn = FS47SaroHero::FarOn();

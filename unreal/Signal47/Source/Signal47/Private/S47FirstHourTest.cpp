@@ -537,19 +537,15 @@ namespace S47FirstHourLocal
 {
  static FVector FarmParkSpot(US47Main* M)
  {
-  if(M&&M->Web&&S47CountyMap::IsCountyE(M->Web->GetWorld()))
+  FVector2D FarmAt(98,212);
+  if(const FS47Missions* X=Mis(M))X->BarnRoad(FarmAt);
+  FVector P=S47OpenLand::FromRoad(TEXT("saro"),FarmAt.X-24.,FarmAt.Y);
+  if(M&&M->Web)if(UWorld* W=M->Web->GetWorld())
   {
-   FVector2D FarmAt(98,212);
-   if(const FS47Missions* X=Mis(M))X->BarnRoad(FarmAt);
-   FVector P=S47OpenLand::FromRoad(TEXT("saro"),FarmAt.X-24.,FarmAt.Y);
-   if(UWorld* W=M->Web->GetWorld())
-   {
-    FHitResult Hit;const FVector Start=S47Three::ToUE(FVector(P.X,500.,P.Z)),End=S47Three::ToUE(FVector(P.X,-500.,P.Z));
-    if(W->LineTraceSingleByChannel(Hit,Start,End,ECC_WorldStatic))P.Y=Hit.ImpactPoint.Z/100.;
-   }
-   return P;
+   FHitResult Hit;const FVector Start=S47Three::ToUE(FVector(P.X,500.,P.Z)),End=S47Three::ToUE(FVector(P.X,-500.,P.Z));
+   if(W->LineTraceSingleByChannel(Hit,Start,End,ECC_WorldStatic))P.Y=Hit.ImpactPoint.Z/100.;
   }
-  return S47FarmWorld::RoadToArea(TEXT("saro"),FVector(1.8,S47RoadTerrain::SurfaceY(1.8,230),230));
+  return P;
  }
 }
 bool S47FirstHourTest::ParkByFarm(US47Main* M)
@@ -608,7 +604,6 @@ namespace S47FirstHourTest
   if(Now<S.Hold)return;
   if(S.Stage==0)
   {
-   if(!S47CountyMap::IsCountyE(M->Web->GetWorld())&&!S47FarmWorld::Ready(M)){if(Now-S.At>30)Finish(M,TEXT("the farm did not come ready"));return;}
    if(M->UI)M->UI->Close(true);
    // A new game's first day at 10:30, at SARO, the first shift over, no mission yet: the first hour from its first beat.
    auto Save=M->Flow->GameState();
