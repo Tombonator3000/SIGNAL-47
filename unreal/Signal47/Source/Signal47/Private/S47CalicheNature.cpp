@@ -2,6 +2,7 @@
 #include "S47Web.h"
 #include "S47CountyMap.h"
 #include "S47RoadTerrain.h"
+#include "S47SaroSurfaces.h"
 #include "S47Three.h"
 #include "S47GrassWind.h"
 #include "CollisionQueryParams.h"
@@ -252,6 +253,15 @@ void AS47Web::BuildCalichePilotNature()
 		Existing->Destroy();
 		CalichePilotNatureActor.Reset();
 	}
+	if (ULevel* Persist = World->PersistentLevel)
+	{
+		TArray<AActor*> OldSaroHosts;
+		for (AActor* Actor : Persist->Actors)
+		{
+			if (IsValid(Actor) && Actor->ActorHasTag(TEXT("S47SaroPilotNature"))) OldSaroHosts.Add(Actor);
+		}
+		for (AActor* OldHost : OldSaroHosts) OldHost->Destroy();
+	}
 
 	// Collect highway asphalt, gravel shoulders, and County building/plot footprints so desert
 	// flora never protrudes into roads, curbs, canopies, or neighboring town plots.
@@ -268,13 +278,14 @@ void AS47Web::BuildCalichePilotNature()
 		for (AActor* Actor : Persist->Actors)
 		{
 			if (!IsValid(Actor)) continue;
-			const bool bRoad = Actor->ActorHasTag(TEXT("Caliche6B.SARO_GarageApproach")) ||
+			const bool bGarage = Actor->ActorHasTag(TEXT("Caliche6B.SARO_GarageApproach"));
+			const bool bRoad = bGarage ||
 				Actor->Tags.ContainsByPredicate([](FName Tag) { return Tag.ToString().StartsWith(TEXT("Caliche6B.Road_")); });
 			if (bRoad)
 			{
 				TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Parts(Actor);
 				for (const auto* Part : Parts)
-					if (IsValid(Part) && (Part->GetFName() == TEXT("PilotPavement") || Part->GetFName() == TEXT("CountyBandShoulder")))
+					if (IsValid(Part) && (Part->GetFName() == TEXT("PilotPavement") || Part->GetFName() == TEXT("CountyBandShoulder") || (bGarage && Part->GetFName() == TEXT("GarageGravel"))))
 						RoadBands.Add(Part);
 			}
 			const bool bSite = Actor->Tags.ContainsByPredicate([](FName Tag)
@@ -821,4 +832,297 @@ void AS47Web::BuildCalichePilotNature()
 
 	UE_LOG(LogS47CalicheNature, Display, TEXT("S47: pilot nature ready in Caliche_E: %d scrub HISM + %d NM rock/cactus HISM + %d NM fallback static + %d bay props + %d decals (%d HISM comps) around FuelFrame=(%.0f,%.0f,%.0f)"),
 		Total, NmHismCount, NmStaticFallbackCount, StoryPropCount, DecalCount, Components, FuelFrame.GetLocation().X, FuelFrame.GetLocation().Y, FuelFrame.GetLocation().Z);
+
+	// Bolke 5A: SARO yard & north-window desert view (a01, a02, d08, l15, l16) in Caliche_E.
+	// Spawns a separate SARO-local host actor so RebaseOrigin shifts it accurately with Landscape.
+	FTransform SaroFrame;
+	if (!S47CountyMap::FindLayerTransform(World, S47CountyMap::Saro, SaroFrame)) return;
+
+	// Collect SARO field gravel zones (fSpine, fRow*, fSpur:*) and driveway spurs so no desert plants block array tracks.
+	TArray<FS47Rect> SaroFieldZones;
+	if (const TPair<TArray<FS47Rect>, TArray<FS47Rect>>* SaroWalkPair = Walks.Find(TEXT("saro")))
+	{
+		for (const FS47Rect& Zone : SaroWalkPair->Key)
+		{
+			if (Zone.Id == TEXT("fSpine") || Zone.Id.StartsWith(TEXT("fRow")) || Zone.Id.StartsWith(TEXT("fSpur:")) || Zone.Id.StartsWith(TEXT("fApron:")))
+			{
+				SaroFieldZones.Add(Zone);
+			}
+		}
+	}
+
+	const double SaroBaseZ = SaroFrame.GetLocation().Z;
+	auto TraceSaroLandOnly = [World, SaroBaseZ](const FVector2D& WorldXY, FVector& OutPoint, FVector& OutNormal) -> bool
+	{
+		TArray<FHitResult> Hits;
+		const FVector Start(WorldXY.X, WorldXY.Y, SaroBaseZ + 8000.0);
+		const FVector End(WorldXY.X, WorldXY.Y, SaroBaseZ - 8000.0);
+		World->LineTraceMultiByObjectType(Hits, Start, End,
+			FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(S47SaroPilotNature), true));
+		const FHitResult* Land = nullptr;
+		double HighestNonLandZ = -TNumericLimits<double>::Max();
+		for (const FHitResult& Hit : Hits)
+		{
+			const AActor* Owner = Hit.GetActor();
+			if (!Owner || Hit.bStartPenetrating) continue;
+			const FName Cls = Owner->GetClass()->GetFName();
+			if (Cls == TEXT("Landscape") || Cls == TEXT("LandscapeStreamingProxy"))
+			{
+				if (!Land || Hit.ImpactPoint.Z > Land->ImpactPoint.Z) Land = &Hit;
+			}
+			else
+			{
+				HighestNonLandZ = FMath::Max(HighestNonLandZ, Hit.ImpactPoint.Z);
+			}
+		}
+		if (!Land || Land->ImpactNormal.Z < 0.88) return false;
+		if (HighestNonLandZ > Land->ImpactPoint.Z - 120.0 && HighestNonLandZ < Land->ImpactPoint.Z + 900.0) return false;
+		OutPoint = Land->ImpactPoint;
+		OutNormal = Land->ImpactNormal.GetSafeNormal();
+		return true;
+	};
+
+	auto CanPlaceAtSaro = [&](double SaroX, double SaroZ, double RoadMarginCm, double DishPadCm, bool bClearFence, FVector& OutPoint, FVector& OutNormal) -> bool
+	{
+		// Keep SARO operations building, north concrete apron/walks (Z>=-11.2), south courtyard/walks, asphalt lot, and driveway approaches clear.
+		if (SaroX >= -22.5 && SaroX <= 44.5 && SaroZ >= -7.4 && SaroZ <= 28.5) return false;
+		if (SaroX >= -18.0 && SaroX <= 16.0 && SaroZ >= -11.2 && SaroZ <= -7.4) return false;
+		if (S47SaroSurfaces::OnAsphalt(SaroX, SaroZ)) return false;
+		// Keep north array gate paved path (X=-3.2..1.2) and north service walkway/steps (X=5.0..13.8) completely clear.
+		if (SaroZ >= -21.5 && SaroZ <= -7.4 && ((SaroX >= -3.2 && SaroX <= 1.2) || (SaroX >= 5.0 && SaroX <= 13.8))) return false;
+		// Keep north (Z=-20), east (X=46.5), and south (Z=34.5) fences clear with generous post clearance.
+		const double FencePadM = bClearFence ? 1.85 : 0.90;
+		if (FMath::Abs(SaroZ - (-20.0)) < FencePadM) return false;
+		if (SaroZ >= -20.5 && SaroZ <= 35.0 && FMath::Abs(SaroX - 46.5) < FencePadM) return false;
+		if (SaroX >= -19.0 && SaroX <= 47.0 && FMath::Abs(SaroZ - 34.5) < FencePadM) return false;
+		// Keep array gravel tracks (fSpine, fRow*, fSpur:*) clear with margin.
+		const double TrackPadM = bClearFence ? 0.90 : 0.35;
+		for (const FS47Rect& Zone : SaroFieldZones)
+		{
+			if (SaroX >= Zone.MinX - TrackPadM && SaroX <= Zone.MaxX + TrackPadM &&
+				SaroZ >= Zone.MinZ - TrackPadM && SaroZ <= Zone.MaxZ + TrackPadM) return false;
+		}
+		if (SaroZ < -20.0 && FMath::Abs(SaroX + 1.0) < 1.8 + TrackPadM) return false;
+
+		for (int32 DI = 0; DI < Dishes.Num(); ++DI)
+		{
+			const double DistM = FMath::Sqrt(FMath::Square(SaroX - Dishes[DI].X) + FMath::Square(SaroZ - Dishes[DI].Z));
+			const double ClearM = FMath::Max(9.0, Dishes[DI].Scale * 9.0) + DishPadCm / 100.0;
+			if (DistM < ClearM) return false;
+		}
+
+		const FVector ProbeWorld = SaroFrame.TransformPosition(S47Three::ToUE(SaroX, 0.0, SaroZ));
+		FVector LandPt, LandNorm;
+		if (!TraceSaroLandOnly(FVector2D(ProbeWorld.X, ProbeWorld.Y), LandPt, LandNorm)) return false;
+		if (NearRoadBand(LandPt, RoadMarginCm)) return false;
+
+		static const FVector2D Offsets[4] = { {150.0, 0.0}, {-150.0, 0.0}, {0.0, 150.0}, {0.0, -150.0} };
+		for (const FVector2D& Off : Offsets)
+		{
+			FVector SubPt, SubNorm;
+			if (!TraceSaroLandOnly(FVector2D(LandPt.X + Off.X, LandPt.Y + Off.Y), SubPt, SubNorm) ||
+				FMath::Abs(SubPt.Z - LandPt.Z) > 55.0) return false;
+		}
+		OutPoint = LandPt;
+		OutNormal = LandNorm;
+		return true;
+	};
+
+	TArray<FPilotBatch> SaroBatches;
+	for (const FPilotBatch& SrcBatch : Batches)
+	{
+		SaroBatches.Add(FPilotBatch{ SrcBatch.Spec, SrcBatch.Mesh, {}, {} });
+	}
+	int32 SaroTotal = 0;
+	constexpr int32 SaroTargetMax = 1450;
+	FRandomStream SaroRng(19860429);
+
+	auto TryAddSaroScrub = [&](double SaroX, double SaroZ, bool bLowOnly)
+	{
+		if (SaroTotal >= SaroTargetMax) return;
+		const int32 BatchIdx = WeightedPool[SaroRng.RandRange(0, WeightedPool.Num() - 1)];
+		FPilotBatch& Batch = SaroBatches[BatchIdx];
+		if (Batch.Spec->bFarOnly) return;
+		const FString IdStr(Batch.Spec->Id);
+		if (bLowOnly && !IdStr.StartsWith(TEXT("Grass_")) && !IdStr.StartsWith(TEXT("Caliche_")) && !IdStr.StartsWith(TEXT("Sandstone_"))) return;
+
+		FVector GroundPt, GroundNorm;
+		if (!CanPlaceAtSaro(SaroX, SaroZ, FMath::Max(200.0, Batch.Spec->RoadMarginCm), 0.0, !bLowOnly, GroundPt, GroundNorm)) return;
+
+		const double Scale = SaroRng.FRandRange(Batch.Spec->MinScale, Batch.Spec->MaxScale) * (bLowOnly ? 0.85 : 0.95);
+		const double ZScale = Scale * SaroRng.FRandRange(0.88, 1.12);
+		const FVector TiltedUp = FMath::Lerp(FVector::UpVector, GroundNorm, 0.45).GetSafeNormal();
+		const FQuat SlopeQuat = FQuat::FindBetweenNormals(FVector::UpVector, TiltedUp);
+		const FQuat YawQuat(FVector::UpVector, FMath::DegreesToRadians(SaroRng.FRandRange(0.0, 360.0)));
+		const FVector PlacedLoc = GroundPt - FVector(0.0, 0.0, Batch.Spec->EmbedCm);
+		const FTransform Xform(SlopeQuat * YawQuat, PlacedLoc, FVector(Scale, Scale, ZScale));
+		if (IdStr == TEXT("Caliche_B") || IdStr == TEXT("Sandstone_A")) Batch.Tiny.Add(Xform);
+		else Batch.Normal.Add(Xform);
+		++SaroTotal;
+	};
+
+	// 1) North window foreground strip (between north concrete apron Z=-11.2 and array fence Z=-20).
+	for (int32 K = 0; K < 520 && SaroTotal < SaroTargetMax; ++K)
+	{
+		const double SX = SaroRng.FRandRange(-18.5, 36.0);
+		const double SZ = SaroRng.FRandRange(-18.0, -11.4);
+		TryAddSaroScrub(SX, SZ, K % 4 != 0);
+	}
+	// 2) Array field desert scrub beyond fence (Z=-140..-21.5, preserving 9 m+ dish clearance).
+	for (int32 K = 0; K < 1800 && SaroTotal < SaroTargetMax; ++K)
+	{
+		const double SX = SaroRng.FRandRange(-78.0, 78.0);
+		const double SZ = SaroRng.FRandRange(-145.0, -21.5);
+		TryAddSaroScrub(SX, SZ, false);
+	}
+	// 3) East/west yard perimeter flanks.
+	for (int32 K = 0; K < 380 && SaroTotal < SaroTargetMax; ++K)
+	{
+		const bool bEast = (K % 2) == 0;
+		const double SX = bEast ? SaroRng.FRandRange(43.5, 68.0) : SaroRng.FRandRange(-52.0, -31.0);
+		const double SZ = SaroRng.FRandRange(-18.0, 36.0);
+		TryAddSaroScrub(SX, SZ, false);
+	}
+
+	// Low-profile NM rocks & Cactus11 (never BranchCactus/saguaro) around SARO yard & array field.
+	static const FNmFeatureSpec SaroNmSpecs[] = {
+		{ TEXT("SaroCactus11"),    TEXT("/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_Cactus11.SM_Fab1123_Cactus11"),       14, 220, 320.0, 0.72, 1.05,  7.0 },
+		{ TEXT("SaroClusterRock"), TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_ClusterRock.SM_Fab1116_ClusterRock"), 16, 240, 260.0, 0.48, 0.85, 13.0 },
+		{ TEXT("SaroPileRock"),    TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_PileRock.SM_Fab1116_PileRock"),       18, 220, 240.0, 0.42, 0.80, 10.0 },
+	};
+	TArray<FNmBatch> SaroNmBatches;
+	for (const FNmFeatureSpec& NmSpec : SaroNmSpecs)
+	{
+		UStaticMesh* NmMesh = LoadObject<UStaticMesh>(nullptr, NmSpec.AssetPath);
+		bool bSupportsHism = false;
+		bool bDisableNanite = false;
+		if (!VerifyNmMeshMaterials(NmMesh, bSupportsHism, bDisableNanite)) continue;
+		FNmBatch NmBatch;
+		NmBatch.Spec = &NmSpec;
+		NmBatch.Mesh = NmMesh;
+		NmBatch.bUseHism = bSupportsHism;
+		NmBatch.bForceDisableNanite = bDisableNanite;
+		const int32 MaxTries = NmSpec.TargetCount * 18;
+		const bool bIsSaroCactus = FCString::Strcmp(NmSpec.Name, TEXT("SaroCactus11")) == 0;
+		const bool bIsSaroPile = FCString::Strcmp(NmSpec.Name, TEXT("SaroPileRock")) == 0;
+		for (int32 TryIdx = 0; TryIdx < MaxTries && NmBatch.Transforms.Num() < NmSpec.TargetCount; ++TryIdx)
+		{
+			const bool bForeSand = (bIsSaroCactus && NmBatch.Transforms.Num() < 4) || (bIsSaroPile && (TryIdx % 3 == 0));
+			const bool bNearFenceNorth = bIsSaroCactus && !bForeSand && NmBatch.Transforms.Num() < 8;
+			const double SX = bForeSand ? SaroRng.FRandRange(-13.5, -4.2)
+				: bNearFenceNorth ? SaroRng.FRandRange(-16.0, 18.0)
+				: SaroRng.FRandRange(-68.0, 68.0);
+			const double SZ = bForeSand ? SaroRng.FRandRange(-17.6, -12.0)
+				: bNearFenceNorth ? SaroRng.FRandRange(-32.0, -22.5)
+				: SaroRng.FRandRange(-115.0, -22.2);
+			FVector GroundPt, GroundNorm;
+			if (!CanPlaceAtSaro(SX, SZ, NmSpec.RoadMarginCm, 120.0, true, GroundPt, GroundNorm)) continue;
+			const double XYScale = SaroRng.FRandRange(NmSpec.MinScale, NmSpec.MaxScale);
+			const double ZScale = XYScale * SaroRng.FRandRange(0.85, 1.05);
+			const FVector TiltedUp = FMath::Lerp(FVector::UpVector, GroundNorm, 0.40).GetSafeNormal();
+			const FQuat SlopeQuat = FQuat::FindBetweenNormals(FVector::UpVector, TiltedUp);
+			const FQuat YawQuat(FVector::UpVector, FMath::DegreesToRadians(SaroRng.FRandRange(0.0, 360.0)));
+			NmBatch.Transforms.Add(FTransform(SlopeQuat * YawQuat, GroundPt - FVector(0.0, 0.0, NmSpec.EmbedCm), FVector(XYScale, XYScale, ZScale)));
+		}
+		if (!NmBatch.Transforms.IsEmpty()) SaroNmBatches.Add(MoveTemp(NmBatch));
+	}
+
+	if (SaroTotal > 0 || !SaroNmBatches.IsEmpty())
+	{
+		FActorSpawnParameters SaroSpawn;
+		SaroSpawn.Owner = this;
+		SaroSpawn.OverrideLevel = World->PersistentLevel;
+		AActor* SaroHost = World->SpawnActor<AActor>(AActor::StaticClass(), SaroSpawn);
+		if (IsValid(SaroHost))
+		{
+			SaroHost->Tags.Add(TEXT("S47SaroPilotNature"));
+			USceneComponent* SaroRoot = NewObject<USceneComponent>(SaroHost, TEXT("SaroPilotNatureRoot"));
+			SaroRoot->SetMobility(EComponentMobility::Movable);
+			SaroHost->SetRootComponent(SaroRoot);
+			SaroRoot->RegisterComponent();
+			SaroHost->SetActorTransform(FTransform(SaroFrame.TransformPosition(S47Three::ToUE(0.0, 0.0, -35.0))));
+
+			int32 SaroComps = 0;
+			for (const FPilotBatch& Batch : SaroBatches)
+			{
+				auto EmitSaroHism = [&](const TArray<FTransform>& Instances, bool bTiny, bool bCastShadow)
+				{
+					if (Instances.IsEmpty()) return;
+					UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(SaroHost,
+						*FString::Printf(TEXT("SaroNature_%s%s"), Batch.Spec->Id, bTiny ? TEXT("_Tiny") : TEXT("")));
+					C->SetMobility(EComponentMobility::Movable);
+					C->SetStaticMesh(Batch.Mesh);
+					C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					C->SetCastShadow(bCastShadow);
+					S47GrassWind::Apply(C, Batch.Spec->Id);
+					const int32 CullCm = Batch.Spec->CullMetres * 100;
+					C->SetCullDistances(FMath::RoundToInt(CullCm * 0.82), CullCm);
+					C->bAutoRebuildTreeOnInstanceChanges = false;
+					C->SetupAttachment(SaroRoot);
+					C->RegisterComponent();
+					for (const FTransform& InstXform : Instances) C->AddInstance(InstXform, true);
+					C->BuildTreeIfOutdated(false, true);
+					++SaroComps;
+				};
+				EmitSaroHism(Batch.Normal, false, Batch.Spec->bShadow);
+				EmitSaroHism(Batch.Tiny, true, false);
+			}
+
+			int32 SaroNmCount = 0;
+			for (const FNmBatch& NmBatch : SaroNmBatches)
+			{
+				if (NmBatch.bUseHism)
+				{
+					UHierarchicalInstancedStaticMeshComponent* HismComp = NewObject<UHierarchicalInstancedStaticMeshComponent>(SaroHost,
+						*FString::Printf(TEXT("SaroNM_%s"), NmBatch.Spec->Name));
+					HismComp->SetMobility(EComponentMobility::Movable);
+					HismComp->SetStaticMesh(NmBatch.Mesh);
+					HismComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					HismComp->SetCastShadow(true);
+					if (NmBatch.bForceDisableNanite) HismComp->SetForceDisableNanite(true);
+					const int32 CullCm = NmBatch.Spec->CullMetres * 100;
+					HismComp->SetCullDistances(FMath::RoundToInt(CullCm * 0.82), CullCm);
+					HismComp->bAutoRebuildTreeOnInstanceChanges = false;
+					HismComp->SetupAttachment(SaroRoot);
+					HismComp->RegisterComponent();
+					for (const FTransform& InstXform : NmBatch.Transforms) HismComp->AddInstance(InstXform, true);
+					HismComp->BuildTreeIfOutdated(false, true);
+					++SaroComps;
+					SaroNmCount += NmBatch.Transforms.Num();
+				}
+			}
+
+			// Subtle RoadDebris scatter on bare sand strips visible from operator room windows (d08, d10, l15, l16).
+			int32 SaroDecals = 0;
+			if (IsValid(MatRoadDebris))
+			{
+				static const FVector2D SaroDebrisPts[] = {
+					{ -12.2, -14.8 }, { -8.8, -16.6 }, { -6.0, -13.4 },
+					{ -15.0, -17.0 }, {  3.2, -15.5 }, { 16.2, -15.0 }
+				};
+				for (int32 K = 0; K < UE_ARRAY_COUNT(SaroDebrisPts); ++K)
+				{
+					const double DX = SaroDebrisPts[K].X + SaroRng.FRandRange(-0.5, 0.5);
+					const double DZ = SaroDebrisPts[K].Y + SaroRng.FRandRange(-0.5, 0.5);
+					const FVector ProbePt = SaroFrame.TransformPosition(S47Three::ToUE(DX, 0.0, DZ));
+					FVector SurfPt, SurfNorm;
+					if (!TraceSaroLandOnly(FVector2D(ProbePt.X, ProbePt.Y), SurfPt, SurfNorm)) continue;
+					UDecalComponent* DecalComp = NewObject<UDecalComponent>(SaroHost, *FString::Printf(TEXT("SaroDebris_%d"), K));
+					DecalComp->SetMobility(EComponentMobility::Movable);
+					DecalComp->SetDecalMaterial(MatRoadDebris);
+					const double DScale = SaroRng.FRandRange(1.25, 1.55);
+					DecalComp->DecalSize = FVector(24.f, float(50.0 * DScale), float(50.0 * DScale));
+					DecalComp->FadeScreenSize = 0.002f;
+					DecalComp->SortOrder = 2;
+					DecalComp->SetupAttachment(SaroRoot);
+					DecalComp->RegisterComponent();
+					DecalComp->SetWorldLocationAndRotation(SurfPt + FVector(0.0, 0.0, 4.0), FRotator(-90.f, float(SaroRng.FRandRange(0.0, 360.0)), 0.f));
+					++SaroDecals;
+				}
+			}
+
+			UE_LOG(LogS47CalicheNature, Display, TEXT("S47: SARO pilot yard nature ready in Caliche_E: %d scrub HISM + %d NM rock/cactus HISM + %d decals (%d HISM comps)"),
+				SaroTotal, SaroNmCount, SaroDecals, SaroComps);
+		}
+	}
 }
