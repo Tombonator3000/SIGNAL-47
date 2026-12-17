@@ -1,4 +1,5 @@
 #include "S47FreeformTest.h"
+#include "S47CountyMap.h"
 #include "S47ArrayShot.h"
 #include "UnrealClient.h"
 #include "S47FieldRadio.h"
@@ -513,7 +514,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
    UWorld* World=M->Web->GetWorld();
    if(!Base.StartsWith(BudgetRun?TEXT("/tmp/s47-budget-"):TEXT("/tmp/s47-plaza-"),ESearchCase::CaseSensitive)||FPaths::GetPath(Base)!=TEXT("/tmp")
       ||User!=(Base/TEXT("run"))||Dir!=(Base/TEXT("shots"))||IFileManager::Get().DirectoryExists(*Dir)
-      ||!World||World->WorldType!=EWorldType::Game||World->GetOutermost()->GetName()!=TEXT("/Game/Signal47/Maps/CalicheCounty_Main")
+      ||!World||World->WorldType!=EWorldType::Game||(!S47CountyMap::IsCountyE(World)&&World->GetOutermost()->GetName()!=S47CountyMap::Main)
       ||!M->Flow->bDevRun||!S47TownAnchors::On()||!S47Gaze::LogOn()||!S47LoudSlots::On()
       ||(BudgetRun&&(Plaza||M->Flow->CaseId!=0||D.IsHushed()||F.Day()!=1||F.Clock()>=19*3600.||M->World->Area!=TEXT("saro")
          ||TownSeed<1||SeedArg!=FString::FromInt(TownSeed)||!S47NightBudget::On()||!S47NightShape::On()||!S47NightTally::OneTallyOn()))

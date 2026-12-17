@@ -1,4 +1,5 @@
 #include "S47Office.h"
+#include "S47CountyMap.h"
 #include "S47TextCritic.h"
 #include "S47SaroFixes.h"
 #include "S47Evening.h"
@@ -285,9 +286,9 @@ namespace
    if (IsValid(Other) && Other != Level)
     for (AActor* A : Other->Actors)
      if (IsValid(A) && (A->ActorHasTag(Schema) || A->ActorHasTag(Key) || !Set.Observe(A, false))) return false;
-  // Main requires the split even if the marker and all three owners were deleted.
-  const bool bCountyMain = UWorld::RemovePIEPrefix(W->GetWorld()->GetOutermost()->GetName())
-      == TEXT("/Game/Signal47/Maps/CalicheCounty_Main");
+  // Main / CountyE requires the split even if the marker and all three owners were deleted.
+  const bool bCountyMain = S47CountyMap::IsCountyE(W->GetWorld())
+      || UWorld::RemovePIEPrefix(W->GetWorld()->GetOutermost()->GetName()) == S47CountyMap::Main;
   if (!Level) return !Audit && !bCountyMain;
   bool bDeclared = false;
   AActor* Owner = nullptr;

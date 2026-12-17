@@ -1,4 +1,5 @@
 #include "S47FreeformTest.h"
+#include "S47CountyMap.h"
 #include "S47Office.h"
 #include "S47OfficeOwned.h"
 #include "Materials/MaterialInterface.h"
@@ -1643,7 +1644,7 @@ void FS47FreeformTest::Step(double Dt)
    if(BigTest)
    {
     UWorld* W=M->Web->GetWorld();
-    if(!Check(IsValid(W)&&UWorld::RemovePIEPrefix(W->GetOutermost()->GetName())==TEXT("/Game/Signal47/Maps/CalicheCounty_Main")
+    if(!Check(IsValid(W)&&(S47CountyMap::IsCountyE(W)||UWorld::RemovePIEPrefix(W->GetOutermost()->GetName())==S47CountyMap::Main)
        &&F.Happenings&&F.Seed()==6938&&S47NightTally::Seed(0)==6938&&F.RulesLive()&&!F.InTutorial()
        &&S47NightTally::OneTallyOn()&&S47LoudSlots::On()&&S47NightShape::On()&&!F.Happenings->BigHappened()
        &&!F.Happenings->EventOn()&&!Lead&&!Up&&!S47NightTally::Busy()&&!FS47FieldTicker::Save(),
@@ -1816,10 +1817,15 @@ void FS47FreeformTest::Step(double Dt)
     auto& Reg=FS47AnchorRegistry::Get();Reg.RefreshIfNeeded(W);
     const auto* A=Reg.Find(AreaKey,KindKey,PointKey);
     const FString Maps=TEXT("/Game/Signal47/Maps/");
-    if(!Check(W&&UWorld::RemovePIEPrefix(W->GetOutermost()->GetName())==Maps+TEXT("CalicheCounty_Main")
+    const bool bCounty=S47CountyMap::IsCountyE(W);
+    const bool bExpectedPointLayer=bCounty
+       ?(((Apron||Gate||North)&&A&&A->Actor.IsValid()&&A->Actor->GetLevel()==S47CountyMap::FindLayer(W,S47CountyMap::Saro))
+         ||(TownPoint&&A&&A->Actor.IsValid()&&(A->Actor->GetLevel()==S47CountyMap::FindLayer(W,S47CountyMap::Fuel)||A->Actor->GetLevel()==S47CountyMap::FindLayer(W,S47CountyMap::Radio))))
+       :(A&&A->Actor.IsValid()&&UWorld::RemovePIEPrefix(A->Actor->GetOutermost()->GetName())==Maps+(TownPoint?TEXT("Caliche_Town"):RoadPoint?TEXT("Caliche_TerrainRoads"):Apron||Gate||North?TEXT("SARO_Observatory"):TEXT("Caliche_Outposts")));
+    if(!Check(W&&(bCounty||UWorld::RemovePIEPrefix(W->GetOutermost()->GetName())==S47CountyMap::Main)
        &&M->Web->Area()==AlarmLeg&&A&&A->Source==S47AnchorRegistry::ESource::LiveActor
        &&A->Actor.IsValid()&&A->Actor->GetWorld()==W&&A->Actor->IsA<ATargetPoint>()
-       &&UWorld::RemovePIEPrefix(A->Actor->GetOutermost()->GetName())==Maps+(TownPoint?TEXT("Caliche_Town"):RoadPoint?TEXT("Caliche_TerrainRoads"):Apron||Gate||North?TEXT("SARO_Observatory"):TEXT("Caliche_Outposts"))
+       &&bExpectedPointLayer
        &&A->Actor->ActorHasTag(FName(*(TEXT("S47Anchor.")+AreaKey.ToString()+TEXT(".")+KindKey.ToString()+TEXT(".")+PointCase)))
        &&A->Actor->GetActorLocation().Equals(Raw,.1)&&A->bHasWorldUE&&A->WorldUE.Equals(Raw,.1)&&A->bHasAreaPosThree
        &&S47Three::ToUE(S47FieldFrame::Scene(*A,TEXT("saro"))).Equals(AtSaro,.1),
@@ -2569,7 +2575,7 @@ void FS47FreeformTest::Step(double Dt)
    UWorld* W=M->Web->GetWorld();
    const FString Maps=TEXT("/Game/Signal47/Maps/");
    const FString Outposts=Maps+TEXT("Caliche_Outposts");
-   if(!Check(IsValid(W)&&UWorld::RemovePIEPrefix(W->GetOutermost()->GetName())==Maps+TEXT("CalicheCounty_Main")
+   if(!Check(IsValid(W)&&UWorld::RemovePIEPrefix(W->GetOutermost()->GetName())==S47CountyMap::Main
       &&M->World->Area==TEXT("saro")&&M->Web->Area()==TEXT("saro"),
       TEXT("ticker test runs in the main world at SARO")))return;
 
@@ -3503,7 +3509,7 @@ void FS47FreeformTest::Step(double Dt)
       &&Normal.Area==TEXT("farm")&&Normal.Id==Def->AnchorId&&Shift.Area==TEXT("saro")&&Shift.Kind==TEXT("lure")
       &&Shift.Id==TEXT("gate_west")&&Shift.Actor==Next.Actor&&Shift.Actor.IsValid()&&Shift.Actor->IsA<ATargetPoint>()
       &&Shift.Actor->ActorHasTag(FName(TEXT("S47Anchor.saro.lure.gate_west")))&&Shift.Actor->GetLevel()->bIsVisible
-      &&UWorld::RemovePIEPrefix(Shift.Actor->GetOutermost()->GetName())==TEXT("/Game/Signal47/Maps/SARO_Observatory")
+      &&(S47CountyMap::IsCountyE(Shift.Actor->GetWorld())?Shift.Actor->GetLevel()==S47CountyMap::FindLayer(Shift.Actor->GetWorld(),S47CountyMap::Saro):UWorld::RemovePIEPrefix(Shift.Actor->GetOutermost()->GetName())==TEXT("/Game/Signal47/Maps/SARO_Observatory"))
       &&Shift.Actor->GetActorLocation().Equals(West,.1)&&S47Three::ToUE(S47FieldFrame::Scene(Shift,TEXT("saro"))).Equals(West,.1)
       &&M->Audio&&M->Omen&&!F.HasFinding(TEXT("field_manifest_d2_gate_west"))&&!F.HasFinding(TEXT("field_manifest_d2_windmill_pad"))
       &&S47LoudSlots::Tonight().Night==2&&S47LoudSlots::Tonight().Used==0&&S47LoudSlots::Tonight().Spent==0,

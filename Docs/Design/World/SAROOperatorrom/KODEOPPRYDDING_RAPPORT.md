@@ -60,6 +60,5 @@
 
 ## 4. Gjennomføringslogg (bolke for bolke)
 
-- **Fase B1 (lukket dobbeltspawning i Caliche Town & FarmWorld-reconcile på `Caliche_E`):**
-  - Endrede filer: `S47TownRemodel.cpp`, `S47CalicheAccess.cpp`, `S47Flow.cpp` (beholder `radio`/1420 AM, `gasDoor`, `radioLobbyDoor`, `S47GasBayDoor` og `Update()`/`Save`/`Restore`).
-  - Kontroller: `syntaxcheck.sh` PASS, inkrementelt bygg PASS (`58.77 s`, `0` feil), kodegjennomgang `798c9a36` **APPROVED**, `-S47SelfTest` **PASS (`11 402` checks, `0 FAIL`)**.
+- **Fase B1 (`6a4b17834`):** Lukket dobbeltspawning i `S47TownRemodel.cpp`, `S47CalicheAccess.cpp`, `S47Flow.cpp` på `Caliche_E` (`syntaxcheck.sh` PASS, bygg `58.77 s`, `798c9a36` **APPROVED**, `-S47SelfTest` **PASS `11 402` checks, `0 FAIL`**).
+- **Fase B2a:** Åpnet aktive tester og prober for `S47CountyMap::IsCountyE` (`S47AnchorShotsTest.cpp`, `S47AtmosViews.cpp`, `S47FreeformTest.cpp`, `S47Office.cpp`, `S47ReliefProbe.cpp`); begrenset `PointCase` på `Caliche_E` til gyldige SARO/Fuel/Radio-lag og holdt legacy Outposts-projeksjon adskilt til B3b (`syntaxcheck.sh` PASS, bygg `39.65 s`, `a391c2e6` **APPROVED**, `-S47SelfTest` **PASS `11 402` checks, `0 FAIL`**).

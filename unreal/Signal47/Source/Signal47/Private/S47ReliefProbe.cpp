@@ -1,4 +1,5 @@
 #include "S47ReliefProbe.h"
+#include "S47CountyMap.h"
 #include "S47Drive.h"
 #include "S47FarmWorld.h"
 #include "S47FarmLights.h"
@@ -218,9 +219,10 @@ namespace
 	{
 		UWorld* World = Web->GetWorld();
 		const bool Grass = (I & 1) != 0;
-		const FString Package = Grass ? TEXT("/Game/Signal47/Maps/Caliche_TerrainRoads") : TEXT("/Game/Signal47/Maps/CalicheWorld_Art");
+		const FString Package = Grass ? TEXT("/Game/Signal47/Maps/Caliche_TerrainRoads")
+			: (S47CountyMap::IsCountyE(World) ? FString(S47CountyMap::Art) : FString(TEXT("/Game/Signal47/Maps/CalicheWorld_Art")));
 		const FString Guid = Grass ? TEXT("01A2674530CF780FBCCF63734F9FECAE") : TEXT("01A25C707B24770FB45E6801340B40D2");
-		if (!World || World->GetOutermost()->GetName() != TEXT("/Game/Signal47/Maps/CalicheCounty_Main")
+		if (!World || (!S47CountyMap::IsCountyE(World) && World->GetOutermost()->GetName() != S47CountyMap::Main)
 			|| Web->Area() != (Grass ? TEXT("diner") : TEXT("saro"))) return false;
 		AActor* Owner = nullptr;
 		int32 Levels = 0;

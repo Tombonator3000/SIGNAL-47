@@ -6,6 +6,7 @@
 //   -S47AtmosViews -S47AtmosDir=<dir> -UserDir=<isolated dir> -unattended   (-S47AtmosViewsOnly=town,sky picks views by name)
 #include "S47Atmos.h"
 #if WITH_EDITOR
+#include "S47CountyMap.h"
 #include "S47Inter.h"
 #include "S47WorldLayer.h"
 #include "S47Obj.h"
@@ -93,7 +94,7 @@ static void S47SiteSignProbe(AS47Web* W, US47Main* M, bool bOn)
 	const auto* C = N ? Cast<UPrimitiveComponent>(N->Comp.Get()) : nullptr;
 	if (!IsValid(C) || !C->IsRegistered() || !Item->bBox || !Item->bLook || W->UsableAt(C) != Id ||
 		!M->Inter || M->Web != W || !M->IsFreeform() || W->Area() != TEXT("saro") || M->World->bDriving ||
-		W->GetWorld()->GetOutermost()->GetName() != TEXT("/Game/Signal47/Maps/CalicheCounty_Main"))
+		(!S47CountyMap::IsCountyE(W->GetWorld()) && W->GetWorld()->GetOutermost()->GetName() != S47CountyMap::Main))
 	{
 		UE_LOG(LogS47AtmosViews, Display, TEXT("S47 siteSign unavailable"));
 		return;
