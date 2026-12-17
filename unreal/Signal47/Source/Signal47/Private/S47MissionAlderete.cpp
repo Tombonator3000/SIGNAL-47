@@ -1,5 +1,7 @@
 // MISSION-ALDERETE-20261115: «Signalet ved Alderete» (S47MissionAlderete.h).
 #include "S47MissionAlderete.h"
+#include "S47DevWaves.h"
+#include "S47MessageQueue.h"
 #include "S47PhotoOwn.h"
 #include "S47Arroyo.h"
 #include "S47Main.h"
@@ -51,6 +53,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Mission,Log,All);
 
 namespace S47MAld
 {
+ inline bool QuietAld(const US47Main* M) { return S47UiQuiet::Enabled() && M && M->IsFreeform() && !M->Midnight && !FS47DevWaves::On(M); }
  const FString Saro(TEXT("saro"));
  // Road-local anchors (S47EventPlaces: the SARO building, the Alderete place and its house).
  const FVector2D SaroRoad(31,-281),HouseRoad(98,220.5),YardRoad(98,212);
@@ -437,7 +440,7 @@ void FS47Missions::Step(double Dt)
  case ES47MissionStep::Started:Begun(Sc);break;
  case ES47MissionStep::Ended:Ended(Sc,true);break;
  case ES47MissionStep::Interrupted:
-  if(Sc==TEXT("barn")&&!F.bNight)Toast(S47MAld::Say::Dawn);else if(Sc==TEXT("barn")&&!bPhotoThisScene&&(F.bDriving||GoneFromBarn()))Toast(S47MAld::Say::Left,5);
+  if(Sc==TEXT("barn")&&!F.bNight)Toast(S47MAld::Say::Dawn);else if(Sc==TEXT("barn")&&!bPhotoThisScene&&(F.bDriving||GoneFromBarn())&&!S47MAld::QuietAld(M))Toast(S47MAld::Say::Left,5);
   Ended(Sc,false);break;
  case ES47MissionStep::Waiting:
   {const int32 Key=GetTypeHash(Sc);if(LastWait!=Key){LastWait=Key;UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: %s waits: another dramatic event has the place (%s)"),*Sc,M->Freeform->Director?(S47TextFixOn()&&M->Freeform->Director->ActiveEvent().IsEmpty()?TEXT("another event"):*M->Freeform->Director->ActiveEvent()):TEXT("?"));}}
@@ -469,13 +472,13 @@ void FS47Missions::Begun(const FString& Sc)
  bVoiced=bSwept=bToldWindow=bReacted=bPhotoThisScene=false;bStepped[0]=bStepped[1]=false;SeriesNo=0;Miss.Empty();
  if(Sc==TEXT("barn"))
  {
-  int32 W=-1;if(!AtVantage(W))NearBarnSight(W);Vantaged=FMath::Max(0,W);Toast(S47MAld::Say::BarnUp,6);
+  int32 W=-1;if(!AtVantage(W))NearBarnSight(W);Vantaged=FMath::Max(0,W);if(!S47MAld::QuietAld(M))Toast(S47MAld::Say::BarnUp,6);
   if(M->FieldCamera&&!M->FieldCamera->bHave&&!M->Freeform->CameraLeftOut()&&M->UI)M->UI->Thought(S47MAld::Say::NoCam,6); // LOOP-R6B (sekvenstest 6)
   // FIRSTHOUR-20261122: on the first night, watched from the pasture fence, something small stands in the hay door (Scene keeps it to
   // a player more than FigureM off; only the enlarger finds it on the film)
   bFigureWant=FS47Happenings::FirstHourOn()&&FS47FreeformSession::NightOf(M->Freeform->Clock())==1&&Vantaged==0;bFigureTried=false;
  }
- if(Sc==TEXT("yard")){Voice(S47MAld::Barn(1.8,-5,3.2),3.5);bVoiced=true;Toast(S47MAld::Say::Yard,6);}
+ if(Sc==TEXT("yard")){Voice(S47MAld::Barn(1.8,-5,3.2),3.5);bVoiced=true;if(S47MAld::QuietAld(M)){if(M->UI)M->UI->ToastTagged(TEXT("A low voice from the barn."),5,TEXT("alderete.yard.sound"),FS47MessageQueue::EPurpose::ActionResult);}else Toast(S47MAld::Say::Yard,6);}
  if(Sc==TEXT("followup_mill")||Sc==TEXT("remeasure")||Sc==TEXT("followup_log"))if(M->Audio)
  {
   // The three short pulses, the same rhythm as the first bearing's take.
@@ -513,7 +516,7 @@ void FS47Missions::Ended(const FString& Sc,bool bWhole)
  if(Sc==TEXT("house"))Observe(FString::Printf(TEXT("alderete.house.n%d"),Night),TEXT("the house on the Alderete place"),true,FString());
  if(Sc==TEXT("barn"))
  {
-  if(bWhole&&!bReacted)Toast(S47MAld::Say::BarnDone,6);
+  if(bWhole&&!bReacted&&!S47MAld::QuietAld(M))Toast(S47MAld::Say::BarnDone,6);
   const FS47MissionEvidence* P=St.Find(TEXT("photo"));
   if(bWhole||bPhotoThisScene)Observe(FString::Printf(TEXT("alderete.barn.n%d"),Night),TEXT("the Alderete barn"),false,P?P->PhotoId:FString());
   if(!bWhole&&bPhotoThisScene){St.Seen.Add(TEXT("barn"),Night);if(St.Phase==TEXT("farm")||St.Phase==TEXT("barn"))St.Phase=TEXT("report");}
@@ -560,7 +563,7 @@ void FS47Missions::Scene(double Dt)
  if(bReacted)return;
  if(T<S47MAld::Forewarn){Show[0]=Show[1]=Show[2]=T<.9?.35*FMath::Sin(T/.9*UE_DOUBLE_PI):0.;return;}
  const int32 K=FMath::Min(S47MAld::SeriesMax-1,int32((T-S47MAld::Forewarn)/S47MAld::SeriesLen));const double U=T-S47MAld::Forewarn-K*S47MAld::SeriesLen;
- if(K+1!=SeriesNo){SeriesNo=K+1;if(K>0)Toast(S47MAld::Say::BarnAgain,4);UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: series %d from %s"),SeriesNo,S47MAld::VantageName(Vantaged));if(K==0)FS47Happenings::WatchFirstHour(M,TEXT("barn_series"),S47Three::ToUE(S47MAld::ToArea(Light(FMath::Max(0,Vantaged),1))),S47MAld::SeriesMax*S47MAld::SeriesLen);} // (review: seen once it is in the picture)
+ if(K+1!=SeriesNo){SeriesNo=K+1;if(K>0&&!S47MAld::QuietAld(M))Toast(S47MAld::Say::BarnAgain,4);UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: series %d from %s"),SeriesNo,S47MAld::VantageName(Vantaged));if(K==0)FS47Happenings::WatchFirstHour(M,TEXT("barn_series"),S47Three::ToUE(S47MAld::ToArea(Light(FMath::Max(0,Vantaged),1))),S47MAld::SeriesMax*S47MAld::SeriesLen);} // (review: seen once it is in the picture)
  // A usable photograph in a series: that one runs out and the light is gone.
  if(K>0&&bPhotoThisScene&&U<.05){S47Mission::End(Def(),St,true,FS47FreeformSession::NightOf(M->Freeform->Clock()));Ended(TEXT("barn"),true);return;}
  const double Last=2*S47MAld::BlinkGap+S47MAld::BlinkOn;
@@ -573,7 +576,7 @@ void FS47Missions::Scene(double Dt)
   FVector2D P;const FVector V=Vantage(1);
   if(RoadPos(P)&&FVector2D::Distance(P,FVector2D(V.X,V.Z))<3.5)
   {
-   bReacted=true;for(double& S:Show)S=0;Sound(TEXT("barn"),S47MAld::Barn(6.6,-.3,.4));Toast(S47MAld::Say::Still,5);
+   bReacted=true;for(double& S:Show)S=0;Sound(TEXT("barn"),S47MAld::Barn(6.6,-.3,.4));if(!S47MAld::QuietAld(M))Toast(S47MAld::Say::Still,5);
    UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: the lamp at the side opening: the barn goes still"));
    S47Mission::End(Def(),St,true,FS47FreeformSession::NightOf(M->Freeform->Clock()));Ended(TEXT("barn"),true);
   }
@@ -630,7 +633,9 @@ bool FS47Missions::TagPhoto(const FS47AlbumShot& Shot,FString& OutClaim,FString&
  if(!bOn||St.Active!=TEXT("barn")||Vantaged<0||!M||!M->FieldCamera||!M->Web||!M->Web->GetWorld()||M->Web->Area()!=S47MAld::Saro||Shot.bUnavailable)return false;
  auto* Cam=M->FieldCamera.Get();
  const auto Missed=[&](const TCHAR* Why){Miss=Why;FS47MissionEvidence E;E.Id=TEXT("miss");E.Kind=TEXT("miss");E.Night=FS47FreeformSession::NightOf(M->Freeform->Clock());E.Clock=M->Freeform->Clock();E.PhotoId=Shot.Id;E.Note=FString::Printf(TEXT("a frame from %s: %s"),S47MAld::VantageName(Vantaged),Why);
-  if(!St.Find(TEXT("miss")))St.Note(E);UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: frame %s is no photograph of the barn: %s"),*Shot.Id,Why);return false;};
+  if(!St.Find(TEXT("miss")))St.Note(E);UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: frame %s is no photograph of the barn: %s"),*Shot.Id,Why);
+  if(S47MAld::QuietAld(M)&&M->UI){const TCHAR* Fix=Why==S47MAld::Say::MissFrame?TEXT("Include the barn."):Why==S47MAld::Say::MissDark?TEXT("The light was out."):Why==S47MAld::Say::MissSmall?TEXT("Move closer to the barn."):Why==S47MAld::Say::MissFar?TEXT("Too far from the barn."):TEXT("Clear the wall first.");M->UI->ToastTagged(Fix,3.5f,TEXT("alderete.photo.miss"),FS47MessageQueue::EPurpose::ActionResult);}
+  return false;};
  if(LightShow()<.1)return Missed(S47MAld::Say::MissDark);
  int32 Seen=0;bool bFar=true;
  for(int32 I=0;I<3;++I)
@@ -667,7 +672,7 @@ void FS47Missions::Photographed(const FString& Claim,const FString& ShotId,doubl
  const FS47MissionEvidence* Had=St.Find(TEXT("photo"));
  const bool bNew=KeepPhoto(St,E,Had&&PhotoUsable(Had->PhotoId)); // LOOP-R6B-20261116: a fogged or lost first photograph gives way
  if(St.Active==TEXT("barn")){bPhotoThisScene=true;}
- if(bNew){Toast(S47MAld::Say::GoodFrame,4);Observe(FString::Printf(TEXT("alderete.barn.n%d"),Night),TEXT("the Alderete barn"),false,ShotId);}
+ if(bNew){if(S47MAld::QuietAld(M)){if(M->UI)M->UI->ToastTagged(TEXT("Barn and light captured."),4.f,TEXT("alderete.photo.ok"),FS47MessageQueue::EPurpose::ActionResult);}else Toast(S47MAld::Say::GoodFrame,4);Observe(FString::Printf(TEXT("alderete.barn.n%d"),Night),TEXT("the Alderete barn"),false,ShotId);}
  if(bNew)FS47Happenings::TellFirstHour(M,TEXT("shutter"),FS47Happenings::EFirstHow::Heard); // FIRSTHOUR-20261122
  UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: photograph %s registered %s (%s, size %.3f)"),*ShotId,bNew?TEXT("new"):TEXT("again: the first is kept"),*E.Where,Quality);
  M->RequestAutosave();

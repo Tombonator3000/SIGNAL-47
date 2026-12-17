@@ -1,4 +1,6 @@
 #include "S47Happenings.h"
+#include "S47DevWaves.h"
+#include "S47MessageQueue.h"
 #include "S47TextFix.h"
 #include "S47Tension.h"
 #include "S47PhotoOwn.h"
@@ -628,7 +630,21 @@ void FS47Happenings::SilentFound()
  if(!F||F->HasFinding(FirstTurnKey))return;
  FirstDay.Done.Add(TEXT("array_turn"));
  const double Az=FirstBearing();
- F->RecordEvidence(FirstTurnKey,FString::Printf(TEXT("At %s every antenna on remote turned by itself, all together, to about %03.0f degrees and 4 up, and stayed there. Nothing on the command log. I found it that way; I did not see it move."),*FdClock(FirstTurnHour*3600.),FMath::Max(Az,0.)));
+ const FString At=FdClock(FirstTurnHour*3600.);
+ const FString Strip=FString::Printf(TEXT("%s  ARRAY ON REMOTE  SLEW %03.0f  EL 4  OPERATOR: NONE"),*At,FMath::Max(Az,0.));
+ const bool bQuiet=S47UiQuiet::Enabled()&&!(M&&M->Midnight)&&!FS47DevWaves::On(M);
+ if(bQuiet&&M&&M->Story)
+ {
+  FS47Doc Doc;
+  Doc.Id=TEXT("first-array-turn-strip");
+  Doc.Title=TEXT("Printer strip, 00:41");
+  Doc.Kind=TEXT("printout");
+  Doc.Stamp=TEXT("OPERATOR: NONE");
+  Doc.Page=FString::Printf(TEXT("SARO ARRAY TELEMETRY STRIP\n\n%s\n\nBEARING: %03.0f DEG\nELEVATION: 4 DEG\nCOMMAND LOG: NO ENTRY\nOPERATOR: NONE"),*Strip,FMath::Max(Az,0.));
+  Doc.Transcript=Doc.Page;
+  M->Story->AddDoc(Doc);
+ }
+ F->RecordEvidence(FirstTurnKey,FString::Printf(TEXT("At %s every antenna on remote turned by itself, all together, to about %03.0f degrees and 4 up, and stayed there. Nothing on the command log. I found it that way; I did not see it move."),*At,FMath::Max(Az,0.)));
  UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: the turn found, never looked at: recorded silently"));
 }
 // Each dish back on its own bearing from before the swing (never left out: StepTurnAgain, EndFirstDay).
@@ -705,6 +721,18 @@ void FS47Happenings::TurnFirstArray(bool bFound,bool bSeenNow)
  const FString At=FdClock(bFound?FirstTurnHour*3600.:F->Clock());
  const FString Strip=FString::Printf(TEXT("%s  ARRAY ON REMOTE  SLEW %03.0f  EL %.0f  OPERATOR: NONE"),*At,Az,El);
  const bool bBurst=SiteOf(TEXT("burst"))!=nullptr;
+ const bool bQuiet=S47UiQuiet::Enabled()&&!(M&&M->Midnight)&&!FS47DevWaves::On(M);
+ if(bQuiet&&M&&M->Story)
+ {
+  FS47Doc Doc;
+  Doc.Id=TEXT("first-array-turn-strip");
+  Doc.Title=TEXT("Printer strip, 00:41");
+  Doc.Kind=TEXT("printout");
+  Doc.Stamp=TEXT("OPERATOR: NONE");
+  Doc.Page=FString::Printf(TEXT("SARO ARRAY TELEMETRY STRIP\n\n%s\n\nBEARING: %03.0f DEG\nELEVATION: %.0f DEG\nCOMMAND LOG: NO ENTRY\nOPERATOR: NONE"),*Strip,Az,El);
+  Doc.Transcript=Doc.Page;
+  M->Story->AddDoc(Doc);
+ }
  if(!bFound)
  {
   // FIRSTHOUR-20261122 (the judge's risk 2: the stay-home route needs the turn heard and seen from the control room, not only read): in
@@ -754,14 +782,17 @@ void FS47Happenings::TurnFirstArray(bool bFound,bool bSeenNow)
   FS47TvProgramme::JamFor(.6,9.);
   if(M->Audio){FS47Sound P;P.At=FVector(-4,1,2);P.Gain=.3f;P.When=6.f;const FS47Play Line=M->Audio->Sfx(TEXT("printer"),P);if(Line&&M->Audio->Ctx.IsValid())Line.Src->Stop(M->Audio->Ctx->CurrentTime()+8.5);}
   // MANUS-20261129 (s47.text.Manus1): the player is in the room; the printer's strip says OPERATOR: NONE a moment later
-  Say(S47Manus1On()?FString::Printf(TEXT("ARRAY / The dish motors are running. Every antenna on remote is turning, all together, to about %03.0f and %.0f up."),Az,El)
-   :FString::Printf(TEXT("ARRAY / The dish motors are running. Every antenna on remote is turning, all together, to about %03.0f and %.0f up. Nobody is at the console."),Az,El),.5,7);
-  Say(FString::Printf(TEXT("PRINTER / One line by itself: %s"),*Strip),7.5,7);
+  if(!bQuiet)
+  {
+   Say(S47Manus1On()?FString::Printf(TEXT("ARRAY / The dish motors are running. Every antenna on remote is turning, all together, to about %03.0f and %.0f up."),Az,El)
+    :FString::Printf(TEXT("ARRAY / The dish motors are running. Every antenna on remote is turning, all together, to about %03.0f and %.0f up. Nobody is at the console."),Az,El),.5,7);
+   Say(FString::Printf(TEXT("PRINTER / One line by itself: %s"),*Strip),7.5,7);
+  }
  }
  else
  {
   if(bSeenNow&&FirstHourOn())FirstHourBeacons(Turned); // FOUND-QUIET-20261205: the red lamps blink as one (12 s) for the one who looks
-  if(M->UI)M->UI->Toast(S47Manus1On()?FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up, all the same way. On the printer's strip, one line by itself: %s"),Az,El,*Strip) // MANUS-20261129: the strip says it
+  if(!bQuiet&&M->UI)M->UI->Toast(S47Manus1On()?FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up, all the same way. On the printer's strip, one line by itself: %s"),Az,El,*Strip) // MANUS-20261129: the strip says it
   :FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up, all the same way. Nobody commanded it. On the printer's strip, one line by itself: %s"),Az,El,*Strip),9);
  }
  F->RecordEvidence(FirstTurnKey,FString::Printf(TEXT("At %s every antenna on remote turned by itself, all together, to about %03.0f degrees and %.0f up%s, and stayed there. Nothing on the command log. The printer ran one line by itself: %s.%s"),
@@ -769,7 +800,7 @@ void FS47Happenings::TurnFirstArray(bool bFound,bool bSeenNow)
  // BURST-FOLLOW-20261115 (Tom: «Fikk melding all array moved av seg selv, ingenting skjer videre»): what to do with it, said plainly.
  {
   FString Place,Title;double BurstAt=0;int32 BurstNight=0;
-  if(BurstLead(F->Clock(),Place,Title,BurstAt,BurstNight))
+  if(!bQuiet&&BurstLead(F->Clock(),Place,Title,BurstAt,BurstNight))
    Say(S47PhotoOwn::BurstSame(S47Hap::ClockText(BurstAt),Title,S47PhotoOwn::QuietBurst()),bFound?1.:15.,9); // PHOTO-OWN-20261120: the same bearing, not where it points
  }
  UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: %d dishes on remote %s %.0f, %.0f up"),Turned,bFound?TEXT("found at"):TEXT("turn to"),Az,El);

@@ -68,13 +68,15 @@ public:
 		SLATE_ATTRIBUTE(bool, ShowAim)
 	SLATE_END_ARGS()
 	void Construct(const FArguments& InArgs);
+	virtual ~SS47Hud();
 	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override;
 
 	// MSG-ONE-20261109: every line goes through one queue (FS47MessageQueue): one caption at a time at the foot, a plain line beside it
 	// small in the corner. Pri: an FS47MessageQueue::EPri, or -1 to tell it from the words (FS47MessageQueue::Classify).
-	void Toast(const FString& Text, float Secs, TFunction<double()> Clock = {}, int32 Pri = -1, bool bOnce = false); // bOnce: FS47MessageQueue::Push's (REVIEW2-20261124)
+	void Toast(const FString& Text, float Secs, TFunction<double()> Clock = {}, int32 Pri = -1, bool bOnce = false, FName EventId = NAME_None, FS47MessageQueue::EPurpose Purpose = FS47MessageQueue::EPurpose::Auto); // bOnce: FS47MessageQueue::Push's (REVIEW2-20261124)
 	void ClearToasts();
+	void LogTextAuditSummary(const TCHAR* Reason = TEXT("end"));
 	// UI-20261112 (Tom): the location card, typed out bottom left (S47LocationCards). False while one is still up.
 	bool LocationCard(const FString& Line1, const FString& Line2, const FString& Line3);
 	void Fade(bool bOn, const FString& Text);
@@ -114,8 +116,19 @@ private:
 	// beside a caption, small in the corner)
 	// UI-20261112 (Tom): GoSecs: how long it takes to go (a thought longer, as it drifts off); Way: the way a thought drifts as it
 	// goes, degrees (S47Thoughts::DriftAngle), a new one each time (LastWay: the last one given)
-	struct FToast { FString Text, Who, Line; int32 Id = 0, Slot = 0, Rev = 0; bool bHint = false, bCorner = false, bThought = false; float In = 0.f, Out = -1.f, GoSecs = 0.6f, Way = 0.f; };
+	struct FToast { FString Text, Who, Line; int32 Id = 0, Slot = 0, Rev = 0; bool bHint = false, bCorner = false, bThought = false; float In = 0.f, Out = -1.f, GoSecs = 0.6f, Way = 0.f; FName EventId = NAME_None; FS47MessageQueue::EPurpose Purpose = FS47MessageQueue::EPurpose::Auto; FS47MessageQueue::EPri Pri = FS47MessageQueue::EPri::Hint; double CreatedAt = 0., ShownFrom = -1.; };
 	TArray<TSharedRef<FToast>> Toasts;
+	struct FTextAudit
+	{
+		int32 AutoWords = 0, SpeechWords = 0, DangerWords = 0;
+		double AutoVisSecs = 0., SpeechVisSecs = 0., DangerVisSecs = 0.;
+		int32 ObjectiveChanges = 0, LocationCards = 0, NotedSlips = 0, PromptChanges = 0;
+		int32 SameBoxOverlaps = 0, FadeOverlaps = 0, MaxConcurrent = 0;
+		FString LastPrompt, LastAlt;
+		bool bSummaryLogged = false;
+	} TextAudit;
+	bool bWasModalOpen = false;
+	void AuditEvent(const TCHAR* Kind, FName EventId, FS47MessageQueue::EPurpose Purpose, int32 Pri, double CreatedAt, double VisFrom, double VisTo, const FString& Where, const FString& Text, int32 Overlaps);
 	TSharedPtr<SVerticalBox> ToastBox, CornerBox, ThoughtBox;
 	double LastWay = 200.;
 	// UI-20261112 (Tom): the location card bottom left (S47LocationCards): its lines, seconds since it began (-1: none), the letters

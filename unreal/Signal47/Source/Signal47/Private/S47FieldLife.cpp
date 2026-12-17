@@ -33,6 +33,9 @@
 #include "S47Geo.h"
 #include "S47EngineSound.h"
 #include "S47Story.h"
+#include "S47DevWaves.h"
+#include "S47MessageQueue.h"
+#include "S47PlayLog.h"
 #include "S47Truck.h"
 #include "S47Three.h"
 #include "S47UI.h"
@@ -188,7 +191,7 @@ void FS47TruckCare::Rescued(double FirmMetres)
 }
 void FS47TruckCare::Begin(const S47J::FObj& Saved)
 {
- bInMud=false;
+ bInMud=false;LastTripLine.Empty();
  WaterLeft=1;Metres=0;WeekMetres=0;LegMetres=0;bStuck=bFlat=bWarned=bPowerSet=bHeldSet=false;Bog=0;bSandHeld=false;bHissed=false;
  bGrace=bAfterRescue=bReWarned=false;GraceT=GraceM=ReturnT=WarnT=0;GraceNeed=GraceMetres;LastFirm=FVector2D(1e9,1e9);
  if(!Saved.IsValid())return;
@@ -356,7 +359,12 @@ void FS47TruckCare::Step(double Dt)
   if(M->World->TruckAt==TEXT("saro"))
   {
    // LOOP-LEDGER-20261120: out of the truck at SARO, the trip's kilometres and what they put on the weekly sheet, said once
-   if(LegMetres>=1000&&S47LoopLedger::On()&&M->UI)M->UI->Toast(S47LoopLedger::TripLine(LegMetres/1000.,WeekMetres/1000.),6);
+   if(LegMetres>=1000&&S47LoopLedger::On())
+   {
+    LastTripLine=S47LoopLedger::TripLine(LegMetres/1000.,WeekMetres/1000.);
+    S47PlayLog::Note(M,TEXT("TRUCK_LEDGER"),LastTripLine);
+    if(M->UI&&!(S47UiQuiet::Enabled()&&!M->Midnight&&!FS47DevWaves::On(M)))M->UI->ToastTagged(LastTripLine,6,TEXT("truck.trip"),FS47MessageQueue::EPurpose::Log);
+   }
    LegMetres=0;
   }
   Bog=0;return;

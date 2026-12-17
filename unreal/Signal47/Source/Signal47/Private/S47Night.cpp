@@ -1,4 +1,6 @@
 #include "S47Night.h"
+#include "S47DevWaves.h"
+#include "S47MessageQueue.h"
 #include "S47CountyMap.h"
 #include "S47SaroWallWatch.h"
 #include "S47Moths.h"
@@ -281,10 +283,11 @@ void US47Night::Init(US47Main* InM)
 		{
 			const bool bFirstToday = Mn->Freeform->PhotoToldDay != Mn->Freeform->Day();
 			Mn->Freeform->PhotoToldDay = Mn->Freeform->Day();
-			// FELT-0212 (s47.photo.ShutterFeel with LiveFocus): the finder's frame counter shows every frame, so the 5 and 1 counts are not
-			// said again; the day's first line and the roll's last frame still are
-			const bool bCounterSays = S47PhotoLoop::ShutterFeel() && S47PhotoLoop::LiveFocus() && !bFirstToday && Left > 0;
-			if (const FString Line = S47Feedback::PhotoLine(bFirstToday, Left); !Line.IsEmpty() && !bCounterSays) Mn->UI->Toast(Line, bFirstToday ? 4.4f : 3.f);
+			const bool bQuiet = S47UiQuiet::Enabled() && !Mn->Midnight && !FS47DevWaves::On(Mn);
+			// ATMOS-01: under QuietRoute let the mission result own exposure feedback and rely on the camera frame counter; keep empty-roll warning
+			const bool bCounterSays = (S47PhotoLoop::ShutterFeel() && S47PhotoLoop::LiveFocus() && !bFirstToday && Left > 0) || (bQuiet && Left > 0);
+			if (const FString Line = S47Feedback::PhotoLine(bFirstToday && !bQuiet, Left); !Line.IsEmpty() && !bCounterSays)
+				Mn->UI->ToastTagged(Line, (bFirstToday && !bQuiet) ? 4.4f : 3.f, TEXT("photo.roll"), bQuiet ? FS47MessageQueue::EPurpose::ActionResult : FS47MessageQueue::EPurpose::Advice);
 			if (S47Feedback::LastFrame(Left) && Mn->Audio) Mn->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .55f, .Rate = .55f, .When = .12f });
 		}
 		else if (bFirst) Mn->UI->Toast(FString::Printf(TEXT("A free frame, out of the instant back. The print goes in the album in the notebook. %d left."), Left), 4.4f);

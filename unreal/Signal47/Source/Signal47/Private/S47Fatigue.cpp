@@ -1,4 +1,6 @@
 #include "S47Fatigue.h"
+#include "S47DevWaves.h"
+#include "S47MessageQueue.h"
 #include "S47Aftermath.h"
 #include "S47Body.h"
 #include "HAL/IConsoleManager.h"
@@ -211,6 +213,7 @@ void FS47Fatigue::Begin(const TSharedPtr<FJsonObject>& Saved)
 	LastClock = -1; Droop = 0; DroopAge = -1; T = 0; bDev = false;
 	SpellIn = 30; SpellAge = -1; Spell = 0; bSpellDroop = false; bWarnSpell = false; WakeAge = -1; YawnIn = -1; SinceWarn = -1; bWarnYawn = false; bWarnDue = false;
 	Wind = 1; BreathIn = 0; HeardFor = 0; SinceRun = 1e9; bHaveFeet = false; DinerAt = -1e9;
+	bCabThermosShown = false; CabThermosShownAt = -1.0;
 	ShowMug();
 }
 
@@ -502,20 +505,34 @@ void FS47Fatigue::AtDiner(bool bCharge)
 	UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: the Mesa's coffee, caffeine %.2f%s"), Caf, *Paid);
 }
 
-FString FS47Fatigue::CabLabel() const
+bool FS47Fatigue::CanCabPour() const
 {
 	// FATIGUE-COFFEE-20261114: the thermos in the cab, when the truck stands and the night has no hold on the cab
-	if (Thermos <= 0 || !M || !M->IsFreeform() || !M->Freeform || !M->Freeform->Active() || M->Mode != US47Main::EMode::Play || M->ModalOpen() || M->bPausedByMenu) return FString();
+	if (Thermos <= 0 || !M || !M->IsFreeform() || !M->Freeform || !M->Freeform->Active() || M->Mode != US47Main::EMode::Play || M->ModalOpen() || M->bPausedByMenu) return false;
 	const US47World* W = M->World;
-	if (!W || !W->bDriving || W->bBusy || FMath::Abs(W->DrivingSpeed()) > 0.6) return FString();
-	if ((W->CabHeld && W->CabHeld()) || (W->CabRunOffered && W->CabRunOffered()) || (W->CabStay && W->CabStay())) return FString();
-	if (M->Story && M->Story->IsCinematic()) return FString();
+	if (!W || !W->bDriving || W->bBusy || FMath::Abs(W->DrivingSpeed()) > 0.6) return false;
+	if ((W->CabHeld && W->CabHeld()) || (W->CabRunOffered && W->CabRunOffered()) || (W->CabStay && W->CabStay())) return false;
+	if (M->Story && M->Story->IsCinematic()) return false;
+	return true;
+}
+
+FString FS47Fatigue::CabLabel() const
+{
+	if (!CanCabPour()) return FString();
+	// ATMOS-01: under QuietRoute teach the cab thermos prompt once on safe stop (6 s window or until used); pouring still always works via CanCabPour
+	if (S47UiQuiet::Enabled() && !(M && M->Midnight) && !FS47DevWaves::On(M))
+	{
+		if (bCabThermosShown && CabThermosShownAt >= 0.0 && T - CabThermosShownAt > 6.0) return FString();
+		if (!bCabThermosShown) { bCabThermosShown = true; CabThermosShownAt = T; }
+	}
 	return Thermos == 1 ? TEXT("The last of the thermos") : TEXT("Coffee from the thermos");
 }
 
 bool FS47Fatigue::CabPour()
 {
-	if (CabLabel().IsEmpty()) return false;
+	if (!CanCabPour()) return false;
+	bCabThermosShown = true;
+	CabThermosShownAt = T - 10.0;
 	Drink(1); // as the SARO mug's full cup
 	--Thermos;
 	if (M->Audio) M->Audio->Pour(FVector::ZeroVector);

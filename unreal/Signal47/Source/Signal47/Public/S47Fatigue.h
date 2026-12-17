@@ -60,6 +60,7 @@ public:
 	/** FATIGUE-COFFEE-20261114: the truck's thermos. Cups left in it (0 to ThermosHolds); what the cab offers for it (empty when nothing:
 	 *  not driving, moving, the night holding the cab, or empty) and the pour itself (true when it took the press). */
 	int32 ThermosCups() const { return Thermos; }
+	bool CanCabPour() const;
 	FString CabLabel() const;
 	bool CabPour();
 	/** Fill the thermos (the SARO pot, and F10). */
@@ -152,6 +153,8 @@ private:
 	// the thermos (cups in it), the loose change from the Mesa's register (cents), and whether the cab's hooks are bound
 	int32 Thermos = 0, Change = 0;
 	bool bCabBound = false;
+	mutable bool bCabThermosShown = false;
+	mutable double CabThermosShownAt = -1.0;
 	void BindCab();
 	void Drink(double Part);
 	int32 Spells = 0;

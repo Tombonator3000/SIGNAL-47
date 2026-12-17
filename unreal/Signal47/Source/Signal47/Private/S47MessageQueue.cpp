@@ -1,6 +1,37 @@
 #include "S47MessageQueue.h"
 #include "S47GameStyle.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+static TAutoConsoleVariable<int32> CVarUiQuietRoute(TEXT("s47.ui.QuietRoute"), 1,
+	TEXT("ATMOS-01: 1 = quieter HUD route in Freeform (no unrelated-topic merging, drop stale advice on context change, stop extra narration/hints at source); 0 = legacy behaviour."),
+	ECVF_Default);
+static TAutoConsoleVariable<int32> CVarUiTextAudit(TEXT("s47.ui.TextAudit"), 0,
+	TEXT("ATMOS-01 diagnostic: 1 = log HUD text audit events and end-of-run summary (also enabled by -S47UiTextAudit)."),
+	ECVF_Default);
+
+bool S47UiQuiet::Enabled()
+{
+	FString Arg;
+	if (FParse::Value(FCommandLine::Get(), TEXT("S47QuietRoute="), Arg))
+	{
+		return FCString::Atoi(*Arg) != 0;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("S47QuietRoute"))) return true;
+	return CVarUiQuietRoute.GetValueOnAnyThread() != 0;
+}
+
+bool S47UiQuiet::TextAuditEnabled()
+{
+	FString Arg;
+	if (FParse::Value(FCommandLine::Get(), TEXT("S47UiTextAudit="), Arg))
+	{
+		return FCString::Atoi(*Arg) != 0;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("S47UiTextAudit"))) return true;
+	return CVarUiTextAudit.GetValueOnAnyThread() != 0;
+}
 
 // MSG-ONE-20261109: see the header.
 
@@ -157,7 +188,7 @@ bool FS47MessageQueue::IsCue(const FString& Text, EPri Pri, int32 DangerOn)
 	return DangerOn != 0 && Pri == EPri::Danger && Text.StartsWith(TEXT("~ "));
 }
 
-int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunction<double()> Clock, TFunction<bool()> Valid, bool bOnce)
+int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunction<double()> Clock, TFunction<bool()> Valid, bool bOnce, FName EventId, EPurpose Purpose)
 {
 	if (Text.TrimStartAndEnd().IsEmpty()) return 0;
 	if (IsCue(Text, Pri, DangerFirst)) Pri = EPri::Cue; // FELT-0212
@@ -196,6 +227,8 @@ int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunctio
 		W.Pri = FMath::Min(W.Pri, Pri);
 		W.Secs = FMath::Max(W.Secs, Secs);
 		W.bOnce |= bOnce;
+		if (W.EventId == NAME_None) W.EventId = EventId;
+		if (W.Purpose == EPurpose::Auto) W.Purpose = Purpose;
 		if (Clock) { W.Clock = MoveTemp(Clock); W.SoundEnd = W.Clock() + Secs; }
 		if (Valid) W.Valid = MoveTemp(Valid);
 		return W.Id;
@@ -213,6 +246,8 @@ int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunctio
 	I.Secs = FMath::Max(.1f, Secs);
 	I.Pri = Pri;
 	I.bOnce = bOnce;
+	I.EventId = EventId;
+	I.Purpose = Purpose;
 	I.Parts = { Text };
 	I.Tier = TierOf(Text, Pri);
 	I.bNext = I.Tier == 1;
@@ -437,22 +472,48 @@ int32 FS47MessageQueue::PacedPush(const FString& Text, float Secs, EPri Pri, TFu
 			return I->Id;
 		}
 	}
-	// what came within JoinWithin of the last line of a block belongs with it
-	FItem* Best = nullptr;
-	for (FItem* I : Open)
-		if (Blockable(*I) && I->ReadKey.IsEmpty() && I->Parts.Num() < (bOneVoice ? OneVoiceJoin : JoinParts) && T - I->LastJoin <= JoinWithin && (!Best || I->LastJoin > Best->LastJoin)) Best = I;
-	if (Best)
+	// what came within JoinWithin of the last line of a block belongs with it (ATMOS-01: never merge unrelated topics when bQuietRoute is set)
+	if (!bQuietRoute)
 	{
-		Best->Parts.Add(Text);
-		Best->Tier = FMath::Min(Best->Tier, Tier);
-		Best->bNext |= bNext;
-		Recompose(*Best, Secs);
-		++Merged;
-		Note(Pri, TEXT("merged"), Text);
-		bDone = true;
-		return Best->Id;
+		FItem* Best = nullptr;
+		for (FItem* I : Open)
+			if (Blockable(*I) && I->ReadKey.IsEmpty() && I->Parts.Num() < (bOneVoice ? OneVoiceJoin : JoinParts) && T - I->LastJoin <= JoinWithin && (!Best || I->LastJoin > Best->LastJoin)) Best = I;
+		if (Best)
+		{
+			if (Best->Parts.Num() > 0 && Subject(Best->Parts[0]) != Subj) ++UnrelatedMerges;
+			Best->Parts.Add(Text);
+			Best->Tier = FMath::Min(Best->Tier, Tier);
+			Best->bNext |= bNext;
+			Recompose(*Best, Secs);
+			++Merged;
+			Note(Pri, TEXT("merged"), Text);
+			bDone = true;
+			return Best->Id;
+		}
 	}
 	return 0;
+}
+
+int32 FS47MessageQueue::DropStaleAdvice()
+{
+	int32 Out = 0;
+	for (int32 K = Queue.Num() - 1; K >= 0; --K)
+	{
+		const FItem& I = Queue[K];
+		if (I.bOnce || I.Lane() == ELane::Speech) continue;
+		if (I.Purpose == EPurpose::Danger || I.Purpose == EPurpose::Speech || I.Purpose == EPurpose::Task || I.Purpose == EPurpose::ActionResult || I.Purpose == EPurpose::Log) continue;
+		if (I.Pri == EPri::Instrument && I.Purpose != EPurpose::Advice) continue;
+		if (Important(I.Text, I.Pri, I.bOnce)) continue;
+		if (I.Purpose == EPurpose::Advice || I.Pri == EPri::Thought || (I.Purpose == EPurpose::Auto && I.Pri == EPri::Hint && I.Tier >= 2))
+		{
+			Note(I.Pri, TEXT("dropped context"), I.Text);
+			Queue.RemoveAt(K);
+			++Dropped;
+			++Out;
+			bChanged = true;
+		}
+	}
+	return Out;
 }
 
 void FS47MessageQueue::StampShown(const FItem& I)
@@ -1136,6 +1197,75 @@ bool FS47MessageQueue::SelfTest(TArray<FString>& Lines)
 		Check(bWaits && W.Waiting(ELane::Speech) == 0, TEXT("felt: a cue behind a cue waits its turn, and goes once its moment (CueStale) is over"));
 		Check(TierOf(Cue, E::Cue) == 0 && LaneOf(E::Cue) == ELane::Speech && E::Cue < E::Danger && E::Danger < E::Dale && E::Dale < E::Radio && E::Radio < E::Instrument && E::Instrument < E::Thought && E::Thought < E::Hint,
 			TEXT("felt: the cue is first of the first tier on the caption's line; the order of the rest is as it was"));
+	}
+	// ATMOS-01 (s47.ui.QuietRoute): unrelated topics never merge, same instrument updates in place, CB fades cleanly, Dale precedes hint, danger interrupts speech, Tab drops stale advice
+	{
+		// 1. Two unrelated advices close in time (TRUCK + PHOTO LAB)
+		FS47MessageQueue Old, Quiet;
+		Old.bPacing = true; Old.bQuietRoute = false; Old.Step(0, 0);
+		Quiet.bPacing = true; Quiet.bQuietRoute = true; Quiet.Step(0, 0);
+		const FString TruckLine = TEXT("TRUCK / 12 km this trip.");
+		const FString PhotoLine = TEXT("PHOTO LAB: Develop the film at the wet bench.");
+		Old.Push(TruckLine, 4.f, E::Hint); Old.Push(PhotoLine, 4.f, E::Hint); Old.Step(.2, .2);
+		Quiet.Push(TruckLine, 4.f, E::Hint, {}, {}, false, TEXT("truck.trip"), EPurpose::Log);
+		Quiet.Push(PhotoLine, 4.f, E::Hint, {}, {}, false, TEXT("photo.lab"), EPurpose::Advice);
+		Quiet.Step(.2, .2);
+		const bool bOldMerged = Old.Merged >= 1 && Old.UnrelatedMerges >= 1 && Shows(Old, ELane::Hint).Contains(TEXT("\n"));
+		const bool bQuietSplit = Quiet.Merged == 0 && Quiet.UnrelatedMerges == 0 && !Shows(Quiet, ELane::Hint).Contains(TEXT("PHOTO LAB"));
+		// 2. Same instrument readout updates in place under QuietRoute
+		FS47MessageQueue ReadoutQ; ReadoutQ.bPacing = true; ReadoutQ.bQuietRoute = true; ReadoutQ.Step(0, 0);
+		ReadoutQ.Push(TEXT("TRACKING: NORTH / LEVEL 35%"), 3.f, E::Hint, {}, {}, false, TEXT("tracking.read"), EPurpose::ActionResult);
+		ReadoutQ.Step(.1, .1);
+		ReadoutQ.Step(6, 5.9);
+		ReadoutQ.Push(TEXT("TRACKING: SOUTH / LEVEL 39%"), 3.f, E::Hint, {}, {}, false, TEXT("tracking.read"), EPurpose::ActionResult);
+		ReadoutQ.Step(6.1, .1);
+		const FItem* RdItem = ReadoutQ.Showing(ELane::Hint);
+		const bool bReadoutOk = RdItem && ReadoutQ.OnScreen() == 1 && RdItem->Text == TEXT("TRACKING: NORTH / LEVEL 35%; SOUTH / LEVEL 39%");
+		// 3. CB while previous line ends / Gap, then next CB enters cleanly
+		FS47MessageQueue CbQ; CbQ.bPacing = true; CbQ.bQuietRoute = true; CbQ.Step(0, 0);
+		CbQ.Push(TEXT("CB: Line one."), 2.f, E::Radio, {}, {}, false, TEXT("cb.1"), EPurpose::Speech);
+		CbQ.Step(.1, .1);
+		CbQ.Step(2.2, 2.1); // ended, FreeAt[0] = 2.2 + Gap (2.55)
+		const bool bCbGap = Shows(CbQ, ELane::Speech).IsEmpty();
+		CbQ.Push(TEXT("CB: Line two."), 2.f, E::Radio, {}, {}, false, TEXT("cb.2"), EPurpose::Speech);
+		CbQ.Step(2.6, .4);
+		const bool bCbNext = Shows(CbQ, ELane::Speech) == TEXT("CB: Line two.");
+		// 4. Dale over hint under QuietRoute + OneVoice
+		FS47MessageQueue DaleQ; DaleQ.bPacing = true; DaleQ.bOneVoice = true; DaleQ.bQuietRoute = true; DaleQ.Step(0, 0);
+		DaleQ.Push(TEXT("Parcel carried."), 4.f, E::Hint, {}, {}, false, TEXT("parcel"), EPurpose::ActionResult);
+		DaleQ.Push(TEXT("WALKIE 1, DALE: Stay clear of the wash."), 4.f, E::Dale, {}, {}, false, TEXT("dale.wash"), EPurpose::Speech);
+		DaleQ.Step(.1, .1);
+		const bool bDaleFirst = Shows(DaleQ, ELane::Speech).StartsWith(TEXT("WALKIE")) && Shows(DaleQ, ELane::Hint).IsEmpty() && DaleQ.Waiting(ELane::Hint) == 1;
+		// 5. Danger interrupts speech under QuietRoute
+		FS47MessageQueue DangerQ; DangerQ.bPacing = true; DangerQ.bQuietRoute = true; DangerQ.Step(0, 0);
+		DangerQ.Push(TEXT("RADIO: \"Static down the line.\""), 6.f, E::Radio, {}, {}, false, TEXT("radio.1"), EPurpose::Speech);
+		DangerQ.Step(.1, .1);
+		DangerQ.Step(1.5, 1.4);
+		DangerQ.Push(TEXT("~ Something is by the fence."), 3.f, E::Danger, {}, {}, false, TEXT("danger.fence"), EPurpose::Danger);
+		DangerQ.Step(1.6, .1);
+		const bool bDangerCut = Shows(DangerQ, ELane::Speech) == TEXT("~ Something is by the fence.") && DangerQ.Waiting(ELane::Speech) == 1;
+		// 6. Tab / context close drops stale advice while preserving once lines, speech, danger, action results and instruments
+		FS47MessageQueue TabQ; TabQ.bPacing = true; TabQ.bOneVoice = true; TabQ.bQuietRoute = true; TabQ.Step(0, 0);
+		TabQ.Push(TEXT("WALKIE 1, DALE: Hold there."), 4.f, E::Dale, {}, {}, false, TEXT("dale.hold"), EPurpose::Speech);
+		TabQ.Push(TEXT("~ Old thought."), 4.f, E::Thought, {}, {}, false, TEXT("thought.old"), EPurpose::Advice);
+		TabQ.Push(TEXT("Thermos in the cab."), 4.f, E::Hint, {}, {}, false, TEXT("cab.thermos"), EPurpose::Advice);
+		TabQ.Push(TEXT("Barn and light captured."), 4.f, E::Hint, {}, {}, false, TEXT("alderete.photo.ok"), EPurpose::ActionResult);
+		TabQ.Push(TEXT("COUNTER / Climbing."), 3.f, E::Instrument, {}, {}, false, TEXT("counter.inst"), EPurpose::Auto);
+		TabQ.Push(TEXT("Important once."), 4.f, E::Hint, {}, {}, true, TEXT("once.1"), EPurpose::Advice);
+		TabQ.Push(TEXT("COUNTER / Pegged."), 3.f, E::Danger, {}, {}, false, TEXT("counter.warn1"), EPurpose::Danger);
+		TabQ.Push(TEXT("DANGER / Second alarm."), 3.f, E::Danger, {}, {}, false, TEXT("counter.warn2"), EPurpose::Danger);
+		TabQ.Step(.1, .1);
+		const int32 DroppedCtx = TabQ.DropStaleAdvice();
+		const bool bCtxOk = DroppedCtx == 2 && TabQ.Queue.ContainsByPredicate([](const FItem& I) { return I.bOnce && I.EventId == TEXT("once.1"); })
+			&& TabQ.Queue.ContainsByPredicate([](const FItem& I) { return I.Purpose == EPurpose::ActionResult; })
+			&& TabQ.Queue.ContainsByPredicate([](const FItem& I) { return I.Pri == E::Instrument; })
+			&& TabQ.Queue.ContainsByPredicate([](const FItem& I) { return I.Purpose == EPurpose::Danger; });
+		Check(bOldMerged && bQuietSplit, TEXT("atmos-01: quiet route stops unrelated topic merges"));
+		Check(bReadoutOk, TEXT("atmos-01: quiet route updates same instrument readout in place"));
+		Check(bCbGap && bCbNext, TEXT("atmos-01: quiet route clears CB slot across gap before next line"));
+		Check(bDaleFirst, TEXT("atmos-01: quiet route gives Dale priority over hints"));
+		Check(bDangerCut, TEXT("atmos-01: quiet route lets danger cut ongoing speech"));
+		Check(bCtxOk, TEXT("atmos-01: context close drops stale advice while keeping once, action result, instrument and danger"));
 	}
 	bOk &= S47TickText::SelfTest(Lines);
 	bOk &= S47TruckHint::SelfTest(Lines);

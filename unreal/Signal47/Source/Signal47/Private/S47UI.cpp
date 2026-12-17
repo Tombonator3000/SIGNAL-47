@@ -259,6 +259,11 @@ void US47UI::Filed(const FString& Line)
 	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Filed(Line);
 }
 
+void US47UI::LogTextAuditSummary(const TCHAR* Reason) const
+{
+	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->LogTextAuditSummary(Reason);
+}
+
 void US47UI::ClearExamineTimer()
 {
 	if (ExamineTimer.IsValid()) FTSTicker::RemoveTicker(ExamineTimer);
@@ -323,19 +328,24 @@ bool US47UI::StepToastHold(float Dt)
 	HoldTimer.Reset(); // (returning false removes the ticker)
 	TArray<FHeldToast> Due = MoveTemp(HeldToasts);
 	HeldToasts.Reset();
-	for (FHeldToast& T : Due) Toast(T.Text, T.Secs, MoveTemp(T.Clock));
+	for (FHeldToast& T : Due) ToastTagged(T.Text, T.Secs, T.EventId, T.Purpose, MoveTemp(T.Clock));
 	return false;
 }
 
 void US47UI::Toast(const FString& Text, float Secs, TFunction<double()> Clock)
 {
+	ToastTagged(Text, Secs, NAME_None, FS47MessageQueue::EPurpose::Auto, MoveTemp(Clock));
+}
+
+void US47UI::ToastTagged(const FString& Text, float Secs, FName EventId, FS47MessageQueue::EPurpose Purpose, TFunction<double()> Clock)
+{
 	// FEEL-TIERS-20261117: behind a milestone's card a plain line waits its turn (then the queue has it as before)
-	if (ToastHoldLeft > 0. && HoldTimer.IsValid()) { HeldToasts.Add({ Text, Secs, MoveTemp(Clock) }); return; }
+	if (ToastHoldLeft > 0. && HoldTimer.IsValid()) { HeldToasts.Add({ Text, Secs, MoveTemp(Clock), EventId, Purpose }); return; }
 	// INVASION-TOAST-20261124 (Tom 24 Nov: «PHOTO LAB: Collect the field camera…» in INVASION): Freeform's own lines (its tasks, its
 	// guidance, its gear) are not put up while INVASION runs; its own are (FS47DevWaves::FSpeaks). Kept in the play log, marked.
 	if (FS47DevWaves::HoldsToast(US47Main::Get(this))) { S47PlayLog::Note(US47Main::Get(this), TEXT("TOAST (not shown in INVASION)"), Text); return; }
 	S47PlayLog::Note(US47Main::Get(this), TEXT("TOAST"), Text); // PLAYLOG-20261115
-	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, MoveTemp(Clock));
+	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, MoveTemp(Clock), -1, false, EventId, Purpose);
 }
 
 bool US47UI::ToastsQuiet() const
@@ -347,14 +357,14 @@ bool US47UI::ToastsQuiet() const
 void US47UI::Alert(const FString& Text, float Secs)
 {
 	S47PlayLog::Note(US47Main::Get(this), TEXT("ALERT"), Text); // PLAYLOG-20261115
-	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, {}, int32(FS47MessageQueue::EPri::Danger));
+	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, {}, int32(FS47MessageQueue::EPri::Danger), false, TEXT("alert"), FS47MessageQueue::EPurpose::Danger);
 }
 
 void US47UI::Thought(const FString& Text, float Secs, bool bOnce)
 {
 	if (Text.TrimStartAndEnd().IsEmpty()) return;
 	S47PlayLog::Note(US47Main::Get(this), TEXT("THOUGHT"), Text); // PLAYLOG-20261115
-	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(S47Thought::Line(Text), Secs, {}, int32(FS47MessageQueue::EPri::Thought), bOnce);
+	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(S47Thought::Line(Text), Secs, {}, int32(FS47MessageQueue::EPri::Thought), bOnce, TEXT("thought"), FS47MessageQueue::EPurpose::Advice);
 }
 
 bool US47UI::LocationCard(const FString& Line1, const FString& Line2, const FString& Line3)

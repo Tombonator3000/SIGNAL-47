@@ -2004,6 +2004,8 @@ private:
  TArray<double> SavedAngles;
  bool bRestoreAngles=false;
  FJob* Job();
+ bool bFirstTurnStripRead=false;
+ const struct FS47Doc* FirstTurnStripDoc() const;
  void AddDay(int32 Number);
  void LapseExpiredReferences();
  int32 LapseUntakenCards(); // CHAIN-5-20261109: at the turn of the day (not TestAdvance) cards nobody began fall away

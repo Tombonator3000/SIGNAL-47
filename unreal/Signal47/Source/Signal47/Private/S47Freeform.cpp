@@ -115,6 +115,7 @@
 #include "S47FreeformWorld.h"
 #include "S47FieldRadio.h"
 #include "S47HudGauges.h"
+#include "S47MessageQueue.h"
 #include "S47TonightNote.h"
 #include "S47CaseFieldTests.h"
 #include "S47Cairn.h" // SCEN-CAIRN-20261121
@@ -358,7 +359,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  if(S47Crosstalk::FreshEarOn())S47Crosstalk::ForgetEar(); // N-29 (s47.save.FreshEar): a load in the same session draws tonight's lure again, as a cold Continue
  AgSeenVisits=AgSeenSabs=-1;AgPullNight=0;bAgCue=false;AgTryT=0;AgLastClock=-1;S47AlienAgenda::SetKeptHere(0); // AGENDA-W3W4-20261125: read again from this game
  bOldCalendar=Saved.IsValid()&&!Saved->HasField(TEXT("calendar"));
- bActive=true;bDeadly=bLethal;bDead=bPowerFault=bAnomaly=bTelemetry=bAudioOpen=bAudioPlaying=bRecovering=false;
+ bActive=true;bDeadly=bLethal;bDead=bPowerFault=bAnomaly=bTelemetry=bAudioOpen=bAudioPlaying=bRecovering=false;bFirstTurnStripRead=false;
  SkySag=SkyOut=SkyDip=SkyDipAt=SkyDark=SkyFaultUntil=0;bSkyRode=false;SkyTold=0;StationFilesSeen=0;OpsConsoleLines.Reset();OpsCountedRow.Empty();OpsSeenRow.Empty();OpsSeenAcc=0;OpsSeenPaint=-1;OpsTypedRow.Empty();OpsTypeRow.Empty();OpsTypeOpen=-1;OpsTypeEpoch=0;
  ServiceGuide=GuideServiceBaseline=GuideSupplyBaseline=0;bGuideSupply=bGuideFocus=false;
  // A new Freeform game opens with the first-shift tutorial; dev/test runs opt in with -S47FreeformTutorial.
@@ -7457,12 +7458,17 @@ bool FS47FreeformSession::Use(const FString& Id)
   if(CurrentJob()&&CurrentJob()->Phenomenon==TEXT("wrong_source"))Changed(NextAction());
   else if(!StartControl())Changed(NextAction());return true;
  }
- if(Id==TEXT("printer")){Feedback.Empty();if(!CollectChart())Changed(Feedback.IsEmpty()?TEXT("No paper waiting. ")+NextAction():Feedback);return true;}
+ if(Id==TEXT("printer")){Feedback.Empty();if(!CollectChart()){if(S47UiQuiet::Enabled()&&!(M&&M->Midnight)&&!FS47DevWaves::On(M)){if(const FS47Doc* Strip=FirstTurnStripDoc()){bFirstTurnStripRead=true;if(M&&M->Audio&&M->Web)M->Audio->Play(TEXT("paper0"),.5f,M->Web->PropLocation(TEXT("printer")));if(M&&M->UI)M->UI->Document(*Strip);return true;}}Changed(Feedback.IsEmpty()?TEXT("No paper waiting. ")+NextAction():Feedback);}return true;}
  if(Id==TEXT("binder")){OpenArchive();return true;}
  if(Id==TEXT("excBinder")||Id==TEXT("serviceRecord")){OpenArchive(false);return true;}
  if(Id==TEXT("phone")||Id==TEXT("recPhone")){if(Director&&Director->Use(TEXT("ff:phone")))return true;if(!(Predecessor&&Predecessor->Ringing())&&S47SmallHints::PhoneScareLift(M))return true;if(Predecessor&&Predecessor->UsePhone())return true;Changed(TEXT("SARO operations line. No scheduled call. Incoming messages are retained at the telex."));return true;}
  if(Fatigue&&Fatigue->Use(Id))return true; // the coffee (FATIGUE-20261108)
  return Director&&Director->Use(Id);
+}
+const FS47Doc* FS47FreeformSession::FirstTurnStripDoc() const
+{
+ if(bFirstTurnStripRead||PrinterIndex()!=INDEX_NONE||SheetIndex()==0||!M||!M->Story)return nullptr;
+ return M->Story->Docs().FindByPredicate([](const FS47Doc& D){return D.Id==TEXT("first-array-turn-strip");});
 }
 FString FS47FreeformSession::Label(const FString& Id)const
 {
@@ -7482,7 +7488,7 @@ FString FS47FreeformSession::Label(const FString& Id)const
  if(Id==TEXT("phone")||Id==TEXT("recPhone"))return Predecessor&&Predecessor->Ringing()?TEXT("Answer the phone"):S47SmallHints::PhoneScareLive()?TEXT("Pick up the phone"):TEXT("Check the operations line");
  if(Id==TEXT("decoder")||Id==TEXT("signalProcessor")||Id==TEXT("decoderDesk"))return TEXT("Reel deck / compare recordings");
  if(Id==TEXT("rack")){const FJob* RJ=CurrentJob();return RJ&&PlainAnomaly(*RJ)?TEXT("Receiver rack / the take's 8-second reference (also kept by RETAIN TAKE on the receiver)"):TEXT("Record an independent receiver control");}
- if(Id==TEXT("printer"))return PrinterHint();
+ if(Id==TEXT("printer")){if(S47UiQuiet::Enabled()&&!(M&&M->Midnight)&&!FS47DevWaves::On(M)&&FirstTurnStripDoc())return TEXT("Read printout");return PrinterHint();}
  if(Id==TEXT("binder")||Id==TEXT("excBinder")||Id==TEXT("serviceRecord"))return TEXT("File originals and read the station's records");
  if(Fatigue){const FString L=Fatigue->Label(Id);if(!L.IsEmpty())return L;}
  return Director?Director->Label(Id):FString();
@@ -7699,13 +7705,31 @@ FString FS47FreeformSession::HudCard()const
  const FString Full=Objective();
  // HOOK-WAITS-20261203 (s47.hive.HookWaits): out on the land with tonight's lure's place still waiting, a SARO screen's task gives the
  // note over to that place (the step at the screen stays in the notebook and the pause menu)
+ FString Out;
  if(!Full.IsEmpty()&&Card==S47HudGauges::CardLine(Full)&&S47Crosstalk::HookWaitsOn()&&!AtSaroNow())
  {
   FString Head,Body;FName LureHook;FString LurePlace;bool bLureCaught=false,bLureOpen=false;
   if(S47HudGauges::WhereFirst(Full,Head,Body)&&CrosstalkLureTonight(NightOf(Clock()),LureHook,LurePlace,bLureCaught,bLureOpen)&&bLureOpen)
-   return S47Crosstalk::NoteOut(LurePlace.IsEmpty()||!EventPlaces?FString():EventPlaces->TitleOf(LurePlace));
+   Out=S47Crosstalk::NoteOut(LurePlace.IsEmpty()||!EventPlaces?FString():EventPlaces->TitleOf(LurePlace));
  }
- return !Full.IsEmpty()&&Card==S47HudGauges::CardLine(Full)?S47HudGauges::CardWhere(Full):Card;
+ if(Out.IsEmpty())Out=!Full.IsEmpty()&&Card==S47HudGauges::CardLine(Full)?S47HudGauges::CardWhere(Full):Card;
+ if(S47UiQuiet::Enabled()&&M&&M->IsFreeform()&&!M->Midnight&&!FS47DevWaves::On(M)&&!Out.IsEmpty())
+ {
+  if(Full.Contains(TEXT("ARCHIVE BENCH"))||Full.Contains(TEXT("Collect the field camera"))||Out.Contains(TEXT("Get the camera")))return TEXT("PHOTO LAB // Get camera");
+  if(Full.Contains(TEXT("the light is up"))||Full.Contains(TEXT("Photograph it with the barn")))return TEXT("ALDERETE // Frame barn and light");
+  if(Full.StartsWith(TEXT("Alderete place"))||(Full.StartsWith(TEXT("Alderete barn"))&&!Full.Contains(TEXT("tomorrow"))))return TEXT("ALDERETE // Check the barn");
+  if(Full.StartsWith(TEXT("Baca windmill")))return TEXT("BACA WINDMILL // Listen for pulses");
+  if(Full.Contains(TEXT("Alderete field report")))return TEXT("SARO // File Alderete report");
+  if(Full.Contains(TEXT("wet bench"))||Full.Contains(TEXT("PHOTO LAB: Develop"))||Full.Contains(TEXT("develop the exposure"))||Full.Contains(TEXT("PHOTO DESK")))return TEXT("PHOTO LAB // Develop film");
+  if(Full.Contains(TEXT("00:40"))&&(Full.Contains(TEXT("window"),ESearchCase::IgnoreCase)||Full.Contains(TEXT("SARO"))||Out.Contains(TEXT("WINDOW 00:40"))))return TEXT("SARO // Window 00:40");
+  FString H,B;
+  if(Out.Split(TEXT(" // "),&H,&B))
+  {
+   const int32 Dot=B.Find(TEXT(". "),ESearchCase::CaseSensitive);
+   if(Dot!=INDEX_NONE)Out=H+TEXT(" // ")+B.Left(Dot+1);
+  }
+ }
+ return Out;
 }
 FString FS47FreeformSession::NextAction()const
 {

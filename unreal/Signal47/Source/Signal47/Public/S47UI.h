@@ -4,13 +4,13 @@
 #include "Containers/Ticker.h"
 #include "S47Docs.h"
 #include "S47Graphics.h"
+#include "S47MessageQueue.h"
 #include "S47PhotoLoop.h"
 #include "UObject/Object.h"
 #include "S47UI.generated.h"
 class AS47HUD; // (FELT-0212: the blank line went to S47PhotoLoop.h's include, so GENERATED_BODY keeps its line)
 class SWidget;
 struct FS47Task;
-
 // ---------- the screens' options (UI.ts title, openingCard, pause, chapterCard, notebook) ----------
 
 // UI.title
@@ -186,7 +186,7 @@ class SIGNAL47_API US47UI : public UObject
 public:
 	void Init(AS47HUD* InHud) { Hud = InHud; }
 
-	void Toast(const FString& Text, float Secs = 3.2f, TFunction<double()> Clock = {}); void Alert(const FString& Text, float Secs = 4.f); // Alert, MSG-ONE-20261109: a line of danger, first in the one queue (FS47MessageQueue)
+	void Toast(const FString& Text, float Secs = 3.2f, TFunction<double()> Clock = {}); void ToastTagged(const FString& Text, float Secs, FName EventId, FS47MessageQueue::EPurpose Purpose, TFunction<double()> Clock = {}); void Alert(const FString& Text, float Secs = 4.f); // Alert, MSG-ONE-20261109: a line of danger, first in the one queue (FS47MessageQueue)
 	// WEEKLY-CASE-20261109: the player's own thought (S47Thought, at the end of this file): through the queue, one at a time. Empty does nothing.
 	// REVIEW2-20261124: bOnce for a one-time thought whose caller sets its once-flag as it sends it: the queue never lets it go for its age
 	void Thought(const FString& Text, float Secs = 4.5f, bool bOnce = false);
@@ -280,6 +280,7 @@ public:
 	void Noted(const FString& Text);
 	/** SAVE-SARO-20261108: the small LOG FILED stamp over the HUD's gauges, when the autosave on leaving SARO is written. */
 	void Filed(const FString& Line);
+	void LogTextAuditSummary(const TCHAR* Reason = TEXT("end")) const;
 
 private:
 	UPROPERTY() TObjectPtr<AS47HUD> Hud;
@@ -292,7 +293,7 @@ private:
 	FTSTicker::FDelegateHandle ExamineTimer;
 	void ClearExamineTimer();
 	// LOOP-R7A-20261117 (HoldToasts): the toasts waiting behind a milestone's card, and the one ticker that counts the hold down
-	struct FHeldToast { FString Text; float Secs = 3.2f; TFunction<double()> Clock; };
+	struct FHeldToast { FString Text; float Secs = 3.2f; TFunction<double()> Clock; FName EventId = NAME_None; FS47MessageQueue::EPurpose Purpose = FS47MessageQueue::EPurpose::Auto; };
 	TArray<FHeldToast> HeldToasts;
 	FTSTicker::FDelegateHandle HoldTimer;
 	bool StepToastHold(float Dt);

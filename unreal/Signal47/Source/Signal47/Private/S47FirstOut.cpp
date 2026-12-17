@@ -1,5 +1,7 @@
 // LOOP-R6B-20261116: BEFORE YOU GO OUT and the first-time lines (S47FirstOut.h).
 #include "S47FirstOut.h"
+#include "S47DevWaves.h"
+#include "S47MessageQueue.h"
 #include "S47PhotoOwn.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
@@ -87,10 +89,11 @@ void FS47FirstOut::Step(double Dt)
 {
  if(!M||!M->Freeform||!M->Freeform->RulesLive()||!FMath::IsFinite(Dt)||Dt<0)return;
  Gap=FMath::Max(0.,Gap-Dt);
+ const bool bQuiet=S47UiQuiet::Enabled()&&!M->Midnight&&!FS47DevWaves::On(M);
  const bool bDriving=M->World&&M->World->bDriving;
  // the truck: ticked the first time the player is in it, and its line then
  if(bDriving&&!bDrove){bDrove=true;M->RequestAutosave();}
- if(bDriving&&Say(TEXT("truck"),Line(TEXT("truck"),S47Keys::Label(TEXT("map")),FString())))return;
+ if(!bQuiet&&bDriving&&Say(TEXT("truck"),Line(TEXT("truck"),S47Keys::Label(TEXT("map")),FString())))return;
  // the first photograph: a frame more on the album than at the last look
  if(const FS47Album* Album=M->Night?M->Night->Album.Get():nullptr)
  {
@@ -99,7 +102,7 @@ void FS47FirstOut::Step(double Dt)
   else if(N>ShotsSeen)
   {
    // (a frame taken while another line is up waits for it; a lost one is no photograph)
-   if(Album->Shots().Last().bUnavailable)ShotsSeen=N;
+   if(Album->Shots().Last().bUnavailable||bQuiet){ShotsSeen=N;if(bQuiet)Tell(TEXT("photo"));}
    else
    {
     // R9A-20261117: the frame tagged a claim (FS47FreeformDirector::Photo, at the exposure) or is a night's record (as the photo desk's FieldRecordDue)
@@ -111,7 +114,7 @@ void FS47FirstOut::Step(double Dt)
   }
  }
  // the first empty jar out on the land, on foot, after the first shift
- if(!Said(TEXT("jar"))&&!bDriving&&!M->Freeform->InTutorial()&&!M->Freeform->Held()&&!S47SaroSave::InStation(M)&&M->Freeform->JarsToFill())
+ if(!bQuiet&&!Said(TEXT("jar"))&&!bDriving&&!M->Freeform->InTutorial()&&!M->Freeform->Held()&&!S47SaroSave::InStation(M)&&M->Freeform->JarsToFill())
   Say(TEXT("jar"),Line(TEXT("jar"),FString(),S47Keys::Label(TEXT("sample"))));
 }
 

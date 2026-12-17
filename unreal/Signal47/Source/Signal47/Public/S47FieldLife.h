@@ -120,9 +120,11 @@ public:
  // F10 (S47WorldFixesDev, FAB 23 Nov's stock tank mud): the sand and the mud by the player laid now, as Step lays them each frame of a
  // game; Step waits for the game's rules (RulesLive), and a developer run has none. Nothing else of Step is done.
  void DevLayGround(){ReadWaters();ShowSand();}
+ const FString& LastTripSummary() const{return LastTripLine;}
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
+ FString LastTripLine;
  double WaterLeft=1,Metres=0,WeekMetres=0,LegMetres=0; // LegMetres: driven since the truck was last at SARO
  bool bStuck=false,bFlat=false,bWarned=false,bPowerSet=false,bHeldSet=false;
  // the sand and the wheel as they are driven (not saved: a Continue starts on firm ground)

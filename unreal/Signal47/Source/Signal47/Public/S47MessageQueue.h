@@ -62,6 +62,7 @@ public:
 	// pacing's merging, the quiet a thought waits for), and it is never let go for its age, only past CueStale (a moment that is over).
 	// With 0, the same line is a plain danger line as Alert always gave. The numbers below Cue are the order they always had.
 	enum class EPri : uint8 { Cue = 0, Danger = 1, Dale = 2, Radio = 3, Instrument = 4, Thought = 5, Hint = 6 };
+	enum class EPurpose : uint8 { Auto = 0, Speech, Danger, ActionResult, Task, Log, Advice };
 	static constexpr double CueStale = 15.;
 	// DangerOn: s47.ui.DangerPriority (-1: read it; the self test gives 0 or 1)
 	static bool IsCue(const FString& Text, EPri Pri, int32 DangerOn = -1);
@@ -112,6 +113,8 @@ public:
 		int32 Rev = 0;
 		bool bBack = false;          // sent back to wait by a caption (counted once as shown)
 		bool bOnce = false;          // REVIEW2-20261124: a one-time line: never let go for its age (see the header's note)
+		FName EventId = NAME_None;   // ATMOS-01: stable event id for HUD diagnostics
+		EPurpose Purpose = EPurpose::Auto; // ATMOS-01: category (speech, danger, action result, task, log, advice)
 		ELane Lane() const { return LaneOf(Pri); }
 	};
 
@@ -124,7 +127,7 @@ public:
 	static FString Speaker(const FString& Text);
 
 	// A line in. Returns its id (the one it was merged into, if it was already there).
-	int32 Push(const FString& Text, float Secs, EPri Pri, TFunction<double()> Clock = {}, TFunction<bool()> Valid = {}, bool bOnce = false);
+	int32 Push(const FString& Text, float Secs, EPri Pri, TFunction<double()> Clock = {}, TFunction<bool()> Valid = {}, bool bOnce = false, FName EventId = NAME_None, EPurpose Purpose = EPurpose::Auto);
 	// Now: the HUD's time (it always runs); PlayDt: how much of it was play (no pause, no panel), the time lines wait by.
 	// True when what either lane shows has changed.
 	bool Step(double Now, double PlayDt);
@@ -142,6 +145,10 @@ public:
 	int32 Dropped = 0, Merged = 0;
 	// TOAST-PACING-20261124: pacing on (the HUD sets it from s47.ui.ToastPacing); the counts for the play summary; what it did with a line
 	bool bPacing = false;
+	// ATMOS-01: quiet route active (do not merge unrelated topics into one block; drop stale advice on context shift)
+	bool bQuietRoute = false;
+	int32 UnrelatedMerges = 0;
+	int32 DropStaleAdvice();
 	int32 Shown = 0, Suppressed = 0, MostOnScreen = 0;
 	TFunction<void(const FString& Kind, const FString& Text)> OnNote;
 	// TOAST-PACING-20261124, pure: a line's tier (0 danger and Dale, 1 NEXT step, 2 results, 3 flavour); whether it is a NEXT-step
@@ -226,4 +233,12 @@ namespace S47TruckHint
 	// Getting in now with these situations: whether the line is said. Shown becomes what holds now.
 	SIGNAL47_API bool Due(FState& S, const TArray<FString>& Now);
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}
+
+namespace S47UiQuiet
+{
+	// Reversible Freeform switch (CVar s47.ui.QuietRoute, default 1; override via -S47QuietRoute=0/1)
+	SIGNAL47_API bool Enabled();
+	// Diagnostic HUD text telemetry switch (CVar s47.ui.TextAudit or -S47UiTextAudit)
+	SIGNAL47_API bool TextAuditEnabled();
 }

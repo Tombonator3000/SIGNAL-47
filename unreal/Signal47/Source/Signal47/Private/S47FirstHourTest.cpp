@@ -205,6 +205,7 @@ namespace S47FirstHourLocal
   if(!S.Root.IsEmpty())FFileHelper::SaveStringToFile(S47J::Write(O,true),*(S.Root/TEXT("result.json")));
   for(const FString& L:S.Results)UE_LOG(LogTemp,Display,TEXT("%s"),*L);
   UE_LOG(LogTemp,Display,TEXT("S47 First Hour: %d/%d, longest %.1f (%s→%s), %s"),S.Passed,S.Total,Longest,*From,*To,*Route());
+  if(M&&M->UI)M->UI->LogTextAuditSummary(TEXT("first_hour_test"));
   if(S.Catch&&GLog){GLog->RemoveOutputDevice(S.Catch);delete S.Catch;S.Catch=nullptr;}
   FPlatformMisc::RequestExitWithStatus(false,bAll?0:1);
  }
