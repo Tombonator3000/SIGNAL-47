@@ -53,6 +53,7 @@ namespace S47FieldOutcome
 
  SIGNAL47_API bool On();
  SIGNAL47_API bool TellsOn();
+ struct SIGNAL47_API FTestHold{bool bPrev=true;explicit FTestHold(bool bOn);~FTestHold();};
 
  // ---- pure ----
  struct FFacts{int32 Questions=0;bool bLooked=false,bKnown=false,bExplained=false,bTaken=false,bOrdinary=false,bSkip=false;};

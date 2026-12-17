@@ -1,5 +1,4 @@
 #include "S47SignalKept.h"
-#include "HAL/IConsoleManager.h"
 #include "S47SignalBasis.h"
 #include "S47SignalInstrument.h"
 #include "S47RxLook.h"
@@ -8,7 +7,7 @@
 // SIGNAL-EXT-04: see S47SignalKept.h. A take as the receiver heard it, kept stretch by stretch and read back exactly as it was kept.
 namespace S47SignalKeptLocal
 {
-	TAutoConsoleVariable<int32> CVarKept(TEXT("s47.signal.KeptAsHeard"), 1, TEXT("SIGNAL-EXT-04: every card source's take keeps what the receiver heard of it, stretch by stretch (how clearly, the dials' shaping, the texture's levels), and the reel deck, its trace, needles and spectrogram and the kept marks play and show it so, whatever the dials say later. 1 on, 0 as before."));
+	bool bKeptOnForTest = true;
 	using FBin = S47SignalKept::FBin;
 	// The fields as Save writes them and how finely: Get reads exactly what Save writes, so a take sounds the same after a Continue.
 	struct FField { float FBin::* Member; double Scale, Lo, Hi; };
@@ -59,7 +58,9 @@ namespace S47SignalKeptLocal
 	}
 }
 
-bool S47SignalKept::On() { return S47SignalKeptLocal::CVarKept.GetValueOnAnyThread() != 0; }
+bool S47SignalKept::On() { return S47SignalKeptLocal::bKeptOnForTest; }
+S47SignalKept::FTestHold::FTestHold(bool bOn) : bPrev(S47SignalKeptLocal::bKeptOnForTest) { S47SignalKeptLocal::bKeptOnForTest = bOn; }
+S47SignalKept::FTestHold::~FTestHold() { S47SignalKeptLocal::bKeptOnForTest = bPrev; }
 
 void S47SignalKept::FTake::Begin(int32 InSource, double InLength)
 {

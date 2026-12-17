@@ -31,6 +31,7 @@ namespace S47EconFollow
  SIGNAL47_API bool Winch();
  SIGNAL47_API bool WorkLights();
  SIGNAL47_API bool CardTime();
+ struct SIGNAL47_API FTestHold{bool bW=true,bL=true,bC=true;explicit FTestHold(bool bWinch,bool bLights,bool bCard=true);~FTestHold();};
  // The winch: minutes of the clock it takes, how loud it is out there (S47Noise: heard ten metres times this), and their attention when
  // it is run in the dark.
  inline constexpr double WinchMinutes=6,WinchLoud=1.8,WinchAttention=2;

@@ -1,11 +1,9 @@
 #include "S47SignalBasis.h"
-#include "HAL/IConsoleManager.h"
 #include "S47RxLook.h"
 
 // SIGNAL-EXT-02: see S47SignalBasis.h. The four sources' rhythms, sounds and deviations, and how the reception hides them.
 namespace S47SignalBasisLocal
 {
-	TAutoConsoleVariable<int32> CVarSharedBasis(TEXT("s47.signal.SharedBasis"), 1, TEXT("SIGNAL-EXT-02: one signal basis for the four card sources: each its own rhythm, beat sound and deviation, heard live, drawn on the trace and the DATA page and kept on tape alike; poor reception hides it. 1 on, 0 as before."));
 	uint32 Mix(uint32 V) { V ^= V >> 16; V *= 0x7feb352du; V ^= V >> 15; V *= 0x846ca68bu; return V ^ (V >> 16); }
 	double Unit(uint32 V) { return double(Mix(V) & 0xffffffu) / double(0x1000000); } // [0, 1)
 	uint32 Key(int32 Source, int32 K, uint32 Salt) { return Mix(uint32(Source) * 0x9e3779b9u ^ Mix(uint32(K) * 0x85ebca6bu ^ Salt)); }
@@ -52,7 +50,7 @@ namespace S47SignalBasisLocal
 	}
 }
 
-bool S47SignalBasis::On() { return S47SignalBasisLocal::CVarSharedBasis.GetValueOnAnyThread() != 0; }
+bool S47SignalBasis::On() { return true; }
 
 int32 S47SignalBasis::SourceOfId(const FString& Id)
 {

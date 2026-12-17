@@ -1,23 +1,16 @@
 #include "S47PhotoOwn.h"
-#include "HAL/IConsoleManager.h"
 #include "S47PhotoLoop.h"
 
-// PHOTO-OWN-20261120 (S47PhotoOwn.h): photo.OwnFind, QuietBurst, LateTitle burned in.
-
-namespace
-{
- TAutoConsoleVariable<int32> CvPayText(TEXT("s47.econ.PhotoPayText"),1,TEXT("PLAY-1126-11 (Tom-reported fix): 1 every text says a photograph is paid at the wet bench (not OPS), the pay slip says the week's cap and when it resets, and \"No money left for paper\" says how to earn some; 0 the old texts."));
- TAutoConsoleVariable<int32> CvPayAtOps(TEXT("s47.econ.PayAtOps"),1,TEXT("PAY-AT-OPS-20261127 (Tom): 1 the wet bench and the film counter make the print but pay nothing; the print is filed for pay and the OPS PC's PHOTOGRAPHS tab pays it out (PHOTO PAY), same numbers and weekly cap; 0 the bench and the counter pay, as before."));
-}
+// PHOTO-OWN-20261120 (S47PhotoOwn.h): photo.OwnFind, QuietBurst, LateTitle & econ.PhotoPayText, PayAtOps burned in.
 
 namespace S47PhotoOwn
 {
 bool OwnFind(){return true;}
 bool QuietBurst(){return true;}
 bool LateTitle(){return true;}
-bool PayText(){return CvPayText.GetValueOnAnyThread()!=0;}
-bool PayAtBench(){return PayText()&&S47PhotoLoop::BenchPays();}
-bool PayAtOps(){return CvPayAtOps.GetValueOnAnyThread()!=0;}
+bool PayText(){return true;}
+bool PayAtBench(){return S47PhotoLoop::BenchPays();}
+bool PayAtOps(){return true;}
 
 bool Moment(const FString& EventId)
 {

@@ -547,8 +547,8 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
  const double Night3=2*86400.;
  bOk&=S47FieldQuestions::SelfTest(Lines); // FELT-0212: each tool its question, the moment at a place's 2nd and 3rd
  { // field money once a source and a kind, under the week's cap; outside the rules as before; over a Continue
-  const FSwitchScope OldCap(TEXT("s47.econ.EvidenceLeads"),0); // LOOP-SIMPLE-20261124: the $60 cap's own arithmetic
-  const FSwitchScope NoQuestions(TEXT("s47.field.Questions"),0); // FELT-0212: this sum is the allowance's own (a photo and a jar at one place)
+  const FEconTestHold OldCap(-1,0); // LOOP-SIMPLE-20261124: the $60 cap's own arithmetic
+  const S47FieldQuestions::FTestHold NoQuestions(0); // FELT-0212: this sum is the allowance's own (a photo and a jar at one place)
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
   const int32 Cash0=S.Budget();
   const int32 A=S.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n3.1"),TEXT("photo")),B=S.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n3.1"),TEXT("photo"));
@@ -595,7 +595,7 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   S.Stop();
  }
  { // N-73 (Nosebleed): the nose bleeding again is a sample for an hour, and the blood is paid once with the taking's
-  const FSwitchScope NoQuestions(TEXT("s47.field.Questions"),0);
+  const S47FieldQuestions::FTestHold NoQuestions(0);
   const double Now=Night3+23*3600.;
   FString Words;
   {
@@ -645,7 +645,7 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   L.Stop();
  }
  { // N-88 (HairOut): the hair where the head lay, for 60 h; cut or shed at the bench through N-74's one-per-night gate
-  const FSwitchScope NoQuestions(TEXT("s47.field.Questions"),0);
+  const S47FieldQuestions::FTestHold NoQuestions(0);
   const S47J::FObj KeepBook=S47UfoTropes::SaveRetrace();
   const double Tk=Night3+23*3600.;
   const FString TakenKey=FString::Printf(TEXT("taken-3-%d"),int32(Tk));

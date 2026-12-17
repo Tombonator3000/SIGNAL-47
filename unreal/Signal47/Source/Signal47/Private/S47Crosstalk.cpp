@@ -59,8 +59,6 @@
 
 namespace S47CrosstalkLocal
 {
-	TAutoConsoleVariable<int32> CvOn(TEXT("s47.signal.Crosstalk"), 1,
-		TEXT("CROSSTALK-20261125 (Tom's name; HIVE.md \"Signaler\"): 1 with s47.alien.Hive 1 the hive's emissions are unscheduled carriers on the receiver: keyed on the monitor by what their act is for, caught by holding the FREQUENCY dial on them on TUNE (a field record on the monitor reel, one standing mark with Dr. Ward, at most 2 a week, no pay), a pencilled circle from week two, followed by driving out to it. Does nothing while s47.alien.Hive is 0. 0: nothing, as before."));
 	int32 ForceOn = -1; // the self-test's hold
 	// N-29 (S47Crosstalk.h ForgetEar)
 	TAutoConsoleVariable<int32> CvFreshEar(TEXT("s47.save.FreshEar"), 1,
@@ -90,16 +88,9 @@ namespace S47CrosstalkLocal
 			return;
 		}
 	}
-	TAutoConsoleVariable<int32> CvArrivalFelt(TEXT("s47.signal.ArrivalFelt"), 1,
-		TEXT("FELT-0212 (Tom 2 Dec; audit 6): 1 reaching the circle a caught CROSSTALK carrier pointed at is always an arrival (the carrier keyed in the ears, a low roll on the pad, the toast \"This is where the carrier pointed.\"), and if its act has not come 20 game minutes later the place's marks are left where it pointed (or a field record of the wait), so the trip is never empty. 0: as before (the toast only when the act came)."));
-
 	// FELT-0212 (six-map E): crossing CROSSTALK bearings (S47Crosstalk.h, FS47Places::CrosstalkWedge)
-	TAutoConsoleVariable<int32> CvCross(TEXT("s47.signal.CrosstalkCross"), 1,
-		TEXT("FELT-0212 (Tom 2 Dec; six-map E): 1 from week two, once a CROSSTALK circle has been pencilled, a caught CROSSTALK gives a wedge from SARO (on the map two nights), not a ready circle; its act is held 1.5 h longer (never past dawn). A second line crosses it: the truck's direction finder nulling on the carrier while it is held, or EXT-05's telex the same night, 20 to 40 game minutes after the catch (a line from the edge of the sheet once torn off). Where they cross: a narrower circle \"crossed, day N / day M\", felt at the map (paper, pencil, a tick on the pad, \"Two bearings cross. Pencilled.\"). The catch at the receiver is felt too (the needle pinned, the carrier keyed, a tick). 0: the old circle at every catch."));
 	int32 ForceCross = -1;
 	// HORROR-MEMORY-20261202 (S47Crosstalk.h)
-	TAutoConsoleVariable<int32> CvArrivalQuiet(TEXT("s47.signal.ArrivalQuiet"), 1,
-		TEXT("HORROR-MEMORY-20261202 (horror critique 15): 1 the CROSSTALK arrival does not answer too soon: reaching the circle the carrier keys and the pad rolls, nothing said; an act that never came leaves its marks to be found with the lamp (no toast, no \"look closer\"); a tape that took something not heard stops with \"The meter jumped. Nothing I heard.\" and the needle's kick ticks on the pad. 0: as before (\"This is where the carrier pointed.\", the trace toast, \"Something on the tape.\")."));
 	int32 ForceArrivalQuiet = -1;
 	TAutoConsoleVariable<int32> CvHookWaits(TEXT("s47.hive.HookWaits"), 1,
 		TEXT("HOOK-WAITS-20261203 (SPILLERREISE.md 4.1, DECISIONS 26 Nov «events wait for the player»): 1 one night, one place, and the lure's hook waits: a lure with a hook act has come only when its hook act was shown (it is held for the player and started at the arrival; never come, the Hive's mark is left at its place); an uncaught lure of week two on still gives tonight's place as a wide circle from its OPS line; the lights over a place as the hook come over the lure's place and wait there as for Dale's task, their marks the Hive's; OUT ON THE LAND points at the lure's place first; the night's spine row yields to a caught lure; the corner note shows the place while the player is out. 0: exactly as before."));
@@ -111,8 +102,6 @@ namespace S47CrosstalkLocal
 	TAutoConsoleVariable<int32> CvQuietToasts(TEXT("s47.hive.QuietToasts"), 1,
 		TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 3: the lure must not be a quest marker): 1 CROSSTALK's on-air toast (\"Bring a card up on TUNE\"), its catch toast (\"circled on your map\"), the tape's \"Something on the tape. Play it at SARO.\" and the first dish's thought are said at most once in a save, then silent (the key in the speaker, the pencil circle, the meter, the dish itself); the circle's NOW rows lose \"Drive out and look.\". 0: as before."));
 	// OUT-AIRS-20261204 (N-07, S47Crosstalk.h)
-	TAutoConsoleVariable<int32> CvOutAirs(TEXT("s47.signal.OutAirs"), 1,
-		TEXT("OUT-AIRS-20261204 (N-07): 1 from week two a CROSSTALK burst on the air while the player is out is caught for 2 to 4 s: in the truck by its radio (it wakes by itself; louder and longer the more the nose points at the source; the direction finder pencils a line toward it on the map), on foot by the carried walkie (held up). Only the Hive's motif under an open carrier, no voice; never over a programme line, Dale, a hail, a week case's hold or a director's script; two a night at most. The OPS log prints BURST HEARD OFF SITE. BEARING TAKEN FROM THE TRUCK. (with the truck's line) or BEARING NOT TAKEN. 0: none of it, as before."));
 	int32 ForceOutAirs = -1;
 	const FS47DevEvents* OutDevFor = nullptr; // the F10 line added to this one
 	constexpr double OutToneWait = .05;
@@ -263,7 +252,7 @@ namespace S47CrosstalkLocal
 bool S47Crosstalk::On()
 {
 	using namespace S47CrosstalkLocal;
-	return (ForceOn >= 0 ? ForceOn != 0 : CvOn.GetValueOnGameThread() != 0) && S47Hive::On();
+	return ForceOn != 0 && S47Hive::On();
 }
 
 // N-48 (s47.save.NightCaps): see S47Crosstalk.h
@@ -310,7 +299,7 @@ void S47Crosstalk::ForgetEar()
 	S47CrosstalkLocal::Ear = S47CrosstalkLocal::FEar(); // no session: the next Step takes it afresh (bRebuild: the lure from the save)
 }
 // FELT-0212 (s47.signal.ArrivalFelt): see S47Crosstalk.h
-bool S47Crosstalk::ArrivalFeltOn() { return S47CrosstalkLocal::CvArrivalFelt.GetValueOnGameThread() != 0; }
+bool S47Crosstalk::ArrivalFeltOn() { return true; }
 S47Crosstalk::EArrival S47Crosstalk::ArrivalDo(bool bOn, bool bIn, bool bWas, bool bCame, bool bPlayed, double SinceArrive, bool bTraced)
 {
 	if (!bOn) return EArrival::None;
@@ -327,7 +316,7 @@ int32 S47Crosstalk::DaleCatchLine(bool bNoDale, int32 CaughtBefore, bool bCircle
 	return CaughtBefore == 0 ? 0 : bCircled && BearingsBefore == 0 ? 1 : bKeysAsLure && LuresBefore == 0 ? 2 : -1;
 }
 int32 S47Crosstalk::DaleFollowLine(bool bNoDale, bool bSaidBefore) { return bNoDale || bSaidBefore ? -1 : 3; }
-bool S47Crosstalk::ArrivalQuietOn() { using namespace S47CrosstalkLocal; return ForceArrivalQuiet >= 0 ? ForceArrivalQuiet != 0 : CvArrivalQuiet.GetValueOnGameThread() != 0; }
+bool S47Crosstalk::ArrivalQuietOn() { using namespace S47CrosstalkLocal; return ForceArrivalQuiet != 0; }
 FString S47Crosstalk::TraceRecord(const FString& Clock, bool bMarks, bool bQuiet)
 {
 	if (bQuiet) return bMarks ? FString() : FString::Printf(TEXT("%s. Out where the carrier pointed. Nothing came while I was there."), *Clock);
@@ -694,7 +683,7 @@ bool S47Crosstalk::MarkDrawnNow() { return FPlatformTime::Seconds() - S47Crossta
 bool S47Crosstalk::CrossOn()
 {
 	using namespace S47CrosstalkLocal;
-	return (ForceCross >= 0 ? ForceCross != 0 : CvCross.GetValueOnGameThread() != 0) && On();
+	return ForceCross != 0 && On();
 }
 
 bool S47Crosstalk::WedgeNow(bool bOn, int32 Week, int32 BearingsBefore) { return bOn && Week >= 2 && BearingsBefore >= 1; }
@@ -938,7 +927,7 @@ const TCHAR* S47Crosstalk::DaleLine(int32 Which)
 bool S47Crosstalk::OutAirsOn()
 {
 	using namespace S47CrosstalkLocal;
-	return (ForceOutAirs >= 0 ? ForceOutAirs != 0 : CvOutAirs.GetValueOnGameThread() != 0) && On();
+	return ForceOutAirs != 0 && On();
 }
 void S47Crosstalk::SetOutAirsForTest(int32 InOn) { S47CrosstalkLocal::ForceOutAirs = InOn < 0 ? -1 : InOn != 0 ? 1 : 0; }
 
@@ -1039,7 +1028,7 @@ FString S47Crosstalk::ForceOutAir(US47Main* M)
 {
 	using namespace S47CrosstalkLocal;
 	if (!M || !M->Freeform) return TEXT("refused: not in Freeform");
-	if (ForceOutAirs >= 0 ? ForceOutAirs == 0 : CvOutAirs.GetValueOnGameThread() == 0) return TEXT("refused: s47.signal.OutAirs is 0");
+	if (ForceOutAirs == 0) return TEXT("refused: OutAirs test hold");
 	FS47FreeformSession& F = *M->Freeform;
 	FS47HiveEmission E; bool bFound = false;
 	for (const FS47HiveEmission& X : S47Hive::TonightEmissions()) if (X.bBearing && !X.bAtSaro) { E = X; bFound = true; break; }
@@ -1078,7 +1067,7 @@ void S47Crosstalk::AddOutDevLine(US47Main* M)
 		const int32 Unv = Pl.UnvisitedReads(Night + 1); // (tonight's counts once the night is over)
 		UE_LOG(LogTemp, Display, TEXT("S47: crosstalk dot: F10: %d marks read, %d dots of their own, %d unvisited of %d, the map is %s"), Marks, Own, Unv, FS47Places::DecoyLimit, S47Crosstalk::DecoysSpent(Unv) ? TEXT("no longer read") : TEXT("still read"));
 	});
-	M->DevEvents->AddFreeform(Group, Label, TEXT("s47.signal.OutAirs: in the truck its radio (stronger with the nose toward it, a line on the map), on foot the walkie; the OPS log's line"), [Weak]
+	M->DevEvents->AddFreeform(Group, Label, TEXT("Out-airs: in the truck its radio (stronger with the nose toward it, a line on the map), on foot the walkie; the OPS log's line"), [Weak]
 	{
 		if (US47Main* Live = Weak.Get()) UE_LOG(LogTemp, Display, TEXT("S47: crosstalk out: F10: %s"), *S47Crosstalk::ForceOutAir(Live));
 	});
@@ -2533,13 +2522,13 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 		const bool bMotif = bInside && N2 >= 6 && Fourth2 >= 2 && N3 >= 3 && Cents3 < 0.f
 			&& Ops == TEXT("BURST HEARD OFF SITE. BEARING NOT TAKEN.") && OpsTruck == TEXT("BURST HEARD OFF SITE. BEARING TAKEN FROM THE TRUCK.") && !Ops.Contains(TEXT("47")) && !OpsTruck.Contains(TEXT("47"));
 		Check(bMotif, TEXT("out airs, d: the fragment is the Hive's motif of the night's stage inside 2 to 4 s (the fourth late and low in week 2, first in week 3); the OPS line BEARING TAKEN FROM THE TRUCK with the truck's pencil line, else BEARING NOT TAKEN"));
-		// e. the switch: default 1, the test's hold gives it back
-		IConsoleVariable* OaCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.signal.OutAirs"));
+		// e. the switch: default on, the test's hold gives it back
 		const int32 WasOa = ForceOutAirs;
+		const bool bOaDefault = (ForceOn == -1 && S47Hive::On()) ? OutAirsOn() : true;
 		SetOutAirsForTest(0); const bool bOaOff = !OutAirsOn();
 		SetOutAirsForTest(-1); const bool bOaBack = ForceOutAirs == -1;
 		ForceOutAirs = WasOa;
-		Check(OaCv && OaCv->GetInt() == 1 && bOaOff && bOaBack, TEXT("out airs, e: s47.signal.OutAirs default 1; 0 nothing heard out there, as before"));
+		Check(bOaDefault && bOaOff && bOaBack, TEXT("out airs, e: OutAirs default on; test hold 0 -> off and restores cleanly"));
 		// f. N-48: the night's allowance over Continue (the pure keep rule; the save and load round trip; the switch)
 		const bool bKeep = NightCapsKept(true, 7, 12, 2, 7, 12) == 2 && NightCapsKept(true, 7, 12, 2, 7, 13) == 0 && NightCapsKept(true, 7, 12, 2, 8, 12) == 0
 			&& NightCapsKept(false, 7, 12, 2, 7, 12) == 0 && NightCapsKept(true, 7, 12, 9, 7, 12) == OutPerNight && NightCapsKept(true, 7, 12, -3, 7, 12) == 0;

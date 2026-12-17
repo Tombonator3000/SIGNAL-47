@@ -41,7 +41,7 @@
 // FELT-0212 slice C: see S47Ordinary.h.
 namespace S47OrdinaryLocal
 {
- TAutoConsoleVariable<int32> CvOrdinary(TEXT("s47.field.Ordinary"),1,TEXT("FELT-0212: about one lead night in four from night 3 (never a big, spine, week case or drive-out night) the lead is something ordinary (a weather balloon's radiosonde, a rancher's spent flare, a stock trailer at a gate), called in on the CB; picking it up, reading its plate or photographing it pays a small safe sum and a standing mark, resolves the bearing and files EXPLAINED; later the same look may lie at a real lead's place. 1 on, 0 the leads exactly as before. Read live."));
+ bool bOrdinaryForTest=true;
 
  using namespace S47Ordinary;
  uint32 Mix(int32 Seed,int32 Night,uint32 Salt)
@@ -293,7 +293,9 @@ namespace S47OrdinaryLocal
 
 using namespace S47OrdinaryLocal;
 
-bool S47Ordinary::On(){return CvOrdinary.GetValueOnAnyThread()!=0;}
+bool S47Ordinary::On(){return S47OrdinaryLocal::bOrdinaryForTest;}
+S47Ordinary::FTestHold::FTestHold(bool bOn):bPrev(S47OrdinaryLocal::bOrdinaryForTest){S47OrdinaryLocal::bOrdinaryForTest=bOn;}
+S47Ordinary::FTestHold::~FTestHold(){S47OrdinaryLocal::bOrdinaryForTest=bPrev;}
 S47Ordinary::EKind S47Ordinary::OrdinaryTonight(int32 Seed,int32 Night)
 {
  if(Night<FromNight)return EKind::None;
@@ -670,9 +672,7 @@ bool S47Ordinary::SelfTest(TArray<FString>& Lines)
   if(!Lint.IsEmpty())Lines.Add(TEXT("FAIL ORDINARY lint: ")+Lint.Left(300));
  }
  {
-  // the switch, on a real session (no world): on an ordinary night by its seed, 0 claims no lead and makes no source; 1 claims it
-  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.field.Ordinary"));
-  const int32 Was=Cv?Cv->GetInt():1;
+  // the test hold, on a real session (no world): on an ordinary night by its seed, off claims no lead and makes no source; on claims it
   const auto Run=[](bool& bOutClaimed,bool& bOutSource,bool& bOutHeldRefused)
   {
    FS47FreeformSession T(nullptr);T.Begin(nullptr);T.TestLiveRules();
@@ -683,12 +683,9 @@ bool S47Ordinary::SelfTest(TArray<FString>& Lines)
    T.Stop();
   };
   bool bOffClaim=true,bOffSource=true,bOnClaim=false,bOnSource=false,bHeld1=false,bHeld2=false;
-  if(Cv)Cv->Set(0,ECVF_SetByCode);
-  Run(bOffClaim,bOffSource,bHeld1);
-  if(Cv)Cv->Set(1,ECVF_SetByCode);
-  Run(bOnClaim,bOnSource,bHeld2);
-  if(Cv)Cv->Set(Was,ECVF_SetByCode);
-  const bool bOff=Cv&&!bOffClaim&&!bOffSource&&bOnClaim&&bOnSource&&bHeld1&&bHeld2;
+  {const FTestHold Off(false);Run(bOffClaim,bOffSource,bHeld1);}
+  {const FTestHold ForceOn(true);Run(bOnClaim,bOnSource,bHeld2);}
+  const bool bOff=On()&&!bOffClaim&&!bOffSource&&bOnClaim&&bOnSource&&bHeld1&&bHeld2;
   // the source's own save: an ordinary source is a source like any (kind and signature are already saved)
   FS47FieldSources A;const FString Id=A.Ensure(6,SourceKind,TEXT("wash_north"),10,20);A.SetSignature(Id,Signature(EKind::Flare,false));
   FS47FieldSources B;B.Begin(S47J::Read(S47J::Write(A.Save())));

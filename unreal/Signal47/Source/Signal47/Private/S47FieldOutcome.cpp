@@ -35,9 +35,7 @@
 // FELT-0212 slice D: see S47FieldOutcome.h.
 namespace S47FieldOutcomeLocal
 {
- TAutoConsoleVariable<int32> CvOutcomes(TEXT("s47.field.Outcomes"),1,TEXT("FELT-0212: a field source's night closes into DOCUMENTED, THIN, EXPLAINED, MISSED or TAKEN, and the night's best one leaves one world change on the next return to SARO or Caliche (Earl reads it on 1420, a witness revises their statement, an owner's gate opened and a place pencilled, or the marks raked over at the place), with a notebook record of what caused it; the week cases' ways out A to E each leave one too. 1 on, 0 as before. Read live."));
- TAutoConsoleVariable<int32> CvAwayOnRoad(TEXT("s47.field.AwayOnRoad"),1,TEXT("FELT-GAPS-20261205: the road leg's open land is walked as the diner's area, which counted all of it as home (Caliche), so a field place and the truck both on the road leg were never away and no outcome landed. 1: on that land the player is home only within 300 m of the diner itself or near the town's places; farther out is away. 0 as before. Read live."));
- TAutoConsoleVariable<int32> CvTells(TEXT("s47.field.StandingTells"),1,TEXT("FELT-0212 (audit item 12): town trust rising is felt on the next arrival in Caliche (a lifted hand, a line in their talk) and Dr. Ward's standing rising at SARO (a telex chatter and a stamp: acknowledged, stamped and filed). No numbers. 1 on, 0 silent as before. Read live."));
+ bool bOutcomesForTest=true;
 
  using namespace S47FieldOutcome;
 
@@ -91,9 +89,8 @@ namespace S47FieldOutcomeLocal
   if(M->Web->Area()==TEXT("diner"))
   {
    // FELT-GAPS-20261205 (s47.field.AwayOnRoad): the road leg's land is the diner's area too; home only near the diner itself
-   const bool bSwitch=CvAwayOnRoad.GetValueOnAnyThread()!=0;
-   const bool bKnown=bSwitch&&PlayerRoad(M,X,Z,P); // (own statement: X and Z are read below, and argument order is unspecified)
-   if(DinerLandHome(bSwitch,bKnown,X,Z))return true; // (farther out: home only near the town's places, below)
+   const bool bKnown=PlayerRoad(M,X,Z,P); // (own statement: X and Z are read below, and argument order is unspecified)
+   if(DinerLandHome(true,bKnown,X,Z))return true; // (farther out: home only near the town's places, below)
   }
   return F.EventPlaces&&PlayerRoad(M,X,Z,P)&&F.EventPlaces->NearestTo(FVector2D(X,Z),TownM,ES47PlaceTrait::Town)!=nullptr;
  }
@@ -448,8 +445,10 @@ namespace S47FieldOutcomeLocal
 
 using namespace S47FieldOutcomeLocal;
 
-bool S47FieldOutcome::On(){return CvOutcomes.GetValueOnAnyThread()!=0;}
-bool S47FieldOutcome::TellsOn(){return CvTells.GetValueOnAnyThread()!=0;}
+bool S47FieldOutcome::On(){return S47FieldOutcomeLocal::bOutcomesForTest;}
+bool S47FieldOutcome::TellsOn(){return true;}
+S47FieldOutcome::FTestHold::FTestHold(bool bOn):bPrev(S47FieldOutcomeLocal::bOutcomesForTest){S47FieldOutcomeLocal::bOutcomesForTest=bOn;}
+S47FieldOutcome::FTestHold::~FTestHold(){S47FieldOutcomeLocal::bOutcomesForTest=bPrev;}
 
 S47FieldOutcome::EOut S47FieldOutcome::Classify(const FFacts& F)
 {
@@ -814,9 +813,7 @@ bool S47FieldOutcome::SelfTest(TArray<FString>& Lines)
   if(!Lint.IsEmpty())Lines.Add(TEXT("FAIL FIELD-OUTCOME lint: ")+Lint.Left(300));
  }
  {
-  // the switch, on a real session (no world): 0 classifies nothing and queues no case; 1 does both
-  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.field.Outcomes"));
-  const int32 Was=Cv?Cv->GetInt():1;
+  // the test hold, on a real session (no world): off classifies nothing and queues no case; on does both
   const auto Run=[](int32& OutClosed,int32& OutCases,FString& OutSave)
   {
    FS47FreeformSession T(nullptr);T.Begin(nullptr);T.TestLiveRules();
@@ -827,13 +824,10 @@ bool S47FieldOutcome::SelfTest(TArray<FString>& Lines)
    T.Stop();
   };
   int32 OffClosed=0,OffCases=0,OnClosed=0,OnCases=0;FString OffSave,OnSave;
-  if(Cv)Cv->Set(0,ECVF_SetByCode);
-  Run(OffClosed,OffCases,OffSave);
-  if(Cv)Cv->Set(1,ECVF_SetByCode);
-  Run(OnClosed,OnCases,OnSave);
-  if(Cv)Cv->Set(Was,ECVF_SetByCode);
-  Check(Cv&&OffClosed==0&&OffCases==0&&!OffSave.Contains(TEXT("\"cases\""))&&!OffSave.Contains(TEXT("\"out\""))&&OnCases==1&&OnSave.Contains(TEXT("\"cases\"")),
-   TEXT("s47.field.Outcomes 0 on a session: no case queued, nothing classified, its save as before; 1 queues the case"));
+  {const FTestHold Off(false);Run(OffClosed,OffCases,OffSave);}
+  {const FTestHold ForceOn(true);Run(OnClosed,OnCases,OnSave);}
+  Check(On()&&OffClosed==0&&OffCases==0&&!OffSave.Contains(TEXT("\"cases\""))&&!OffSave.Contains(TEXT("\"out\""))&&OnCases==1&&OnSave.Contains(TEXT("\"cases\"")),
+   TEXT("field outcomes off on a session: no case queued, nothing classified, its save as before; on queues the case"));
  }
  {
   // N-26: the town's trust owed survives a save and a load; a load of a save without the key, and a new register, forget it

@@ -213,7 +213,7 @@ bool FS47FreeformSession::LoopWeek1SelfTest(TArray<FString>& Lines)
   Check(bWhen,TEXT("the mid-week sheet comes from 08:00 on day 5 of week one, after the morning sheet, once; never with s47.loop.Week1 0"));
  }
  { // played through a session: nights 1 to 4 paid, day 5 at 08:00, the sheet once, a Continue does not print it again
-  const FSwitchScope OldBill(TEXT("s47.econ.OneLineBill"),0); // LOOP-SIMPLE-20261124: the mid-week sheet is the old bill's
+  const FEconTestHold OldBill(-1,-1,0); // LOOP-SIMPLE-20261124: the mid-week sheet is the old bill's
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
   for(int32 N=1;N<=4;++N){FNightPay P;P.Night=N;P.Desk=30+N;S.RecordEvidence(FString::Printf(TEXT("morning-sheet-%d"),N),MorningSheetText(P));}
   S.WorldClock=4*86400.+8*3600.+60;S.DayNumber=5;S.Cash=120;

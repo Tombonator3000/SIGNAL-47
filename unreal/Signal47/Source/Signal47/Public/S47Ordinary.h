@@ -31,6 +31,7 @@ namespace S47Ordinary
  inline constexpr const TCHAR* SourceKind=TEXT("ordinary");
  inline constexpr const TCHAR* LikeKind=TEXT("ordinary_like");
  SIGNAL47_API bool On();
+ struct SIGNAL47_API FTestHold{bool bPrev=true;explicit FTestHold(bool bOn);~FTestHold();};
  // ---- pure ----
  SIGNAL47_API EKind OrdinaryTonight(int32 Seed,int32 Night);
  // The doubt: Night is a lead night after an ordinary one accounted for on LastNight (0 none), not too soon, not too late, half the time.

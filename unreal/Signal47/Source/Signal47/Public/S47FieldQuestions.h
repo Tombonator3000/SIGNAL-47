@@ -44,6 +44,7 @@ namespace S47FieldQuestions
  SIGNAL47_API bool CastFeel();
  SIGNAL47_API bool NeedleInCircleOn(); // FELT-GAPS-20261205
  SIGNAL47_API bool CountAtSourceOn();  // FELT-GAPS-20261205
+ struct SIGNAL47_API FTestHold{bool bPrevQ=true,bPrevC=true;explicit FTestHold(int32 Q,int32 C=-1);~FTestHold();};
  // The held instruments (dial, recorder) only in Freeform's live play: never in INVASION, a cinematic, a menu or a held night.
  SIGNAL47_API bool InstrumentsLive(const US47Main* M);
  // ---- pure ----

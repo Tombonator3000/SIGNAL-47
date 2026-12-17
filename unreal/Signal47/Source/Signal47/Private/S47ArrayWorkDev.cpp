@@ -133,11 +133,9 @@ void FS47DevFreeform::AddArrayWork(FS47DevEvents& E)
  // SIGNAL-EXT-02 (S47SignalBasis.h): the shared signal basis on and off, and the four card sources by ear, one after the other: each 6 s
  // clear with one extra tick in its colour at 3 s, then the same 6 s under the noise (clarity .1). Synthesized, nothing saved.
  static const TCHAR* const GS=TEXT("Signal basis (EXT-02)");
- E.AddFreeform(GS,TEXT("Signal basis: on / off (s47.signal.SharedBasis)"),TEXT("anywhere; 1 each card source its own rhythm, beat sound and deviation, live, on the trace and on tape, 0 as before"),[this]
+ E.AddFreeform(GS,TEXT("Signal basis (EXT-02)"),TEXT("anywhere; each card source beats its own rhythm and colours its extra ticks, live, on the trace and on tape"),[this]
  {
-  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.signal.SharedBasis"));if(!Cv){Tell(false,TEXT("no such switch"));return;}
-  const int32 To=Cv->GetInt()!=0?0:1;Cv->Set(To);
-  Tell(true,To?TEXT("s47.signal.SharedBasis 1: each card source beats its own rhythm and colours its extra ticks; poor reception hides it. Reopen the receiver's pages to redraw."):TEXT("s47.signal.SharedBasis 0: the pulsar's bare pulse and the plain ticks, as before."),6);
+  Tell(true,TEXT("Signal basis is always active: each card source beats its own rhythm and colours its extra ticks; poor reception hides it."),6);
  });
  E.AddFreeform(GS,TEXT("Hear the four sources: clear, then under the noise"),TEXT("anywhere; 3C 286, the pulsar, HI strip 12 and Virgo A, each 6 s clear with an extra tick at 3 s, then 6 s poor; 48 s in all"),[this]
  {
@@ -157,11 +155,9 @@ void FS47DevFreeform::AddArrayWork(FS47DevEvents& E)
  // SIGNAL-EXT-03 (S47SignalInstrument.h): the receiver's dials and the array heard, on and off; a sweep of the dials by ear on the pulsar,
  // shaped as the monitor shapes it; and what the receiver hears now, in numbers. Synthesized or read, nothing saved.
  static const TCHAR* const GI=TEXT("Signal instrument (EXT-03/05)");
- E.AddFreeform(GI,TEXT("Signal instrument: on / off (s47.signal.Instrument)"),TEXT("anywhere; 1 frequency, bandwidth, gain and the array heard on the monitor (at TRACKING too), 0 as before"),[this]
+ E.AddFreeform(GI,TEXT("Signal instrument (EXT-03/05)"),TEXT("anywhere; frequency, bandwidth, gain and the array heard on the monitor (at TRACKING too)"),[this]
  {
-  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.signal.Instrument"));if(!Cv){Tell(false,TEXT("no such switch"));return;}
-  const int32 To=Cv->GetInt()!=0?0:1;Cv->Set(To);
-  Tell(true,To?TEXT("s47.signal.Instrument 1: off frequency the beats slide, too narrow a band smears them, too wide drowns them, too much gain clips; the array's own bearing and its motion are heard, at TRACKING too."):TEXT("s47.signal.Instrument 0: the monitor as before."),7);
+  Tell(true,TEXT("Signal instrument is always active: off frequency the beats slide, too narrow a band smears them, too wide drowns them, too much gain clips; the array's own bearing and its motion are heard, at TRACKING too."),7);
  });
  E.AddFreeform(GI,TEXT("Hear the dials: a sweep away and back"),TEXT("anywhere; the pulsar 6 s on its card, 6 s with the frequency walking off and back, 6 s in too narrow a band, 6 s with the gain past the top, 6 s on its card again; 30 s"),[this]
  {
@@ -212,11 +208,9 @@ void FS47DevFreeform::AddArrayWork(FS47DevEvents& E)
  // SIGNAL-EXT-04 (S47SignalKept.h): the take kept as the receiver heard it, on and off; what the selected take kept; the dials thrown off
  // the card (the reel must not change); and a kept take by ear. Read or synthesized; nothing here is saved by itself.
  static const TCHAR* const GK=TEXT("Signal kept as heard (EXT-04)");
- E.AddFreeform(GK,TEXT("Kept as heard: on / off (s47.signal.KeptAsHeard)"),TEXT("anywhere; 1 each take keeps what the receiver heard and the reel deck plays and draws it so, 0 as before"),[this]
+ E.AddFreeform(GK,TEXT("Kept as heard (EXT-04)"),TEXT("anywhere; each take keeps what the receiver heard and the reel deck plays and draws it so"),[this]
  {
-  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.signal.KeptAsHeard"));if(!Cv){Tell(false,TEXT("no such switch"));return;}
-  const int32 To=Cv->GetInt()!=0?0:1;Cv->Set(To);
-  Tell(true,To?TEXT("s47.signal.KeptAsHeard 1: a take keeps what the receiver heard while it was written; the reel deck, its trace and the kept marks play and show it so, whatever the dials say later."):TEXT("s47.signal.KeptAsHeard 0: the reel as before (the take's saved quality, unshaped). Records already kept stay in the save."),7);
+  Tell(true,TEXT("Kept as heard is always active: a take keeps what the receiver heard while it was written; the reel deck, its trace and the kept marks play and show it so, whatever the dials say later."),7);
  });
  E.AddFreeform(GK,TEXT("What the selected take kept"),TEXT("with a recorded job; its stretches, clarity as heard and what the whole take and the marked stretch held"),[this]
  {

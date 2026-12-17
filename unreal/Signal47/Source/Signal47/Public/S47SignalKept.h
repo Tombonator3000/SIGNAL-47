@@ -28,6 +28,12 @@ namespace S47SignalInstrument { struct FHeard; }
 namespace S47SignalKept
 {
 	SIGNAL47_API bool On();
+	struct SIGNAL47_API FTestHold
+	{
+		bool bPrev = true;
+		explicit FTestHold(bool bOn);
+		~FTestHold();
+	};
 	constexpr int32 Bins = 24;
 
 	// One stretch of the take as it was heard, the mean of the frames written in it.

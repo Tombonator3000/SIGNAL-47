@@ -5741,24 +5741,23 @@ int32 FS47FreeformSession::CardsUp()const
  for(const FJob& J:Work)Up+=J.Stage!=EJobStage::Filed&&!J.bDuplicateRejected&&J.CaseTest<0&&!EveningGated(J)?1:0;
  return Up;
 }
-// ECON-TUNE21-20261121 (forslag, venter på Tom): one switch for the card base and the station's rising upkeep. 1 new, 0 the R3 numbers.
-static TAutoConsoleVariable<int32> CVarEconTune21(TEXT("s47.econ.Tune21"),1,TEXT("ECON-TUNE21-20261121: the careful desk-only week lands near the $0 to $150 target (card base $4, the upkeep rising $25 to $70 on the weekly sheet). 1 on, 0 the R3 numbers."));
-bool FS47FreeformSession::Tune21(){return CVarEconTune21.GetValueOnAnyThread()!=0;}
+namespace
+{
+ bool bEconTune21ForTest=true,bEconEvidenceLeadsForTest=true,bEconOneLineBillForTest=true,bEconEvidenceStandingForTest=true;
+}
+bool FS47FreeformSession::Tune21(){return bEconTune21ForTest;}
 // LOOP-CASH-20261123: week one kept too much (the proof of 0.9.193: +$246 to night 7, +$164 after the first sheet). Two switches, see S47Freeform.h.
 static TAutoConsoleVariable<int32> CVarCaseTestsUnpaid(TEXT("s47.econ.CaseTestsUnpaid"),1,TEXT("LOOP-CASH-20261123: 1 (default, Tom 24 Nov: week one inside $0-150): a case test is the case's own work and pays no card pay (its result, the first test's relay, the conclusion's access stand). 0: paid as a routine card (as approved 13 Nov)."));
-static TAutoConsoleVariable<int32> CVarFirstSheet40(TEXT("s47.econ.FirstSheet40"),1,TEXT("LOOP-CASH-20261123: 1 (default, Tom 24 Nov: week one inside $0-150): the station's upkeep on the first weekly sheet is $40 (then $55, $70 from week three). 0: $25 (then $40, $55, $70, ECON-TUNE21 as approved 21 Nov). Only with s47.econ.Tune21 1."));
+static TAutoConsoleVariable<int32> CVarFirstSheet40(TEXT("s47.econ.FirstSheet40"),1,TEXT("LOOP-CASH-20261123: 1 (default, Tom 24 Nov: week one inside $0-150): the station's upkeep on the first weekly sheet is $40 (then $55, $70 from week three). 0: $25 (then $40, $55, $70, ECON-TUNE21 as approved 21 Nov). Only with Tune21 on."));
 bool FS47FreeformSession::CaseTestsUnpaid(){return CVarCaseTestsUnpaid.GetValueOnAnyThread()!=0;}
 int32 FS47FreeformSession::UpkeepFirst(){return CVarFirstSheet40.GetValueOnAnyThread()!=0?40:25;}
-// LOOP-SIMPLE-20261124 (Tom 24 Nov: the loop is too advanced; ANALYSE-SPILLET-20261124 section 7, proposals 1, 2, 3 and 5). Each 0 = old.
-static TAutoConsoleVariable<int32> CVarEvidenceLeads(TEXT("s47.econ.EvidenceLeads"),1,TEXT("LOOP-SIMPLE-20261124: 1 (default): field evidence leads the income: the field allowance is $120 a week, a photograph at a field source pays by its quality, a card's base is $1 less ($3 on its day). 0 = old ($60 allowance, flat source photographs, $4 base)."));
+// LOOP-SIMPLE-20261124 (Tom 24 Nov: the loop is too advanced; ANALYSE-SPILLET-20261124 section 7, proposals 1, 2, 3 and 5).
 static TAutoConsoleVariable<int32> CVarDeckDecides(TEXT("s47.loop.DeckDecides"),1,TEXT("LOOP-SIMPLE-20261124: 1 (default): the reel deck decides odd or not; an odd take is kept with its 8 s reference by itself as it ends (no RETAIN TAKE on the receiver), and MARK IN/OUT + RETAIN at the deck registers it and prints the packet with the bearing. 0 = old (RETAIN TAKE on the receiver's RECORD tab first)."));
 static TAutoConsoleVariable<int32> CVarAutoFile(TEXT("s47.loop.AutoFile"),1,TEXT("LOOP-SIMPLE-20261124: 1 (default): a routine card keeps its original by itself (no chart to collect at the printer) and is stamped filed in the binder when OPS registers it. Anomaly packets still come off the printer. 0 = old."));
-static TAutoConsoleVariable<int32> CVarOneLineBill(TEXT("s47.econ.OneLineBill"),1,TEXT("LOOP-SIMPLE-20261124: 1 (default): the weekly sheet shows one upkeep line plus repairs, and there is no mid-week sheet; the sums charged are the same. 0 = old (the detailed lines and the day-5 sheet)."));
-bool FS47FreeformSession::EvidenceLeads(){return CVarEvidenceLeads.GetValueOnAnyThread()!=0;}
+bool FS47FreeformSession::EvidenceLeads(){return bEconEvidenceLeadsForTest;}
 bool FS47FreeformSession::DeckDecides(){return CVarDeckDecides.GetValueOnAnyThread()!=0;}
 bool FS47FreeformSession::AutoFile(){return CVarAutoFile.GetValueOnAnyThread()!=0;}
-static TAutoConsoleVariable<int32> CVarSlipTruth(TEXT("s47.econ.SlipTruth"),1,TEXT("PLAY-1127-C: 1 (default): the pay slip and the morning toast say what came off the cash (standby, supply credit) and what went to cash; the weekly review names the next FUTURE review day and says carried and written off plainly. 0 = old wording. The sums are the same either way."));
-bool FS47FreeformSession::SlipTruth(){return CVarSlipTruth.GetValueOnAnyThread()!=0;}
+bool FS47FreeformSession::SlipTruth(){return true;}
 FString FS47FreeformSession::SlipNetLine(int32 Pay,int32 Standby,int32 Held)
 {
  // PLAY-1127-C: night 1 showed $43 and $7 but the cash rose $3: $4 standby (mains and heating, FS47FreeformSession::Wait) came off it. Said plainly.
@@ -5769,7 +5768,26 @@ FString FS47FreeformSession::SlipNetLine(int32 Pay,int32 Standby,int32 Held)
  T+=FString::Printf(TEXT("$%d to cash."),ToCash);
  return T;
 }
-bool FS47FreeformSession::OneLineBill(){return CVarOneLineBill.GetValueOnAnyThread()!=0;}
+bool FS47FreeformSession::OneLineBill(){return bEconOneLineBillForTest;}
+bool FS47FreeformSession::EvidenceStandingHold(){return bEconEvidenceStandingForTest;}
+FS47FreeformSession::FEconTestHold::FEconTestHold(int32 InStanding,int32 InLeads,int32 InOneLine,int32 InTune21)
+ :bPrevStanding(bEconEvidenceStandingForTest)
+ ,bPrevLeads(bEconEvidenceLeadsForTest)
+ ,bPrevOneLine(bEconOneLineBillForTest)
+ ,bPrevTune21(bEconTune21ForTest)
+{
+ if(InStanding>=0)bEconEvidenceStandingForTest=InStanding!=0;
+ if(InLeads>=0)bEconEvidenceLeadsForTest=InLeads!=0;
+ if(InOneLine>=0)bEconOneLineBillForTest=InOneLine!=0;
+ if(InTune21>=0)bEconTune21ForTest=InTune21!=0;
+}
+FS47FreeformSession::FEconTestHold::~FEconTestHold()
+{
+ bEconEvidenceStandingForTest=bPrevStanding;
+ bEconEvidenceLeadsForTest=bPrevLeads;
+ bEconOneLineBillForTest=bPrevOneLine;
+ bEconTune21ForTest=bPrevTune21;
+}
 FS47FreeformSession::FSwitchScope::FSwitchScope(const TCHAR* Name,int32 Value)
 {
  Cv=IConsoleManager::Get().FindConsoleVariable(Name);
@@ -8131,16 +8149,16 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    FS47FreeformSession Prior(nullptr);Prior.Begin(Older);
    const FJob* PJ=Prior.Work.FindByPredicate([&](const FJob& X){return X.Id==KJ.Id;});
    bOld=PJ&&!PJ->AsHeard.Kept()&&KeptOf(PJ)==nullptr&&TakeClarity(*PJ)==TakeClarity(KJ)&&PJ->TraceTicks==TicksBefore&&MarkedAsHeard(*PJ).IsEmpty();
-   // the switch off: nothing of the record is read (and it stays in the save)
-   IConsoleVariable* KeptCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.signal.KeptAsHeard"));const int32 KeptWas=KeptCv?KeptCv->GetInt():1;
-   if(KeptCv)KeptCv->Set(0,ECVF_SetByCode);
-   bOff=KeptCv&&KeptOf(BJ)==nullptr&&MarkedAsHeard(KJ).IsEmpty()&&Back.Save().IsValid()&&BJ&&BJ->AsHeard.Kept();
-   if(KeptCv)KeptCv->Set(KeptWas,ECVF_SetByCode);
+   // the test hold off: nothing of the record is read (and it stays in the save)
+   {
+    const S47SignalKept::FTestHold KeptOff(false);
+    bOff=KeptOf(BJ)==nullptr&&MarkedAsHeard(KJ).IsEmpty()&&Back.Save().IsValid()&&BJ&&BJ->AsHeard.Kept();
+   }
    Back.Stop();Prior.Stop();
   }
   Ks.Stop();
   Check(bSaved,TEXT("SIGNAL-EXT-04: a take kept as heard survives the session's Save and Continue exactly (its stretches, ticks and marks' words); the control tape carries none"));
-  Check(bOld&&bOff,TEXT("SIGNAL-EXT-04: an older save's take (no record) and s47.signal.KeptAsHeard 0 play and print as before; the record stays in the save"));
+  Check(bOld&&bOff,TEXT("SIGNAL-EXT-04: an older save's take (no record) and kept-as-heard off play and print as before; the record stays in the save"));
   Check(bWords,TEXT("SIGNAL-EXT-04: the packet's line for the kept marks says what their stretch held as it was heard (THE LEVEL CLIPPED 9.0 TO 10.5 SECONDS)"));
  }
  { // SIGNAL-EXT-03: the source's own bearing for the takes that have one of their own; every other take is pointed at its source
@@ -9582,7 +9600,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  {
   // LOOP-SIMPLE-20261124: this block measures the old numbers and the old sheet (s47.econ.EvidenceLeads and s47.econ.OneLineBill at 0);
   // the new ones are measured in the LOOP-SIMPLE block after it
-  const FSwitchScope OldLead(TEXT("s47.econ.EvidenceLeads"),0),OldBill(TEXT("s47.econ.OneLineBill"),0);
+  const FEconTestHold OldLead(-1,0,0);
   const bool bT=Tune21();
   Check(bT?PayAfterDays(0)==4&&PayAfterDays(1)==4&&PayAfterDays(2)==3&&PayAfterDays(3)==2&&PayAfterDays(4)==1&&PayAfterDays(30)==1
    :PayAfterDays(0)==8&&PayAfterDays(1)==8&&PayAfterDays(2)==6&&PayAfterDays(3)==4&&PayAfterDays(4)==2&&PayAfterDays(30)==2,TEXT("ECON-R3/TUNE21: a card's base pays in full ($4, $8 with s47.econ.Tune21 0) on its day and the next, then less, and never nothing"));
@@ -9743,12 +9761,11 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    Check(DeskText(true,false,29,2,11.75).Contains(TEXT("29 minutes of the day"))&&DeskText(true,false,29,2,11.75).Contains(TEXT("2 cards today, the night still to come"))
     &&!DeskText(true,false,29,2,11.75).Contains(TEXT("night is over"))&&!DeskText(true,false,29,2,15).Contains(TEXT("tonight"))&&DeskText(true,false,29,2,23).Contains(TEXT("cards tonight"))&&DeskText(true,false,29,1,7.5).Contains(TEXT("of the night")),
     TEXT("PLAYLOG-1124: a card filed at 11:45 on the first day is the day's (today, the night still to come), never \"the night is over\""));
-   { // ECON-FOLLOW-20261122 (s47.econ.FollowCardTime): a routine card registered at OPS takes its write-up's 20 minutes of the clock, said
-    // on the desk line; with the switch off the clock is as it was; never past the next 08:00
-    IConsoleVariable* CardCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.econ.FollowCardTime"));const int32 CardWas=CardCv?CardCv->GetInt():1;
+   { // ECON-FOLLOW-20261122: a routine card registered at OPS takes its write-up's 20 minutes of the clock, said
+    // on the desk line; with the test hold off the clock is as it was; never past the next 08:00
     const auto Register=[](bool bOn,double At,double& Took,FString& Said)
     {
-     IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.econ.FollowCardTime"));if(Cv)Cv->Set(bOn?1:0,ECVF_SetByCode);
+     const S47EconFollow::FTestHold HoldCard(true,true,bOn);
      FS47FreeformSession R(nullptr);R.Begin(nullptr);R.Tutorial=0;R.TestLiveRules();R.AddDay(2);R.DayNumber=2;R.WorldClock=At;
      const int32 Card=R.Work.IndexOfByPredicate([](const FJob& X){return X.Day==2&&X.Slot==1&&X.bGenerated&&X.CaseTest<0;});
      bool bReg=false;Took=-1;Said.Reset();
@@ -9762,7 +9779,6 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     };
     double OnTook=0,OffTook=0,LateTook=0;FString OnSaid,OffSaid,LateSaid;
     const bool bOn=Register(true,86400.+21*3600.,OnTook,OnSaid),bOff=Register(false,86400.+21*3600.,OffTook,OffSaid),bLate=Register(true,2*86400.+7*3600.+50*60.,LateTook,LateSaid);
-    if(CardCv)CardCv->Set(CardWas,ECVF_SetByCode);
     Check(bOn&&bOff&&bLate&&FMath::IsNearlyEqual(OnTook,20*60.,1.)&&OnSaid.Contains(TEXT("Writing it up took 20 minutes at the desk; the clock says 21:20."))&&OffTook<1.&&!OffSaid.Contains(TEXT("Writing it up"))&&LateTook>0&&LateTook<10*60.+1,
      *FString::Printf(TEXT("ECON-FOLLOW: a card's write-up takes %.0f minutes of the clock and says so (%.0f with the switch off; %.0f at 07:50, never past the day's turn)"),OnTook/60.,OffTook/60.,LateTook/60.));
    }
@@ -9813,21 +9829,23 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    const int32 Tariff1=ReviewPowerFor(1,Econ.AvailableDishCount())-UpkeepRamp(1);
    Check(Tune21()==Sheet1.Contains(FString::Printf(TEXT("STATION UPKEEP, WEEK 1: $%d (rises $15 a week, at most $70)"),UpkeepRampFor(1,true)))&&Tune21()==Sheet1.Contains(TEXT("UPKEEP IS A LINE OF ITS OWN"))&&Tune21()==Sheet1.Contains(FString::Printf(TEXT("IT STARTS AT $%d AND RISES"),UpkeepRampFor(1,true)))
     &&Sheet1.Contains(FString::Printf(TEXT("TOTAL $%d\n"),Tariff1))&&Sheet1.Contains(FString::Printf(TEXT("TOTAL OF THIS WEEK'S CHARGES $%d"),Tariff1+UpkeepRamp(1)+ReviewFuel)),TEXT("TUNE21: the weekly sheet shows the upkeep on its own line, the same first-week figure in its note, and the charges add up to the total"));
-   IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.econ.Tune21"));const int32 Was=Cv?Cv->GetInt():1;
-   if(Cv){
-    Cv->Set(0,ECVF_SetByCode);
+   FMidWeek MOff;MOff.Day=5;MOff.Power=34;MOff.Fuel=ReviewFuel;
+   FMidWeek MOn=MOff;MOn.Upkeep=25;MOn.Power=34+25;
+   FString SheetOff,SheetOn;
+   {
+    const FEconTestHold TuneOff(-1,-1,-1,0);
     FS47FreeformSession Off(nullptr);Off.Begin(nullptr);Off.TestLiveRules();Off.Cash=200;Off.TestAdvance(7*86400);Off.StepWeeklyReview();
-    const FString SheetOff=Off.FindingText(TEXT("week-review-1"));
-    FMidWeek MOff;MOff.Day=5;MOff.Power=34;MOff.Fuel=ReviewFuel;
-    Cv->Set(1,ECVF_SetByCode);
-    FMidWeek MOn=MOff;MOn.Upkeep=25;MOn.Power=34+25;
-    FS47FreeformSession On(nullptr);On.Begin(nullptr);On.TestLiveRules();On.Cash=200;On.TestAdvance(7*86400);On.StepWeeklyReview();
-    const FString SheetOn=On.FindingText(TEXT("week-review-1"));
-    const FString MidOn=MidWeekSheetText(MOn),MidOff=MidWeekSheetText(MOff);
-    Check(!SheetOff.IsEmpty()&&!SheetOff.Contains(TEXT("STATION UPKEEP"))&&SheetOn.Contains(FString::Printf(TEXT("STATION UPKEEP, WEEK 1: $%d"),UpkeepRampFor(1,true)))&&MidOn.Contains(TEXT("STATION UPKEEP, WEEK 1: $25 (rises"))&&!MidOff.Contains(TEXT("STATION UPKEEP"))
-     &&MidWeekBill(MOn)==MidWeekBill(MOff)+25&&MidOn.Contains(TEXT("AS THE ARRAY STANDS $34")),TEXT("TUNE21: the upkeep line is on both sheets with s47.econ.Tune21 1 and on neither with 0; the mid-week bill still carries it"));
-    Cv->Set(Was,ECVF_SetByCode);
+    SheetOff=Off.FindingText(TEXT("week-review-1"));Off.Stop();
    }
+   const FString MidOff=MidWeekSheetText(MOff);
+   {
+    const FEconTestHold TuneOn(-1,-1,-1,1);
+    FS47FreeformSession On(nullptr);On.Begin(nullptr);On.TestLiveRules();On.Cash=200;On.TestAdvance(7*86400);On.StepWeeklyReview();
+    SheetOn=On.FindingText(TEXT("week-review-1"));On.Stop();
+   }
+   const FString MidOn=MidWeekSheetText(MOn);
+   Check(!SheetOff.IsEmpty()&&!SheetOff.Contains(TEXT("STATION UPKEEP"))&&SheetOn.Contains(FString::Printf(TEXT("STATION UPKEEP, WEEK 1: $%d"),UpkeepRampFor(1,true)))&&MidOn.Contains(TEXT("STATION UPKEEP, WEEK 1: $25 (rises"))&&!MidOff.Contains(TEXT("STATION UPKEEP"))
+    &&MidWeekBill(MOn)==MidWeekBill(MOff)+25&&MidOn.Contains(TEXT("AS THE ARRAY STANDS $34")),TEXT("TUNE21: the upkeep line is on both sheets with Tune21 on and on neither with 0; the mid-week bill still carries it"));
   }
   const int32 Week2=ReviewPowerFor(2,Econ.AvailableDishCount())+ReviewFuel;
   const int32 Short=FMath::Max(10,Week2-ArrearsCap+10); // ECON-R3: the doubled tariff makes week two $92 with every antenna out; what is carried stays under ArrearsCap
@@ -9894,7 +9912,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   { // s47.econ.EvidenceLeads: the card a dollar less, the allowance $120, a source's photograph by its quality
    bool bBase=false,bCap=false,bPhoto=false;int32 Low=-1,High=-1,Flat=-1;
    {
-    const FCv On(TEXT("s47.econ.EvidenceLeads"),1);
+    const FEconTestHold On(-1,1);
     bBase=!Tune21()||(PayAfterDays(0)==3&&PayAfterDays(1)==3&&PayAfterDays(2)==2&&PayAfterDays(3)==1&&PayAfterDays(30)==1);
     FS47FreeformSession L(nullptr);L.Begin(nullptr);L.TestLiveRules();
     const int32 A=L.EarnSide(SideCapLead-20,TEXT("test")),B=L.EarnSide(50,TEXT("test"));
@@ -9906,7 +9924,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     L.Stop();
    }
    {
-    const FCv Off(TEXT("s47.econ.EvidenceLeads"),0);
+    const FEconTestHold Off(-1,0);
     bBase&=!Tune21()||(PayAfterDays(0)==4&&PayAfterDays(2)==3);
     FS47FreeformSession L(nullptr);L.Begin(nullptr);L.TestLiveRules();
     bCap&=SideCapNow()==SideCap&&L.EarnSide(SideCapLead,TEXT("test"))==SideCap;
@@ -9922,7 +9940,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    // The player who also goes out three nights: three cards fewer, two photographs at sources ($40 good, $27 fair), a logger tape ($6),
    // a jar to Dr. Ward ($8), two firsts of their kind and one close work outside the allowance, and the field's costs on the sheet
    // (truck wear at its cap, two prints, one cassette).
-   const FCv On(TEXT("s47.econ.EvidenceLeads"),1);
+   const FEconTestHold On(-1,1);
    const int32 Cut=PayAfterDaysFor(0,true)-PayAfterDaysLead(0);
    const int32 Earned[4]={246-27-22*Cut,195-21*Cut,205-21*Cut,195-21*Cut};
    bool bDesk=true;int32 Net[4];
@@ -9979,7 +9997,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   { // s47.econ.OneLineBill: one upkeep line and the repairs, the same money; no mid-week sheet
    const auto Sheet=[](int32 On,int32& Cash,int32& Owed,FString& Text)
    {
-    const FCv Cv(TEXT("s47.econ.OneLineBill"),On);
+    const FEconTestHold Cv(-1,-1,On);
     FS47FreeformSession B(nullptr);B.Begin(nullptr);B.TestLiveRules();B.BreakGear(TEXT("flashlight"),4);
     B.Work[0].Stage=EJobStage::Filed;B.Work[0].CaseTest=-1;B.Work[0].Day=1;B.Work[0].RecordingSoundVersion=2;B.Work[0].RecordingQuality=.1;
     B.Cash=60;B.Carried=10;B.TestAdvance(7*86400);B.StepWeeklyReview();
@@ -9993,7 +10011,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     *FString::Printf(TEXT("LOOP-SIMPLE: with s47.econ.OneLineBill the weekly sheet is one upkeep line and the repairs, and charges the same (budget $%d/$%d, carried $%d/$%d, %s)"),CashOn,CashOff,OwedOn,OwedOff,*Total));
    const auto Mid=[](int32 Cv)
    {
-    const FCv Bill(TEXT("s47.econ.OneLineBill"),Cv);
+    const FEconTestHold Bill(-1,-1,Cv);
     FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=4*86400.+8*3600.+60;S.DayNumber=5;S.Cash=120;
     const bool bPrinted=S.StepMidWeekSheet()&&S.HasFinding(TEXT("midweek-sheet-1"));S.Stop();return bPrinted;
    };

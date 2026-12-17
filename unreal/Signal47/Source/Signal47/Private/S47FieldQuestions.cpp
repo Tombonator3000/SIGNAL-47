@@ -15,19 +15,12 @@
 #include "S47UI.h"
 #include "SS47FieldInstruments.h"
 #include "SS47FieldMap.h"
-#include "HAL/IConsoleManager.h"
 
 // FELT-0212 slice A: see S47FieldQuestions.h.
 namespace S47FieldQuestionsLocal
 {
- TAutoConsoleVariable<int32> CvQuestions(TEXT("s47.field.Questions"),1,TEXT("FELT-0212: each field tool answers its own question about a place (photo WHAT, needle and counter survey WHERE, tape and logger WHEN, cast and jar TOUCHED); a place's 2nd and 3rd question pay outside the allowance with two standing marks, a sound and a line, and the pay slip says what the place answered (SEEN, PLACED, CORROBORATED, DOCUMENTED). 1 on, 0 exactly as before. Read live."));
- TAutoConsoleVariable<int32> CvNeedleFix(TEXT("s47.field.NeedleFix"),1,TEXT("FELT-0212: standing still about three seconds at the magnetometer's strongest pull inside a live bearing circle takes a fix: the needle's WHERE for that source (paid once), an x pencilled on the map. 1 on, 0 none. Read live."));
- TAutoConsoleVariable<int32> CvNeedle(TEXT("s47.field.Needle"),1,TEXT("FELT-0212: the magnetometer is held up as an instrument: a dial on screen whose needle swings with the pull, ticks that speed up near the source, the fix band (finer scale with the gear edge). 0: the old five-second text ticker only. Read live."));
- TAutoConsoleVariable<int32> CvTapeFeel(TEXT("s47.field.TapeFeel"),1,TEXT("FELT-0212: the field recorder shows REC, turning reels and a level needle while it runs (the needle kicks when the tape takes what you did not hear), and the stop says whether something is on the tape. 1 on, 0 as before. Read live."));
- TAutoConsoleVariable<int32> CvCastFeel(TEXT("s47.field.CastFeel"),1,TEXT("FELT-0212: plaster pours, settles and lifts with sounds, its surface dries from wet grey to white over the twenty minutes, and the lifted cast lies by the print a while showing how deep it was. 1 on, 0 as before. Read live."));
-
- TAutoConsoleVariable<int32> CvNeedleInCircle(TEXT("s47.field.NeedleInCircle"),1,TEXT("FELT-GAPS-20261205: inside a pencilled circle (CROSSTALK, crossing, note, call, an event's or a source's) the magnetometer still finds what it points at after the circle is ticked as looked at, so the three-second fix can be taken, until it is fixed, its cause settled or its place found. 1 on, 0 as before (the needle drops the circle the moment the player stands in it). Read live."));
- TAutoConsoleVariable<int32> CvCountAtSource(TEXT("s47.field.CountAtSource"),1,TEXT("FELT-GAPS-20261205: a needle fix in a circle without a source of its own is tied to the night's source at the circle's place (its WHERE), and a plaster cast is tied to its source when lifted (its TOUCHED), not only when shelved, so both count for that source's outcome (DOCUMENTED and Earl on 1420). Pay is unchanged. 1 on, 0 as before. Read live."));
+ bool bQuestionsForTest=true;
+ bool bCountAtSourceForTest=true;
 
  void Chime(US47Main* M,int32 N)
  {
@@ -40,13 +33,25 @@ namespace S47FieldQuestionsLocal
  }
 }
 
-bool S47FieldQuestions::On(){return S47FieldQuestionsLocal::CvQuestions.GetValueOnAnyThread()!=0;}
-bool S47FieldQuestions::NeedleFixOn(){return S47FieldQuestionsLocal::CvNeedleFix.GetValueOnAnyThread()!=0;}
-bool S47FieldQuestions::NeedleOn(){return S47FieldQuestionsLocal::CvNeedle.GetValueOnAnyThread()!=0;}
-bool S47FieldQuestions::TapeFeel(){return S47FieldQuestionsLocal::CvTapeFeel.GetValueOnAnyThread()!=0;}
-bool S47FieldQuestions::CastFeel(){return S47FieldQuestionsLocal::CvCastFeel.GetValueOnAnyThread()!=0;}
-bool S47FieldQuestions::NeedleInCircleOn(){return S47FieldQuestionsLocal::CvNeedleInCircle.GetValueOnAnyThread()!=0;}
-bool S47FieldQuestions::CountAtSourceOn(){return S47FieldQuestionsLocal::CvCountAtSource.GetValueOnAnyThread()!=0;}
+bool S47FieldQuestions::On(){return S47FieldQuestionsLocal::bQuestionsForTest;}
+bool S47FieldQuestions::NeedleFixOn(){return true;}
+bool S47FieldQuestions::NeedleOn(){return true;}
+bool S47FieldQuestions::TapeFeel(){return true;}
+bool S47FieldQuestions::CastFeel(){return true;}
+bool S47FieldQuestions::NeedleInCircleOn(){return true;}
+bool S47FieldQuestions::CountAtSourceOn(){return S47FieldQuestionsLocal::bCountAtSourceForTest;}
+S47FieldQuestions::FTestHold::FTestHold(int32 Q,int32 C)
+ :bPrevQ(S47FieldQuestionsLocal::bQuestionsForTest)
+ ,bPrevC(S47FieldQuestionsLocal::bCountAtSourceForTest)
+{
+ if(Q>=0)S47FieldQuestionsLocal::bQuestionsForTest=Q!=0;
+ if(C>=0)S47FieldQuestionsLocal::bCountAtSourceForTest=C!=0;
+}
+S47FieldQuestions::FTestHold::~FTestHold()
+{
+ S47FieldQuestionsLocal::bQuestionsForTest=bPrevQ;
+ S47FieldQuestionsLocal::bCountAtSourceForTest=bPrevC;
+}
 
 bool S47FieldQuestions::InstrumentsLive(const US47Main* M)
 {
@@ -355,8 +360,8 @@ bool S47FieldQuestions::SelfTest(TArray<FString>& Lines)
   struct FRun{int32 Cash=0,Marks=0,Rows=0;uint8 Mask=0;int32 Ties=0;bool bTieAgain=false;};
   const auto Run=[](int32 Switch)
   {
-   const FS47FreeformSession::FSwitchScope Q(TEXT("s47.field.Questions"),Switch);
-   const FS47FreeformSession::FSwitchScope Leads(TEXT("s47.econ.EvidenceLeads"),0);
+   const FTestHold Q(Switch);
+   const FS47FreeformSession::FEconTestHold Leads(-1,0);
    FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
    const FString Src=S.FieldSources.Ensure(3,TEXT("felt_test"),TEXT("the test place"),100,200);
    const int32 Cash0=S.Budget();
@@ -384,8 +389,8 @@ bool S47FieldQuestions::SelfTest(TArray<FString>& Lines)
   struct FGap{uint8 Mask=0;bool bNeedle=false,bCast=false,bAgain=true;int32 Cash=0;};
   const auto Run=[](int32 Switch)
   {
-   const FS47FreeformSession::FSwitchScope Q(TEXT("s47.field.CountAtSource"),Switch);
-   const FS47FreeformSession::FSwitchScope Leads(TEXT("s47.econ.EvidenceLeads"),0);
+   const FTestHold Q(-1,Switch);
+   const FS47FreeformSession::FEconTestHold Leads(-1,0);
    FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
    const FString Src=S.FieldSources.Ensure(3,TEXT("felt_gap"),TEXT("the gap place"),300,400);
    const FString Own=S47NeedleInstrument::OwnRef(TEXT("gap_place"),3);

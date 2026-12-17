@@ -517,8 +517,8 @@ void AS47HUD::Start()
 		// CASES-WARD-20261124: the checks written for the old case board, telex and Monday note run with its four switches at 0 (their own
 		// checks set them to 1); put back as they were at the end of this block
 		const S47CasesWard::FSwitches CasesWardOld(0);
-		// STANDING-20261124: likewise s47.econ.EvidenceStanding at 0 for the checks written before it (its own hold it at 1)
-		const FS47FreeformSession::FSwitchScope StandingOld(TEXT("s47.econ.EvidenceStanding"),0);
+		// STANDING-20261124: likewise EvidenceStanding held off for the checks written before it (its own hold it on)
+		const FS47FreeformSession::FEconTestHold StandingOld(0);
 		// ALIEN-AGENDA-20261124: the checks before it hold the behaviour they were written for (s47.alien.Agenda 0, as before); the agenda's own
 		// checks (S47AlienAgenda::SelfTest, below) hold it on where they ask
 		const S47AlienAgenda::FTestHold AgendaAsBefore(0);

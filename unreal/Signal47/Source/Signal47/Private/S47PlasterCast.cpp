@@ -35,8 +35,6 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
-static TAutoConsoleVariable<int32> CvControlCloseWork(TEXT("s47.econ.ControlCloseWork"),0,TEXT("1: a control cast (cow tracks) may earn close work as before; 0 (default): risk pays, a control carries none (ECON-R3 hole, 23 Nov)."),ECVF_Default);
-
 // PLASTER-CAST-20261114: plaster casts of prints and marks (S47PlasterCast.h). Every word here says what the cast shows, never what
 // made it; S47Dossier::LintWords checks them all in the self-test.
 
@@ -486,7 +484,7 @@ bool FS47FreeformSession::ShelveCast(FString& Words)
  EFieldPay Why=EFieldPay::Paid;
  // ECON-R3 hole (23 Nov): a control cast (the cows' hoof prints) names its own "cattle" source as it is poured, so it was always "close
  // work" and paid +$10 outside the cap every night for no risk. Risk pays (DECISIONS ECON-R3); a control carries none: no close work.
- const double CloseAt=Controls(C->Shape)&&CvControlCloseWork.GetValueOnGameThread()==0?-1.:C->PouredAt;
+ const double CloseAt=Controls(C->Shape)?-1.:C->PouredAt;
  const int32 Paid=EarnFieldFor(Pay,TEXT("plaster cast"),Ref,PayType,&Why,CloseAt);
  C->Paid=Paid;
  const int32 Code=Paid>0?Paid:Why==EFieldPay::Before?-1:-2;

@@ -768,7 +768,7 @@ bool FS47FreeformSession::CaseHonestSelfTest(TArray<FString>& Lines)
  using FC=FS47FreeformCases;
  const int32 Land=FC::LandLine;
  const S47CasesWard::FSwitches Simple(1);
- const FSwitchScope Standing(TEXT("s47.econ.EvidenceStanding"),1);
+ const FEconTestHold Standing(1);
  // a seed whose own draw for the land is animals and weather: what the old rules filed while the player stood at the marks
  int32 WindSeed=0;for(;WindSeed<256;++WindSeed){FC P;P.Reset(WindSeed);if(P.Get(Land)->Truth==0)break;}
  const FString Marks=FS47FarmSite::ArrivalKey(TEXT("mesa"),10);

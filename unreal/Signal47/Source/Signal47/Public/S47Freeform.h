@@ -647,6 +647,15 @@ public:
  static bool OneLineBill();
  // LOOP-SIMPLE-20261124: for self-tests, a console switch set for a scope and put back as it was after it (nothing without the variable).
  struct FSwitchScope{class IConsoleVariable* Cv=nullptr;int32 Was=0;uint32 WasFlags=0;FSwitchScope(const TCHAR* Name,int32 Value);~FSwitchScope();FSwitchScope(const FSwitchScope&)=delete;FSwitchScope& operator=(const FSwitchScope&)=delete;};
+ struct SIGNAL47_API FEconTestHold
+ {
+  bool bPrevStanding=true,bPrevLeads=true,bPrevOneLine=true,bPrevTune21=true;
+  explicit FEconTestHold(int32 InStanding,int32 InLeads=-1,int32 InOneLine=-1,int32 InTune21=-1);
+  ~FEconTestHold();
+  FEconTestHold(const FEconTestHold&)=delete;
+  FEconTestHold& operator=(const FEconTestHold&)=delete;
+ };
+ static bool EvidenceStandingHold();
  static constexpr int32 OnTimeBonus=2,CleanBonus=3,ControlBonus=1;
  static constexpr double CleanRecordQuality=.6;
  // LOOP-CAREFUL-PAYS-20261113 (→ M3, M2): the clean bonus only for a sky fix the operator made himself (FJob::SkyBy 2: none). Hints cost nothing.

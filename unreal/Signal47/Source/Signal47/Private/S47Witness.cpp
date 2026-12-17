@@ -170,13 +170,10 @@ bool FS47Witness::SelfTest(TArray<FString>& Lines)
 		FS47Witness Rv; FRec B = A; B.SourceId = TEXT("src.n3.1"); Rv.Add(B);
 		const bool bRev = Rv.Revise(B.Id, TEXT("It was lower than I said.")) && !Rv.Revise(B.Id, TEXT("again")) && !Rv.Revise(TEXT("none"), TEXT("x"));
 		FS47Witness RvBack; RvBack.Load(S47J::Read(S47J::Write(Rv.Save())));
-		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.field.Outcomes"));
-		const int32 Was = Cv ? Cv->GetInt() : 1;
-		if (Cv) Cv->Set(0, ECVF_SetByCode);
-		const bool bOffPlain = !NoteText(RvBack.Records()[0]).Contains(TEXT("Later:"));
-		if (Cv) Cv->Set(1, ECVF_SetByCode);
-		const bool bOnSaid = NoteText(RvBack.Records()[0]).Contains(TEXT("Later:"));
-		if (Cv) Cv->Set(Was, ECVF_SetByCode);
+		bool bOffPlain = false;
+		{ const S47FieldOutcome::FTestHold Off(false); bOffPlain = !NoteText(RvBack.Records()[0]).Contains(TEXT("Later:")); }
+		bool bOnSaid = false;
+		{ const S47FieldOutcome::FTestHold ForceOn(true); bOnSaid = NoteText(RvBack.Records()[0]).Contains(TEXT("Later:")); }
 		Check(bRev && bOffPlain && bOnSaid && RvBack.Records().Num() == 1 && RvBack.Records()[0].Revised == TEXT("It was lower than I said.")
 			&& !NoteText(A).Contains(TEXT("Later:")) && !S47J::Write(W.Save()).Contains(TEXT("\"rev\"")) && !Rv.About(TEXT("windmill"), FString()) && !Rv.About(TEXT("x"), TEXT("src.n3.1")) && !Rv.About(TEXT("x"), TEXT("src.n4.1"))
 			&& [&A]() { FS47Witness Two; FRec C1 = A; C1.Id = TEXT("c1"); FRec C2 = A; C2.Id = TEXT("c2"); C2.SourceId = TEXT("src.n5.1"); Two.Add(C1); Two.Add(C2);

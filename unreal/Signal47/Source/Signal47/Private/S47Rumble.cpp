@@ -32,8 +32,6 @@ namespace S47RumbleLocal
 		TEXT("FELT-0212: the rumble's strength, times this (0 to 2). 1: as designed."));
 	TAutoConsoleVariable<int32> CvDanger(TEXT("s47.ui.DangerPriority"), 1,
 		TEXT("FELT-0212 (Tom 2 Dec): 1 a danger cue (a hunt beginning, being found, something withdrawing, the hidden player's near miss) is the player's thought sent first: shown at once before any line waiting, never let go for its age, never held by the pacing (FS47MessageQueue::EPri::Cue). 0: a plain thought, waiting its turn, as before."));
-	TAutoConsoleVariable<int32> CvCircle(TEXT("s47.signal.CircleFelt"), 1,
-		TEXT("FELT-0212: 1 stepping into a bearing circle on the map is felt: the map's paper, a pencil click, a soft tick on the pad and a small start of the view, with its toast. 0: the toast alone, as before."));
 	int32 PulseCount = 0;
 	TAutoConsoleVariable<int32> CvFeltTiers(TEXT("s47.attention.FeltTiers"), 1,
 		TEXT("HORROR-LADDER-20261202 (horror critique 3; Tom 17 Nov: near contact rare before 22:00 and before night 5): 1 the place's attention ladder stops at step 2 with no alien sound before 22:00 or before night 5. 0: all three steps any time, as before."));
@@ -123,7 +121,7 @@ void S47Felt::Shake(US47Main* M, double Amount)
 	M->Player->Shake = FMath::Max(M->Player->Shake, FMath::Min(Amount, 1.));
 }
 
-bool S47Felt::CircleFeltOn() { return S47RumbleLocal::CvCircle.GetValueOnGameThread() != 0; }
+bool S47Felt::CircleFeltOn() { return true; }
 
 bool S47Felt::CircleEntry(US47Main* M)
 {

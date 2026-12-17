@@ -21,13 +21,7 @@
 //  PointsToStay 6; a player out one night a week with a FAIR frame and a jar: 4 a week, 3 or 4 points, the rest from a case and the cards.
 //  A desk-only player has none of it: the clean records (2), the night logs (1), the tapes (1), the array (0 to 2), her trust.
 
-namespace
-{
- TAutoConsoleVariable<int32> CVarEvidenceStanding(TEXT("s47.econ.EvidenceStanding"),1,
-  TEXT("STANDING-20261124: 1 (default): evidence is first of all standing with Dr. Ward: each registered photograph adds to her points by its grade (FAINT 1, FAIR 2, CLEAR 4, CLOSE 6 marks), each jar, tape or cast by its worth, at most 10 marks a week, 5 marks a point; the evidence pays half the EvidenceLeads level and the field allowance is $60 again; the receipts say what it did for the station's standing, and her Monday ledger what moved it. 0 = as before."));
-}
-
-bool FS47FreeformSession::EvidenceStanding(){return CVarEvidenceStanding.GetValueOnAnyThread()!=0&&!S47CasesWard::OldRulesRun();}
+bool FS47FreeformSession::EvidenceStanding(){return EvidenceStandingHold()&&!S47CasesWard::OldRulesRun();}
 int32 FS47FreeformSession::PhotoMarks(int32 Grade)
 {
  using namespace S47PhotoLoop;
@@ -108,8 +102,8 @@ bool FS47FreeformSession::StandingSelfTest(TArray<FString>& Lines)
  bool bOk=true;
  const auto Check=[&bOk,&Lines](bool bGood,const FString& Name){bOk&=bGood;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("STANDING: ")+Name);};
  using FP=FS47Predecessor;namespace PL=S47PhotoLoop;
- const FSwitchScope On(TEXT("s47.econ.EvidenceStanding"),1),Leads(TEXT("s47.econ.EvidenceLeads"),1);
- Check(EvidenceStanding(),TEXT("s47.econ.EvidenceStanding is 1 as shipped, and held on for these checks"));
+ const FEconTestHold On(1,1);
+ Check(EvidenceStanding(),TEXT("EvidenceStanding is on as shipped, and held on for these checks"));
  // 1. quality orders the points: two frames a week for four weeks of each grade
  {
   int32 P[4]={0,0,0,0};
@@ -168,7 +162,7 @@ bool FS47FreeformSession::StandingSelfTest(TArray<FString>& Lines)
   FP::FTally Sent;Sent.Filed=10;Sent.Clean=6;
   FP::FTally Kept=Sent;Kept.Filed=14;Kept.Clean=10;Kept.KeptFiled=4;Kept.KeptClean=4;Kept.Kept=4;
   bool bOff=false,bAskOff=false;
-  {const FSwitchScope Off(TEXT("s47.econ.EvidenceStanding"),0);bOff=FP::Points(Kept)>FP::Points(Sent);bAskOff=!OriginalAskText(TEXT("D3-1")).Contains(TEXT("never sees"));}
+  {const FEconTestHold Off(0);bOff=FP::Points(Kept)>FP::Points(Sent);bAskOff=!OriginalAskText(TEXT("D3-1")).Contains(TEXT("never sees"));}
   Check(FP::Points(Kept)==FP::Points(Sent)&&bOff&&bAskOff&&OriginalAskText(TEXT("D3-1")).Contains(TEXT("where Dr. Ward never sees it")),
    TEXT("four clean originals kept at the station add nothing to her points (they did through the share of readable records with the switch at 0); the binder's question says she never sees a kept one"));
  }
@@ -179,7 +173,7 @@ bool FS47FreeformSession::StandingSelfTest(TArray<FString>& Lines)
   FP::FTally Strong;Strong.Filed=12;Strong.Clean=12;Strong.Concluded=3;Strong.Field=1;Strong.Evidence=30;
   const FString Ledger=FP::LedgerText(T),Line=FP::StandingText(30,T);
   bool bOff=false;
-  {const FSwitchScope Off(TEXT("s47.econ.EvidenceStanding"),0);bOff=!FP::LedgerText(T).Contains(TEXT("from the land."))&&FCString::Strcmp(FP::PointsWord(2*FP::PointsToStay),TEXT("sound"))==0&&!FP::StandingText(30,T).Contains(TEXT("THE RECORD"));}
+  {const FEconTestHold Off(0);bOff=!FP::LedgerText(T).Contains(TEXT("from the land."))&&FCString::Strcmp(FP::PointsWord(2*FP::PointsToStay),TEXT("sound"))==0&&!FP::StandingText(30,T).Contains(TEXT("THE RECORD"));}
   Check(Ledger.Contains(TEXT("The rest of the record: thin.\nMostly on the strength of what came in from the land."))&&FP::LedgerText(Quiet).EndsWith(TEXT("Nothing came in from the land this week."))&&FP::LedgerText(Some).Contains(TEXT("Some of it on"))
    &&FCString::Strcmp(FP::PointsWord(2*FP::PointsToStay),TEXT("strong"))==0&&FCString::Strcmp(FP::PointsWord(FP::PointsToStay),TEXT("sound"))==0&&FP::Points(Strong)>=2*FP::PointsToStay&&Line.Contains(TEXT(", THE RECORD THIN. MISSING:"))&&bOff,
    *(TEXT("her Monday ledger's second line says what moved it, the points read thin, fair, sound or strong, the notebook's line the same word: ")+Line));

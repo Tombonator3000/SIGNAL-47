@@ -74,23 +74,10 @@ namespace
 		NightCloudsWas.Reset();
 	}
 
-	// FAB 23 Nov's stock tank line: the mud there is the winch's (S47EconFollow), so s47.econ.FollowWinch is 1 while that line runs, and
-	// what it was after. bForLine false gives it back, true when there was something to give back.
-	int32 Fab23WinchWas = -1;
+	// FAB 23 Nov's stock tank line: the winch mud is always enabled in S47EconFollow.
 	bool Fab23Winch(bool bForLine)
 	{
-		IConsoleVariable* Winch = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.econ.FollowWinch"));
-		if (!Winch) return false;
-		if (bForLine)
-		{
-			if (Fab23WinchWas < 0) Fab23WinchWas = Winch->GetInt();
-			if (Winch->GetInt() != 1) Winch->Set(1, ECVF_SetByConsole);
-			return true;
-		}
-		if (Fab23WinchWas < 0) return false;
-		if (Winch->GetInt() != Fab23WinchWas) Winch->Set(Fab23WinchWas, ECVF_SetByConsole);
-		Fab23WinchWas = -1;
-		return true;
+		return bForLine;
 	}
 
 	// PT-MOON self-test on a sweep's own pictures: the luminance (Rec. 709, 0..255) of a PNG, top row first.

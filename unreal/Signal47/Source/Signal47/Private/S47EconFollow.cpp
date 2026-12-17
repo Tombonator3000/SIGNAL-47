@@ -10,7 +10,6 @@
 #include "S47UI.h"
 #include "S47World.h"
 #include "CoreGlobals.h"
-#include "HAL/IConsoleManager.h"
 #include "UObject/GarbageCollection.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47EconFollow, Log, All);
@@ -18,16 +17,27 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47EconFollow, Log, All);
 // ECON-FOLLOW-20261122: see S47EconFollow.h.
 namespace S47EconFollowLocal
 {
- TAutoConsoleVariable<int32> CvWinch(TEXT("s47.econ.FollowWinch"),S47EconFollow::DefaultOn,TEXT("ECON-FOLLOW-20261122: the electric winch on the truck's bumper, a week-3 buy at OPS ($95) that gets a stuck truck out of sand or mud in six minutes, and the mud round the stock tank and the trough it weaves with. 1 on, 0 as before (no winch on the stores list, no mud)."));
- TAutoConsoleVariable<int32> CvWorkLights(TEXT("s47.econ.FollowWorkLights"),S47EconFollow::DefaultOn,TEXT("ECON-FOLLOW-20261122: the work lights on the truck's roll bar, a week-2 buy at OPS ($35), switched in the cab, lighting the ground all round the truck and seen from far off. 1 on, 0 as before (not on the stores list, never lit)."));
- TAutoConsoleVariable<int32> CvCardTime(TEXT("s47.econ.FollowCardTime"),S47EconFollow::DefaultOn,TEXT("ECON-FOLLOW-20261122: each card's write-up at the desk takes 20 minutes of the night's clock, besides the take. 1 on, 0 as before."));
+ bool bWinchForTest=true,bLightsForTest=true,bCardTimeForTest=true;
  const TCHAR* const LightsKit=TEXT("truck_worklights");
  bool Dark(double Clock){const double H=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;return H>=18||H<6;}
 }
 
-bool S47EconFollow::Winch(){return S47EconFollowLocal::CvWinch.GetValueOnAnyThread()!=0;}
-bool S47EconFollow::WorkLights(){return S47EconFollowLocal::CvWorkLights.GetValueOnAnyThread()!=0;}
-bool S47EconFollow::CardTime(){return S47EconFollowLocal::CvCardTime.GetValueOnAnyThread()!=0;}
+bool S47EconFollow::Winch(){return S47EconFollowLocal::bWinchForTest;}
+bool S47EconFollow::WorkLights(){return S47EconFollowLocal::bLightsForTest;}
+bool S47EconFollow::CardTime(){return S47EconFollowLocal::bCardTimeForTest;}
+S47EconFollow::FTestHold::FTestHold(bool bWinch,bool bLights,bool bCard)
+ :bW(S47EconFollowLocal::bWinchForTest),bL(S47EconFollowLocal::bLightsForTest),bC(S47EconFollowLocal::bCardTimeForTest)
+{
+ S47EconFollowLocal::bWinchForTest=bWinch;
+ S47EconFollowLocal::bLightsForTest=bLights;
+ S47EconFollowLocal::bCardTimeForTest=bCard;
+}
+S47EconFollow::FTestHold::~FTestHold()
+{
+ S47EconFollowLocal::bWinchForTest=bW;
+ S47EconFollowLocal::bLightsForTest=bL;
+ S47EconFollowLocal::bCardTimeForTest=bC;
+}
 
 double S47EconFollow::CardDeskSeconds(bool bOn,bool bTraining){return bOn&&!bTraining?CardMinutes*60.:0.;}
 
@@ -150,11 +160,7 @@ bool S47EconFollow::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s econ follow: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
- IConsoleManager& Con=IConsoleManager::Get();
- IConsoleVariable* CvW=Con.FindConsoleVariable(TEXT("s47.econ.FollowWinch"));
- IConsoleVariable* CvL=Con.FindConsoleVariable(TEXT("s47.econ.FollowWorkLights"));
- IConsoleVariable* CvC=Con.FindConsoleVariable(TEXT("s47.econ.FollowCardTime"));
- Check(CvW&&CvL&&CvC&&DefaultOn==1,TEXT("the three switches are there, on by default (the recommended answers, for Tom's question sheet)"));
+ Check(Winch()&&WorkLights()&&CardTime()&&DefaultOn==1,TEXT("the three follow features are on by default"));
  // ---- the offers: where they stand on the stores list and what they cost against the $0 to $150 week ----
  const FS47KitOffer* W=FS47Openings::Def(TEXT("truck_winch"));
  const FS47KitOffer* L=FS47Openings::Def(TEXT("truck_worklights"));
@@ -178,16 +184,15 @@ bool S47EconFollow::SelfTest(TArray<FString>& Lines)
   const bool bNone=!S.HasKit(TEXT("truck_winch"))&&!S.HasKit(TEXT("truck_worklights"));
   const S47J::FObj Saved=S.Save();S.Stop();
   S47J::Set(Saved,TEXT("kit"),TArray<FString>{TEXT("truck_winch"),TEXT("truck_worklights")});
-  const int32 WasW=CvW?CvW->GetInt():1,WasL=CvL?CvL->GetInt():1;
-  if(CvW)CvW->Set(0,ECVF_SetByCode);
-  if(CvL)CvL->Set(0,ECVF_SetByCode);
-  FS47FreeformSession Off(nullptr);Off.Begin(S47J::Read(S47J::Write(Saved)));
-  const bool bKept=Off.HasKit(TEXT("truck_winch"))&&Off.HasKit(TEXT("truck_worklights"));
-  const bool bShut=!Off.KitWaits(TEXT("truck_winch")).IsEmpty()&&!Off.KitWaits(TEXT("truck_worklights")).IsEmpty()&&!Has(FS47Openings::Defs(),TEXT("truck_winch"))&&!Has(FS47Openings::Defs(),TEXT("truck_worklights"))
-   &&!Off.BuyKit(TEXT("truck_winch"))&&(!Off.WorkLights||!Off.WorkLights->Owned());
-  const TArray<FString> Again=S47J::Strs(Off.Save(),TEXT("kit"));Off.Stop();
-  if(CvW)CvW->Set(WasW,ECVF_SetByCode);
-  if(CvL)CvL->Set(WasL,ECVF_SetByCode);
+  bool bKept=false,bShut=false;TArray<FString> Again;
+  {
+   const FTestHold OffHold(false,false);
+   FS47FreeformSession Off(nullptr);Off.Begin(S47J::Read(S47J::Write(Saved)));
+   bKept=Off.HasKit(TEXT("truck_winch"))&&Off.HasKit(TEXT("truck_worklights"));
+   bShut=!Off.KitWaits(TEXT("truck_winch")).IsEmpty()&&!Off.KitWaits(TEXT("truck_worklights")).IsEmpty()&&!Has(FS47Openings::Defs(),TEXT("truck_winch"))&&!Has(FS47Openings::Defs(),TEXT("truck_worklights"))
+    &&!Off.BuyKit(TEXT("truck_winch"))&&(!Off.WorkLights||!Off.WorkLights->Owned());
+   Again=S47J::Strs(Off.Save(),TEXT("kit"));Off.Stop();
+  }
   Check(bNone&&bKept&&bShut&&Again.Contains(TEXT("truck_winch"))&&Again.Contains(TEXT("truck_worklights")),
    TEXT("an older save has neither; one bought is kept by name with the switches off, though not on the list, not for sale and dark, and is saved again"));
  }

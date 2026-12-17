@@ -1,5 +1,4 @@
 #include "S47SignalInstrument.h"
-#include "HAL/IConsoleManager.h"
 #include "CoreGlobals.h"
 #include "S47Rx.h"
 #include "S47RxLook.h"
@@ -10,7 +9,6 @@
 // one record of what the monitor heard that the displays draw from.
 namespace S47SignalInstrumentLocal
 {
-	TAutoConsoleVariable<int32> CVarInstrument(TEXT("s47.signal.Instrument"), 1, TEXT("SIGNAL-EXT-03/05: the receiver's dials and the array heard on the monitor (the beats slide off frequency, smear in too narrow a band, drown in too wide a one, clip on too much gain; the source's own bearing; fringes while the dishes move; heard at TRACKING too). 1 on, 0 as before."));
 	double Smooth(double X) { X = FMath::Clamp(X, 0., 1.); return X * X * (3. - 2. * X); }
 	double Fin(double V, double D = 0.) { return FMath::IsFinite(V) ? V : D; }
 	// the session's frame for the receiver's monitor, taken by US47Audio::MonitorReceiver the same frame
@@ -36,7 +34,7 @@ namespace S47SignalInstrumentLocal
 	}
 }
 
-bool S47SignalInstrument::On() { return S47SignalInstrumentLocal::CVarInstrument.GetValueOnAnyThread() != 0; }
+bool S47SignalInstrument::On() { return true; }
 
 S47SignalInstrument::FHeard S47SignalInstrument::Dials(const FS47Rx& Rx, const FS47Profile& Card, double Drift)
 {
