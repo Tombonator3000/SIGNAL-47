@@ -91,6 +91,14 @@ double EastWing(double Shut)
  return 1.-DoorLeakMax*FMath::Clamp((1.-S)/.85,0.,1.);
 }
 
+double SaroDoorInterior(bool bExitOpen,double ExitDist,bool bEastOpen,double EastDist,bool bInControl,bool bSouthOpen)
+{
+ double Near=-1.;
+ if(bEastOpen&&(bInControl||bSouthOpen))Near=EastDist;
+ if(bExitOpen&&(!bInControl||bSouthOpen))Near=Near<0.||ExitDist<Near?ExitDist:Near;
+ return Near<0.?1.:1.-DoorLeak(Near);
+}
+
 double GainOf(double Interior){return 1.-Sat(Interior);}
 double CutOf(double Interior){return 20000.*FMath::Pow(380./20000.,Sat(Interior));}
 double ThunderOf(double Interior){return 1.-.75*Sat(Interior);}
@@ -137,6 +145,35 @@ FProbe Interior01(US47Main* M,const FVector& Feet)
   // (US47Main's spaces: the motel's office is one; Story's areas, the diner among them, say "room" indoors too)
   P.Room=M->World&&M->World->Area!=TEXT("saro")&&!M->World->Area.IsEmpty()?M->World->Area
    :M->Web&&M->Web->Rect(TEXT("world.motel.zones[2]")).Contains(Feet)?FString(TEXT("motel_office")):FString(TEXT("saro"));
+  if(M->Space==TEXT("room")&&P.Room==TEXT("saro")&&M->Web)
+  {
+   const bool bExitOpen=M->Web->IsDoorOpen(TEXT("exitDoor"));
+   const bool bEastOpen=M->Web->IsDoorOpen(TEXT("doorEast"));
+   if(bExitOpen||bEastOpen)
+   {
+    auto DoorDist=[&](const TCHAR* DoorId,double FallbackX,double FallbackZ)
+    {
+     const TArray<FS47Rect> Zs=M->Web->DoorZoneRects(DoorId);
+     if(Zs.Num()>0)
+     {
+      FVector2D Sum=FVector2D::ZeroVector;
+      for(const FS47Rect& R:Zs)Sum+=FVector2D(.5*(R.MinX+R.MaxX),.5*(R.MinZ+R.MaxZ));
+      return FVector2D::Distance(Sum/double(Zs.Num()),FVector2D(Feet.X,Feet.Z));
+     }
+     return FVector2D::Distance(FVector2D(FallbackX,FallbackZ),FVector2D(Feet.X,Feet.Z));
+    };
+    const double ExitDist=bExitOpen?DoorDist(TEXT("exit"),-5.875,5.70):0.;
+    const double EastDist=bEastOpen?DoorDist(TEXT("east"),6.06,1.60):0.;
+    const bool bInControl=M->Web->Rect(TEXT("room.bounds")).Contains(Feet);
+    const bool bSouthOpen=M->Web->IsDoorOpen(TEXT("doorSouth"));
+    P.Interior=SaroDoorInterior(bExitOpen,ExitDist,bEastOpen,EastDist,bInControl,bSouthOpen);
+    if(P.Interior<1.)
+    {
+     const double NearDist=(bEastOpen&&(bInControl||bSouthOpen)&&(!bExitOpen||!(!bInControl||bSouthOpen)||EastDist<=ExitDist))?EastDist:ExitDist;
+     P.Why=FString::Printf(TEXT("SARO room, exterior door open %.1f m off"),NearDist);
+    }
+   }
+  }
   return P;
  }
  if(M->Audio&&M->Audio->Night.IsValid())
@@ -314,6 +351,12 @@ bool SelfTest(TArray<FString>& Lines)
  Check(DoorLeak(0)==DoorLeakMax&&DoorLeak(20)>=.03-1e-9&&DoorLeak(20)<DoorLeak(3)&&DoorLeak(3)<=DoorLeakMax,TEXT("an open door lets in at most 12 %, less the further in"));
  Check(EastWing(0)==0.&&EastWing(1)==1.&&FMath::IsNearlyEqual(EastWing(.15),1.-DoorLeakMax)&&EastWing(.6)>EastWing(.15),
   TEXT("the east wing: out in the yard 0, all shut 1, its door wide open lets in 12 %"));
+ Check(SaroDoorInterior(false,1.,false,1.,true,false)==1.
+  &&FMath::IsNearlyEqual(SaroDoorInterior(false,5.,true,3.,true,false),1.-DoorLeak(3.))
+  &&SaroDoorInterior(true,8.,false,1.,true,false)==1.
+  &&SaroDoorInterior(true,2.,false,1.,true,true)<SaroDoorInterior(true,5.,false,1.,true,true)
+  &&SaroDoorInterior(true,2.,false,1.,false,false)<1.,
+  TEXT("SARO exterior door leak: shut 1, open service door leaks indoors, entrance leaks into control only with south door open and decreases closer to doorway"));
  Check(GainOf(1)==0.&&GainOf(0)==1.&&CutOf(0)>=19999.&&CutOf(1)<=381.&&CutOf(1.-DoorLeakMax)<900.,
   TEXT("shut in: the outdoor level is silent; an open door's share is low-passed under 900 Hz; outdoors untouched"));
  Check(ThunderOf(1)>.2&&ThunderOf(1)<.3&&ShelterWindOf(1)<=.15+1e-9&&ShelterWindOf(0)==1.,TEXT("thunder stays faint indoors (-12 dB); the storm's wind on the building at -16 dB under its own already low shelter level"));
