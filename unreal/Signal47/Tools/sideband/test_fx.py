@@ -41,11 +41,21 @@ def editor_contract():
         folder.return_value = "/Game/Effects"
         assert mod["import_render"]()
         native.assert_called_once_with("/Game/Effects")
-        for args in ("-game", "-run=PythonScript", "-server", "-nullrhi", "-unattended"):
-            api.SystemLibrary.get_command_line.return_value = args
-            runpy.run_path(str(PYTHON / "init_unreal.py"))
-        assert api.ToolMenuEntry.call_count == 2
-    print("PASS editor command bindings and import guards (mock)")
+        startup = str(PYTHON / "init_unreal.py")
+        fx, views = Mock(), Mock()
+        with patch.dict(sys.modules, {"s47_sideband_fx": fx, "s47_county_views": None}):
+            for args in ("-game", "-run=PythonScript", "-server", "-nullrhi", "-unattended"):
+                api.SystemLibrary.get_command_line.return_value = args
+                runpy.run_path(startup)
+            fx.register.assert_not_called()
+            api.SystemLibrary.get_command_line.return_value = "-NoSplash"
+            runpy.run_path(startup)
+            fx.register.assert_called_once_with()
+            sys.modules["s47_county_views"] = views
+            runpy.run_path(startup)
+            assert fx.register.call_count == 2
+            views.register.assert_called_once_with()
+    print("PASS editor startup with and without County Views, menu and import guards (mock)")
 
 
 def fixture():
