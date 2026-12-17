@@ -23,6 +23,19 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroV2, Log, All);
 
+namespace S47SaroV2
+{
+	namespace
+	{
+		TOptional<bool> GDeskLampShotOverride;
+	}
+
+	void SetDeskLampShotOverride(TOptional<bool> bForcedOn)
+	{
+		GDeskLampShotOverride = bForcedOn;
+	}
+}
+
 namespace S47SaroV2Local
 {
 	const TCHAR* const ExtArchPath = TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_ExteriorArch");
@@ -62,10 +75,12 @@ namespace S47SaroV2Local
 		FLinearColor VendingEmissiveOn = FLinearColor(1.65f, 1.35f, 0.92f, 1.0f);
 		FLinearColor LampBulbEmissiveOn = FLinearColor(1.15f, 0.88f, 0.52f, 1.0f);
 		float LastPower = -1.f;
+		TOptional<bool> LastDeskLampOverride;
 		bool bLastRoomVis = false;
 		bool bLegacyVendingHidden = false;
 		bool bLegacyTileHidden = false;
 		bool bLegacyYardHidden = false;
+		bool bLegacyClutterCut = false;
 		bool bFxBuilt = false;
 		double RetryWait = 0.0;
 
@@ -105,6 +120,7 @@ namespace S47SaroV2Local
 			bLegacyVendingHidden = false;
 			bLegacyTileHidden = false;
 			bLegacyYardHidden = false;
+			bLegacyClutterCut = false;
 			bFxBuilt = false;
 			RetryWait = 0.0;
 		}
@@ -248,6 +264,36 @@ namespace S47SaroV2Local
 		}
 	}
 
+	void CutLegacyDeskClutter(AS47Web* W, FState& S)
+	{
+		if (S.bLegacyClutterCut || !S.OperatorDeskKit.Comp.IsValid()) return;
+		S.bLegacyClutterCut = true;
+		S47SaroLegacyCleanup::FEdit PadEdit;
+		PadEdit.Id = TEXT("saro-e7-desk-clutter-pad");
+		PadEdit.RootPath = TEXT("room.group");
+		PadEdit.GeometryIds = { 219 };
+		PadEdit.ThreeBounds = FBox(FVector(0.72, 0.77, -4.05), FVector(1.16, 0.88, -3.58));
+		PadEdit.MinTriangles = 1;
+		PadEdit.MaxTriangles = 400;
+		PadEdit.bRemove = true;
+		FString Why;
+		if (S47SaroLegacyCleanup::Apply(W, { PadEdit }, &Why))
+		{
+			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO E7 trimmed overlapping legacy desk pad/pencil from g219"));
+		}
+		else
+		{
+			UE_LOG(LogS47SaroV2, Display, TEXT("S47: SARO E7 legacy desk clutter cut skipped: %s"), *Why);
+		}
+		if (const FS47WebNode* RfiNode = W->Node(W->Handle(TEXT("room.objs.rfiCard"))))
+		{
+			if (USceneComponent* C = RfiNode->Comp.Get(); IsValid(C))
+			{
+				C->SetWorldLocation(S47Three::ToUE(0.36, 0.783, -3.53));
+			}
+		}
+	}
+
 	void BindVendingEmissive(AS47Web* W, FState& S)
 	{
 		if (S.VendingFrontMid.IsValid()) return;
@@ -296,7 +342,7 @@ namespace S47SaroV2Local
 		if (UNiagaraComponent* C = MakeAt(TEXT("/Game/Signal47/FX/NS_S47_ShopDust.NS_S47_ShopDust"),
 			TEXT("saro:v2:controlDust"), FVector(0.0, 1.5, 0.0), FVector(450.f, 350.f, 110.f)))
 		{
-			C->SetVariableFloat(TEXT("User.Size"), 2.4f);
+			C->SetVariableFloat(TEXT("User.Size"), 0.85f);
 			S.ControlDust = C;
 		}
 		if (UNiagaraComponent* C = MakeAt(TEXT("/Game/Signal47/FX/NS_S47_ShopDust.NS_S47_ShopDust"),
@@ -350,6 +396,7 @@ namespace S47SaroV2
 				SpawnMesh(W, RoomIdx, ControlShellPath, TEXT("saro:v2:controlShell"), FVector::ZeroVector, true, S.ControlShell, true);
 				SpawnMesh(W, RoomIdx, HeroConsolesPath, TEXT("saro:v2:heroConsoles"), FVector::ZeroVector, true, S.HeroConsoles, true);
 				SpawnMesh(W, RoomIdx, OperatorDeskKitPath, TEXT("saro:e7:operatorDeskKit"), FVector::ZeroVector, true, S.OperatorDeskKit, false);
+				CutLegacyDeskClutter(W, S);
 				if (UStaticMeshComponent* KitComp = S.OperatorDeskKit.Comp.Get(); IsValid(KitComp))
 				{
 					for (int32 Slot = 0; Slot < KitComp->GetNumMaterials(); ++Slot)
@@ -371,8 +418,8 @@ namespace S47SaroV2
 						{
 							if (UMaterialInstanceDynamic* LogMid = Cast<UMaterialInstanceDynamic>(Mat) ? Cast<UMaterialInstanceDynamic>(Mat) : KitComp->CreateDynamicMaterialInstance(Slot, Mat))
 							{
-								LogMid->SetVectorParameterValue(TEXT("TextureTint"), FLinearColor(0.65f, 0.63f, 0.57f, 1.f));
-								LogMid->SetScalarParameterValue(TEXT("Specular"), 0.08f);
+								LogMid->SetVectorParameterValue(TEXT("TextureTint"), FLinearColor(0.45f, 0.42f, 0.36f, 1.f));
+								LogMid->SetScalarParameterValue(TEXT("Specular"), 0.04f);
 							}
 						}
 					}
@@ -390,11 +437,13 @@ namespace S47SaroV2
 						Spot->SetRelativeRotation(AimDir.Rotation());
 						Spot->SetMobility(EComponentMobility::Movable);
 						Spot->SetIntensityUnits(ELightUnits::Lumens);
-						Spot->SetIntensity(8.5f);
-						Spot->SetLightColor(FLinearColor(1.0f, 0.77f, 0.45f));
-						Spot->SetInnerConeAngle(26.f);
-						Spot->SetOuterConeAngle(50.f);
-						Spot->SetAttenuationRadius(90.f);
+						Spot->SetIntensity(2.6f);
+						Spot->SetLightColor(FLinearColor(1.0f, 0.72f, 0.38f));
+						Spot->SetInnerConeAngle(22.f);
+						Spot->SetOuterConeAngle(52.f);
+						Spot->SetAttenuationRadius(110.f);
+						Spot->SetSourceRadius(2.0f);
+						Spot->SetSpecularScale(0.25f);
 						Spot->SetCastShadows(true);
 						Spot->ContactShadowLengthInWS = true;
 						Spot->ContactShadowLength = 6.f;
@@ -430,20 +479,24 @@ namespace S47SaroV2
 		const float Power = IsValid(Main->SaroNight) && Main->SaroNight->Power
 			? float(FMath::Clamp(Main->SaroNight->Power->Inner, 0.0, 1.0))
 			: 1.0f;
-		if (!FMath::IsNearlyEqual(Power, S.LastPower, 0.002f) || bRoomVis != S.bLastRoomVis)
+		const TOptional<bool> LampOverride = GDeskLampShotOverride;
+		if (!FMath::IsNearlyEqual(Power, S.LastPower, 0.002f) || bRoomVis != S.bLastRoomVis || LampOverride != S.LastDeskLampOverride)
 		{
+			const bool bLampAllowed = !LampOverride.IsSet() || LampOverride.GetValue();
+			const float LampPower = (bRoomVis && bLampAllowed) ? Power : 0.f;
 			if (UMaterialInstanceDynamic* Mid = S.VendingFrontMid.Get())
 				Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), S.VendingEmissiveOn * Power);
 			if (UMaterialInstanceDynamic* BulbMid = S.LampBulbMid.Get())
-				BulbMid->SetVectorParameterValue(TEXT("EmissiveFactor"), S.LampBulbEmissiveOn * (bRoomVis ? Power : 0.f));
+				BulbMid->SetVectorParameterValue(TEXT("EmissiveFactor"), S.LampBulbEmissiveOn * LampPower);
 			if (USpotLightComponent* Spot = S.DeskLampLight.Get(); IsValid(Spot))
 			{
-				const bool bLampOn = bRoomVis && Power > 0.02f;
+				const bool bLampOn = LampPower > 0.02f;
 				if (Spot->IsVisible() != bLampOn) Spot->SetVisibility(bLampOn);
-				Spot->SetIntensity(bLampOn ? 8.5f * Power : 0.f);
+				Spot->SetIntensity(bLampOn ? 2.6f * LampPower : 0.f);
 			}
 			S.LastPower = Power;
 			S.bLastRoomVis = bRoomVis;
+			S.LastDeskLampOverride = LampOverride;
 		}
 
 		EnsureSaroFx(W, S);
@@ -453,7 +506,7 @@ namespace S47SaroV2
 			const double TierScale = Tier == S47FxPass::ETier::Low ? 0.35 : Tier == S47FxPass::ETier::Medium ? 0.70 : 1.0;
 			const bool bUvLit = Main->Night && Main->Night->Flashlight && Main->Night->Flashlight->IsUvLit();
 			const bool bDustActive = Power > 0.05f || bUvLit;
-			const FLinearColor DustCol = bUvLit ? FLinearColor(0.58f, 0.50f, 1.0f, 0.34f) : FLinearColor(1.0f, 0.96f, 0.86f, 0.22f);
+			const FLinearColor DustCol = bUvLit ? FLinearColor(0.58f, 0.50f, 1.0f, 0.26f) : FLinearColor(1.0f, 0.96f, 0.86f, 0.13f);
 
 			if (UNiagaraComponent* C = S.ControlDust.Get(); IsValid(C))
 			{

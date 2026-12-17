@@ -320,7 +320,7 @@ def pen_box(x,y,z,yaw=0.):
     for k in range(9):
         px=x+R.uniform(-.09,.09);pz=z+R.uniform(-.04,.04);m=R.choice(['M_Lived_BlueCan','M_Lived_LampOff','M_Lived_Beige','M_Lived_BlackPlastic'])
         g.tube(m,[(px,y+.01,pz),(px+R.uniform(-.03,.03),y+.135,pz-.035)],.004,5)
-tape_roll(.62,Y,-3.5);tape_roll(3.0,Y,-3.52);pen_box(1.62,Y,-3.62,.12);pen_box(-2.92,Y,-3.98,-.2)
+tape_roll(3.0,Y,-3.52);pen_box(1.62,Y,-3.62,.12);pen_box(-2.92,Y,-3.98,-.2)
 # A framed snapshot someone brought in, on the console's back; a dented lunch pail on the file cabinets; binders standing on the console's end.
 g.box('M_Lived_BlackPlastic',(-.34,Y+.075,-4.12),(.11,.15,.012),.3,-.14)
 g.box('M_Lived_ReelWindow',(-.335,Y+.075,-4.112),(.09,.125,.002),.3,-.14)

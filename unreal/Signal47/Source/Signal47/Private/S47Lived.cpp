@@ -53,15 +53,16 @@ namespace
  struct FLivedLamp{const TCHAR* Name;FVector At;float Lumens,Radius;FLinearColor Colour;bool bDown,bShadow;};
  const FLivedLamp Lamps[]={
   {TEXT("LivedConsoleGooseneck"),FVector(-1.125,1.07,-3.94),9.f,340.f,FLinearColor(1.f,.60f,.28f),true,true},
-  {TEXT("LivedStatusWall"),FVector(-4.35,1.75,4.16),.7f,240.f,FLinearColor(.72f,1.f,.55f),false,false},
+  {TEXT("LivedStatusWall"),FVector(-4.35,1.75,4.16),.16f,115.f,FLinearColor(.48f,.78f,.48f),false,false},
   {TEXT("LivedHotplate"),FVector(4.38,1.02,4.02),1.1f,190.f,FLinearColor(1.f,.42f,.14f),false,false},
   {TEXT("LivedOldCabinet"),FVector(-5.28,1.84,-4.05),.5f,190.f,FLinearColor(.75f,1.f,.6f),false,false},
   // What the screens and the racks give off at night: faint, so the room reads and stays dark.
   {TEXT("LivedScreenSpillLeft"),FVector(-2.15,1.05,-3.55),0.f,230.f,FLinearColor(.55f,1.f,.7f),false,false},
   {TEXT("LivedScreenSpillMiddle"),FVector(0,1.05,-3.55),0.f,230.f,FLinearColor(.55f,1.f,.7f),false,false},
   {TEXT("LivedScreenSpillRight"),FVector(2.15,1.05,-3.55),0.f,230.f,FLinearColor(.55f,1.f,.7f),false,false},
-  {TEXT("LivedRackGlow"),FVector(5.05,1.35,-2.4),.35f,200.f,FLinearColor(1.f,.55f,.45f),false,false},
+  {TEXT("LivedRackGlow"),FVector(4.75,1.55,-2.24),12.f,320.f,FLinearColor(1.f,.72f,.42f),false,false},
   {TEXT("LivedConsoleEndGlow"),FVector(3.2,1.0,-4.0),.25f,160.f,FLinearColor(.6f,1.f,.6f),false,false},
+  {TEXT("LivedCorridorCrack"),FVector(-2.40,0.14,4.20),5.5f,200.f,FLinearColor(1.f,.76f,.46f),false,false},
  };
  // What the walker cannot go through: only things that stand out in the room.
  struct FLivedSolid{const TCHAR* Id;double X0,X1,Z0,Z1;};
@@ -126,7 +127,7 @@ namespace
    S.DressNode=PlaceRoomMesh(W,Room.I,Dress,TEXT("LivedControlDressing"),true,C);
    if(S.DressNode>=0)
    {
-    S.Green=LitMid(C,TEXT("M_Lived_LampGreen"),S.GreenOn);S.Amber=LitMid(C,TEXT("M_Lived_LampAmber"),S.AmberOn);
+    S.Green=LitMid(C,TEXT("M_Lived_LampGreen"),S.GreenOn);S.GreenOn*=0.25f;S.Amber=LitMid(C,TEXT("M_Lived_LampAmber"),S.AmberOn);
     S.Red=LitMid(C,TEXT("M_Lived_LampRed"),S.RedOn);S.Bulb=LitMid(C,TEXT("M_Lived_BulbWarm"),S.BulbOn);
     // PLAYTEST-20261115 (Tom, d74: a flat thing stuck on the chair's back): the jacket in this mesh was draped by cloth over a proxy of
     // the old console chair at 2.07/-2.74 (control_dressing.py cloth_jacket). The chair there is now the Dale chair, turned and shaped

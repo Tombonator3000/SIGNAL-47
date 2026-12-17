@@ -49,7 +49,7 @@ void AS47Web::BuildScreenLighting()
 			L->SetLightColor(S47Three::Hex(0x8cffa4));
 			// A CRT's glass gives a broad, local sheen while switches and keys cast crisp
 			// contacts. Short barn doors keep green off the monitor's back and the wall.
-			L->SetBarnDoorAngle(48.f); L->SetBarnDoorLength(10.f);
+			L->SetBarnDoorAngle(Screen == -3 ? 32.f : 48.f); L->SetBarnDoorLength(Screen == -3 ? 14.f : 10.f);
 			L->ContactShadowLength = 7.f;
 			L->SetVisibility(false);
 			ScreenLights.Add({ Node, Screen, Lumens, Screen >= 0 ? 1.f : FMath::Max(0.001f, ScreenLevel(M)), L });
@@ -87,7 +87,7 @@ void AS47Web::BuildScreenLighting()
 			if (Add(Node, -1, 12.f, 1.4f)) SuppressFloodLight(FloodSet(TEXT("annex")), 2);
 		}
 		// The rack display is only a fallback: ConsoleKit hides the whole original deck.
-		if (DspMat >= 0 && Nodes[Node].Mats.Contains(DspMat)) Add(Node, -3, 3.f, 1.f);
+		if (DspMat >= 0 && Nodes[Node].Mats.Contains(DspMat)) Add(Node, -3, 0.75f, 0.65f);
 	}
 	// The room's old CRT point light is a state driver only. The other terminal planes have no
 	// exported pool of their own; the annex's backlit face is the sole replacement above.

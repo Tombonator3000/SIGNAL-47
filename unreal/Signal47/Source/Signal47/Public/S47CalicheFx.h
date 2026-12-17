@@ -4,6 +4,7 @@
 #include "UObject/WeakObjectPtr.h"
 
 class UNiagaraComponent;
+class URectLightComponent;
 class US47Main;
 class UStaticMeshComponent;
 
@@ -41,6 +42,7 @@ private:
 	TWeakObjectPtr<UNiagaraComponent> CoolerMist;
 	TWeakObjectPtr<UNiagaraComponent> IceBoxMist;
 	TWeakObjectPtr<UNiagaraComponent> DesertDrift;
+	TWeakObjectPtr<URectLightComponent> BillboardWash;
 	bool bOn = false;
 	int32 Builds = 0;
 };

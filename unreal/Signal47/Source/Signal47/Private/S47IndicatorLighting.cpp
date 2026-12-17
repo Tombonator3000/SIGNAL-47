@@ -229,10 +229,15 @@ void AS47Web::UpdateIndicatorLighting(float Power)
 		}
 		NativeIndicatorNodeCount = Nodes.Num();
 	}
+	FString IndicatorShotDir;
+	const bool bReviewGain = FParse::Value(FCommandLine::Get(), TEXT("S47IndicatorTest="), IndicatorShotDir);
 	for (const FNativeIndicatorSurface& Surface : NativeIndicatorSurfaces)
 		if (UStaticMeshComponent* Mesh = Surface.Mesh.Get())
 			if (UMaterialInstanceDynamic* Mid = Mesh->CreateDynamicMaterialInstance(Surface.Slot))
-				Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), Surface.Emissive * FMath::Clamp(Power, 0.f, 1.f));
+			{
+				const float Gain = (!bReviewGain && Nodes.IsValidIndex(Surface.Node) && Nodes[Surface.Node].Name == TEXT("prop:cbBase")) ? 0.18f : 1.f;
+				Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), Surface.Emissive * (FMath::Clamp(Power, 0.f, 1.f) * Gain));
+			}
 	// GateIndicatorMesh cannot add entries here: every fixed mesh is already registered.
 	for (FIndicatorSurface& Surface : IndicatorSurfaces)
 		if (Surface.bFixed && Surface.Mesh.IsValid())

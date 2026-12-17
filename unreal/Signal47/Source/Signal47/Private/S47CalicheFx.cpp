@@ -1,6 +1,7 @@
 #include "S47CalicheFx.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "Components/RectLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -8,6 +9,7 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "S47CountyMap.h"
 #include "S47Fx.h"
 #include "S47FxPass.h"
 #include "S47Main.h"
@@ -141,6 +143,8 @@ void FS47CalicheFx::Reset()
 		if (UNiagaraComponent* C = P->Get(); IsValid(C)) C->DestroyComponent();
 		P->Reset();
 	}
+	if (URectLightComponent* Wash = BillboardWash.Get(); IsValid(Wash)) Wash->DestroyComponent();
+	BillboardWash.Reset();
 	BuiltFor.Reset();
 }
 
@@ -154,6 +158,11 @@ void FS47CalicheFx::SetOn(bool bNow)
 		SCFL::DriveSafe(CoolerMist.Get(), false);
 		SCFL::DriveSafe(IceBoxMist.Get(), false);
 		SCFL::DriveSafe(DesertDrift.Get(), false);
+		if (URectLightComponent* Wash = BillboardWash.Get(); IsValid(Wash))
+		{
+			Wash->SetIntensity(0.f);
+			Wash->SetVisibility(false);
+		}
 	}
 }
 
@@ -195,6 +204,27 @@ void FS47CalicheFx::Build(UStaticMeshComponent* Station)
 		C->SetVariableLinearColor(TEXT("User.Color"), FLinearColor(0.84f, 0.72f, 0.56f, 0.14f));
 		DesertDrift = C;
 	}
+	if (URectLightComponent* Wash = NewObject<URectLightComponent>(W, MakeUniqueObjectName(W, URectLightComponent::StaticClass(), *FString::Printf(TEXT("CalicheBillboardWash_%d"), N))))
+	{
+		Wash->SetupAttachment(W->GetRootComponent());
+		Wash->SetMobility(EComponentMobility::Movable);
+		Wash->SetWorldLocationAndRotation(
+			T.TransformPosition(S47Three::ToUE(0.65, 6.45, 7.40)),
+			T.TransformVectorNoScale(S47Three::DirToUE(FVector(-0.78, -0.58, 0.0))).Rotation());
+		Wash->SetIntensityUnits(ELightUnits::Lumens);
+		Wash->SetIntensity(0.f);
+		Wash->SetLightColor(FLinearColor(1.0f, 0.72f, 0.40f));
+		Wash->SetSourceWidth(540.f);
+		Wash->SetSourceHeight(45.f);
+		Wash->SetBarnDoorAngle(72.f);
+		Wash->SetBarnDoorLength(12.f);
+		Wash->SetAttenuationRadius(520.f);
+		Wash->SetCastShadows(false);
+		Wash->SetVolumetricScatteringIntensity(0.15f);
+		Wash->SetVisibility(false);
+		Wash->RegisterComponent();
+		BillboardWash = Wash;
+	}
 	UE_LOG(LogS47CalicheFx, Display, TEXT("S47: caliche fx built (dust %d, cooler %d, ice %d, drift %d)"),
 		ShopDust.IsValid() ? 1 : 0, CoolerMist.IsValid() ? 1 : 0, IceBoxMist.IsValid() ? 1 : 0, DesertDrift.IsValid() ? 1 : 0);
 }
@@ -214,7 +244,7 @@ void FS47CalicheFx::Step(double Dt)
 		if (bOn) SetOn(false);
 		return;
 	}
-	const bool bTown = !Main->World || Main->World->Area == TEXT("diner");
+	const bool bTown = !Main->World || Main->World->Area == TEXT("diner") || (S47CountyMap::IsCountyE(W->GetWorld()) && Main->World->Area == TEXT("saro"));
 	FVector Eye = Main->Player ? Main->Player->EyeUE() : Station->GetComponentLocation();
 	if (const UWorld* World = W->GetWorld())
 		if (const APlayerController* Pc = World->GetFirstPlayerController())
@@ -257,6 +287,11 @@ void FS47CalicheFx::Step(double Dt)
 		C->SetVariableFloat(TEXT("User.Rate"), SCFL::DesertDriftRate(bCanopyLit, Wind, TierScale));
 		C->SetVariableVec3(TEXT("User.Wind"), SCFL::DesertDriftWind(Wind));
 		SCFL::DriveSafe(C, bCanopyLit);
+	}
+	if (URectLightComponent* Wash = BillboardWash.Get(); IsValid(Wash))
+	{
+		if (Wash->IsVisible() != bCanopyLit) Wash->SetVisibility(bCanopyLit);
+		Wash->SetIntensity(bCanopyLit ? 190.f : 0.f);
 	}
 }
 

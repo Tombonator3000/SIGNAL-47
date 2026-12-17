@@ -6,6 +6,7 @@ Run with:
 NOTE: Never call E.delete_asset() on assets referenced by CalicheWorld_Art.umap; always use replace_existing=True.
 """
 import json
+import os
 from pathlib import Path
 import sys
 import unreal
@@ -41,12 +42,28 @@ def load_or_build_e7_materials():
         'M_SaroE7_BulbGlow',
     )
     mats = {}
+    reimport_tex = os.environ.get('S47_E7_REIMPORT_TEX') == '1'
     missing = [m for m in e7_names if not E.does_asset_exist(f'{MAT_PKG}/{m}')]
-    if not missing:
+    if not missing and not reimport_tex:
         for m in e7_names:
             obj = E.load_asset(f'{MAT_PKG}/{m}')
             R.check(f'e7 material loaded {m}', isinstance(obj, unreal.MaterialInterface), f'{MAT_PKG}/{m}')
             mats[m] = obj
+        return mats
+    if not missing and reimport_tex:
+        for m in e7_names:
+            if m != 'M_SaroE7_ShiftLog':
+                obj = E.load_asset(f'{MAT_PKG}/{m}')
+                R.check(f'e7 material loaded {m}', isinstance(obj, unreal.MaterialInterface), f'{MAT_PKG}/{m}')
+                mats[m] = obj
+        t_log_bc = v2.import_tex(TEX_SRC / 'T_SaroE7_ShiftLog_BC.png', 'T_SaroE7_ShiftLog_BC', True, TC.TC_DEFAULT)
+        t_log_n = v2.import_tex(TEX_SRC / 'T_SaroE7_ShiftLog_N.png', 'T_SaroE7_ShiftLog_N', False, TC.TC_NORMALMAP)
+        t_log_r = v2.import_tex(TEX_SRC / 'T_SaroE7_ShiftLog_R.png', 'T_SaroE7_ShiftLog_R', False, TC.TC_DEFAULT)
+        mats['M_SaroE7_ShiftLog'] = v2.build_pbr_material(
+            MAT_PKG, 'M_SaroE7_ShiftLog',
+            bc_tex=t_log_bc, n_tex=t_log_n, r_tex=t_log_r,
+            tint=(1.0, 1.0, 1.0), specular=0.20, normal_strength=0.45,
+        )
         return mats
 
     t_wal_bc = v2.import_tex(TEX_SRC / 'T_SaroE7_ConsoleWalnut_BC.png', 'T_SaroE7_ConsoleWalnut_BC', True, TC.TC_DEFAULT)

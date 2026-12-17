@@ -216,7 +216,7 @@ void AS47Web::BuildExteriorLighting()
 	{
 		if (FS47GlowPoints* G = Glow(TEXT("ext.glow.points")))
 		{
-			for (int32 I = 11; I < G->Num(); ++I)
+			for (int32 I = 0; I < G->Num(); ++I)
 			{
 				if (I >= 19 && I <= 22) continue; // WestSouth/WestNorth/WingWest/WingEast belong to SARO
 				G->SetSize(I, 0.f); G->SetOutputScale(I, 0.f);

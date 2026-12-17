@@ -66,13 +66,20 @@ def main():
     abs_r = ImageOps.invert(abs_l).point(lambda v: max(110, min(176, int(124 + v * 0.25))))
     abs_r.save(OUT_DIR / 'T_SaroE7_BeigeChassis_R.png', optimize=True)
 
-    # 3. Shift Log ledger & dot-matrix printout
-    log_bc = load_2k('src_shiftlog_v2_1797461857573.jpg')
+    # 3. Shift Log ledger & dot-matrix printout (matte aged paper, dark ink, never blows out under lamp)
+    from PIL import ImageEnhance
+    log_raw = load_2k('src_shiftlog_v2_1797461857573.jpg')
+    log_con = ImageEnhance.Contrast(log_raw).enhance(1.18)
+    r_c, g_c, b_c = log_con.split()
+    r_c = r_c.point(lambda v: max(10, min(176, int(v * 0.71))))
+    g_c = g_c.point(lambda v: max(10, min(168, int(v * 0.68))))
+    b_c = b_c.point(lambda v: max(8, min(152, int(v * 0.62))))
+    log_bc = Image.merge('RGB', (r_c, g_c, b_c))
     log_bc.save(OUT_DIR / 'T_SaroE7_ShiftLog_BC.png', optimize=True)
     log_l = log_bc.convert('L')
-    normal_dx_from_gray(log_l.filter(ImageFilter.GaussianBlur(radius=1.0)), strength=1.4).save(
+    normal_dx_from_gray(log_l.filter(ImageFilter.GaussianBlur(radius=1.0)), strength=1.5).save(
         OUT_DIR / 'T_SaroE7_ShiftLog_N.png', optimize=True)
-    log_r = log_l.point(lambda v: max(175, min(238, int(195 + v * 0.16))))
+    log_r = log_l.point(lambda v: max(218, min(248, int(218 + v * 0.14))))
     log_r.save(OUT_DIR / 'T_SaroE7_ShiftLog_R.png', optimize=True)
 
     # 4. Reused FAB 2K cable textures -> PNG (calibrated)
