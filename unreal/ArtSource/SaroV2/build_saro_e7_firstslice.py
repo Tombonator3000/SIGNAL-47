@@ -392,6 +392,75 @@ def add_d12_printer_station(g: G.Geo):
     cyl_center(g, 'M_SaroV2_DarkSteel', (5.520, 0.7520, -0.824), 0.0022, 0.012, axis='z', sides=6)
 
 
+def add_a04_radio_bench_conduit(g: G.Geo):
+    """Build A04 south-wall RF/power junction box above dado rail, EMT conduit to south tray & clipped radio bench harness."""
+    # 1. South-wall RF/power junction box (Z=4.485 wall, X=-1.55 clears south door frame -1.865 and wall notes >= -0.68)
+    g.box('M_SaroV2_DarkSteel', (-1.550, 1.065, 4.462), (0.092, 0.120, 0.044), bevel=0.003)
+    g.box('M_SaroV2_BrushedSteel', (-1.550, 1.065, 4.438), (0.074, 0.100, 0.005), bevel=0.001)
+    g.box('M_SaroE7_BrassTag', (-1.550, 1.103, 4.435), (0.042, 0.012, 0.0025), bevel=0.0005)
+    cyl_center(g, 'M_SaroV2_RubberBase', (-1.572, 1.043, 4.430), 0.011, 0.016, axis='z', sides=12)
+    cyl_center(g, 'M_SaroV2_BrushedSteel', (-1.528, 1.043, 4.430), 0.009, 0.016, axis='z', sides=12)
+
+    # 2. Vertical EMT conduit straight up into south-wall cable ladder tray (Y=2.60, Z=4.30) + 2 wall clamps
+    conduit_pts = [
+        (-1.550, 1.120, 4.464),
+        (-1.550, 1.850, 4.464),
+        (-1.550, 2.500, 4.464),
+        (-1.550, 2.580, 4.430),
+        (-1.550, 2.600, 4.320),
+    ]
+    add_smooth_tube(g, 'M_SaroV2_BrushedSteel', catmull_rom(conduit_pts, 4), radius=0.0095, sides=10)
+    for cy in (1.65, 2.25):
+        g.box('M_SaroV2_DarkSteel', (-1.550, cy, 4.468), (0.042, 0.020, 0.028), bevel=0.001)
+
+    # 3. Parallel non-crossing RF coax & AC trunk clearing dado rail (Z>=4.460) down into wall dual P-clip (Y=0.84, Z=4.468)
+    coax_cb_pts = [
+        (-1.572, 1.043, 4.430),
+        (-1.572, 0.960, 4.428),
+        (-1.572, 0.830, 4.468),
+        (-1.460, 0.808, 4.375),
+        (-1.290, 0.785, 4.240),
+    ]
+    add_smooth_tube(g, 'M_SaroV2_RubberBase', catmull_rom(coax_cb_pts, 4), radius=0.0052, sides=10)
+
+    trunk_pts = [
+        (-1.528, 1.043, 4.430),
+        (-1.528, 0.960, 4.428),
+        (-1.528, 0.856, 4.468),
+        (-1.260, 0.856, 4.468),
+        (-0.950, 0.856, 4.468),
+        (-0.250, 0.856, 4.468),
+        (+0.180, 0.856, 4.468),
+        (+0.350, 0.856, 4.468),
+        (+0.380, 0.840, 4.400),
+        (+0.420, 0.785, 4.240),  # reel_tc510 rear
+    ]
+    add_smooth_tube(g, 'M_SaroE7_Cable', catmull_rom(trunk_pts, 4), radius=0.0064, sides=12)
+
+    # Clipped spurs to cbBase right input (-1.24, 0.785, 4.24) & terminal_3278 (-0.05, 0.790, 4.27)
+    cb_spur_pts = [
+        (-1.260, 0.856, 4.468),
+        (-1.250, 0.828, 4.365),
+        (-1.240, 0.785, 4.240),
+    ]
+    add_smooth_tube(g, 'M_SaroE7_Cable', catmull_rom(cb_spur_pts, 4), radius=0.0054, sides=10)
+    term_spur_pts = [
+        (-0.250, 0.856, 4.468),
+        (-0.150, 0.835, 4.395),
+        (-0.050, 0.790, 4.270),
+    ]
+    add_smooth_tube(g, 'M_SaroV2_RubberBase', catmull_rom(term_spur_pts, 4), radius=0.0052, sides=10)
+
+    # Dual P-clip saddle under junction box + 4 horizontal wall P-clips holding trunk & spur T-split cleanly to south wall (Z=4.484)
+    cyl_center(g, 'M_SaroV2_BrushedSteel', (-1.572, 0.830, 4.468), 0.0080, 0.016, axis='x', sides=12)
+    cyl_center(g, 'M_SaroV2_BrushedSteel', (-1.528, 0.856, 4.468), 0.0092, 0.016, axis='x', sides=12)
+    g.box('M_SaroV2_BrushedSteel', (-1.550, 0.843, 4.477), (0.064, 0.044, 0.008), bevel=0.001)
+    cyl_center(g, 'M_SaroV2_DarkSteel', (-1.550, 0.843, 4.471), 0.0030, 0.004, axis='z', sides=8)
+    for px in (-1.260, -0.950, -0.250, +0.350):
+        cyl_center(g, 'M_SaroV2_BrushedSteel', (px, 0.856, 4.468), 0.0092, 0.016, axis='x', sides=12)
+        g.box('M_SaroV2_BrushedSteel', (px, 0.856, 4.477), (0.022, 0.028, 0.008), bevel=0.001)
+
+
 def build_operator_desk_kit():
     """Hero First Slice Kit (Etappe 7 D05/D06/D08/D09/D10/D12) for SARO Operator Desk + Tape + Printer Station."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -407,6 +476,7 @@ def build_operator_desk_kit():
     add_crt_cable_harness(g, +2.15, 0.7800, include_brass_tag=False, side_sign=-1.0)
     add_d08_tape_transport(g)
     add_d12_printer_station(g)
+    add_a04_radio_bench_conduit(g)
 
     # C. D10 — Articulated 1986 Architect Desk Lamp (stands cleanly ON blotter at X = +0.76, Z = -4.08)
     lx, lz = 0.76, -4.08
@@ -544,6 +614,7 @@ def build_operator_desk_kit():
         ('D08_tape_transport', (-4.82, 1.38, -3.55), (-5.38, 1.32, -4.05)),
         ('D12_printer_station', (4.85, 1.18, -0.25), (5.75, 0.86, -0.88)),
         ('D09_log_lamp', (0.35, 1.15, -3.38), (0.62, 0.80, -3.85)),
+        ('A04_radio_bench', (-0.58, 1.50, 1.05), (-0.58, 1.40, 4.38)),
     ], lens=38.0)
 
     # Brightly lit AHa-3D orthographic side X-ray cross-section (plug, strain relief, cable arch, P-clip, trough + CRT pad)

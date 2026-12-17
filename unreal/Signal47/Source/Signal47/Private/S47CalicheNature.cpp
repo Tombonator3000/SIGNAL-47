@@ -311,6 +311,8 @@ void AS47Web::BuildCalichePilotNature()
 	}
 	if (ULevel* FuelLevel = S47CountyMap::FindLayer(World, S47CountyMap::Fuel))
 	{
+		UMaterialInterface* MaskedBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Masked.M_Web_Lit_Masked"));
+		int32 MaskedFuelOilSlots = 0;
 		for (AActor* Actor : FuelLevel->Actors)
 		{
 			if (!IsValid(Actor)) continue;
@@ -318,6 +320,33 @@ void AS47Web::BuildCalichePilotNature()
 			{
 				CollectSiteBox(Actor, 280.0);
 			}
+			if (IsValid(MaskedBase))
+			{
+				TInlineComponentArray<UStaticMeshComponent*> Meshes(Actor);
+				for (UStaticMeshComponent* MeshComp : Meshes)
+				{
+					if (!IsValid(MeshComp)) continue;
+					const TArray<FName> SlotNames = MeshComp->GetMaterialSlotNames();
+					for (int32 SlotIdx = 0; SlotIdx < MeshComp->GetNumMaterials(); ++SlotIdx)
+					{
+						const FString SlotStr = SlotNames.IsValidIndex(SlotIdx) ? SlotNames[SlotIdx].ToString() : FString();
+						UMaterialInterface* CurMat = MeshComp->GetMaterial(SlotIdx);
+						UMaterialInstanceDynamic* CurMid = Cast<UMaterialInstanceDynamic>(CurMat);
+						const bool bIsMasked = (CurMid && CurMid->Parent == MaskedBase);
+						if (!bIsMasked && (SlotStr.Contains(TEXT("OilStain")) || (CurMat && CurMat->GetName().Contains(TEXT("OilStain")))))
+						{
+							UMaterialInstanceDynamic* Gone = UMaterialInstanceDynamic::Create(MaskedBase, MeshComp);
+							Gone->SetScalarParameterValue(TEXT("Opacity"), 0.f);
+							MeshComp->SetMaterial(SlotIdx, Gone);
+							++MaskedFuelOilSlots;
+						}
+					}
+				}
+			}
+		}
+		if (MaskedFuelOilSlots > 0)
+		{
+			UE_LOG(LogS47CalicheNature, Display, TEXT("S47: masked %d baked Fuel M_OilStain static mesh slots"), MaskedFuelOilSlots);
 		}
 	}
 
@@ -796,8 +825,7 @@ void AS47Web::BuildCalichePilotNature()
 		++StoryPropCount;
 	}
 
-	// Subtle 1986 forecourt oil stains (only flat pump lane) + highway shoulder road-debris transitions.
-	UMaterialInterface* MatOil = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Licensed/Fab20261116/Decals/M_Fab1116_Decal_OilStain.M_Fab1116_Decal_OilStain"));
+	// Subtle 1986 forecourt/shoulder road-debris transitions (pump oil drips handled by S47StationGrime.cpp).
 	UMaterialInterface* MatRoadDebris = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Licensed/Fab20261116/Decals/M_Fab1116_Decal_RoadDebris.M_Fab1116_Decal_RoadDebris"));
 
 	int32 DecalCount = 0;
@@ -819,16 +847,16 @@ void AS47Web::BuildCalichePilotNature()
 		++DecalCount;
 	};
 
-	struct FOilSpec { double FuelX; double FuelZ; double Scale; double Yaw; };
-	static const FOilSpec OilSpecs[] = {
-		{ 7988.25, 2052.40, 0.72,  90.0 },
-		{ 7988.15, 2057.40, 0.70, 102.0 },
-		{ 7984.85, 2075.10, 0.52,  24.0 },
+	// Damped gravel/sand road-debris transitions in west pump lane (soft pump drips already handled by S47StationGrime.cpp).
+	struct FPumpDebrisSpec { double FuelX; double FuelZ; double Scale; double Yaw; };
+	static const FPumpDebrisSpec PumpDebrisSpecs[] = {
+		{ 7988.25, 2052.40, 0.65,  90.0 },
+		{ 7988.15, 2057.40, 0.65, 102.0 },
 	};
-	for (int32 K = 0; K < UE_ARRAY_COUNT(OilSpecs); ++K)
+	for (int32 K = 0; K < UE_ARRAY_COUNT(PumpDebrisSpecs); ++K)
 	{
-		const FOilSpec& O = OilSpecs[K];
-		SpawnGroundDecal(*FString::Printf(TEXT("PilotDecalOil_%d"), K), MatOil, O.FuelX, O.FuelZ, 25.0 * O.Scale, 50.0 * O.Scale, O.Yaw);
+		const FPumpDebrisSpec& D = PumpDebrisSpecs[K];
+		SpawnGroundDecal(*FString::Printf(TEXT("PilotDecalPumpDebris_%d"), K), MatRoadDebris, D.FuelX, D.FuelZ, 50.0 * D.Scale, 50.0 * D.Scale, D.Yaw);
 	}
 
 	// Natural gravel/sand road-debris scatter along highway outer shoulders (avoids ring-shaped AsphaltPatch on smooth pavement).
@@ -903,12 +931,12 @@ void AS47Web::BuildCalichePilotNature()
 		double MaxX = 0.0;
 	};
 	TArray<FDrivewayBandSample> DrivewaySamples;
-	for (double FZ = 2044.0; FZ <= 2096.5; FZ += 4.5)
+	for (double FZ = 2044.0; FZ <= 2108.5; FZ += 3.2)
 	{
 		double MinHitX = 0.0, MaxHitX = 0.0;
-		if (!ScanPavementBounds(FZ, 7986.0, 8021.0, MinHitX, MaxHitX)) continue;
+		if (!ScanPavementBounds(FZ, 7986.0, 8018.0, MinHitX, MaxHitX)) continue;
 		const double WidthM = MaxHitX - MinHitX;
-		if (WidthM < 2.5 || WidthM > 12.0) continue;
+		if (WidthM < 2.5 || WidthM > 24.0) continue;
 		DrivewaySamples.Add({ FZ, MinHitX, MaxHitX });
 	}
 
@@ -940,7 +968,7 @@ void AS47Web::BuildCalichePilotNature()
 		Mid->SetScalarParameterValue(TEXT("Fade"), float(FadeM));
 		Mid->SetScalarParameterValue(TEXT("Tear"), float(TearM));
 		Mid->SetScalarParameterValue(TEXT("TearSpan"), 0.85f);
-		Mid->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.80f, 0.70f, 0.58f, 1.f));
+		Mid->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.16f, 1.00f, 0.80f, 1.f));
 		Mid->SetScalarParameterValue(TEXT("Opacity"), OpacityVal);
 		Mid->SetScalarParameterValue(TEXT("NormalStrength"), 1.0f);
 		Mid->SetScalarParameterValue(TEXT("AOStrength"), 0.85f);
@@ -969,11 +997,11 @@ void AS47Web::BuildCalichePilotNature()
 
 		PlaceGravelSurfaceDecal(
 			FString::Printf(TEXT("PilotDecalDrivewayGravel%s_%d"), bEast ? TEXT("E") : TEXT("W"), Idx),
-			SurfPt, Rng.FRandRange(1.85, 2.55), Rng.FRandRange(0.75, 1.05), TangentDX, TangentDZ, 0.88f);
+			SurfPt, Rng.FRandRange(2.35, 3.05), Rng.FRandRange(1.10, 1.50), TangentDX, TangentDZ, 0.78f);
 
-		// Varied natural NM sandstone clusters (~65% of edge samples) with bare sand gaps between clusters.
+		// Varied natural NM sandstone clusters (~45% of edge samples) with bare sand gaps between clusters.
 		// Note: SM_Fab1116_PileRock Z = -1.29..30.50 cm, SM_Fab1116_ClusterRock Z = -1.52..68.96 cm.
-		if (Rng.FRand() < 0.65)
+		if (Rng.FRand() < 0.45)
 		{
 			const FVector2D Tang2D(TangentDX, TangentDZ);
 			const FVector2D TangDir = Tang2D.IsNearlyZero(0.001) ? FVector2D(0.0, 1.0) : Tang2D.GetSafeNormal();
@@ -1012,7 +1040,7 @@ void AS47Web::BuildCalichePilotNature()
 		const double TangentDZ = FMath::Max(0.1, DrivewaySamples[Next].FZ - DrivewaySamples[Prev].FZ);
 		const FDrivewayBandSample& S = DrivewaySamples[K];
 
-		if (S.MaxX < 8020.75)
+		if (S.MaxX < 8017.75)
 		{
 			const double TangentDX = DrivewaySamples[Next].MaxX - DrivewaySamples[Prev].MaxX;
 			PlaceDrivewayEdge(K, true, S.MaxX - 0.15, S.FZ, TangentDX, TangentDZ);

@@ -298,6 +298,31 @@ void FS47StationSurfaces::Apply(UStaticMeshComponent* Station, const FK& K)
 			!S.bSpec && P.Specular != 1 ? TEXT(" (no SpecularFactor: specular unchanged)") : TEXT(""), V.BaseUv.B,
 			!S.bUv && P.UvScale != 1 ? TEXT(" (no texture transform: grain unchanged)") : TEXT("")));
 	}
+	// Etappe 7: mask baked opaque M_OilStain geometry slots on the gas station when look photo surfaces are active; clear override at d312 (<= 0).
+	if (UMaterialInterface* MaskedBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Masked.M_Web_Lit_Masked")))
+	{
+		const TArray<FName> SlotNames = Station->GetMaterialSlotNames();
+		for (int32 SlotIdx = 0; SlotIdx < Station->GetNumMaterials(); ++SlotIdx)
+		{
+			const FString SlotStr = SlotNames.IsValidIndex(SlotIdx) ? SlotNames[SlotIdx].ToString() : FString();
+			UMaterialInterface* CurMat = Station->GetMaterial(SlotIdx);
+			UMaterialInstanceDynamic* CurMid = Cast<UMaterialInstanceDynamic>(CurMat);
+			const bool bIsMasked = (CurMid && CurMid->Parent == MaskedBase);
+			const bool bIsOilSlot = SlotStr.Contains(TEXT("OilStain")) || (CurMat && CurMat->GetName().Contains(TEXT("OilStain")));
+			if (K.Surfaces > 0.0 && bIsOilSlot && !bIsMasked)
+			{
+				UMaterialInstanceDynamic* Gone = UMaterialInstanceDynamic::Create(MaskedBase, Station);
+				Gone->SetScalarParameterValue(TEXT("Opacity"), 0.f);
+				Station->SetMaterial(SlotIdx, Gone);
+				UE_LOG(LogS47StationSurfaces, Display, TEXT("S47: station look: masked baked M_OilStain slot %d on %s"),
+					SlotIdx, Station->GetStaticMesh() ? *Station->GetStaticMesh()->GetName() : TEXT("station"));
+			}
+			else if (K.Surfaces <= 0.0 && bIsMasked && SlotStr.Contains(TEXT("OilStain")))
+			{
+				Station->SetMaterial(SlotIdx, nullptr);
+			}
+		}
+	}
 	UE_LOG(LogS47StationSurfaces, Display, TEXT("S47: station look: surfaces floor %.2f, wood/laminate/ceiling %.2f, grain %.2f (s47.look.GasPhoto .Floor .Surfaces .Surfaces.Grain): %d slots drawn, %d as imported (d312)%s%s"),
 		K.Floor, K.Surfaces, K.Grain, NOn, NOff, Said.Num() ? TEXT("; ") : TEXT(""), *FString::Join(Said, TEXT("; ")));
 }

@@ -43,15 +43,15 @@
    },
    "oil": {
     "colour": [
-     0.007,
-     0.009,
-     0.013
+     0.068,
+     0.054,
+     0.04
     ],
-    "opacity": 1,
-    "rough_scale": 0.14,
-    "rough_add": -0.4,
-    "fade": 0.35,
-    "tear": 0.3,
+    "opacity": 0.62,
+    "rough_scale": 0.78,
+    "rough_add": 0.02,
+    "fade": 0.68,
+    "tear": 0.18,
     "span_m": 1.2
    },
    "tyre": {
@@ -410,7 +410,7 @@
     "turn": 90,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.6,
+    "opacity": 0.34,
     "outside": true,
     "window": 0.35,
     "must_snap": false
@@ -431,7 +431,7 @@
     "turn": 30,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.5,
+    "opacity": 0.28,
     "outside": true,
     "window": 0.35,
     "must_snap": false
@@ -452,7 +452,7 @@
     "turn": 90,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.6,
+    "opacity": 0.34,
     "outside": true,
     "window": 0.35,
     "must_snap": false
@@ -473,7 +473,7 @@
     "turn": 60,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.5,
+    "opacity": 0.28,
     "outside": true,
     "window": 0.35,
     "must_snap": false
@@ -536,7 +536,7 @@
     "turn": 18,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.72,
+    "opacity": 0.26,
     "outside": true,
     "window": 0.35,
     "must_snap": true
@@ -557,7 +557,7 @@
     "turn": -12,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.68,
+    "opacity": 0.26,
     "outside": true,
     "window": 0.35,
     "must_snap": true
@@ -572,13 +572,13 @@
     ],
     "y": 5.45,
     "r": [
-     1.1,
-     0.72
+     0.75,
+     0.48
     ],
     "turn": 8,
     "face": "+x",
     "lift": 0,
-    "opacity": 0.78,
+    "opacity": 0.22,
     "outside": true,
     "window": 0.55,
     "must_snap": true
