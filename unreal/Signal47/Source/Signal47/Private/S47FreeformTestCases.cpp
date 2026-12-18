@@ -1,0 +1,2342 @@
+#include "S47FreeformTestInternal.h"
+
+void S47FreeformTestLocal::StepCases(FS47FreeformTestCtx& S47Ctx)
+{
+	const double Dt = S47Ctx.Dt;
+	const bool Payout = S47Ctx.Payout;
+	US47Main*& M = S47Ctx.M;
+	bool& bOriginalsTab = S47Ctx.bOriginalsTab;
+	bool& bStatusTab = S47Ctx.bStatusTab;
+	int32& WatchDish = S47Ctx.WatchDish;
+	bool& bInit = S47Ctx.bInit;
+	bool& bDone = S47Ctx.bDone;
+	bool& bFieldResume = S47Ctx.bFieldResume;
+	bool& bCarRoundTrip = S47Ctx.bCarRoundTrip;
+	int32& Stage = S47Ctx.Stage;
+	int32& Restores = S47Ctx.Restores;
+	int32& JobIndex = S47Ctx.JobIndex;
+	int32& EventIndex = S47Ctx.EventIndex;
+	int32& DayRuns = S47Ctx.DayRuns;
+	int32& TripHoldSamples = S47Ctx.TripHoldSamples;
+	double& Age = S47Ctx.Age;
+	double& At = S47Ctx.At;
+	double& Hold = S47Ctx.Hold;
+	double& InitialAz = S47Ctx.InitialAz;
+	double& InitialEl = S47Ctx.InitialEl;
+	FString& Root = S47Ctx.Root;
+	FString& PhotoClaimId = S47Ctx.PhotoClaimId;
+	FString& RetainedPhotoId = S47Ctx.RetainedPhotoId;
+	FString& RetainedPhotoUrl = S47Ctx.RetainedPhotoUrl;
+	FString& PhotoEvent = S47Ctx.PhotoEvent;
+	int32& CameraShots = S47Ctx.CameraShots;
+	int32& CameraFilm = S47Ctx.CameraFilm;
+	int32& OpsNavStep = S47Ctx.OpsNavStep;
+	int32& ServiceTrial = S47Ctx.ServiceTrial;
+	int32& ServiceBefore = S47Ctx.ServiceBefore;
+	int32& ServiceRelays = S47Ctx.ServiceRelays;
+	bool& ServiceMoved = S47Ctx.ServiceMoved;
+	FString& ServiceTarget = S47Ctx.ServiceTarget;
+	TWeakPtr<SWidget>& OpsModal = S47Ctx.OpsModal;
+	int32& ShopCash = S47Ctx.ShopCash;
+	int32& ShopFuses = S47Ctx.ShopFuses;
+	int32& ShopRelays = S47Ctx.ShopRelays;
+	int32& ShopDelivered = S47Ctx.ShopDelivered;
+	int32& ShopCargo = S47Ctx.ShopCargo;
+	int32& ShopClick = S47Ctx.ShopClick;
+	int32& PhotoBudget = S47Ctx.PhotoBudget;
+	int32& PrinterBudget = S47Ctx.PrinterBudget;
+	int32& WorkBudget = S47Ctx.WorkBudget;
+	double& PrinterHeld = S47Ctx.PrinterHeld;
+	FString& PrinterId = S47Ctx.PrinterId;
+	FString& PrinterOriginal = S47Ctx.PrinterOriginal;
+	FString& PrinterStamp = S47Ctx.PrinterStamp;
+	FString& GuidanceExpected = S47Ctx.GuidanceExpected;
+	FString& TutorialId = S47Ctx.TutorialId;
+	S47J::FObj& Snapshot = S47Ctx.Snapshot;
+	TFunction<void(const S47J::FObj&)>& RestorePatch = S47Ctx.RestorePatch;
+	TArray<TSharedPtr<FJsonValue>>& Evidence = S47Ctx.Evidence;
+	const auto& Check = S47Ctx.Check;
+	const auto Go = [&](int32 Next, double Delay = 0.) { S47Ctx.Go(Next, Delay); };
+	const auto& Restore = S47Ctx.Restore;
+	const auto& FileAtBinder = S47Ctx.FileAtBinder;
+	const auto& PoseForEvent = S47Ctx.PoseForEvent;
+	const auto& PosePhotoFigure = S47Ctx.PosePhotoFigure;
+	const auto& LogPhotoFrame = S47Ctx.LogPhotoFrame;
+	const auto& Shot = S47Ctx.Shot;
+	const auto Finish = [&](bool Good, const FString& Why = FString()) { S47Ctx.Finish(Good, Why); };
+	(void)Dt; (void)Payout; (void)bOriginalsTab; (void)bStatusTab; (void)WatchDish; (void)bInit; (void)bDone;
+	(void)bFieldResume; (void)bCarRoundTrip; (void)Stage; (void)Restores; (void)JobIndex; (void)EventIndex;
+	(void)DayRuns; (void)TripHoldSamples; (void)Age; (void)At; (void)Hold; (void)InitialAz; (void)InitialEl;
+	(void)Root; (void)PhotoClaimId; (void)RetainedPhotoId; (void)RetainedPhotoUrl; (void)PhotoEvent;
+	(void)CameraShots; (void)CameraFilm; (void)OpsNavStep; (void)ServiceTrial; (void)ServiceBefore;
+	(void)ServiceRelays; (void)ServiceMoved; (void)ServiceTarget; (void)OpsModal; (void)ShopCash;
+	(void)ShopFuses; (void)ShopRelays; (void)ShopDelivered; (void)ShopCargo; (void)ShopClick;
+	(void)PhotoBudget; (void)PrinterBudget; (void)WorkBudget; (void)PrinterHeld; (void)PrinterId;
+	(void)PrinterOriginal; (void)PrinterStamp; (void)GuidanceExpected; (void)TutorialId; (void)Snapshot;
+	(void)RestorePatch; (void)Evidence; (void)Check; (void)Go; (void)Restore; (void)FileAtBinder;
+	(void)PoseForEvent; (void)PosePhotoFigure; (void)LogPhotoFrame; (void)Shot; (void)Finish;
+	auto& F = *M->Freeform;
+	using J = FS47FreeformSession::EJobStage;
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47NightLoggerTest")))
+ {
+  if(Age>120){Finish(false,TEXT("bounded logger/photolab supply test timeout"));return;}
+  if(!F.Field||!M->Night||!M->Night->Album||!M->Player||!M->UI||!M->Inter)return;
+  auto LoggerButtons=[&](const FString& Label)
+  {
+   TArray<TSharedRef<SButton>> Buttons;
+   if(const auto Modal=M->Hud?M->Hud->ModalWidget():nullptr)PhotoButtons(Modal.ToSharedRef(),Label,Buttons);
+   return Buttons;
+  };
+  auto AtStation=[&](const FString& Id)
+  {
+   M->UI->Close(true);const FVector P=F.Field->StandPoint(Id);M->Player->Place(P.X,P.Z,0);
+  };
+  auto Aim=[&](const FVector& Target)
+  {
+   const FVector D=Target-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
+   M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+  };
+  if(Stage==0)
+  {
+   if(Age<3)return;M->UI->Close(true);F.Director->Stop();AtStation(TEXT("ff:depot"));
+   if(!Check(F.InventoryCount(TEXT("film"))==1,TEXT("fresh Freeform starts with exactly one reserve film pack")))return;
+   if(!Check(!F.Field->LoggerAccess()&&!F.Field->LoggerAction(TEXT("issue"))&&!F.Field->FieldLogger().bLoanIssued&&F.Field->ParcelStage()==0,TEXT("unearned logger access rejects physical first issue without changing custody")))return;
+   // Explicit prerequisite fixture only: test the world handling without replaying case 1.
+   auto State=S47J::Read(S47J::Write(F.Save()));auto Cases=S47J::Obj(State,TEXT("cases"));
+   if(!Check(Cases.IsValid(),TEXT("session has a serializable case-access record")))return;
+   TArray<FString> Access=S47J::Strs(Cases,TEXT("access"));Access.AddUnique(TEXT("access.fieldlogger"));S47J::Set(Cases,TEXT("access"),Access);
+   F.Begin(State);F.Director->Stop();Go(9400,.4);return;
+  }
+  // LOGGER-KISS-20261115: PARTS STORAGE can still hand the logger over, ready to set out; the bench's one press does the same.
+  if(Stage==9400)
+  {
+   AtStation(TEXT("ff:depot"));
+   if(!Check(F.Field->LoggerAccess()&&F.Field->LoggerAction(TEXT("issue")),TEXT("access fixture unlocks the optional issue at PARTS STORAGE")))return;
+   const auto& L=F.Field->FieldLogger();
+   if(!Check(L.bLoanIssued&&L.bCheckedOut&&L.Checkouts==1&&L.Returns==0&&L.Assembly==3&&L.bCalibrated&&L.Battery==FS47FieldLogger::Capacity&&F.Field->ParcelStage()==2&&F.Field->ParcelItem()==TEXT("fieldlogger"),TEXT("issue at PARTS STORAGE carries one logger already charged and clock-checked")))return;
+   if(!Check(!F.Field->LoggerAction(TEXT("issue"))&&L.Checkouts==1,TEXT("first-issue action cannot duplicate a carried logger")))return;
+   if(!Restore(TEXT("nightlogger-ready-carried")))return;Go(9401,.4);return;
+  }
+  if(Stage==9401)
+  {
+   F.Director->Stop();const auto& L=F.Field->FieldLogger();
+   if(!Check(L.bLoanIssued&&L.bCheckedOut&&!L.bTapeAboard&&L.Checkouts==1&&L.Returns==0&&L.Assembly==3&&F.Field->ParcelStage()==2&&F.Field->ParcelItem()==TEXT("fieldlogger"),TEXT("disk Continue retains the carried logger and its first checkout")))return;
+   AtStation(TEXT("ff:bench"));F.Field->Use(TEXT("ff:bench"));
+   if(!Check(!L.bCheckedOut&&L.Returns==1&&F.Field->ParcelStage()==0&&F.Field->ParcelItem().IsEmpty(),TEXT("laying it on the bench without a tape returns it and updates the loan record once")))return;
+   M->UI->Close(true);
+   if(!Check(F.Field->LoggerAction(TEXT("take"))&&L.bCheckedOut&&L.Checkouts==2&&L.Battery==FS47FieldLogger::Capacity&&F.Field->ParcelStage()==2,TEXT("step 1 at the bench: one press takes it again, charged")))return;
+   AtStation(TEXT("ff:depot"));F.Field->Use(TEXT("ff:depot"));
+   if(!Check(L.bCheckedOut&&L.Checkouts==2&&L.Returns==1&&F.Field->ParcelStage()==2,TEXT("depot cannot consume the carried logger or alter its loan record")))return;
+   AtStation(TEXT("ff:bench"));F.Field->Use(TEXT("ff:bench"));M->UI->Close(true);
+   if(!Check(!L.bCheckedOut&&L.Checkouts==2&&L.Returns==2&&L.bCalibrated&&F.Field->ParcelStage()==0,TEXT("same-bench return keeps the ready device and records one return")))return;
+   if(!Restore(TEXT("nightlogger-prepared-at-bench")))return;Go(9403,.4);return;
+  }
+  if(Stage==9403)
+  {
+   // Explicit fixtures: no card selected, an empty battery, a full tape store. The one press handles the first two by itself.
+   Snapshot=S47J::Clone(F.Save());auto Empty=S47J::Clone(Snapshot);S47J::Set(Empty,TEXT("selected"),-1);auto LoggerFix=S47J::Obj(S47J::Obj(Empty,TEXT("field")),TEXT("fieldlogger"));S47J::Set(LoggerFix,TEXT("frequency"),1420.6);S47J::Set(LoggerFix,TEXT("battery"),0.);
+   F.Begin(Empty);F.Director->Stop();AtStation(TEXT("ff:bench"));
+   if(!Check(!F.CurrentJob()&&F.Field->LoggerPreparationBlock(TEXT("take")).IsEmpty()&&F.Field->LoggerAction(TEXT("take"))&&FMath::IsNearlyEqual(F.Field->FieldLogger().Frequency,1420.6,1e-9)&&F.Field->FieldLogger().Battery==FS47FieldLogger::Capacity,TEXT("no card and an empty battery do not stop step 1: it charges itself and keeps its tuning")))return;
+   F.Begin(S47J::Clone(Snapshot));F.Director->Stop();AtStation(TEXT("ff:bench"));F.Field->Use(TEXT("ff:bench"));Go(94030,.4);return;
+  }
+  if(Stage==94030)
+  {
+   const auto Buttons=LoggerButtons(TEXT("Take the field logger"));
+   if(!Check(Buttons.Num()==1&&Buttons[0]->IsEnabled(),TEXT("the bench shows one enabled native «Take the field logger» button")))return;
+   M->UI->Close(true);const auto Baseline=S47J::Clone(F.Field->Save());
+   auto Full=S47J::Clone(Baseline);auto Logger=S47J::Obj(Full,TEXT("fieldlogger"));TArray<TSharedPtr<FJsonValue>> Tapes;
+   for(int I=0;I<256;++I){auto T=S47J::New();S47J::Set(T,TEXT("id"),FString::Printf(TEXT("capacity-fixture-%d"),I));Tapes.Add(MakeShared<FJsonValueObject>(T));}Logger->SetArrayField(TEXT("tapes"),Tapes);F.Field->Begin(Full);
+   if(!Check(F.Field->LoggerPreparationBlock(TEXT("take")).Contains(TEXT("capacity"))&&!F.Field->LoggerAction(TEXT("take"))&&F.Field->ParcelStage()==0&&F.Field->FieldLogger().Tapes.Num()==256,TEXT("explicit full-capacity fixture blocks taking it without deleting retained tapes")))return;
+   F.Begin(S47J::Clone(Snapshot));F.Director->Stop();AtStation(TEXT("ff:bench"));
+   if(!Check(F.Field->LoggerPreparationBlock(TEXT("take")).IsEmpty()&&F.Field->FieldLogger().Tapes.IsEmpty(),TEXT("restore real prepared logger after UI fixtures without new tapes or lost capacity")))return;
+   Go(94032,.3);return;
+  }
+  if(Stage==94032)
+  {
+   F.Director->Stop();const auto& L=F.Field->FieldLogger();
+   if(!Check(L.bLoanIssued&&!L.bCheckedOut&&L.Checkouts==2&&L.Returns==2&&L.Assembly==3&&L.bCalibrated&&L.Site==-1&&L.Tapes.IsEmpty()&&F.Field->ParcelStage()==0,TEXT("Continue retains one prepared logger at bench without invented deployment or original tape")))return;
+   AtStation(TEXT("ff:depot"));
+   if(!Check(!F.Field->LoggerAction(TEXT("issue"))&&!F.Field->LoggerAction(TEXT("take"))&&L.Checkouts==2,TEXT("depot neither reissues nor collects an already issued prepared logger")))return;
+   if(!Check(F.InventoryCount(TEXT("film"))==1,TEXT("logger Continue rounds do not grant additional reserve film")))return;
+   // Collect the actual existing camera, then expose a native frame before loading reserve film.
+   M->Player->Place(17.25,-1.9,0);const auto* Camera=M->Inter->Get(TEXT("fieldCamera"));
+   if(!Check(Camera&&bool(Camera->Use)&&M->FieldCamera,TEXT("photolab camera production interaction exists")))return;
+   if(!M->FieldCamera->bHave)Camera->Use();
+   if(!Check(M->FieldCamera->bHave,TEXT("existing photolab camera is collected through its production callback")))return;
+   FS47PhotoLab* C1=M->PhotoLab.Get(); // the camera in hand (was chapter one)
+   if(!Check(C1!=nullptr,TEXT("production field-camera controller exists")))return;
+   CameraShots=M->Night->Album->Shots().Num();CameraFilm=M->Night->Album->Left();C1->Toggle();
+   if(!Check(M->FieldCamera->bRaised,TEXT("owned camera raises through the normal camera controller")))return;
+   C1->Shutter();
+   if(!Check(M->Night->Album->Shots().Num()==CameraShots+1&&M->Night->Album->Left()==CameraFilm-1,TEXT("native exposure consumes exactly one loaded frame before reserve-film loading")))return;
+   const auto& Photo=M->Night->Album->Shots().Last();RetainedPhotoId=Photo.Id;RetainedPhotoUrl=Photo.Url;
+   if(!Check(!Photo.bUnavailable&&!Photo.Url.IsEmpty()&&!Photo.IsDeveloped(),TEXT("pre-existing exposed original retains its actual native image")))return;
+   M->FieldCamera->Raise(false);M->UI->Viewfinder(false);M->UI->Close(true);
+   const FVector Film=F.Field->InteractionPoint(TEXT("ff:film"));M->Player->Place(Film.X-1.15,Film.Z,0);Aim(Film);
+   Go(9404,.4);return;
+  }
+  if(Stage==9404)
+  {
+   const FString Picked=M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE());
+   UE_LOG(LogTemp,Display,TEXT("S47 night film ray picked=%s eye=%s target=%s"),*Picked,*S47Three::ToThree(M->Player->EyeUE()).ToString(),*F.Field->InteractionPoint(TEXT("ff:film")).ToString());
+   if(!Check(Picked==TEXT("ff:film")&&!M->Inter->LabelOf(Picked).IsEmpty()&&bool(M->Player->OnUse),TEXT("actual native ray reaches the reserve film carton after camera pickup")))return;
+   Shot(TEXT("nightlogger-film-before"));Go(9405,.3);return;
+  }
+  if(Stage==9405)
+  {
+   M->Player->OnUse(TEXT("ff:film"));
+   const auto* Original=M->Night->Album->Shots().FindByPredicate([&](const FS47AlbumShot& P){return P.Id==RetainedPhotoId;});
+   if(!Check(F.InventoryCount(TEXT("film"))==0&&M->Night->Album->Left()==CameraFilm-1+FS47Album::ROLL&&Original&&Original->Url==RetainedPhotoUrl&&!Original->IsDeveloped()&&M->Night->Album->Shots().Num()==CameraShots+1,TEXT("physical film loading atomically spends one pack and adds 36 exposures without changing existing original")))return;
+   if(!Check(!F.Field->LoadFilmAtPhotoLab()&&F.InventoryCount(TEXT("film"))==0&&M->Night->Album->Left()==CameraFilm-1+FS47Album::ROLL,TEXT("empty reserve stock rejects repeated loading without extra frames")))return;
+   if(!Restore(TEXT("nightlogger-film-loaded")))return;Go(9406,.4);return;
+  }
+  if(Stage==9406)
+  {
+   const auto* Original=M->Night->Album->Shots().FindByPredicate([&](const FS47AlbumShot& P){return P.Id==RetainedPhotoId;});const auto& L=F.Field->FieldLogger();
+   if(!Check(F.InventoryCount(TEXT("film"))==0&&M->Night->Album->Left()==CameraFilm-1+FS47Album::ROLL&&Original&&Original->Url==RetainedPhotoUrl&&!Original->IsDeveloped()&&M->FieldCamera->bHave,TEXT("disk Continue keeps spent stock, loaded film, camera ownership and exposed original without a free pack")))return;
+   if(!Check(L.bLoanIssued&&!L.bCheckedOut&&L.Checkouts==2&&L.Returns==2&&L.bCalibrated&&L.Tapes.IsEmpty(),TEXT("photolab work does not duplicate or change the prepared logger")))return;
+   Shot(TEXT("nightlogger-film-after"));Go(9407,.3);return;
+  }
+  if(Stage==9407){Finish(true,TEXT("Physical logger issue/bench handling and photolab reserve-film ray/load/Continue passed; explicit access and position fixtures, no full field measurement."));return;}
+  return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47NightWorkTest")))
+ {
+  if(Age>60){Finish(false,TEXT("bounded night-work test timeout"));return;}
+  if(Stage==0)
+  {
+   if(Age<3)return;F.Director->Stop();Snapshot=F.Save();
+   auto Fixture=S47J::Read(S47J::Write(Snapshot));auto Jobs=S47J::Arr(Fixture,TEXT("jobs"));
+   if(!Check(Jobs.Num()>=2,TEXT("ordinary generated session supplies multiple work cards")))return;
+   auto First=Jobs[0]->AsObject();S47J::Set(First,TEXT("stage"),int32(J::Recorded));S47J::Set(First,TEXT("anomaly"),false);S47J::Set(First,TEXT("paid"),false);
+   S47J::Set(Fixture,TEXT("selected"),0);F.Begin(Fixture,false);F.Director->Stop();WorkBudget=F.Budget();TutorialId=F.Jobs()[0].Id;
+   if(!Check(F.CurrentJob()&&F.RegisterComparison(TEXT("normal")),TEXT("production registration accepts prepared routine original")))return;
+   if(!Check(F.Jobs()[0].Stage==J::Filed&&!F.CurrentJob()&&F.SelectedJob()==-1&&F.Budget()==WorkBudget+20,TEXT("routine completion immediately clears active selection and pays once")))return;
+   if(!Check(!F.RegisterComparison(TEXT("normal"))&&F.Budget()==WorkBudget+20,TEXT("empty active selection cannot repeat payment")))return;
+   if(!Restore(TEXT("nightwork-complete")))return;Go(9301,.3);return;
+  }
+  if(Stage==9301)
+  {
+   if(!Check(!F.CurrentJob()&&F.SelectedJob()==-1&&F.Jobs()[0].Id==TutorialId&&F.Jobs()[0].Stage==J::Filed&&F.Budget()==WorkBudget+20,TEXT("Continue preserves completed job history without reviving selection")))return;
+   F.RegisterFinding(TEXT("roof_steps"),TEXT("Explicit roof-observation fixture for active field-plan guidance."));
+   if(!Check(F.PlanCaseTest(2,0)&&F.FocusedFieldCase()==2&&F.NextAction().Contains(TEXT("roof"),ESearchCase::IgnoreCase)&&!F.NextAction().StartsWith(TEXT("RECEIVER")),TEXT("planning a roof control focuses its actual field instruction")))return;
+   if(!Check(F.SelectJob(1)&&F.FocusedFieldCase()<0&&F.PlannedFieldTest(2)==0,TEXT("routine focus leaves the waiting field plan intact")))return;
+   if(!Check(F.FocusFieldTest(2)&&F.FocusedFieldCase()==2,TEXT("existing field plan can regain active focus")))return;
+   GuidanceExpected=F.NextAction();if(!Restore(TEXT("nightwork-field-focus")))return;Go(9302,.3);return;
+  }
+  if(Stage==9302)
+  {
+   if(!Check(F.FocusedFieldCase()==2&&F.PlannedFieldTest(2)==0&&F.NextAction()==GuidanceExpected,TEXT("Continue restores the same field focus and next action")))return;
+   auto Fixture=S47J::Read(S47J::Write(Snapshot));auto Jobs=S47J::Arr(Fixture,TEXT("jobs"));
+   for(const auto& V:Jobs){S47J::Set(V->AsObject(),TEXT("stage"),int32(J::Filed));S47J::Set(V->AsObject(),TEXT("paid"),true);}
+   S47J::Set(Fixture,TEXT("selected"),0);F.Begin(Fixture,false);F.Director->Stop();WorkBudget=F.Budget();
+   if(!Check(!F.CurrentJob()&&F.StartReferenceCheck()&&F.CurrentJob()&&F.CurrentJob()->bPaid,TEXT("completed daily work offers an optional unpaid instrument baseline immediately")))return;
+   const int32 Ref=F.SelectedJob();auto Prepared=F.Save();auto RefJobs=S47J::Arr(Prepared,TEXT("jobs"));S47J::Set(RefJobs[Ref]->AsObject(),TEXT("stage"),int32(J::Recorded));F.Begin(Prepared,false);F.Director->Stop();
+   if(!Check(F.RegisterComparison(TEXT("normal"))&&F.Budget()==WorkBudget&&!F.CurrentJob(),TEXT("optional baseline registration retains its result without repeatable income")))return;
+   // Rejected legacy observations remain evidence/history, but cannot block a fresh unpaid baseline.
+   auto RejectedFixture=S47J::Read(S47J::Write(Snapshot));auto RejectedJobs=S47J::Arr(RejectedFixture,TEXT("jobs"));
+   for(const auto& V:RejectedJobs){S47J::Set(V->AsObject(),TEXT("stage"),int32(J::Filed));S47J::Set(V->AsObject(),TEXT("paid"),true);}
+   auto Rejected=RejectedJobs[0]->AsObject();S47J::Set(Rejected,TEXT("stage"),int32(J::Recorded));S47J::Set(Rejected,TEXT("paid"),false);
+   S47J::Set(Rejected,TEXT("phenomenon"),TEXT("duplicate_print"));S47J::Set(Rejected,TEXT("duplicateRejected"),true);S47J::Set(Rejected,TEXT("duplicateCollected"),false);
+   S47J::Set(Rejected,TEXT("originalPage"),TEXT("RETAINED LEGACY ORIGINAL"));S47J::Set(Rejected,TEXT("originalStamp"),TEXT("RETAINED LEGACY STAMP"));
+   S47J::Set(RejectedFixture,TEXT("selected"),-1);F.Begin(RejectedFixture,false);F.Director->Stop();WorkBudget=F.Budget();
+   if(!Check(!F.AvailableActivities().Contains(TEXT("UNFINISHED OBSERVATIONS"))&&F.StartReferenceCheck()&&F.CurrentJob()&&F.CurrentJob()->bPaid,TEXT("rejected-only queue offers a fresh unpaid reference instead of impossible daily work")))return;
+   const int32 ReferenceCount=F.Jobs().Num();
+   if(!Check(!F.StartReferenceCheck()&&F.Jobs().Num()==ReferenceCount&&F.Budget()==WorkBudget,TEXT("one unfinished reference still blocks another and grants no payment")))return;
+   if(!Check(F.Jobs()[0].bDuplicateRejected&&F.Jobs()[0].Stage==J::Recorded&&!F.Jobs()[0].bPaid&&F.Jobs()[0].OriginalPage==TEXT("RETAINED LEGACY ORIGINAL")&&F.Jobs()[0].OriginalStamp==TEXT("RETAINED LEGACY STAMP"),TEXT("reference start leaves rejected legacy stage, original and unpaid history intact")))return;
+   auto Ordinary=S47J::Read(S47J::Write(Snapshot));S47J::Set(Ordinary,TEXT("selected"),-1);F.Begin(Ordinary,false);F.Director->Stop();
+   if(!Check(!F.StartReferenceCheck()&&F.AvailableActivities().Contains(TEXT("UNFINISHED OBSERVATIONS")),TEXT("ordinary unfinished work remains actionable and blocks optional reference")))return;
+   // An older in-progress training packet remains active and still needs physical filing.
+   auto Legacy=S47J::Read(S47J::Write(Snapshot));auto LegacyJobs=S47J::Arr(Legacy,TEXT("jobs"));auto L=LegacyJobs[0]->AsObject();
+   S47J::Set(L,TEXT("stage"),int32(J::Packet));S47J::Set(L,TEXT("paid"),true);S47J::Set(L,TEXT("anomaly"),false);
+   S47J::Set(Legacy,TEXT("selected"),0);S47J::Set(Legacy,TEXT("tutorial"),6);S47J::Set(Legacy,TEXT("tutorialJobId"),S47J::Str(L,TEXT("id")));F.Begin(Legacy,false);F.Director->Stop();
+   if(!Check(F.InTutorial()&&F.CurrentJob()&&F.CurrentJob()->Stage==J::Packet,TEXT("legacy tutorial packet remains actionable instead of silently losing its filing step")))return;
+   Finish(true,TEXT("Routine/history, retained field focus, optional baseline and legacy packet fixtures passed; natural acquisition tested separately."));return;
+  }
+  return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest")))
+ {
+  if(Age>180){Finish(false,TEXT("bounded four-antenna service timeout"));return;} // (QUICK-REPAIR-20261124: and the one-go repair after them)
+  static double QuickClock0=0;static int32 QuickMost=0; // QUICK-REPAIR-20261124: the night's clock as the box opened, the most steps seen
+  static bool bQuickAfter=false; // QUICK-REPAIR-20261124: the four trials walk the stepwise flow (s47.loop.QuickRepair 0); the one-go repair follows if it was on
+  if(!F.Field||!M->Player||!M->World)return;auto& W=*F.Field;
+  auto Click=[&](const FString& Label)
+  {
+   TArray<TSharedRef<SButton>> Buttons;TSet<const SWidget*> Seen;
+   if(F.TerminalOnGlass()&&FSlateApplication::IsInitialized())FSlateApplication::Get().ForEachUser([&](FSlateUser& User)
+   {auto Widget=User.GetFocusedWidget();if(!Widget)return;while(auto Parent=Widget->GetParentWidget())Widget=Parent;
+    if(!Seen.Contains(Widget.Get())){Seen.Add(Widget.Get());PhotoButtons(Widget.ToSharedRef(),Label,Buttons);}},true);
+   if(!Check(Buttons.Num()==1&&Buttons[0]->IsEnabled(),TEXT("unique enabled service button: ")+Label))return false;
+#if !UE_BUILD_SHIPPING
+   Buttons[0]->SimulateClick();return true;
+#else
+   Finish(false,TEXT("native button test requires development build"));return false;
+#endif
+  };
+  auto Approach=[&](const FString& Id){M->UI->Close(true);const FVector P=W.InteractionPoint(Id);M->Player->Place(P.X-1.4,P.Z,0);};
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   if(!Check(M->Flow->bDevRun&&M->World->Area==TEXT("saro"),TEXT("isolated SARO service fixture")))return;
+#if !UE_BUILD_SHIPPING
+   if(FParse::Param(FCommandLine::Get(),TEXT("S47S03Mounted")))
+   {
+    if(!M->Web||!M->Web->HasPath(TEXT("s47.web.s03.delta"))||!M->Web->HasPath(TEXT("s47.web.s03.body"))
+      ||!M->Web->HasPath(TEXT("s47.web.s03.door"))||FParse::Param(FCommandLine::Get(),TEXT("S47S03Web"))
+      ||FParse::Param(FCommandLine::Get(),TEXT("S47S03Move")))
+    {Finish(false,TEXT("S-03 expected automatic level mount without test overrides"));return;}
+   }
+#endif
+   F.Director->Stop();W.AddItem(TEXT("relay"),4);ServiceTrial=0;
+   bQuickAfter=S47LoopTest::QuickRepair();S47LoopTest::SetQuickRepair(false);
+   // D45-20261110: the work order is issued on the array PC's MAINTENANCE tab
+   const FVector P=S47Three::ToThree(M->Web->PropLocation(TEXT("crtLeft")));M->Player->Place(P.X,P.Z+1.1,0);F.Use(TEXT("crtLeft"));Go(9200,.5);return;
+  }
+  if(Stage==9200){if(!Click(TEXT("MAINTENANCE")))return;Go(9201,.3);return;}
+  if(Stage==9201){Shot(TEXT("service-maintenance-tab"));if(!Click(TEXT("ISSUE WORK ORDER / USE STOCK")))return;Go(9202,.3);return;}
+  if(Stage==9202)
+  {
+   if(!Check(F.TerminalOnGlass()&&F.ActiveTerminalScreen()==0&&W.ServiceStage()==1&&W.ServiceDishId()==TEXT("S-03")&&F.ActiveServiceGuide()==1,FString::Printf(TEXT("service acceptance on the array PC: glass=%d screen=%d stage=%d target=%s guide=%d"),F.TerminalOnGlass(),F.ActiveTerminalScreen(),W.ServiceStage(),*W.ServiceDishId(),F.ActiveServiceGuide())))return;
+   if(!Check(!F.CanCompleteServiceGuide(),TEXT("unfinished service cannot be archived")))return;
+   if(!Check(F.TerminalLines(0).Contains(FString(TEXT("MAINTENANCE / 1 FAULT / NEXT S-03"))),TEXT("the array PC's glass names the open relay order as next")))return;
+   if(!Check(F.TerminalLines(0).Contains(FString(TEXT("LAST PAGE / MAINTENANCE"))),TEXT("N1110: the array PC's idle glass names the page it was left on")))return;
+   Shot(TEXT("service-accepted"));M->UI->Close(true);
+#if !UE_BUILD_SHIPPING
+   if((FParse::Param(FCommandLine::Get(),TEXT("S47S03Web")) || (M->Web && M->Web->HasPath(TEXT("s47.web.s03.delta")))))ServiceTarget.Reset();
+#endif
+   Go(9205,.2);return;
+  }
+  if(Stage==9205)
+  {
+#if !UE_BUILD_SHIPPING
+   const bool ProbeS03=ServiceTrial==0&&(FParse::Param(FCommandLine::Get(),TEXT("S47S03Web")) || (M->Web && M->Web->HasPath(TEXT("s47.web.s03.delta"))));
+   if(ProbeS03&&ServiceTarget==TEXT("S-03"))
+   {
+    const FVector Eye=M->Player->EyeUE(),Dir=M->Player->ForwardUE();
+    FHitResult Use;
+    const bool Hit=M->Web->GetWorld()->LineTraceSingleByChannel(Use,Eye,Eye+Dir*600.,ECC_GameTraceChannel1,FCollisionQueryParams(SCENE_QUERY_STAT(S47S03Eye),true));
+    const int32 HitId=Hit?M->Web->NodeOf(Use.GetComponent()):INDEX_NONE;
+    const FString Picked=M->Inter->Pick(Eye,Dir);
+    const bool Labelled=!M->Inter->LabelOf(Picked).IsEmpty();
+    UE_LOG(LogTemp,Display,TEXT("S47 cabinet camera eye=%s pick=%s labelled=%d hit=%d"),*Eye.ToString(),*Picked,int32(Labelled),HitId);
+    if(!Hit||Use.bStartPenetrating||HitId!=812||M->Web->UsableAt(Use.GetComponent())!=TEXT("field:S-03")
+       ||Picked!=TEXT("field:S-03")||!Labelled||!M->Player->OnUse||W.ServiceStage()!=1)
+    {Finish(false,TEXT("live cabinet camera pick before first repair"));return;}
+    M->Player->OnUse(Picked);
+   }
+   else
+#endif
+   {
+    static const TCHAR* Targets[]={TEXT("S-03"),TEXT("S-01"),TEXT("S-16"),TEXT("S-22")};
+    if(ServiceTrial>0&&!Check(W.TriggerServiceFault(false,Targets[ServiceTrial]),FString(TEXT("ordinary fault starts on requested arm: "))+Targets[ServiceTrial]))return;
+    ServiceTarget=Targets[ServiceTrial];ServiceBefore=W.ServiceCompletions();ServiceRelays=W.InventoryCount(TEXT("relay"));ServiceMoved=false;
+    if(!Check(W.ServiceDishId()==ServiceTarget&&W.ServiceDishIndex()!=INDEX_NONE&&F.AvailableDishCount()==26,TEXT("only selected antenna is unavailable: ")+ServiceTarget))return;
+    for(int32 I=0;I<M->Web->DishCount();++I)if(!Check(M->Web->DishRemoteAvailable(I)==(M->Web->DishId(I)!=ServiceTarget),TEXT("per-dish remote isolation: ")+M->Web->DishId(I)))return;
+    if(ServiceTrial>0)W.DiagnoseService();
+    const int32 BeforeOpen=ServiceTrial==0?1:2;
+    if(!Check(W.ServiceStage()==BeforeOpen,TEXT("direct cabinet route or optional diagnosis remains unfinished")))return;
+    const FString Wrong=ServiceTarget==TEXT("S-01")?TEXT("field:S-19"):TEXT("field:S-01");Approach(Wrong);
+    W.Use(Wrong);W.Use(TEXT("field:")+ServiceTarget);
+    if(!Check(W.ServiceStage()==BeforeOpen&&W.InventoryCount(TEXT("relay"))==ServiceRelays,TEXT("wrong cabinet and remote target use neither advance nor consume")))return;
+    Approach(TEXT("field:")+ServiceTarget);
+#if !UE_BUILD_SHIPPING
+    if(ProbeS03)
+    {
+     const FVector Aim=W.InteractionPoint(TEXT("field:S-03"))-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
+     M->Player->Yaw=FMath::Atan2(-Aim.X,-Aim.Z);
+     M->Player->Pitch=FMath::Atan2(Aim.Y,FVector2D(Aim.X,Aim.Z).Size());
+     Go(9205,.35);return; // let the normal camera tick settle before picking
+    }
+#endif
+    W.Use(TEXT("field:")+ServiceTarget);
+   }
+   if(!Check(W.ServiceStage()==4,TEXT("correct cabinet isolates and opens hatch")))return;
+   if(!Restore(TEXT("service-array-open-")+ServiceTarget))return;Go(9206,.3);return;
+  }
+  if(Stage==9206)
+  {
+   F.Director->Stop();
+   if(!Check(W.ServiceDishId()==ServiceTarget&&W.ServiceStage()==4&&W.InventoryCount(TEXT("relay"))==ServiceRelays&&F.AvailableDishCount()==26,TEXT("mid-repair Continue keeps exact target, open hatch, spare and isolation")))return;
+   Approach(TEXT("field:")+ServiceTarget);InitialAz=M->Web->DishAz(W.ServiceDishIndex());InitialEl=M->Web->DishEl(W.ServiceDishIndex());
+   W.Use(TEXT("field:")+ServiceTarget);
+   if(!Check(W.ServiceStage()==5&&W.InventoryCount(TEXT("relay"))==ServiceRelays-1,TEXT("one relay fitted while the hatch stays open")))return;
+   if(ServiceTrial==1){if(!Restore(TEXT("service-array-fitted-continue")))return;Go(92061,.3);return;}
+   if(ServiceTrial==2)
+   {
+    F.SetPowerFault(true);W.Use(TEXT("field:")+ServiceTarget);
+    if(!Check(W.ServiceStage()==6&&W.InventoryCount(TEXT("relay"))==ServiceRelays-1,TEXT("closing without power retains fitted relay and pending test")))return;
+    if(!Restore(TEXT("service-array-powerless-continue")))return;Go(92062,.3);return;
+   }
+   W.Use(TEXT("field:")+ServiceTarget);
+   if(!Check(W.ServiceStage()==7&&W.InventoryCount(TEXT("relay"))==ServiceRelays-1,TEXT("one relay fitted before physical local test starts")))return;
+   Go(9207);return;
+  }
+  if(Stage==92061||Stage==92062)
+  {
+   F.Director->Stop();const bool Powerless=Stage==92062;
+   if(!Check(W.ServiceDishId()==ServiceTarget&&W.ServiceStage()==(Powerless?6:5)&&W.InventoryCount(TEXT("relay"))==ServiceRelays-1&&F.AvailableDishCount()==26,TEXT("Continue preserves fitted part, exact pending control and isolation")))return;
+   if(Powerless)
+   {
+    if(!Check(F.PowerFault(),TEXT("Continue preserves the interrupted power supply")))return;
+    F.SetPowerFault(false); // Explicit supply fixture; service still requires the physical test action.
+   }
+   Approach(TEXT("field:")+ServiceTarget);W.Use(TEXT("field:")+ServiceTarget);
+   if(!Check(W.ServiceStage()==7&&W.InventoryCount(TEXT("relay"))==ServiceRelays-1,TEXT("resumed physical test never consumes a second relay")))return;
+   Go(9207);return;
+  }
+  if(Stage==9207)
+  {
+   const int32 I=W.ServiceDishIndex();if(I==INDEX_NONE){Check(false,TEXT("local test lost target identity"));return;}
+   ServiceMoved|=FMath::Abs(FMath::FindDeltaAngleDegrees(InitialAz,M->Web->DishAz(I)))>4.;
+   if(W.ServiceStage()!=9)return;
+   if(!Check(ServiceMoved&&M->Web->DishRemoteAvailable(I)&&F.AvailableDishCount()==27&&W.ServiceCompletions()==ServiceBefore+1&&W.InventoryCount(TEXT("relay"))==ServiceRelays-1&&FMath::Abs(FMath::FindDeltaAngleDegrees(InitialAz,M->Web->DishAz(I)))<=.1&&FMath::Abs(InitialEl-M->Web->DishEl(I))<=.1,TEXT("actual outward/return test restores selected antenna once: ")+ServiceTarget))return;
+   if(ServiceTrial==0)
+   {
+    // D45-20261110: sign-off at OPS stays accepted for one build (orders taken there in d45); the array PC is tested in the journey
+    const FVector P=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal")));M->Player->Place(P.X,P.Z+1.1,0);
+    if(!Check(F.CompleteServiceGuide(),TEXT("initial S-03 tutorial archives only after actual repair")))return;
+   }
+   if(++ServiceTrial<4){Go(9205,.2);return;}
+   if(bQuickAfter){S47LoopTest::SetQuickRepair(true);Go(9300,.2);return;}
+   Finish(true,TEXT("Initial tutorial and three ordinary arm repairs, wrong cabinet guards, fitted-part and power-loss recovery, and six disk Continue restores passed."));return;
+  }
+  // QUICK-REPAIR-20261124: S-05 NO DRIVE as in Tom's 0.9.198 night: the line names the part, one E at its cabinet, no panel, the time at
+  // the box, the test by itself, back in service with one drive motor spent and no visit to a terminal
+  if(Stage==9300)
+  {
+   F.Director->Stop();
+   if(!Check(W.TriggerServiceFault(false,TEXT("S-05"),S47ArrayWork::EFault::NoDrive)&&W.ServiceDishId()==TEXT("S-05")&&W.ServiceFaultKind()==S47ArrayWork::EFault::NoDrive,TEXT("QUICK-REPAIR: S-05 NO DRIVE fixture")))return;
+   W.AddItem(TEXT("drive_motor"),1);ServiceRelays=W.InventoryCount(TEXT("drive_motor"));ServiceBefore=W.ServiceCompletions();
+   const FString Line=F.ServiceFaultLine();
+   if(!Check(Line.StartsWith(TEXT("S-05 / NO DRIVE"))&&Line.Contains(TEXT("drive motor"))&&Line.Contains(TEXT("Next: E at its cabinet")),TEXT("QUICK-REPAIR: NOW's line says what, where, the part and the next step: ")+Line))return;
+   Approach(TEXT("field:S-05"));W.Use(TEXT("field:S-05"));
+   const S47ArrayMini::FGame* G=W.MiniGame();
+   if(!Check(W.ServiceStage()==4&&W.QuickWorking()&&G&&G->Steps==S47ArrayWork::RepairSteps()&&G->Game==S47ArrayMini::EGame::Motor&&G->StepsDone==0&&W.MiniRunsClock()&&!M->ModalOpen()&&W.InventoryCount(TEXT("drive_motor"))==ServiceRelays,
+    TEXT("QUICK-REPAIR: one E opens the hatch and the drawn box straight on the drive motor's short job; the box holds no night; nothing spent yet")))return;
+   QuickClock0=F.Clock();QuickMost=0;Go(9301,.2);return;
+  }
+  if(Stage==9301)
+  {
+   // the steps done in the box as a hand does them (Auto: a press on the step's own spot), the time running between them
+   QuickMost=FMath::Max(QuickMost,W.QuickPressedNow());
+   if(S47ArrayMini::FGame* G=W.MiniGame())
+   {
+    if(!Check(G->Steps>0&&W.MiniRunsClock(),TEXT("QUICK-REPAIR: only the short job's box is up during the repair")))return;
+    if(!G->bWorking)G->Auto();Hold=.1;return;
+   }
+   if(W.ServiceStage()==4&&W.QuickWorking()){if(Age>175)Check(false,TEXT("QUICK-REPAIR: the box closed before the job was done"));return;}
+   if(W.ServiceStage()!=9){if(Age>175)Check(false,FString::Printf(TEXT("QUICK-REPAIR: S-05 did not come back (stage %d, working %d)"),W.ServiceStage(),W.QuickWorking()?1:0));return;}
+   const int32 I=W.ServiceDishIndex();
+   if(!Check(I!=INDEX_NONE&&M->Web->DishRemoteAvailable(I)&&F.AvailableDishCount()==27&&W.ServiceCompletions()==ServiceBefore+1&&W.InventoryCount(TEXT("drive_motor"))==ServiceRelays-1&&!W.HasArrayFault()&&F.ServiceFaultLine().IsEmpty(),
+    TEXT("QUICK-REPAIR: S-05 reports itself back in service, one drive motor spent, counted once, no terminal visit")))return;
+   if(!Check(QuickMost==S47ArrayWork::RepairSteps()&&F.Clock()>QuickClock0+10.&&!(M->Hud&&M->Hud->ModalWidget().IsValid()),FString::Printf(TEXT("QUICK-REPAIR: %d steps in the box (s47.loop.RepairSteps %d), the night's clock ran while it was open (%.0f s), and it closed by itself"),QuickMost,S47ArrayWork::RepairSteps(),F.Clock()-QuickClock0)))return;
+   Finish(true,TEXT("Initial tutorial and three ordinary arm repairs (stepwise), wrong cabinet guards, fitted-part and power-loss recovery, six disk Continue restores, and the short repair in the box at S-05 passed."));return;
+  }
+  return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47FieldPlanTest")))
+ {
+  if(Age>40){Finish(false,TEXT("bounded field-plan fixture timeout"));return;}
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   if(!Check(M->Flow->bDevRun&&F.Director,TEXT("isolated explicit field-plan fixture")))return;
+   M->UI->Close(true);F.Director->Stop();WorkBudget=F.Budget();JobIndex=F.Jobs().Num();
+   F.RegisterFinding(TEXT("roof_steps"),TEXT("Explicit field-plan fixture: footsteps above the station."));
+   if(!Check(F.PlanCaseTest(2,1)&&F.PlannedFieldTest(2)==1,TEXT("production API opens roof-steps case and plans physical test without enacting it")))return;
+   const auto* C=F.CaseFile().Get(2);GuidanceExpected=C?C->PlannedJob:FString();
+   if(!Check(C&&!GuidanceExpected.IsEmpty()&&!C->Results[1].bDone&&C->ValidTests==0&&!C->bConcluded&&F.Jobs().Num()==JobIndex&&F.Budget()==WorkBudget,TEXT("pending field plan has its own ID with no receiver job, result or payment")))return;
+   if(!Restore(TEXT("pending-field-plan")))return;Go(8961,.3);return;
+  }
+  if(Stage==8961)
+  {
+   const auto* C=F.CaseFile().Get(2);
+   if(!Check(C&&F.PlannedFieldTest(2)==1&&C->PlannedJob==GuidanceExpected&&!C->Results[0].bDone&&!C->Results[1].bDone&&!C->Results[2].bDone&&C->ValidTests==0&&!C->bConcluded&&F.Jobs().Num()==JobIndex&&F.Budget()==WorkBudget,TEXT("disk Continue preserves exact pending field plan independently of receiver jobs, without results or rewards")))return;
+   if(!Check(F.CancelFieldTest(2)&&F.PlannedFieldTest(2)==-1&&!F.CancelFieldTest(2),TEXT("pending field plan can be cancelled once after Continue without stranding the player")))return;
+   C=F.CaseFile().Get(2);
+   if(!Check(C&&C->PlannedJob.IsEmpty()&&!C->Results[0].bDone&&!C->Results[1].bDone&&!C->Results[2].bDone&&C->ValidTests==0&&!C->bConcluded&&F.Jobs().Num()==JobIndex&&F.Budget()==WorkBudget,TEXT("field-plan cancellation grants no result, receiver job or payment")))return;
+   Finish(true,TEXT("Pending field-plan disk Continue and cancellation passed; physical field-test enactment remains outside this fixture."));return;
+  }
+  return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47TutorialContract")))
+ {
+  if(Age>240){Finish(false,TEXT("bounded first-shift tutorial timeout"));return;}
+  auto TutorialStep=[&](){return S47J::Int(F.Save(),TEXT("tutorial"));};
+  auto Click=[&](const FString& Label)
+  {
+   TArray<TSharedRef<SButton>> Buttons;TSet<const SWidget*> Seen;
+   if(F.TerminalOnGlass()&&FSlateApplication::IsInitialized())FSlateApplication::Get().ForEachUser([&](FSlateUser& User)
+   {
+    TSharedPtr<SWidget> W=User.GetFocusedWidget();if(!W)return;while(auto P=W->GetParentWidget())W=P;
+    if(W->GetTypeAsString().Contains(TEXT("Window"))&&!Seen.Contains(W.Get())){Seen.Add(W.Get());PhotoButtons(W.ToSharedRef(),Label,Buttons);}
+   },true);
+   if(!Check(Buttons.Num()==1&&Buttons[0]->IsEnabled(),TEXT("unique enabled first-shift native button: ")+Label))return false;
+#if !UE_BUILD_SHIPPING
+   Buttons[0]->SimulateClick();return true;
+#else
+   Finish(false,TEXT("first-shift native buttons require development build"));return false;
+#endif
+  };
+  auto AtProp=[&](const TCHAR* Id)
+  {
+   M->UI->Close(true);const FVector P=S47Three::ToThree(M->Web->PropLocation(Id));
+   if(FString(Id)==TEXT("opsTerminal"))M->Player->Place(P.X+1,P.Z,PI/2);
+   else M->Player->Place(P.X,P.Z-.8,0);
+  };
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   if(!Check(M->Flow->bDevRun&&F.Director&&F.Field&&F.CurrentJob()&&F.InTutorial()&&TutorialStep()==1,TEXT("explicit fresh developer tutorial begins at acceptance")))return;
+   TutorialId=F.CurrentJob()->Id;WorkBudget=F.Budget();Snapshot=S47J::Read(S47J::Write(M->Flow->GameState()));
+   if(!Check(!F.SelectJob(1)&&F.CurrentJob()->Id==TutorialId&&!F.PointSelected()&&!F.StartAcquisition(),TEXT("unaccepted first job cannot be switched, pointed or recorded")))return;
+   // An explicit due scheduler fixture makes the tutorial gate observable without waiting for a random event.
+   auto Schedule=F.Director->Save();S47J::Set(Schedule,TEXT("nextAt"),0.);S47J::Set(Schedule,TEXT("restUntil"),0.);S47J::Set(Schedule,TEXT("seenDay"),F.Day());S47J::Set(Schedule,TEXT("minorLeft"),4);S47J::Set(Schedule,TEXT("investLeft"),2);
+   F.Director->Begin(Schedule);for(int32 I=0;I<8;++I)F.Director->Step(.25);
+   if(!Check(!F.Director->Busy()&&F.Director->ActiveEvent().IsEmpty()&&!F.PowerFault(),TEXT("due normal scheduler starts no event during the clean first shift")))return;
+   AtProp(TEXT("opsTerminal"));F.Use(TEXT("opsTerminal"));Go(9101,1.);return;
+  }
+  if(Stage==9101){if(!Click(TEXT("DAILY WORK")))return;Go(9102,.8);return;}
+  if(Stage==9102)
+  {
+   if(!Check(F.TerminalOnGlass()&&F.OperationsSection()==1&&F.Objective().StartsWith(TEXT("FIRST SHIFT 1/5")),TEXT("physical DAILY WORK shows the first-shift acceptance instruction")))return;
+   Shot(TEXT("tutorial-01-accept"));Go(9103,.3);return;
+  }
+  if(Stage==9103){if(!Click(TEXT("Accept this job and start the shift")))return;Go(9104,.3);return;}
+  if(Stage==9104)
+  {
+   if(!Check(TutorialStep()==2&&F.Objective().StartsWith(TEXT("FIRST SHIFT 2/5"))&&F.Objective().Contains(TEXT("TRACKING")),TEXT("native acceptance advances to physical tracking")))return;
+   if(!Check(!F.SelectJob(1)&&F.CurrentJob()->Id==TutorialId&&S47J::Str(F.Save(),TEXT("tutorialJobId"))==TutorialId,TEXT("accepted tutorial keeps its stable work-card identity")))return;
+   AtProp(TEXT("crtRight"));const auto P=F.ConsoleProfile();if(!Check(P!=nullptr,TEXT("tutorial uses the real first-job receiver profile")))return;
+   auto& Rx=M->Story->Rx;Rx.Frequency=P->F;Rx.Azimuth=(P->Az[0]+P->Az[1])/2;Rx.Gain=(P->Gain[0]+P->Gain[1])/2;Rx.Bandwidth=(P->Bw[0]+P->Bw[1])/2;
+   if(!Check(F.PointSelected(),TEXT("production pointing command starts actual tutorial antenna movement")))return;Go(9105,.2);return;
+  }
+  if(Stage==9105)
+  {
+   if(!Check(TutorialStep()==3&&F.Objective().StartsWith(TEXT("FIRST SHIFT 3/5")),TEXT("pointing advances tutorial to the receiver")))return;
+   AtProp(TEXT("crtCenter"));F.OpenReceiver();Shot(TEXT("tutorial-03-receiver"));Go(9106,.3);return;
+  }
+  if(Stage==9106)
+  {
+   if(!F.StartAcquisition())return;
+   if(!Check(F.CurrentJob()->Stage==J::Integrating,TEXT("timed receiver acquisition starts only after real encoder settling")))return;
+   M->UI->Close(true);Go(9107,.3);return;
+  }
+  if(Stage==9107)
+  {
+   if(F.CurrentJob()->Elapsed<=0)return;
+   if(!Check(TutorialStep()==4&&F.CurrentJob()->Elapsed>0,TEXT("live recording advances to step four without injecting completion")))return;
+   if(!Restore(TEXT("tutorial-mid-recording")))return;Go(9108,.3);return;
+  }
+  if(Stage==9108)
+  {
+   if(!Check(F.InTutorial()&&TutorialStep()==4&&F.CurrentJob()->Id==TutorialId&&S47J::Str(F.Save(),TEXT("tutorialJobId"))==TutorialId,TEXT("disk Continue preserves active tutorial and exact card identity")))return;
+   Go(9109);return;
+  }
+  if(Stage==9109)
+  {
+   if(F.CurrentJob()->Stage!=J::Chart||F.PrinterProgress()<1)return;
+   AtProp(TEXT("printer"));if(!Check(F.CollectChart()&&F.CurrentJob()->Stage==J::Recorded&&!F.CurrentJob()->OriginalPage.IsEmpty(),TEXT("real completed recording and printer feed produce the retained original")))return;
+   PrinterOriginal=F.CurrentJob()->OriginalPage;PrinterStamp=F.CurrentJob()->OriginalStamp;M->UI->Close(true);Go(9110,.2);return;
+  }
+  if(Stage==9110)
+  {
+   if(!Check(TutorialStep()==5&&F.Objective().StartsWith(TEXT("FIRST SHIFT 5/5")),TEXT("collecting the original advances to OPS registration")))return;
+   AtProp(TEXT("opsTerminal"));F.OpenOperations();Go(9111,.7);return;
+  }
+  if(Stage==9111)
+  {
+   if(!Click(TEXT("Register routine result / $20")))return;Go(9112,.3);return;
+  }
+  if(Stage==9112)
+  {
+   const auto* Done=F.Jobs().FindByPredicate([&TutorialId](const FS47FreeformSession::FJob& X){return X.Id==TutorialId;});
+   if(!Check(!F.InTutorial()&&TutorialStep()==0&&Done&&Done->Stage==J::Filed&&!F.CurrentJob()&&F.Budget()==WorkBudget+20,TEXT("native routine registration completes the normal first shift and clears active selection immediately")))return;
+   if(!Check(!F.RegisterComparison(TEXT("normal"))&&F.Budget()==WorkBudget+20,TEXT("repeat registration cannot duplicate the first-shift payment")))return;
+   if(!Check(Done->OriginalPage==PrinterOriginal&&Done->OriginalStamp==PrinterStamp&&F.HasFinding(TEXT("first-shift")),TEXT("normal completion preserves the original and records first shift without an extra training packet")))return;
+   if(!Check(F.AvailableActivities().Contains(TEXT("OPS"))&&!F.AvailableActivities().IsEmpty(),TEXT("first-shift completion offers immediate follow-up work")))return;
+   Shot(TEXT("tutorial-complete"));M->UI->Close(true);if(!Restore(TEXT("tutorial-complete")))return;Go(9115,.3);return;
+  }
+  if(Stage==9115)
+  {
+   if(!Check(!F.InTutorial()&&F.HasFinding(TEXT("first-shift"))&&F.Budget()==WorkBudget+20&&!F.CurrentJob(),TEXT("completed tutorial stays completed after Continue with no stale job selected")))return;
+   F.Director->Stop();const double Late=FMath::FloorToDouble(F.Clock()/86400.)*86400.+23*3600.;
+   if(!Check(Late>=F.Clock()&&F.TestAdvance(Late-F.Clock()),TEXT("explicit same-day 23:00 fixture tests late follow-up availability without completing any job")))return;
+   if(!Restore(TEXT("tutorial-late-follow-up")))return;F.Director->Stop();
+   AtProp(TEXT("opsTerminal"));F.Use(TEXT("opsTerminal"));Go(91151,.8);return;
+  }
+  if(Stage==91151)
+  {
+   if(F.OperationsSection()!=0){if(!Click(TEXT("OVERVIEW")))return;Go(91151,.5);return;}
+   Shot(TEXT("tutorial-continue-today-late"));
+   const auto& Next=F.Jobs()[1];
+   if(!Click(TEXT("Continue observation / ")+Next.Id+TEXT(" / ")+FS47Observing::Runs()[Next.Source].Source))return;
+   Go(91152,.3);return;
+  }
+  if(Stage==91152)
+  {
+   if(!Check(F.OperationsSection()==1&&F.CurrentJob()&&F.CurrentJob()->Id==F.Jobs()[1].Id&&F.CurrentJob()->Stage==J::New&&!F.InTutorial()&&F.Budget()==WorkBudget+20,TEXT("real CONTINUE TODAY button opens the named next job without payment or tutorial reset")))return;
+   AtProp(TEXT("crtRight"));const auto* P=F.ConsoleProfile();if(!Check(P!=nullptr,TEXT("follow-up has its own real generated receiver profile")))return;
+   auto& Rx=M->Story->Rx;Rx.Frequency=P->F;Rx.Azimuth=(P->Az[0]+P->Az[1])/2;Rx.Gain=(P->Gain[0]+P->Gain[1])/2;Rx.Bandwidth=(P->Bw[0]+P->Bw[1])/2;
+   if(!Check(F.PointSelected(),TEXT("late follow-up commands actual antenna pointing")))return;
+   AtProp(TEXT("crtCenter"));Go(91153,.3);return;
+  }
+  if(Stage==91153)
+  {
+   if(!F.StartAcquisition())return;
+   if(!Check(F.CurrentJob()&&F.CurrentJob()->Stage==J::Integrating,TEXT("follow-up acquisition starts after actual encoder settling, without a fabricated Recorded stage")))return;
+   Go(91154,.3);return;
+  }
+  if(Stage==91154)
+  {
+   if(!F.CurrentJob()||F.CurrentJob()->Stage!=J::Chart||F.PrinterProgress()<1)return;
+   AtProp(TEXT("printer"));
+   if(!Check(F.CollectChart()&&F.CurrentJob()&&F.CurrentJob()->Stage==J::Recorded&&!F.CurrentJob()->OriginalPage.IsEmpty()&&F.CurrentJob()->Id!=TutorialId,TEXT("late follow-up completes real timed acquisition and printer feed into a distinct retained original")))return;
+   M->UI->Close(true);AtProp(TEXT("opsTerminal"));F.OpenOperations();Go(91155,.6);return;
+  }
+  if(Stage==91155)
+  {
+   if(!Click(TEXT("Register routine result / $20")))return;Go(91156,.3);return;
+  }
+  if(Stage==91156)
+  {
+   const auto* First=F.Jobs().FindByPredicate([&TutorialId](const FS47FreeformSession::FJob& X){return X.Id==TutorialId;});
+   if(!Check(F.Jobs()[1].Stage==J::Filed&&!F.CurrentJob()&&F.Budget()==WorkBudget+40&&First&&First->OriginalPage==PrinterOriginal&&First->OriginalStamp==PrinterStamp,TEXT("next real observation pays once, enters history and preserves the tutorial original")))return;
+   M->UI->Close(true);if(!Restore(TEXT("tutorial-follow-up-complete")))return;Go(91157,.3);return;
+  }
+  if(Stage==91157)
+  {
+   if(!Check(!F.InTutorial()&&F.Jobs()[1].Stage==J::Filed&&F.Budget()==WorkBudget+40&&!F.RegisterComparison(TEXT("normal")),TEXT("completed follow-up survives Continue without duplicate payment or tutorial restart")))return;
+   // Start a genuine pre-tutorial save fixture from the untouched first-job snapshot.
+   const auto Legacy=S47J::Read(S47J::Write(Snapshot));auto Session=S47J::Obj(Legacy,TEXT("freeform"));
+   if(!Check(bool(Session),TEXT("legacy fixture retains the ordinary Freeform save object")))return;
+   Session->RemoveField(TEXT("tutorial"));Session->RemoveField(TEXT("tutorialJobId"));
+   const FString File=Root/TEXT("tutorial-legacy.json");FString Text;
+   if(!Check(FFileHelper::SaveStringToFile(S47J::Write(Legacy),*File)&&FFileHelper::LoadFileToString(Text,*File),TEXT("legacy no-tutorial save is written and freshly read")))return;
+   US47Flow::FStart Start;Start.bDev=true;Start.State=S47J::Read(Text);M->Flow->StartGame(Start);++Restores;Go(9116,.3);return;
+  }
+  if(Stage==9116)
+  {
+   if(!Check(!F.InTutorial()&&TutorialStep()==0&&F.SelectJob(1)&&F.Budget()==WorkBudget,TEXT("older saves never receive tutorial or its restrictions, even with explicit test opt-in")))return;
+   Finish(true,TEXT("Normal first shift: native acceptance/registration, actual acquisition/printing, immediate completion, exact-once pay, native same-day late follow-up through real acquisition/printing, retained originals and disk/Flow restores."));return;
+  }
+  return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47ArrayCapacityTest")))
+ {
+  if(Age>45){Finish(false,TEXT("bounded array-capacity fixture timeout"));return;}
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   if(!Check(M->Flow->bDevRun&&F.Field&&F.Director&&M->Web->DishCount()==27&&F.HasPowerForReactiveLight(),TEXT("isolated powered 27-dish fixture, without natural observing journey claim")))return;
+   M->UI->Close(true);F.Director->Stop();
+   if(!Check(F.SelectJob(2)&&F.ChooseThird(false),TEXT("explicit third-job hydrogen-drift choice selects source 2 before fixture snapshot")))return;
+   Snapshot=S47J::Read(S47J::Write(F.Save()));int32 SourceIndex=INDEX_NONE;
+   const auto Jobs=S47J::Arr(Snapshot,TEXT("jobs"));for(int32 I=0;I<Jobs.Num();++I)if(S47J::Int(Jobs[I]->AsObject(),TEXT("source"))==2){SourceIndex=I;break;}
+   if(!Check(SourceIndex!=INDEX_NONE,TEXT("existing source-2 card available for controlled capacity fixture")))return;
+   S47J::Set(Snapshot,TEXT("selected"),SourceIndex);S47J::Set(Snapshot,TEXT("settle"),1.);S47J::Set(Snapshot,TEXT("crossRunning"),false);Snapshot->RemoveField(TEXT("angles"));
+   auto Job=Jobs[SourceIndex]->AsObject();S47J::Set(Job,TEXT("stage"),int32(J::Integrating));S47J::Set(Job,TEXT("elapsed"),0.);
+   // Each case starts with the same retained card, settled encoders and tuning.
+   // Ten production Step(.1) calls measure one controlled second, without oversize Dt.
+   for(const int32 Count:{27,24,23,27})
+   {
+    F.Begin(S47J::Read(S47J::Write(Snapshot)));F.Director->Stop();
+    const auto P=F.ConsoleProfile();if(!Check(P!=nullptr&&F.CurrentJob()->bGenerated,TEXT("capacity fixture retains actual receiver card")))return;
+    const double Az=(P->Az[0]+P->Az[1])/2,El=F.CurrentJob()->Card.El;
+    for(int32 I=0;I<27;++I){M->Web->SetDishRemoteAvailable(I,I<Count);M->Web->SnapDish(I,Az,El);M->Web->PointDish(I,Az,El,0,true);}
+    auto& Rx=M->Story->Rx;Rx.Frequency=P->F;Rx.Azimuth=(P->Az[0]+P->Az[1])/2;Rx.Gain=(P->Gain[0]+P->Gain[1])/2;Rx.Bandwidth=(P->Bw[0]+P->Bw[1])/2;
+    for(int32 Tick=0;Tick<11;++Tick)F.Step(.1); // production one-second settling before the equal measurement windows
+    const double Before=F.CurrentJob()->Elapsed;for(int32 Tick=0;Tick<10;++Tick)F.Step(.1);
+    const double Expected=Count<24?0.:double(Count*(Count-1))/(27.*26.);
+    if(!Check(F.AvailableDishCount()==Count&&FMath::IsNearlyEqual(F.ArrayMeasurementRate(),Expected,1e-8)&&FMath::IsNearlyEqual(F.CurrentJob()->Elapsed-Before,Expected,1e-6),FString::Printf(TEXT("controlled one-second source-2 sampling at %d dishes: measured %.6f expected %.6f"),Count,F.CurrentJob()->Elapsed-Before,Expected)))return;
+    if(Count==23&&!Check(F.NextAction().Contains(TEXT("BLOCKED"))&&F.NextAction().Contains(TEXT("ARRAY STATUS"))&&F.JobLocation(*F.CurrentJob()).Contains(TEXT("ARRAY STATUS")),TEXT("blocked acquisition directs to physical array-status repair workstation")))return;
+   }
+   for(int32 I=0;I<27;++I)M->Web->SetDishRemoteAvailable(I,I<24);
+   F.OpenReceiver();Go(8951,1.2);return;
+  }
+  if(Stage==8951)
+  {
+   if(!Check(F.TerminalOnGlass()&&F.TerminalWindowRendered(),TEXT("degraded receiver renders on the physical CRT")))return;Shot(TEXT("array-24-degraded-receiver"));Go(89511,.2);return;
+  }
+  if(Stage==89511){F.OpenTracking();Go(89512,1.2);return;}
+  if(Stage==89512){Shot(TEXT("array-24-degraded-tracking"));Go(8952,.2);return;}
+  if(Stage==8952)
+  {
+   M->UI->Close(true);for(int32 I=0;I<27;++I)M->Web->SetDishRemoteAvailable(I,true);
+   if(!Check(F.Field->TriggerServiceFault(true)&&F.AvailableDishCount()==26,TEXT("actual S-03 service fault isolates one antenna before disk save")))return;
+   if(!Restore(TEXT("array-s03-service-fault")))return;Go(8953,.3);return;
+  }
+  if(Stage==8953)
+  {
+   if(!Check(F.Field->HasArrayFault()&&F.AvailableDishCount()==26&&FMath::IsNearlyEqual(F.ArrayMeasurementRate(),25./27.,1e-8),TEXT("disk Continue derives 26-dish capacity from persisted S-03 service state, without saving rate or generic test isolation")))return;
+   Finish(true,TEXT("Controlled 27/24/23/repaired sampling and actual S-03 disk Continue passed."));return;
+  }
+  return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47GuidanceTest")))
+ {
+  if(Age>45){Finish(false,TEXT("bounded guidance fixture timeout"));return;}
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   if(!Check(M->Flow->bDevRun&&F.CurrentJob(),TEXT("isolated guidance fixture has a real generated work card")))return;
+   M->UI->Close(true);F.Director->Stop();auto Job=*F.CurrentJob();Job.CaseLine=Job.CaseTest=-1;Job.bAnomaly=false;Job.bControl=false;Job.ControlAt=0;
+   auto Hint=[&](const TCHAR* Place,const TCHAR* Action,const TCHAR* Location){const FString Text=F.JobNextAction(Job);return Check(Text.Contains(TEXT(":"))&&Text.Contains(Place)&&Text.Contains(Action)&&F.JobLocation(Job).Contains(Location),FString(TEXT("explicit guidance fixture / "))+Text);};
+   Job.Stage=J::New;if(!Hint(TEXT("TRACKING"),TEXT("POINT THE ARRAY"),TEXT("Tracking")))return;
+   Job.Stage=J::Integrating;if(!Hint(TEXT("RECEIVER"),TEXT("KEEP TUNING"),TEXT("Receiver")))return;
+   Job.Stage=J::Chart;Job.ChartFeed=FS47FreeformSession::PrinterSeconds;if(!Hint(TEXT("PRINTER"),TEXT("RETAIN"),TEXT("Printer")))return;
+   Job.Stage=J::Recorded;if(!Hint(TEXT("OPS"),TEXT("REGISTER"),TEXT("OPS")))return;
+   Job.bAnomaly=true;Job.Phenomenon=TEXT("wrong_source");
+   if(!Hint(TEXT("TRACKING"),TEXT("MEASURE WEST"),TEXT("Tracking")))return;
+   Job.bControl=true;Job.ControlAt=4;
+   if(!Hint(TEXT("TRACKING"),TEXT("WAIT FOR AUTOMATIC"),TEXT("Tracking")))return;
+   if(!Check(F.JobNextAction(Job).Contains(TEXT("THEN COMPARE AT OPS")),TEXT("automatic adjacent-beam guidance names the next workstation")))return;
+   Job.ControlAt=8;Job.bBeamVerified=true;
+   if(!Hint(TEXT("OPS"),TEXT("DAILY WORK"),TEXT("OPS")))return;
+   Job.Phenomenon=TEXT("time_disagreement");Job.ControlAt=4;
+   if(!Hint(TEXT("RECEIVER RACK"),TEXT("THEN COMPARE CLOCK READINGS AT OPS"),TEXT("Receiver rack")))return;
+   Job.ControlAt=8;Job.bClockMeasured=true;if(!Hint(TEXT("OPS"),TEXT("PRESS COMPARE AND REGISTER"),TEXT("OPS")))return;
+   Job.Phenomenon=TEXT("duplicate_print");Job.ControlAt=4;
+   if(!Hint(TEXT("RECEIVER RACK"),TEXT("AUTOMATIC REGISTER CHECK"),TEXT("Receiver rack")))return;
+   Job.ControlAt=8;Job.DuplicateFeed=FS47FreeformSession::PrinterSeconds;
+   if(!Hint(TEXT("PRINTER"),TEXT("WITHOUT ALTERING THE ORIGINAL"),TEXT("Printer")))return;
+   Job.bDuplicateCollected=true;if(!Hint(TEXT("OPS"),TEXT("PRESS COMPARE AND REGISTER"),TEXT("OPS")))return;
+   // GAMEPLAY-LOOP-01, RX-ANOMALY-FLOW-20261113: the extra-tick take is retained on the receiver's RECORD tab with its reference, then
+   // the reel deck (play, mark, RETAIN), then OPS's one button
+   Job.Phenomenon=TEXT("extra_pulse");Job.bControl=false;Job.ControlAt=0;Job.bDuplicateCollected=false;Job.bPrinted=false;
+   if(!Hint(TEXT("RECEIVER"),TEXT("RECORD TAB, RETAIN THE TAKE"),TEXT("RECORD tab")))return;
+   Job.bPrinted=true;Job.bControl=true;Job.ControlAt=8;
+   if(!Hint(TEXT("REEL DECK"),TEXT("PRESS RETAIN"),TEXT("Reel deck")))return;
+   Job.bAudioReviewed=true;if(!Hint(TEXT("OPS"),TEXT("CONFIRM THE ANOMALY"),TEXT("OPS")))return;
+   Job.Stage=J::Registered;Job.PacketFeed=FS47FreeformSession::PrinterSeconds;if(!Hint(TEXT("PRINTER"),TEXT("COLLECT"),TEXT("Printer")))return;
+   Job.Stage=J::Packet;if(!Hint(TEXT("RECORDS ROOM"),TEXT("BINDER"),TEXT("binder")))return;
+   Job.Stage=J::Filed;if(!Check(F.JobNextAction(Job).Contains(TEXT("DAILY WORK OR RECORDS")),TEXT("filed work directs to further work or retained archive")))return;
+   auto Save=S47J::Read(S47J::Write(F.Save()));auto O=S47J::Arr(Save,TEXT("jobs"))[0]->AsObject();
+   S47J::Set(O,TEXT("stage"),int32(J::Recorded));S47J::Set(O,TEXT("anomaly"),true);S47J::Set(O,TEXT("phenomenon"),TEXT("time_disagreement"));S47J::Set(O,TEXT("control"),true);S47J::Set(O,TEXT("controlAt"),8.);S47J::Set(O,TEXT("clockMeasured"),true);S47J::Set(O,TEXT("reviewed"),false);S47J::Set(Save,TEXT("selected"),0);F.Begin(Save);F.Director->Stop();
+   GuidanceExpected=F.NextAction();
+   if(!Check(GuidanceExpected.StartsWith(TEXT("OPS (corner PC):"))&&GuidanceExpected.Contains(TEXT("PRESS COMPARE AND REGISTER")),TEXT("selected completed clock-control fixture offers a concrete OPS comparison action")))return;
+   if(!Restore(TEXT("guidance-clock-comparison")))return;Go(8901,.3);return;
+  }
+  if(Stage==8901)
+  {
+   if(!Check(F.CurrentJob()&&F.CurrentJob()->Phenomenon==TEXT("time_disagreement")&&F.CurrentJob()->ControlAt==8&&!F.CurrentJob()->bAudioReviewed&&F.NextAction()==GuidanceExpected,TEXT("disk Continue retains selected step and exact place/action hint without completing its comparison")))return;
+   Finish(true,TEXT("Representative production guidance and selected-state disk Continue passed."));return;
+  }
+  return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47OpsNavigationTest")))
+ {
+  if(Age>90){Finish(false,TEXT("bounded OPS navigation timeout"));return;}
+  auto Roots=[&](){TArray<TSharedRef<SWidget>> Out;TSet<const SWidget*> Seen;
+   if(F.TerminalOnGlass()&&FSlateApplication::IsInitialized())FSlateApplication::Get().ForEachUser([&](FSlateUser& User){TSharedPtr<SWidget> W=User.GetFocusedWidget();if(!W)return;while(auto P=W->GetParentWidget())W=P;if(W->GetTypeAsString().Contains(TEXT("Window"))&&!Seen.Contains(W.Get())){Seen.Add(W.Get());Out.Add(W.ToSharedRef());}},true);return Out;};
+  auto Click=[&](const FString& Label){TArray<TSharedRef<SButton>> Buttons;for(const auto& W:Roots())PhotoButtons(W,Label,Buttons);
+   if(!Check(Buttons.Num()==1&&Buttons[0]->IsEnabled(),TEXT("unique enabled OPS native button: ")+Label))return false;
+#if !UE_BUILD_SHIPPING
+   Buttons[0]->SimulateClick();return true;
+#else
+   Finish(false,TEXT("native OPS navigation requires development build"));return false;
+#endif
+  };
+  TFunction<bool(const TSharedRef<SWidget>&,const FString&)> Contains;
+  Contains=[&](const TSharedRef<SWidget>& W,const FString& Text){if(!W->GetVisibility().IsVisible())return false;if(W->GetTypeAsString()==TEXT("STextBlock")&&StaticCastSharedRef<STextBlock>(W)->GetText().ToString().Contains(Text))return true;auto* C=W->GetChildren();for(int32 I=0;C&&I<C->Num();++I)if(Contains(C->GetChildAt(I),Text))return true;return false;};
+  auto HasText=[&](const FString& Text){for(const auto& W:Roots())if(Contains(W,Text))return true;return false;};
+  auto StillAtOps=[&](){return F.TerminalOnGlass()&&F.ActiveTerminalScreen()==3&&M->Hud->ModalWidget()==OpsModal.Pin()&&M->UI->Modal();};
+  // CASES-OPS-20261109: CASE ARCHIVE is RECORDS; FIX-20261110: the film record; D48-20261110: no SERVICE section (the array PC's MAINTENANCE tab owns it), so the sections skip 4
+  static const TCHAR* Labels[]={TEXT("DAILY WORK"),TEXT("CASE BOARD"),TEXT("RECORDS"),TEXT("SUPPLIES"),TEXT("PHOTOGRAPHS")};static const int32 Sections[]={1,2,3,5,6};
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   if(!Check(M->Flow->bDevRun&&M->World->Area==TEXT("saro")&&F.Jobs().Num()>=2,TEXT("isolated fresh SARO OPS navigation fixture")))return;
+   M->UI->Close(true);F.Director->Stop();const FVector Ops=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal")));M->Player->Place(Ops.X,Ops.Z+1.1,0);F.Use(TEXT("opsTerminal"));OpsModal=M->Hud->ModalWidget();OpsNavStep=0;Go(8801,.8);return;
+  }
+  if(Stage==8801)
+  {
+   if(!Check(StillAtOps()&&F.TerminalWindowRendered()&&F.OperationsSection()==0&&HasText(TEXT("MORE WORK /")),TEXT("native OPS overview explains more work while rendering on the physical CRT")))return;
+   Shot(TEXT("ops-overview"));Go(8802,.3);return;
+  }
+  if(Stage==8802)
+  {
+   if(!Click(Labels[OpsNavStep]))return;Go(8803,.3);return;
+  }
+  if(Stage==8803)
+  {
+   if(!Check(StillAtOps()&&F.OperationsSection()==Sections[OpsNavStep],FString(TEXT("OPS navigation changes page without closing or replacing the physical screen: "))+Labels[OpsNavStep]))return;
+   if(OpsNavStep==0)
+   {
+    if(!Check(HasText(TEXT("MORE WORK /")),TEXT("daily work explains available and carried-over jobs")))return;
+    const FString Id=F.Jobs()[1].Id;if(!Click(Id))return;
+    if(!Check(StillAtOps()&&F.CurrentJob()->Id==Id&&F.OperationsSection()==1,TEXT("native daily-work row selects another available job inside OPS")))return;
+    Shot(TEXT("ops-daily-work"));Go(8804,.3);return;
+   }
+   if(OpsNavStep==2)
+   {
+    if(!Check(HasText(TEXT("NO RETAINED RECORDS YET"))&&HasText(TEXT("INDEXED HERE AS THEY ARE RETAINED")),TEXT("empty archive explains where retained records come from")))return;
+    Shot(TEXT("ops-empty-archive"));Go(8804,.3);return;
+   }
+   if(OpsNavStep==1)
+   {
+    // D48-20261110: the board without an open case says what opens one, and the nav has no SERVICE
+    if(!Check((HasText(TEXT("NO OPEN CASE"))||HasText(TEXT("CASES")))&&!HasText(TEXT("SERVICE")),TEXT("CASE BOARD explains what opens a case, or lists the cases; OPS has no SERVICE section")))return;
+    Shot(TEXT("ops-case-board-empty"));Go(8804,.3);return;
+   }
+   if(OpsNavStep==3)
+   {
+    // D45-20261110 (Tom: the stores list must be sorted better): the work in hand on top, the depot's parts and cells, then the bands
+    if(!Check(HasText(TEXT("FOR THE WORK NOW"))&&HasText(TEXT("DEPOT STOCK"))&&HasText(TEXT("DRY CELLS"))&&HasText(TEXT("DRIVE MOTOR"))&&HasText(TEXT("SPLICE KIT"))
+     &&HasText(TEXT("CAN BUY NOW"))&&HasText(TEXT("COMING")),TEXT("SUPPLIES: the work in hand on top, parts and dry cells in stock, the stores list in bands")))return;
+    Shot(TEXT("ops-supplies"));Go(8804,.3);return;
+   }
+   if(OpsNavStep==4)
+   {
+    if(!Check(HasText(TEXT("FILM RECORD /")),TEXT("PHOTOGRAPHS opens the film record inside OPS")))return;
+    Shot(TEXT("ops-photographs"));Go(8804,.3);return;
+   }
+   Go(8804);return;
+  }
+  if(Stage==8804)
+  {
+   if(!Click(TEXT("OVERVIEW")))return;Go(8805,.3);return;
+  }
+  if(Stage==8805)
+  {
+   if(!Check(StillAtOps()&&F.OperationsSection()==0,TEXT("OVERVIEW returns home without a physical exit")))return;
+   if(++OpsNavStep<5){Go(8802);return;}
+   // D48-20261110: the summary that points to the array PC hangs off OVERVIEW (its ARRAY PC / MAINTENANCE key, shown once the first
+   // shift is accepted); opened directly here, under OVERVIEW, and it issues nothing itself
+   F.OpenServiceGuide();Go(88031,.3);return;
+  }
+  if(Stage==88031)
+  {
+   if(!Check(StillAtOps()&&F.OperationsSection()==0&&HasText(TEXT("WORK ORDERS ARE ISSUED AND SIGNED THERE"))&&!HasText(TEXT("ISSUE WORK ORDER")),TEXT("OPS points to the array PC's MAINTENANCE tab and issues nothing itself")))return;
+   if(!Click(TEXT("SHOW ON ARRAY (LEFT PC)")))return;Go(88032,.3);return;
+  }
+  if(Stage==88032)
+  {
+   if(!Check(StillAtOps()&&F.OperationsSection()==0&&HasText(TEXT("is set to MAINTENANCE"))&&!F.Field->HasArrayFault()&&F.ActiveServiceGuide()!=1,TEXT("SHOW ON ARRAY (LEFT PC) keeps the same OPS screen open and starts no work order")))return;
+   // Explicit completed-work/retained-original fixture for the two alternate UI states.
+   auto Save=S47J::Read(S47J::Write(F.Save()));auto Jobs=S47J::Arr(Save,TEXT("jobs"));
+   for(const auto& V:Jobs)S47J::Set(V->AsObject(),TEXT("stage"),int32(J::Filed));
+   S47J::Set(Jobs[0]->AsObject(),TEXT("printed"),true);S47J::Set(Jobs[0]->AsObject(),TEXT("originalPage"),TEXT("Explicit OPS test retained original"));
+   M->UI->Close(true);F.Begin(Save);F.Director->Stop();F.Use(TEXT("opsTerminal"));OpsModal=M->Hud->ModalWidget();Go(88051,.6);return;
+  }
+  if(Stage==88051)
+  {
+   if(!Check(StillAtOps()&&HasText(TEXT("ALL OBSERVING WORK COMPLETE"))&&HasText(TEXT("REST UNTIL MORNING")),TEXT("explicit completed-work fixture explains how to get the next day's jobs")))return;
+   if(!Click(TEXT("RECORDS")))return;Go(88052,.3);return;
+  }
+  if(Stage==88052&&F.OperationsSection()==3&&!HasText(F.Jobs()[0].Id+TEXT(" / ORIGINAL"))&&!bOriginalsTab)
+  {
+   // FIX10-2: RECORDS opens on a station file that is due (day 1 has two); the originals are one tab over
+   bOriginalsTab=true;{FString Tab;for(int32 N=0;N<40&&Tab.IsEmpty();++N){TArray<TSharedRef<SButton>> Found;const FString Try=FString::Printf(TEXT("ORIGINALS %d"),N);for(const auto& W:Roots())PhotoButtons(W,Try,Found);if(Found.Num()==1)Tab=Try;}if(!Check(!Tab.IsEmpty(),TEXT("the RECORDS tab ORIGINALS n is on the glass")))return;if(!Click(Tab))return;}Go(88052,.3);return; // (the glass tab carries its count)
+  }
+  if(Stage==88052)
+  {
+   if(!Check(StillAtOps()&&F.OperationsSection()==3&&!HasText(TEXT("NO RETAINED RECORDS YET"))&&HasText(F.Jobs()[0].Id+TEXT(" / ORIGINAL")),TEXT("retained-original fixture replaces empty archive guidance with the actual indexed job")))return;
+   if(!Click(TEXT("OVERVIEW")))return;Go(88053,.3);return;
+  }
+  if(Stage==88053)
+  {
+   const auto Modal=M->Hud->ModalWidget();
+   if(!Check(Modal&&Modal->GetTypeAsString()==TEXT("SS47ScreenView"),TEXT("physical leave uses the actual screen view controller")))return;
+   StaticCastSharedPtr<SS47ScreenView>(Modal)->Leave();Go(8806,1.);return;
+  }
+  if(Stage==8806)
+  {
+   if(!Check(!F.TerminalOnGlass()&&!M->UI->Modal()&&F.ActiveTerminalScreen()==-1,TEXT("separate physical leave returns to room and clears OPS modal")))return;
+   // FIX-20261110: the array PC has work of its own: the drive check runs every element and says what it heard.
+   const FVector Left=S47Three::ToThree(M->Web->PropLocation(TEXT("crtLeft")));M->Player->Place(Left.X,Left.Z+1.1,0);F.Use(TEXT("crtLeft"));Go(8807,1.);return;
+  }
+  if(Stage==8807&&F.TerminalOnGlass()&&!HasText(TEXT("OFF THE MAIN BEAM"))&&!bStatusTab)
+  {
+   // D45-11: the array PC reopens on the tab it was left on; the drive check is on STATUS
+   bStatusTab=true;if(!Click(TEXT("STATUS")))return;Go(8807,.4);return;
+  }
+  if(Stage==8807)
+  {
+   if(!Check(F.TerminalOnGlass()&&F.ActiveTerminalScreen()==0&&HasText(TEXT("OFF THE MAIN BEAM"))&&HasText(TEXT("NOT RUN TODAY"))&&!F.DriveCheckedToday(),TEXT("array PC offers the drive check and the off-beam log")))return;
+   Shot(TEXT("array-status"));if(!Click(TEXT("RUN DRIVE CHECK")))return;Go(8808,3.);return;
+  }
+  if(Stage==8808)
+  {
+   if(!Check(F.DriveCheckRunning()&&HasText(TEXT("TESTING /")),TEXT("drive check runs on the open array terminal")))return;
+   Shot(TEXT("array-drive-check"));Go(8809,7.);return;
+  }
+  if(Stage==8809)
+  {
+   if(!Check(F.DriveCheckedToday()&&!F.DriveCheckText().IsEmpty()&&HasText(TEXT("RUN TODAY")),FString(TEXT("drive check reports a result: "))+F.DriveCheckText()))return;
+   Shot(TEXT("array-drive-result"));
+   Finish(true,TEXT("All OPS pages, job selection, empty archive, service accept/focus, overview return, physical leave and the array drive check passed."));return;
+  }
+  return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47ShopBasketTest")))
+ {
+  if(Age>120){Finish(false,TEXT("bounded store basket test timeout"));return;}
+  // VIEW4 private Town. The flicker slot should still inherit the editor's lit tube
+  // after each real Continue, including the last one away from the store.
+  if((Stage==8705||Stage==87054||Stage==8706||Stage==8708)
+     && FParse::Param(FCommandLine::Get(),TEXT("S47StoreTubeContinue")))
+  {
+   if(M->World->bBusy)return;
+   const bool InStore=Stage!=8708;
+   for(const TCHAR* Id:{TEXT("gasStation"),TEXT("gasInsideTubes"),TEXT("gasCanopyTubes"),TEXT("gasSignFaces")})
+   {
+    UStaticMeshComponent* Part=AS47Props::PlacedMesh(Id);
+    AActor* RootOwner=IsValid(Part)?Part->GetOwner():nullptr;
+    const FName OwnerKey(*(FString(TEXT("S47TownPart.store."))+Id));
+    if(!IsValid(RootOwner)||!RootOwner->ActorHasTag(OwnerKey)||RootOwner->GetRootComponent()!=Part
+       ||!Part->IsRegistered()||!Part->GetStaticMesh()||RootOwner->IsHidden()==InStore
+       ||!RootOwner->GetActorEnableCollision()||Part->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly)
+    {Finish(false,FString::Printf(TEXT("lost station binding after Continue: %s"),Id));return;}
+    if(FCString::Strcmp(Id,TEXT("gasInsideTubes"))==0)
+    {
+     const auto* Tube=Cast<UMaterialInstanceDynamic>(Part->GetMaterial(2));
+     if(Part->GetMaterialIndex(TEXT("M_InTubeFlicker"))!=2||!IsValid(Tube)
+        ||GetPathNameSafe(Tube->Parent.Get())!=TEXT("/Game/Free/Town/gas_station/Materials/M_InTube.M_InTube"))
+     {Finish(false,TEXT("edited flicker slot lost its lit parent on Continue"));return;}
+    }
+   }
+   UE_LOG(LogTemp,Display,TEXT("S47 store restored stage%d roots=4 flickerParent=M_InTube"),Stage);
+  }
+  // -S47StoreCollisionCheck extends the basket route in the migrated town with the default lift variants.
+  auto StoreCollision=[&](bool InTown)
+  {
+   if(!FParse::Param(FCommandLine::Get(),TEXT("S47StoreCollisionCheck")))return true;
+   const TCHAR* Area=InTown?TEXT("diner"):TEXT("saro");
+   if(!Check(M->Web&&M->Web->AreaName()==Area,FString::Printf(TEXT("store collision fixture reached %s"),Area)))return false;
+   UStaticMeshComponent* Station=nullptr;
+   for(const TCHAR* Id:{TEXT("gasStation"),TEXT("gasInsideTubes"),TEXT("gasCanopyTubes"),TEXT("gasSignFaces")})
+   {
+    UStaticMeshComponent* C=AS47Props::PlacedMesh(Id);
+    AActor* Owner=IsValid(C)?C->GetOwner():nullptr;
+    const FName Tag(*(FString(TEXT("S47TownPart.store."))+Id));
+    if(!Check(IsValid(Owner)&&Owner->ActorHasTag(Tag)&&Owner->GetRootComponent()==C&&C->IsRegistered()&&C->GetStaticMesh()
+       &&Owner->IsHidden()==!InTown&&Owner->GetActorEnableCollision()&&C->GetCollisionEnabled()==ECollisionEnabled::QueryOnly,
+       FString::Printf(TEXT("%s streamed root, area visibility and effective query collision in %s"),Id,Area)))return false;
+    if(FCString::Strcmp(Id,TEXT("gasStation"))==0)Station=C;
+   }
+   const bool bTrimmed=S47OneStation::FreeformTripo();
+   if(!Check(Station&&Station->GetStaticMesh()->GetName().Contains(TEXT("_NoRegularPump"))==bTrimmed&&F.Field->TripoPumpLoaded()==bTrimmed,
+     FString::Printf(TEXT("REGULAR pump matches the selected station variant in %s (mesh %s, separate pump %d)"),Area,
+       *GetNameSafe(Station?Station->GetStaticMesh():nullptr),int32(F.Field->TripoPumpLoaded()))))return false;
+   // Freeform opens the rear rooms on the first town tick. Begin() in the stock fixture
+   // closes them again just before the second return to SARO.
+   if(Stage==0||Stage==87083)
+   {
+    const TCHAR* Plain=bTrimmed?TEXT("SM_CalicheStation_NoRegularPump"):TEXT("gas_station_Station");
+    return Check(Station&&!Station->IsVisible()&&Station->GetStaticMesh()->GetName()==Plain
+       &&Station->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Block,TEXT("plain station hidden in SARO with query collision"));
+   }
+   using S47CalicheLift::EObject;
+   if(!Check(Station&&Station->GetStaticMesh()->GetName().EndsWith(TEXT("_Lift"))&&Station->IsVisible()==InTown
+      &&S47CalicheLift::Shows(EObject::Counter)&&S47CalicheLift::Shows(EObject::Canopy),TEXT("station visibility and lifted counter and canopy")))return false;
+   TArray<UStaticMeshComponent*> Parts;
+   Station->GetOwner()->GetComponents<UStaticMeshComponent>(Parts);
+   int32 Counters=0,Columns=0;
+   for(UStaticMeshComponent* Part:Parts)
+   {
+    if(!IsValid(Part)||!Part->GetStaticMesh())continue;
+    const FString Mesh=Part->GetStaticMesh()->GetName();
+    const bool Counter=Mesh==TEXT("SM_CalicheOld_Counter");
+    if(!Counter&&Mesh!=TEXT("SM_CalicheLift_CanopyColumn"))continue;
+    if(!Check(Part->IsRegistered()&&Part->GetCollisionEnabled()==ECollisionEnabled::QueryOnly
+       &&Part->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Block&&bool(Part->bHiddenInGame)==Counter,
+       FString::Printf(TEXT("%s effective visibility collision and variant state in %s"),*Mesh,Area)))return false;
+    if(Counter){++Counters;continue;}
+    // Probe each column's own UCX above the pump. The old canopy still collides in the same space.
+    const FVector ColumnCenter=Part->GetComponentLocation()+FVector(0,0,270),Offset(95,0,0);
+    // UE 5.8 LineTrace_Geom uses BuildOverlapAll. Check geometry on the component, blocking on the actual visibility channel.
+    FCollisionQueryParams Probe(TEXT("S47StoreColumn"),false);
+    FHitResult ShapeHit,BlockHit;
+    const bool bShape=Part->LineTraceComponent(ShapeHit,ColumnCenter-Offset,ColumnCenter+Offset,Probe);
+    for(UStaticMeshComponent* Other:Parts)
+     if(IsValid(Other)&&Other->GetStaticMesh()&&Other->GetStaticMesh()->GetName()==TEXT("SM_CalicheOld_Canopy"))Probe.AddIgnoredComponent(Other);
+    const bool bBlocks=Part->GetWorld()->LineTraceSingleByChannel(BlockHit,ColumnCenter-Offset,ColumnCenter+Offset,ECC_Visibility,Probe);
+    if(!Check(bShape&&bBlocks&&BlockHit.bBlockingHit&&BlockHit.GetComponent()==Part&&FMath::Abs(ShapeHit.Distance-BlockHit.Distance)<1.f,
+       FString::Printf(TEXT("canopy column UCX blocks a probe in %s (geometry %d at %.1f, visibility %s at %.1f, expected %s)"),
+        Area,int32(bShape),ShapeHit.Distance,*GetNameSafe(BlockHit.GetComponent()),BlockHit.Distance,*Part->GetName())))return false;
+    ++Columns;
+   }
+   return Check(Counters==1&&Columns==2,FString::Printf(TEXT("store collision in %s found %d old counter and %d lifted columns"),Area,Counters,Columns));
+  };
+  auto Contents=[&](){const auto& C=F.Field->ParcelContents();return C.Num()==2&&C.FindRef(TEXT("fuse"))==2&&C.FindRef(TEXT("relay"))==1;};
+  auto StockUnchanged=[&](){return F.InventoryCount(TEXT("fuse"))==ShopFuses&&F.InventoryCount(TEXT("relay"))==ShopRelays;};
+  auto Place=[&](const FVector& P){M->Player->Place(P.X,P.Z,0);};
+  auto Aim=[&](const FVector& Target){const FVector Eye(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);const FVector D=Target-Eye;M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());};
+  auto StandAtParcel=[&](){Place(FVector(S47OneStation::Wants(S47OneStation::EPart::Fixtures)?7981.0:7981.8,0,2068.8));};
+  auto PickSupply=[&](const FString& Supply) {
+   M->UI->Close(true);
+   const FString Id=TEXT("ff:shelf:")+Supply;
+   const FVector Shelf=F.Field->InteractionPoint(Id);
+   Place(Shelf-FVector(0,0,1));
+   const auto& Player=*M->Player;
+   const FVector Eye=S47Three::ToUE(Player.Pos.X,Player.FloorY+Player.Eye,Player.Pos.Z);
+   const FString Hit=M->Inter->Pick(Eye,(S47Three::ToUE(Shelf)-Eye).GetSafeNormal());
+   if(!Check(Hit==Id,FString::Printf(TEXT("native ray reaches the actual shelf package %s (hit %s)"),*Supply,*Hit)))return false;
+   const int32 Before=F.Budget();
+   const bool Picked=F.Field->Use(Hit);
+   Place(FVector(7981.8,0,2068.8));
+   return Check(Picked&&F.Budget()==Before,TEXT("the shelf use picks a package without debiting your cash"));
+  };
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   if(F.Budget()<70)F.Earn(70-F.Budget()); // ECON-R3-20261117: a new game starts with $60; the fixture's two baskets ($35, then $30) want $70
+   if(!Check(M->Flow->bDevRun&&F.Field&&F.Field->ParcelStage()==0&&F.Budget()>=35,TEXT("isolated store fixture starts with funds and no parcel")))return;
+   M->UI->Close(true);F.Director->Stop();const double Hour=FMath::Fmod(F.Clock(),86400.);
+   if(!Check(F.TestAdvance(FMath::Fmod(10*3600.-Hour+86400.,86400.)),TEXT("store fixture advances real clock to trading hours")))return;
+   if(!StoreCollision(false))return;
+   ShopCash=F.Budget();ShopFuses=F.InventoryCount(TEXT("fuse"));ShopRelays=F.InventoryCount(TEXT("relay"));ShopDelivered=F.Field->DeliveredParcels();ShopCargo=F.Field->CargoDeliveries();
+   M->World->PlaceTruck(TEXT("diner"));M->World->Enter(TEXT("diner"));Go(8701,.4);return;
+  }
+  if(Stage==8701)
+  {
+   if(M->World->bBusy)return;
+   // The shared till moved the supply card west to 7981.135. Stand east of the frontage and clear of the ice box.
+   Place(FVector(7983.48,0,2070.25));Go(87011,.3);return;
+  }
+  if(Stage==87011)
+  {
+   if(!StoreCollision(true))return;
+   const FVector Counter=F.Field->InteractionPoint(TEXT("ff:shop"));
+   const double RangeToCounter=FVector2D(M->Player->Pos.X-Counter.X,M->Player->Pos.Z-Counter.Z).Size();
+   if(!Check(M->Player->Pos.X>7983.14&&RangeToCounter<2.4&&FMath::Abs(M->Player->FloorY-Counter.Y)<3.,
+     FString::Printf(TEXT("outside-wall rejection fixture is within ordinary counter distance and height range (x %.3f z %.3f distance %.3f floor %.3f)"),M->Player->Pos.X,M->Player->Pos.Z,RangeToCounter,M->Player->FloorY)))return;
+   F.Field->OpenShop();
+   if(!Check(!M->UI->Modal(),TEXT("counter menu cannot open through the east wall")))return;
+   if(!Check(!F.Field->Purchase(TEXT("fuse"))&&F.Budget()==ShopCash&&F.Field->ParcelStage()==0,TEXT("ordinary purchase is rejected outside the shop wall even within counter range")))return;
+   Place(FVector(7983.75,0,2067.2005));if(!AS47Props::IsDoorOpen(TEXT("gasDoor")))M->Inter->UseId(TEXT("town:gasDoor"));Go(87012,.6);return;
+  }
+  if(Stage==87012)
+  {
+   const UStaticMesh* Station=nullptr;
+   for(int32 I=0;const auto* Node=M->Web->Node(I);++I)
+    if(Node->Name==TEXT("prop:gasStation"))
+    {
+     if(const auto* Mesh=Cast<UStaticMeshComponent>(Node->Comp.Get()))Station=Mesh->GetStaticMesh();
+     break;
+    }
+   // ONE-STATION-20261208 (s47.look.GasModels.RegularPump): the Tripo pump on the trimmed station, or (1, the default) the station's own
+   // modelled REGULAR pump on the rear build every mode opens
+   const bool bTripo=S47OneStation::FreeformTripo();
+   if(!Check(Station && S47CalicheLift::IsStationNamed(Station->GetName(),bTripo?TEXT("SM_CalicheBackyard_NoRegularPump"):TEXT("SM_CalicheBackyard")) && F.Field->TripoPumpLoaded()==bTripo, // (MODEL-LIFT: or its stripped _Lift variant)
+       bTripo?TEXT("SARO visits the same Caliche rear-build mesh with its regular pump"):TEXT("SARO visits the same Caliche rear-build mesh with the modelled REGULAR pump of every mode")))return;
+   FVector Stand,Target;
+   FS47MidnightBackrooms::Anchor(TEXT("BackCustomerEntry"),Stand,Target);
+   Place(Stand);Aim(Target);Go(87014,.4);return;
+  }
+  if(Stage==87014)
+  {
+   const FString Door=TEXT("ff:caliche-rear");
+   // BACKROOMS-3A: Freeform's Caliche rear is dressed as the Night Shift's (Tom 8 Dec: one look in every mode), its walk points clear
+   {
+    TArray<FString> Lines;
+    const FS47MidnightBackrooms* Rooms=F.Field->CalicheRooms();
+    const bool bDressed=Rooms && Rooms->DressCheck(TEXT("Freeform"),Lines);
+    for(const FString& L:Lines)UE_LOG(LogTemp,Display,TEXT("S47: %s"),*L);
+    if(!Check(bDressed,TEXT("SARO's Caliche rear rooms carry the 3A dressing and emergency lamps, walk points clear")))return;
+   }
+   if(!Check(F.Field->Label(Door)==TEXT("Open restroom hall door") && F.Field->Use(Door) &&
+       F.Field->Label(Door)==TEXT("Close restroom hall door"),TEXT("SARO can open the shared interior restroom entrance")))return;
+   Shot(TEXT("saro-caliche-restroom-hall"));Go(87015,.4);return;
+  }
+  if(Stage==87015)
+  {
+   F.Field->Use(TEXT("ff:caliche-rear"));
+   Place(FVector(7981.8,0,2068.8));Go(87013,.3);return;
+  }
+  if(Stage==87013)
+  {
+   const FVector Counter=F.Field->InteractionPoint(TEXT("ff:shop"));Aim(Counter);
+   if(!Check(FMath::Abs(M->Player->FloorY-5.446)<.3,TEXT("store fixture stands on the actual interior floor before opening counter")))return;
+   Go(8702,.3);return;
+  }
+  if(Stage==8702)
+  {
+   Shot(TEXT("shop-interior-counter"));Go(8703,.3);return;
+  }
+  if(Stage==8703)
+  {
+   if(!Check(M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())==TEXT("ff:shop")&&bool(M->Player->OnUse),TEXT("native interaction ray reaches the supply counter inside the store")))return;
+   M->Player->OnUse(TEXT("ff:shop"));
+   if(!Check(M->UI->Modal(),TEXT("physical interior counter opens native shop menu")))return;
+   if(!Check(!F.Field->Purchase(TEXT("fuse"))&&F.Budget()==ShopCash,TEXT("unpicked supplies cannot be bought at the counter")))return;
+   ShopClick=0;Go(8704,.2);return;
+  }
+  if(Stage==8704)
+  {
+   if(ShopClick<2&&!PickSupply(ShopClick==1?TEXT("relay"):TEXT("fuse")))return;
+   Go(87040,.2);return;
+  }
+  if(Stage==87040)
+  {
+   // Pick two fuse packs before either is paid for. The first receipt must not consume the second.
+   if(ShopClick==0&&!PickSupply(TEXT("fuse")))return;
+   F.Field->OpenShop();Go(870400,.2);return;
+  }
+  if(Stage==870400)
+  {
+   const FString Label=ShopClick==1?TEXT("drive relay / $25"):TEXT("control fuse / $5");
+   TArray<TSharedRef<SButton>> Buttons;const auto Modal=M->Hud?M->Hud->ModalWidget():nullptr;if(Modal)PhotoButtons(Modal.ToSharedRef(),Label,Buttons);
+   if(!Check(Buttons.Num()==1&&Buttons[0]->IsEnabled(),TEXT("enabled native purchase button: ")+Label))return;
+#if !UE_BUILD_SHIPPING
+   Buttons[0]->SimulateClick();
+#else
+   Finish(false,TEXT("native basket menu test requires development build"));return;
+#endif
+   ++ShopClick;const int32 Spent=ShopClick==1?5:ShopClick==2?30:35;
+   if(!Check(M->UI->Modal()&&F.Budget()==ShopCash-Spent&&StockUnchanged()&&F.Field->ParcelStage()==1,TEXT("each purchase refreshes the open menu, charges exact price and keeps goods out of SARO stock")))return;
+   if(ShopClick<3){Go(8704,.2);return;}
+   if(!Check(Contents(),TEXT("one paid shop parcel contains two fuses and one relay")))return;
+   Go(87041,.3);return;
+  }
+  if(Stage==87041)
+  {
+   Shot(TEXT("shop-three-items-menu"));Go(87042,.3);return;
+  }
+  if(Stage==87042)
+  {
+   M->UI->Close(true);if(!Restore(TEXT("shop-paid-before-pickup")))return;Go(8705,.4);return;
+  }
+  if(Stage==8705)
+  {
+   if(M->World->bBusy)return;
+   if(!Check(F.Field->ParcelStage()==1&&Contents()&&StockUnchanged()&&F.Budget()==ShopCash-35&&F.Field->DeliveredParcels()==ShopDelivered&&F.Field->CargoDeliveries()==ShopCargo,TEXT("disk Continue before pickup retains the complete paid counter basket without charge, stock or delivery credit")))return;
+   F.Director->Stop();M->UI->Close(true);const FVector Parcel=F.Field->InteractionPoint(TEXT("ff:parcel"));StandAtParcel(); /* ONE-STATION: within reach of the parcel on the long run */Aim(Parcel);Go(87051,.3);return;
+  }
+  if(Stage==87051)
+  {
+   if(!Check(M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())==TEXT("ff:parcel"),TEXT("native interaction ray reaches the paid counter parcel")))return;
+   M->Player->OnUse(TEXT("ff:parcel"));
+   if(!Check(F.Field->ParcelStage()==2&&Contents()&&!F.Field->Purchase(TEXT("fuse"))&&F.Budget()==ShopCash-35,TEXT("pickup carries the complete paid basket and locks further remote purchases")))return;
+   // TestMove.Y=-1 walks forward. Turn away from the shared till first, into the clear entry aisle.
+   M->Player->Yaw=0.;M->Player->Pitch=-.08;
+   Snapshot=S47J::New();S47J::Set(Snapshot,TEXT("startX"),M->Player->Pos.X);S47J::Set(Snapshot,TEXT("startZ"),M->Player->Pos.Z);
+   M->Player->TestMove=FVector2D(0,-1);Go(87052,.6);return;
+  }
+  if(Stage==87052)
+  {
+   M->Player->TestMove.Reset();
+   const FVector2D Before(S47J::Num(Snapshot,TEXT("startX")),S47J::Num(Snapshot,TEXT("startZ")));
+   if(!Check(FVector2D(M->Player->Pos.X-Before.X,M->Player->Pos.Z-Before.Y).Size()>.15&&M->Player->Pos.Z<Before.Y-.15,
+     FString::Printf(TEXT("actual Walker movement transports the paid basket away from the counter (%.3f %.3f to %.3f %.3f)"),Before.X,Before.Y,M->Player->Pos.X,M->Player->Pos.Z)))return;
+   if(!Check(F.Field->DropParcel(true)&&F.Field->ParcelStage()==4&&Contents()&&StockUnchanged()&&F.Budget()==ShopCash-35,TEXT("production drop releases the paid basket without inventory or money mutation")))return;
+   Go(87053,2.5);return;
+  }
+  if(Stage==87053)
+  {
+   if(!Check(F.Field->ParcelStage()==4&&F.Field->ParcelSimulating()&&F.Field->ParcelImpactCount()>0,TEXT("dropped paid basket has actual native physics and a physical ground contact")))return;
+   Snapshot=S47J::Read(S47J::Write(F.Field->Save()));
+   if(!Restore(TEXT("shop-dropped-paid-basket")))return;Go(87054,.4);return;
+  }
+  if(Stage==87054)
+  {
+   if(M->World->bBusy)return;
+   const auto Position=S47J::Nums(S47J::Obj(Snapshot,TEXT("carry")),TEXT("position"));
+   if(!Check(Position.Num()==3&&F.Field->ParcelStage()==4&&F.Field->ParcelPosition().Equals(FVector(Position[0],Position[1],Position[2]),.15)&&Contents()&&StockUnchanged()&&F.Budget()==ShopCash-35&&F.Field->DeliveredParcels()==ShopDelivered&&F.Field->CargoDeliveries()==ShopCargo,TEXT("disk Continue preserves the grounded paid basket pose, contents and budget without moving it back to the counter or crediting delivery")))return;
+   F.Director->Stop();Aim(F.Field->InteractionPoint(TEXT("ff:parcel")));Go(87055,.3);return;
+  }
+  if(Stage==87055)
+  {
+   if(!Check(M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())==TEXT("ff:parcel")&&bool(M->Player->OnUse),TEXT("actual interaction ray reaches the restored dropped basket")))return;
+   M->Player->OnUse(TEXT("ff:parcel"));
+   if(!Check(F.Field->ParcelStage()==2&&Contents()&&StockUnchanged()&&F.Budget()==ShopCash-35,TEXT("physical re-pickup returns the same paid contents to hand without recharging or crediting stock")))return;
+   const FVector Cargo=F.Field->InteractionPoint(TEXT("ff:cargo"));Place(Cargo+FVector(1.4,0,0));F.Field->Use(TEXT("ff:cargo"));
+   if(!Check(F.Field->ParcelStage()==3&&Contents()&&StockUnchanged(),TEXT("actual cargo callback loads the entire parcel without crediting stock")))return;
+   if(!Restore(TEXT("shop-loaded-basket")))return;Go(8706,.4);return;
+  }
+  if(Stage==8706)
+  {
+   if(!Check(F.Field->ParcelStage()==3&&Contents()&&StockUnchanged()&&F.Budget()==ShopCash-35,TEXT("disk Continue retains paid quantities, loaded cargo and exact budget")))return;
+   F.Director->Stop();M->World->Enter(TEXT("saro"));Go(8707,.4);return;
+  }
+  if(Stage==8707)
+  {
+   if(M->World->bBusy)return;
+   if(!StoreCollision(false))return;
+   M->World->PlaceTruck(TEXT("saro"));const FVector Cargo=F.Field->InteractionPoint(TEXT("ff:cargo"));Place(Cargo+FVector(1.4,0,0));F.Field->Use(TEXT("ff:cargo"));
+   // Critic 12 Nov: the loaded rack opens its panel; unloading is its button.
+   if(!Check(F.Field->ParcelStage()==3&&M->UI->Modal(),TEXT("the loaded rack opens its panel and keeps the parcel until its unload button")))return;
+   F.Field->UnloadFromRack();M->UI->Close(true);
+   if(!Check(F.Field->ParcelStage()==2&&Contents()&&StockUnchanged(),TEXT("physical unloading keeps the same basket in hand before receiving")))return;
+   const FVector Receiving=F.Field->InteractionPoint(TEXT("ff:delivery"));Place(Receiving+FVector(0,0,1.5));F.Field->Use(TEXT("ff:delivery"));
+   if(!Check(F.Field->ParcelStage()==0&&F.Field->ParcelContents().IsEmpty()&&F.InventoryCount(TEXT("fuse"))==ShopFuses+2&&F.InventoryCount(TEXT("relay"))==ShopRelays+1&&F.Field->DeliveredParcels()==ShopDelivered+1&&F.Field->CargoDeliveries()==ShopCargo+1&&F.Budget()==ShopCash-35,TEXT("one garage delivery credits exact basket contents and one cargo transaction")))return;
+   F.Field->Use(TEXT("ff:delivery"));M->UI->Close(true);
+   if(!Check(F.InventoryCount(TEXT("fuse"))==ShopFuses+2&&F.InventoryCount(TEXT("relay"))==ShopRelays+1&&F.Field->DeliveredParcels()==ShopDelivered+1,TEXT("repeated receiving cannot duplicate basket stock or delivery credit")))return;
+   if(!Restore(TEXT("shop-delivered-basket")))return;Go(8708,.3);return;
+  }
+  if(Stage==8708)
+  {
+   if(!Check(F.Field->ParcelStage()==0&&F.Field->ParcelContents().IsEmpty()&&F.InventoryCount(TEXT("fuse"))==ShopFuses+2&&F.InventoryCount(TEXT("relay"))==ShopRelays+1&&F.Budget()==ShopCash-35,TEXT("delivered disk Continue retains stock once with no paid parcel remaining")))return;
+   const auto Legacy=S47J::Read(S47J::Write(F.Field->Save()));Legacy->RemoveField(TEXT("contents"));S47J::Set(Legacy,TEXT("item"),TEXT("fuse"));S47J::Set(Legacy,TEXT("payload"),1);F.Field->Begin(Legacy);
+   if(!Check(F.Field->ParcelStage()==1&&F.Field->ParcelItem()==TEXT("fuse")&&F.Field->ParcelContents().Num()==1&&F.Field->ParcelContents().FindRef(TEXT("fuse"))==1&&F.InventoryCount(TEXT("fuse"))==ShopFuses+2&&F.Budget()==ShopCash-35,TEXT("explicit legacy singleton fixture becomes one paid fuse without charging or delivering it again")))return;
+   // Isolated boundary fixture: replace the completed journey's stock/legacy parcel.
+   Snapshot=S47J::Read(S47J::Write(F.Field->Save()));S47J::Set(Snapshot,TEXT("payload"),0);S47J::Set(Snapshot,TEXT("item"),TEXT(""));S47J::Set(Snapshot,TEXT("contents"),S47J::New());
+   S47J::Set(S47J::Obj(Snapshot,TEXT("stock")),TEXT("fuse"),98);F.Field->Begin(Snapshot);
+   F.Director->Stop();M->World->Enter(TEXT("diner"));Go(87081,.4);return;
+  }
+  if(Stage==87081)
+  {
+   if(M->World->bBusy)return;Place(FVector(7981.8,0,2068.8));Go(87082,.3);return;
+  }
+  if(Stage==87082)
+  {
+   if(!StoreCollision(true))return;
+   ShopCash=F.Budget();ShopRelays=F.InventoryCount(TEXT("relay"));
+   if(!PickSupply(TEXT("fuse")))return;
+   if(!Check(F.Field->Purchase(TEXT("fuse"))&&F.InventoryCount(TEXT("fuse"))==98&&F.Field->ParcelContents().FindRef(TEXT("fuse"))==1&&F.Budget()==ShopCash-5,TEXT("explicit stock-98 fixture buys one paid fuse up to combined cap99")))return;
+   if(!PickSupply(TEXT("fuse")))return;
+   if(!Check(!F.Field->Purchase(TEXT("fuse"))&&F.Budget()==ShopCash-5&&F.Field->ParcelContents().FindRef(TEXT("fuse"))==1&&F.InventoryCount(TEXT("fuse"))==98,TEXT("purchase above combined cap99 is rejected without charge or content change")))return;
+   if(!PickSupply(TEXT("relay")))return;
+   if(!Check(F.Field->Purchase(TEXT("relay"))&&F.Budget()==ShopCash-30,TEXT("second supply remains purchasable when only fuse reaches cap")))return;
+   // The shared till puts the parcel on the long run, outside the 2.8 m pickup radius of the shelf fixture.
+   StandAtParcel();
+   const FVector AtParcel=F.Field->InteractionPoint(TEXT("ff:parcel"));
+   if(!Check(FVector2D(M->Player->Pos.X-AtParcel.X,M->Player->Pos.Z-AtParcel.Z).Size()<=2.8,
+     TEXT("boundary fixture is within actual parcel reach")))return;
+   F.Field->Use(TEXT("ff:parcel"));if(!Check(F.Field->ParcelStage()==2,TEXT("boundary fixture picks up its paid two-item parcel")))return;
+   // Simulate an independent stock increase after purchase, retaining paid contents.
+   Snapshot=S47J::Read(S47J::Write(F.Field->Save()));S47J::Set(S47J::Obj(Snapshot,TEXT("stock")),TEXT("fuse"),99);F.Field->Begin(Snapshot);
+   ShopDelivered=F.Field->DeliveredParcels();ShopCargo=F.Field->CargoDeliveries();WorkBudget=F.Field->ServiceSupplyDeliveries();
+   M->World->Enter(TEXT("saro"));Go(87083,.4);return;
+  }
+  if(Stage==87083)
+  {
+   if(M->World->bBusy)return;
+   if(!StoreCollision(false))return;
+   const FVector Receiving=F.Field->InteractionPoint(TEXT("ff:delivery"));Place(Receiving+FVector(0,0,1.5));F.Field->Use(TEXT("ff:delivery"));
+   const auto& C=F.Field->ParcelContents();
+   if(!Check(F.Field->ParcelStage()==2&&C.Num()==2&&C.FindRef(TEXT("fuse"))==1&&C.FindRef(TEXT("relay"))==1&&F.InventoryCount(TEXT("fuse"))==99&&F.InventoryCount(TEXT("relay"))==ShopRelays&&F.Budget()==ShopCash-30&&F.Field->DeliveredParcels()==ShopDelivered&&F.Field->CargoDeliveries()==ShopCargo&&F.Field->ServiceSupplyDeliveries()==WorkBudget,TEXT("one full stock item blocks the entire delivery without partial credit, parcel loss, charge or counters")))return;
+   if(!Check(F.Field->Consume(TEXT("fuse")),TEXT("explicit boundary fixture frees one stock slot")))return;
+   F.Field->Use(TEXT("ff:delivery"));
+   if(!Check(F.Field->ParcelStage()==0&&F.Field->ParcelContents().IsEmpty()&&F.InventoryCount(TEXT("fuse"))==99&&F.InventoryCount(TEXT("relay"))==ShopRelays+1&&F.Budget()==ShopCash-30&&F.Field->DeliveredParcels()==ShopDelivered+1,TEXT("same blocked paid parcel delivers atomically once capacity is available")))return;
+   Finish(true,TEXT("Store basket, Continue, legacy singleton, stock cap and atomic blocked delivery passed."));return;
+  }
+  return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47CameraPickupTest")))
+ {
+  if(Age>90){Finish(false,TEXT("bounded physical camera test timeout"));return;}
+  const bool bBenchEdit=FParse::Param(FCommandLine::Get(),TEXT("S47CameraBenchEdit"));
+  const FVector ExpectedPickup(18.55,.89,bBenchEdit?-1.72:-1.9);
+  FS47PhotoLab* C1=M->PhotoLab.Get(); // the camera in hand (was chapter one)
+  if(!C1||!M->FieldCamera||!M->Night||!M->Night->Album){Check(false,TEXT("production camera and album controllers available"));return;}
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   M->UI->Close(true);F.Director->Stop();const auto Camera=M->Web->Obj(TEXT("room.fieldCamera"));
+   if(!Check(!M->FieldCamera->bHave&&Camera&&Camera.WorldPosition().Equals(ExpectedPickup,.001)&&!M->Inter->LabelOf(TEXT("fieldCamera")).IsEmpty(),TEXT("fresh Freeform has an unowned, labelled camera on the physical photolab archive bench")))return;
+   C1->Toggle();if(!Check(!M->FieldCamera->bRaised,TEXT("camera toggle cannot bypass physical collection")))return;
+   Snapshot=S47J::Read(S47J::Write(M->Flow->GameState()));
+   if(!Restore(TEXT("camera-unowned")))return;Go(8601,.3);return;
+  }
+  if(Stage==8601)
+  {
+   if(!Check(!M->FieldCamera->bHave&&!S47J::Bool(M->Flow->GameState(),TEXT("freeformCameraOwned")),TEXT("disk Continue preserves explicit unowned camera")))return;
+   M->UI->Close(true);F.Director->Stop();const auto* It=M->Inter->Get(TEXT("fieldCamera"));
+   if(!Check(It&&It->Object,TEXT("physical camera has the production registered interaction object")))return;
+   if(bBenchEdit)
+   {
+    const FBox PickupBounds=It->Object.WorldBox();
+    if(!Check(It->Object==M->Web->Obj(TEXT("room.fieldCamera"))&&It->Object.Shown()
+      &&It->Object.WorldPosition().Equals(ExpectedPickup,.001)&&PickupBounds.IsValid
+      &&PickupBounds.GetCenter().Equals(ExpectedPickup+FVector(0,.06,0),.002)
+      &&PickupBounds.GetExtent().Equals(FVector(.218,.10,.218),.002),
+      TEXT("Continue kept the moved camera and interaction bounds on the dry bench")))return;
+   }
+   const FVector Target=It->Object.WorldBox().GetCenter();M->Player->Place(17.25,-1.9,0);
+   const FVector D=Target-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+   Go(8602,.3);return;
+  }
+  if(Stage==8602)
+  {
+   const auto Camera=M->Web->Obj(TEXT("room.fieldCamera"));
+   UE_LOG(LogTemp,Display,TEXT("S47 camera ray: picked=%s eye=%s target=%s box=%s visible=%d"),*M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE()),*S47Three::ToThree(M->Player->EyeUE()).ToString(),*Camera.WorldPosition().ToString(),*Camera.WorldBox().ToString(),Camera.Visible());
+   Shot(TEXT("camera-before-pickup"));Go(86021,.3);return;
+  }
+  if(Stage==86021)
+  {
+   const FString Picked=M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE());
+   if(!Check(Picked==TEXT("fieldCamera")&&!M->Inter->LabelOf(Picked).IsEmpty()&&bool(M->Player->OnUse),TEXT("actual native ray selects the labelled photolab camera at pickup range")))return;
+   Go(8603);return;
+  }
+  if(Stage==8603)
+  {
+   M->Player->OnUse(TEXT("fieldCamera"));
+   if(!Check(M->FieldCamera->bHave&&M->Inter->LabelOf(TEXT("fieldCamera")).IsEmpty()&&M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())!=TEXT("fieldCamera"),TEXT("production use collects camera once and removes its pickup prompt/ray target")))return;
+   Shot(TEXT("camera-after-pickup"));Go(8604,.3);return;
+  }
+  if(Stage==8604)
+  {
+   M->UI->Close(true);C1->Toggle();
+   if(!Check(M->FieldCamera->bRaised,TEXT("owned camera raises through production toggle route")))return;
+   CameraShots=M->Night->Album->Shots().Num();CameraFilm=M->Night->Album->Left();C1->Shutter();
+   if(!Check(M->Night->Album->Shots().Num()==CameraShots+1&&M->Night->Album->Left()==CameraFilm-1,TEXT("production shutter captures one native exposure and consumes one film frame")))return;
+   const auto& Photo=M->Night->Album->Shots().Last();RetainedPhotoId=Photo.Id;RetainedPhotoUrl=Photo.Url;
+   if(!Check(!Photo.bUnavailable&&!Photo.Url.IsEmpty()&&!Photo.IsDeveloped(),TEXT("new exposure retains native image and remains undeveloped")))return;
+   M->FieldCamera->Raise(false);M->UI->Close(true);if(!Restore(TEXT("camera-owned")))return;Go(8605,.3);return;
+  }
+  if(Stage==8605)
+  {
+   const auto* Photo=M->Night->Album->Shots().FindByPredicate([&](const FS47AlbumShot& P){return P.Id==RetainedPhotoId;});
+   if(!Check(M->FieldCamera->bHave&&S47J::Bool(M->Flow->GameState(),TEXT("freeformCameraOwned"))&&M->Inter->LabelOf(TEXT("fieldCamera")).IsEmpty()&&Photo&&Photo->Url==RetainedPhotoUrl&&M->Night->Album->Left()==CameraFilm-1,TEXT("owned disk Continue retains camera, exact exposure and film without duplicate pickup")))return;
+   auto Legacy=S47J::Read(S47J::Write(Snapshot));Legacy->RemoveField(TEXT("freeformCameraOwned"));US47Flow::FStart Start;Start.bDev=true;Start.State=Legacy;M->Flow->StartGame(Start);Go(8606,.3);return;
+  }
+  if(Stage==8606)
+  {
+   if(!Check(M->FieldCamera->bHave&&S47J::Bool(M->Flow->GameState(),TEXT("freeformCameraOwned")),TEXT("explicit legacy Freeform fixture missing ownership field preserves formerly auto-granted camera")))return;
+   Finish(true,TEXT("Physical camera pickup, shutter, ownership Continue and legacy migration passed."));return;
+  }
+  return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47PrinterLegacyQueueTest")))
+ {
+  if(Age>60){Finish(false,TEXT("bounded legacy printer queue timeout"));return;}
+  auto Original=[&]()->const FS47Doc* {return M->Story->Docs().FindByPredicate([&](const FS47Doc& D){return D.Id==PrinterId+TEXT("-original");});};
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   if(!Check(M->Flow->bDevRun&&F.Jobs().Num()>=2&&M->World->Area==TEXT("saro"),TEXT("legacy queue uses explicit isolated SARO fixture")))return;
+   M->UI->Close(true);auto Save=S47J::Read(S47J::Write(F.Save()));auto Jobs=S47J::Arr(Save,TEXT("jobs"));
+   for(int32 I=0;I<Jobs.Num();++I){auto O=Jobs[I]->AsObject();S47J::Set(O,TEXT("stage"),int32(J::New));S47J::Set(O,TEXT("control"),false);S47J::Set(O,TEXT("anomaly"),false);}
+   auto Old=Jobs[0]->AsObject();PrinterId=S47J::Str(Old,TEXT("id"));
+   S47J::Set(Old,TEXT("stage"),int32(J::Recorded));S47J::Set(Old,TEXT("phenomenon"),TEXT("duplicate_print"));S47J::Set(Old,TEXT("printed"),true);S47J::Set(Old,TEXT("anomaly"),true);S47J::Set(Old,TEXT("control"),true);S47J::Set(Old,TEXT("controlAt"),8.);S47J::Set(Old,TEXT("elapsed"),18.);
+   // Actual pre-3b6a6c1c schema: the original was a Story document, with no
+   // capture-counter line or per-job original/duplicate snapshots or feed fields.
+   for(const TCHAR* Key:{TEXT("originalPage"),TEXT("originalStamp"),TEXT("duplicatePage"),TEXT("duplicateStamp"),TEXT("duplicateCollected"),TEXT("duplicateRejected"),TEXT("duplicateClock"),TEXT("duplicateInterval"),TEXT("chartFeed"),TEXT("packetFeed"),TEXT("duplicateFeed"),TEXT("referenceClock"),TEXT("receiverClock")})Old->RemoveField(Key);
+   const int32 Source=F.Jobs()[0].Source;PrinterStamp=TEXT("SARO / ")+PrinterId;
+   PrinterOriginal=PrinterStamp+TEXT("\n")+FS47Observing::Runs()[Source].Source+FString::Printf(TEXT("\nACTUAL ARRAY / QUALITY %.0f %%\nF %.3f MHz / AZ %.1f / EL %.1f\nINTEGRATION %.1f SECONDS\n"),F.Jobs()[0].Quality*100,FS47Observing::Runs()[Source].P.F,(FS47Observing::Runs()[Source].P.Az[0]+FS47Observing::Runs()[Source].P.Az[1])/2,FS47Observing::Runs()[Source].El,18.)+TEXT("PROVENANCE: ORIGINAL RX RECORD. A separate duplicate was received with an inconsistent timestamp; this original is retained unchanged.\n");
+   FS47Doc D;D.Id=PrinterId+TEXT("-original");D.Title=TEXT("Original observation: ")+PrinterId;D.Kind=TEXT("printout");D.Stamp=PrinterStamp;D.Page=PrinterOriginal;D.Transcript=D.Page;M->Story->AddDoc(D);
+   auto Later=Jobs[1]->AsObject();S47J::Set(Later,TEXT("stage"),int32(J::Chart));S47J::Set(Later,TEXT("chartFeed"),0.);S47J::Set(Later,TEXT("printed"),false);S47J::Set(Later,TEXT("elapsed"),18.);
+   S47J::Set(Save,TEXT("selected"),0);S47J::Set(Save,TEXT("powerFault"),false);F.Begin(Save);F.Director->Stop();PrinterBudget=F.Budget();
+   const FVector P=S47Three::ToThree(M->Web->PropLocation(TEXT("printer")));M->Player->Place(P.X,P.Z+1.1,0);
+   if(!Restore(TEXT("legacy-duplicate-with-later-chart")))return;Go(8550,.3);return;
+  }
+  if(Stage==8550)
+  {
+   const auto* D=Original();if(!Check(D&&D->Page==PrinterOriginal&&D->Stamp==PrinterStamp&&!D->Page.Contains(TEXT("CAPTURE CLOCK")),TEXT("real legacy original format survives disk Continue unchanged")))return;
+   F.Use(TEXT("printer"));M->UI->Close(true);
+   const auto& Rejected=F.Jobs()[0];
+   if(!Check(Rejected.bDuplicateRejected&&!Rejected.bDuplicateCollected&&Rejected.Stage==J::Recorded&&!Rejected.bPaid&&Rejected.DuplicatePage.IsEmpty()&&Rejected.DuplicateClock==0&&Rejected.DuplicateInterval==0&&!M->Story->Docs().ContainsByPredicate([&](const FS47Doc& X){return X.Id==PrinterId+TEXT("-duplicate");}),TEXT("legacy rejection retains unfinished job, creates no copy or invented counters and grants no payment")))return;
+   if(!Check(F.PrinterJobId()==F.Jobs()[1].Id&&!F.RegisterComparison(TEXT("duplicate_mismatch"))&&F.Budget()==PrinterBudget,TEXT("rejected legacy copy releases later printer work and cannot register a finding")))return;
+   if(!Restore(TEXT("legacy-rejected-before-later-collection")))return;
+   if(!Check(F.Jobs()[0].bDuplicateRejected&&F.PrinterJobId()==F.Jobs()[1].Id,TEXT("rejection survives disk Continue before collecting the next sheet")))return;
+   if(!Check(F.SelectJob(1),TEXT("later observation can be selected after legacy duplicate collection attempt")))return;
+   Go(8551,6.5);return;
+  }
+  if(Stage==8551)
+  {
+   F.Use(TEXT("printer"));
+   const auto* D=Original();if(!Check(D&&D->Page==PrinterOriginal&&D->Stamp==PrinterStamp&&F.Budget()==PrinterBudget,TEXT("legacy collection attempt neither rewrites original nor pays again")))return;
+   if(!Check(M->Story->Docs().ContainsByPredicate([&](const FS47Doc& X){return X.Id==F.Jobs()[1].Id+TEXT("-original");})&&F.Jobs()[1].Stage==J::Recorded,TEXT("legacy duplicate without counters must not block the later valid printer sheet")))return;
+   M->UI->Close(true);if(!Restore(TEXT("legacy-queue-after-later-collection")))return;Go(8552,.3);return;
+  }
+  if(Stage==8552)
+  {
+   const auto* D=Original();if(!Check(D&&D->Page==PrinterOriginal&&D->Stamp==PrinterStamp&&F.Jobs()[1].Stage==J::Recorded&&F.Jobs()[0].bDuplicateRejected&&!F.Jobs()[0].bDuplicateCollected&&F.Jobs()[0].Stage==J::Recorded&&F.PrinterJobId()!=PrinterId&&F.Budget()==PrinterBudget,TEXT("later collection and unchanged legacy original survive another Continue without requeuing the rejected copy")))return;
+   Finish(true,TEXT("Legacy duplicate queue regression passed."));return;
+  }
+  return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47PrinterTest")))
+ {
+  if(Age>100){Finish(false,TEXT("bounded printer fixture timeout"));return;}
+  auto Doc=[&](const FString& Suffix){return M->Story->Docs().ContainsByPredicate([&](const FS47Doc& D){return D.Id==PrinterId+Suffix;});};
+  auto Power=[&](bool On){auto Save=S47J::Read(S47J::Write(F.Save()));S47J::Set(Save,TEXT("powerFault"),!On);F.Begin(Save);F.Director->Stop();M->UI->Close(true);};
+  auto Paper=[&](){const auto O=M->Web->Obj(TEXT("room.printerPaper"));const auto* N=O?M->Web->Node(O.I):nullptr;return N&&N->bVis&&FMath::Abs(N->S.Y-FMath::Max(.001,F.PrinterProgress()))<.005;};
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   if(!Check(M->Flow->bDevRun&&F.Jobs().Num()>=2&&M->World->Area==TEXT("saro"),TEXT("printer test uses isolated SARO prepared-job fixture")))return;
+   M->UI->Close(true);auto Save=S47J::Read(S47J::Write(F.Save()));auto Jobs=S47J::Arr(Save,TEXT("jobs"));
+   for(int32 I=0;I<Jobs.Num();++I){auto O=Jobs[I]->AsObject();S47J::Set(O,TEXT("stage"),int32(I<2?J::Chart:J::New));S47J::Set(O,TEXT("chartFeed"),0.);S47J::Set(O,TEXT("anomaly"),false);S47J::Set(O,TEXT("paid"),false);S47J::Set(O,TEXT("elapsed"),18.);S47J::Set(O,TEXT("referenceClock"),1234.5);}
+   S47J::Set(Save,TEXT("selected"),0);S47J::Set(Save,TEXT("powerFault"),false);F.Begin(Save);F.Director->Stop();PrinterId=F.Jobs()[0].Id;PrinterBudget=F.Budget();
+   const FVector P=S47Three::ToThree(M->Web->PropLocation(TEXT("printer")));M->Player->Place(P.X,P.Z+1.1,0);const FVector D=P-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+   if(!Check(!F.CollectChart()&&!Doc(TEXT("-original")),TEXT("unfinished paper cannot create an original document")))return;
+   Go(8501);return;
+  }
+  if(Stage==8501)
+  {
+   if(F.PrinterProgress()<.25)return;
+   if(!Check(F.PrinterProgress()<1&&F.PrinterFeedbackActive()&&Paper()&&!Doc(TEXT("-original")),TEXT("native paper advances with active printer audio loop and no premature original")))return;
+   const auto Loop=M->Audio->InspectLoop(TEXT("ffPrinter"));
+   if(!Check(Loop.IsSet()&&Loop->bPlaying&&Loop->bLoop&&Loop->Gain>0&&Loop->Buffer.IsValid(),TEXT("printer recipe has an actual playing loop with gain and a decoded audio buffer")))return;
+   Shot(TEXT("printer-partial"));PrinterHeld=F.PrinterProgress();
+   if(!Check(F.SelectJob(1)&&F.PrinterJobId()==PrinterId,TEXT("changing selected job preserves the started printer sheet")))return;
+   Power(false);if(!Restore(TEXT("printer-mid-feed-power-off")))return;Go(8502,.8);return;
+  }
+  if(Stage==8502)
+  {
+   if(!Check(!F.HasPowerForReactiveLight()&&!F.PrinterFeedbackActive()&&FMath::Abs(F.PrinterProgress()-PrinterHeld)<.001&&Paper()&&!F.CollectChart()&&!Doc(TEXT("-original")),TEXT("disk Continue preserves partial paper; outage stops feed and audio without creating document")))return;
+   const auto Loop=M->Audio->InspectLoop(TEXT("ffPrinter"));
+   if(!Check(!Loop.IsSet()||!Loop->bPlaying||Loop->Gain<=0,TEXT("power interruption leaves no playing recorded printer loop")))return;
+   const FVector P=S47Three::ToThree(M->Web->PropLocation(TEXT("printer")));M->Player->Place(P.X,P.Z+1.1,0);const FVector D=P-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+   Power(true);Go(8503);return;
+  }
+  if(Stage==8503)
+  {
+   if(F.PrinterProgress()<1)return;
+   if(!Check(!F.PrinterFeedbackActive()&&Paper()&&!Doc(TEXT("-original")),TEXT("completed native sheet stops printer loop and waits for collection")))return;
+   Shot(TEXT("printer-ready"));Go(85031,.3);return;
+  }
+  if(Stage==85031)
+  {
+   Power(false);
+   if(!Check(F.CollectChart()&&Doc(TEXT("-original"))&&F.CurrentJob()->Id==PrinterId&&F.Budget()==PrinterBudget,TEXT("ready original can be collected without power; queue identity and budget are retained")))return;
+   PrinterOriginal=F.CurrentJob()->OriginalPage;PrinterStamp=F.CurrentJob()->OriginalStamp;M->UI->Close(true);
+   if(!Check(!PrinterOriginal.IsEmpty()&&F.PrinterJobId()==F.Jobs()[1].Id&&!F.CollectChart(),TEXT("collection reveals next unpaid sheet without duplicating first original")))return;
+   auto Save=S47J::Read(S47J::Write(F.Save()));auto Jobs=S47J::Arr(Save,TEXT("jobs"));S47J::Set(Jobs[1]->AsObject(),TEXT("stage"),int32(J::New));auto O=Jobs[0]->AsObject();S47J::Set(O,TEXT("stage"),int32(J::Registered));S47J::Set(O,TEXT("anomaly"),true);S47J::Set(O,TEXT("packetFeed"),0.);S47J::Set(Save,TEXT("powerFault"),false);F.Begin(Save);F.Director->Stop();
+   if(!Check(!F.CollectChart()&&!Doc(TEXT("-packet")),TEXT("registered packet must finish its own physical feed")))return;
+   Go(8504);return;
+  }
+  if(Stage==8504)
+  {
+   if(F.PrinterProgress()<1)return;
+   Power(false);
+   if(!Check(F.CollectChart()&&Doc(TEXT("-packet"))&&F.CurrentJob()->OriginalPage==PrinterOriginal&&F.CurrentJob()->OriginalStamp==PrinterStamp&&F.Budget()==PrinterBudget,TEXT("packet collection without power preserves original provenance and grants no extra reward")))return;
+   M->UI->Close(true);auto Save=S47J::Read(S47J::Write(F.Save()));auto O=S47J::Arr(Save,TEXT("jobs"))[0]->AsObject();S47J::Set(O,TEXT("stage"),int32(J::Recorded));S47J::Set(O,TEXT("phenomenon"),TEXT("duplicate_print"));S47J::Set(O,TEXT("control"),true);S47J::Set(O,TEXT("controlAt"),8.);S47J::Set(O,TEXT("duplicateFeed"),0.);S47J::Set(Save,TEXT("powerFault"),false);F.Begin(Save);F.Director->Stop();
+   if(!Check(!F.CollectChart()&&!Doc(TEXT("-duplicate")),TEXT("separate duplicate cannot be collected before its own feed")))return;
+   Go(8505);return;
+  }
+  if(Stage==8505)
+  {
+   if(F.PrinterProgress()<1)return;
+   Power(false);
+   if(!Check(F.CollectChart()&&Doc(TEXT("-duplicate"))&&F.CurrentJob()->bDuplicateCollected&&!F.CurrentJob()->bDuplicateRejected&&F.CurrentJob()->OriginalPage==PrinterOriginal&&F.CurrentJob()->OriginalStamp==PrinterStamp&&F.CurrentJob()->DuplicatePage!=PrinterOriginal&&F.Budget()==PrinterBudget&&!F.CollectChart(),TEXT("finished duplicate is separately retained without power, original mutation or repeat reward")))return;
+   M->UI->Close(true);if(!Restore(TEXT("printer-all-collected")))return;Go(8506,.3);return;
+  }
+  if(Stage==8506)
+  {
+   if(!Check(F.PrinterProgress()<0&&!F.PrinterFeedbackActive()&&F.Jobs()[0].OriginalPage==PrinterOriginal&&F.Jobs()[0].OriginalStamp==PrinterStamp&&Doc(TEXT("-original"))&&Doc(TEXT("-packet"))&&Doc(TEXT("-duplicate"))&&F.Budget()==PrinterBudget,TEXT("disk Continue retains three distinct papers and original provenance with empty stopped printer")))return;
+   Finish(true,TEXT("Native printer fixture passed: feed/audio state, outage, Continue, queue, original/packet/duplicate identity; no listening acceptance."));return;
+  }
+  return;
+ }
+ // One real trip transition, not a second test framework or a simulated bBusy flag.
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTripHoldTest")))
+ {
+  if(Age>120){Finish(false,TEXT("trip-hold subset timeout"));return;}
+  auto Angles=[&](){TArray<double> V;for(int32 I=0;I<M->Web->DishCount();++I)V.Append({M->Web->DishAz(I),M->Web->DishEl(I)});return V;};
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   if(!Check(M->Flow->bDevRun&&M->Flow->CaseId==0&&M->IsFreeform()&&M->World&&M->World->Area==TEXT("saro")&&!M->World->bDriving&&!M->World->bBusy&&F.Director&&F.Field&&F.Field->ParcelStage()==0,TEXT("isolated fresh SARO Freeform case, no cargo or competing trip")))return;
+   M->UI->Close(true);F.Director->Stop();
+   if(!Check(F.SelectJob(1)&&F.CurrentJob()&&F.CurrentJob()->Source==1,TEXT("existing generated pulsar work order selected")))return;
+   // GAMEPLAY-LOOP-01: the extra-tick take has no control to run any more; the clock discrepancy's eight-second control is the timed one
+   F.SetAnomaly(true);F.SetPhenomenon(TEXT("time_disagreement"));const auto P=F.ConsoleProfile();if(!Check(P!=nullptr,TEXT("actual selected work card supplies explicit tuning fixture")))return;
+   auto& Rx=M->Story->Rx;Rx.Frequency=P->F;Rx.Azimuth=(P->Az[0]+P->Az[1])/2;Rx.Gain=(P->Gain[0]+P->Gain[1])/2;Rx.Bandwidth=(P->Bw[0]+P->Bw[1])/2;
+   if(!Check(F.PointSelected(),TEXT("production pointing command accepted; no encoder snap or job-stage injection")))return;Go(9001);return;
+  }
+  if(Stage==9001)
+  {
+   if(!F.StartAcquisition())return;
+   if(!Check(F.CurrentJob()->Stage==J::Integrating,TEXT("settled actual array starts the real timed recording")))return;Go(9002);return;
+  }
+  if(Stage==9002)
+  {
+   if(F.CurrentJob()->Stage!=J::Chart||F.PrinterProgress()<1)return;
+   if(!Check(F.CollectChart()&&F.CurrentJob()->Stage==J::Recorded&&!F.CurrentJob()->OriginalPage.IsEmpty(),TEXT("actual completed recording and printer original retained")))return;
+   M->UI->Close(true);if(!Check(F.StartControl()&&F.CurrentJob()->bControl&&F.CurrentJob()->ControlAt==0,TEXT("real eight-second internal reference starts before the trip")))return;
+   Snapshot=S47J::New();S47J::Set(Snapshot,TEXT("clock"),F.Clock());S47J::Set(Snapshot,TEXT("control"),F.CurrentJob()->ControlAt);S47J::Set(Snapshot,TEXT("job"),F.CurrentJob()->Id);S47J::Set(Snapshot,TEXT("original"),F.CurrentJob()->OriginalPage);S47J::Set(Snapshot,TEXT("angles"),Angles());
+   // Explicit diagnostic command during an INTERNAL reference; not a physical pointing lesson.
+   const double Az=M->Web->DishAz(2)+6,El=M->Web->DishEl(2);M->Web->PointDishes(Az,El,2.2);
+   S47J::Set(Snapshot,TEXT("fixture_target"),TArray<double>{Az,El});
+   M->World->Roam(TEXT("saro"));
+   if(!Check(M->World->bBusy&&!M->World->bDriving&&F.CurrentJob()->bControl,TEXT("ordinary Roam entered actual StartTrip busy transition without stopping the job")))return;
+   Go(9003);return;
+  }
+  if(Stage==9003)
+  {
+   const auto* Work=F.CurrentJob();const auto ActualAngles=Angles(),BeforeAngles=S47J::Nums(Snapshot,TEXT("angles"));
+   bool SameAngles=ActualAngles.Num()==BeforeAngles.Num()&&ActualAngles.Num()>=6;
+   for(int32 I=0;I<ActualAngles.Num()&&I<BeforeAngles.Num();++I)SameAngles&=FMath::Abs(ActualAngles[I]-BeforeAngles[I])<1e-8;
+   auto Row=S47J::New();S47J::Set(Row,TEXT("kind"),TEXT("actual StartTrip frame"));S47J::Set(Row,TEXT("busy"),M->World->bBusy);S47J::Set(Row,TEXT("driving"),M->World->bDriving);S47J::Set(Row,TEXT("clock"),F.Clock());S47J::Set(Row,TEXT("control"),Work?Work->ControlAt:-1);S47J::Set(Row,TEXT("native_angles"),ActualAngles);Evidence.Add(MakeShared<FJsonValueObject>(Row));
+   if(M->World->bBusy)
+   {
+    ++TripHoldSamples;
+    if(!Check(Work&&Work->Id==S47J::Str(Snapshot,TEXT("job"))&&Work->Stage==J::Recorded&&Work->bControl&&Work->OriginalPage==S47J::Str(Snapshot,TEXT("original"))&&FMath::Abs(Work->ControlAt-S47J::Num(Snapshot,TEXT("control")))<1e-9&&FMath::Abs(F.Clock()-S47J::Num(Snapshot,TEXT("clock")))<1e-9&&SameAngles,TEXT("actual busy frame preserves original, control progress, clock and every native encoder")))return;
+    return;
+   }
+   if(!Check(TripHoldSamples>0&&M->World->bDriving&&Work&&Work->Id==S47J::Str(Snapshot,TEXT("job"))&&Work->bControl,TEXT("real scheduled StartTrip callback ended busy, entered driving and retained the same active job")))return;
+   Go(9004,.6);return;
+  }
+  if(Stage==9004)
+  {
+   const auto* Work=F.CurrentJob();const auto A=Angles(),B=S47J::Nums(Snapshot,TEXT("angles"));double Moved=0;for(int32 I=0;I<A.Num()&&I<B.Num();++I)Moved=FMath::Max(Moved,FMath::Abs(A[I]-B[I]));
+   if(!Check(Work&&Work->Id==S47J::Str(Snapshot,TEXT("job"))&&Work->ControlAt>S47J::Num(Snapshot,TEXT("control"))+.1&&Work->OriginalPage==S47J::Str(Snapshot,TEXT("original"))&&F.Clock()>S47J::Num(Snapshot,TEXT("clock"))&&Moved>.05&&!F.Held()&&!F.ArrayMotionHeld(),TEXT("same control, world clock and actual native motors resume after the real transition")))return;
+   auto Row=S47J::New();S47J::Set(Row,TEXT("kind"),TEXT("resumed"));S47J::Set(Row,TEXT("clock"),F.Clock());S47J::Set(Row,TEXT("control"),Work->ControlAt);S47J::Set(Row,TEXT("native_angles"),A);Evidence.Add(MakeShared<FJsonValueObject>(Row));
+   if(!Check(M->World->GetOutHere(),TEXT("ordinary stationary exit ends the test trip")))return;Go(9005,.6);return;
+  }
+  if(Stage==9005)
+  {
+   if(M->World->bBusy||M->Story->IsCinematic()||F.CurrentJob()->ControlAt<8)return;
+   if(!Check(!M->World->bDriving&&F.CurrentJob()->Id==S47J::Str(Snapshot,TEXT("job"))&&F.CurrentJob()->ControlAt==8&&F.CurrentJob()->OriginalPage==S47J::Str(Snapshot,TEXT("original")),TEXT("real internal reference completes after resumption; retained original and ordinary on-foot state remain")))return;
+   Finish(true);return;
+  }
+  return;
+ }
+ // Explicit short photographic-economy fixture. This is not a natural encounter or OS-input beta.
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47PhotoEconomyTest")))
+ {
+  if(Stage==0)
+  {
+   if(Age<3)return;
+   if(!M->FieldCamera->bHave)
+   {
+    M->UI->Close(true);M->Player->Place(17.25,-1.9,0);M->Inter->UseId(TEXT("fieldCamera"));
+    if(!Check(M->FieldCamera->bHave,TEXT("photo-economy fixture explicitly collects its camera prerequisite at the lab")))return;
+   }
+   PhotoEvent=TEXT("landing_trace");FParse::Value(FCommandLine::Get(),TEXT("S47PhotoEconomyEvent="),PhotoEvent);
+   if(!Check(PhotoEvent==TEXT("landing_trace")||PhotoEvent==TEXT("feeder_presence"),TEXT("photographic fixture accepts only landing_trace or opt-in feeder_presence")))return;
+   if(PhotoEvent==TEXT("feeder_presence"))
+   {
+    if(!Check(M->Flow->bDevRun&&M->Flow->CaseId==0&&M->Night&&M->Night->Flashlight&&M->Night->Glimpses&&M->FieldCamera&&F.Field,TEXT("night figure fixture has isolated native camera, flashlight and body systems")))return;
+    const double Hour=FMath::Fmod(F.Clock(),86400.);if(!Check(F.TestAdvance(FMath::Fmod(22*3600.-Hour+86400.,86400.)),TEXT("explicit fixture advances actual world and Story clock to night")))return;
+    M->UI->Close(true);M->Night->Flashlight->bHave=true;if(M->Night->Flashlight->bOn)M->Night->Flashlight->Toggle();
+    M->World->Enter(TEXT("road"));Go(8090,1);return;
+   }
+   if(!Check(M->Flow->bDevRun&&M->Flow->CaseId==0&&F.Director->Force(TEXT("landing_trace")),TEXT("isolated photographic fixture starts a real native field trace")))return;
+   PhotoBudget=F.Budget();const FVector P=F.Director->EventAnchor();M->Player->Place(P.X-1.5,P.Z,0);
+   const FVector D=P-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
+   M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());Go(8001,1);return;
+  }
+  if(Stage==8090)
+  {
+   if(!Check(M->Web->Area()==TEXT("road"),TEXT("night feeder fixture loads the actual road site")))return;
+   const FVector P=F.Field->InteractionPoint(TEXT("ff:feeder"));M->Player->Place(P.X,P.Z+4.,0);
+   if(!Check(F.Director->Force(PhotoEvent),TEXT("explicit Force starts feeder presence; natural scheduling is not tested")))return;
+   PhotoBudget=F.Budget();Go(8091,.2);return;
+  }
+  if(Stage==8091)
+  {
+   if(!PosePhotoFigure()){if(Age-At>40)Check(false,TEXT("no rendered ControlledPhotoBody within bounded night fixture wait"));return;}
+   Go(8092,.35);return;
+  }
+  if(Stage==8092)
+  {
+   if(!Check(!M->Night->Flashlight->bOn&&M->Night->Flashlight->Intensity()<.01,TEXT("first night exposure uses actual flashlight OFF")))return;
+   M->FieldCamera->Raise(true);M->FieldCamera->Sync();const auto Dark=M->Night->Album->Expose();LogPhotoFrame(TEXT("lamp-off"),Dark);M->FieldCamera->Raise(false);
+   if(!Check(!Dark.bUnavailable&&!Dark.Url.IsEmpty(),TEXT("lamp-off frame is a real retained native exposure, independent of qualification")))return;
+   Shot(TEXT("photo-night-lamp-off"));Go(80921,.2);return;
+  }
+  if(Stage==80921)
+  {
+   if(!Check(M->Night->Flashlight->Toggle(),TEXT("production flashlight toggle enables lamp for second exposure")))return;
+   Go(8093,.6);return;
+  }
+  if(Stage==8093)
+  {
+   if(!Check(PosePhotoFigure(),TEXT("lamp-on exposure still has a rendered controlled body")))return;
+   Go(8094,.25);return;
+  }
+  if(Stage==8094)
+  {
+   const double Hour=FMath::Fmod(F.Clock(),86400.)/3600.;
+   if(!Check((Hour>=19||Hour<6)&&M->Night->Flashlight->bOn&&M->Night->Flashlight->Intensity()>0,TEXT("qualifying figure exposure occurs at actual night with native lamp ON")))return;
+   M->FieldCamera->Raise(true);M->FieldCamera->Sync();const auto Lit=M->Night->Album->Expose();LogPhotoFrame(TEXT("lamp-on"),Lit);M->FieldCamera->Raise(false);
+   if(!Check(!Lit.bUnavailable&&!Lit.Url.IsEmpty()&&F.Director->LastPhotoSubjectMean()>=15&&F.Director->PhotoClaims().Num()==1&&Lit.Targets.ContainsByPredicate([&](const TPair<FString,FVector2D>& Target){return Target.Key==TEXT("freeform:")+F.Director->PhotoClaims()[0].Id;})&&F.Budget()==PhotoBudget,TEXT("lamp-on exposure has actual incident tag and qualifying subject light; incident retains one claim without shutter payment")))return;
+   const auto& Claim=F.Director->PhotoClaims()[0];const auto* Original=M->Night->Album->Shots().FindByPredicate([&](const FS47AlbumShot& P){return P.Id==Claim.PhotoId;});
+   if(!Check(Original&&!Original->bUnavailable&&!Original->Url.IsEmpty(),TEXT("qualifying night claim references an actual retained exposure")))return;
+   PhotoClaimId=Claim.Id;RetainedPhotoId=Original->Id;RetainedPhotoUrl=Original->Url;Shot(TEXT("photo-night-lamp-on"));Go(8002,.25);return;
+  }
+  const bool bTraceCase=PhotoEvent==TEXT("landing_trace")&&!FParse::Param(FCommandLine::Get(),TEXT("S47PhotoFullAllowance"));
+  const int32 TraceGrade=S47PhotoLoop::Grade()?S47PhotoLoop::GradeClear:S47PhotoLoop::GradeNone;
+  if(bTraceCase&&(Stage==8003||Stage==80042||Stage==80044||Stage==8005))
+  {
+   const auto* Restored=M->Night->Album->Shots().FindByPredicate([&RetainedPhotoId](const FS47AlbumShot& P){return P.Id==RetainedPhotoId;});
+   if(!Check(Restored&&Restored->Grade==TraceGrade,TEXT("the retained trace preserves its shutter grade on disk and in Flow")))return;
+  }
+  if(Stage==8001)
+  {
+   if(!Check(F.Director->PhysicalObjectPresented(),TEXT("photographic subject has a real visible native component")))return;
+   M->FieldCamera->Raise(true);M->FieldCamera->Sync();const auto Photo=M->Night->Album->Expose();M->FieldCamera->Raise(false);
+   if(!Check(!Photo.bUnavailable&&!Photo.Url.IsEmpty()&&F.Director->PhotoClaims().Num()==1&&F.Budget()==PhotoBudget,TEXT("rendered photograph queues one documentation claim without shutter payment")))return;
+   PhotoClaimId=F.Director->PhotoClaims()[0].Id;RetainedPhotoId=Photo.Id;RetainedPhotoUrl=Photo.Url;
+   if(bTraceCase&&!Check(PhotoClaimId.StartsWith(TEXT("landing_trace."))&&Photo.Grade==TraceGrade,
+     TEXT("the controlled landing trace has the expected shutter grade and claim ID")))return;
+   Shot(TEXT("photo-evidence"));Go(8002,.5);return;
+  }
+  if(Stage==8002)
+  {
+   M->FieldCamera->Raise(true);M->FieldCamera->Sync();M->Night->Album->Expose();M->FieldCamera->Raise(false);
+   if(!Check(F.Director->PhotoClaims().Num()==1&&F.Budget()==PhotoBudget&&!F.Director->RegisterPhotoClaim(PhotoClaimId),TEXT("duplicate exposure does not mint another claim and field registration is refused")))return;
+   M->Story->Note(TEXT("Legacy case timeline retained: original 02:13 references and photographs are unchanged. Any unstored printout acquisition time is marked unavailable."));
+   M->Story->Note(TEXT("Retained field-test note."));
+   if(!Restore(TEXT("photo-unpaid")))return;Go(8003,1);return;
+  }
+  if(Stage==8003)
+  {
+   if(!Check(F.Director->PhotoClaims().Num()==1&&!F.Director->PhotoClaims()[0].bPaid,TEXT("unpaid photo claim survives full disk and Flow restore")))return;
+   if(!Check(M->Story->Notes().Contains(TEXT("Retained field-test note."))&&!M->Story->Notes().ContainsByPredicate([](const FString& N){return N.StartsWith(TEXT("Legacy case timeline retained:"));}),TEXT("Freeform Continue removes only the erroneous Story migration notice and preserves field notes")))return;
+   if(PhotoEvent==TEXT("feeder_presence")){M->World->Enter(TEXT("saro"));Go(80031,1);return;}
+   const FVector OpsAt=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal")));M->Player->Place(OpsAt.X,OpsAt.Z+1,0);Go(8004,.4);return;
+  }
+  if(Stage==80031)
+  {
+   if(!Check(M->Web->Area()==TEXT("saro"),TEXT("night photo fixture returns to actual SARO OPS after disk restore")))return;
+   const FVector OpsAt=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal")));M->Player->Place(OpsAt.X,OpsAt.Z+1,0);Go(8004,.4);return;
+  }
+  if(Stage==8004)
+  {
+   auto& AlbumShots=M->Night->Album->Data.Shots;const auto Retained=AlbumShots;
+   AlbumShots.Reset();const bool MissingRefused=!F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget;AlbumShots=Retained;
+   if(!Check(MissingRefused,TEXT("OPS refuses a claim whose retained original is missing without consuming its payment")))return;
+   if(!Check(F.CanRegisterPhotoEvidence()&&!F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget,TEXT("physical powered OPS refuses the undeveloped original without consuming payment")))return;
+   const auto* Original=M->Night->Album->Shots().FindByPredicate([&RetainedPhotoId](const FS47AlbumShot& P){return P.Id==RetainedPhotoId;});
+   if(!Check(Original&&Original->LabStage==0,TEXT("exposed photograph remains undeveloped through full disk Continue")))return;
+   Snapshot=S47J::New();S47J::Set(Snapshot,TEXT("photoClock"),Original->Clock);S47J::Set(Snapshot,TEXT("photoTargets"),Original->Targets.Num());
+   M->UI->Close(true);M->Web->SetDoorOpen(TEXT("lab"),false,true);
+   // D45-20261110 (D45-17): white light blocks the bench; the declared fixture then turns the safelight on (a seam, as SetDoorOpen(...,instant)).
+   if(!Check(F.Darkroom.IsValid(),TEXT("Freeform session owns the darkroom")))return;
+   F.Darkroom->SetSafelight(false,true);if(!Check(!F.Darkroom->Block().IsEmpty()&&F.Darkroom->Block().Contains(TEXT("safelight")),TEXT("door shut but white light on: developing is refused and the line says to switch on the safelight")))return;
+   F.Darkroom->SetSafelight(true,true);if(!Check(F.Darkroom->Block().IsEmpty(),TEXT("door shut and safelight on: the darkroom lets the print be made")))return;
+   const auto* Bench=M->Inter->Get(TEXT("wetBench"));if(!Check(Bench&&bool(Bench->Object),TEXT("photo lab uses the existing physical wet-bench object")))return;
+   const FVector BenchAt=Bench->Object.WorldPosition();M->Player->Place(BenchAt.X,BenchAt.Z+1,0);Go(80040,.4);return;
+  }
+  if(Stage==80040)
+  {
+   const auto* Original=M->Night->Album->Shots().FindByPredicate([&RetainedPhotoId](const FS47AlbumShot& P){return P.Id==RetainedPhotoId;});
+   if(!Check(Original&&Original->Url==RetainedPhotoUrl&&Original->Clock==S47J::Num(Snapshot,TEXT("photoClock"))&&Original->Targets.Num()==S47J::Int(Snapshot,TEXT("photoTargets")),TEXT("physical processing retains original identity, image, timestamp and incident targets")))return;
+   if(Original->LabStage==2&&M->Hud&&M->Hud->ModalWidget()){M->UI->ClearToasts();Shot(TEXT("photo-lab-fixed"));}
+   if(Original->IsDeveloped())
+   {
+    if(!Restore(TEXT("photo-developed")))return;Go(80044,.5);return;
+   }
+   if(!Check(!M->Inter->LabelOf(TEXT("wetBench")).IsEmpty(),TEXT("physical Freeform wet bench exposes an actionable label")))return;
+   FS47Darkroom::StepsForTest(TEXT("the Freeform test")); // DARKROOM-BENCH-20261122: it clicks the three steps and keeps the tank over a Continue
+   if(!M->Hud||!M->Hud->ModalWidget())M->Inter->UseId(TEXT("wetBench"));Go(80041,.2);return;
+  }
+  if(Stage==80041)
+  {
+   const auto* Pending=M->Night->Album->PendingLabPhoto();if(!Check(Pending!=nullptr,TEXT("wet bench retains a pending exposed original")))return;
+   const FString PendingId=Pending->Id;const int32 Before=Pending->LabStage;
+   const FString Label=Before==0?TEXT("LOAD SEALED FILM INTO TANK"):Before==1?TEXT("TRANSFER CONTACT PRINT TO FIXER"):TEXT("COLLECT AND EXAMINE PRINT");
+   TArray<TSharedRef<SButton>> Buttons;const auto Modal=M->Hud?M->Hud->ModalWidget():nullptr;if(Modal)PhotoButtons(Modal.ToSharedRef(),Label,Buttons);
+   if(!Check(Buttons.Num()==1&&Buttons[0]->IsEnabled(),TEXT("unique enabled native wet-bench action: ")+Label))return;
+#if !UE_BUILD_SHIPPING
+   Buttons[0]->SimulateClick();
+#else
+   Finish(false,TEXT("physical photo test requires development build"));return;
+#endif
+   const auto* Processed=M->Night->Album->Shots().FindByPredicate([&](const FS47AlbumShot& P){return P.Id==PendingId;});
+   if(!Check(Processed&&Processed->LabStage==Before+1&&F.Budget()==PhotoBudget,TEXT("native wet-bench action advances one stage without crediting OPS payment")))return;
+   if(!Check(M->Hud&&M->Hud->ModalWidget().IsValid(),TEXT("wet-bench processing keeps the physical bench session open")))return;
+   if(Before<2)
+   {
+    const FString NextLabel=Before==0?TEXT("TRANSFER CONTACT PRINT TO FIXER"):TEXT("COLLECT AND EXAMINE PRINT");
+    TArray<TSharedRef<SButton>> NextButtons;PhotoButtons(M->Hud->ModalWidget().ToSharedRef(),NextLabel,NextButtons);
+    if(!Check(NextButtons.Num()==1&&NextButtons[0]->IsEnabled(),TEXT("next processing action is available without reopening the wet bench")))return;
+   }
+   if(Before==2){M->UI->ClearToasts();Shot(TEXT("photo-lab-collected"));}
+   if(PendingId==RetainedPhotoId&&Before==0)
+   {
+    if(!Restore(TEXT("photo-in-tank")))return;Go(80042,.5);return;
+   }
+   Go(80040,.2);return;
+  }
+  if(Stage==80042)
+  {
+   const auto* Original=M->Night->Album->Shots().FindByPredicate([&RetainedPhotoId](const FS47AlbumShot& P){return P.Id==RetainedPhotoId;});
+   if(!Check(Original&&Original->LabStage==1&&!Original->IsDeveloped(),TEXT("tank-processing state survives full disk Continue without becoming a finished print")))return;
+   if(!Check(F.Darkroom&&F.Darkroom->SafelightOn()&&F.Darkroom->PrintAtRisk(),TEXT("the safelight survives full disk Continue and the loaded print in the developer is not fogged")))return; // D45-20261110
+   Go(80040,.2);return;
+  }
+  if(Stage==80044)
+  {
+   const auto* Original=M->Night->Album->Shots().FindByPredicate([&RetainedPhotoId](const FS47AlbumShot& P){return P.Id==RetainedPhotoId;});
+   if(!Check(Original&&Original->LabStage==3&&Original->Url==RetainedPhotoUrl,TEXT("collected original remains developed after full disk Continue")))return;
+   const FVector OpsAt=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal")));M->Player->Place(OpsAt.X,OpsAt.Z+1,0);Go(80045,.4);return;
+  }
+  const FString FullQuotaPrint=TEXT("fixture-quota-trip-camera");
+  if(Stage==80045&&FParse::Param(FCommandLine::Get(),TEXT("S47PhotoFullAllowance")))
+  {
+   F.TestLiveRules();
+   if(!Check(S47PhotoOwn::PayAtOps()&&F.CanRegisterPhotoEvidence(),TEXT("full allowance fixture uses normal registration at physical, powered OPS")))return;
+   F.EarnSide(F.SideLeftThisWeek(),TEXT("photo allowance fixture"));
+   auto& Frames=const_cast<TArray<FS47AlbumShot>&>(M->Night->Album->Shots());
+   const auto* Original=Frames.FindByPredicate([&RetainedPhotoId](const FS47AlbumShot& Frame){return Frame.Id==RetainedPhotoId;});
+   if(!Check(Original&&Original->IsDeveloped()&&F.SideLeftThisWeek()==0,TEXT("one developed incident frame with a full weekly allowance")))return;
+   // A second developed frame exercises the field record path in the same controlled world.
+   FS47AlbumShot Trip=*Original;
+   Trip.Id=FullQuotaPrint;Trip.Text=TEXT("Trip camera: the yard.");Trip.Targets.Reset();Trip.Pose.Reset();
+   Frames.Add(MoveTemp(Trip));
+   Snapshot=S47J::New();
+   S47J::Set(Snapshot,TEXT("before"),S47J::Clone(M->Flow->GameState()));
+   S47J::Set(Snapshot,TEXT("cash"),F.Budget());S47J::Set(Snapshot,TEXT("debt"),F.Debt());
+   const int32 StandingBefore=F.StandingCounted();
+   if(!Check(F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Director->RegisterFieldRecord(FullQuotaPrint),TEXT("single registration accepts both originals at $0 remaining allowance")))return;
+   const FString Claim=F.FindingText(TEXT("photo-registration.")+PhotoClaimId),Record=F.FindingText(TEXT("field-registration.")+FullQuotaPrint);
+   if(!Check(Claim.Contains(TEXT("Field allowance: $0"))&&Record.Contains(TEXT("Field record credit: $0"))&&Claim.Contains(TEXT("Total credited:"))&&Record.Contains(TEXT("Total credited:"))
+    &&(!FS47FreeformSession::EvidenceStanding()||(F.StandingCounted()>StandingBefore&&Claim.Contains(TEXT("Dr. Ward"))&&Record.Contains(TEXT("Dr. Ward")))),
+    TEXT("single receipts record zero field allowance and the applied Ward credit")))return;
+   S47J::Set(Snapshot,TEXT("afterCash"),F.Budget());S47J::Set(Snapshot,TEXT("afterDebt"),F.Debt());S47J::Set(Snapshot,TEXT("afterStanding"),F.StandingCounted());
+   RestorePatch=[Before=S47J::Obj(Snapshot,TEXT("before"))](const S47J::FObj& O){O->Values=Before->Values;};
+   if(!Restore(TEXT("photo-full-allowance-before")))return;
+   Go(800451,.5);return;
+  }
+  if(Stage==800451)
+  {
+   F.TestLiveRules();
+   const FVector OpsAt=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal")));M->Player->Place(OpsAt.X,OpsAt.Z+1,0);
+   if(!Check(F.Budget()==S47J::Int(Snapshot,TEXT("cash"))&&F.Debt()==S47J::Int(Snapshot,TEXT("debt"))&&F.SideLeftThisWeek()==0&&F.PayFiledPrints()==2,
+    TEXT("PHOTO PAY registers the same two prints at a full allowance after disk Continue")))return;
+   const FString Claim=F.FindingText(TEXT("photo-registration.")+PhotoClaimId),Record=F.FindingText(TEXT("field-registration.")+FullQuotaPrint);
+   if(!Check(F.Budget()==S47J::Int(Snapshot,TEXT("afterCash"))&&F.Debt()==S47J::Int(Snapshot,TEXT("afterDebt"))&&F.StandingCounted()==S47J::Int(Snapshot,TEXT("afterStanding"))
+    &&Claim.Contains(TEXT("Field allowance: $0"))&&Record.Contains(TEXT("Field record credit: $0"))&&Claim.Contains(TEXT("Total credited:"))&&Record.Contains(TEXT("Total credited:"))
+    &&(!FS47FreeformSession::EvidenceStanding()||(Claim.Contains(TEXT("Dr. Ward"))&&Record.Contains(TEXT("Dr. Ward")))),
+    TEXT("both paths agree on receipts, cash and outstanding credit, and Ward standing")))return;
+   if(!Restore(TEXT("photo-full-allowance-registered")))return;
+   Go(800452,.5);return;
+  }
+  if(Stage==800452)
+  {
+   F.TestLiveRules();
+   const FVector OpsAt=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal")));M->Player->Place(OpsAt.X,OpsAt.Z+1,0);
+   const bool bRetained=F.HasFinding(TEXT("photo-registration.")+PhotoClaimId)&&F.HasFinding(TEXT("field-registration.")+FullQuotaPrint);
+   if(!Check(bRetained&&F.CanRegisterPhotoEvidence()&&F.PayFiledPrints()==0&&!F.Director->RegisterPhotoClaim(PhotoClaimId)&&!F.Director->RegisterFieldRecord(FullQuotaPrint)
+    &&F.StandingCounted()==S47J::Int(Snapshot,TEXT("afterStanding"))&&F.Budget()==S47J::Int(Snapshot,TEXT("afterCash"))&&F.Debt()==S47J::Int(Snapshot,TEXT("afterDebt")),
+    TEXT("registered prints, actual payment and Ward credit survive Continue once")))return;
+   Finish(true,TEXT("full field allowance: single registration and PHOTO PAY agree on two prints, their receipts, Ward credit and money"));
+   return;
+  }
+#if !UE_BUILD_SHIPPING
+  if(Payout&&(Stage==80045||Stage==8005||Stage==8006))
+  {
+   F.TestLiveRules();
+   if(!Check(bTraceCase&&M->Flow->bDevRun&&M->Flow->CaseId==0&&F.Day()==1&&F.RulesLive()&&F.SourcesLive()
+     &&F.EvidenceStanding()&&F.EvidenceLeads()&&S47PhotoLoop::Grade()&&S47PhotoOwn::PayAtOps()&&F.CanRegisterPhotoEvidence(),
+     TEXT("payout: live rules and physical powered OPS are active")))return;
+   if(Stage==80045&&!Check(F.SideLeftThisWeek()==60&&F.StandingCounted()==0,TEXT("payout: full untouched first week and no marks")))return;
+   if(Stage==8006)
+   {
+    const auto& PaidClaims=F.Director->PhotoClaims();
+    if(!Check(PaidClaims.Num()==1&&PaidClaims[0].Id==PhotoClaimId&&PaidClaims[0].bPaid&&F.Budget()==PhotoBudget+13
+       &&F.Debt()==0&&F.SideLeftThisWeek()==47&&F.StandingCounted()==4&&Restores==5,
+       TEXT("payout: retry survived second paid disk Continue unchanged")))return;
+    Finish(true,TEXT("one positive OPS print after Continue and no second credit"));return;
+   }
+  }
+#endif
+  // Only the landing trace has a fixed, source-free subject. Do not infer expected pay
+  // from FiledPrints or GradedPay: both use the same calculation as the cashier.
+  int32 ExpectedPay=20;
+  if((Stage==80045||Stage==8005)&&bTraceCase)
+  {
+   const auto* Print=M->Night->Album->Shots().FindByPredicate([&RetainedPhotoId](const FS47AlbumShot& P){return P.Id==RetainedPhotoId;});
+   const auto& Claims=F.Director->PhotoClaims();
+   if(!Check(Print&&Print->IsDeveloped()&&Claims.Num()==1&&Claims[0].PhotoId==RetainedPhotoId&&Claims[0].Id==PhotoClaimId
+     &&Claims[0].SourceId.IsEmpty()&&!Claims[0].bClose&&!Claims[0].bHot&&!Print->bFlash&&!F.HasKit(TEXT("film"))&&F.Debt()==0,
+     TEXT("the retained trace is a single developed claim without a field source, bonus or debt")))return;
+   const bool Half=FS47FreeformSession::EvidenceStanding()&&FS47FreeformSession::EvidenceLeads();
+   // CLEAR pays 125% of $20, or of $10 under Standing. Round halves up.
+   ExpectedPay=S47PhotoLoop::Grade()?(Half?13:25):(Half?10:20);
+   if(!Check(Print->Grade==TraceGrade,TEXT("the filed original still has its shutter grade")))return;
+   if(Stage==80045&&!Check(F.SideLeftThisWeek()>=ExpectedPay&&F.Budget()==PhotoBudget,
+      TEXT("trace starts with its full allowance available")))return;
+   UE_LOG(LogTemp,Display,TEXT("S47: trace pay stage=%d grade=%d expected=%d before=%d now=%d"),Stage,Print->Grade,ExpectedPay,PhotoBudget,F.Budget());
+  }
+  if(Stage==80045)
+  {
+   // PAY-AT-OPS-20261127 (s47.econ.PayAtOps): the print the bench hung unpaid is filed, and OPS's PHOTO PAY pays it once
+   if(S47PhotoOwn::PayAtOps())
+   {
+    TArray<S47PhotoLoop::FFiled> FiledNow;F.FiledPrints(FiledNow);
+    if(!Check(FiledNow.Num()==1&&FiledNow[0].Key==PhotoClaimId&&(!bTraceCase||FiledNow[0].Owed==ExpectedPay)&&F.Budget()==PhotoBudget,TEXT("PAY-AT-OPS: the developed print is filed for pay at OPS, nothing paid at the bench")))return;
+    if(!Check(F.CanRegisterPhotoEvidence()&&F.PayFiledPrints()==1&&F.Budget()==PhotoBudget+ExpectedPay,FString::Printf(TEXT("PAY-AT-OPS: physical powered OPS pays the filed print once: exactly $%d"),ExpectedPay)))return;
+    F.FiledPrints(FiledNow);
+    if(!Check(FiledNow.IsEmpty()&&F.PayFiledPrints()==0&&F.Budget()==PhotoBudget+ExpectedPay,TEXT("PAY-AT-OPS: a second PAY FILED PRINTS pays nothing")))return;
+   }
+   else if(!Check(F.CanRegisterPhotoEvidence()&&F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+ExpectedPay,FString::Printf(TEXT("physical powered OPS registers developed original and credits exactly $%d"),ExpectedPay)))return;
+   if(!Check(!F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+ExpectedPay,TEXT("repeat registration cannot pay the same incident twice")))return;
+   if(bTraceCase)
+   {
+    const FString Receipt=F.FindingText(TEXT("photo-registration.")+PhotoClaimId);
+    if(!Check(Receipt.Contains(FString::Printf(TEXT("Field allowance: $%d."),ExpectedPay))
+      &&Receipt.Contains(FString::Printf(TEXT("Total credited: $%d."),ExpectedPay)),TEXT("OPS receipt matches both allowance and cash for the retained trace")))return;
+   }
+   if(!Restore(TEXT("photo-paid")))return;Go(8005,1);return;
+  }
+  if(Stage==8005)
+  {
+   const auto* Original=M->Night->Album->Shots().FindByPredicate([&RetainedPhotoId](const FS47AlbumShot& P){return P.Id==RetainedPhotoId;});
+   if(!Check(F.Director->PhotoClaims().Num()==1&&F.Director->PhotoClaims()[0].bPaid&&!F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+ExpectedPay&&Original&&Original->Url==RetainedPhotoUrl,TEXT("paid claim, original image and exactly-once balance survive Continue")))return;
+#if !UE_BUILD_SHIPPING
+   if(Payout)
+   {
+    TArray<S47PhotoLoop::FFiled> Remaining;F.FiledPrints(Remaining);
+    if(!Check(ExpectedPay==13&&Remaining.IsEmpty()&&F.SideLeftThisWeek()==47&&F.StandingCounted()==4&&F.CanRegisterPhotoEvidence()
+       &&F.PayFiledPrints()==0&&F.CanRegisterPhotoEvidence()&&!F.Director->RegisterPhotoClaim(PhotoClaimId)
+       &&F.Budget()==PhotoBudget+ExpectedPay&&F.Debt()==0&&F.SideLeftThisWeek()==47&&F.StandingCounted()==4,
+       TEXT("payout: repeated OPS batch and single submission after Continue pay nothing")))return;
+    if(!Restore(TEXT("photo-rechecked")))return;
+    Go(8006,1);return;
+   }
+#endif
+   Finish(true,TEXT("photographic economy fixture: actual rendered native subject, duplicate guard, physical wet-bench tank/fixer/collection, OPS and exposed/processing/developed/paid disk Continue"));return;
+  }
+  return;
+ }
+ if(Stage==0)
+ {
+  if(Age<3)return;
+  FString From;
+  if(FParse::Value(FCommandLine::Get(),TEXT("S47FreeformTestFrom="),From))
+  {
+   if(!Check(M->Flow->bDevRun&&From.StartsWith(TEXT("/tmp/S47-freeform-")),TEXT("field subset requires an isolated developer fixture")))return;
+   FString Text;if(!Check(FFileHelper::LoadFileToString(Text,*From),TEXT("previous third-day fixture read for field-only iteration")))return;
+   const auto State=S47J::Read(Text);if(!Check(State&&S47J::Str(State,TEXT("sessionMode"))==TEXT("freeform"),TEXT("field fixture retains Freeform identity")))return;
+   bFieldResume=true;US47Flow::FStart Start;Start.bDev=true;Start.State=State;M->Flow->StartGame(Start);Go(20,.4);return;
+  }
+  if(!Check(M->IsFreeform()&&M->Story->ChapterKey==TEXT("freeform"),TEXT("Freeform starts without authored Story controllers")))return;
+  if(!Check(F.Day()==1&&F.Budget()==FS47FreeformSession::StartCash&&F.Jobs().Num()==3&&F.Field&&F.Director,TEXT("day one has three jobs, starting budget and physical/director adapters")))return;
+  F.Director->Stop();F.OpenOperations();Shot(TEXT("operations"));Go(1,.4);return;
+ }
+ if(Stage==1)
+ {
+  M->UI->Close(true);F.SelectJob(JobIndex);const auto P=F.ConsoleProfile();if(!Check(P!=nullptr,TEXT("selected job supplies real receiver profile")))return;
+  auto& Rx=M->Story->Rx;Rx.Frequency=P->F;Rx.Azimuth=(P->Az[0]+P->Az[1])/2;Rx.Gain=(P->Gain[0]+P->Gain[1])/2;Rx.Bandwidth=(P->Bw[0]+P->Bw[1])/2;
+  // D45-20261110: watch a dish that is on remote (a journey's diagnosed fault or a worn branch may hold dish 2 in place)
+  WatchDish=2;for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishRemoteAvailable(I)){WatchDish=I;break;}
+  if(JobIndex==1)F.SetAnomaly(true);InitialAz=M->Web->DishAz(WatchDish);InitialEl=M->Web->DishEl(WatchDish);
+  if(!Check(!F.StartAcquisition()&&F.PointSelected(),TEXT("receiver cannot acquire before a physical pointing command")))return;
+  F.OpenTracking();Go(2,.5);return;
+ }
+ if(Stage==2)
+ {
+  if(!Check(FMath::Abs(M->Web->DishAz(WatchDish)-InitialAz)>.01||FMath::Abs(M->Web->DishEl(WatchDish)-InitialEl)>.01,TEXT("actual native antenna encoders move while tracking telemetry is open")))return;
+  Shot(TEXT("tracking"));M->UI->Close(true);Go(3,.1);return;
+ }
+ if(Stage==3)
+ {
+  if(!F.StartAcquisition())return;
+  if(!Check(F.CurrentJob()->Stage==J::Integrating,TEXT("settled actual array permits the timed observation")))return;
+  if(!Restore(TEXT("mid-acquisition")))return;F.Director->Stop();Go(4,.4);return;
+ }
+ if(Stage==4)
+ {
+  // GAMEPLAY-LOOP-01: the unusual take is kept as it ends, with no chart to fetch and no control to record
+  if(JobIndex==1)
+  {
+   if(F.CurrentJob()->Stage!=J::Recorded)return;
+   // RX-ANOMALY-FLOW-20261113: it waits on the receiver's RECORD tab; RETAIN TAKE keeps the page and records the 8-second reference
+   if(!Check(F.CurrentJob()->bAnomaly&&!F.CurrentJob()->bPrinted&&FS47FreeformSession::RetainWaits(*F.CurrentJob())&&!F.CanRecordControl()&&F.JobNextAction(*F.CurrentJob()).Contains(TEXT("RECORD TAB, RETAIN THE TAKE")),TEXT("the unusual take waits on the receiver's RECORD tab: ")+F.JobNextAction(*F.CurrentJob())))return;
+   if(!Check(F.RetainTake()&&F.CurrentJob()->bPrinted&&!F.CurrentJob()->OriginalPage.IsEmpty()&&F.CurrentJob()->bControl&&F.JobNextAction(*F.CurrentJob()).StartsWith(TEXT("REEL DECK")),TEXT("RETAIN TAKE keeps the original and records its reference; the reel deck is next: ")+F.JobNextAction(*F.CurrentJob())))return;
+   M->UI->Close(true);Go(5);return;
+  }
+  if(F.CurrentJob()->Stage!=J::Chart||F.PrinterProgress()<1)return;
+  if(!Check(F.CollectChart()&&F.CurrentJob()->Stage==J::Recorded,TEXT("completed measurement retains an original chart")))return;
+  M->UI->Close(true);
+  Go(9);return;
+ }
+ if(Stage==5)
+ {
+  if(F.AudioDesk) { const FVector P=F.AudioDesk->InteractionPoint(TEXT("ff:audio:original")); M->Player->Place(P.X,P.Z-1.2,0); }
+  F.OpenAudio();if(!Check(!F.AudioAction(TEXT("confirm")),TEXT("comparison cannot be granted before actual playback")))return;
+  F.AudioAction(TEXT("original"));F.AudioAction(TEXT("play"));Go(6);return;
+ }
+ if(Stage==6)
+ {
+  if(F.AudioPlaying())return;
+  if(!Check(F.CurrentJob()->OriginalCovered>=18,TEXT("original recording really played through")))return;
+  // RX-ANOMALY-FLOW-20261113: one listen no longer confirms it by itself; RETAIN does (Stage 8), the marks filled in when none are set
+  if(!Check(!F.CurrentJob()->bAudioReviewed&&FS47FreeformSession::TapeHeard(*F.CurrentJob())&&F.CurrentJob()->ControlCovered==0,TEXT("one listen at the reel deck leaves RETAIN to the operator")))return;
+  F.AudioAction(TEXT("original"));Shot(TEXT("audio-comparison"));Go(FParse::Param(FCommandLine::Get(),TEXT("S47ReelShots"))?71:8,.3);return;
+ }
+ // FIX-20261110: -S47ReelShots stops here with the reel deck panel open, still and then running (pictures only).
+ if(Stage==71){F.OpenTapePanel();Go(72,1.2);return;}
+ if(Stage==72){Shot(TEXT("reel-panel"));F.AudioAction(TEXT("play"));Go(73,1.6);return;}
+ if(Stage==73){Shot(TEXT("reel-panel-playing"));Go(74,.5);return;}
+ if(Stage==74){Finish(true,TEXT("Reel deck panel pictures taken; the journey was not continued."));return;}
+ if(Stage==8)
+ {
+  if(!Check(F.AudioAction(TEXT("confirm"))&&F.CurrentJob()->bAudioReviewed&&F.HasFinding(TEXT("pulse-review"))&&F.CurrentJob()->MarkStart>=0&&F.CurrentJob()->MarkEnd>F.CurrentJob()->MarkStart&&F.CurrentJob()->Stage==FS47FreeformSession::EJobStage::Registered&&!F.FeedbackText().Contains(TEXT("Confirm anomaly")),TEXT("RETAIN after the one listen confirms it, marks the ticks and registers it at the deck (REEL-DIRECT-20261114)")))return;
+  M->UI->Close(true);if(!Restore(TEXT("reviewed-recordings")))return;F.Director->Stop();Go(9);return;
+ }
+ if(Stage==9)
+ {
+  WorkBudget=F.Budget();
+  // REEL-DIRECT-20261114: the extra-tick take was registered by RETAIN at the deck; OPS has nothing more to register for it
+  if(JobIndex==1){if(!Check(F.CurrentJob()&&F.CurrentJob()->Stage>=FS47FreeformSession::EJobStage::Registered&&!F.RegisterComparison(TEXT("unresolved")),TEXT("the deck's RETAIN registered the supported finding; no second registration")))return;}
+  else if(!Check(F.RegisterComparison(TEXT("normal")),TEXT("production registration accepts the supported finding")))return;
+  Go(9011);return;
+ }
+ if(Stage==9011)
+ {
+  const int32 Before=WorkBudget;
+  if(JobIndex==1&&F.PrinterProgress()<1)return;
+  if(JobIndex==1)
+  {
+   if(!Check(F.CollectChart()&&!F.FilePacket(),TEXT("printed packet cannot be filed remotely from the console")))return;
+   if(!FileAtBinder())return;
+  }
+  if(!Check(F.Jobs().IsValidIndex(JobIndex)&&F.Jobs()[JobIndex].bPaid&&F.Budget()==Before+20,TEXT("one completed job receives exactly twenty dollars")))return;
+  if(!Check(!F.RegisterComparison(TEXT("normal"))&&F.Budget()==Before+20,TEXT("repeated registration cannot duplicate payment")))return;
+  if(!Restore(TEXT("paid-job")))return;F.Director->Stop();
+  if(JobIndex<2){if(JobIndex==1)F.SetAnomaly(false);++JobIndex;Go(1);return;}Go(10);return;
+ }
+ if(Stage==10)
+ {
+  F.OpenArchive();Shot(TEXT("archive"));Go(11,.4);return;
+ }
+ if(Stage==11)
+ {
+  M->UI->Close(true);const int32 Day=F.Day(),Cash=F.Budget();
+  if(!Check(F.Rest()&&F.Day()==Day+1&&F.Budget()==Cash,TEXT("rest advances a day without farming payments")))return;
+  F.Director->Stop();++DayRuns;
+  if(DayRuns<2){Go(11,.3);return;}
+  if(!Check(F.Day()==3&&M->Story->ChapterKey==TEXT("freeform"),TEXT("third day continues without Story finale or chapter transition")))return;
+  const int32 Photos=M->Night->Album->SaveData()->GetArrayField(TEXT("shots")).Num(),Left=M->Night->Album->Left();
+  if(!Check(M->Night->Album->AddFilm(36)&&M->Night->Album->Left()==Left+36&&M->Night->Album->SaveData()->GetArrayField(TEXT("shots")).Num()==Photos,TEXT("loading fresh film preserves all archived photographs")))return;
+  if(!Restore(TEXT("third-day")))return;F.Director->Stop();Go(20);return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47TubeSwitchTest")))
+ {
+  if(!M->Player||!M->World||!M->EastWing||!M->Inter||!M->Night||!M->Night->Flashlight||!F.Field||!M->UI)
+  {Finish(false,TEXT("missing switch test adapters"));return;}
+  if(FScreenshotRequest::IsScreenshotRequested())return;
+  const auto* Forced=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.eastwing.TubesTest"));
+  if(!Forced||Forced->GetInt()!=0||M->Night->Flashlight->bOn||!F.HasPowerForReactiveLight()
+     ||M->Web->Area()!=TEXT("saro")||M->World->Area!=TEXT("saro")||F.Day()!=3)
+  {Finish(false,TEXT("requires powered day three SARO, lamp off and no forced tubes"));return;}
+  const FString Key=TEXT("eastwing:tube-switch");
+  auto Aim=[&](bool Switch)
+  {
+   const FVector Stand=Switch?FVector(22.9,0,4.05):F.Field->StandPoint(TEXT("ff:bench"));
+   const FVector Target=Switch?FVector(22.9,1.30,5.239):F.Field->InteractionPoint(TEXT("ff:bench"));
+   M->Player->Place(Stand.X,Stand.Z,0);
+   const FVector D=Target-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
+   M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+  };
+  if(Stage==20)
+  {
+   if(!Check(bFieldResume&&M->IsFreeform()&&M->EastWing->Built()&&bool(M->Player->OnUse),TEXT("native day three switch ready")))return;
+   M->UI->Close(true);Aim(false);Go(860,1.5);return;
+  }
+  if(Stage==860||Stage==863||Stage==866)
+  {
+   const bool Lit=Stage==863;
+   const auto State=M->EastWing->Save();
+   TInlineComponentArray<URectLightComponent*> Lamps(M->Web.Get());
+   int32 Total=0,On=0;
+   for(auto* L:Lamps)if(IsValid(L)&&L->GetName().StartsWith(TEXT("EastWingLight_")))
+   {
+    const bool Expect=Lit&&!L->GetName().StartsWith(TEXT("EastWingLight_Garage"));
+    if(!L->IsRegistered()||L->IsVisible()!=Expect||!(Expect?L->Intensity>0:L->Intensity==0))
+    {Finish(false,TEXT("unexpected tube output: ")+L->GetName());return;}
+    ++Total;if(Expect)++On;
+   }
+   if(!Check(Total==7&&On==(Lit?4:0)&&S47J::Bool(State,TEXT("tubes"),!Lit)==Lit&&!S47J::Bool(State,TEXT("garageTubes"),true)
+     &&M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())==TEXT("ff:bench"),
+     FString::Printf(TEXT("ff:bench in ray, %d of %d tubes lit"),On,Total)))return;
+   Shot(Stage==860?TEXT("room-off"):Lit?TEXT("room-on"):TEXT("room-restored"));Go(Stage+1,.25);return;
+  }
+  if(Stage==861||Stage==864){Aim(true);Go(Stage+1,.55);return;}
+  if(Stage==862||Stage==865)
+  {
+   const FString Picked=M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE());
+   if(!Check(Picked==Key,TEXT("picked ")+Picked))return;
+   M->Player->OnUse(Picked);
+   if(!Check(S47J::Bool(M->EastWing->Save(),TEXT("tubes"),Stage!=862)==(Stage==862),TEXT("physical switch changed state")))return;
+   Aim(false);Go(Stage+1,3.5);return;
+  }
+  if(Stage==867){Finish(true,TEXT("PARTIAL east wing switch and bench off/on/off"));return;}
+  Finish(false,TEXT("unexpected tube test stage"));return;
+ }
+ if(Stage==20)
+ {
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47BenchFeederTest")))
+   if(!Check(bFieldResume&&M->IsFreeform()&&F.Day()==3&&F.Field&&F.Director,TEXT("bench and feeder start from day three with physical adapters")))return;
+  M->UI->Close(true);F.Director->Stop();M->World->Enter(TEXT("road"));Go(40,.5);return;
+ }
+ if(Stage==40)
+ {
+  if(M->World->bBusy)return;
+  // Use the existing road-parking identity and its authored, level diner lot.
+  // Walking between this fixture and the shop remains an explicit placement.
+  M->World->PlaceTruck(TEXT("diner"));M->World->Enter(TEXT("diner"));
+  const FVector P=F.Field->InteractionPoint(TEXT("ff:shop"));M->Player->Place(P.X,P.Z-1.3,0);
+  Go(41,.6);return;
+ }
+ if(Stage==41)
+ {
+  const FVector Shelf=F.Field->InteractionPoint(TEXT("ff:shelf:fuse"));
+  M->Player->Place(Shelf.X,Shelf.Z-1,0);F.Field->Use(TEXT("ff:shelf:fuse"));
+  const FVector Counter=F.Field->InteractionPoint(TEXT("ff:shop"));
+  M->Player->Place(Counter.X,Counter.Z-1.3,0);
+  if(!Check(F.Field->Purchase(TEXT("fuse")),TEXT("physical shelf selection and gas-station purchase create a paid parcel")))return;
+  if(!Check(F.Field->ParcelStage()==1,TEXT("purchased supplies remain at the shop until collected")))return;
+  F.Field->Use(TEXT("ff:parcel"));
+  if(!Check(F.Field->ParcelStage()==2,TEXT("parcel collected into a single authoritative carried state")))return;
+  if(!Restore(TEXT("carried-purchase")))return;F.Director->Stop();Go(42,.4);return;
+ }
+ if(Stage==42)
+ {
+  if(!Check(F.Field->ParcelStage()==2,TEXT("physical purchase survives ordinary Continue without duplication")))return;
+  const FVector P=F.Field->InteractionPoint(TEXT("ff:cargo"));M->Player->Place(P.X+1.4,P.Z,0);
+  UE_LOG(LogTemp,Display,TEXT("S47 cargo fixture: player %.3f %.3f floor %.3f, rack %.3f %.3f %.3f, area %s vehicle %s"),M->Player->Pos.X,M->Player->Pos.Z,M->Player->FloorY,P.X,P.Y,P.Z,*M->World->Area,*M->World->ServicePlace());
+  F.Field->Use(TEXT("ff:cargo"));
+  if(!Check(F.Field->ParcelStage()==3,TEXT("carried purchase is secured as physical truck cargo")))return;
+  if(!Restore(TEXT("loaded-cargo")))return;F.Director->Stop();Go(421,.4);return;
+ }
+ if(Stage==421)
+ {
+  if(!Check(F.Field->ParcelStage()==3,TEXT("loaded cargo survives ordinary Continue")))return;
+  M->World->Enter(TEXT("saro"));Go(422,.4);return;
+ }
+ if(Stage==422)
+ {
+  if(M->World->bBusy)return;M->World->PlaceTruck(TEXT("saro"));
+  const FVector P=F.Field->InteractionPoint(TEXT("ff:cargo"));M->Player->Place(P.X+1.4,P.Z,0);
+  F.Field->Use(TEXT("ff:cargo"));
+  if(!Check(F.Field->ParcelStage()==3&&M->UI->Modal(),TEXT("the loaded rack opens its panel instead of emptying itself")))return;
+  F.Field->UnloadFromRack();M->UI->Close(true);
+  if(!Check(F.Field->ParcelStage()==2,TEXT("truck cargo must be unloaded before physical bench delivery")))return;
+  Go(43,.3);return;
+ }
+ if(Stage==43)
+ {
+  if(M->World->bBusy)return;
+  const FVector Stand=F.Field->StandPoint(TEXT("ff:bench"));M->Player->Place(Stand.X,Stand.Z,0);
+  const FVector P=F.Field->InteractionPoint(TEXT("ff:bench"));
+  const FVector D=P-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
+  M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+  Snapshot=F.Field->Save();F.Field->Stop();Go(431,6.0);return;
+ }
+ // Retain each unlit capture. Repeat with the player's own lamp so the surface and equipment can be inspected.
+ if(Stage==831||Stage==833||Stage==834)
+ {
+  if(FScreenshotRequest::IsScreenshotRequested())return;
+  if(!Check(M->Night&&M->Night->Flashlight&&!M->Night->Flashlight->bOn&&M->Night->Flashlight->Toggle(),TEXT("work area inspection switches on the carried lamp")))return;
+  Go(Stage+10,.45);return;
+ }
+ if(Stage==841||Stage==843||Stage==844)
+ {
+  if(!Check(M->Night->Flashlight->bOn&&M->Night->Flashlight->Intensity()>0,TEXT("work area inspection has native flashlight illumination")))return;
+  Shot(Stage==841?TEXT("bench-before-lit"):Stage==843?TEXT("bench-after-lit"):TEXT("service-bench-lit"));
+  Go(Stage+10,.2);return;
+ }
+ if(Stage==851||Stage==853||Stage==854)
+ {
+  if(FScreenshotRequest::IsScreenshotRequested())return;
+  if(!Check(M->Night->Flashlight->Toggle()&&!M->Night->Flashlight->bOn,TEXT("work area inspection returns the carried lamp to off")))return;
+  Go(Stage==851?432:Stage==853?44:440,.3);return;
+ }
+ if(Stage==431){Shot(TEXT("bench-before"));Go(831,.2);return;}
+ if(Stage==432){F.Field->Begin(Snapshot);Go(433,2.0);return;}
+ if(Stage==433)
+ {
+  const FString Picked=M->Inter?M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE()):FString();
+  if(!Check(Picked==TEXT("ff:bench"),TEXT("rebuilt calibration bench is in the interaction ray: ")+Picked))return;
+  Shot(TEXT("bench-after"));Go(833,.2);return;
+ }
+ if(Stage==44)
+ {
+  const int32 Before=F.InventoryCount(TEXT("fuse"));F.Field->Use(TEXT("ff:bench"));
+  if(!Check(F.Field->ParcelStage()==2&&F.InventoryCount(TEXT("fuse"))==Before,TEXT("calibration bench cannot unpack a supply parcel remotely from garage receiving")))return;
+  ShopFuses=Before;
+  const FVector Receiving=F.Field->InteractionPoint(TEXT("ff:delivery"));
+  M->Player->Place(Receiving.X,Receiving.Z+1.5,0);
+  // Match the scaled receiving tabletop used by FreeformReceivingLabel, below the logical interaction point.
+  const FVector Target=Receiving+FVector(0,.9325*1.2/1.8-.90,0);
+  const FVector D=Target-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
+  M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+  Go(434,.3);return; // allow the walker camera to follow the move into receiving
+ }
+ if(Stage==434)
+ {
+  const FString Picked=M->Inter?M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE()):FString();
+  if(!Check(Picked==TEXT("ff:delivery"),TEXT("receiving table is in the interaction ray: ")+Picked))return;
+  const int32 Before=ShopFuses;F.Field->Use(Picked);
+  if(!Check(F.Field->ParcelStage()==0&&F.InventoryCount(TEXT("fuse"))==Before+1,TEXT("physical garage receiving unpacks one purchased part into persistent stock")))return;
+  F.Field->Use(TEXT("ff:delivery"));M->UI->Close(true);
+  if(!Check(F.InventoryCount(TEXT("fuse"))==Before+1,TEXT("repeated garage receiving use does not duplicate delivered supplies")))return;
+  Shot(TEXT("service-bench"));Go(834,.2);return;
+ }
+ if(Stage==440)
+ {
+  // Explicit authorization/prepared-device fixture, not a naturally concluded case or field recording.
+  // Exercise production station callbacks and the native checkout button, then restore the session.
+  const auto Before=S47J::Read(S47J::Write(F.Save()));
+  const auto Fixture=S47J::Read(S47J::Write(Before));
+  auto Cases=S47J::Obj(Fixture,TEXT("cases"));auto Access=S47J::Strs(Cases,TEXT("access"));
+  Access.AddUnique(TEXT("access.fieldlogger"));S47J::Set(Cases,TEXT("access"),Access);
+  FS47FieldLogger Device;Device.bLoanIssued=true;Device.Checkouts=1;Device.Returns=1;Device.Assembly=3;Device.Calibration=3;Device.bCalibrated=true;Device.Battery=FS47FieldLogger::Capacity;
+  FS47FieldLogger::FTape Tape;Tape.Id=TEXT("fieldlogger01.tape1");Tape.Day=1;Tape.Start=100;Tape.End=220;Tape.Seconds=120;Tape.Offset=2.4;Tape.Levels={.2,.4};Tape.bRetrieved=true;
+  Device.Tapes.Add(Tape);Device.Serial=1;
+  S47J::Set(S47J::Obj(Fixture,TEXT("field")),TEXT("fieldlogger"),Device.Save());F.Begin(Fixture,F.Lethal());
+  auto Place=[&](const TCHAR* Id){const FVector P=F.Field->StandPoint(Id);M->Player->Place(P.X,P.Z,0);M->UI->Close(true);};
+  auto OriginalIntact=[&](){const auto& L=F.Field->FieldLogger();return L.Serial==1&&L.Tapes.Num()==1&&L.Tapes[0].Id==Tape.Id&&L.Tapes[0].Levels==Tape.Levels&&L.Tapes[0].Start==Tape.Start&&L.Tapes[0].End==Tape.End&&L.Tapes[0].Seconds==Tape.Seconds&&L.Tapes[0].Offset==Tape.Offset&&L.Tapes[0].bRetrieved&&!L.Tapes[0].bCompared;};
+  Place(TEXT("ff:depot"));
+  if(!Check(F.Field->LoggerAccess()&&!F.Field->LoggerAction(TEXT("take"))&&F.Field->ParcelStage()==0,TEXT("issued logger is not collected again from the depot")))return;
+  Place(TEXT("ff:depot"));
+  if(!Check(!F.Field->LoggerAction(TEXT("compare")),TEXT("depot cannot compare field originals")))return;
+  Place(TEXT("ff:bench"));F.Field->Use(TEXT("ff:bench"));
+  TArray<TSharedRef<SButton>> Buttons;const auto Modal=M->Hud?M->Hud->ModalWidget():nullptr;
+  if(Modal)PhotoButtons(Modal.ToSharedRef(),TEXT("Take the field logger"),Buttons);
+  if(!Check(Buttons.Num()==1&&Buttons[0]->IsEnabled(),TEXT("calibration bench exposes one enabled native logger collection button")))return;
+#if !UE_BUILD_SHIPPING
+  Buttons[0]->SimulateClick();
+#else
+  Finish(false,TEXT("native logger checkout test requires development build"));return;
+#endif
+  if(!Check(F.Field->ParcelStage()==2&&F.Field->ParcelItem()==TEXT("fieldlogger")&&!F.Field->LoggerAction(TEXT("take"))&&OriginalIntact(),TEXT("native checkout carries one logger; duplicate checkout preserves retained tape")))return;
+  Place(TEXT("ff:depot"));F.Field->Use(TEXT("ff:depot"));
+  if(!Check(F.Field->ParcelStage()==2&&OriginalIntact(),TEXT("wrong-station depot return is rejected without losing logger or original")))return;
+  Place(TEXT("ff:bench"));F.Field->Use(TEXT("ff:bench"));
+  if(!Check(F.Field->ParcelStage()==0&&F.Field->ParcelItem().IsEmpty()&&OriginalIntact(),TEXT("calibration bench accepts return with original tape identity and samples intact")))return;
+  F.Field->Use(TEXT("ff:bench"));M->UI->Close(true);
+  const auto Returned=S47J::Read(S47J::Write(F.Field->Save()));F.Field->Begin(Returned);
+  if(!Check(F.Field->ParcelStage()==0&&OriginalIntact(),TEXT("repeat bench use and JSON restore do not duplicate logger or alter original tape")))return;
+  Place(TEXT("ff:bench"));
+  if(!Check(F.Field->LoggerAction(TEXT("compare"))&&OriginalIntact(),TEXT("bench comparison opens but incomplete fixture tape cannot establish a valid comparison")))return;
+  M->UI->Close(true);F.Begin(Before,F.Lethal());Go(441,.3);return;
+ }
+ if(Stage==441)
+ {
+  // QUICK-REPAIR-20261124: stages 44-47 walk the stepwise cabinet (E opens, E mounts and closes), so the old flow is held here
+  S47LoopTest::SetQuickRepair(false);
+  if(!F.Field->HasArrayFault())F.Field->TriggerServiceFault(true);
+  F.Field->DiagnoseService();const FVector P=F.Field->InteractionPoint(TEXT("ff:service"));M->Player->Place(P.X-1.4,P.Z,0);Go(45,.4);return;
+ }
+ if(Stage==45)
+ {
+  if(!Check(F.Field->HasArrayFault()&&F.Field->ServiceStage()==2,TEXT("diagnosis identifies a real remotely unavailable antenna")))return;
+  F.Field->Use(TEXT("ff:service"));
+  if(!Check(F.Field->ServiceStage()==4,TEXT("local isolation and actual hatch opening precede replacement")))return;
+  const FVector P=F.Field->InteractionPoint(TEXT("ff:service"));
+  const FVector D=P-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
+  M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+  Go(451,6.0);return;
+ }
+ if(Stage==451){Shot(TEXT("service-open"));Go(452,.3);return;}
+ if(Stage==452)
+ {
+  if(!Restore(TEXT("service-open")))return;F.Director->Stop();Go(46,.3);return;
+ }
+ if(Stage==46)
+ {
+  const FVector P=F.Field->InteractionPoint(TEXT("ff:service"));M->Player->Place(P.X-1.4,P.Z,0);
+  if(!Check(F.Field->ServiceStage()==4,TEXT("open service hatch persists after disk/Flow restore")))return;
+  F.Field->Use(TEXT("ff:service"));F.Field->Use(TEXT("ff:service"));
+  if(!Check(F.Field->ServiceStage()==7,TEXT("stock relay is mounted, hatch closed and physical local test started")))return;
+  InitialAz=M->Web->DishAz(2);Go(47);return;
+ }
+ if(Stage==47)
+ {
+  if(F.Field->ServiceStage()!=9)return;
+  if(!Check(!F.Field->HasArrayFault()&&M->Web->DishRemoteAvailable(2)&&FMath::Abs(M->Web->DishAz(2)-InitialAz)<=.1,TEXT("native local movement returns to its initial encoder angle and restores remote service")))return;
+  if(!Restore(TEXT("service-complete")))return;F.Director->Stop();Go(48,.4);return;
+ }
+ if(Stage==48)
+ {
+  M->Player->Place(0,-2.1,0);Go(49,.4);return;
+ }
+ if(Stage==49)
+ {
+  // World transaction/repair fixtures are exercised separately in the same live world.
+  if(!Check(F.Field!=nullptr,TEXT("physical supply world remains attached after multi-day Continue")))return;
+  const auto Events=FS47FreeformDirector::EventIds();
+  if(!Check(Events.Num()==31&&Events.Contains(TEXT("farm_lights"))&&Events.Contains(TEXT("town_lights"))&&Events.Contains(TEXT("dusk_orb"))&&Events.Contains(TEXT("roomlight_return"))&&Events.Contains(TEXT("feeder_presence"))&&Events.Contains(TEXT("array_presence")),TEXT("director exposes twenty-eight authored events, the room-light incident and both physical service-site encounters")))return;
+  F.TestAdvance(86400.);F.Director->Begin(nullptr);Go(21);return;
+ }
+ if(Stage==21)
+ {
+  auto Ids=FS47FreeformDirector::EventIds();
+  Ids.Remove(TEXT("dusk_orb")); // S47DuskOrbTest owns the native photographic journey.
+  Ids.RemoveAll([](const FString& Id){return S47SmallHints::Is(Id);}); // Foley with no state of their own, and one opens a door the later fixtures expect shut. F10's sweep starts them.
+  Ids.Remove(TEXT("roomlight_return")); // Requires a real OFF input and departure; S47ReactiveLightTest owns that journey.
+  // array_presence needs a healthy array; s03_failure leaves a fault, so stage the encounter first.
+  Ids.Remove(TEXT("array_presence"));Ids.Insert(TEXT("array_presence"),FMath::Max(0,Ids.IndexOfByKey(FString(TEXT("s03_failure")))));
+  if(EventIndex>=Ids.Num()){Go(30);return;}
+  // Site encounters are anchored to their real apparatus: the remote feeder is on the road site,
+  // every other event on the SARO yard. Load the correct site first, then stand at its anchor.
+  const FString Site=Ids[EventIndex]==TEXT("feeder_presence")?TEXT("road"):Ids[EventIndex]==TEXT("town_lights")?TEXT("diner"):TEXT("saro");
+  if(M->Web->Area()!=Site){M->World->Enter(Site);Go(21,.6);return;}
+  if(Ids[EventIndex]==TEXT("feeder_presence")||Ids[EventIndex]==TEXT("array_presence"))
+  {const FVector P=F.Field->InteractionPoint(Ids[EventIndex]==TEXT("feeder_presence")?TEXT("ff:feeder"):TEXT("ff:service"));M->Player->Place(P.X,P.Z+4.,0);}
+  else if(Ids[EventIndex]==TEXT("town_lights"))M->Player->Place(7995,2250,0); // Far enough up the street not to scatter them at once.
+  else M->Player->Place(0,-1.2,PI);
+  if(Ids[EventIndex]==TEXT("close_pass"))F.SpendTime(13*3600.); // native night presentation, not a naturally scheduled roll
+  if(!F.Director->Force(Ids[EventIndex]))
+  {
+   UE_LOG(LogTemp,Warning,TEXT("S47 Freeform event fixture %s refused: held=%d modal=%d worldBusy=%d mode=%d paused=%d area=%s arrayFault=%d individuals=%d nativeBody=%d active=%s"),*Ids[EventIndex],F.Held(),M->ModalOpen(),M->World&&M->World->bBusy,int32(M->Mode),M->bPausedByMenu,*M->Web->Area(),F.Field&&F.Field->HasArrayFault(),
+    M->Night&&M->Night->Glimpses?M->Night->Glimpses->Individuals().Num():-1,M->Night&&M->Night->Glimpses&&M->Night->Glimpses->HasNativeBody(),*F.Director->ActiveEvent());
+   Check(false,TEXT("explicit native event fixture starts: ")+Ids[EventIndex]);return;
+  }
+  bCarRoundTrip=false;PoseForEvent();
+  Go(22,Ids[EventIndex]==TEXT("observer")||Ids[EventIndex]==TEXT("service_presence")?12.:Ids[EventIndex]==TEXT("close_pass")?3.:.6);return;
+ }
+ if(Stage==22)
+ {
+  if(!Check(!F.Director->ActiveEvent().IsEmpty(),TEXT("event owns a persisted running state")))return;
+  const FString Id=F.Director->ActiveEvent();
+  if(Id==TEXT("empty_car")||Id==TEXT("landing_trace")||Id==TEXT("response_lights")||Id==TEXT("flyover")||Id==TEXT("close_pass")||Id==TEXT("farm_lights")||Id==TEXT("town_lights"))
+   if(!Check(F.Director->PhysicalObjectPresented(),TEXT("event presents actual visible native render components: ")+Id))return;
+  if(Id==TEXT("empty_car")&&!bCarRoundTrip){bCarRoundTrip=true;M->World->Enter(TEXT("diner"));Go(222,.4);return;}
+  Shot(FString::Printf(TEXT("event-%02d"),EventIndex));
+  if(F.Director->ActiveEvent()==TEXT("observer")||F.Director->ActiveEvent()==TEXT("service_presence"))
+   if(!Check(M->Night&&M->Night->Glimpses&&!M->Night->Glimpses->Individuals().IsEmpty(),TEXT("controlled encounter has a real native individual after its warning")))return;
+  if(F.Director->ActiveEvent()==TEXT("feeder_fault"))
+  { Go(224,.15);return; } // finish the SARO frame before unloading this site
+  if(F.Director->ActiveEvent()==TEXT("wrong_source")||F.Director->ActiveEvent()==TEXT("time_disagreement")||F.Director->ActiveEvent()==TEXT("duplicate_print"))
+  { Go(60);return; }
+  if(F.Director->ActiveEvent()==TEXT("landing_trace"))
+  {
+   const FVector P=F.Director->EventAnchor();M->Player->Place(P.X-1.5,P.Z,0);
+   const FVector D=P-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
+   M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+   Go(23,.4);return;
+  }
+  Go(221,.4);return; // render the requested image before changing/restoring this event
+ }
+ if(Stage==224)
+ {
+  if(FScreenshotRequest::IsScreenshotRequested())return;
+  M->World->Enter(TEXT("road"));
+  const FVector P=F.Field->InteractionPoint(TEXT("ff:feeder"));M->Player->Place(P.X-1.4,P.Z,0);
+  Go(90,.4);return;
+ }
+ if(Stage==222)
+ {
+  if(!Check(!F.Director->PhysicalObjectPresented(),TEXT("active physical incident is hidden and unqueryable outside its scene")))return;
+  M->World->Enter(TEXT("saro"));Go(223,.4);return;
+ }
+ if(Stage==223){PoseForEvent();Go(22,.3);return;}
+ if(Stage==221)
+ {
+  if(F.Director->ActiveEvent()==TEXT("empty_car"))
+  {
+   const FVector P=F.Director->EventAnchor();M->Player->Place(P.X-2.8,P.Z+1.,0);F.Director->Use(TEXT("ff:event-check"));
+   if(!Check(F.HasFinding(TEXT("empty_car")),TEXT("physical empty-car inspection retains its independent field record")))return;
+  }
+  if(F.Director->ActiveEvent()==TEXT("extra_pulse")||F.Director->ActiveEvent()==TEXT("observer")||F.Director->ActiveEvent()==TEXT("service_presence"))
+  {
+   const FString Id=F.Director->ActiveEvent();if(!Restore(TEXT("active-event")))return;
+   if(!Check(F.Director->ActiveEvent()==Id,TEXT("same event resumes from disk instead of rerolling")))return;
+  }
+  F.Director->Stop();F.Director->Begin(nullptr);++EventIndex;Go(21,.3);return;
+ }
+ if(Stage==23)
+ {
+  if(!Check(F.Director->PhysicalObjectPresented(),TEXT("field photograph requires the still-visible native sample")))return;
+  M->FieldCamera->Raise(true);M->FieldCamera->Sync();const FS47AlbumShot Photo=M->Night->Album->Expose();M->FieldCamera->Raise(false);
+  if(!Check(!Photo.Id.IsEmpty()&&!Photo.Url.IsEmpty(),TEXT("native camera renders and retains the actual physical trace")))return;
+  F.Director->Use(TEXT("ff:event-sample"));
+  if(!Check(F.InventoryCount(TEXT("fragment"))==1&&F.HasFinding(TEXT("landing_trace")),TEXT("photographed trace becomes one retained physical sample")))return;
+  const FVector WrongBench=F.Field->StandPoint(TEXT("ff:bench"));M->Player->Place(WrongBench.X,WrongBench.Z,0);
+  if(!Check(!F.Field->AnalyzeSample(),TEXT("calibration bench cannot start analysis at the separate test lab")))return;
+  const FVector P=F.Field->StandPoint(TEXT("ff:sample"));M->Player->Place(P.X,P.Z,0);Go(24,.3);return;
+ }
+ if(Stage==24)
+ {
+  if(!Check(F.Field->AnalyzeSample(),TEXT("physical sample analysis starts at the test-lab sample station")))return;
+  Go(241,.7);return;
+ }
+ if(Stage==241)
+ {
+  if(!Restore(TEXT("sample-analysis-running")))return;
+  if(!Check(!F.HasFinding(TEXT("sample-analysis"))&&F.InventoryCount(TEXT("fragment"))==0,TEXT("in-progress sample analysis restores without early completion or a duplicated loose sample")))return;
+  Go(25);return;
+ }
+ if(Stage==25)
+ {
+  if(!F.HasFinding(TEXT("sample-analysis")))return;
+  if(!Check(F.InventoryCount(TEXT("archived_fragment"))==1&&!F.Field->AnalyzeSample(),TEXT("timed analysis seals the original and cannot duplicate evidence")))return;
+  F.Director->Stop();F.Director->Begin(nullptr);++EventIndex;Go(21,.3);return;
+ }
+ if(Stage==60)
+ {
+  int32 Pending=INDEX_NONE;
+  for(int32 I=0;I<F.Jobs().Num();++I){const auto& Job=F.Jobs()[I];if(Job.Day==F.Day()&&Job.Slot==1&&Job.Stage<=J::Pointed){Pending=I;break;}}
+  if(!Check(Pending!=INDEX_NONE&&F.SelectJob(Pending),TEXT("investigation selects its available pulsar or incident job through OPS")))return;
+  const auto P=F.ConsoleProfile();if(!Check(P&&F.CurrentJob(),TEXT("instrument anomaly supplies a retained observation job")))return;
+  auto& Rx=M->Story->Rx;Rx.Frequency=P->F;Rx.Azimuth=(P->Az[0]+P->Az[1])/2;Rx.Gain=(P->Gain[0]+P->Gain[1])/2;Rx.Bandwidth=(P->Bw[0]+P->Bw[1])/2;
+  if(!Check(F.PointSelected(),TEXT("specialized investigation commands its actual array pointing")))return;
+  Go(61);return;
+ }
+ if(Stage==61){if(!F.StartAcquisition())return;Go(62);return;}
+ if(Stage==62)
+ {
+  if(F.CurrentJob()->Stage!=J::Chart||F.PrinterProgress()<1)return;
+  if(!Check(F.CollectChart(),TEXT("specialized observation retains its physical original")))return;
+  M->UI->Close(true);
+  if(!Check(F.StartControl(),TEXT("retained original precedes its distinct measured instrument control")))return;
+  Go(63);return;
+ }
+ if(Stage==63)
+ {
+  if(F.CurrentJob()->ControlAt<8)return;
+  const auto* Job=F.CurrentJob();const FString Id=Job->Phenomenon;
+  if(Id==TEXT("wrong_source"))
+   if(!Check(Job->bBeamVerified&&Job->BeamAz.Num()==3&&Job->BeamAmplitude.Num()==3,TEXT("three real settled adjacent-beam samples precede off-source evidence")))return;
+  if(Id==TEXT("time_disagreement"))
+   if(!Check(Job->bClockMeasured&&FMath::Abs(Job->ReceiverClock-Job->ReferenceClock)>1&&FMath::Abs(Job->ControlReceiverClock-Job->ControlReferenceClock)>1,TEXT("independent clock readbacks establish the actual repeated disagreement")))return;
+  if(Id==TEXT("duplicate_print")&&F.PrinterProgress()<1)return;
+  if(Id==TEXT("duplicate_print"))
+   if(!Check(F.CollectChart()&&F.CurrentJob()->bDuplicateCollected&&F.CurrentJob()->OriginalPage!=F.CurrentJob()->DuplicatePage,TEXT("a separate collected duplicate differs from the preserved original")))return;
+  if(!Restore(TEXT("measured-")+Id))return;
+  Go(64,.3);return;
+ }
+ if(Stage==64)
+ {
+  const FString Id=F.CurrentJob()->Phenomenon;
+  if(!Check(F.CompareInstrument(),TEXT("measured distinct instrument comparison survives Continue: ")+Id))return;
+  const FString Conclusion=Id==TEXT("wrong_source")?TEXT("off_source"):Id==TEXT("time_disagreement")?TEXT("timing_path"):TEXT("duplicate_mismatch");
+  if(!Check(F.RegisterComparison(Conclusion),TEXT("supported instrument finding is registered: ")+Id))return;
+  Go(641);return;
+ }
+ if(Stage==641)
+ {
+  const FString Id=F.CurrentJob()->Phenomenon;
+  if(F.PrinterProgress()<1)return;
+  if(!Check(F.CollectChart(),TEXT("registered instrument packet finishes physical feed: ")+Id))return;
+  if(!FileAtBinder())return;
+  F.OpenArchive();Shot(TEXT("comparison-")+Id);Go(65,.3);return;
+ }
+ if(Stage==65)
+ {
+  M->UI->Close(true);F.Director->Stop();F.Director->Begin(nullptr);++EventIndex;Go(21,.3);return;
+ }
+ if(Stage==90)
+ {
+  if(M->World->bBusy||F.PowerSagging())return; // M1-POWERFELT-20261122: the lights sag about 1.2 s before the cut
+  if(!Check(F.PowerFault()&&!M->Story->Rx.bPowered,TEXT("feeder incident cuts the actual receiver circuit before physical repair")))return;
+  const FVector P=F.Field->InteractionPoint(TEXT("ff:feeder"));M->Player->Place(P.X-1.4,P.Z,0);Go(901,.6);return;
+ }
+ if(Stage==901)
+ {
+  F.Field->Use(TEXT("ff:feeder"));F.Field->Use(TEXT("ff:feeder"));F.Field->Use(TEXT("ff:feeder"));F.Field->Use(TEXT("ff:feeder"));
+  if(!Check(S47J::Num(F.Field->Save(),TEXT("feeder"))==4,TEXT("physical feeder exchange reaches its enclosed timed test")))return;
+  Go(91);return;
+ }
+ if(Stage==91)
+ {
+  if(F.PowerFault()||!M->Story->Rx.bPowered)return;
+  if(!Check(!F.PowerFault()&&M->Story->Rx.bPowered,TEXT("physical feeder isolation, replacement and timed test restore actual receiver supply")))return;
+  if(!Restore(TEXT("feeder-repaired")))return;M->World->Enter(TEXT("saro"));M->Player->Place(0,-1.2,PI);Go(92,.6);return;
+ }
+ if(Stage==92)
+ {
+  if(!Check(!F.PowerFault(),TEXT("repaired feeder remains powered after ordinary Continue")))return;
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47BenchFeederTest")))
+  {
+   Finish(true,TEXT("PARTIAL bench and feeder through restored power"));return;
+  }
+  F.Director->Stop();F.Director->Begin(nullptr);++EventIndex;Go(21,.3);return;
+ }
+ if(Stage==30)
+ {
+  const int32 Findings=F.FindingCount(),Cash=F.Budget();F.Recover(TEXT("isolated contact fixture"));
+  if(!Check(!F.Dead()&&F.Budget()==Cash&&F.FindingCount()>=Findings,TEXT("standard local recovery retains secured evidence and budget")))return;
+  if(!Restore(TEXT("local-recovery")))return;Go(31,.3);return;
+ }
+ if(Stage==31)
+ {
+  auto Saved=F.Save();S47J::Set(Saved,TEXT("lethal"),true);F.Begin(Saved,true);F.Recover(TEXT("isolated lethal fixture"));
+  if(!Check(F.Dead(),TEXT("optional lethal consequence records death instead of local recovery")))return;
+  // Restore the living snapshot; never save the dead session over it.
+  Finish(true);return;
+ }
+}
