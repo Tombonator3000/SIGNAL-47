@@ -1799,12 +1799,6 @@ namespace S47CalicheLiftLocal
 		const US47Main* M = State().Main.Get();
 		return S47FxPass::Tier(M) != S47FxPass::ETier::Low;
 	}
-	bool IsCalicheAAA()
-	{
-		static IConsoleVariable* V = nullptr;
-		if (!V) V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.CalicheAAA"));
-		return !V || V->GetInt() != 0;
-	}
 
 	int32 SignGroup(int32 Sign, int32 Colour) { return Sign * 8 + Colour; }
 	FString SlotBase(const FName& Slot) { FString S = Slot.ToString(); int32 Dot = INDEX_NONE; if (S.FindChar(TEXT('.'), Dot)) S.LeftInline(Dot); return S; }
@@ -2016,7 +2010,6 @@ namespace S47CalicheLiftLocal
 	void ApplyLit(FBaked& B, bool bVis, TFunctionRef<float(int32)> Level)
 	{
 		const bool bLamps = LampsAllowed(); // (the glows stay on the Low tier: only the lights go)
-		const bool bAAA = IsCalicheAAA();
 		for (FBaked::FGlow& G : B.Glows)
 		{
 			UMaterialInstanceDynamic* D = G.Mid.Get();
@@ -2030,11 +2023,11 @@ namespace S47CalicheLiftLocal
 		{
 			ULocalLightComponent* C = L.Light.Get();
 			if (!C) continue;
-			const float GooseTrim = (L.Group == GroupGoose && bAAA) ? 0.18f : 1.0f;
+			const float GooseTrim = (L.Group == GroupGoose) ? 0.18f : 1.0f;
 			const float F = bVis && bLamps ? Level(L.Group) * GooseTrim : 0.f;
 			if (L.Group == GroupGoose)
 			{
-				const float WantSpec = bAAA ? 0.25f : 1.0f;
+				constexpr float WantSpec = 0.25f;
 				if (!FMath::IsNearlyEqual(C->SpecularScale, WantSpec, 1e-3f)) C->SetSpecularScale(WantSpec);
 			}
 			if (FMath::Abs(L.Applied - F) < 1e-3f) continue;

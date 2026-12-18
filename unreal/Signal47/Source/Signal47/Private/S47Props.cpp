@@ -1,5 +1,6 @@
 // Unreal only (departs from the web version): the free models placed in the world, see S47Props.h.
 #include "S47Props.h"
+#include "S47StationLook.h"
 #include "S47StationLampMount.h"
 #include "S47CalicheAccess.h"
 #include "S47CountyMap.h"
@@ -54,20 +55,9 @@ namespace { bool GForceBeacons = false; TMap<FString, FS47Rect> CountySaroDoorCl
 
 namespace
 {
-	// (the look plan's master s47.look.GasPhoto, 0 turns every photo item off and gives exactly d312: found, or registered once if no
-	// other module has yet, with the same name, type and default as S47StationLook, S47StationExterior and S47StationSurfaces)
-	IConsoleVariable* TubePhaseMaster()
-	{
-		static IConsoleVariable* V = nullptr;
-		if (!V) V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasPhoto"));
-		if (!V) V = IConsoleManager::Get().RegisterConsoleVariable(TEXT("s47.look.GasPhoto"), 1.f,
-			TEXT("PHOTO-20261207 (LOOK-PLAN): the Caliche gas station and its shop toward a real 1986 night photograph, the master of every s47.look.GasPhoto.* part and of tube phasing, 0..1; 0: exactly as d312."), ECVF_Default);
-		return V;
-	}
 	bool TubePhaseOn()
 	{
-		const IConsoleVariable* Master = TubePhaseMaster();
-		return !Master || Master->GetFloat() > 0.f;
+		return FS47StationLook::PhotoMasterValue() > 0.0;
 	}
 }
 

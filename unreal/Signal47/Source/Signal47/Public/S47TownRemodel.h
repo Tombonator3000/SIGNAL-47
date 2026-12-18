@@ -136,15 +136,14 @@ namespace S47TownRemodel
  bool SetShowForced(const FString& Building, bool bOn);
  bool ShowForced(const FString& Building);
 
- // LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja»): each rebuilt building's exposure boxes (Config/TownRemodel/_look.json "exposure", EV per
- // room) drawn at last, one switch per place: s47.look.PPCinema, s47.look.PPFeed, s47.look.PPSheriff. 1 (the default): the box is
- // given a query-only body that answers no channel (UE 5.8 draws a bounded volume only through one, S47StationLook.h), and its EV is
- // drawn as a trim after the tone pass on M_StationLook with the star sky kept (SkyKeep), not as an exposure bias, which would move
- // the stars seen through the windows. 0: as before (no body: never drawn). What each box is now, for F10 and the tests (made only
- // when asked: no frame calls it). LookVolumeCvar: the switch's name for a building ("" for one without: the radio station).
+ // LOOK-VOLUMES-20261123: each rebuilt building's exposure boxes (Config/TownRemodel/_look.json "exposure", EV per room) drawn at
+ // last (burned-in on for cinema/feed/sheriff, toggleable in-memory via SetLookVolumeForTest for F10/SelfTest). The box is given a
+ // query-only body that answers no channel, and its EV is drawn as a trim after the tone pass on M_StationLook with the star sky kept
+ // (SkyKeep). LookVolumeCvar: diagnostic key for a building ("" for one without: the radio station).
  struct FLookVolume { FString Building, Room, Cvar; double Ev = 0, Gain = 1, Gamma = 1, SkyKeep = 0; bool bWanted = false, bAlive = false, bBody = false, bEyeIn = false, bBias = false; float Distance = -1; FVector Centre = FVector::ZeroVector; };
  TArray<FLookVolume> LookVolumes(const FVector& EyeUE);
  const TCHAR* LookVolumeCvar(const FString& Building);
+ void SetLookVolumeForTest(const FString& Building, bool bOn);
 
  // Pure: each contract that is there read and run through the rules (no world needed); in a world, what stands against what was
  // asked. A missing contract is no failure (the building is not made yet).

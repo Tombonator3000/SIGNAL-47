@@ -1,6 +1,7 @@
 #include "S47StationGrime.h"
 #include "S47CountyMap.h"
 #include "S47OneStation.h"
+#include "S47StationLook.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/DecalComponent.h"
@@ -9,7 +10,6 @@
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -41,20 +41,7 @@ namespace S47StationGrimeLocal
 	FString FilePath() { return FPaths::ProjectConfigDir() / TEXT("Props") / TEXT("gas_grime.json"); }
 	const FString& StationId() { static const FString Id(TEXT("gasStation")); return Id; }
 
-	// The look plan's master (s47.look.GasPhoto): whichever module declares it first owns it; found, or registered once, at run time.
-	IConsoleVariable* Master()
-	{
-		static IConsoleVariable* Found = nullptr;
-		if (!Found)
-		{
-			Found = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasPhoto"));
-			if (!Found) Found = IConsoleManager::Get().RegisterConsoleVariable(TEXT("s47.look.GasPhoto"), 1.f,
-				TEXT("GAS-PHOTO-20261207 (LOOK-PLAN): the Caliche gas station and shop toward a real 1986 photograph, every item's master, 0..1; 0: exactly d312."), ECVF_Default);
-		}
-		return Found;
-	}
-	TAutoConsoleVariable<float> CvGrime(TEXT("s47.look.GasPhoto.Grime"), 1.f,
-		TEXT("GAS-PHOTO L-10: wear and grime with a cause at the Caliche gas station (traffic lanes to the till and the cooler, the door's threshold, dust at the skirting and the gondolas' feet, the panelling's foot, scuffs on the counter's plinth, a water stain at the ceiling vent; oil at the pumps and the yard hopper, tyre darkening in the pump lanes), decals over the existing surfaces, Config/Props/gas_grime.json; 0..1 times s47.look.GasPhoto, live; 0: hidden (none made while 0 from the start: exactly d314)."));
+	float GrimeK = 1.f;
 	double Unit(float V) { return FMath::IsFinite(V) ? FMath::Clamp(double(V), 0.0, 1.0) : 0.0; }
 
 	// The materials: the FAB pack's surface decal (Licensed, always cooked; S47HiveMark::GroundFxDecal) and the EastWing photo pass's
@@ -461,14 +448,13 @@ double S47StationGrime::StrengthOf(float InMaster, float InGrime)
 
 double S47StationGrime::Strength()
 {
-	const IConsoleVariable* V = S47SGrL::Master();
-	return StrengthOf(V ? V->GetFloat() : 1.f, S47SGrL::CvGrime.GetValueOnGameThread());
+	return StrengthOf(float(FS47StationLook::PhotoMasterValue()), S47SGrL::GrimeK);
 }
 
 bool S47StationGrime::Toggle()
 {
-	const bool bOn = S47SGrL::CvGrime.GetValueOnGameThread() < .5f;
-	S47SGrL::CvGrime->Set(bOn ? 1.f : 0.f, ECVF_SetByConsole);
+	const bool bOn = S47SGrL::GrimeK < .5f;
+	S47SGrL::GrimeK = bOn ? 1.f : 0.f;
 	return bOn;
 }
 

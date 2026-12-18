@@ -76,13 +76,10 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownRemodel, Log, All);
 
-// LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja»): the exposure boxes drawn at last, one switch per place (S47TownRemodel.h FLookVolume)
-static TAutoConsoleVariable<int32> CVarPPCinema(TEXT("s47.look.PPCinema"), 1,
- TEXT("LOOK-VOLUMES-20261123 (Tom 23 Nov): 1 (default) the Plaza cinema's exposure box (Config/TownRemodel/_look.json exposure.cinema: the hall +0.3 EV) is drawn, as a trim after the tone pass with the star sky kept; 0: as before (the box has no body and is never drawn). Live."));
-static TAutoConsoleVariable<int32> CVarPPFeed(TEXT("s47.look.PPFeed"), 1,
- TEXT("LOOK-VOLUMES-20261123 (Tom 23 Nov): 1 (default) the Feed & Seed's exposure box (_look.json exposure.feed: the building +0.3 EV) is drawn, as a trim after the tone pass with the star sky kept; 0: as before (never drawn). Live."));
-static TAutoConsoleVariable<int32> CVarPPSheriff(TEXT("s47.look.PPSheriff"), 1,
- TEXT("LOOK-VOLUMES-20261123 (Tom 23 Nov): 1 (default) the sheriff's substation's exposure box (_look.json exposure.sheriff: the building -0.2 EV) is drawn, as a trim after the tone pass with the star sky kept; 0: as before (never drawn). Live."));
+// LOOK-VOLUMES-20261123: exposure boxes burned in on (S47TownRemodel.h FLookVolume; toggleable via SetLookVolumeForTest).
+static bool bPPCinema = true;
+static bool bPPFeed = true;
+static bool bPPSheriff = true;
 // ASYNC-TOWN-20261123 (S47TownRemodel.h ArmPreload)
 static TAutoConsoleVariable<int32> CVarAsyncTown(TEXT("s47.startup.AsyncTown"), 1,
  TEXT("ASYNC-TOWN-20261123: 1 (default) every asset the four rebuilt buildings' Init loads by name (their parts, with the materials and textures they bring, the step and walk materials, the shared meshes) is asked for asynchronously when the map's world starts, and Init waits only for what has not come in yet; 0 exactly as before (Init loads each one synchronously as it comes to it). -S47NoAsyncTown: 0. Read at each map load and at Init."));
@@ -214,9 +211,9 @@ namespace
   return Mat && Mat->GetScalarParameterValue(FName(TEXT("SkyKeep")), Keep) ? Mat : nullptr;
  }
  // The switch for a building's boxes (null: none, as the radio station)
- TAutoConsoleVariable<int32>* PPSwitch(const FString& Id)
+ bool* PPSwitch(const FString& Id)
  {
-  return Id == TEXT("cinema") ? &CVarPPCinema : Id == TEXT("feed") ? &CVarPPFeed : Id == TEXT("sheriff") ? &CVarPPSheriff : nullptr;
+  return Id == TEXT("cinema") ? &bPPCinema : Id == TEXT("feed") ? &bPPFeed : Id == TEXT("sheriff") ? &bPPSheriff : nullptr;
  }
 
  FString MeshPath(const FPlan& P, const FString& Part) { return FString::Printf(TEXT("/Game/TownRemodel/%s%s/%s.%s"), P.bSide ? TEXT("_Forced_") : TEXT(""), P.D->Access, *Part, *Part); }
@@ -3236,8 +3233,8 @@ void Update(US47Main* M)
   // LOOK-VOLUMES-20261123: its exposure boxes drawn while their place's switch is on (a body only then; changed on the change only)
   if (!B.Exposure.IsEmpty())
   {
-   const TAutoConsoleVariable<int32>* Sw = PPSwitch(B.Plan.Id);
-   const bool bWant = Sw && Sw->GetValueOnGameThread() != 0;
+   const bool* Sw = PPSwitch(B.Plan.Id);
+   const bool bWant = Sw && *Sw;
    for (FExposureRt& X : B.Exposure)
    {
     const int32 Alive = bWant && X.Mid.IsValid() && X.Pp.IsValid() ? 1 : 0;
@@ -3455,12 +3452,12 @@ bool WorldTest(US47Main* M, TArray<FString>& Lines)
   Check(V.bAlive == V.bWanted && (V.bAlive ? V.bBody && Mid.bEyeIn && V.SkyKeep >= 100 && !V.bBias : !V.bBody),
    FString::Printf(TEXT("%s's exposure box in %s (%s %d): drawn %d, a body %d, its middle found in it %d (%.0f cm), SkyKeep %.0f, exposure bias %d"),
     *V.Building, *V.Room, *V.Cvar, V.bWanted ? 1 : 0, V.bAlive ? 1 : 0, V.bBody ? 1 : 0, Mid.bEyeIn ? 1 : 0, Mid.Distance, V.SkyKeep, V.bBias ? 1 : 0));
-  if (IConsoleVariable* Sw = V.Cvar.IsEmpty() ? nullptr : IConsoleManager::Get().FindConsoleVariable(*V.Cvar))
+  if (bool* Sw = PPSwitch(V.Building))
   {
-   const int32 Was = Sw->GetInt();
-   Sw->Set(Was ? 0 : 1, ECVF_SetByConsole); Update(M);
+   const int32 Was = *Sw ? 1 : 0;
+   *Sw = (Was == 0); Update(M);
    const bool bTurned = LookVolumes(FVector::ZeroVector).ContainsByPredicate([&V, Was](const FLookVolume& O) { return O.Building == V.Building && O.Room == V.Room && O.bBody == (Was == 0) && O.bAlive == (Was == 0); });
-   Sw->Set(Was, ECVF_SetByConsole); Update(M);
+   *Sw = (Was != 0); Update(M);
    const bool bBack = LookVolumes(FVector::ZeroVector).ContainsByPredicate([&V](const FLookVolume& O) { return O.Building == V.Building && O.Room == V.Room && O.bBody == V.bBody && O.bAlive == V.bAlive; });
    Check(bTurned && bBack, FString::Printf(TEXT("%s's exposure box in %s: %s turned to %d and back, its body follows (%d, %d)"), *V.Building, *V.Room, *V.Cvar, Was ? 0 : 1, bTurned ? 1 : 0, bBack ? 1 : 0));
   }
@@ -3866,8 +3863,13 @@ TArray<FTourView> TourViews()
 
 const TCHAR* LookVolumeCvar(const FString& Building)
 {
- const TAutoConsoleVariable<int32>* Sw = PPSwitch(Building);
- return Sw == &CVarPPCinema ? TEXT("s47.look.PPCinema") : Sw == &CVarPPFeed ? TEXT("s47.look.PPFeed") : Sw == &CVarPPSheriff ? TEXT("s47.look.PPSheriff") : TEXT("");
+ const bool* Sw = PPSwitch(Building);
+ return Sw == &bPPCinema ? TEXT("PPCinema") : Sw == &bPPFeed ? TEXT("PPFeed") : Sw == &bPPSheriff ? TEXT("PPSheriff") : TEXT("");
+}
+
+void SetLookVolumeForTest(const FString& Building, bool bOn)
+{
+ if (bool* Sw = PPSwitch(Building)) *Sw = bOn;
 }
 
 TArray<FLookVolume> LookVolumes(const FVector& EyeUE)
@@ -3877,14 +3879,14 @@ TArray<FLookVolume> LookVolumes(const FVector& EyeUE)
  {
   const FBuilt& B = Pair.Value;
   if (!B.bOn) continue;
-  const TAutoConsoleVariable<int32>* Sw = PPSwitch(B.Plan.Id);
+  const bool* Sw = PPSwitch(B.Plan.Id);
   for (const FExposureRt& X : B.Exposure)
   {
    FLookVolume V;
    V.Building = B.Plan.Id; V.Room = X.Room; V.Cvar = LookVolumeCvar(B.Plan.Id); V.Ev = X.Ev;
    const FTrim T = TrimOf(X.Ev);
    V.Gain = T.Gain; V.Gamma = T.Gamma;
-   V.bWanted = Sw && Sw->GetValueOnGameThread() != 0;
+   V.bWanted = Sw && *Sw;
    V.bAlive = X.Alive == 1;
    UPostProcessComponent* Pp = X.Pp.Get();
    const FS47StationLook::FVolumeState St = FS47StationLook::StateOf(Pp, X.Box.Get(), X.Mid.Get(), EyeUE);
@@ -3936,9 +3938,9 @@ bool SelfTest(TArray<FString>& Lines)
     }
    }
   bool bSwitches = true;
-  for (const TAutoConsoleVariable<int32>* Sw : { &CVarPPCinema, &CVarPPFeed, &CVarPPSheriff }) { const int32 V = Sw->GetValueOnGameThread(); bSwitches &= V == 0 || V == 1; }
-  Check(N > 0 && Bad == 0 && bSwitches && TrimSkyKeep >= 100, FString::Printf(TEXT("look volumes: %d exposures in _look.json drawn as trims (darker by a gain, lighter by a gamma: black kept, white not blown), SkyKeep %.0f (the star sky kept); s47.look.PPCinema %d, PPFeed %d, PPSheriff %d%s"),
-   N, TrimSkyKeep, CVarPPCinema.GetValueOnGameThread(), CVarPPFeed.GetValueOnGameThread(), CVarPPSheriff.GetValueOnGameThread(), *Worst));
+  for (const bool* Sw : { &bPPCinema, &bPPFeed, &bPPSheriff }) { const int32 V = *Sw ? 1 : 0; bSwitches &= V == 0 || V == 1; }
+  Check(N > 0 && Bad == 0 && bSwitches && TrimSkyKeep >= 100, FString::Printf(TEXT("look volumes: %d exposures in _look.json drawn as trims (darker by a gain, lighter by a gamma: black kept, white not blown), SkyKeep %.0f (the star sky kept); PPCinema %d, PPFeed %d, PPSheriff %d%s"),
+   N, TrimSkyKeep, bPPCinema ? 1 : 0, bPPFeed ? 1 : 0, bPPSheriff ? 1 : 0, *Worst));
  }
  // ASYNC-TOWN-20261123: the preload's list, built from the contracts that are there (no world, nothing loaded, imported or not): each
  // building's parts first in its contract's order, its step and walk materials, the shared meshes and materials Stand loads by name;

@@ -242,8 +242,8 @@ public:
 		}
 	};
 	static FPhotoK PhotoStrength();
-	/** s47.look.GasPhoto (the master of every PHOTO part, not only these) set 0..1 and turned between 0 and 1 (F10's before and after
-	 *  lines): true when now on. Nothing saved. */
+	/** Master look strength (0..1, burned-in default 1.0; settable for F10 before/after sweeps). Nothing saved. */
+	static double PhotoMasterValue();
 	static void SetPhotoMaster(double V);
 	static bool TogglePhoto();
 	/** gas_look.json's "photo"."shop" over the defaults; false when the file does not read (the defaults stand). */

@@ -2,13 +2,13 @@
 #include "S47CountyMap.h"
 #include "S47OneStation.h"
 #include "S47CalicheLift.h"
+#include "S47StationLook.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
 #include "Math/RandomStream.h"
 #include "Math/RotationMatrix.h"
@@ -30,25 +30,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47StationShelves, Log, All);
 // A named namespace, not an anonymous one: unity builds put several files in one translation unit.
 namespace S47StationShelvesLocal
 {
-	const TCHAR* MasterName = TEXT("s47.look.GasPhoto");
 	const TCHAR* StationId = TEXT("gasStation");
 	const TCHAR* CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
 
-	TAutoConsoleVariable<float> CvShelves(TEXT("s47.look.GasPhoto.Shelves"), 1.f,
-		TEXT("LOOK-PLAN L-11 (times s47.look.GasPhoto): the Caliche shop's shelves look used: crooked paper price tags along the decks, some missing; single packages knocked over, on their side or pulled askew in the gaps; overstock cartons on the gondola tops (Config/Props/gas_shop_photo.json shelves). Decoration only, nothing the stock code counts; 0..1, 0: exactly as d312."));
-
-	// The shared master: whoever defines it first (S47StationSurfaces, S47StationExterior, S47StationLook); registered here only if none has.
-	IConsoleVariable* Master()
-	{
-		static IConsoleVariable* Found = nullptr;
-		if (!Found)
-		{
-			Found = IConsoleManager::Get().FindConsoleVariable(MasterName);
-			if (!Found) Found = IConsoleManager::Get().RegisterConsoleVariable(MasterName, 1.f,
-				TEXT("LOOK-PLAN (night 7-8 Dec): the Caliche gas station and its shop as a 1986 photograph, master 0..1 (each item has its own s47.look.GasPhoto.<item>); 0: exactly as d312."), ECVF_Default);
-		}
-		return Found;
-	}
+	float ShelvesK = 1.f;
 	double Unit(float V) { return FMath::IsFinite(V) ? FMath::Clamp(double(V), 0.0, 1.0) : 0.0; }
 
 	FString FilePath() { return FPaths::ProjectConfigDir() / TEXT("Props") / TEXT("gas_shop_photo.json"); }
@@ -352,8 +337,7 @@ double S47StationShelves::StrengthOf(float MasterValue, float ShelvesValue)
 
 double S47StationShelves::Strength()
 {
-	const IConsoleVariable* V = S47ShelfL::Master();
-	return StrengthOf(V ? V->GetFloat() : 1.f, S47ShelfL::CvShelves.GetValueOnGameThread());
+	return StrengthOf(float(FS47StationLook::PhotoMasterValue()), S47ShelfL::ShelvesK);
 }
 
 void S47StationShelves::TagsAlong(const FConfig& C, int32 RunIndex, double Length, TArray<FTag>& Out)
@@ -401,8 +385,8 @@ FVector S47StationShelves::PlaceOnDeck(const FQuat& Q, const FVector& LocalCentr
 
 bool S47StationShelves::Toggle()
 {
-	const bool bOn = S47ShelfL::CvShelves.GetValueOnGameThread() < .5f;
-	S47ShelfL::CvShelves->Set(bOn ? 1.f : 0.f, ECVF_SetByConsole);
+	const bool bOn = S47ShelfL::ShelvesK < .5f;
+	S47ShelfL::ShelvesK = bOn ? 1.f : 0.f;
 	return bOn;
 }
 

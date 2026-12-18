@@ -1,11 +1,11 @@
 #include "S47StationExterior.h"
 #include "S47OneStation.h"
+#include "S47StationLook.h"
 
 #include "Components/RectLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
@@ -23,34 +23,12 @@ namespace S47StationExteriorLocal
 {
 	const TCHAR* CanopyId = TEXT("gasCanopyTubes");
 	const TCHAR* SignId = TEXT("gasSignFaces");
-	const TCHAR* MasterName = TEXT("s47.look.GasPhoto");
 
-	TAutoConsoleVariable<float> CvCanopy(TEXT("s47.look.GasPhoto.Canopy"), 1.f,
-		TEXT("LOOK-PLAN L-04 (times s47.look.GasPhoto): the Caliche gas station's canopy lamps warm white instead of sodium orange at the same luminance, pools under the canopy (the soft fill down, the main tube's barn doors in), their own scattering thinner (gas_look.json photo.exterior.canopy), 0..1; 0: exactly as d312. The global fog, the fog pockets and the star sky are not touched."));
-	TAutoConsoleVariable<float> CvNeon(TEXT("s47.look.GasPhoto.Neon"), 1.f,
-		TEXT("LOOK-PLAN L-07 (times s47.look.GasPhoto): the roadside sign's neon lights its box, the pole and the ground red and blue, the DIESEL tube flutters faintly, the price board dimmed to old yellowed plastic (gas_look.json photo.exterior.neon), 0..1; 0: exactly as d312."));
+	float CanopyK = 1.f;
+	float NeonK = 1.f;
 
-	// The shared master: whoever defines it first. Another module's TAutoConsoleVariable is registered at load, before any step, and
-	// is found; if none does, it is registered here, once.
-	IConsoleVariable* Master()
-	{
-		static IConsoleVariable* Found = nullptr;
-		if (!Found)
-		{
-			Found = IConsoleManager::Get().FindConsoleVariable(MasterName);
-			if (!Found) Found = IConsoleManager::Get().RegisterConsoleVariable(MasterName, 1.f,
-				TEXT("LOOK-PLAN (night 7-8 Dec): the Caliche gas station and its shop as a 1986 photograph, master 0..1 (each item has its own s47.look.GasPhoto.<item>); 0: exactly as d312."), ECVF_Default);
-		}
-		return Found;
-	}
 	double Unit(float V) { return FMath::IsFinite(V) ? FMath::Clamp(double(V), 0.0, 1.0) : 0.0; }
-	double MasterK() { const IConsoleVariable* V = Master(); return V ? Unit(V->GetFloat()) : 1.0; }
-	bool IsCalicheAAA()
-	{
-		static IConsoleVariable* V = nullptr;
-		if (!V) V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.CalicheAAA"));
-		return !V || V->GetInt() != 0;
-	}
+	double MasterK() { return FS47StationLook::PhotoMasterValue(); }
 
 	FString LookPath() { return FPaths::ProjectConfigDir() / TEXT("Props") / TEXT("gas_look.json"); }
 	FString TownPath() { return FPaths::ProjectConfigDir() / TEXT("Props") / TEXT("town.json"); }
@@ -280,7 +258,7 @@ namespace S47StationExteriorLocal
 			// (the scattering is the lamp's own as far as S47LampLift and S47Atmos are concerned: written once per change, they re-read it)
 			const float Haze = float(Kp.Haze * S47StationExterior::Toward(Cn.HazeScale, K));
 			if (!FMath::IsNearlyEqual(Kp.HazeSet, Haze, .0005f)) { R->SetVolumetricScatteringIntensity(Haze); Kp.HazeSet = Haze; }
-			const float ContactLen = K > 0 && IsCalicheAAA() ? 0.05f : 0.0f;
+			const float ContactLen = K > 0 ? 0.05f : 0.0f;
 			if (!FMath::IsNearlyEqual(R->ContactShadowLength, ContactLen, 1e-4f)) { R->ContactShadowLength = ContactLen; R->MarkRenderStateDirty(); }
 		}
 	}
@@ -429,20 +407,20 @@ bool S47StationExterior::ReadFile(FConfig& Out, FString* Error)
 	return true;
 }
 
-double S47StationExterior::CanopyStrength() { return S47SExtL::MasterK() * S47SExtL::Unit(S47SExtL::CvCanopy.GetValueOnGameThread()); }
-double S47StationExterior::NeonStrength() { return S47SExtL::MasterK() * S47SExtL::Unit(S47SExtL::CvNeon.GetValueOnGameThread()); }
+double S47StationExterior::CanopyStrength() { return S47SExtL::MasterK() * S47SExtL::Unit(S47SExtL::CanopyK); }
+double S47StationExterior::NeonStrength() { return S47SExtL::MasterK() * S47SExtL::Unit(S47SExtL::NeonK); }
 
 bool S47StationExterior::ToggleCanopy()
 {
-	const bool bOn = S47SExtL::CvCanopy.GetValueOnGameThread() < .5f;
-	S47SExtL::CvCanopy->Set(bOn ? 1.f : 0.f, ECVF_SetByConsole);
+	const bool bOn = S47SExtL::CanopyK < .5f;
+	S47SExtL::CanopyK = bOn ? 1.f : 0.f;
 	return bOn;
 }
 
 bool S47StationExterior::ToggleNeon()
 {
-	const bool bOn = S47SExtL::CvNeon.GetValueOnGameThread() < .5f;
-	S47SExtL::CvNeon->Set(bOn ? 1.f : 0.f, ECVF_SetByConsole);
+	const bool bOn = S47SExtL::NeonK < .5f;
+	S47SExtL::NeonK = bOn ? 1.f : 0.f;
 	return bOn;
 }
 
@@ -514,7 +492,7 @@ void S47StationExterior::Step(US47Main* M)
 	if (Sign && S.Sign.Get() != Sign) { S.WashRed.Reset(); S.WashBlue.Reset(); S47SExtL::GatherSign(S, Sign); }
 
 	// the canopy: only when its strength changes (nothing at all while it has never been on: the file's look exactly)
-	const int32 AaaOn = bFree && S47SExtL::IsCalicheAAA() ? 1 : 0;
+	const int32 AaaOn = bFree ? 1 : 0;
 	if (Canopy && (Kc != S.CanopyApplied || AaaOn != S.AAAApplied))
 	{
 		if (S.CanopyApplied < 0 && Kc <= 0) { S.CanopyApplied = 0; S.AAAApplied = AaaOn; }

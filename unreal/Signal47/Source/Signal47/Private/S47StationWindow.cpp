@@ -9,7 +9,6 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -30,7 +29,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47StationWindow, Log, All);
 namespace S47StationWindowLocal
 {
 	using S47StationWindow::FConfig;
-	const TCHAR* MasterName = TEXT("s47.look.GasPhoto");
 	const TCHAR* PBaseColor = TEXT("BaseColorFactor"); // Interchange's glTF parameters (InterchangeGLTFMaterial.h), in M_Default
 	const TCHAR* PMetallic = TEXT("MetallicFactor");
 	const TCHAR* PRough = TEXT("RoughnessFactor");
@@ -44,20 +42,7 @@ namespace S47StationWindowLocal
 	constexpr float RSpecularNight = 1.f;
 	const TCHAR* LiftPaneId = TEXT("lift:StoreFront");
 
-	TAutoConsoleVariable<float> CvWindow(TEXT("s47.look.GasPhoto.Window"), 1.f,
-		TEXT("LOOK-PLAN L-12 (times s47.look.GasPhoto, and the shop tubes' level: night only, gone at a power cut): the shop's night window and the door's glass reflect the room faintly (a half-silvered M_GlassNight, about a tenth back, the forecourt still seen through it) with Lumen's front-layer translucency reflections in the shop (Config/Props/gas_shop_photo.json window), 0..1; 0: exactly as d312."));
-
-	IConsoleVariable* Master()
-	{
-		static IConsoleVariable* Found = nullptr;
-		if (!Found)
-		{
-			Found = IConsoleManager::Get().FindConsoleVariable(MasterName);
-			if (!Found) Found = IConsoleManager::Get().RegisterConsoleVariable(MasterName, 1.f,
-				TEXT("LOOK-PLAN (night 7-8 Dec): the Caliche gas station and its shop as a 1986 photograph, master 0..1 (each item has its own s47.look.GasPhoto.<item>); 0: exactly as d312."), ECVF_Default);
-		}
-		return Found;
-	}
+	float WindowK = 1.f;
 	double Unit(float V) { return FMath::IsFinite(V) ? FMath::Clamp(double(V), 0.0, 1.0) : 0.0; }
 	FString FilePath() { return FPaths::ProjectConfigDir() / TEXT("Props") / TEXT("gas_shop_photo.json"); }
 	double Num(const TSharedPtr<FJsonObject>& O, const TCHAR* K, double Default) { double D; return O->TryGetNumberField(K, D) && FMath::IsFinite(D) ? D : Default; }
@@ -279,14 +264,13 @@ double S47StationWindow::StrengthOf(float MasterValue, float WindowValue, float 
 
 double S47StationWindow::Strength(const FConfig& C)
 {
-	const IConsoleVariable* V = S47WinL::Master();
-	return StrengthOf(V ? V->GetFloat() : 1.f, S47WinL::CvWindow.GetValueOnGameThread(), AS47Props::LitLevel(C.Light));
+	return StrengthOf(float(FS47StationLook::PhotoMasterValue()), S47WinL::WindowK, AS47Props::LitLevel(C.Light));
 }
 
 bool S47StationWindow::Toggle()
 {
-	const bool bOn = S47WinL::CvWindow.GetValueOnGameThread() < .5f;
-	S47WinL::CvWindow->Set(bOn ? 1.f : 0.f, ECVF_SetByConsole);
+	const bool bOn = S47WinL::WindowK < .5f;
+	S47WinL::WindowK = bOn ? 1.f : 0.f;
 	return bOn;
 }
 

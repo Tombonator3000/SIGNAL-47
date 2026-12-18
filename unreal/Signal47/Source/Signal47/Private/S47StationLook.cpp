@@ -40,30 +40,12 @@ namespace S47StationLookLocal
 	const TCHAR* StationId = TEXT("gasStation");
 	FString FilePath() { return FPaths::ProjectConfigDir() / TEXT("Props") / TEXT("gas_look.json"); }
 
-	// GAS-EXPOSURE-20261123 (S47StationLook.h FExposure): the shop's own light, a master and a cvar for each change
-	TAutoConsoleVariable<float> CvGasExposure(TEXT("s47.look.GasExposure"), 1.f,
-		TEXT("GAS-EXPOSURE-20261123: the Caliche gas station's shop brought down toward Tom's 1980s photographs by its own light (Config/Props/gas_look.json \"exposure\"), 0..1; 0: the shop exactly as before. Freeform only; the camera's exposure, the star sky, the sky and the sun are not touched."));
-	TAutoConsoleVariable<float> CvGasLamps(TEXT("s47.look.GasExposure.Lamps"), 1.f,
-		TEXT("GAS-EXPOSURE: the shop's ceiling tubes' light and the cooler's lamp at the file's lumens (1) or as before (0), 0..1."));
-	TAutoConsoleVariable<float> CvGasColour(TEXT("s47.look.GasExposure.Colour"), 1.f,
-		TEXT("GAS-EXPOSURE: the shop's ceiling tubes shine the file's tube_colour (1) or the old, more orange one (0), 0..1."));
-	TAutoConsoleVariable<float> CvGasGlow(TEXT("s47.look.GasExposure.Glow"), 1.f,
-		TEXT("GAS-EXPOSURE: the tubes' own glow and the cooler's at the file's (1) or as before (0), 0..1."));
-	double Unit(float V) { return FMath::IsFinite(V) ? FMath::Clamp(double(V), 0.0, 1.0) : 0.0; }
-	// GAS-COOL-20261123 (GAS-STATION-LIFT-02, S47StationLook.h FCool): the shop's cool light and its own photograph, drawn at last
-	TAutoConsoleVariable<float> CvGasCool(TEXT("s47.look.GasCool"), 1.f,
-		TEXT("GAS-COOL-20261123 (GAS-STATION-LIFT-02): the Caliche gas station's shop toward Tom's 1980s photographs: cool white fluorescent tubes and glow, and the shop's own grade drawn at last (a fixed exposure trim and shoulder after the tone pass, less colour, lifted blacks; Config/Props/gas_look.json \"cool\"), 0..1; 0: exactly as d184. Freeform only; the star sky is never graded (SkyKeep) and the camera's exposure is not touched."));
-	TAutoConsoleVariable<float> CvGasCoolLight(TEXT("s47.look.GasCool.Light"), 1.f,
-		TEXT("GAS-COOL: every ceiling tube of the gas station (the shop's and the bay's) shines the file's cool white and its glow is tinted to it (1), or as before (0), 0..1."));
-	TAutoConsoleVariable<float> CvGasCoolGrade(TEXT("s47.look.GasCool.Grade"), 1.f,
-		TEXT("GAS-COOL: the shop's grade drawn at the file's cool values (1: its box given a query-only body so the engine finds the eye in it), or not drawn, as in d184 (0), 0..1."));
-	// LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja»): the forecourt's sphere drawn at last (S47StationLook.h); 0: as before, never drawn
-	TAutoConsoleVariable<int32> CvPPForecourt(TEXT("s47.look.PPForecourt"), 1,
-		TEXT("LOOK-VOLUMES-20261123 (Tom 23 Nov): 1 (default) the Caliche gas station's forecourt grade (Config/Props/gas_look.json \"exterior\": a warm 1980s photograph round the canopy, a 24 m sphere with an 8 m blend) is drawn, its sphere given a query-only body that answers no channel, the star sky kept (SkyKeep); 0: as before (no body: never drawn since UE 5.8). Freeform only."));
-	// D323 Caliche AAA Lookdev: real Unreal Filmic Bloom (BM_SOG) + GTAO + contact shadows before M_WebTone
-	TAutoConsoleVariable<int32> CvCalicheAAA(TEXT("s47.look.CalicheAAA"), 1,
-		TEXT("D323 Caliche AAA Lookdev: 1 enables Unreal BM_SOG bloom (threshold 1.75), shop ambient occlusion (0.40), and contact shadows on shop/canopy lights; 0 reverts to D322 look."));
-	bool IsCalicheAAA() { return CvCalicheAAA.GetValueOnGameThread() != 0; }
+	// GAS-EXPOSURE-20261123 (S47StationLook.h FExposure), GAS-COOL-20261123 (FCool), LOOK-VOLUMES-20261123, D323 Caliche AAA:
+	// burned-in defaults (1.0 / true), with runtime masters kept for F10 before/after comparisons.
+	double ExposureMaster = 1.0;
+	double CoolMaster = 1.0;
+	double PhotoMaster = 1.0;
+	bool bPPForecourt = true;
 	void ApplyCalicheAAAVolume(FPostProcessSettings& S, bool bShop, bool bOn, bool bFallbackBloomOverride, double FallbackBloom)
 	{
 		if (bOn)
@@ -119,31 +101,7 @@ namespace S47StationLookLocal
 		return G;
 	}
 
-	// PHOTO-20261207 (LOOK-PLAN L-01, L-02, L-05, L-09; S47StationLook.h FPhoto): s47.look.GasPhoto is the master of every agent's
-	// PHOTO part (the shop's lights here, the forecourt, the surfaces elsewhere), so it is found, or made once, never defined twice
-	IConsoleVariable* PhotoMaster()
-	{
-		static IConsoleVariable* V = nullptr;
-		if (!V) V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasPhoto"));
-		if (!V) V = IConsoleManager::Get().RegisterConsoleVariable(TEXT("s47.look.GasPhoto"), 1.f,
-			TEXT("PHOTO-20261207 (LOOK-PLAN): the Caliche gas station and its shop toward a real 1986 night photograph, the master of every s47.look.GasPhoto.* part, 0..1; 0: exactly as d312. The star sky, global fog and the camera's exposure are not touched."), ECVF_Default);
-		return V;
-	}
-	TAutoConsoleVariable<float> CvPhotoTubeGlow(TEXT("s47.look.GasPhoto.TubeGlow"), 1.f,
-		TEXT("PHOTO L-01: the shop's ceiling tubes glow as tubes (their emissive up over exposure.glow, a soft halo along each, a spot on the ceiling round it) (1) or as before (0), 0..1; times s47.look.GasPhoto."));
-	TAutoConsoleVariable<float> CvPhotoFixtures(TEXT("s47.look.GasPhoto.Fixtures"), 1.f,
-		TEXT("PHOTO L-02: each ceiling tube of the shop a tube-sized source with tighter barn doors (pools under the fixtures, falloff between them, shadows under the shelf edges) and two old tubes off-colour (1), or the file's broad sources (0), 0..1; times s47.look.GasPhoto."));
-	TAutoConsoleVariable<float> CvPhotoSpill(TEXT("s47.look.GasPhoto.Spill"), 1.f,
-		TEXT("PHOTO L-05: the storefront's spill on the pavement and the side wall down and the tubes' colour (1), or as before (0), 0..1; times s47.look.GasPhoto."));
-	TAutoConsoleVariable<float> CvPhotoCooler(TEXT("s47.look.GasPhoto.Cooler"), 1.f,
-		TEXT("PHOTO L-09: the back wall cooler the coldest and brightest surface of the room, its glow and lamp up (1), or as before (0), 0..1; times s47.look.GasPhoto."));
-	// PHOTO-R3-20261207 (round 3 against the 1986 photo: the room too even, the floor's highlight blown, the tubes not the brightest)
-	TAutoConsoleVariable<float> CvPhotoFalloff(TEXT("s47.look.GasPhoto.Falloff"), 1.f,
-		TEXT("PHOTO-R3: the shop's light falls off: each ceiling tube reaches less far, Lumen's bounce from them and the cooler's lamp turned down, deeper barn doors, the cooler's lamp shorter, the tubes' glow out of Lumen's scene (gas_look.json photo.shop.falloff): brighter pools under the tubes, darker walls, corners and upper wall (1), or as before (0), 0..1; times s47.look.GasPhoto."));
-	TAutoConsoleVariable<float> CvPhotoGrade(TEXT("s47.look.GasPhoto.Grade"), 1.f,
-		TEXT("PHOTO-R3: the shop's drawn grade a little more contrast and darker mids (photo.shop.grade; black kept lifted, white under the shoulder) (1), or the cool grade as before (0), 0..1; times s47.look.GasPhoto. Only while s47.look.GasCool's grade draws."));
-	TAutoConsoleVariable<float> CvPhotoSpecular(TEXT("s47.look.GasPhoto.Specular"), 1.f,
-		TEXT("PHOTO-R3: the shop's ceiling tubes, their ceiling spots and the cooler's lamp with less specular (photo.shop.specular): no blown highlight on the waxed floor (1), or as before (0), 0..1; times s47.look.GasPhoto."));
+	// PHOTO-20261207 (LOOK-PLAN L-01, L-02, L-05, L-09; S47StationLook.h FPhoto): burned in (master controlled via FS47StationLook::PhotoMaster)
 	// The photo's factors drawn at a strength: 1 each (as before) at 0, the file's at 1
 	struct FPhotoGains { float Glow = 1.f, Lumens = 1.f, Spill = 1.f, Cooler = 1.f; };
 	FPhotoGains PhotoGains(const FS47StationLook::FPhoto& P, const FS47StationLook::FPhotoK& K)
@@ -398,12 +356,12 @@ FS47StationLook::FVolumeState FS47StationLook::StateOf(UPostProcessComponent* P,
 
 void FS47StationLook::SetForecourt(bool bAlive)
 {
-	SSL::CvPPForecourt.AsVariable()->Set(bAlive ? 1 : 0, ECVF_SetByConsole);
+	SSL::bPPForecourt = bAlive;
 }
 
 bool FS47StationLook::ForecourtWanted()
 {
-	return SSL::CvPPForecourt.GetValueOnGameThread() != 0;
+	return SSL::bPPForecourt;
 }
 
 FS47StationLook::FVolumeState FS47StationLook::Forecourt(const FVector& EyeUE)
@@ -415,22 +373,22 @@ FS47StationLook::FVolumeState FS47StationLook::Forecourt(const FVector& EyeUE)
 
 FS47StationLook::FExposureK FS47StationLook::ExposureStrength()
 {
-	const double Master = SSL::Unit(SSL::CvGasExposure.GetValueOnGameThread());
+	const double Master = SSL::ExposureMaster;
 	FExposureK K;
-	K.Lamps = Master * SSL::Unit(SSL::CvGasLamps.GetValueOnGameThread());
-	K.Colour = Master * SSL::Unit(SSL::CvGasColour.GetValueOnGameThread());
-	K.Glow = Master * SSL::Unit(SSL::CvGasGlow.GetValueOnGameThread());
+	K.Lamps = Master;
+	K.Colour = Master;
+	K.Glow = Master;
 	return K;
 }
 
 void FS47StationLook::SetExposureMaster(double V)
 {
-	SSL::CvGasExposure.AsVariable()->Set(float(FMath::IsFinite(V) ? FMath::Clamp(V, 0.0, 1.0) : 1.0), ECVF_SetByConsole);
+	SSL::ExposureMaster = FMath::IsFinite(V) ? FMath::Clamp(V, 0.0, 1.0) : 1.0;
 }
 
 bool FS47StationLook::ToggleExposure()
 {
-	const bool bOn = SSL::Unit(SSL::CvGasExposure.GetValueOnGameThread()) <= 0;
+	const bool bOn = SSL::ExposureMaster <= 0.0;
 	SetExposureMaster(bOn ? 1.0 : 0.0);
 	return bOn;
 }
@@ -454,21 +412,21 @@ FS47StationLook::FLook FS47StationLook::FCool::Defaults()
 
 FS47StationLook::FCoolK FS47StationLook::CoolStrength()
 {
-	const double Master = SSL::Unit(SSL::CvGasCool.GetValueOnGameThread());
+	const double Master = SSL::CoolMaster;
 	FCoolK K;
-	K.Light = Master * SSL::Unit(SSL::CvGasCoolLight.GetValueOnGameThread());
-	K.Grade = Master * SSL::Unit(SSL::CvGasCoolGrade.GetValueOnGameThread());
+	K.Light = Master;
+	K.Grade = Master;
 	return K;
 }
 
 void FS47StationLook::SetCoolMaster(double V)
 {
-	SSL::CvGasCool.AsVariable()->Set(float(FMath::IsFinite(V) ? FMath::Clamp(V, 0.0, 1.0) : 1.0), ECVF_SetByConsole);
+	SSL::CoolMaster = FMath::IsFinite(V) ? FMath::Clamp(V, 0.0, 1.0) : 1.0;
 }
 
 bool FS47StationLook::ToggleCool()
 {
-	const bool bOn = SSL::Unit(SSL::CvGasCool.GetValueOnGameThread()) <= 0;
+	const bool bOn = SSL::CoolMaster <= 0.0;
 	SetCoolMaster(bOn ? 1.0 : 0.0);
 	return bOn;
 }
@@ -504,22 +462,26 @@ FS47StationLook::FPhoto FS47StationLook::FPhoto::Defaults()
 
 FS47StationLook::FPhotoK FS47StationLook::PhotoStrength()
 {
-	IConsoleVariable* V = SSL::PhotoMaster();
-	const double Master = V ? SSL::Unit(V->GetFloat()) : 1.0;
+	const double Master = SSL::PhotoMaster;
 	FPhotoK K;
-	K.TubeGlow = Master * SSL::Unit(SSL::CvPhotoTubeGlow.GetValueOnGameThread());
-	K.Fixtures = Master * SSL::Unit(SSL::CvPhotoFixtures.GetValueOnGameThread());
-	K.Spill = Master * SSL::Unit(SSL::CvPhotoSpill.GetValueOnGameThread());
-	K.Cooler = Master * SSL::Unit(SSL::CvPhotoCooler.GetValueOnGameThread());
-	K.Falloff = Master * SSL::Unit(SSL::CvPhotoFalloff.GetValueOnGameThread());
-	K.Grade = Master * SSL::Unit(SSL::CvPhotoGrade.GetValueOnGameThread());
-	K.Specular = Master * SSL::Unit(SSL::CvPhotoSpecular.GetValueOnGameThread());
+	K.TubeGlow = Master;
+	K.Fixtures = Master;
+	K.Spill = Master;
+	K.Cooler = Master;
+	K.Falloff = Master;
+	K.Grade = Master;
+	K.Specular = Master;
 	return K;
+}
+
+double FS47StationLook::PhotoMasterValue()
+{
+	return SSL::PhotoMaster;
 }
 
 void FS47StationLook::SetPhotoMaster(double V)
 {
-	if (IConsoleVariable* C = SSL::PhotoMaster()) C->Set(float(FMath::IsFinite(V) ? FMath::Clamp(V, 0.0, 1.0) : 1.0), ECVF_SetByConsole);
+	SSL::PhotoMaster = FMath::IsFinite(V) ? FMath::Clamp(V, 0.0, 1.0) : 1.0;
 }
 
 double FS47StationLook::FixtureReach(const FPhoto& P, int32 Lamp, double FileCm, double K)
@@ -549,8 +511,7 @@ double FS47StationLook::GlowCap(double K)
 
 bool FS47StationLook::TogglePhoto()
 {
-	IConsoleVariable* C = SSL::PhotoMaster();
-	const bool bNowOn = !C || SSL::Unit(C->GetFloat()) <= 0;
+	const bool bNowOn = SSL::PhotoMaster <= 0.0;
 	SetPhotoMaster(bNowOn ? 1.0 : 0.0);
 	return bNowOn;
 }
@@ -820,7 +781,7 @@ void FS47StationLook::StepExposure(UStaticMeshComponent* Station, bool bFree)
 	const bool bCoolerKept = !Own || !Station || (CoolerSlot != INDEX_NONE && Station->GetMaterial(CoolerSlot) == Own);
 	// PHOTO-20261207: and the photo's strength (s47.look.GasPhoto times its four)
 	const FPhotoK PK = bFree ? PhotoStrength() : FPhotoK();
-	const int32 AaaOn = bFree && SSL::IsCalicheAAA() ? 1 : 0;
+	const int32 AaaOn = bFree ? 1 : 0;
 	StepPhoto(Tubes, PK);
 	if (bAppliedOnce && K == Applied && CoolK == CoolLightApplied && PK == PhotoApplied && AaaOn == AAAExposureApplied && Tubes == TubesFor.Get() && Station == StationFor.Get() && bCoolerKept) return;
 	bAppliedOnce = true;
@@ -1165,7 +1126,7 @@ void FS47StationLook::StepCool(bool bFree)
 	const double Kg = K > 0 ? PhotoStrength().Grade : 0.0;
 	UPostProcessComponent* P = Volume.Get();
 	UBoxComponent* B = LookBox.Get();
-	const int32 AaaOn = bFree && SSL::IsCalicheAAA() ? 1 : 0;
+	const int32 AaaOn = bFree ? 1 : 0;
 	if (K != CoolGradeApplied || Kg != PhotoGradeApplied || AaaOn != AAACoolApplied || P != CoolFor.Get())
 	{
 		// (drawn before on this very volume: what to give back at 0; a new volume has the file's grade and no body already)
@@ -1244,7 +1205,7 @@ void FS47StationLook::StepForecourt(bool bFree)
 	UMaterialInstanceDynamic* Mid = OutMid.Get();
 	// (drawn only with its look material, which keeps the star sky: without one the engine's own grade is not drawn either, M_WebTone)
 	const int32 Want = bFree && P && Sphere && Mid && ForecourtWanted() ? 1 : 0;
-	const int32 AaaOn = Want && SSL::IsCalicheAAA() ? 1 : 0;
+	const int32 AaaOn = Want ? 1 : 0;
 	if (Want != ForecourtApplied || AaaOn != AAAForecourtApplied || P != ForecourtFor.Get())
 	{
 		ForecourtApplied = Want;

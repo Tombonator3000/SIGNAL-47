@@ -236,21 +236,22 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
  {
   static const TCHAR* const LookGroup = TEXT("Look volumes (M6)");
   // Building: the town remodel's id (none: the forecourt); View: the picture tour's contract view to stand in (S47TownRemodel::TourViews)
-  struct FLookView { const TCHAR* Label; const TCHAR* Note; const TCHAR* Cvar; const TCHAR* Building; const TCHAR* View; double Hour; int32 On; };
+  struct FLookView { const TCHAR* Label; const TCHAR* Note; const TCHAR* Key; const TCHAR* Building; const TCHAR* View; double Hour; int32 On; };
   static const FLookView LookViews[] = {
-   { TEXT("Forecourt: before"), TEXT("02:00 on the road south-east of the gas station, looking at the canopy and the shop (as Tom's target_exterior); s47.look.PPForecourt 0: as before, never drawn"), TEXT("s47.look.PPForecourt"), nullptr, nullptr, 2, 0 },
-   { TEXT("Forecourt: after"), TEXT("the same, s47.look.PPForecourt 1: the forecourt's warm 1980s grade drawn (24 m round the canopy, 8 m blend), the star sky kept"), TEXT("s47.look.PPForecourt"), nullptr, nullptr, 2, 1 },
-   { TEXT("Cinema hall: before"), TEXT("21:00, the house open, from the hall's door (the contract's view hall-from-door); s47.look.PPCinema 0: as before, never drawn"), TEXT("s47.look.PPCinema"), TEXT("cinema"), TEXT("cinema-view-hall-from-door-day"), 21, 0 },
-   { TEXT("Cinema hall: after"), TEXT("the same, s47.look.PPCinema 1: the hall's +0.3 EV drawn (a gamma after the tone pass: the mids up, black and white held), the sky kept"), TEXT("s47.look.PPCinema"), TEXT("cinema"), TEXT("cinema-view-hall-from-door-day"), 21, 1 },
-   { TEXT("Feed & Seed: before"), TEXT("11:00, open, from the door to the counter (the contract's view counter-from-door); s47.look.PPFeed 0: as before, never drawn"), TEXT("s47.look.PPFeed"), TEXT("feed"), TEXT("feed-view-counter-from-door-day"), 11, 0 },
-   { TEXT("Feed & Seed: after"), TEXT("the same, s47.look.PPFeed 1: the building's +0.3 EV drawn (a gamma after the tone pass), the sky through the windows kept"), TEXT("s47.look.PPFeed"), TEXT("feed"), TEXT("feed-view-counter-from-door-day"), 11, 1 },
-   { TEXT("Sheriff's office: before"), TEXT("22:00 in the lobby (the contract's view sheriff-lobby); s47.look.PPSheriff 0: as before, never drawn"), TEXT("s47.look.PPSheriff"), TEXT("sheriff"), TEXT("sheriff-view-sheriff-lobby-day"), 22, 0 },
-   { TEXT("Sheriff's office: after"), TEXT("the same, s47.look.PPSheriff 1: the building's -0.2 EV drawn (a gain after the tone pass: white and the mids down, black kept), the sky through the windows kept"), TEXT("s47.look.PPSheriff"), TEXT("sheriff"), TEXT("sheriff-view-sheriff-lobby-day"), 22, 1 },
+   { TEXT("Forecourt: before"), TEXT("02:00 on the road south-east of the gas station, looking at the canopy and the shop (as Tom's target_exterior); PPForecourt 0: as before, never drawn"), TEXT("PPForecourt"), nullptr, nullptr, 2, 0 },
+   { TEXT("Forecourt: after"), TEXT("the same, PPForecourt 1: the forecourt's warm 1980s grade drawn (24 m round the canopy, 8 m blend), the star sky kept"), TEXT("PPForecourt"), nullptr, nullptr, 2, 1 },
+   { TEXT("Cinema hall: before"), TEXT("21:00, the house open, from the hall's door (the contract's view hall-from-door); PPCinema 0: as before, never drawn"), TEXT("PPCinema"), TEXT("cinema"), TEXT("cinema-view-hall-from-door-day"), 21, 0 },
+   { TEXT("Cinema hall: after"), TEXT("the same, PPCinema 1: the hall's +0.3 EV drawn (a gamma after the tone pass: the mids up, black and white held), the sky kept"), TEXT("PPCinema"), TEXT("cinema"), TEXT("cinema-view-hall-from-door-day"), 21, 1 },
+   { TEXT("Feed & Seed: before"), TEXT("11:00, open, from the door to the counter (the contract's view counter-from-door); PPFeed 0: as before, never drawn"), TEXT("PPFeed"), TEXT("feed"), TEXT("feed-view-counter-from-door-day"), 11, 0 },
+   { TEXT("Feed & Seed: after"), TEXT("the same, PPFeed 1: the building's +0.3 EV drawn (a gamma after the tone pass), the sky through the windows kept"), TEXT("PPFeed"), TEXT("feed"), TEXT("feed-view-counter-from-door-day"), 11, 1 },
+   { TEXT("Sheriff's office: before"), TEXT("22:00 in the lobby (the contract's view sheriff-lobby); PPSheriff 0: as before, never drawn"), TEXT("PPSheriff"), TEXT("sheriff"), TEXT("sheriff-view-sheriff-lobby-day"), 22, 0 },
+   { TEXT("Sheriff's office: after"), TEXT("the same, PPSheriff 1: the building's -0.2 EV drawn (a gain after the tone pass: white and the mids down, black kept), the sky through the windows kept"), TEXT("PPSheriff"), TEXT("sheriff"), TEXT("sheriff-view-sheriff-lobby-day"), 22, 1 },
   };
   for (const FLookView& V : LookViews)
    E.AddFreeform(LookGroup, V.Label, V.Note, [this, &V]
    {
-    if (IConsoleVariable* Sw = IConsoleManager::Get().FindConsoleVariable(V.Cvar)) Sw->Set(V.On, ECVF_SetByConsole);
+    if (V.Building) S47TownRemodel::SetLookVolumeForTest(V.Building, V.On != 0);
+    else FS47StationLook::SetForecourt(V.On != 0);
     // where to stand and what to look at (three-space, the diner's area: Caliche); the forecourt's from the road, the rooms' the contract's
     FVector Feet(8000, 0, 2040), Look(7988, 0, 2058);
     bool bFloor = false, bLookY = false;
@@ -277,17 +278,17 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
       {
        const FS47StationLook::FVolumeState F = FS47StationLook::Forecourt(Eye);
        bAsSaid = F.bBuilt && (V.On ? F.bAlive && F.bBody && F.bEyeIn && F.SkyKeep >= 100 : !F.bBody);
-       Said = FString::Printf(TEXT("%s (%s %d): the volume %s, %s; the sphere %s a body, the eye %s it (%.0f cm), SkyKeep %.0f"), V.Label, V.Cvar, V.On,
+       Said = FString::Printf(TEXT("%s (%s %d): the volume %s, %s; the sphere %s a body, the eye %s it (%.0f cm), SkyKeep %.0f"), V.Label, V.Key, V.On,
         F.bBuilt ? TEXT("built") : TEXT("NOT built"), F.bAlive ? TEXT("drawn") : TEXT("not drawn"), F.bBody ? TEXT("has") : TEXT("has no"), F.bEyeIn ? TEXT("in") : TEXT("not in"), F.Distance, F.SkyKeep);
       }
       else
       {
-       Said = FString::Printf(TEXT("%s (%s %d): no exposure box"), V.Label, V.Cvar, V.On);
+       Said = FString::Printf(TEXT("%s (%s %d): no exposure box"), V.Label, V.Key, V.On);
        for (const S47TownRemodel::FLookVolume& L : S47TownRemodel::LookVolumes(Eye))
         if (L.Building == V.Building)
         {
          bAsSaid = V.On ? L.bAlive && L.bBody && L.bEyeIn && L.SkyKeep >= 100 && !L.bBias : !L.bBody;
-         Said = FString::Printf(TEXT("%s (%s %d): the box in %s %+.2f EV %s (gain %.3f, gamma %.3f); %s a body, the eye %s it (%.0f cm), SkyKeep %.0f"), V.Label, V.Cvar, V.On, *L.Room, L.Ev,
+         Said = FString::Printf(TEXT("%s (%s %d): the box in %s %+.2f EV %s (gain %.3f, gamma %.3f); %s a body, the eye %s it (%.0f cm), SkyKeep %.0f"), V.Label, V.Key, V.On, *L.Room, L.Ev,
           L.bAlive ? TEXT("drawn") : TEXT("not drawn"), L.Gain, L.Gamma, L.bBody ? TEXT("has") : TEXT("has no"), L.bEyeIn ? TEXT("in") : TEXT("not in"), L.Distance, L.SkyKeep);
          if (L.bEyeIn || !V.On) break;
         }

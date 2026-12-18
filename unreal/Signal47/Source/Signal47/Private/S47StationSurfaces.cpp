@@ -1,10 +1,10 @@
 #include "S47StationSurfaces.h"
 #include "S47OneStation.h"
+#include "S47StationLook.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
@@ -24,25 +24,6 @@ namespace S47StationSurfacesLocal
 	FString FilePath() { return FPaths::ProjectConfigDir() / TEXT("Props") / TEXT("gas_look.json"); }
 	const FString& StationId() { static const FString Id(TEXT("gasStation")); return Id; }
 
-	// The look plan's master switch (LOOK-PLAN: s47.look.GasPhoto, 0 turns every photo item off). Several modules read it; whichever
-	// declares it at start-up owns it, and this one only registers it at run time when nobody has (so it is never registered twice).
-	IConsoleVariable* Master()
-	{
-		static IConsoleVariable* V = nullptr;
-		if (!V)
-		{
-			V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasPhoto"));
-			if (!V) V = IConsoleManager::Get().RegisterConsoleVariable(TEXT("s47.look.GasPhoto"), 1.f,
-				TEXT("GAS-PHOTO-20261207 (LOOK-PLAN): the Caliche gas station and shop toward a real 1986 photograph, every item's master, 0..1; 0: exactly d312."), ECVF_Default);
-		}
-		return V;
-	}
-	TAutoConsoleVariable<float> CvFloor(TEXT("s47.look.GasPhoto.Floor"), 1.f,
-		TEXT("GAS-PHOTO L-03: the shop's VCT floor (the station's M_Vinyl) with a light wax sheen, browner and less salmon, deeper grout (Config/Props/gas_look.json photo.surfaces.floor), 0..1, times s47.look.GasPhoto; 0: the imported material, exactly d312."));
-	TAutoConsoleVariable<float> CvSurfaces(TEXT("s47.look.GasPhoto.Surfaces"), 1.f,
-		TEXT("GAS-PHOTO L-06: the shop's panelling and wood top finer in the grain and less orange, the counter's laminate a soft sheen, the ceiling tiles yellowed and uneven (photo.surfaces.wood, .laminate, .ceiling), 0..1, times s47.look.GasPhoto; 0: the imported materials."));
-	TAutoConsoleVariable<float> CvGrain(TEXT("s47.look.GasPhoto.Surfaces.Grain"), 1.f,
-		TEXT("GAS-PHOTO L-06: the wood's finer grain alone (the texture transform's UV scale), 0..1 under s47.look.GasPhoto.Surfaces; 0: the grain at its imported size, the colour and sheen kept."));
 	double Unit(float V) { return FMath::IsFinite(V) ? FMath::Clamp(double(V), 0.0, 1.0) : 0.0; }
 
 	// Interchange's glTF parameter names (Engine/Plugins/Interchange/.../InterchangeGLTFMaterial.h; present in M_Default)
@@ -152,8 +133,7 @@ FS47StationSurfaces::FK FS47StationSurfaces::StrengthOf(float Master, float Floo
 
 FS47StationSurfaces::FK FS47StationSurfaces::Strength()
 {
-	IConsoleVariable* V = SSS::Master();
-	return StrengthOf(V ? V->GetFloat() : 1.f, SSS::CvFloor.GetValueOnGameThread(), SSS::CvSurfaces.GetValueOnGameThread(), SSS::CvGrain.GetValueOnGameThread());
+	return StrengthOf(float(FS47StationLook::PhotoMasterValue()), 1.f, 1.f, 1.f);
 }
 
 FS47StationSurfaces::FValues FS47StationSurfaces::At(const FPart& P, const FValues& Base, double K, double KGrain)
@@ -340,7 +320,7 @@ void FS47StationSurfaces::Step()
 		if (!ReadFile(Parts, &Error)) UE_LOG(LogS47StationSurfaces, Display, TEXT("S47: station look: surfaces: %s, the defaults stand"), *Error);
 		for (const FPart& P : Parts)
 			UE_LOG(LogS47StationSurfaces, Display, TEXT("S47: station look: surfaces %s (M_%s, %s): tint %s roughness x%.2f normal x%.2f specular x%.2f uv x%.2f"),
-				*P.Key, *P.Slot, P.bFloor ? TEXT("s47.look.GasPhoto.Floor") : TEXT("s47.look.GasPhoto.Surfaces"), *SSS::V3(P.Tint), P.Roughness, P.NormalScale, P.Specular, P.UvScale);
+				*P.Key, *P.Slot, P.bFloor ? TEXT("floor") : TEXT("surfaces"), *SSS::V3(P.Tint), P.Roughness, P.NormalScale, P.Specular, P.UvScale);
 	}
 	// Cheap every frame: four cvars, the component, its mesh and the few slots' materials
 	const FK K = bFree ? Strength() : FK();
