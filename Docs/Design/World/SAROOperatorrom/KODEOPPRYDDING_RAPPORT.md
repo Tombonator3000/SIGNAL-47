@@ -18,16 +18,16 @@
 
 ## 2. Før- og etter-måling (`unreal/Signal47/Source`)
 
-| Måltall | FØR (Fase A, `d810eccc4`) | ETTER (Fase E + Slutt) | Diff |
+| Måltall | FØR (Fase A, `d810eccc4`) | ETTER (Fase E + Slutt, `77869c403`) | Diff |
 |---|---:|---:|---:|
-| Totalt kildefiler (`.cpp` + `.h` + `.inl`) | **1 716** (`923` `.cpp`, `778` `.h`, `15` `.inl`) | *venter* | — |
-| Linjer C++ (`Source/`) | **678 768** | *venter* | — |
-| Registrerte `s47.*`-CVars | **1 280** (`147` prefiksgrupper; `1 594` unike `s47.*`-strenger) | *venter* | — |
-| `IsCountyE`-referanser | **77** | *venter* | — |
-| `CalicheCounty_Main`-referanser | **9** | *venter* | — |
-| `S47FarmWorld`-referanser | **393** | *venter* | — |
-| Filer > 3 500 linjer | **15** (topp: `S47MidnightStation.cpp` 10 401, `S47Happenings.cpp` 10 270, `S47Freeform.cpp` 10 179, `S47FreeformTest.cpp` 6 529, `S47Flow.cpp` 6 267, `S47FreeformDirector.cpp` 4 718, `S47DevWaves.cpp` 4 524, `S47TownRemodel.cpp` 4 401, `S47Web.cpp` 4 285, `S47TownSites.cpp` 4 246, `SS47Notebook.cpp` 3 918, `S47CalicheLift.cpp` 3 844, `S47MidnightTest.cpp` 3 780, `S47Places.cpp` 3 727, `S47World.cpp` 3 652) | *venter* | — |
-| Ledig diskplass på `/home` | **139 GB** (`>= 100 GB` krav oppfylt) | *venter* | — |
+| Totalt kildefiler (`.cpp` + `.h` + `.inl`) | **1 716** (`923` `.cpp`, `778` `.h`, `15` `.inl`) | **1 730** (`933` `.cpp`, `782` `.h`, `15` `.inl`) | **`+14`** (`+10` `.cpp`, `+4` `.h`, `0` `.inl`) |
+| Linjer C++ (`Source/`) | **678 768** | **669 256** | **`-9 512`** (`-1,4 %`) |
+| Registrerte `s47.*`-CVars | **1 280** (`147` prefiksgrupper; `1 594` unike `s47.*`-strenger) | **362** (`49` prefiksgrupper; `607` unike `s47.*`-strenger) | **`-918`** (`-71,7 %`; `-98` prefikser; `-987` strenger) |
+| `IsCountyE`-referanser | **77** | **85** | **`+8`** |
+| `CalicheCounty_Main`-referanser | **9** | **0** | **`-9`** (`-100 %`) |
+| `S47FarmWorld`-referanser | **393** | **349** | **`-44`** (`-11,2 %`) |
+| Filer > 3 500 linjer | **15** (topp: `S47MidnightStation.cpp` 10 401, `S47Happenings.cpp` 10 270, `S47Freeform.cpp` 10 179, `S47FreeformTest.cpp` 6 529, `S47Flow.cpp` 6 267, `S47FreeformDirector.cpp` 4 718, `S47DevWaves.cpp` 4 524, `S47TownRemodel.cpp` 4 401, `S47Web.cpp` 4 285, `S47TownSites.cpp` 4 246, `SS47Notebook.cpp` 3 918, `S47CalicheLift.cpp` 3 844, `S47MidnightTest.cpp` 3 780, `S47Places.cpp` 3 727, `S47World.cpp` 3 652) | **1** (`Signal47/Private/S47Places.cpp` `3 727`, holdt urørt; `0` av 14 oppryddede/delte filer) | **`-14`** (`-93,3 %`) |
+| Ledig diskplass på `/home` | **139 GB** (`>= 100 GB` krav oppfylt) | **136 GB** (`>= 100 GB` krav oppfylt) | **`-3 GB`** |
 
 ---
 
@@ -100,4 +100,16 @@
 - **Fase E10 (`f54a0eef9`):** Delt `S47World.cpp` (`3 644` linjer, siste produksjonsfil over `3 500` linjer) rent uten atferdsendring til `Private/S47WorldInternal.h` (`417`), `Private/S47World.cpp` (`1 167`) og `Private/S47WorldActors.cpp` (`2 087`), med `#include "S47World.h"` først i `S47World.cpp`, `DECLARE_LOG_CATEGORY_EXTERN`/`DEFINE_LOG_CATEGORY`, `FCountyGround` + `FArrivalSaroDrive` + `inline constexpr`/`inline const`-konstanter i `.h`, bevarte `#if !UE_BUILD_SHIPPING`/`#if WITH_DEV_AUTOMATION_TESTS`-vakter og `121/121` funksjoner/metoder bevart (`US47World::*`, `S47OpenLand::ObstacleHoldsOnFoot`, `FS47CountyGroundTest::RunTest`, `TruckGetInLabel`); `syntaxcheck.sh` PASS (`SYNTAX/LINT PASS`), `bd464457` **APPROVED** (`0` P0–P3), bygg `28.97 s` (`[1/3]..[3/3]`), og `-S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room` med `-game` **PASS `11 243` checks, `0 FAIL`**, `smoke test OK` (`frame 386`).
 - **Fase E11 (`2482a617e`):** Delt `S47FreeformTest.cpp` (`6 450` linjer) rent uten endring i `Public/S47FreeformTest.h` til `Private/S47FreeformTestInternal.h` (`211`), `Private/S47FreeformTest.cpp` (`1 687`), `Private/S47FreeformTestWorld.cpp` (`2 494`) og `Private/S47FreeformTestCases.cpp` (`2 342`), med `#include "S47FreeformTest.h"` først i `S47FreeformTest.cpp`, eiende `TFunction`-kallegreps i `FS47FreeformTestCtx` (P0 fra første gjennomgang rettet umiddelbart før integrasjon), `S47Ctx`-parameter uten `-Wshadow`, bevarte `#if`-vakter og `10/10` `FS47FreeformTest::*`-metoder; `syntaxcheck.sh` PASS (`SYNTAX/LINT PASS`), `a3f435ae` **APPROVED** (`0` åpne P0–P3), bygg `36.31 s` (`[1/4]..[4/4]`), og `-S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room` med `-game` **PASS `11 243` checks, `0 FAIL`**, `smoke test OK` (`frame 403`).
 - **Fase E12 (`d24189aaa`):** Delt `S47DevWaves.cpp` (`4 522` linjer) rent til `Private/S47DevWavesInternal.h` (`759`), `Private/S47DevWaves.cpp` (`1 645`) og `Private/S47DevWavesMore.cpp` (`2 136`), med `#include "S47DevWaves.h"` først i `S47DevWaves.cpp`, `DECLARE_LOG_CATEGORY_EXTERN`/`DEFINE_LOG_CATEGORY`, `inline const`/`inline constexpr` konstanter inkl. `Grips` i `.h`, ut-av-linje state-aksessorer definert én gang i `S47DevWaves.cpp`, bevarte `#if ENABLE_DRAW_DEBUG`-vakter, `EBeat::Lower`/`Raise`/`Num` lagt ved `default:break;` for `-Wswitch-enum` i `S47DevWavesMore.cpp:460`, og `68/68` metoder bevart; `syntaxcheck.sh` PASS (`SYNTAX/LINT PASS`), `40b8449c` **APPROVED** (`0` P0–P3), bygg `29.42 s` (`[1/3]..[3/3]`), og `-S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room` med `-game` **PASS `11 243` checks, `0 FAIL`**, `smoke test OK` (`frame 386`).
-- **Fase E13:** Delt `S47MidnightTest.cpp` (`3 780` linjer) rent til `Private/S47MidnightTestInternal.h` (`118`), `Private/S47MidnightTest.cpp` (`2 781`) og `Private/S47MidnightTestMore.cpp` (`1 070`), med `Public/S47MidnightShift.h` urørt, `FS47MidnightProbesCtx` med eiende `TFunction`-kallegrep og `static_assert` på `Stage::Report`/`ETestStage::Report`, `S47FellThrough`-kontroll for tidlig retur vs gjennomfall i `StepProbes`, og bevarte `#if !UE_BUILD_SHIPPING`-vakter; `syntaxcheck.sh` PASS (`SYNTAX/LINT PASS`), `3b349175` **APPROVED** (`0` P0–P3), bygg `26.91 s` (`[1/3]..[3/3]`), `-S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room` med `-game` **PASS `11 243` checks, `0 FAIL`**, `smoke test OK` (`frame 400`), og `caliche-shift-test.py rooms --editor` **PASS** (`one till receipt 369 cents`).
+- **Fase E13 (`77869c403`):** Delt `S47MidnightTest.cpp` (`3 780` linjer) rent til `Private/S47MidnightTestInternal.h` (`118`), `Private/S47MidnightTest.cpp` (`2 781`) og `Private/S47MidnightTestMore.cpp` (`1 070`), med `Public/S47MidnightShift.h` urørt, `FS47MidnightProbesCtx` med eiende `TFunction`-kallegrep og `static_assert` på `Stage::Report`/`ETestStage::Report`, `S47FellThrough`-kontroll for tidlig retur vs gjennomfall i `StepProbes`, og bevarte `#if !UE_BUILD_SHIPPING`-vakter; `syntaxcheck.sh` PASS (`SYNTAX/LINT PASS`), `3b349175` **APPROVED** (`0` P0–P3), bygg `26.91 s` (`[1/3]..[3/3]`), `-S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room` med `-game` **PASS `11 243` checks, `0 FAIL`**, `smoke test OK` (`frame 400`), og `caliche-shift-test.py rooms --editor` **PASS** (`one till receipt 369 cents`). **Hele Fase E er fullført.**
+
+## 4. Sluttverifisering (fersk pakket kandidat @ `77869c403`)
+
+- **Gren & arbeidsområde:** Lokal gren `codex/caliche-originalbutikk` @ `77869c403` (ikke pushet). `unreal/Signal47/Source` har `0` ucommittede endringer (`S47Places.cpp` `3 727` linjer holdt helt urørt fra start). `/home` har `136 GB` ledig plass (`>= 100 GB`). `/home/tom/Games/Signal47/Linux` er urørt.
+- **Siste pakkebygg (`package-linux.sh` via `q.py` → `/home/tom/scratch-bm/Signal47-day-20261106/e7-ue59-candidate`):**
+  - `BUILD SUCCESSFUL`, `ExitCode=0`, tid `1189.07 s` (`0h 19m 49s`), **`0` material-/shader-/S47-feil** i pakkeloggen.
+- **Pakket røyktest & selvtest (`/home/tom/scratch-bm/Signal47-day-20261106/e7-ue59-candidate/Linux/Signal47.sh -S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room`):**
+  - **PASS** — `S47: self test OK (11243 checks)`, `0 FAIL`, `S47: smoke test OK, RHI Vulkan, frame 435, viewport 1920x1080, parts 3259, phase 1, modal none`.
+- **Pakket Caliche Night Shift — `rooms` (`caliche-shift-test.py rooms --game .../Signal47.sh`):**
+  - **PASS** — `S47 Midnight PASS: walked from till through workshop, parts room, internal stairs, two WC doors and independent receiving exit; solid wall blocked use; same roll thrown, recovered and dropped; other roll kept; one till receipt 369 cents`.
+- **Pakket Caliche Night Shift — `d330-features` (`caliche-shift-test.py d330-features --game .../Signal47.sh`):**
+  - **PASS** — `S47 Midnight D330 PASS: desk radio 1420/1230/1090 cycle, UV phosphor note ($0.50), shop upgrade 8-round persist across title to night 2 (8/8)`.
