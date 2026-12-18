@@ -18,7 +18,6 @@
 #include "S47UI.h"
 #include "S47Json.h"
 #include "HAL/FileManager.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
@@ -29,9 +28,6 @@
 #include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Ladders, Log, All);
-
-static TAutoConsoleVariable<int32> CvLadders(TEXT("s47.play.Ladders"), 1,
-	TEXT("LADDERS-20261126 (Tom 26 Nov): 1 the barn's loft ladder and SARO's roof ladder can be climbed (Use or walk into it; Forward/Back, Jump lets go); 0 as before (looked at only)."));
 
 namespace
 {
@@ -47,7 +43,7 @@ namespace
 	const double LadderPlatesX[] = { -4.4, -1.2, 4.8, 7.83 }, LadderTiesY[] = { -3.65, -1.15, 1.35, 3.85 };
 }
 
-bool FS47Ladders::Enabled() { return CvLadders.GetValueOnGameThread() != 0; }
+bool FS47Ladders::Enabled() { return true; }
 
 bool FS47Ladders::InDeck(const FDeck& D, double X, double Z, double Radius)
 {

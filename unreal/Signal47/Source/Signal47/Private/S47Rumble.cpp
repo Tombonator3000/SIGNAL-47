@@ -3,7 +3,6 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
-#include "HAL/IConsoleManager.h"
 #include "TimerManager.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
@@ -27,9 +26,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Rumble, Log, All);
 namespace S47RumbleLocal
 {
 	int32 PulseCount = 0;
-	TAutoConsoleVariable<int32> CvFeltTiers(TEXT("s47.attention.FeltTiers"), 1,
-		TEXT("HORROR-LADDER-20261202 (horror critique 3; Tom 17 Nov: near contact rare before 22:00 and before night 5): 1 the place's attention ladder stops at step 2 with no alien sound before 22:00 or before night 5. 0: all three steps any time, as before."));
-	// S47: OneLadder, WeekShape, OffAxis, QuietRules always enabled (felt cvars burned in)
+	// S47: OneLadder, WeekShape, FeltTiers, OffAxis, QuietRules always enabled (felt cvars burned in)
 	S47Felt::FLadder TheLadder;
 	double WorldNow(US47Main* M)
 	{
@@ -135,7 +132,7 @@ bool S47Felt::CircleEntry(US47Main* M)
 
 bool S47Felt::OneLadderOn() { return true; }
 bool S47Felt::WeekShapeOn() { return true; }
-bool S47Felt::FeltTiersOn() { return S47RumbleLocal::CvFeltTiers.GetValueOnGameThread() != 0; }
+bool S47Felt::FeltTiersOn() { return true; }
 bool S47Felt::OffAxisOn() { return true; }
 bool S47Felt::QuietRulesOn() { return true; }
 

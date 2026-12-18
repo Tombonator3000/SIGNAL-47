@@ -1002,27 +1002,19 @@ bool US47WorldLife::SelfTest(TArray<FString>& Lines)
 	Check(EveningSky.Evening == 0 && EveningSky.Sun == 1 && FMath::IsNearlyEqual(EveningSky.SunDir.Y, FMath::Sin(FMath::DegreesToRadians(2.0)), 1e-12),
 		TEXT("evening sky: finale sun elevation override retained"));
 	{
-		// N51-CLOUD-NIGHT-20261205 (s47.sky.NightSunFix, s47.clouds.NightGlowFix): the night's sun stays well under the horizon, the
+		// N51-CLOUD-NIGHT-20261205 (NightSunFix, s47.clouds.NightGlowFix): the night's sun stays well under the horizon, the
 		// clouds get no false sunset at 22:30, and every minute outside 19:07-24:00 (the dawn, the day, the dusk) is exactly as before.
-		IConsoleVariable* SunFix = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.sky.NightSunFix"));
-		// (what it was, value and who set it, given back after)
-		const FString SunFixWas = SunFix ? SunFix->GetString() : FString();
-		const uint32 SunFixSetBy = SunFix ? uint32(SunFix->GetFlags()) & uint32(ECVF_SetByMask) : 0u;
-		const auto GiveBack = [SunFix, SunFixWas, SunFixSetBy]
-		{
-			if (!SunFix) return;
-			SunFix->Set(*SunFixWas, ECVF_SetByConsole);
-			SunFix->SetFlags(EConsoleVariableFlags((uint32(SunFix->GetFlags()) & ~uint32(ECVF_SetByMask)) | SunFixSetBy));
-		};
+		const bool bSunFixWas = FS47Sky::NightSunFixForTest();
+		const auto GiveBack = [bSunFixWas] { FS47Sky::SetNightSunFixForTest(bSunFixWas); };
 		auto Elev = [](const FS47Sky& K) { return FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(K.SunDir.Y, -1.0, 1.0))); };
 		FS47Sky New, Old;
 		bool bSame = true; FString FirstDiff;
 		double Highest = -90; int32 HighestAt = -1;
 		for (int32 Minute = 0; Minute < 24 * 60; ++Minute)
 		{
-			if (SunFix) SunFix->Set(1, ECVF_SetByConsole);
+			FS47Sky::SetNightSunFixForTest(true);
 			New.SetClock(Minute * 60.0);
-			if (SunFix) SunFix->Set(0, ECVF_SetByConsole);
+			FS47Sky::SetNightSunFixForTest(false);
 			Old.SetClock(Minute * 60.0);
 			// the night, 22:00 to 04:30: under -10 degrees
 			if ((Minute >= 22 * 60 || Minute <= 4 * 60 + 30) && Elev(New) > Highest) { Highest = Elev(New); HighestAt = Minute; }
@@ -1036,11 +1028,11 @@ bool US47WorldLife::SelfTest(TArray<FString>& Lines)
 		}
 		GiveBack();
 		Check(Highest < -10.0, FString::Printf(TEXT("night sun: under -10 degrees all night, 22:00 to 04:30 (highest %.1f at %02d:%02d)"), Highest, HighestAt / 60, HighestAt % 60));
-		Check(bSame, FString::Printf(TEXT("night sun: the dawn (05:26 on), the day and the dusk (18:27-19:07) are exactly as with s47.sky.NightSunFix 0%s%s"), FirstDiff.IsEmpty() ? TEXT("") : TEXT(": "), *FirstDiff));
+		Check(bSame, FString::Printf(TEXT("night sun: the dawn (05:26 on), the day and the dusk (18:27-19:07) are exactly as with NightSunFix off%s%s"), FirstDiff.IsEmpty() ? TEXT("") : TEXT(": "), *FirstDiff));
 		// the clouds' glow at 22:30: none with both fixes and with either alone; as before (both 0) the false sunset, logged
-		const auto GlowAt2230 = [SunFix](int32 SunFixOn, bool bGate)
+		const auto GlowAt2230 = [](int32 SunFixOn, bool bGate)
 		{
-			if (SunFix) SunFix->Set(SunFixOn, ECVF_SetByConsole);
+			FS47Sky::SetNightSunFixForTest(SunFixOn != 0);
 			FS47Sky G; G.SetClock(22 * 3600 + 30 * 60);
 			return S47CloudGlowAt(G.SunDir, float(G.Daylight()), float(G.Evening), float(G.Sun), bGate);
 		};
@@ -1053,7 +1045,7 @@ bool US47WorldLife::SelfTest(TArray<FString>& Lines)
 			K.SetClock(At);
 			bEnds &= S47CloudGlowAt(K.SunDir, float(K.Daylight()), float(K.Evening), float(K.Sun), true) == S47CloudGlowAt(K.SunDir, float(K.Daylight()), float(K.Evening), float(K.Sun), false);
 		}
-		UE_LOG(LogS47Life, Display, TEXT("S47: night clouds self test: glow at 22:30 %.3f (both fixes), %.3f (s47.sky.NightSunFix alone), %.3f (as before); night sun highest %.1f"),
+		UE_LOG(LogS47Life, Display, TEXT("S47: night clouds self test: glow at 22:30 %.3f (both fixes), %.3f (NightSunFix alone), %.3f (as before); night sun highest %.1f"),
 			GlowNew, GlowSunFixOnly, GlowOld, Highest);
 		Check(GlowNew == 0.f && GlowGateOnly == 0.f && GlowSunFixOnly == 0.f, FString::Printf(TEXT("night clouds: no set-sun glow at 22:30, either fix alone holds it off (as before %.2f)"), GlowOld));
 		Check(bEnds, TEXT("night clouds: the glow at the dusk (18:27-19:06) and the dawn (05:15-05:40) is the same with s47.clouds.NightGlowFix 0 and 1"));

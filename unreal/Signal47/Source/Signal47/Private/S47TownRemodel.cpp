@@ -76,34 +76,6 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownRemodel, Log, All);
 
-// A contract gives each fixture's real output (a 2x4 troffer 2600 lm, a can 700). The game's interiors are exposed for far less (the
-// old lobby and studio had 650 lm between them; a room in S47CalicheAccess has one 650 lm lamp): the same share of every fixture.
-static TAutoConsoleVariable<float> CVarTownRemodelLight(TEXT("s47.TownRemodelLight"), .1f,
- TEXT("TOWN-REMODEL-20261118: the share of a contract's fixture lumens that the rebuilt buildings' lights give in the game (0.1: a 2600 lm troffer is 260 lm)."));
-static TAutoConsoleVariable<float> CVarTownRemodelLightRect(TEXT("s47.TownRemodelLightRect"), .06f,
- TEXT("TOWN-REMODEL-20261118: the same share for ceiling troffers and tubes (type rect, tube): they fill white rooms, which clip sooner than a spot's pool does."));
-static TAutoConsoleVariable<float> CVarTownRemodelGlow(TEXT("s47.TownRemodelGlow"), 1.f,
- TEXT("TOWN-REMODEL-20261118: scales the rebuilt buildings' switched emissive slots (lamp faces, signs)."));
-// LOOK-LIFT-20261118 (Tom: «trenger virkelig et løft med teksturer og Lumen, Nanite og Niagara»; recipe LUMEN.md 2, 4, 6). Mode 1: each
-// room is lit to a target level (rooms[].lux, else Config/TownRemodel/_look.json by building and room, else by kind) from the lumens
-// that are on in it; the fixtures get their shapes (source size, cone, colour temperature, one shadow per troffer room, a cap of six),
-// a draw distance, and the flicker the contract names. Mode 0: as before (the flat shares above). The shapes are made when the building
-// stands: switch the mode on the command line (-S47TownRemodelLightMode=0) for a before picture.
-static TAutoConsoleVariable<int32> CVarTownRemodelFx(TEXT("s47.TownRemodelFx"), 1,
- TEXT("LOOK-LIFT-20261118: 1 (default) the rebuilt buildings' contract effects (moths at the door lamps); 0 none. Read when a building stands. -S47FxOff turns every effect off."));
-static TAutoConsoleVariable<int32> CVarTownRemodelLightMode(TEXT("s47.TownRemodelLightMode"), 1,
- TEXT("LOOK-LIFT-20261118: 1 (default) lights each rebuilt room to its target level with shaped fixtures and flicker; 0 the flat shares of s47.TownRemodelLight/LightRect."));
-
-static TAutoConsoleVariable<float> CVarTownRemodelHaze(TEXT("s47.TownRemodelHaze"), 1.f,
- TEXT("TOWN-LOOK2-20261119: the night's thin ground haze round each rebuilt building, times this (0: none; read when it stands for 0)."));
-static TAutoConsoleVariable<float> CVarTownRemodelBeam(TEXT("s47.TownRemodelBeam"), 1.f,
- TEXT("TOWN-LOOK3-20261119: the cinema projector's visible beam (soft crossed planes, port to screen, only while the film runs), times this (0: none; read when it stands for 0)."));
-static TAutoConsoleVariable<int32> CVarTownRemodelExposure(TEXT("s47.TownRemodelExposure"), 1,
- TEXT("TOWN-LOOK2-20261119: 1 (default) each rebuilt building's rooms get their own exposure (Config/TownRemodel/_look.json exposure; exposure only, no grade); 0 none. Read when it stands."));
-static TAutoConsoleVariable<float> CVarTownRemodelShadowNear(TEXT("s47.TownRemodelShadowNear"), 4.f,
- TEXT("TOWN-LOOK2-20261119: a rebuilt building's room lights cast shadows only with the player within this many metres of it (inside, at a door or a window; 0: always). Measured 19 Nov: the sheriff's six from the street at noon cost 1.2 ms."));
-static TAutoConsoleVariable<int32> CVarTownRemodelGround(TEXT("s47.TownRemodelGround"), 1,
- TEXT("TOWN-LOOK2-20261119: 1 (default) the rebuilt buildings stand in a strip of the town's gravel and the street lot is moved under the new front; 0 as before. Read when a building stands."));
 // LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja»): the exposure boxes drawn at last, one switch per place (S47TownRemodel.h FLookVolume)
 static TAutoConsoleVariable<int32> CVarPPCinema(TEXT("s47.look.PPCinema"), 1,
  TEXT("LOOK-VOLUMES-20261123 (Tom 23 Nov): 1 (default) the Plaza cinema's exposure box (Config/TownRemodel/_look.json exposure.cinema: the hall +0.3 EV) is drawn, as a trim after the tone pass with the star sky kept; 0: as before (the box has no body and is never drawn). Live."));
@@ -553,7 +525,7 @@ namespace
  int32 LightMode()
  {
   static int32 FromLine = [] { int32 V = -1; FParse::Value(FCommandLine::Get(), TEXT("S47TownRemodelLightMode="), V); return V; }();
-  return FromLine >= 0 ? FromLine : CVarTownRemodelLightMode.GetValueOnGameThread();
+  return FromLine >= 0 ? FromLine : 1;
  }
  const TSharedPtr<FJsonObject>& Look()
  {
@@ -1673,8 +1645,8 @@ namespace
    B.Truck.Add(FS47Obstacle::Box(P.Root.X + G.R.X0, P.Root.X + G.R.X1, P.Root.Z - G.R.Y1, P.Root.Z - G.R.Y0));
   }
 
-  // ---- look4: the front's walk, kerb, landings, paths, lot edges and oil (s47.TownRemodelGround 0: none)
-  if (!bCountyRadio && CVarTownRemodelGround.GetValueOnGameThread() && Stone)
+  // ---- look4: the front's walk, kerb, landings, paths, lot edges and oil
+  if (!bCountyRadio && Stone)
   {
    int32 Decals = 0; LotLift = 0;
    const int32 Pieces = FrontKit(W, P, ParentComp, Parent, CubeMesh, Stone, Decals, &FrontIgnore);
@@ -1851,8 +1823,7 @@ namespace
   }
   UE_LOG(LogS47TownRemodel, Display, TEXT("S47 Town lights: %s bound %d/%d mode=%d"), *P.Id, BoundLights, B.Lights.Num(), LightMode());
   // ---- the contract's effects (look lift): tonight the moths at the door lamps; every other kind is read and left for later
-  if (CVarTownRemodelFx.GetValueOnGameThread() != 0)
-   for (const FFx& X : P.Fx)
+  for (const FFx& X : P.Fx)
    {
     if (X.Kind != TEXT("moths")) continue;
     const int32 Li = P.Lights.IndexOfByPredicate([&](const FLight& L) { return L.Id == X.Light; });
@@ -1866,8 +1837,7 @@ namespace
    }
   // ---- look2: the rest of the contract's effects (NIAGARA.md 3, the project's own systems): the projector's beam, haze, steam, motes.
   // Made deactivated; DriveFx2 lights the nearest few that are wanted.
-  if (CVarTownRemodelFx.GetValueOnGameThread() != 0)
-   for (const FFx& X : P.Fx)
+  for (const FFx& X : P.Fx)
    {
     FFx2Rt R; R.Id = X.Id; R.Kind = X.Kind; R.Room = X.Room;
     const auto AnchorAt = [&](const FString& Id, FVector& Out) { const FAnchor* A = P.Anchors.FindByPredicate([&](const FAnchor& K) { return K.Id == Id; }); if (A) Out = S47Three::ToUE(PlanWorld(B, A->At.X, A->At.Y, A->At.Z)); return A != nullptr; };
@@ -1899,7 +1869,7 @@ namespace
     // as the beam is there (port to the screen's picture), brighter where it is narrow; the last plane stops short of the screen, so no
     // lit box hangs round the picture (look3 M1). Unlit, additive,
     // two-sided (the web's M_Web_Unlit_Add_2S); level in Color from DriveFx2, the shape's brightness in the instances' colour.
-    if (X.Kind == TEXT("projector_beam") && CVarTownRemodelBeam.GetValueOnGameThread() > 0)
+    if (X.Kind == TEXT("projector_beam"))
     {
      const FAnchor* A0 = P.Anchors.FindByPredicate([&](const FAnchor& K) { return K.Id == X.From; });
      const FAnchor* A1 = P.Anchors.FindByPredicate([&](const FAnchor& K) { return K.Id == X.To; });
@@ -1946,8 +1916,7 @@ namespace
     R.C = C; B.Fx2.Add(R);
    }
   // ---- look2: the night's ground haze (LUMEN.md 11, outside): one local fog volume round the footing, low and thin; the star sky is
-  // above it. Driven by the dark and the player's distance (DriveFx2); s47.TownRemodelHaze 0: none.
-  if (CVarTownRemodelHaze.GetValueOnGameThread() > 0)
+  // above it. Driven by the dark and the player's distance (DriveFx2).
   {
    ULocalFogVolumeComponent* F = NewObject<ULocalFogVolumeComponent>(W, *FString::Printf(TEXT("TownRemodelHaze_%s"), *P.Id));
    F->SetupAttachment(ParentComp); F->RegisterComponent();
@@ -1965,7 +1934,6 @@ namespace
   // with the sky kept instead of the bias (no exposure trim: still no grade, grain or vignette), drawn while its place's switch is on
   // (s47.look.PPCinema, PPFeed, PPSheriff; Update gives the box its body). Without the material the box keeps the bias and stays dead.
   B.Exposure.Reset();
-  if (CVarTownRemodelExposure.GetValueOnGameThread() != 0)
    if (const TSharedPtr<FJsonObject> Ex = S47J::Obj(S47J::Obj(Look(), TEXT("exposure")), *P.Id))
    {
     const FPostProcessSettings* G = W->GetGraphicsPostProcess();
@@ -2005,7 +1973,7 @@ namespace
        : PPSwitch(P.Id) ? TEXT("; M_StationLook with SkyKeep is not here: never drawn, as before") : TEXT("; no switch for this building: never drawn, as before"));
     }
    }
-  const int32 Strips = !bCountyRadio && CVarTownRemodelGround.GetValueOnGameThread() ? GroundStrips(W, P, ParentComp) : 0;
+  const int32 Strips = !bCountyRadio ? GroundStrips(W, P, ParentComp) : 0;
   if (Strips) UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: %d ground decals at the footing (soil band, corners, doors)"), *P.Id, Strips);
   UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s ON (contract %s): %d parts, %d rooms, %d walls, %d furniture, %d doors, %d floors, %d lights, %d glows; %d old walk boxes taken out"),
    *P.Id, *P.Revision, P.Parts.Num(), P.Rooms.Num(), P.Walls.Num(), P.Furniture.Num(), P.Doors.Num(), B.Floors.Num(), B.Lights.Num(), B.Glows.Num(), Gone);
@@ -2143,7 +2111,7 @@ namespace
    // (outside, a spot on a sign stands half a metre from it: its share is the exterior_spot_share, else the goosenecks burn white
    // discs into the lettering)
    const double Room = Pl.bPractical ? LookNum(TEXT("practical_share"), .12) : bShaped && Pl.Room.StartsWith(TEXT("outside")) && Pl.Type == TEXT("spot") ? LookNum(TEXT("exterior_spot_share"), .05) : Factor.FindRef(Pl.Room);
-   const double Share = bShaped ? Room * CVarTownRemodelLight.GetValueOnGameThread() / .1 : Pl.Type == TEXT("rect") || Pl.Type == TEXT("tube") ? CVarTownRemodelLightRect.GetValueOnGameThread() : CVarTownRemodelLight.GetValueOnGameThread();
+   const double Share = bShaped ? Room : Pl.Type == TEXT("rect") || Pl.Type == TEXT("tube") ? .06 : .1;
    L.Base = Pl.Lumens * K * Share; L.K = K;
    if (ULocalLightComponent* C = L.Light.Get()) { C->SetIntensity(float(L.Base)); C->SetVisibility(K > .001); }
    SyncExtHalo(L, Pl, K, Dark);
@@ -2155,7 +2123,7 @@ namespace
    if (UMaterialInstanceDynamic* Mid = G.Mid.Get())
    {
     const double K = G.Group.StartsWith(TEXT("room:")) ? RoomK.FindRef(G.Group.Mid(5), 1.) : LevelOf(B, G.Group, false, Hour, Dark);
-    const_cast<FGlowRt&>(G).Now = G.Base * float(K) * CVarTownRemodelGlow.GetValueOnGameThread();
+    const_cast<FGlowRt&>(G).Now = G.Base * float(K);
     if (!G.bNeon) Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Now); // (NEON-20261119: a neon glow is set by DriveNeon, each frame)
        }
      }
@@ -2402,7 +2370,7 @@ namespace
     // (outside only: the haze is the street's, and a volume round the eye inside a room fills the room and costs the whole screen)
     const FVector PlayerB = M->Player ? ToLocalB(B, M->Player->Pos) : FVector::ZeroVector;
     const bool bIn = M->Player && B.Plan.Foot.Grown(1).In(PlayerB.X, PlayerB.Y);
-    const double K = bIn ? 0 : Dark * FMath::Clamp((160 - D) / 60, 0., 1.) * CVarTownRemodelHaze.GetValueOnGameThread();
+    const double K = bIn ? 0 : Dark * FMath::Clamp((160 - D) / 60, 0., 1.);
     F->SetVisibility(K > .01);
     if (K > .01)
     {
@@ -2462,7 +2430,7 @@ namespace
     // look3: the beam's shaft with the motes (s47.TownRemodelBeam times the show's level; faint: the screen itself is 2 nits)
     if (UInstancedStaticMeshComponent* Sh = X.Shaft.Get())
     {
-     const double SK = bNow ? K * CVarTownRemodelBeam.GetValueOnGameThread() : 0;
+     const double SK = bNow ? K : 0;
      if (FMath::Abs(SK - X.ShaftK) > .005)
      {
       X.ShaftK = SK; Sh->SetVisibility(SK > .01);
@@ -3208,7 +3176,7 @@ namespace
 
  void UpdateShadowGating(FBuilt& B, const FVector& PlayerPos, const FBuilt* InsideBuilding)
  {
-  const double Near = CVarTownRemodelShadowNear.GetValueOnGameThread();
+  constexpr double Near = 4.0;
   const FBox4& Foot = B.Plan.Foot;
   const FVector Observer = LightObserver(B, PlayerPos);
   const double Bx = Observer.X, By = Observer.Y, Bz = Observer.Z;
@@ -3283,9 +3251,9 @@ void Update(US47Main* M)
   }
   // (the old studio's photograph is shown and hidden by the town's own night: kept out each frame; a handful of nodes)
   for (FS47Obj& O : B.HiddenObjs) if (O) O.SetVisible(false);
-  if (!B.bLotMoved && !B.CountyFrame.IsValid() && CVarTownRemodelGround.GetValueOnGameThread()) B.bLotMoved = MoveLot(M->Web, B.Plan);
+  if (!B.bLotMoved && !B.CountyFrame.IsValid()) B.bLotMoved = MoveLot(M->Web, B.Plan);
   // look2 + perf-b16a + perf-b17a + perf-b18a: outside* lights use an 80 m footprint gate (suppressed past 16/18 m on other buildings while indoors);
-  // interior lights gate per 3D room (+1 m XY margin, [-0.5, +0.5] Z slab) with 5.5/7.0 m cross-room proximity and ShadowRank-prioritized cap (4) while within s47.TownRemodelShadowNear. Switched on state change only.
+  // interior lights gate per 3D room (+1 m XY margin, [-0.5, +0.5] Z slab) with 5.5/7.0 m cross-room proximity and ShadowRank-prioritized cap (4) while within 4 m. Switched on state change only.
   if (M->Player) UpdateShadowGating(B, PlayerPos, InsideBuilding);
   // S47Props placed anew after this building stood (AS47Props::Build empties its floors and places the old station again): it
   // should not happen without S47CalicheAccess::Init coming after, and if it does it is said loudly and put right.
@@ -4358,7 +4326,6 @@ bool SelfTest(TArray<FString>& Lines)
 
   // End-to-end UpdateShadowGating across two buildings 40 m apart: indoor player suppresses distant other-building outside* while keeping own outside*.
   bool bGatingE2E = true;
-  if (CVarTownRemodelShadowNear.GetValueOnGameThread() > 0.f)
   {
    FBuilt BldA, BldB;
    BldA.Plan = MakePlan(); BldA.Plan.Root = FVector(0., 0., 0.);

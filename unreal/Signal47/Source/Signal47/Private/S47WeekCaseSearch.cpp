@@ -35,7 +35,6 @@
 #include "S47WorldLife.h"
 #include "Components/SpotLightComponent.h"
 #include "CoreGlobals.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "UObject/GarbageCollection.h"
 
@@ -52,8 +51,7 @@ namespace S47Week{double Pace(const US47Main* M);}
 // the same seed (the same order of places).
 namespace S47WeekSearchLocal
 {
- TAutoConsoleVariable<float> CvLumens(TEXT("s47.weeksearch.Lumens"),9000.f,TEXT("PLAN-CHECK-1: the light the week case's searcher holds ahead of it, lumens."));
- TAutoConsoleVariable<float> CvCone(TEXT("s47.weeksearch.Cone"),16.f,TEXT("PLAN-CHECK-1: that light's outer cone, degrees."));
+ constexpr float SearchLumens=9000.f,SearchConeDeg=16.f;
  const FLinearColor Cold(.82f,.88f,1.f);
  constexpr double EyeUp=2.3,LightUp=2.5,StuckSeconds=3.,StuckM=.6,SoundFresh=240.;
  bool LiveEnough(US47Main* M){return !IsEngineExitRequested()&&!GExitPurge&&!IsGarbageCollecting()&&IsValid(M);}
@@ -461,9 +459,8 @@ void FS47WeekCase::StepSearch(double Dt)
  else Aim=R.At+Fwd*7.+Across*(FMath::Sin(R.SweepT*.7)*1.6)+FVector(0,.1,0);
  L->SetWorldLocation(S47Three::ToUE(From));
  L->SetWorldRotation((S47Three::ToUE(Aim)-S47Three::ToUE(From)).Rotation());
- const float Cone=CvCone.GetValueOnGameThread();
- L->SetOuterConeAngle(Cone);L->SetInnerConeAngle(Cone*.45f);
- L->SetIntensity(CvLumens.GetValueOnGameThread()*float(FMath::Clamp(R.Clock/.8,0.,1.)));
+ L->SetOuterConeAngle(SearchConeDeg);L->SetInnerConeAngle(SearchConeDeg*.45f);
+ L->SetIntensity(SearchLumens*float(FMath::Clamp(R.Clock/.8,0.,1.)));
  L->SetVisibility(true);
 }
 

@@ -69,6 +69,7 @@ namespace S47LoopTest
  struct FLedgerHold{bool bPrev=true;explicit FLedgerHold(bool bOn);~FLedgerHold();FLedgerHold(const FLedgerHold&)=delete;FLedgerHold& operator=(const FLedgerHold&)=delete;};
  struct FDeckDecidesHold{bool bPrev=true;explicit FDeckDecidesHold(bool bOn);~FDeckDecidesHold();FDeckDecidesHold(const FDeckDecidesHold&)=delete;FDeckDecidesHold& operator=(const FDeckDecidesHold&)=delete;};
  struct FAutoFileHold{bool bPrev=true;explicit FAutoFileHold(bool bOn);~FAutoFileHold();FAutoFileHold(const FAutoFileHold&)=delete;FAutoFileHold& operator=(const FAutoFileHold&)=delete;};
+ struct FDayWorkHold{bool bPrev=true;explicit FDayWorkHold(bool bOn);~FDayWorkHold();FDayWorkHold(const FDayWorkHold&)=delete;FDayWorkHold& operator=(const FDayWorkHold&)=delete;};
  struct FDayWorkMoreHold{bool bPrev=true;explicit FDayWorkMoreHold(bool bOn);~FDayWorkMoreHold();FDayWorkMoreHold(const FDayWorkMoreHold&)=delete;FDayWorkMoreHold& operator=(const FDayWorkMoreHold&)=delete;};
  struct FDayWorkWeeksHold{int32 Prev=-1;explicit FDayWorkWeeksHold(int32 Value);~FDayWorkWeeksHold();FDayWorkWeeksHold(const FDayWorkWeeksHold&)=delete;FDayWorkWeeksHold& operator=(const FDayWorkWeeksHold&)=delete;};
  void SetNight1(bool bOn);

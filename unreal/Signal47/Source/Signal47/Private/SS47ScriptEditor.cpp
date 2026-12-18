@@ -10,7 +10,6 @@
 #include "S47Theme.h"
 #include "S47UI.h"
 #include "Framework/Application/SlateApplication.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -39,14 +38,12 @@ namespace S47ScriptEditorLocal
 {
  int32& SelectedRaw(){static int32 I=INDEX_NONE;return I;}
  int32& StepRaw(){static int32 I=INDEX_NONE;return I;} // DIRECTOR-MODE-01, step 4
- TAutoConsoleVariable<int32> CvTimeline(TEXT("s47.director.Timeline"),1,
-  TEXT("Script editor (developer runs): 1 shows every step of the draft on a timeline over the rows (a click picks a step, a drag moves it in time); 0 the rows alone, as before."));
 }
 int32 S47ScriptEditor::SelectedShot(){return HaveDraft()?S47DirectorCam::ShotOrNone(Draft().Actions,S47ScriptEditorLocal::SelectedRaw()):INDEX_NONE;}
 void S47ScriptEditor::SelectShot(int32 I){S47ScriptEditorLocal::SelectedRaw()=HaveDraft()?S47DirectorCam::ShotOrNone(Draft().Actions,I):INDEX_NONE;}
 int32 S47ScriptEditor::SelectedStep(){const int32 I=S47ScriptEditorLocal::StepRaw();return HaveDraft()&&Draft().Actions.IsValidIndex(I)?I:INDEX_NONE;}
 void S47ScriptEditor::SelectStep(int32 I){S47ScriptEditorLocal::StepRaw()=HaveDraft()&&Draft().Actions.IsValidIndex(I)?I:INDEX_NONE;}
-bool S47ScriptEditor::TimelineOn(){return S47ScriptEditorLocal::CvTimeline.GetValueOnGameThread()!=0;}
+bool S47ScriptEditor::TimelineOn(){return true;}
 double& S47ScriptEditor::Playhead(){static double H=0;return H;} // DIRECTOR-MODE-01, step 5
 
 namespace S47ScriptEditorLocal

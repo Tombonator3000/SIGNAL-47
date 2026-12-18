@@ -14,11 +14,6 @@
 // D46-5-20261110
 namespace
 {
- TAutoConsoleVariable<int32> CvQuietReal(TEXT("s47.thought.QuietReal"),1,
-  TEXT("N-32: 1 the quiet-walkie thought needs 90 game minutes since his last line, no hail out and nothing queued; on the evening his bench is empty before the big night it comes after 25 minutes (own pool, no name). 0: after 20 game minutes, as before."));
-}
-namespace
-{
  using FPool=TArray<FString>;
  const TMap<FString,FPool>& Pools()
  {
@@ -441,8 +436,8 @@ namespace
   if(Sky.bOn&&Sky.Rain>=S47Thoughts::RainFrom&&Today!=T.RainDay){T.RainDay=Today;S47Thoughts::Later(TEXT("rain"),2.);}
   // the walkie carried on Dale's channel and nothing from him for a long while at night: once a night
   const double Hour=FMath::Fmod(Clock,86400.)/3600.;
-  const bool bReal=CvQuietReal.GetValueOnGameThread()!=0;
-  const bool bHush=bReal&&M->Freeform&&M->Freeform->Happenings.IsValid()&&M->Freeform->Happenings->DaleHushedForBig();
+  constexpr bool bReal=true;
+  const bool bHush=M->Freeform&&M->Freeform->Happenings.IsValid()&&M->Freeform->Happenings->DaleHushedForBig();
   if(M->FieldRadio&&M->FieldRadio->HearsDale()&&(Hour>=21||Hour<5||bHush))
   {
    const double Since=Clock-FMath::Max(M->FieldRadio->LastDaleAt(),T.StartClock);

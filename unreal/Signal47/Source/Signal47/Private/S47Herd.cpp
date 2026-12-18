@@ -1,7 +1,6 @@
 // drive/herd.ts
 #include "S47Herd.h"
 #include "S47FarmWorld.h"
-#include "HAL/IConsoleManager.h"
 
 #include "Components/MaterialBillboardComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -168,11 +167,7 @@ void FS47Herd::SetStare(int32 Cow, const FVector& TowardWorld)
  if(Cow>=0)StareAt=TowardWorld-(Group?Group.LocalToWorld(FVector::ZeroVector):ModeOffset);
 }
 
-namespace S47HerdFaceLocal
-{
-	TAutoConsoleVariable<int32> CvFace(TEXT("s47.herd.Face"), 1, TEXT("HIVE-NEXT-20261203 (TOTAL-PAKKE.md 7.2, 7.4): 1 the Alderete herd stands still with their backs turned when a cryptid's quiet reaches them, and all face the Hive's lure place in the last minutes before its act. Fright still comes first. 0: as before."));
-}
-bool FS47Herd::FaceOn() { return S47HerdFaceLocal::CvFace.GetValueOnGameThread() != 0; }
+bool FS47Herd::FaceOn() { return true; }
 FVector FS47Herd::FaceWay(int32 Mode, const FVector& Body, const FVector& At)
 {
 	if (Mode == 0) return FVector::ZeroVector;

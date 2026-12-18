@@ -5,14 +5,11 @@
 // Nothing here describes weather the sky does not show (no dust storms, frost or rain: S47Weather), and nothing promises a thing
 // the player could go and find missing (a flagman on the highway, a second night patrol). One news item lives in one place: the
 // county's front-page stories are not repeated in the briefs, and items that belong to one story share a thread.
-namespace S47LedgerText{using S47Ledger::ETopic;}
+namespace S47LedgerText{using S47Ledger::ETopic;static bool bForceReal1986=true;}
 
-#include "HAL/IConsoleManager.h"
-namespace
-{
- TAutoConsoleVariable<int32> CvReal1986(TEXT("s47.news.Real1986"),1,TEXT("REAL-1986-20261108: the real news of 1986 (Chernobyl from 28 April, Halley's comet, the Libya raid from 15 April, Challenger, Hands Across America to 25 May, gas prices, the local weather) in the paper's wire briefs and in 1420's news bulletins at ten and at midnight, each only on its own dates. 0: none of it, the paper's older wire briefs about the comet, Libya and the shuttle included."));
-}
-bool S47LedgerText::Real1986On(){return CvReal1986.GetValueOnAnyThread()!=0;}
+bool S47LedgerText::Real1986On(){return S47LedgerText::bForceReal1986;}
+S47LedgerText::FReal1986Hold::FReal1986Hold(bool bOn):bPrev(bForceReal1986){bForceReal1986=bOn;}
+S47LedgerText::FReal1986Hold::~FReal1986Hold(){bForceReal1986=bPrev;}
 
 bool S47LedgerText::InWindow(int32 First,int32 Last,const FDateTime& Date)
 {

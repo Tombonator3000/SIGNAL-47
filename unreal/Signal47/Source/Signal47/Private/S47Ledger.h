@@ -124,4 +124,5 @@ namespace S47LedgerText
  // REAL-1986-20261108: cvar s47.news.Real1986 (default 1). 0: nothing of the real 1986 news is added: every wire brief that names a real event of 1986 (the older
  // comet, Libya and shuttle briefs too) and the radio's news bulletins (S47NightLine) are left out.
  bool Real1986On();
+ struct FReal1986Hold{bool bPrev=true;explicit FReal1986Hold(bool bOn);~FReal1986Hold();FReal1986Hold(const FReal1986Hold&)=delete;FReal1986Hold& operator=(const FReal1986Hold&)=delete;};
 }

@@ -4,18 +4,16 @@
 #include "S47Hive.h"
 #include "S47HiveAuthor.h"
 #include "S47HiveCore.h"
-#include "HAL/IConsoleManager.h"
 
 namespace S47LightActLocal
 {
-	TAutoConsoleVariable<int32> CvLightsNoOverlap(TEXT("s47.lights.NoOverlap"), 1, TEXT("LIGHTS-ONE-20261203 (TOTAL-PAKKE.md 5, cuts 10-14): 1 one light act a night of the family that overlapped: flyover or response_lights over SARO (one act, two forms), farm_lights or town_lights (one act, lights over a place), the sky formations after week one (only on the Hive's formation nights, with its mark), and the light at SARO's windows (once a game); the Hive's plan picks which, the rest yield. The Story's LineLights and StarHole do not come. 0: as before."));
 	int32 LaNight = 0;
 	FString LaId;
 	int32 LaDropNight = 0;
 	int32 LaForce = -1;
 }
 
-bool S47LightAct::NoOverlap() { return S47LightActLocal::LaForce >= 0 ? S47LightActLocal::LaForce > 0 : S47LightActLocal::CvLightsNoOverlap.GetValueOnGameThread() > 0; }
+bool S47LightAct::NoOverlap() { return S47LightActLocal::LaForce < 0 || S47LightActLocal::LaForce > 0; }
 void S47LightAct::SetForTest(int32 On) { S47LightActLocal::LaForce = On < 0 ? -1 : On > 0 ? 1 : 0; }
 
 S47LightAct::EForm S47LightAct::FormOf(const FString& Id)

@@ -15,7 +15,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
@@ -218,14 +217,7 @@ namespace
   }
  }
 
- // ROCK-STRIPS-BAKED-20261125 (Looks M6: SARO walks 468 boxes in the editor, 417 in the package): a cooked mesh without CPU access
- // gives S47SaroClip::Vertices only its box, so in the shipped game every kit rock kept its one coarse box, an invisible wall round
- // it, and the strips of BLOCKERS-20261109 were the editor's alone. Tools/routenature/bake_rock_strips.py reads each rock in the
- // editor and writes Config/Walk/rock_strips.json: in the mesh's own centimetres, for heights over its lowest point in steps, the
- // outline (convex hull) of every vertex at or under that height. The rocks are turned only about the vertical and scaled evenly
- // (Place), so the outline of the foot at walking height is that outline turned and scaled, and SliceFoot cuts it as before.
- TAutoConsoleVariable<int32> CvRockStripsBaked(TEXT("s47.walk.RockStripsBaked"),1,
-  TEXT("ROCK-STRIPS-BAKED-20261125: 1 a rock's foot at walking height comes from its own vertices where they can be read (the editor), else from the outlines baked by Tools/routenature/bake_rock_strips.py (Config/Walk/rock_strips.json, the package), and is cut into strips of at most 60 cm (the kit's rocks over 2.5 m, the Fab cluster rock over 1.5 m), each held a little in from the outline; 0 as before: the package keeps one box round each kit rock, and the Fab cluster rock one box a tenth in from its bounds. Read as the roadside nature is built."));
+ // ROCK-STRIPS-BAKED-20261125: burned in (vertex hull in editor, baked outlines in package)
  struct FBakedBand { double Z=0; TArray<FVector2D> Hull; };
  struct FBakedFoot { FBox Bounds=FBox(ForceInit); TArray<FBakedBand> Bands; };
  const FString& BakedFeetPath(){static const FString P=FPaths::ProjectConfigDir()/TEXT("Walk/rock_strips.json");return P;}
@@ -605,7 +597,7 @@ TSharedPtr<FS47RouteNature> FS47RouteNature::Build(AS47Web* W)
   }
  }
  auto Result=MakeShared<FS47RouteNature>();Result->W=W;
- const bool bBaked=CvRockStripsBaked.GetValueOnAnyThread()!=0;Result->bFeetBaked=bBaked;Result->bFeetFile=!BakedFeet().IsEmpty();
+ constexpr bool bBaked=true;Result->bFeetBaked=true;Result->bFeetFile=!BakedFeet().IsEmpty();
  auto Block=[&](const FBox& B,const TCHAR* Area,const FString& Id)
  {
   AddBlock(W,B,Area,Id);Result->Blocks.Add({Area,Id,FVector4(B.Min.X/100.,B.Max.X/100.,B.Min.Y/100.,B.Max.Y/100.)});

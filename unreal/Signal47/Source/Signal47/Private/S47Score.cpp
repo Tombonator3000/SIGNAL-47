@@ -1,5 +1,4 @@
 #include "S47Score.h"
-#include "HAL/IConsoleManager.h"
 #include "S47SaroToilet.h"
 #include "S47CosmicAmbient.h"
 
@@ -418,9 +417,8 @@ void FS47Score::Update(double Dt, const FString& InWant, bool bHeld)
 	Begin(Next, Pick(Next), bUrgent ? 2.0 : 4.0);
 }
 
-// TOMTEST-20261125: Intro Drive on the radio only (S47Score.h); 0 = old (the score's drive pool has it)
-static TAutoConsoleVariable<int32> CVarS47IntroDriveRadioOnly(TEXT("s47.score.IntroDriveRadioOnly"),1,TEXT("TOMTEST-20261125: 1 Tom's Intro Drive is never picked for the score, only played on the radio (the far station's records); 0 = old: in the score's drive pool."),ECVF_Default);
-bool S47Score::IntroDriveRadioOnly() { return CVarS47IntroDriveRadioOnly.GetValueOnAnyThread() != 0; }
+// TOMTEST-20261125: Intro Drive on the radio only (S47Score.h)
+bool S47Score::IntroDriveRadioOnly() { return true; }
 
 // Score.pick: not the one just played, and the one heard longest ago.
 FString FS47Score::Pick(const FString& Cue) const

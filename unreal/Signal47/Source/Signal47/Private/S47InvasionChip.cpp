@@ -1,15 +1,9 @@
 #include "S47InvasionChip.h"
 #include "S47WebAudio.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47InvasionChip, Log, All);
-
-// INVASION-CHIP-20261126: see S47InvasionChip.h.
-static TAutoConsoleVariable<int32> CVarS47InvasionChip(TEXT("s47.invasion.Chip"), 1,
- TEXT("INVASION's chip dress (Tom 26 Nov): the SID theme, boss loop and jingles, and the bought 8-bit layers. 0: INVASION's audio as before. Read as a round begins and each frame."),
- ECVF_Default);
 
 namespace S47InvasionChipLocal
 {
@@ -38,7 +32,7 @@ namespace S47InvasionChipLocal
  const TCHAR* MusicName(S47InvasionChip::EMusic E) { return E == S47InvasionChip::EMusic::Theme ? TEXT("theme") : E == S47InvasionChip::EMusic::Boss ? TEXT("boss") : TEXT("none"); }
 }
 
-bool S47InvasionChip::On() { return CVarS47InvasionChip.GetValueOnGameThread() != 0; }
+bool S47InvasionChip::On() { return true; }
 
 S47InvasionChip::EMusic S47InvasionChip::MusicFor(S47DevWaves::EPhase Phase, int32 Wave)
 {

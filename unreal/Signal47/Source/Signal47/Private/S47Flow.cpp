@@ -5205,11 +5205,8 @@ FS47NbExtras US47Flow::NotebookExtras() const
 				case FS47FreeformSession::EJobStage::Registered: Why = TEXT("Registration is complete. Collect the labeled paper packet before filing it."); break;
 				default: Why = TEXT("The packet is already collected. Place it in the records-room binder to finish this order."); break;
 				}
-				// ENTRANCE-USABLE-20261204 (critic d255: DO THIS NOW said "Control room." while the card's hint sent the player to TRACKING
-				// and its place read "TRACKING / right PC"): before the first shift's first card is accepted, a new card's hint and place are
-				// the step the slip and the HUD give, OPS in the control room; TRACKING comes after it. s47.ff.SlipSteady 0: as before.
-				static IConsoleVariable* const SlipSteadyCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ff.SlipSteady"));
-				if (F->TutorialStep() == 1 && J.Stage == FS47FreeformSession::EJobStage::New && (!SlipSteadyCv || SlipSteadyCv->GetInt() != 0))
+				// ENTRANCE-USABLE-20261204: before the first shift's first card is accepted, a new card's hint and place are OPS in the control room.
+				if (F->TutorialStep() == 1 && J.Stage == FS47FreeformSession::EJobStage::New)
 				{
 					W.Location = TEXT("CONTROL ROOM (the door marked CONTROL) / OPS (corner PC)"); // CONTROL-DOOR-20261204
 					Why = TEXT("Accept the job at OPS first: the corner PC in the control room, through the door marked CONTROL (the Operations office is another room), DAILY WORK. TRACKING (right PC) comes after that.");

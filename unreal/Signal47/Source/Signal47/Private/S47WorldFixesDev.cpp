@@ -44,7 +44,7 @@ namespace
 {
 	FS47Sky* SkyOf(US47Main* M) { return M && M->Life ? M->Life->Sky.Get() : nullptr; }
 
-	// N51-CLOUD-NIGHT-20261205, F10 "Night clouds (T)": the night's clouds as now (the three switches 1) and as before (all 0). What they were
+	// N51-CLOUD-NIGHT-20261205, F10 "Night clouds (T)": the night's clouds as now (NightSunFix burned in 1, three cloud switches 1) and as before (0). What they were
 	// (value and who set it) is kept when a line first touches them and given back after its pictures, or when another line starts.
 	struct FNightCloudsWas { IConsoleVariable* C; FString Value; uint32 SetBy; };
 	TArray<FNightCloudsWas> NightCloudsWas;
@@ -52,7 +52,7 @@ namespace
 	// 1, only s47.clouds.NightLit 0), for the night-lit-* lines.
 	void NightClouds(bool bNow, bool bLitOnly = false)
 	{
-		for (const TCHAR* Name : { TEXT("s47.sky.NightSunFix"), TEXT("s47.clouds.NightGlowFix"), TEXT("s47.clouds.MoonNight"), TEXT("s47.clouds.NightLit") })
+		for (const TCHAR* Name : { TEXT("s47.clouds.NightGlowFix"), TEXT("s47.clouds.MoonNight"), TEXT("s47.clouds.NightLit") })
 			if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name))
 			{
 				if (!NightCloudsWas.ContainsByPredicate([C](const FNightCloudsWas& W) { return W.C == C; }))
@@ -60,7 +60,7 @@ namespace
 				const bool bLitSwitch = FCString::Strcmp(Name, TEXT("s47.clouds.NightLit")) == 0;
 				C->Set(bNow || (bLitOnly && !bLitSwitch) ? 1 : 0, ECVF_SetByConsole);
 			}
-		UE_LOG(LogS47WorldFixes, Display, TEXT("S47: NIGHT-CLOUDS switches %s (s47.sky.NightSunFix, s47.clouds.NightGlowFix, s47.clouds.MoonNight, s47.clouds.NightLit)"),
+		UE_LOG(LogS47WorldFixes, Display, TEXT("S47: NIGHT-CLOUDS switches %s (s47.clouds.NightGlowFix, s47.clouds.MoonNight, s47.clouds.NightLit)"),
 			bNow ? TEXT("1: now") : bLitOnly ? TEXT("d277: s47.clouds.NightLit 0 only") : TEXT("0: before"));
 	}
 	void NightCloudsGiveBack()

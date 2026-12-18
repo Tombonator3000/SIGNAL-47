@@ -11,18 +11,13 @@
 #include "S47Sneak.h"
 #include "S47UI.h"
 #include "S47Walker.h"
-#include "HAL/IConsoleManager.h"
 #include <limits>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47InvasionSneak, Log, All);
 
 namespace S47InvasionSneakLocal
 {
- TAutoConsoleVariable<int32> CvSneak(TEXT("s47.inv.Sneak"), 1,
-  TEXT("INV-SNEAK-20261202 (FELT-0212): 1 INVASION's figures go by what they perceive: unseen, unheard and untouched while the player keeps low or has the gun's lamp off (the light key), a figure loses them after 2.5 s and searches slowly round where it last had them, unable to hurt, for 14 s; a thought, a heartbeat on the pad while a lost one is near, a thump when found. The light key puts the gun's lamp out and on. 0: as before (they always know where the player is, the lamp always on)."));
- TAutoConsoleVariable<int32> CvSneakQuiet(TEXT("s47.inv.SneakQuiet"), 1,
-  TEXT("HORROR-SETS-20261202: 1 in INVASION what a figure knows is heard from it, not said: lost, its steps slow and spread out as it searches; found again, a short vocal; coming on again after the search, a burst of radio from it; a thought only for the first lost and the first found of a session. 0: the thoughts every time ('It's lost me.', 'It's seen me.', 'They're coming again.'), as before."));
- bool GSaidLost = false, GSaidFound = false; // (once a session, s47.inv.SneakQuiet)
+ bool GSaidLost = false, GSaidFound = false;
  // a search step's spread, 0 to 1, the same for the same body and step
  double StepRoll(int32 Body, int32 Step)
  {
@@ -35,7 +30,7 @@ namespace S47InvasionSneakLocal
  bool Finite(const FVector2D& V) { return FMath::IsFinite(V.X) && FMath::IsFinite(V.Y); }
 }
 
-bool S47InvasionSneak::On() { return S47InvasionSneakLocal::CvSneak.GetValueOnGameThread() != 0; }
+bool S47InvasionSneak::On() { return true; }
 
 bool S47InvasionSneak::Perceives(S47AlienAI::EKind K, const S47AlienAI::FSense& S, const FPlayer& P)
 {
@@ -120,7 +115,7 @@ S47InvasionSneak::FLights S47InvasionSneak::LightsToggle(const FLights& Now, FLi
  return Back;
 }
 
-bool S47InvasionSneak::QuietOn() { return S47InvasionSneakLocal::CvSneakQuiet.GetValueOnGameThread() != 0; }
+bool S47InvasionSneak::QuietOn() { return true; }
 double S47InvasionSneak::SearchStepEvery(double LostFor, double Roll)
 {
  const double K = FMath::Clamp(FMath::IsFinite(LostFor) ? LostFor / SearchSeconds : 0., 0., 1.);

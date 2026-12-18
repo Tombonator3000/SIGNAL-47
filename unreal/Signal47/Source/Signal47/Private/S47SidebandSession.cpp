@@ -23,18 +23,12 @@
 #include "S47Weather.h"
 #include "S47World.h"
 #include "HAL/FileManager.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SidebandSession, Log, All);
-
-// TOM-0112-20261201 (Tom 1 Dec: «Slå av sid musikk i invasion, det virket mot sin hensikt»): SIDEBAND stands aside while INVASION runs.
-static TAutoConsoleVariable<int32> CVarS47SidebandInvasion(TEXT("s47.music.SidebandInvasion"), 0,
-	TEXT("TOM-0112-20261201: SIDEBAND while INVASION runs. 0 (default): off there; its colour bands glide back to nothing, its bed fades and its rules end, the stems play as the plain mix, and INVASION's own score and the encounter sounds' own hits and grounds are what is heard (as before SIDEBAND). 1: SIDEBAND reacts in INVASION as before. Freeform outside INVASION is never touched."),
-	ECVF_Default);
 
 namespace S47SbSession
 {
@@ -140,7 +134,7 @@ bool FS47Sideband::SpeechNow(const US47Main* InM)
 
 bool FS47Sideband::InvasionOff(const US47Main* InM)
 {
-	return InvasionOffWith(CVarS47SidebandInvasion.GetValueOnAnyThread() != 0, FS47DevWaves::On(InM));
+	return InvasionOffWith(false, FS47DevWaves::On(InM));
 }
 
 bool FS47Sideband::CanOwn() const
@@ -396,7 +390,7 @@ void FS47Sideband::Step(double Dt)
 	{
 		bInvasionWas = bInvasionOff;
 		if (bInvasionOff) { bOwnsGround = false; GroundWant = 0; bGroundFrame = false; } // (the ground is FS47EncounterSound's again from this frame)
-		UE_LOG(LogS47SidebandSession, Display, TEXT("S47: SIDEBAND %s (s47.music.SidebandInvasion %d)"), bInvasionOff ? TEXT("stands aside for INVASION: the bands and the bed fade out") : TEXT("back after INVASION"), CVarS47SidebandInvasion.GetValueOnAnyThread());
+		UE_LOG(LogS47SidebandSession, Display, TEXT("S47: SIDEBAND %s"), bInvasionOff ? TEXT("stands aside for INVASION: the bands and the bed fade out") : TEXT("back after INVASION"));
 	}
 	const S47Sideband::FDrive D = Read();
 	Wanted = S47Sideband::Drive(D);

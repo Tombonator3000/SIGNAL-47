@@ -1,5 +1,4 @@
 #include "S47NightLog.h"
-#include "HAL/IConsoleManager.h"
 #include "S47Nosebleed.h"
 #include "S47Script.h"
 #include "S47Audio.h"
@@ -64,10 +63,9 @@ namespace S47NightLogLocal
 			if (Key.StartsWith(Kind)) return true;
 		return false;
 	}
-	// SEEN-OUTSIDE-20261205 (N-69): the switch, and the writing that never shows 47.
-	TAutoConsoleVariable<int32> CvSeen(TEXT("s47.log.SeenFromOutside"), 1, TEXT("N-69: 1 (default) from night 15 the 06:00 night log may have one more SEEN AND HEARD line: your lit flashlight as seen from outside (minute, distance, bearing from the station), and Dr. Ward's written remark on it. 0: no line, no remark, nothing saved."));
-	// DARK-NIGHT-20261205 (N-76): the switch.
-	TAutoConsoleVariable<int32> CvDark(TEXT("s47.log.DarkNight"), 1, TEXT("N-76: 1 (default) from night 15 a night out on foot 800 m+ from SARO for 20 min+ after 22:00 with the flashlight lit under 60 s and the work lights off is a dark night: the 06:00 sheet says something on foot without a light was lost, and the next night the Hive's land act ignores the player's places. 0: nothing counted, no line, the old plan."));
+	// SEEN-OUTSIDE-20261205 (N-69) & DARK-NIGHT-20261205 (N-76): burned in (internal SelfTest holds).
+	bool bForceSeenOutside = true;
+	bool bForceDarkNight = true;
 	int32 NoFortySeven(int32 N) { return N % 100 == 47 ? N + 1 : N; }
 	const TCHAR* const DocPrefix = TEXT("nightlog-");
 }
@@ -642,7 +640,7 @@ bool FS47NightLog::SelfLine(const FString& Text) { return Text.StartsWith(TEXT("
 
 // ---------- DARK-NIGHT-20261205 (N-76) ----------
 
-bool FS47NightLog::DarkOn() { return S47NightLogLocal::CvDark.GetValueOnAnyThread() != 0; }
+bool FS47NightLog::DarkOn() { return S47NightLogLocal::bForceDarkNight; }
 
 bool FS47NightLog::DarkDue(int32 Nt, double LitSec, double OutMin, double DistM, bool bWork)
 {
@@ -716,7 +714,7 @@ bool FS47NightLog::DarkNow() const
 	return Night > 0 && !bDevDark && !Dk.bVoid && DarkPick(C, D, Ds) && DarkDue(Night, Dk.LitSec, Dk.OutSec / 60.0, Ds, Dk.bWork) && !S47UfoTropes::Watched(Night);
 }
 
-bool FS47NightLog::SeenOutsideOn() { return S47NightLogLocal::CvSeen.GetValueOnAnyThread() != 0; }
+bool FS47NightLog::SeenOutsideOn() { return S47NightLogLocal::bForceSeenOutside; }
 
 bool FS47NightLog::OutsideDue(int32 Nt, int32 Seed, double StopMin, double DistM, bool bAtSaro)
 {
@@ -1186,11 +1184,11 @@ bool FS47NightLog::SelfTest(TArray<FString>& Lines)
 			A.Best = FSeenStop(); FS47NightLog D(nullptr); D.Begin(S47J::Read(S47J::Write(A.Save())));
 			Check(bKept && !C.Best.bHave && !D.Best.bHave, TEXT("N-69 part 6: the stand survives a Continue; a dev stand and an older save have none"));
 		}
-		const int32 Was = S47NightLogLocal::CvSeen.GetValueOnAnyThread();
-		S47NightLogLocal::CvSeen.AsVariable()->Set(0, ECVF_SetByCode);
+		const bool Was = S47NightLogLocal::bForceSeenOutside;
+		S47NightLogLocal::bForceSeenOutside = false;
 		const bool bOff = !OutsideDue(16, 470047, 11, 3200, false) && !OutsideDue(25, 470047, 11, 3200, false) && !SeenOutsideOn();
-		S47NightLogLocal::CvSeen.AsVariable()->Set(Was, ECVF_SetByCode);
-		Check(bOff && SeenOutsideOn(), TEXT("N-69 part 7: s47.log.SeenFromOutside 0 gives no line (the gate and the watcher are shut)"));
+		S47NightLogLocal::bForceSeenOutside = Was;
+		Check(bOff && SeenOutsideOn(), TEXT("N-69 part 7: SeenOutside hold off gives no line (the gate and the watcher are shut)"));
 		// DARK-NIGHT-20261205 (N-76), in named parts
 		{
 			bool bGateD = DarkDue(16, 59, 41, 2000, false) && !DarkDue(16, 61, 41, 2000, false) && !DarkDue(16, 60, 41, 2000, false) && !DarkDue(16, 12, 41, 2000, true)
@@ -1231,11 +1229,11 @@ bool FS47NightLog::SelfTest(TArray<FString>& Lines)
 			FS47NightLog B(nullptr); B.Begin(S47J::Read(S47J::Write(A.Save())));
 			Check(bNone && bFar && bRunPick && bStandPick && B.Dk.bVoid && B.Dk.RunSec == 600 && B.Dk.FarDist == 1500 && !A.DarkNow(), TEXT("N-76 part 6: no stand still gives the longest stretch without a light, else the farthest point; a dead lamp voids the night; all of it survives a Continue"));
 		}
-		const int32 WasD = S47NightLogLocal::CvDark.GetValueOnAnyThread();
-		S47NightLogLocal::CvDark.AsVariable()->Set(0, ECVF_SetByCode);
+		const bool WasD = S47NightLogLocal::bForceDarkNight;
+		S47NightLogLocal::bForceDarkNight = false;
 		const bool bOffD = !DarkOn() && !DarkDue(16, 0, 60, 3000, false) && !DarkBefore(17);
-		S47NightLogLocal::CvDark.AsVariable()->Set(WasD, ECVF_SetByCode);
-		Check(bOffD && DarkOn(), TEXT("N-76 part 5: s47.log.DarkNight 0 gives no dark night and no forgotten places (the gate, the line and DarkBefore are shut)"));
+		S47NightLogLocal::bForceDarkNight = WasD;
+		Check(bOffD && DarkOn(), TEXT("N-76 part 5: DarkNight hold off gives no dark night and no forgotten places (the gate, the line and DarkBefore are shut)"));
 	}
 	FNight Nt;
 	Nt.Night = 4; Nt.From = TEXT("THU MAY 1"); Nt.To = TEXT("FRI MAY 2"); Nt.CashFrom = 142; Nt.CashTo = 167; Nt.In = 40; Nt.Out = 15;

@@ -12,7 +12,6 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
-#include "HAL/IConsoleManager.h"
 
 // M7, weeks three and four (9 November: "innholdet tar slutt rundt dag 10-14"). What the late cases (FS47FreeformCases' PostLine,
 // MinuteLine and RakedLine) have out in the world, and the rest of Reyes's trail after wagon 23:
@@ -31,9 +30,6 @@
 // place gives the answer away. The evening is left to its small hints, and nothing here comes near the far side of Story.
 namespace
 {
- // LATE-CASES-20261109, A6 (3), Tom 22 November: no forced disappearance on days 15 to 20 ("En tvungen forsvinning uten grunn er juks
- // mot spilleren"). 1 brings the old rule back.
- TAutoConsoleVariable<int32> CvForcedPost(TEXT("s47.late.ForcedPost"),0,TEXT("LATE-CASES A6 (3), Tom 22 November: 0 nobody is made to vanish from their post in Caliche; THE EMPTY POST opens only when somebody went as the night's events took them (FS47Townsfolk::Step) or from F10. 1 the old rule: nobody gone on days 15 to 20 and nobody for a week, the night takes somebody from their post in the morning."));
  const TCHAR* const LateKey=TEXT("late-place");
  const FVector Rack(-3,1,1); // the receiver rack in the control room, SARO's terms (FS47FreeformDirector's)
  constexpr double PostHear=45,PostReach=9,CairnHear=40,CairnReach=10,MinuteLive=180,ChartKeeps=2*86400.,CairnKeeps=35*3600.;
@@ -102,21 +98,7 @@ void FS47Predecessor::StepLatePost(int32 Today,double Hour)
  const int32 Line=FS47FreeformCases::PostLine;
  const FString Who=LateAway();
  const auto* K=F.CaseFile().Get(Line);const bool bOpen=K&&K->bOpen;
- // (s47.late.ForcedPost 1 only, the old rule: off since Tom's answer to A6 (3), 22 November) Nobody gone in the third week and nobody
- // for a week before it: the night's events take somebody from their post, found in the morning, while the player is at the station.
- if(CvForcedPost.GetValueOnGameThread()!=0&&Who.IsEmpty()&&!bOpen&&LatePostDay==0&&Today>=PostFrom&&Today<=PostUntil&&Today-LateAwayDay>=AwayRest&&Hour>=8&&Hour<12&&F.Townsfolk&&F.RulesLive()&&M->Web&&M->Web->Area()==TEXT("saro"))
- {
-  const TArray<FString>& People=FS47Townsfolk::People();
-  if(People.IsEmpty())return;
-  const FString Pick=People[int32((uint32(F.Seed())>>3)+uint32(Today))%People.Num()];
-  if(F.Townsfolk->Vanish(Pick,FS47Townsfolk::WorksAt(Pick)))
-  {
-   LatePostDay=LateAwayDay=Today;
-   UE_LOG(LogTemp,Display,TEXT("S47: late: nobody gone from Caliche in the third week: the night took %s, day %d"),*Pick,Today);
-   M->RequestAutosave();
-  }
-  return;
- }
+ // LATE-CASES A6 (3): nobody is made to vanish from their post in Caliche without an event.
  const FS47EventPlace* P=!Who.IsEmpty()&&!bOpen&&F.EventPlaces?F.EventPlaces->Find(FS47Townsfolk::WorksAt(Who)):nullptr;
  const FString Sound=P&&P->Has(ES47PlaceTrait::Phone)?TEXT("phoneRing"):TEXT("radio_static");
  FVector Door=FVector::ZeroVector;

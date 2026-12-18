@@ -116,15 +116,11 @@ namespace
  const TCHAR* const ShelfFullWords=TEXT("The shelf is full. Take something off it first.");
 }
 
-// S47: s47.saro.WallFinds brent inn til standardverdi 1
-static TAutoConsoleVariable<int32> CVarWallPins(TEXT("s47.room.WallPins"),1,
- TEXT("WALL-PINS-20261202 (Tom 2 Dec: «henge opp bilder/plakater ... i alle rom på SARO, direkte på veggene»): 1 (default) no frames in any SARO room (the west wall's four included; the shelf stays); prints and posters go straight on the walls (s47.saro.PinAnywhere), a save's framed ones pinned once where their frames were, and the posters had pinned from the album's YOUR POSTERS or the shelf; 0 the frames as before (what was framed shows in its frame again). Read when a session begins."),
- ECVF_Default);
-
+// S47: s47.saro.WallFinds og s47.room.WallPins brent inn til standardverdi 1
 bool FS47RoomDecor::On(){return CVarRoomDecor.GetValueOnGameThread()!=0;}
 // (review 2 Dec: no frames only while a print and a poster can both go straight on any wall; else the frames as before)
 bool FS47RoomDecor::PinsWanted(bool bCvar,bool bAnywhere,bool bFinds){return bCvar&&bAnywhere&&bFinds;}
-bool FS47RoomDecor::Pins(){return PinsWanted(CVarWallPins.GetValueOnAnyThread()!=0,FS47DarkroomWall::Anywhere(),Finds());}
+bool FS47RoomDecor::Pins(){return PinsWanted(true,FS47DarkroomWall::Anywhere(),Finds());}
 bool FS47RoomDecor::Finds(){return On();}
 bool FS47RoomDecor::Offered(const FPoster& P){return !P.bWallFind||Finds();}
 
@@ -1295,7 +1291,7 @@ bool FS47RoomDecor::SelfTest(TArray<FString>& Lines)
  // ---------- WALL-PINS-20261202 ----------
  {
   using FPin=FS47DarkroomWall::FPin;
-  Check(Pins()==(CVarWallPins.GetValueOnAnyThread()!=0&&FS47DarkroomWall::Anywhere()&&Finds()),FString::Printf(TEXT("s47.room.WallPins as set now (%d): frames %s"),CVarWallPins.GetValueOnAnyThread(),Pins()?TEXT("left out"):TEXT("built")));
+  Check(Pins()==(FS47DarkroomWall::Anywhere()&&Finds()),FString::Printf(TEXT("WallPins burned in (1): frames %s"),Pins()?TEXT("left out"):TEXT("built")));
   Check(PinsWanted(true,true,true)&&!PinsWanted(true,false,true)&&!PinsWanted(true,true,false)&&!PinsWanted(false,true,true),TEXT("no frames only while prints and posters can both be pinned anywhere (s47.saro.PinAnywhere and s47.saro.WallFinds); else the frames as before"));
   Check(!FramesOn(true)&&FramesOn(false),TEXT("frames absent with s47.room.WallPins 1, built as before with 0"));
   // a save with a print in a west-wall frame and a poster in the photo lab's

@@ -14,7 +14,6 @@
 #include "Materials/MaterialInterface.h"
 #include "CollisionShape.h"
 #include "S47World.h"
-#include "HAL/IConsoleManager.h"
 
 FS47Interactable& US47Inter::Add(const FS47Interactable& It)
 {
@@ -114,10 +113,6 @@ bool US47Inter::PassOver(bool bSolidSight, bool bStartInside)
 }
 
 // ENTRANCE-USABLE-20261204 (S47Inter.h): the hall dresser's small things answer a ball along the ray; the eye in a door's use box
-static TAutoConsoleVariable<int32> CVarSmallAim(TEXT("s47.inter.SmallAim"), 1,
-	TEXT("ENTRANCE-USABLE-20261204: 1 the spare key, the field radio and the recorder on the hall dresser answer a crosshair a few centimetres off them, and come before the flashlight charger beside them. 0 = as before (only an exact hit; the charger takes the aim)."), ECVF_Default);
-static TAutoConsoleVariable<int32> CVarDoorInside(TEXT("s47.inter.DoorInside"), 1,
-	TEXT("ENTRANCE-USABLE-20261204: 1 standing inside a door's own use box (the visitor entrance's reaches into the hall) no longer offers that door whatever way you look; its leaf still does. 0 = as before."), ECVF_Default);
 
 bool US47Inter::SmallBoxNear(const FBox& ThreeBox, const FVector& EyeUE, double ReachCm)
 {
@@ -376,9 +371,9 @@ FString US47Inter::Pick(const FVector& EyeUE, const FVector& DirUE, double MaxDi
 				const FString Rear = TruckRearCargo(EyeUE, Dir);
 				if (!Rear.IsEmpty()) return Rear;
 			}
-			// ENTRANCE-USABLE-20261204 (s47.inter.DoorInside): the visitor entrance's box the eye stands in is looked past (its leaf still answers);
+			// ENTRANCE-USABLE-20261204: the visitor entrance's box the eye stands in is looked past (its leaf still answers);
 			// only that door: the narrow inner doors keep their boxes, so they can still be closed from the doorway
-			if (bUsable && PassDoorInside(CVarDoorInside.GetValueOnGameThread() != 0, H.bStartPenetrating, Id == TEXT("exitDoor") && Web->IsDoor(Id))) { Q.AddIgnoredComponent(Hc); continue; }
+			if (bUsable && PassDoorInside(true, H.bStartPenetrating, Id == TEXT("exitDoor") && Web->IsDoor(Id))) { Q.AddIgnoredComponent(Hc); continue; }
 			const bool bOffers = bInReach && !LabelOf(Id).IsEmpty();
 			// in reach and with something to offer: only if the eye sees it (no wall between)
 			const bool bInSight = !bOffers || H.bStartPenetrating || !Occluded(EyeUE, H.ImpactPoint, SightSlackCm, Hc);
@@ -404,8 +399,8 @@ FString US47Inter::Pick(const FVector& EyeUE, const FVector& DirUE, double MaxDi
 					}
 				}
 			}
-			// ENTRANCE-USABLE-20261204 (s47.inter.SmallAim): the charger gives way to the small things beside it
-			if (J == EJudge::Take && LowPick(Id) && CVarSmallAim.GetValueOnGameThread() != 0)
+			// ENTRANCE-USABLE-20261204: the charger gives way to the small things beside it
+			if (J == EJudge::Take && LowPick(Id))
 			{
 				const FString Small = PickSmallNear(EyeUE, Dir);
 				if (!Small.IsEmpty()) return Small;
@@ -416,7 +411,6 @@ FString US47Inter::Pick(const FVector& EyeUE, const FVector& DirUE, double MaxDi
 		}
 		if (bStop) break;
 	}
-	if (CVarSmallAim.GetValueOnGameThread() != 0)
 	{
 		const FString Small = PickSmallNear(EyeUE, Dir);
 		if (!Small.IsEmpty()) return Small;

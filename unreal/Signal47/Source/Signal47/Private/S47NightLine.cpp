@@ -921,14 +921,12 @@ bool S47NightLine::SelfTest(TArray<FString>& Lines)
     bDates&=S47LedgerText::RealSayable(Said,Md);
    }
   }
-  if(IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.news.Real1986")))
   {
-   const int32 Was=Cv->GetInt();Cv->Set(0,ECVF_SetByCode);
+   S47LedgerText::FReal1986Hold Off(false);
    FS47NightLineIn In;In.Night=3;In.Seed=1986;In.MonthDay=505;
    TArray<FString> A;Hour(In,22,&A);bOff=News(In,22).Lines.IsEmpty()&&!A.ContainsByPredicate([](const FString& Id){return Id.StartsWith(TEXT("nw"));});
-   Cv->Set(Was,ECVF_SetByCode);
   }
-  Check(bWords&&bDates&&bBoth&&bOff,FString(TEXT("REAL-1986: the news at ten and at midnight (Chernobyl from 28 April, the Libya raid from 15 April, the comet, Challenger, Hands Across America to 25 May, gas prices, the weather desk) in plain words and each only on its dates; none with s47.news.Real1986 at 0"))+((bWords&&bDates&&bBoth&&bOff)?TEXT(""):*FString::Printf(TEXT(": words %d, dates %d, both %d, off %d %s"),bWords,bDates,bBoth,bOff,*Why)));
+  Check(bWords&&bDates&&bBoth&&bOff,FString(TEXT("REAL-1986: the news at ten and at midnight (Chernobyl from 28 April, the Libya raid from 15 April, the comet, Challenger, Hands Across America to 25 May, gas prices, the weather desk) in plain words and each only on its dates; none with Real1986 hold off"))+((bWords&&bDates&&bBoth&&bOff)?TEXT(""):*FString::Printf(TEXT(": words %d, dates %d, both %d, off %d %s"),bWords,bDates,bBoth,bOff,*Why)));
  }
  // CRIT9: Earl's recorded cold line never against the weather of its hour, the comet never under a mostly cloudy night.
  {

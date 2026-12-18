@@ -5,7 +5,6 @@
 #include "S47Json.h"
 #include "S47SkySphere.h"
 #include "S47CasesWard.h"
-#include "HAL/IConsoleManager.h"
 
 namespace
 {
@@ -51,12 +50,7 @@ namespace
 }
 namespace
 {
- TAutoConsoleVariable<int32> CVarDayWork(TEXT("s47.jobs.DayWork"),1,
-  TEXT("DAY-WORK-20261124: 1 (default): from day 2 the first two cards open by day, each as soon as its source is up (18 degrees high, in the console's azimuth range, clear of the Sun), from the late morning and the afternoon; the night card keeps its hours. Same cards and pay. 0: every card from 19:00 as before."));
-}
-bool FS47FreeformJobs::DayWork(){return CVarDayWork.GetValueOnAnyThread()!=0;}
-namespace
-{
+ bool bDayWorkForTest=true;
  bool bDayWorkMoreForTest=true;
  struct FDayKindInfo { const TCHAR* Name; int32 Source,Week; double Seconds; };
  // Seconds: the take's length for the kind (0: the source's own draw, FSourceRule::Seconds); inside Valid's 12-24 s
@@ -65,6 +59,9 @@ namespace
   {TEXT("POINTING RECHECK"),0,1,0},{TEXT("PULSAR EPOCH"),1,2,0},{TEXT("FLUX CHECK"),3,2,0}}; // short: the card's second line (the OPS paper wraps)
  const FDayKindInfo& KindInfo(FS47FreeformJobs::EDayKind K){return DayKinds[FMath::Clamp(int32(K),0,int32(FS47FreeformJobs::EDayKind::Count)-1)];}
 }
+bool FS47FreeformJobs::DayWork(){return bDayWorkForTest;}
+S47LoopTest::FDayWorkHold::FDayWorkHold(bool bOn):bPrev(bDayWorkForTest){bDayWorkForTest=bOn;}
+S47LoopTest::FDayWorkHold::~FDayWorkHold(){bDayWorkForTest=bPrev;}
 bool FS47FreeformJobs::DayWorkMore(){return bDayWorkMoreForTest;}
 S47LoopTest::FDayWorkMoreHold::FDayWorkMoreHold(bool bOn):bPrev(bDayWorkMoreForTest){bDayWorkMoreForTest=bOn;}
 S47LoopTest::FDayWorkMoreHold::~FDayWorkMoreHold(){bDayWorkMoreForTest=bPrev;}

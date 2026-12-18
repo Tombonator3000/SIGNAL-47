@@ -86,9 +86,7 @@ float SleeveDose(double Since)
  if(!FMath::IsFinite(Since)||Since<0||Since>=SleeveFor)return 0.f;
  return .14f*float(1.-Since/SleeveFor)+.01f;
 }
-static TAutoConsoleVariable<int32> CVarGeigerBodyKeeps(TEXT("s47.geiger.BodyKeeps"),1,
- TEXT("N-64: after being taken the counter reads you: the sleeve over background for three nights (halving every 48 h), the OPS chair and the cot over the station the morning after. 0: the sleeve for the first hour only, as before."),ECVF_Default);
-bool BodyKeeps(){return CVarGeigerBodyKeeps.GetValueOnGameThread()!=0;}
+bool BodyKeeps(){return true;}
 float BodyDose(double Since,bool bOn)
 {
  if(!bOn)return SleeveDose(Since);

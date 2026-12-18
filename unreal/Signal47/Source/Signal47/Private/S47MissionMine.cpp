@@ -17,13 +17,6 @@
 #include "S47Predecessor.h"
 #include "S47Script.h"
 #include "S47Dossier.h"
-#include "HAL/IConsoleManager.h"
-
-// TOMTEST-20261125 (Tom, 0.9.208, day 5 09:26: "was at the mine with the fix point, and now what? nothing happens?"): every scene of a
-// mission starts only at night (FS47MissionScene::bNightOnly), and the row said "Go and look" with no word of the hour, so a visit by
-// day had nothing at all. 1: the mouth (the draught, the boards) comes by day too, and says to come back after dark for the watch; the
-// watch's row says so by day; the watch itself stays the night's. 0 = old (the mouth at night only, the rows as before).
-static TAutoConsoleVariable<int32> CVarS47MissionMineDay(TEXT("s47.mission.MineDay"),1,TEXT("TOMTEST-20261125: 1 the Esperanza mine's mouth (draught, boards) comes by day as well and says to come back after dark for the watch; the watch's row says so by day. 0 = old: nothing at the mine by day."),ECVF_Default);
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MissionMine,Log,All);
 
@@ -155,7 +148,6 @@ void FS47MissionMine::Step(double Dt,int32 AldLevel,int32 AldNight)
  F.Gate=[this,Clock,Night=F.Night](const FS47MissionScene& Sc)->bool
  {
   if(Sc.Id==TEXT("followup_log"))return LogGate(Clock,Night,int32(St.Var(TEXT("openNight"),Night)));
-  if(Sc.Id==TEXT("mouth")&&CVarS47MissionMineDay.GetValueOnGameThread()==0&&!S47MMine::IsNight(Clock))return false; // (old: the night's only)
   return true;
  };
  const FString PhaseWas=St.Phase;
@@ -249,7 +241,7 @@ void FS47MissionMine::Ended(const FString& Sc,bool bWhole)
  if(Sc==TEXT("mouth"))
  {
   const bool bFile=M->Freeform->SaroKnows&&M->Freeform->SaroKnows->State().BearingDay>0;
-  const bool bDay=!S47MMine::IsNight(Now)&&CVarS47MissionMineDay.GetValueOnGameThread()!=0;
+  const bool bDay=!S47MMine::IsNight(Now);
   const FString Words=FString(S47MMine::Say::Mouth)+(bFile?S47MMine::Say::MouthFile:TEXT(""))+(bDay?S47MMine::Say::MouthDay:TEXT(""));
   Toast(Words,8);Record(TEXT("esperanza-mouth"),Words);
  }
@@ -304,7 +296,7 @@ TArray<TPair<FString,bool>> FS47MissionMine::Rows() const
  TArray<TPair<FString,bool>> Out;
  if(!bOn||St.Phase.IsEmpty())return Out;
  if(St.Active==TEXT("watch")){Out.Add({S47MMine::Say::RowWatchUp,false});return Out;}
- if(St.Phase==TEXT("watch")&&M&&M->Freeform&&!S47MMine::IsNight(M->Freeform->Clock())&&CVarS47MissionMineDay.GetValueOnGameThread()!=0){Out.Add({S47MMine::Say::RowWatchDay,false});return Out;} // TOMTEST-20261125
+ if(St.Phase==TEXT("watch")&&M&&M->Freeform&&!S47MMine::IsNight(M->Freeform->Clock())){Out.Add({S47MMine::Say::RowWatchDay,false});return Out;} // TOMTEST-20261125
  if(const FS47MissionPhase* P=Def().Phase(St.Phase))if(!P->Row.IsEmpty())Out.Add({P->Row,false});
  return Out;
 }

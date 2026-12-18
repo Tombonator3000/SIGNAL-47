@@ -1,5 +1,4 @@
 #include "S47GreyErrand.h"
-#include "HAL/IConsoleManager.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
@@ -440,11 +439,8 @@ namespace S47GreyErrandLocal
  constexpr int32 PrintFirst=16; // (St.Pieces: 0..5 the window's smudges, from here the prints)
  constexpr int32 PrintW=48,PrintH=96;
  constexpr double PrintWideM=.10,PrintLongM=.20; // the card; the print itself is about 17 cm by 6
- // PLAY-1126-10 (Tom's playtest: the prints by the pickup read as blurry dark smudges on concrete in shadow): 1 = narrow, crisp, lighter
- // dust-pressed prints in one even trail that can be read in the torch; 0 = as before. The map is drawn once, so a change is seen at the next start.
- TAutoConsoleVariable<int32> CVarGreyClearPrints(TEXT("s47.grey.ClearPrints"),1,
-  TEXT("PLAY-1126-10: 1 = the grey errand's footprints are crisp, lighter dust prints, evenly spaced and all facing the way they went, none skipped on concrete. 0 = as before."));
- bool ClearPrints(){return CVarGreyClearPrints.GetValueOnGameThread()!=0;}
+ // PLAY-1126-10 (burned in: crisp, lighter dust-pressed prints)
+ bool ClearPrints(){return true;}
  FColor PrintTexel(double U,double V)
  {
   // In metres across (x) and along (y), the toes toward -y.

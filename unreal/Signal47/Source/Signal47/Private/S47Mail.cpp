@@ -42,7 +42,6 @@
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SCompoundWidget.h"
 #include "UObject/GarbageCollection.h"
-#include "HAL/IConsoleManager.h"
 
 namespace S47MailLocal
 {
@@ -626,11 +625,10 @@ bool FS47Mail::PostWard(const FString& TrayId,bool bNow)
 // ---------- CATALOG-DIGEST-20261124: catalog news as one flyer ----------
 namespace S47MailLocal
 {
- TAutoConsoleVariable<int32> CvCatalogDigest(TEXT("s47.mail.CatalogDigest"),1,TEXT("CATALOG-DIGEST-20261124 (Tom 24 Nov: too many 'Western Surplus: new on the catalog' letters): everything the catalog opens while the flyer is on its way or still in the box comes as ONE flyer, 'Western Surplus & Radio Supply / NEW THIS WEEK', with prices and what each item eases, and the 'NEW ON THE CATALOG' toast is one line a day. Dr. Ward's mail first in the box, then the flyer, the catalog last. 1 on, 0 one letter and one toast per item as before. Read live."));
  const TCHAR* const FlyerHead=TEXT("WESTERN SURPLUS & RADIO SUPPLY\nALBUQUERQUE, NEW MEXICO\n\nNEW THIS WEEK\nOn the catalog since our last mailing, at the catalog price by mail:\n");
  const TCHAR* const FlyerFoot=TEXT("\nOrder from the catalog's form. Leave a money order in the box with the flag up and the carrier takes it.");
 }
-bool FS47Mail::CatalogDigest(){return S47MailLocal::CvCatalogDigest.GetValueOnGameThread()!=0;}
+bool FS47Mail::CatalogDigest(){return true;}
 FString FS47Mail::FlyerRow(const FString& Title,int32 Price,const FString& Words,bool bField)
 {
  FString Row=FString::Printf(TEXT("- %s, $%d."),*Title,Price);

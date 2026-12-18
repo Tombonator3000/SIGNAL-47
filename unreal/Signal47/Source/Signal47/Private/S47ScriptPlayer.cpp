@@ -36,7 +36,6 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
-#include "HAL/IConsoleManager.h"
 #include "InputCoreTypes.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -69,8 +68,6 @@ namespace S47ScriptPlayerLocal
   return ES47SkyForm::V;
  }
  // DIRECTOR-MODE-01, step 5 (S47ScriptPlayer.h: PreviewFrom, SetPaused, Back).
- TAutoConsoleVariable<int32> CvTransport(TEXT("s47.director.Transport"),1,
-  TEXT("Director previews (developer runs): 1 plays a preview from a moment of its timeline (the script editor's playhead, a picked step, PREVIEW FROM HERE) with what is under way there joined part way, and while one plays 4 pauses it (the night waits with it), [ takes it back 5 s and Backspace back to where it was played from; 0 as before step 5: from the top, or from a shot's written At with what comes before it left out, and nothing to pause."));
  // The transport's held line on the screen (paused) is there while this stands where it was when the line went up.
  int32& LineGen(){static int32 G=0;return G;}
  FString SecsText(double V){FString S=FString::SanitizeFloat(FMath::RoundToDouble(V*10)/10);if(S.EndsWith(TEXT(".0")))S.LeftChopInline(2);return S;}
@@ -925,8 +922,8 @@ void FS47ScriptPlayer::StepFigure(FFigure& Fig,double Dt)
 
 // ---- DIRECTOR-MODE-01, step 5 (Tom 11 November: "spill av fra valgt punkt, pause og tilbake"): from a moment, paused, back ----
 
-bool FS47ScriptPlayer::TransportOn(){return S47ScriptPlayerLocal::CvTransport.GetValueOnAnyThread()!=0;}
-bool FS47ScriptPlayer::Paused() const{return bRun&&Run.bPaused&&TransportOn();}
+bool FS47ScriptPlayer::TransportOn(){return true;}
+bool FS47ScriptPlayer::Paused() const{return bRun&&Run.bPaused;}
 bool FS47ScriptPlayer::PausedIn(const US47Main* InM){const FS47ScriptPlayer* P=Of(InM);return P&&P->Paused();}
 void FS47ScriptPlayer::DropTransportLine(){++S47ScriptPlayerLocal::LineGen();}
 
@@ -1072,7 +1069,6 @@ bool FS47ScriptPlayer::StartShot(const FS47ScriptAction& A,double Skip,bool bCut
 bool FS47ScriptPlayer::SetPaused(bool bOn,FString& Why)
 {
  Why.Reset();
- if(!TransportOn()){Why=TEXT("s47.director.Transport is 0");return false;}
  if(!bRun||!Run.bPreview){Why=TEXT("no preview is playing");return false;}
  if(Run.bPaused==bOn)return true;
  Run.bPaused=bOn;
@@ -1087,7 +1083,6 @@ bool FS47ScriptPlayer::SetPaused(bool bOn,FString& Why)
 bool FS47ScriptPlayer::Back(double By,FString& Why)
 {
  Why.Reset();
- if(!TransportOn()){Why=TEXT("s47.director.Transport is 0");return false;}
  if(!bRun||!Run.bPreview){Why=TEXT("no preview is playing");return false;}
  const double Was=Head();
  Seek(FMath::Max(0.,Was-FMath::Max(0.,By)));
@@ -1100,7 +1095,6 @@ bool FS47ScriptPlayer::Back(double By,FString& Why)
 bool FS47ScriptPlayer::BackToFrom(FString& Why)
 {
  Why.Reset();
- if(!TransportOn()){Why=TEXT("s47.director.Transport is 0");return false;}
  if(!bRun||!Run.bPreview){Why=TEXT("no preview is playing");return false;}
  const double Was=Head();
  Seek(Run.From);
@@ -1113,8 +1107,6 @@ bool FS47ScriptPlayer::BackToFrom(FString& Why)
 void FS47ScriptPlayer::StepTransport()
 {
  if(!bRun||!Run.bPreview)return;
- // s47.director.Transport set to 0 meanwhile: nothing is held any more
- if(!TransportOn()){if(Run.bPaused){Run.bPaused=false;if(Shot)Shot->Hold(false);DropTransportLine();}return;}
  // (a key pressed in the frame the preview began started it: director mode's 4)
  if(!M||!DevAllowed(M)||GFrameCounter==Run.Began)return;
  // a panel has the keys (the script editor has buttons of its own), and so does the director's camera

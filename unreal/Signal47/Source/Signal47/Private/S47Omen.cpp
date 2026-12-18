@@ -1,7 +1,6 @@
 #include "S47Omen.h"
 
 #include "Misc/CommandLine.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/Crc.h"
 #include "Misc/Parse.h"
 #include "S47Cryptid.h"
@@ -35,12 +34,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Omen, Log, All);
 
 namespace S47OmenLocal
 {
-	// N-22 (Tom, NETTENE week 1 «learn the signs»): 1 nights 1-7 the signs tell the truth: a real source is read by every reader (no miss),
-	// and the ordinary false signs come at most once a night (one half hour of the 22 night ones, drawn from the seed). From night 8 as before.
-	// 0 exactly as before. Pure hashes of the seed, night and slot: no random stream is used or shifted, so a Continue draws the same night.
-	TAutoConsoleVariable<int32> CvWeekOneTrue(TEXT("s47.omen.WeekOneTrue"), 1, TEXT("N-22: 1 (default) nights 1-7 the warning signs are honest: every reader feels a real source (no misses) and an ordinary false sign (gust, loose contact, skip, traffic, shy animal) comes at most once a night. From night 8 as before (about one real source in five missed, about one half hour in two at night with an ordinary sign). 0 as before on every night."));
 	constexpr int32 WeekOneLast = 7;
-	bool WeekOneOn(int32 WeekOne) { return WeekOne < 0 ? CvWeekOneTrue.GetValueOnAnyThread() != 0 : WeekOne != 0; }
+	bool WeekOneOn(int32 WeekOne) { return WeekOne != 0; }
 	// Beyond this from the player a source is taken to be in some other area's terms (a site left on other ground), not near.
 	constexpr double FarCut = 1500;
 	// Only something at least this dangerous is an onset: the small things on a roof do not hush a whole night.

@@ -19,7 +19,6 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
@@ -33,11 +32,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47CraftBody, Log, All);
 
 namespace S47CraftBodyLocal
 {
-	TAutoConsoleVariable<int32> CvBodies(TEXT("s47.craft.Bodies"), 1,
-		TEXT("UFO-BODIES-20261203: 1 gives the craft that were only lights (landing lights, the lure pacer, the director's flyover and response "
-			"lights, the big night's head and rising lights) a dark procedural body under their lamps (disc, triangle, cigar or cluster by the act's "
-			"seed) with rim studs, an underside glow and two small point lights when near; 0 creates no body (as before)."));
-
 	const TCHAR* CraftLitPath = TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
 	int32 GLive = 0;
 	int32 GHold = -1;                 // FTestHold: -1 none, else what On() answers
@@ -418,7 +412,7 @@ namespace S47CraftBodyLocal
 
 namespace S47CraftBody
 {
-	bool On() { return S47CraftBodyLocal::GHold >= 0 ? S47CraftBodyLocal::GHold != 0 : S47CraftBodyLocal::CvBodies.GetValueOnGameThread() != 0; }
+	bool On() { return S47CraftBodyLocal::GHold != 0; }
 	FTestHold::FTestHold(int32 Value) : Old(S47CraftBodyLocal::GHold) { S47CraftBodyLocal::GHold = Value; }
 	FTestHold::~FTestHold() { S47CraftBodyLocal::GHold = Old; }
 	EKind Pick(uint32 Seed)

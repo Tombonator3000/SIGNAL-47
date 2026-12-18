@@ -6,7 +6,6 @@
 #include "Components/DecalComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/PackageName.h"
 #include "S47Attention.h"
@@ -57,9 +56,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47UfoTropes, Log, All);
 namespace S47UfoTropesLocal
 {
  using namespace S47UfoTropes;
- // S47: ufo.* trope cvars burned in (always enabled)
- // STUDY-20261205 (N-74, RANKING-8): keep s47.study.OneGate until C6; dossier.YouFile burned in
- TAutoConsoleVariable<int32> CvOneGate(TEXT("s47.study.OneGate"),1,TEXT("STUDY-20261205 (N-74a): 1 (default) one log of the times the player was studied (the night sheet's light N-69, the route N-68, the pencil read N-67, the printed notes N-65, the stones N-70, the film N-66, the OPS bearing N-43, the light that logged the player N-58), saved, and one gate: N-65, N-66, N-67 and N-70's stones ask whether the night has had one and take it when they happen (N-68 and N-69 already did; N-43 and N-58 are logged only). 0: nothing logged, each of them as it was merged."));
+ // S47: ufo.* trope cvars and s47.study.OneGate burned in (always enabled; bForceOneGate hold for SelfTest)
+ bool bForceOneGate=true;
  uint32 Mix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  double Wrap180(double D){D=FMath::Fmod(D+180.,360.);if(D<0)D+=360.;return D-180.;}
  double Wrap360(double D){D=FMath::Fmod(D,360.);return D<0?D+360.:D;}
@@ -501,7 +499,7 @@ void S47UfoTropes::NoteWatched(int32 Night,const TCHAR* What)
 }
 
 // ---------------------------------------------------------------- STUDY-20261205 (N-74): one log of being studied, one gate, UNKNOWN 0
-bool S47UfoTropes::OneGateOn(){using namespace S47UfoTropesLocal;return CvOneGate.GetValueOnGameThread()!=0;}
+bool S47UfoTropes::OneGateOn(){using namespace S47UfoTropesLocal;return bForceOneGate;}
 bool S47UfoTropes::GateFree(bool bGateOn,bool bWatched){return !(bGateOn&&bWatched);}
 bool S47UfoTropes::StudyTaken(int32 Night){return !GateFree(OneGateOn(),Watched(Night));}
 namespace S47UfoTropesLocal
@@ -1897,10 +1895,8 @@ bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
  {
   using S47Dossier::EStudy;
   const FRouteBook Keep=Routes();
-  IConsoleVariable* G=CvOneGate.AsVariable();
-  const int32 WasG=G->GetInt();
-  const EConsoleVariableFlags PriG=EConsoleVariableFlags(G->GetFlags()&ECVF_SetByMask);
-  G->Set(1,PriG);
+  const bool WasG=S47UfoTropesLocal::bForceOneGate;
+  S47UfoTropesLocal::bForceOneGate=true;
   Routes()=FRouteBook();
   const FVector2D Wm(1000.,-1200.);
   NoteStudy(17,EStudy::Mark,16*86400.+22*3600.,&Wm,0,TEXT("the windmill"),true);
@@ -1934,11 +1930,11 @@ bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
    &&!YouDue(true,16,23.,40.,3.,TArray<S47Dossier::FStudy>{Log[0],Log[1]},0);
   Check(bDue&&S47Dossier::YouStage(Log)==S47Dossier::EStage::Marks,TEXT("study part 5: UNKNOWN 0 from night 15, from 22:00, back after 20 min and a mile, with three entries from two nights; once; never with s47.dossier.YouFile 0"));
   Check(YouShown()&&YouStageNow()==S47Dossier::EStage::Marks&&!YouNew(),TEXT("study part 6: the file is in the binder at its stage, read once its page is turned to"));
-  // the gate switch at 0: nothing logged, branches as merged (the gate free on every night); YouFile burned in
-  G->Set(0,PriG);
+  // the gate hold at false: nothing logged, branches as merged; YouFile burned in
+  S47UfoTropesLocal::bForceOneGate=false;
   NoteStudy(21,EStudy::Notes,20*86400.+23*3600.,nullptr,0,FString(),true);
   const bool bOff=Routes().Study.Num()==4&&!Watched(21)&&!StudyTaken(17)&&YouOn()&&!YouDue(false,16,23.,40.,3.,Log,0);
-  Check(bOff,TEXT("study part 7: with s47.study.OneGate 0 nothing is logged and no night is asked or taken; YouOn is enabled"));
+  Check(bOff,TEXT("study part 7: with OneGate hold off nothing is logged and no night is asked or taken; YouOn is enabled"));
   // a month with the gate: the asking items each still come (their own rules; what the player does rolled, eight months), with the
   // pencil read at its act's clock (after the route light and the printer, before the night sheet's 06:00), at most every third night;
   // marks on a third of the nights, and on every night (review: a mark a night must not crowd out the rest)
@@ -1969,7 +1965,7 @@ bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
     MarkPct,Need,Sum[0],Sum[1],Sum[2],Sum[3],Sum[4],Sum[5]));
   }
   Check(MarkMay(true,false,false)&&!MarkMay(true,true,false)&&!MarkMay(true,false,true)&&MarkMay(false,true,true),TEXT("study part 9: the pencil read with the gate at most every third night (a Mark entry on either of the last two nights holds it), and as merged with the gate off"));
-  G->Set(WasG,PriG);
+  S47UfoTropesLocal::bForceOneGate=WasG;
   Routes()=Keep;
  }
  return bOk;

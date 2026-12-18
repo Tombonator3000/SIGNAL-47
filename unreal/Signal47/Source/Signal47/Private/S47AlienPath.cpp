@@ -7,8 +7,6 @@
 
 namespace S47AlienPathLocal
 {
- TAutoConsoleVariable<int32> CVarPathing(TEXT("s47.invasion.Pathing"),1,
-  TEXT("INVASION-PATH-20261124: 1 (the default): INVASION's figures find their way over a grid of the arena's real walk (rooms, doors, thresholds, furniture), slide along walls, keep room between them, wait at a narrow place, and are freed when held. 0: as it was (room boxes, one probe ahead, through whatever holds it)."));
  TAutoConsoleVariable<int32> CVarPathDebug(TEXT("s47.invasion.PathDebug"),0,
   TEXT("INVASION-PATH-20261124: 1: each figure's state in the log every 2 s (S47: inv ai: id, room, target, path length, stuck time, replans) and its way drawn. 0 (the default): nothing."));
  constexpr uint16 DistCap=3000;
@@ -42,7 +40,7 @@ namespace S47AlienPathLocal
  struct FOpenLess{bool operator()(const FOpenNode& A,const FOpenNode& B)const{return A.F<B.F;}};
 }
 
-bool S47AlienPath::On(){return S47AlienPathLocal::CVarPathing.GetValueOnAnyThread()!=0;}
+bool S47AlienPath::On(){return true;}
 namespace S47AlienPathLocal
 {
  bool ForceShared = true;

@@ -47,7 +47,6 @@
 #include "CollisionQueryParams.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "HAL/IConsoleManager.h"
 #include "CoreGlobals.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -59,7 +58,6 @@
 // ---------- the truck
 namespace S47TruckCareLocal
 {
- TAutoConsoleVariable<int32> CvSandPatches(TEXT("s47.SandPatches"),1,TEXT("Freeform: pale sand lies in the dry wash where the truck can bog down (1), or the wash is left as the ground has it (0)."));
  const TCHAR* const SandLit=TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
  const TCHAR* const SandBall=TEXT("/Engine/BasicShapes/Sphere.Sphere");
  // how far round the player the pale sand is laid, and how far the player goes before it is laid again
@@ -415,7 +413,7 @@ void FS47TruckCare::ShowSand()
  double Rx=0,Rz=0;
  const bool bCountyE=S47CountyMap::IsCountyE(M->Web->GetWorld());
  const bool bArea=Area==TEXT("road")||Area==TEXT("saro")||Area==TEXT("diner")||Area==TEXT("motel");
- const bool bWant=!bCountyE&&CvSandPatches.GetValueOnGameThread()!=0&&M->IsFreeform()&&bArea&&S47OpenLand::RoadOf(Area,M->Player->Pos.X,M->Player->Pos.Z,Rx,Rz);
+ const bool bWant=!bCountyE&&M->IsFreeform()&&bArea&&S47OpenLand::RoadOf(Area,M->Player->Pos.X,M->Player->Pos.Z,Rx,Rz);
  ShowMud(Area,bWant&&S47EconFollow::Winch(),Rx,Rz); // ECON-FOLLOW-20261122
  if(bCountyE){if(Shown){Shown->ClearInstances();Shown->SetVisibility(false);}SandArea.Empty();return;}
  // nothing to lay where neither the wash nor a bed is within reach

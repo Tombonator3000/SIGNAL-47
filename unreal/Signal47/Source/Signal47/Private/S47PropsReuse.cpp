@@ -47,7 +47,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47PropsReuse, Log, All);
 // PROPS-REUSE-20261113: see S47PropsReuse.h. Unreal only: the web version has none of it.
 namespace S47PropsReuseLocal
 {
-	TAutoConsoleVariable<int32> CVarPreload(TEXT("s47.fix.PropsReusePreload"), 1, TEXT("PLAY-1127-D: 1 = the props-reuse models are loaded asynchronously when the session begins; 0 = old (loaded where first placed)."), ECVF_Default);
 	TAutoConsoleVariable<int32> CVarPropsReuse(TEXT("s47.look.PropsReuse"), 1,
 		TEXT("PROPS-REUSE-20261113: 1 (default) the game's good small models set down where somebody lives or works (the Gear lantern, cup and ")
 		TEXT("cigarette pack, the free office mug, pack and ashtray, the Mesa Diner's mug): the trailer court's coolers, steps and chairs, Caliche's ")
@@ -661,7 +660,7 @@ void S47PropsReuse::Begin(US47Main* M)
 	using namespace S47PropsReuseLocal;
 	// PLAY-1127-D (3.3 s hitch the first time the mailbox letter is opened, the records room's props loaded on the game thread):
 	// ask for every model of the chains at session start, off the game thread; the later SoftMesh finds them already in memory.
-	if (CVarPreload.GetValueOnGameThread() != 0 && On() && !State.Preload.IsValid())
+	if (On() && !State.Preload.IsValid())
 	{
 		TArray<FSoftObjectPath> Paths;
 		const auto AddChain = [&Paths](const TCHAR* const* Chain, int32 N) { for (int32 K = 0; K < N; ++K) if (FPackageName::DoesPackageExist(Chain[K])) Paths.AddUnique(FSoftObjectPath(FString(Chain[K]) + TEXT(".") + FPackageName::GetShortName(Chain[K]))); };

@@ -114,7 +114,6 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/Texture2D.h"
-#include "HAL/IConsoleManager.h"
 #include "S47Image.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
@@ -2314,13 +2313,7 @@ static UMaterialInstanceDynamic* MakeTownDome(UObject* Outer,uint32 Tint=0xffb87
  D->SetScalarParameterValue(TEXT("UseMap"),1.f);D->SetTextureParameterValue(TEXT("Map"),Tex);D->SetScalarParameterValue(TEXT("UseInstanceColor"),0.f);
  return D;
 }
-// CODEXART-20261122: the school yard's chalk as Codex's four drawings (T_Chalk_1..4, chalk on a transparent square) on flat cards in the yard,
-// in place of the grey 6 mm parts; each loaded softly, and if one is missing the parts are as they were. The turn is in quarter turns (0..3), for
-// a drawing that lies the wrong way up when first seen (the plane's u is along +x and v along +z in the prop's frame, the drawing's top toward -z).
-// TOMTEST-20261125: the running tap (unease 6) this many seconds, ended on the sound's own clock too (no loop through a pause); 0 = old (22 s of the night's clock only)
-static TAutoConsoleVariable<float> CvUneaseTapSeconds(TEXT("s47.unease.TapSeconds"),10.f,TEXT("TOMTEST-20261125: the running tap (unease 6, the pour recording on a loop) lasts this many seconds (at most 22) and is stopped on the audio clock as well, so a pause or a lost focus cannot keep it running; 0 = old: 22 s of the night's clock, looping through any pause."),ECVF_Default);
-static TAutoConsoleVariable<int32> CvSchoolChalkDecals(TEXT("s47.school.ChalkDecals"),1,TEXT("1: the school yard's chalk drawings are Codex's four chalk pictures (/Game/CodexArt/Chalk) when they are in the build; 0: the drawn grey parts, as before. Read when the prop is first made."),ECVF_Default);
-static TAutoConsoleVariable<int32> CvSchoolChalkTurn(TEXT("s47.school.ChalkDecalsTurn"),0,TEXT("Quarter turns (0 to 3) of each chalk picture about its middle, when it lies the wrong way up; read with s47.school.ChalkDecals."),ECVF_Default);
+// TOMTEST-20261125 & CODEXART-20261122: burned in (TapSeconds=10.f, ChalkDecals=1, ChalkDecalsTurn=0)
 FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
 {
  if(FProp* Have=FindProp(Kind))return Have;
@@ -2491,7 +2484,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  {
   Spec=S47Hap::YardChalkParts();
   // The pictures, four cards in a row where the drawn figures were, each 2 m across, a hair over the asphalt (the sight point and the find logic are the prop's, unchanged).
-  if(CvSchoolChalkDecals.GetValueOnGameThread()!=0&&Exists(S47Hap::Plane))
+  if(Exists(S47Hap::Plane))
   {
    UMaterialInterface* Trans=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Trans.M_Web_Lit_Trans"),nullptr,LOAD_NoWarn|LOAD_Quiet);
    TArray<UMaterialInstanceDynamic*> Made;
@@ -2511,8 +2504,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
    if(Made.Num()==4)
    {
     Spec.Reset();ChalkMats=Made;
-    const double Turn=HALF_PI*double(FMath::Clamp(CvSchoolChalkTurn.GetValueOnGameThread(),0,3));
-    for(int32 I=0;I<4;++I)Spec.Add({S47Hap::Plane,FVector(-3.6+2.4*I,.012,0),FVector(2,1,2),Turn,0,0,0,0,false});
+    for(int32 I=0;I<4;++I)Spec.Add({S47Hap::Plane,FVector(-3.6+2.4*I,.012,0),FVector(2,1,2),0.,0,0,0,0,false});
    }
   }
  }
@@ -3284,8 +3276,7 @@ void FS47Happenings::PlanTonight(int32 Night)
  PlanUnease(Night);
  PlanCues(Night);
 }
-static TAutoConsoleVariable<int32> CVarS47HumorLate(TEXT("s47.happen.HumorLate"),1,TEXT("HUMOR-LATE-20261203 (TOTAL-PAKKE.md 5, cut 8): 1 the humorous ones (the pink convertible, the singer, something tall and hairy, the small man at the pump) only in week one and after the thirty nights: never on nights 8 to 30, and never on the week's case's night. 0: as before (from night 7, once a week, the case's night excepted)."),ECVF_Default);
-bool S47HumorLate::On(){return CVarS47HumorLate.GetValueOnGameThread()!=0;}
+bool S47HumorLate::On(){return true;}
 bool S47HumorLate::AllowedWith(bool bOn,int32 Night){return !bOn||Night<=WeekOneLast||Night>MonthLast;}
 bool S47HumorLate::Allowed(int32 Night){return AllowedWith(On(),Night);}
 void FS47Happenings::DrawPlain(const FS47Rhythm* R,int32 Seed,int32 Night,bool bCalm,bool bNoLanding,TMap<FString,double>& Out)
@@ -7898,11 +7889,9 @@ bool FS47Happenings::FireUnease(int32 I,bool bForced,FString& Why)
   if(!A||!A->Lic(TEXT("pour")).IsValid())return No(TEXT("no sound of running water in this build"));
   FS47Sound O;O.At=Feet+Side*3+FVector(0,1,0);O.Gain=.28f;O.bLoop=true;const FS47Play TapPlay=A->LoopSfx(TEXT("uneaseTap"),TEXT("lic:pour"),O);
   U.Len=22;
-  // TOMTEST-20261125 (Tom, 0.9.208, SARO 03:13: "the coffee sound starts and loops?"): the tap is the coffee pot's own pour recording on
-  // a loop, and its end was only the night's clock (StepUneasy, 22 s): through the pause menu and a lost focus it ran on and on. With
-  // s47.unease.TapSeconds it is that long, and its end is set on the sound's own clock as well, so it stops whatever holds the game.
-  if(const float Secs=FMath::Min(CvUneaseTapSeconds.GetValueOnGameThread(),22.f);Secs>0.f)
+  // TOMTEST-20261125: burned in to 10.f seconds stopped on the audio clock as well.
   {
+   constexpr float Secs=10.f;
    U.Len=Secs;
    if(TapPlay&&A->Ctx.IsValid()){const double T0=A->Ctx->CurrentTime();TapPlay.Gain->Gain.SetTargetAtTime(0,T0+FMath::Max(.5,double(Secs)-1.2),.35);TapPlay.Src->Stop(T0+Secs+.4);}
   }

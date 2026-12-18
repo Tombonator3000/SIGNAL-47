@@ -41,7 +41,6 @@
 #include "EngineUtils.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "InputCoreTypes.h"
 #include "Input/Events.h"
@@ -57,8 +56,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47FieldMap, Log, All);
 // declination, as a quadrangle's has.
 namespace S47FieldMapLocal
 {
-	TAutoConsoleVariable<int32> CvWorthALookMark(TEXT("s47.map.WorthALookMark"), 1,
-		TEXT("TOMTEST-20261125: 1 a WORTH A LOOK row with a place (the remote feeder, the highway shoulder) is written in on the survey sheet while it is open and not yet looked at; 0 = old: no mark."));
 	constexpr double FrameL = 30, FrameT = 34, FrameR = 852, FrameB = 772;
 	// The legend's column, right of the neat line: the title, the scale, the road classification, the revision note, the desk's stamp.
 	constexpr float PanelL = 872, PanelR = 1180;
@@ -721,11 +718,7 @@ void S47FieldMap::GatherJobs(US47Main* M, FS47MapView& V)
 	if (Fs.EventPlaces)
 		for (const S47CaseTokens::FMark& Mark : S47CaseTokens::Marks(Fs))
 			if (const FS47EventPlace* At = Fs.EventPlaces->Find(Mark.Place)) Put(Mark.Key, At->EntryX, At->EntryZ, Mark.Text);
-	// TOMTEST-20261125 (Tom, 0.9.208: "WORTH A LOOK: The remote feeder on the county road, after midnight" on tonight's note, and no
-	// mark on the map to find it by): the WORTH A LOOK rows with a place of their own are written in at it while they are open and
-	// not yet looked at (the mystery trail's feeder; the shoulder where the sheriff's car sat), and go when they are done or past noon.
-	// Nothing is saved: the rows' own state is. s47.map.WorthALookMark 0: as before.
-	if (S47FieldMapLocal::CvWorthALookMark.GetValueOnGameThread() != 0)
+	// TOMTEST-20261125: the WORTH A LOOK rows with a place of their own are written in while open and not yet looked at.
 	{
 		if (Fs.Director && Fs.EventPlaces && !Fs.PowerFault())
 			for (const TPair<FString, bool>& Row : Fs.Director->MysteryTrailRows())
@@ -830,9 +823,7 @@ void S47FieldMap::AddSlipCircle(FS47MapView& V, const FSlipCircle& C)
 	V.Marks.Add(Mk);
 }
 
-static TAutoConsoleVariable<int32> CVarMapDoneCircles(TEXT("s47.map.DoneCircles"), 1,
-	TEXT("MAP-DONE-CIRCLES-20261124: 1 a circle whose place is found turns to a thin grey ring with its label struck through and is gone at the next 08:00; an unfound one stays red until it goes cold. 0 as before (pale red until noon)."));
-bool S47FieldMap::DoneCirclesOn() { return CVarMapDoneCircles.GetValueOnAnyThread() != 0; }
+bool S47FieldMap::DoneCirclesOn() { return true; }
 double S47FieldMap::NextMorning(double T)
 {
 	if (!FMath::IsFinite(T) || T < 0) return -1;

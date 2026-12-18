@@ -11,7 +11,6 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Level.h"
 #include "Misc/ScopeExit.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
 #include "StaticMeshResources.h"
 
@@ -22,9 +21,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47StationSeam, Log, All);
 // (the names here are the file's own: the module builds in unity blobs, where anonymous namespaces of other files meet)
 namespace
 {
-	TAutoConsoleVariable<int32> CvStationSeam(TEXT("s47.StationSeam"), 1,
-		TEXT("WORLD-01: 1 STATION 01's ground is whole round the last of the track (an apron over the 0.7 m trench the station's land was sunk into round the road's piece of ground; walked and driven as drawn); 0 the open trench as before."));
-
 	// How far the apron runs on under the meshes it meets, and how far under them it keeps there (metres).
 	constexpr double SeamTuck = .5, SeamEdgeDrop = .005, SeamTuckDrop = .04, SeamTrackDrop = .03;
 	// Its lines along the edges (2 m, every 0.5 m where the track's gravel and verges cross the gate's edge) and across the trench.
@@ -295,8 +291,8 @@ void Ensure(AS47Web* W)
 		if (BakedGround) St.Ground = BakedGround;
 		St.Triangles = Indices.Num() / 3;
 		St.bBuilt = true;
-		St.bShown = CvStationSeam.GetValueOnGameThread() != 0;
-		BakedApron->SetHiddenInGame(!St.bShown);
+		St.bShown = true;
+		BakedApron->SetHiddenInGame(false);
 		UE_LOG(LogS47StationSeam, Display, TEXT("S47 baked: %s"), *Describe());
 		return;
 	}
@@ -346,8 +342,7 @@ void Ensure(AS47Web* W)
 	// (under STATION 01's group: shown and hidden with its area)
 	W->AdoptNode(C, RootI, TEXT("station:seamApron"));
 	St.Apron = C; St.Triangles = Indices.Num() / 3; St.bBuilt = true;
-	St.bShown = CvStationSeam.GetValueOnGameThread() != 0;
-	if (!St.bShown) C->SetHiddenInGame(true);
+	St.bShown = true;
 	UE_LOG(LogS47StationSeam, Display, TEXT("S47: %s"), *Describe());
 }
 
@@ -357,8 +352,7 @@ void Sync(AS47Web* W)
 	if (!St.bBuilt || !W || St.World.Get() != W) return;
 	UStaticMeshComponent* A = St.Apron.Get();
 	if (!A) return;
-	const bool bOn = CvStationSeam.GetValueOnGameThread() != 0;
-	if (bOn != St.bShown) { St.bShown = bOn; A->SetHiddenInGame(!bOn); }
+	if (!St.bShown) { St.bShown = true; A->SetHiddenInGame(false); }
 	if (const UStaticMeshComponent* G = St.Ground.Get())
 		if (UMaterialInterface* Mat = G->GetMaterial(0); Mat && A->GetMaterial(0) != Mat) A->SetMaterial(0, Mat);
 }
@@ -366,7 +360,7 @@ void Sync(AS47Web* W)
 bool FloorAt(double X, double Z, double& OutY)
 {
 	const FS47StationSeamState& St = SeamState();
-	if (!St.bBuilt || SeamSuspended() || !St.World.IsValid() || CvStationSeam.GetValueOnGameThread() == 0) return false;
+	if (!St.bBuilt || SeamSuspended() || !St.World.IsValid()) return false;
 	const double Lx = X - St.Origin.X, Lz = Z - St.Origin.Z;
 	// on the apron proper: inside the station's unsunk lines, off the road's piece (its tucks are under what they meet)
 	if (Lx < St.Out[0] || Lx > St.Out[1] || Lz < St.Out[2] || Lz > St.Out[3]) return false;
@@ -389,7 +383,7 @@ FString Describe()
 {
 	const FS47StationSeamState& St = SeamState();
 	if (!St.bBuilt) return St.bTried ? TEXT("STATION 01 seam: not made (see the log)") : TEXT("STATION 01 seam: not tried yet");
-	return FString::Printf(TEXT("STATION 01 seam apron: %d triangles over the trench, %d x %d lines, piece x %.2f..%.2f z %.2f..%.2f, station's lines x %.2f..%.2f z %.2f..%.2f, %d rays missed, s47.StationSeam %d"),
-		St.Triangles, St.Xs.Num(), St.Zs.Num(), St.In[0], St.In[1], St.In[2], St.In[3], St.Out[0], St.Out[1], St.Out[2], St.Out[3], St.Missed, CvStationSeam.GetValueOnGameThread());
+	return FString::Printf(TEXT("STATION 01 seam apron: %d triangles over the trench, %d x %d lines, piece x %.2f..%.2f z %.2f..%.2f, station's lines x %.2f..%.2f z %.2f..%.2f, %d rays missed, s47.StationSeam 1"),
+		St.Triangles, St.Xs.Num(), St.Zs.Num(), St.In[0], St.In[1], St.In[2], St.In[3], St.Out[0], St.Out[1], St.Out[2], St.Out[3], St.Missed);
 }
 }

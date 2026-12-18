@@ -4,7 +4,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/PackageName.h"
-#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Bobblehead,Log,All);
 
@@ -31,8 +30,6 @@ namespace S47Bobble
  // 1.4726 m): left of the middle, 2 cm nearer the driver than DashAt so the figure stands on the pad and not on the wiper rods' line,
  // 16 cm clear of the compass, over the speedometer's line to the road. Without the r15 dash the pad is not there: 2.6 mm over the shelf.
  const FVector Jeep2DashAt(-.12,1.4726,-.185);
- TAutoConsoleVariable<int32> CVarJeep2Bobble(TEXT("s47.truck.Jeep2Bobble"),1,
-  TEXT("JEEP2-ROUND2-20261122: 1 (default) Jeep 2's bobblehead stands on its own pad on the new dash (left of the middle); 0 as before: where the old Jeep's pad had it."),ECVF_Default);
  // The head's pivot on the body (the spring between the two neck bones), metres in the figure's frame: the same
  // numbers as Tools/alienbubblehead/prepare.py (EXPECT_PIVOT) and import_assets.py (PIVOT).
  const FVector HeadPivot(0,.0436,-.0017);
@@ -103,7 +100,7 @@ FQuat FS47BobbleSpring::Tilt() const
  return FQuat(FVector(1,0,0),Nod)*FQuat(FVector(0,0,1),Lean);
 }
 
-bool FS47Bobblehead::Jeep2Pad(){return S47Bobble::CVarJeep2Bobble.GetValueOnGameThread()!=0;}
+bool FS47Bobblehead::Jeep2Pad(){return true;}
 
 void FS47Bobblehead::Place(const FVector& Eye,FVector& OutAt,double& OutHeading){Place(Eye,false,OutAt,OutHeading);}
 

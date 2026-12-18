@@ -3,15 +3,13 @@
 #include "S47Marginalia.h"
 #include "S47Noise.h"
 #include "S47PredecessorText.h"
-#include "HAL/IConsoleManager.h"
 
 // WALKIE-NOISE-20261124: see the header.
 namespace S47WalkieNoiseLocal
 {
- TAutoConsoleVariable<int32> CvNoise(TEXT("s47.walkie.Noise"),1,TEXT("WALKIE-NOISE-20261124 (Tom 24 Nov): 1 keying the walkie, and Dale's voice coming out of it, is a noise on the world's noise channel (S47Noise, as the flash), heard by whatever already hears noises by its own rules; with a body or a visit within range the hiss breaks open, the night goes still a moment, a little attention (1, a reply 0.5), a thought the first time, and Dale warns the next time he is reached that night. Never a taking by itself. 0 as before. Read each time."));
  const TCHAR* const Dale[]={TEXT("noise_1"),TEXT("noise_2"),TEXT("noise_3"),TEXT("noise_4"),TEXT("noise_5")};
 }
-bool S47WalkieNoise::On(){return S47WalkieNoiseLocal::CvNoise.GetValueOnGameThread()!=0;}
+bool S47WalkieNoise::On(){return true;}
 double S47WalkieNoise::Range(double Loud,bool bIndoors){return S47Noise::Reach(Loud)*ListenK*(bIndoors?WallK:1.);}
 bool S47WalkieNoise::Heard(double Dist,double Loud,bool bIndoors,bool bOn){return bOn&&FMath::IsFinite(Dist)&&Dist>=0&&Dist<=Range(Loud,bIndoors);}
 const TCHAR* S47WalkieNoise::Thought(){return TEXT("That carried. Too far.");}

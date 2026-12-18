@@ -1226,18 +1226,16 @@ bool S47Ledger::SelfTest(TArray<FString>& Lines)
   for(const X::FFrontDef& D:X::Quiet())Inside(S(D.Head)+TEXT(" ")+S(D.Body),D.First,D.Last);
   for(const TCHAR* T:X::Sheriff())Inside(S(T),0,0);
   Check(bInside&&Named>=6&&Keys.Num()==6,FString::Printf(TEXT("REAL-1986: %d items name %d real events of 1986, each printed only inside its real dates%s"),Named,Keys.Num(),bInside?TEXT(""):*(TEXT(": ")+Outside)));
-  if(IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.news.Real1986")))
- {
-  const int32 Was=Cv->GetInt();Cv->Set(0,ECVF_SetByCode);
-  bool bNone=true;
-  for(const int32 TrySeed:{470047,1,-77,90210})for(int32 No=1;No<=6;++No)
   {
-   TMap<FString,int32> UsedOff;const FIssue Off=Make(TrySeed,No,TArray<FFact>(),UsedOff);
-   for(const FString& Bit:Off.Locals){int32 RF=0,RL=0;if(X::RealWindow(Bit,RF,RL))bNone=false;}
+   X::FReal1986Hold Off(false);
+   bool bNone=true;
+   for(const int32 TrySeed:{470047,1,-77,90210})for(int32 No=1;No<=6;++No)
+   {
+    TMap<FString,int32> UsedOff;const FIssue OffIssue=Make(TrySeed,No,TArray<FFact>(),UsedOff);
+    for(const FString& Bit:OffIssue.Locals){int32 RF=0,RL=0;if(X::RealWindow(Bit,RF,RL))bNone=false;}
+   }
+   Check(bNone,TEXT("REAL-1986: with Real1986 hold at false no county brief names a real event of 1986 (the older comet, Libya and shuttle briefs too)"));
   }
-  Cv->Set(Was,ECVF_SetByCode);
-  Check(bNone,TEXT("REAL-1986: with s47.news.Real1986 at 0 no county brief names a real event of 1986 (the older comet, Libya and shuttle briefs too)"));
- }
  const FString Chern=TEXT("an accident at a nuclear power plant in the Ukraine"),Raid=TEXT("the air raid on Libya"),Comet=TEXT("Halley's comet"),Hands=TEXT("join hands");
   Check(!X::RealSayable(Chern,FDateTime(1986,4,27))&&X::RealSayable(Chern,FDateTime(1986,4,28))&&!X::RealSayable(Raid,FDateTime(1986,4,13))&&X::RealSayable(Raid,FDateTime(1986,5,1))
    &&!X::RealSayable(Comet,FDateTime(1985,12,31))&&X::RealSayable(Comet,FDateTime(1986,5,31))&&!X::RealSayable(Comet,FDateTime(1986,6,1))&&X::RealSayable(Hands,FDateTime(1986,5,25))&&!X::RealSayable(Hands,FDateTime(1986,5,26))

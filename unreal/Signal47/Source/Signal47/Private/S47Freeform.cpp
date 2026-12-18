@@ -5252,8 +5252,7 @@ FString FS47FreeformSession::WaitConsequences(double Target,bool bStation) const
 }
 // N-30 (N-30-WAKE-SEEDED-20261205): the wake draws on resting are the save's, not FMath's. The key is the game seed, the night, a salt per
 // draw and the 30-minute slot the rest starts in (floor(WorldClock/1800); WorldClock is saved), so a save, load and rest again a few seconds
-// later gives the same wake, while resting at another hour draws anew. s47.rest.WakeSeeded 0: FMath::FRand as before.
-static TAutoConsoleVariable<int32> CVarRestWakeSeeded(TEXT("s47.rest.WakeSeeded"),1,TEXT("N-30: the wake draws on resting (the big night's motel wake, the cot's roust, the night's own wake and its .85 gate) are seeded by the save, the night and the 30-minute slot the rest starts in, so a save and rest again gives the same wake; resting at another hour differs. Default 1; 0 = FMath::FRand."),ECVF_Default);
+// later gives the same wake, while resting at another hour draws anew.
 namespace S47RestWake
 {
  constexpr uint32 SaltBigMotel=0x4e333042u,SaltRoust=0x4e333052u,SaltOwn=0x4e33304fu,SaltGate=0x4e333047u;
@@ -5283,7 +5282,7 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
 {
  bWokeForFloor=false;
  const double RestStart=WorldClock; // the slot the rest starts in keys the wake draws (S47RestWake)
- const auto RestDraw=[&](int32 Night,uint32 Salt){return S47RestWake::Draw(CVarRestWakeSeeded.GetValueOnGameThread()!=0,S47NightTally::Seed(JobSeed),Night,RestStart,Salt);};
+ const auto RestDraw=[&](int32 Night,uint32 Salt){return S47RestWake::Draw(true,S47NightTally::Seed(JobSeed),Night,RestStart,Salt);};
  if(Tutorial>0||!Director||!FarmSite||!M||!M->Flow||(M->Flow->bDevRun&&!bTestWake&&!bTestRules))return false;
  // Behind a motel door nothing does, but the first big night (PT-BIGNIGHT-20261109, Tom): it wakes whoever sleeps anywhere on its
  // night, the motel too, so that it comes while the player is there (FS47Happenings::BigWakes, FS47MotelNight::BigWakeAt). On a cot
@@ -5364,7 +5363,7 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
   // Never two nights running: a night that always ends the same way is no longer a night.
   if(RousedNight>0&&Night-RousedNight<=1){if(FloorWake())return true;continue;}
   const double Wake=Two+FMath::Lerp(300.f,3600.f,RestDraw(Night,S47RestWake::SaltOwn));
-  const bool bDue=Director->DrawForNight(Night,Wake,CVarRestWakeSeeded.GetValueOnGameThread()!=0?RestDraw(Night,S47RestWake::SaltGate):-1.f)||FarmSite->WillStandAt(Two);
+  const bool bDue=Director->DrawForNight(Night,Wake,RestDraw(Night,S47RestWake::SaltGate))||FarmSite->WillStandAt(Two);
   if(!bDue){if(FloorWake())return true;continue;}
   Out=Wake;
   if(Out<Target){RousedNight=Night;return true;}
@@ -7602,10 +7601,7 @@ FString FS47FreeformSession::TutorialObjective()const
 }
 // CONTROL-DOOR-20261204 (critic d256: the OPS key on the dresser opens the small Operations office, and the player took it for the control
 // room): the first step's card names the door the player must go through, the one marked CONTROL, never "control room" alone.
-// ENTRANCE-USABLE-20261204 (critic d255: the slip said "Control room." in the hall and jumped back to "Visitor entrance, then the
-// control room." as soon as the player stepped out again): once the player has been inside the station, outdoors at SARO the first
-// step's card says the control room, as it does in the hall. 0 = as before (outdoors it is always the way in).
-static TAutoConsoleVariable<int32> CVarSlipSteady(TEXT("s47.ff.SlipSteady"),1,TEXT("ENTRANCE-USABLE-20261204: 1 once the player has been inside SARO, the first shift's card outdoors says the control room (as in the hall) instead of going back to the visitor entrance. 0 = as before."),ECVF_Default);
+// ENTRANCE-USABLE-20261204: once the player has been inside the station, outdoors at SARO the first step's card says the control room.
 int32 FS47FreeformSession::FirstShiftWhere()const
 {
  if(!M||!M->World||!M->Player||!M->Web||M->World->Area!=TEXT("saro"))return 0;
@@ -7613,10 +7609,10 @@ int32 FS47FreeformSession::FirstShiftWhere()const
  const FS47Area Room=M->Web->Rect(TEXT("room.bounds"));
  if(!Room.bValid||Room.Contains(P)){if(Room.bValid)bFirstShiftInside=true;return 0;}
  if(M->Web->Rect(TEXT("annex.zone.corridor")).Contains(P)||M->Web->Rect(TEXT("annex.zone.southDoor")).Contains(P)){bFirstShiftInside=true;return 2;}
- if(M->World->Indoors(P)){bFirstShiftInside=true;return CVarSlipSteady.GetValueOnGameThread()!=0?2:0;} // CONTROL-DOOR-20261204 (critic d256: in the Operations office the card said OPS and nothing more): elsewhere in the building it names the door
+ if(M->World->Indoors(P)){bFirstShiftInside=true;return 2;} // CONTROL-DOOR-20261204: elsewhere in the building it names the door
  // outdoors: the way in, until the player has been in (or carries the walkie from the hall dresser)
  const bool bBeenIn=bFirstShiftInside||(M->FieldRadio&&M->FieldRadio->Owned());
- return CVarSlipSteady.GetValueOnGameThread()!=0&&bBeenIn?2:1;
+ return bBeenIn?2:1;
 }
 FString FS47FreeformSession::FirstShiftLine(int32 Step,const FString& Next,int32 Where)
 {
@@ -9348,7 +9344,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  {
   // DAY-WORK-20261124 (s47.jobs.DayWork): from day 2 the first two cards open by day, each when its source is up and clear of the Sun,
   // the night watch as before; same cards (the cards' own figures and pay are untouched: only the hour each opens)
-  FSwitchScope DayHours(TEXT("s47.jobs.DayWork"),1);
+  S47LoopTest::FDayWorkHold DayHours(true);
   FS47FreeformSession DayRun(nullptr);DayRun.Begin(nullptr);DayRun.TestAdvance(86400);
   TArray<const FJob*> D2;for(const FJob& J:DayRun.Work)if(J.Day==2)D2.Add(&J);
   bool bDay=D2.Num()==3;
@@ -9366,7 +9362,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(S47J::Write(DayRun.Save())));
     const FJob* Again=Back.Work.FindByPredicate([&](const FJob& X){return X.Id==D2[0]->Id;});
     bDay&=Again&&Again->Card.Receiver.Card==D2[0]->Card.Receiver.Card;
-    {FSwitchScope Off(TEXT("s47.jobs.DayWork"),0);FS47FreeformSession DwOld(nullptr);DwOld.Begin(S47J::Read(S47J::Write(DayRun.Save())));
+    {S47LoopTest::FDayWorkHold Off(false);FS47FreeformSession DwOld(nullptr);DwOld.Begin(S47J::Read(S47J::Write(DayRun.Save())));
      const FJob* Was=DwOld.Work.FindByPredicate([&](const FJob& X){return X.Id==D2[0]->Id;});
      bDay&=Was&&Was->Card.Receiver.Card.Contains(TEXT("SUGGESTED ")+FS47FreeformCases::Clock(D2[0]->Card.SuggestedClock))&&EveningUp(*Was)>=EveningOpens;DwOld.Stop();}
     Back.Stop();
@@ -9393,7 +9389,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  }
  {
   // The evening's cards, from the planner's own rules, for every source and slot.
-  FSwitchScope OldHours(TEXT("s47.jobs.DayWork"),0); // DAY-WORK-20261124: the evening hours as they were (the day's own checks below)
+  S47LoopTest::FDayWorkHold OldHours(false); // DAY-WORK-20261124: the evening hours as they were (the day's own checks below)
   FS47FreeformSession Eve(nullptr);Eve.Begin(nullptr);Eve.TestAdvance(86400);
   TArray<const FJob*> Day2;for(const FJob& J:Eve.Work)if(J.Day==2)Day2.Add(&J);
   // LOOP-NIGHT-WATCH-20261113: the two early cards come up at 19:00 and about 19:30, the night watch between 01:15 and 01:45 (shift clock)

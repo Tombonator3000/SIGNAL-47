@@ -178,6 +178,8 @@ public:
 	void Update(double Dt, double T);
 	static double LightningRate();
 	static constexpr double QuietRate = .3, StormRate = 1.5;
+	static void SetNightSunFixForTest(bool bOn);
+	static bool NightSunFixForTest();
 
 	// ---------- Unreal ----------
 	/** The sky group's parts from the export (AS47Web, its life data): false when there is no live sky. */

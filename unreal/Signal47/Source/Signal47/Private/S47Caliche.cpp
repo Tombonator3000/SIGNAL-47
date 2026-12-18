@@ -28,12 +28,6 @@
 #include "S47World.h"
 #include "S47CountyMap.h"
 #include "Widgets/SBoxPanel.h"
-#include "HAL/IConsoleManager.h"
-
-namespace S47CalicheVoiceLocal
-{
-	TAutoConsoleVariable<int32> CvTownVoices(TEXT("s47.voice.TownVoices"), 1, TEXT("VOICE-DESIGNED-20261123: the Caliche townsfolk (deputy, attendant, the woman at the laundromat, the souvenir man) speak with their own designed voices (bank townvoices). 1 on, 0 their lines are text as before."));
-}
 
 namespace
 {
@@ -420,7 +414,7 @@ void FS47Caliche::Refresh()
 	// VOICE-CLONES-20261122, Tom 22 November: the attendant's stanton and the deputy's stack were clones too; their lines are text.
 	// VOICE-DESIGNED-20261123: the townsfolk's own designed voices (bank townvoices): the role is the person's id when
 	// FS47NpcDialogue::CharacterSpeakers has it (deputy, attendant, radio_woman, souvenir_man); Earl keeps his own.)
-	const FString Voice = S47CalicheVoiceLocal::CvTownVoices.GetValueOnGameThread() != 0 && FS47NpcDialogue::CharacterSpeakers().Contains(Who) ? Who : FString();
+	const FString Voice = FS47NpcDialogue::CharacterSpeakers().Contains(Who) ? Who : FString();
 	const bool bCharacter = !Voice.IsEmpty() && NpcDialogue->Enabled() && !FS47NpcDialogue::CharacterLines(Voice, Lines).IsEmpty();
 	const TArray<FS47TalkLine> Speech = Lines;
 	Body->ClearChildren();

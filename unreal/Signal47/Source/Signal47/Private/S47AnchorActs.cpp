@@ -88,8 +88,6 @@ namespace S47AnchorActsLocal
 	bool& TestOffFlag() { static bool b = false; return b; }
 	bool& PrimeFlag() { static bool b = false; return b; } // (N-41, s47.hide.CheckedPrime: the next hide act counts as the second)
 
-	TAutoConsoleVariable<int32> CvChecked(TEXT("s47.hide.Checked"), 1,
-		TEXT("N-41: 1 the second time (and after) the tall one stands at the same hide (saro:desk_hide, saro:records_nook), it comes 1.2 m into the room toward it, lowers itself and stands 2 s facing it, then goes; 0 it stays in the way in as before."));
 	FAutoConsoleCommand CmdCheckedPrime(TEXT("s47.hide.CheckedPrime"),
 		TEXT("N-41 (testing): the next hide act (desk or nook) counts as the second time at that hide, so s47.hide.Checked shows on it."),
 		FConsoleCommandDelegate::CreateLambda([] { PrimeFlag() = true; UE_LOG(LogTemp, Display, TEXT("S47: anchor hides: the next hide act counts as the second time (s47.hide.CheckedPrime)")); }));
@@ -1679,7 +1677,7 @@ void S47AnchorActs::Load(const S47J::FObj& O)
 	U.South = FMath::Max(0, S47J::Int(O, S47AnchorActsLocal::SouthId)); // N-60 (an older save: none)
 }
 
-bool S47AnchorActs::CheckedOn() { return S47AnchorActsLocal::CvChecked.GetValueOnGameThread() != 0; }
+bool S47AnchorActs::CheckedOn() { return true; }
 int32 S47AnchorActs::HideSlot(EAct A) { return A == EAct::DoorStand ? 0 : A == EAct::NookPass ? 1 : -1; }
 bool S47AnchorActs::ChecksHide(TArrayView<const int32> UsedBefore, int32 SpotNow, int32 Night)
 {

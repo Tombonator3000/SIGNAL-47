@@ -42,7 +42,6 @@
 #include "S47Script.h"
 #include "S47Stress.h"
 #include "S47DreadBlink.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/ScopeExit.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Attention,Log,All);
@@ -51,7 +50,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Attention,Log,All);
 
 namespace S47AttentionLocal
 {
- TAutoConsoleVariable<int32> CvFelt(TEXT("s47.attention.Felt"),1,TEXT("FELT-0212 (Tom 2 Dec; audit 2): 1 attention earned out there by the player's own deeds (a long look, the lamp on one, closing in, going back, a photograph) is felt at that place in three steps before any warning: a hiss on the set and the night dipping; the lamp browning out, the wind and crickets dropping, the breath and a rumble; a far sound, the view starting. When the warning, sabotage or visit comes, it names the place it was earned: a thought and a field record, \"It followed me back from <place>.\" 0: as before (only the one-second ambience dip)."));
  const TCHAR* const OutThere=TEXT("out there"); // FELT-0212: a deed far from any place on the list
  // FELT-0212 (s47.hive.PlaceMemory; six-map F): going back into fresh marks counts across nights at a place of the land the player has
  // been at on earlier nights: Times (tonight's) and one more for each earlier night past the first, at most two more. 0: tonight's alone.
@@ -146,8 +144,8 @@ double FS47Attention::AfterVisit(EOutcome O,bool bTaken,double Score)
  if(O==EOutcome::Held)return FMath::Min(Score,40.);
  return FMath::Min(Score,bTaken?15.:45.);
 }
-// FELT-0212 (s47.attention.Felt): see S47Attention.h.
-bool FS47Attention::FeltOn(){return S47AttentionLocal::CvFelt.GetValueOnGameThread()!=0;}
+// FELT-0212: see S47Attention.h.
+bool FS47Attention::FeltOn(){return true;}
 int32 FS47Attention::FeltStep(double SiteGain){return !FMath::IsFinite(SiteGain)?0:SiteGain>=FeltAt3?3:SiteGain>=FeltAt2?2:SiteGain>=FeltAt1?1:0;}
 int32 FS47Attention::FeltStepScaled(double SiteGain,double AtScale){return FMath::IsFinite(AtScale)&&AtScale>0?FeltStep(SiteGain/AtScale):FeltStep(SiteGain);}
 FString FS47Attention::FollowedLine(const FString& Place){return FString::Printf(TEXT("It followed me back from %s."),Place.IsEmpty()?S47AttentionLocal::OutThere:*Place);}
