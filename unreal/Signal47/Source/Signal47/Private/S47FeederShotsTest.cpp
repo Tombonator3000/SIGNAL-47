@@ -34,7 +34,6 @@ void FS47FreeformTest::StepFeederShots(double Dt)
  if(Age>300){Finish(false,FString::Printf(TEXT("feeder shots exceeded the time bound at stage %d"),Stage));return;}
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Freeform->Field||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World)return;
  auto& F=*M->Freeform;FS47FreeformWorld& W=*F.Field;
- static IConsoleVariable* const Look=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.FeederV2"));
  static IConsoleVariable* const ArcHold=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.FeederArcHold"));
  static const TCHAR* const Names[]={TEXT("closed-day"),TEXT("open-day"),TEXT("old-day"),TEXT("open-night"),TEXT("arc-night"),TEXT("isolated-night"),TEXT("closed-night")};
  constexpr int32 SetCount=int32(UE_ARRAY_COUNT(Names));
@@ -53,8 +52,8 @@ void FS47FreeformTest::StepFeederShots(double Dt)
  if(Stage==0)
  {
   if(Age<4)return;M->UI->Close(true);if(F.Director)F.Director->Stop();
-  if(!Check(Look&&ArcHold,TEXT("the feeder look's switches exist")))return;
-  Look->Set(1,ECVF_SetByCode);ArcHold->Set(0,ECVF_SetByCode);ServiceTrial=0;ServiceBefore=0;
+  if(!Check(ArcHold!=nullptr,TEXT("the feeder look's switches exist")))return;
+  S47FeederLook::SetForTest(true);ArcHold->Set(0,ECVF_SetByCode);ServiceTrial=0;ServiceBefore=0;
   UE_LOG(LogTemp,Display,TEXT("S47 feeder shot dir: %s"),*FPaths::ConvertRelativePathToFull(Root));
   ToHour(13);M->World->Enter(TEXT("road"));Go(1,3.);return;
  }
@@ -84,8 +83,8 @@ void FS47FreeformTest::StepFeederShots(double Dt)
     if(W.FeederStage()==1)W.Use(TEXT("ff:feeder"));
     if(!Check(W.FeederStage()==2,TEXT("the first use at the feeder measures it (stage 2)")))return;
     break;
-   case 2:Look->Set(0,ECVF_SetByCode);break;
-   case 3:Look->Set(1,ECVF_SetByCode);ToHour(23);Wait=5.;break;
+   case 2:S47FeederLook::SetForTest(false);break;
+   case 3:S47FeederLook::SetForTest(true);ToHour(23);Wait=5.;break;
    case 4:
     ArcHold->Set(1,ECVF_SetByCode);
     if(W.FeederStage()==2)W.Use(TEXT("ff:feeder"));
@@ -125,7 +124,7 @@ void FS47FreeformTest::StepFeederShots(double Dt)
   UE_LOG(LogTemp,Display,TEXT("S47 feeder shot: %s -> %s/%s.png"),*Name,*FPaths::ConvertRelativePathToFull(Root),*Name);
   Shot(Name);Go(Stage+1,.8);return; // the picture is written on the next frame
  }
- Look->Set(1,ECVF_SetByCode);ArcHold->Set(0,ECVF_SetByCode);
+ S47FeederLook::SetForTest(true);ArcHold->Set(0,ECVF_SetByCode);
  if(Check(ServiceTrial==0,TEXT("the isolation switch showed the feeder's state at every look (the S47 feeder look check lines)")))
   Finish(true,FString::Printf(TEXT("feeder look: checked and shot, %d pictures."),SetCount*2-1));
  FPlatformMisc::RequestExit(false);

@@ -10,7 +10,6 @@
 #include "S47RoadTerrain.h"
 #include "S47Relief.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
 #include "S47Three.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -121,9 +120,6 @@ namespace
 // ---------- POLE-FIX-20261124 ----------
 namespace
 {
- TAutoConsoleVariable<int32> CvPoleFix(TEXT("s47.look.PoleFix"),1,
-  TEXT("POLE-FIX-20261124 (Tom 24 Nov, pole-1935.jpg): 1 (default): every roadside power pole stands on the land under it, 1.5 m in the ground (seated again when Freeform's relief comes or goes), the trafo lamp pole by the STATION 01 sign wired into the line, down-guys at the dead ends, a neutral under the crossarms; 0: the line and the lone lamp pole as before. Read when the line is built."),
-  ECVF_Default);
  struct FBuilt
  {
   TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> Poles,Branch,Wires,Glass;
@@ -146,7 +142,7 @@ namespace
  const double TapPorts[3]={-1.95,-.95,.95};
  const FVector2D StationSign(-36.5+24,811.5-300); // look:stationSign (SARO frame -36.5, 811.5) in road-local terms
 }
-bool S47HighwayPower::PoleFixWanted(){return CvPoleFix.GetValueOnGameThread()!=0;}
+bool S47HighwayPower::PoleFixWanted(){return true;}
 double S47HighwayPower::Stretch(){const double Arm=Top+OldSink;return (Arm-OldSink+Bury)/Arm;}
 FVector2D S47HighwayPower::TrafoXZ(){return FVector2D(7990-8000,512);} // FS47FarmNight::TrafoLampWorld, road-local
 

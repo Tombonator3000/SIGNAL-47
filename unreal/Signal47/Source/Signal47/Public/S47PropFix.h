@@ -11,6 +11,7 @@ class US47Main;
 namespace S47PropFix
 {
  SIGNAL47_API bool On();
+ SIGNAL47_API void SetForTest(bool bEnabled);
  void Update(US47Main* M, double Dt);
  // Whether the room stands as the switch says (every part moved or put back, or told in the log why not).
  bool Settled(US47Main* M);

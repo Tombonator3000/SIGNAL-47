@@ -22,6 +22,7 @@
 namespace S47FeederLook
 {
  SIGNAL47_API bool On();           // s47.look.FeederV2
+ SIGNAL47_API void SetForTest(bool bEnabled);
  SIGNAL47_API bool PlainPaint();   // s47.look.FeederPlainPaint: flat colours in place of the substation's own materials
  SIGNAL47_API float LampLumens();  // s47.look.FeederLampLight: the caged lamp's point light, lumens
  SIGNAL47_API float ArcLumens();   // s47.look.FeederArcLight: the arc's point light at its peak, lumens

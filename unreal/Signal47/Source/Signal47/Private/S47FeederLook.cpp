@@ -24,10 +24,7 @@
 
 namespace S47FeederLookLocal
 {
- TAutoConsoleVariable<int32> CvOn(TEXT("s47.look.FeederV2"),1,TEXT("FEEDER-V2-20261124: 1 (default) the feeder's isolation switch at the CALICHE FEEDER cabinet is a steel enclosure with a hinged door, a dead-front panel (meters, pilot lamps, the operating handle, three fuse carriers) and a caged lamp over it, and the old Story test fixture on posts beside the cabinet is put away; 0 the three feeder boxes and the fixture as before. The work's steps, prompts and use boxes are the same in both."));
- TAutoConsoleVariable<int32> CvPlain(TEXT("s47.look.FeederPlainPaint"),0,TEXT("FEEDER-V2-20261124: 0 (default) the enclosure wears the substation's own materials (olive paint, galvanised and dark steel, copper); 1 flat colours of the same kind, if the materials sit badly on the engine's shapes. Read when the enclosure is made."));
- TAutoConsoleVariable<float> CvLamp(TEXT("s47.look.FeederLampLight"),14.f,TEXT("FEEDER-V2-20261124: the caged lamp over the isolation switch, its point light at full glow in lumens (reach 2.6 m, no shadows; on a photocell, from dusk). 0: no light."));
- TAutoConsoleVariable<float> CvArc(TEXT("s47.look.FeederArcLight"),40.f,TEXT("FEEDER-V2-20261124: the arc at the contacts as the isolation switch is thrown open, its point light at the peak in lumens (0.1 s, reach 3.2 m, no shadows). 0: no light."));
+ bool bTestOn = true;
  TAutoConsoleVariable<int32> CvArcHold(TEXT("s47.look.FeederArcHold"),0,TEXT("FEEDER-V2-20261124, for a picture: 1 holds the arc at its peak for as long as the switch stands open. The look only."));
 
  const FLinearColor RedGlow(1.f,.07f,.03f),GreenGlow(.08f,1.f,.18f),BulbGlow(1.f,.72f,.38f),ArcGlow(.62f,.80f,1.f);
@@ -54,10 +51,11 @@ struct FS47FeederRig
  float ArcNow=0;
 };
 
-bool S47FeederLook::On(){return S47FeederLookLocal::CvOn.GetValueOnAnyThread()!=0;}
-bool S47FeederLook::PlainPaint(){return S47FeederLookLocal::CvPlain.GetValueOnAnyThread()!=0;}
-float S47FeederLook::LampLumens(){return FMath::Clamp(S47FeederLookLocal::CvLamp.GetValueOnAnyThread(),0.f,200.f);}
-float S47FeederLook::ArcLumens(){return FMath::Clamp(S47FeederLookLocal::CvArc.GetValueOnAnyThread(),0.f,400.f);}
+bool S47FeederLook::On(){return S47FeederLookLocal::bTestOn;}
+void S47FeederLook::SetForTest(bool bEnabled){S47FeederLookLocal::bTestOn=bEnabled;}
+bool S47FeederLook::PlainPaint(){return false;}
+float S47FeederLook::LampLumens(){return 14.f;}
+float S47FeederLook::ArcLumens(){return 40.f;}
 int32 S47FeederLook::ArcHold(){return S47FeederLookLocal::CvArcHold.GetValueOnAnyThread()!=0?1:0;}
 
 S47FeederLook::FLook S47FeederLook::Look(bool bV2,bool bFault,int32 Stage,double TestSeconds,bool bPeek)
@@ -146,8 +144,7 @@ bool S47FeederLook::SelfTest(TArray<FString>& Lines)
  {
   bool bOld=true,bNew=true;
   for(int32 Stage=0;Stage<=5;++Stage)for(const bool bFault:{false,true}){bOld&=Look(false,bFault,Stage,0,false).bOldProps;bNew&=!Look(true,bFault,Stage,0,false).bOldProps;}
-  IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.FeederV2"));
-  C(bOld&&bNew&&V&&On()==(V->GetInt()!=0),TEXT("s47.look.FeederV2 is the switch: 0 gives the old feeder boxes back at every stage, anything else the enclosure"));
+  C(bOld&&bNew&&On(),TEXT("feeder V2 toggle controls old/new enclosure appearance"));
  }
  C(HandleAngle(1)==HandleDeg&&HandleAngle(0)==-HandleDeg&&HandleAngle(.5)==0&&HandleAngle(7)==HandleDeg&&HandleAngle(-1)==-HandleDeg,TEXT("the handle: 45 degrees up at ON, 45 down at OFF, level half way, never past its stops"));
  C(DoorAngle(0)==0&&DoorAngle(1)==DoorOpenDeg&&DoorAngle(.5)>0&&DoorAngle(.5)<DoorOpenDeg&&DoorAngle(2)==DoorOpenDeg&&DoorOpenDeg>90&&DoorOpenDeg<=125,TEXT("the door swings from shut to 118 degrees on its hinges and no further"));
@@ -178,9 +175,7 @@ bool S47FeederLook::SelfTest(TArray<FString>& Lines)
 
 bool S47FeederLook::CvarDefaults()
 {
- const IConsoleVariable* L=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.FeederLampLight"));
- const IConsoleVariable* A=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.FeederArcLight"));
- return L&&A&&L->GetFloat()<=40.f&&A->GetFloat()<=60.f;
+ return LampLumens()<=40.f&&ArcLumens()<=60.f;
 }
 
 // ---------- in the world ----------

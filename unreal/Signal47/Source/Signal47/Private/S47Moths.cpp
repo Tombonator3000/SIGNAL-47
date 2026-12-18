@@ -17,10 +17,6 @@ namespace S47MothsLocal
 	// The light the specks catch: pale, a little warm, low. s47.insects.Gain scales it live for tuning against the fixed exposure.
 	const FLinearColor Tint(1.f, .84f, .62f, 1.f);
 	TAutoConsoleVariable<float> CVarInsectGain(TEXT("s47.insects.Gain"), 2.15f, TEXT("GAS-STATION-LIFT-01 + D330: the moth swarms' (canopy and lamps) and motes' brightness, times (2.15 default)."));
-	// MOTHS-SAME-20261115: the swarms must read at a distance. The sprites grow with the camera's distance (to Far times), the lamps' swarms
-	// are denser, and with the lamp lit a few moths near its beam drift into it. All set from code through the existing user parameters
-	// and the component's scale: no asset edit. 0 = the old swarms.
-	TAutoConsoleVariable<int32> CVarSeen(TEXT("s47.look.MothsSeen"), 1, TEXT("MOTHS-SAME-20261115: 1 (default) makes the moth swarms read at a distance (bigger specks far off, denser at lamps, some drift into the flashlight beam). 0 = the old swarms."));
 	bool bBeamOn = false;
 	constexpr double GrowFromCm = 550, GrowSpanCm = 2200, GrowFar = 3.0, DenseLamps = 1.75, BeamRangeCm = 2200, BeamCone = .86, BeamPullCmS = 70, BeamBoost = 1.45;
 	const FName UCount(TEXT("User.Count")), UMotes(TEXT("User.Motes")), UExtent(TEXT("User.Extent")), UWind(TEXT("User.Wind")), UTint(TEXT("User.Tint"));
@@ -48,7 +44,6 @@ void S47Moths::Drive(UNiagaraComponent* C, const FS47StationInsects::FIn& In, do
 	// the camera, for the distance growth and the beam (no allocation: a lookup and a few vectors)
 	double Grow = 1, Dense = 1, Boost = 1;
 	FVector Pull = FVector::ZeroVector;
-	if (SML::CVarSeen.GetValueOnGameThread() != 0)
 	{
 		const UWorld* World = C->GetWorld();
 		const APlayerController* Pc = World ? World->GetFirstPlayerController() : nullptr;

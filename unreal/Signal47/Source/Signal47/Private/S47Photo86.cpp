@@ -15,42 +15,16 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Photo86, Log, All);
 // PHOTO86-20261120: see S47Photo86.h. A named namespace (unity builds).
 namespace S47Photo86Local
 {
-	TAutoConsoleVariable<float> CvOn(TEXT("s47.look.Photo86"), 1.f,
-		TEXT("PHOTO86: the day grade toward the 1986 film photographs, 0..1 (1: on, the default; 0: the picture exactly as before). It is never drawn at night."));
 	TAutoConsoleVariable<FString> CvDev(TEXT("s47.look.Photo86.Dev"), TEXT(""),
 		TEXT("PHOTO86: try values without a rebuild, e.g. \"Sat=1.3,Tone2=.42,SkyTintR=.6,Grain=.2\" (the names of FS47Photo86::FTable)."));
 
-	// (round 2, measured at 11:00: with 3 the garage's median luminance goes .118 -> .157 and the diner's .21 -> .25 against the photographs'
-	// .22 and .29; outdoors the shadows rise by about .01-.03. Leak .05 added about .01 more indoors and Haze .35 changed the far
-	// mountains and the sky by under .01: both stay neutral by default.)
-	TAutoConsoleVariable<float> CvBounce(TEXT("s47.look.Photo86.Bounce"), 3.f,
-		TEXT("PHOTO86: by day, the sun's and the sky light's indirect lighting times this (default 3; 1: as before). Follows the day grade's amount; nothing at night."));
-	TAutoConsoleVariable<float> CvLeak(TEXT("s47.look.Photo86.Leak"), 0.f,
-		TEXT("PHOTO86: by day, Lumen's skylight leaking into rooms (0: as before). Follows the day grade's amount; nothing at night."));
-	TAutoConsoleVariable<float> CvHaze(TEXT("s47.look.Photo86.Haze"), 1.f,
-		TEXT("PHOTO86: by day, the height fog's density times this, 0..1 (1: as before; never more fog). Follows the day grade's amount; nothing at night."));
-	TAutoConsoleVariable<int32> CvNoEdgeHalo(TEXT("s47.look.NoEdgeHalo"), 1,
-		TEXT("NOEDGEHALO: 1 (default) aligns the picture with scene depth. 0 uses the legacy scene buffer mapping."));
-	TAutoConsoleVariable<int32> CvEdgeAlignAllDay(TEXT("s47.look.EdgeAlignAllDay"), 1,
-		TEXT("N-93: keep viewport alignment active after dusk. 0 follows the Photo86 day grade amount as in d278. Requires s47.look.NoEdgeHalo."));
-
-	// PLAY-1126-13 (Tom's playtest, 26 Nov 2026: beige "double exposure" ghosts of lamp posts, roof edges and the mountains' edge in Bodycam
-	// by day): M_Photo86 split sky from land by the depth under the pixel, but Bodycam's picture is bent by its barrel lens (M_WebTone)
-	// before the grade, so land was graded as sky and sky as land along every silhouette. M_Photo86Body (make_photo86.py with
-	// S47_P86_NAME=M_Photo86Body) reads the depth where the lens took the pixel from.
-	TAutoConsoleVariable<int32> CvBodyBend(TEXT("s47.look.Photo86.BodyBend"), 1,
-		TEXT("PLAY-1126-13: 1 (default): in Bodycam the day grade's sky/land split follows the barrel lens (M_Photo86Body), so no ghost outlines ")
-		TEXT("stand beside lamp posts, roofs and the mountains by day; 0: M_Photo86 as in 0.9.224. Other picture modes and the night are the same either way."));
-
 	const TCHAR* MaterialPath = TEXT("/Game/Signal47/Look/M_Photo86.M_Photo86");
 	const TCHAR* BodyMaterialPath = TEXT("/Game/Signal47/Look/M_Photo86Body.M_Photo86Body");
-	int32 MidBody = -1; // which of the two the instance was made from (-1: none yet)
 	bool bBodyMissingSaid = false;
 	TWeakObjectPtr<APostProcessVolume> Volume;
 	TWeakObjectPtr<UMaterialInstanceDynamic> Mid;
 	double DrawnAmount = 0, WrittenAmount = -1;
 	FString WrittenDev;
-	int32 WrittenEdge = -1;
 	bool bMissingSaid = false, bWritten = false;
 
 	float EdgeAlignFor(bool bEnabled, bool bAllDay, double GradeAmount)
@@ -118,37 +92,31 @@ FS47Photo86::FTable FS47Photo86::Table()
 double FS47Photo86::AmountAt(double Daylight)
 {
 	const FTable T = Table();
-	const float On = SP86::CvOn.GetValueOnGameThread();
-	const double Master = FMath::IsFinite(On) ? FMath::Clamp(double(On), 0.0, 1.0) : 0.0;
-	if (!(Master > 0) || !FMath::IsFinite(Daylight) || !(T.FadeTo > T.FadeFrom)) return 0;
+	if (!FMath::IsFinite(Daylight) || !(T.FadeTo > T.FadeFrom)) return 0;
 	const double K = FMath::Clamp((Daylight - T.FadeFrom) / (T.FadeTo - T.FadeFrom), 0.0, 1.0);
-	return Master * K * K * (3 - 2 * K);
+	return K * K * (3 - 2 * K);
 }
 
 double FS47Photo86::Drawn() { return SP86::DrawnAmount; }
 
 float FS47Photo86::Bounce()
 {
-	const float V = SP86::CvBounce.GetValueOnGameThread();
-	return FMath::IsFinite(V) ? FMath::Lerp(1.f, FMath::Clamp(V, 0.f, 8.f), float(SP86::DrawnAmount)) : 1.f;
+	return FMath::Lerp(1.f, 3.f, float(SP86::DrawnAmount));
 }
 
 float FS47Photo86::Leak()
 {
-	const float V = SP86::CvLeak.GetValueOnGameThread();
-	return FMath::IsFinite(V) ? FMath::Clamp(V, 0.f, 1.f) * float(SP86::DrawnAmount) : 0.f;
+	return 0.f;
 }
 
 float FS47Photo86::Haze()
 {
-	const float V = SP86::CvHaze.GetValueOnGameThread();
-	return FMath::IsFinite(V) ? FMath::Lerp(1.f, FMath::Clamp(V, 0.f, 1.f), float(SP86::DrawnAmount)) : 1.f;
+	return 1.f;
 }
 
 float FS47Photo86::EdgeAlign()
 {
-	return SP86::EdgeAlignFor(SP86::CvNoEdgeHalo.GetValueOnGameThread() > 0,
-		SP86::CvEdgeAlignAllDay.GetValueOnGameThread() > 0, SP86::DrawnAmount);
+	return SP86::EdgeAlignFor(true, true, SP86::DrawnAmount);
 }
 
 bool FS47Photo86::EdgeAlignSelfTest(TArray<FString>& Lines)
@@ -173,13 +141,7 @@ void FS47Photo86::Step(AS47Web* W, double Daylight)
 	if (V && V->GetWorld() != World) V = nullptr;
 	const double Amount = AmountAt(Daylight);
 	if (!(Amount > 0)) { SP86::Off(V); return; }
-	// PLAY-1126-13: the switch flipped: the instance is made again from the other material
-	const bool bWantBody = SP86::CvBodyBend.GetValueOnGameThread() > 0;
-	if (SP86::Mid.IsValid() && SP86::MidBody >= 0 && (SP86::MidBody > 0) != bWantBody && !(bWantBody && SP86::bBodyMissingSaid))
-	{
-		if (V) FS47Look86::Apply(V->Settings, SP86::Mid.Get(), false);
-		SP86::Mid.Reset();
-	}
+	constexpr bool bWantBody = true;
 	bool bIsBody = false;
 	UMaterialInterface* Mat = SP86::Mid.IsValid() ? nullptr : SP86::Material(bWantBody, bIsBody);
 	if (!SP86::Mid.IsValid() && !Mat)
@@ -211,14 +173,12 @@ void FS47Photo86::Step(AS47Web* W, double Daylight)
 		if (!Mat) return;
 		D = UMaterialInstanceDynamic::Create(Mat, V); // held by the volume's blendable while on
 		SP86::Mid = D;
-		SP86::MidBody = bIsBody ? 1 : 0;
 		D->SetScalarParameterValue(TEXT("BodyBend"), bIsBody ? 1.f : 0.f);
-		UE_LOG(LogS47Photo86, Display, TEXT("S47: Photo86 drawn through %s (s47.look.Photo86.BodyBend %d)"), *Mat->GetName(), bWantBody ? 1 : 0);
+		UE_LOG(LogS47Photo86, Display, TEXT("S47: Photo86 drawn through %s (body bend 1)"), *Mat->GetName());
 		SP86::bWritten = false;
 	}
 	const FString Dev = SP86::CvDev.GetValueOnGameThread();
-	const int32 Edge = SP86::CvNoEdgeHalo.GetValueOnGameThread() > 0 ? 1 : 0;
-	if (!SP86::bWritten || SP86::WrittenAmount != Amount || SP86::WrittenDev != Dev || SP86::WrittenEdge != Edge)
+	if (!SP86::bWritten || SP86::WrittenAmount != Amount || SP86::WrittenDev != Dev)
 	{
 		const FTable T = Table();
 		D->SetScalarParameterValue(TEXT("Amount"), float(Amount));
@@ -233,10 +193,10 @@ void FS47Photo86::Step(AS47Web* W, double Daylight)
 		D->SetScalarParameterValue(TEXT("GreenSaturation"), float(T.GreenSaturation));
 		D->SetScalarParameterValue(TEXT("GreenGain"), float(T.GreenGain));
 		D->SetScalarParameterValue(TEXT("Grain"), float(T.Grain));
-		if (!SP86::bWritten || SP86::WrittenDev != Dev || SP86::WrittenEdge != Edge || (SP86::WrittenAmount < 1) != (Amount < 1))
-			UE_LOG(LogS47Photo86, Display, TEXT("S47: Photo86 amount %.3f at daylight %.3f (sat %.2f tone %.3f %.3f %.3f %.3f %.3f grain %.2f noEdgeHalo %d dev \"%s\") through M_Photo86 after M_WebTone"),
-				Amount, Daylight, T.Saturation, T.Tone[0], T.Tone[1], T.Tone[2], T.Tone[3], T.Tone[4], T.Grain, Edge, *Dev);
-		SP86::bWritten = true; SP86::WrittenAmount = Amount; SP86::WrittenDev = Dev; SP86::WrittenEdge = Edge;
+		if (!SP86::bWritten || SP86::WrittenDev != Dev || (SP86::WrittenAmount < 1) != (Amount < 1))
+			UE_LOG(LogS47Photo86, Display, TEXT("S47: Photo86 amount %.3f at daylight %.3f (sat %.2f tone %.3f %.3f %.3f %.3f %.3f grain %.2f noEdgeHalo 1 dev \"%s\") through M_Photo86 after M_WebTone"),
+				Amount, Daylight, T.Saturation, T.Tone[0], T.Tone[1], T.Tone[2], T.Tone[3], T.Tone[4], T.Grain, *Dev);
+		SP86::bWritten = true; SP86::WrittenAmount = Amount; SP86::WrittenDev = Dev;
 	}
 	FS47Look86::Apply(V->Settings, D, true);
 	V->bEnabled = true;

@@ -19,13 +19,8 @@
 
 namespace S47TelexMachineLocal
 {
- TAutoConsoleVariable<int32> CvLook(TEXT("s47.look.TelexV2"),1,TEXT("TELEX-V2-20261124: 1 (default) the control room's telex is a 1980s office teleprinter on the old cabinet (sloped keyboard with keys, printer section with a smoked hood, tear bar, paper roll on a spindle, POWER and LINE lamps, a cable to the wall), its paper a sheet that curls back over the hood; 0 the boxes as before with the flat paper. The use, the walk box and where one stands are the same in both. At once."));
+ bool bTestOn = true;
  TAutoConsoleVariable<int32> CvTest(TEXT("s47.look.TelexV2Test"),-1,TEXT("TELEX-V2-20261124, for a look: -1 (default) the session decides; 0..8 the paper on the telex is drawn as with that many printed papers waiting. The look only: nothing is queued, nothing can be torn off."));
- TAutoConsoleVariable<int32> CvLitter(TEXT("s47.look.TelexFloorSheet"),-1,TEXT("TELEX-V2-20261124: -1 (default, REVIEW2-20261124) as s47.look.TelexV2: with the new telex (1) the loose printout and its roll on the floor in front of it (the web scene's clutter) are taken out, so paper at the telex means a paper waits; with the old one (0) they lie there as before; 0 always taken out; 1 always there. Read when the session's room is first stepped."));
-
- // The old machine's meshes by their geometry in the export (Content/WebData/manifest.json, node 327's children): the cabinet, the
- // head, the keyboard slab, its key picture, the roll, the Story's sheet. By their order when the export is another.
- TAutoConsoleVariable<int32> CvPlain(TEXT("s47.look.TelexPlainPaint"),0,TEXT("TELEX-R2-20261125: 0 (default) the telex's single parts wear the control room's own materials (/Game/Lived/Control: beige and black plastic, rack steel, chrome, ceramic; the archive props' rubber); 1 the web scene's lit material in a colour everywhere, if those sit badly on the engine's shapes. Read when the machine is made."));
 
  constexpr int32 GeoCabinet=194,GeoSheet=199,OldMeshes=6;
 
@@ -131,10 +126,9 @@ namespace S47TelexMachineLocal
   // control room's own material over it for the single parts where there is one
   UMaterialInstanceDynamic* Mids[int32(EMat::Count)];
   UMaterialInterface* Own[int32(EMat::Count)];int32 Owned=0;
-  const bool bPlain=CvPlain.GetValueOnAnyThread()!=0;
   for(int32 K=0;K<int32(EMat::Count);++K)
   {
-   Own[K]=Looks[K].Asset&&!bPlain?LoadObject<UMaterialInterface>(nullptr,Looks[K].Asset,nullptr,LOAD_NoWarn|LOAD_Quiet):nullptr;
+   Own[K]=Looks[K].Asset?LoadObject<UMaterialInterface>(nullptr,Looks[K].Asset,nullptr,LOAD_NoWarn|LOAD_Quiet):nullptr;
    if(Own[K])++Owned;
    const bool bClear=Looks[K].Opacity<1.f&&Clear;
    UMaterialInstanceDynamic* Mid=UMaterialInstanceDynamic::Create(bClear?Clear:Base,W);
@@ -234,9 +228,10 @@ namespace S47TelexMachineLocal
  }
 }
 
-bool S47TelexMachine::On(){return S47TelexMachineLocal::CvLook.GetValueOnAnyThread()!=0;}
+bool S47TelexMachine::On(){return S47TelexMachineLocal::bTestOn;}
+void S47TelexMachine::SetForTest(bool bEnabled){S47TelexMachineLocal::bTestOn=bEnabled;}
 int32 S47TelexMachine::Forced(){return FMath::Clamp(S47TelexMachineLocal::CvTest.GetValueOnAnyThread(),-1,MostSheets);}
-bool S47TelexMachine::KeepLitter(){const int32 V=S47TelexMachineLocal::CvLitter.GetValueOnAnyThread();return V<0?!On():V!=0;} // REVIEW2-20261124: 0 = old (TelexV2 0 keeps the floor sheet)
+bool S47TelexMachine::KeepLitter(){return !On();}
 
 // ---------- the paper ----------
 
@@ -505,10 +500,9 @@ bool S47TelexMachine::SelfTest(TArray<FString>& Lines)
   C(LampOn<=1.f&&LampOff<.05f,TEXT("the lamps are dim (emissive under 1) and have no light of their own"));
  }
  {
-  IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.TelexV2"));
   IConsoleVariable* T=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.TelexV2Test"));
-  C(V&&T&&On()==(V->GetInt()!=0)&&Forced()>=-1&&Forced()<=MostSheets&&FCString::Atoi(*V->GetDefaultValue())==1&&FCString::Atoi(*T->GetDefaultValue())==-1,
-   TEXT("s47.look.TelexV2 is the switch (default 1): 0 hands the telex back to the old boxes and their flat paper (Step answers false and shows them again)"));
+  C(T&&On()&&Forced()>=-1&&Forced()<=MostSheets&&FCString::Atoi(*T->GetDefaultValue())==-1,
+   TEXT("telex V2 is on by default and s47.look.TelexV2Test defaults to -1"));
  }
  return Good;
 }

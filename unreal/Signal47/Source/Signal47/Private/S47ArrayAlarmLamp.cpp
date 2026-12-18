@@ -20,9 +20,8 @@
 
 namespace S47AlarmLampLocal
 {
- TAutoConsoleVariable<int32> CvLamp(TEXT("s47.look.ArrayAlarmLamp"),1,TEXT("ALARM-LAMP-20261124: 1 (default) the array alarm is a red panel pilot lamp on a bracket screwed to the right side of the ARRAY PC's monitor, with a small red light on the keyboard; 0 the red box over the PC and its room-wide red light as before. The alarm itself (when it rings, the blink, the tone, acknowledging it) is the same in both."));
+ bool bTestOn = true;
  TAutoConsoleVariable<int32> CvTest(TEXT("s47.look.ArrayAlarmLampTest"),0,TEXT("ALARM-LAMP-20261124, for a look: 0 (default) the alarm decides; 1 the lamp (or, with s47.look.ArrayAlarmLamp 0, the red box) blinks as in a live alarm; 2 lit steadily. The look only: no tone, no alarm."));
- TAutoConsoleVariable<float> CvLight(TEXT("s47.look.ArrayAlarmLampLight"),5.f,TEXT("ALARM-LAMP-20261124: the pilot lamp's red point light at full glow, lumens (reach 2.5 m, no shadows). 0: no light."));
 
  // The monitor as it stands: the terminal's box, its screen's rectangle, the bought terminal's instances (null: the plain monitor
  // of boxes) and the PC's own shown meshes. Three.js terms.
@@ -104,9 +103,10 @@ namespace S47AlarmLampLocal
  inline FLinearColor LensPointLight(){return FLinearColor(1.f,.02f,.02f);}
 }
 
-bool S47AlarmLamp::On(){return S47AlarmLampLocal::CvLamp.GetValueOnAnyThread()!=0;}
+bool S47AlarmLamp::On(){return S47AlarmLampLocal::bTestOn;}
+void S47AlarmLamp::SetForTest(bool bEnabled){S47AlarmLampLocal::bTestOn=bEnabled;}
 int32 S47AlarmLamp::Forced(){return FMath::Clamp(S47AlarmLampLocal::CvTest.GetValueOnAnyThread(),0,2);}
-float S47AlarmLamp::Lumens(){return FMath::Clamp(S47AlarmLampLocal::CvLight.GetValueOnAnyThread(),0.f,4000.f);}
+float S47AlarmLamp::Lumens(){return 5.f;}
 
 FBox S47AlarmLamp::FPart::Bounds() const
 {
@@ -238,8 +238,7 @@ bool S47AlarmLamp::SelfTest(TArray<FString>& Lines)
  C(BezelDia<=.05&&LensDia>=.035&&LensDia<BezelDia&&KnurlDia<BezelDia&&BodyDia<KnurlDia&&LampOut-BezelDia*.5>=.015,TEXT("a 5 cm pilot lamp: lens inside ring inside bezel, the bezel 2 cm clear of the housing"));
  C(!Layout(FBox(ForceInit),Screen,0,None).bValid&&!Layout(Body,FBox(ForceInit),0,None).bValid,TEXT("no monitor, no lamp (the red box stays)"));
  {
-  IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.ArrayAlarmLamp"));
-  C(V&&On()==(V->GetInt()!=0)&&Forced()>=0&&Forced()<=2,TEXT("s47.look.ArrayAlarmLamp is the switch: 0 hands the alarm back to the red box, anything else to the lamp"));
+  C(On()&&Forced()>=0&&Forced()<=2,TEXT("alarm lamp default is on and test override is clamped 0..2"));
  }
  {
   const FLinearColor Base=S47Three::Hex(LensHex),Rest=LensRestEmissive(),Lit=LensLitEmissive(),Point=LensPointLight();

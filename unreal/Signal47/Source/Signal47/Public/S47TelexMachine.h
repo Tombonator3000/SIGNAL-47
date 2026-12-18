@@ -43,6 +43,7 @@ class AS47Web;
 namespace S47TelexMachine
 {
  SIGNAL47_API bool On();       // s47.look.TelexV2
+ SIGNAL47_API void SetForTest(bool bEnabled);
  SIGNAL47_API int32 Forced();  // s47.look.TelexV2Test: -1 the session decides; 0..8 the paper drawn as with that many printed papers waiting (pictures; the look only)
  SIGNAL47_API bool KeepLitter(); // s47.look.TelexFloorSheet
 

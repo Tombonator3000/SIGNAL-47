@@ -28,7 +28,6 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
@@ -73,14 +72,6 @@ namespace S47LandLineShackLocal
  };
  FShack Shack;
  struct FDev{bool bOn=false;double Door=DoorAjar;float Lamp=0.f;bool bPage=false;} Dev;
-
- // LAND-PLACES-FIXES (Tom: the foundation stones a little too light, the wood too clean): the atlas materials' Tint, set per piece on
- // a dynamic instance when the shack is built. 0 = the models as they were made. (The atlas' roughness is a baked map: left to the editor.)
- TAutoConsoleVariable<int32> CVarTone(TEXT("s47.look.LandPlaceTone"),1,TEXT("LAND-PLACES-FIXES: 1 (default) darkens the line shack's foundation stones and weathers its wood; the windmill tank's water is smoother, with a moon glint. 0 = the old look (read when the place is built)."));
- // LAND-PLACES2-20261126 (the second pass on Tom's list: the stones still a little bright, the wood still clean): s47.look.LandPlaces2 1 =
- // a further step down on the same "Tint" parameter, per piece (stones darker, the roof the most weathered, the door and sash the least), values only,
- // no new asset. Default 1 (Tom 26 Nov: looks on; 0 = the first pass). Read when the shack is built. The windmill's water reads the same variable (S47LandWindmill).
- TAutoConsoleVariable<int32> CVarLandPlaces2(TEXT("s47.look.LandPlaces2"),1,TEXT("LAND-PLACES2: 1 (default) = second look pass on the land places (line shack stones and wood darker and more weathered, mill tank water blacker and mirror-smooth for the moon's reflection). (default 1, Tom 26 Nov) 0 = the first pass (s47.look.LandPlaceTone). Read when a place is built."));
  void Tone(UStaticMeshComponent* C,const FLinearColor& Tint)
  {
   if(!C)return;
@@ -183,12 +174,10 @@ namespace S47LandLineShackLocal
   CanC->SetRelativeLocation(CanAt);LampC->SetRelativeLocation(LampAt);Shack.LampGlass->SetRelativeLocation(LampAt);
   Shack.Calendar->SetRelativeLocation(CalNail);Shack.Page->SetRelativeLocation(PageAt);
   Shack.GlassMat=Glowing(Shack.Glass.Get());Shack.ChimneyMat=Glowing(Shack.LampGlass.Get());
-  if(CVarTone.GetValueOnGameThread()!=0||CVarLandPlaces2.GetValueOnGameThread()!=0)
   {
-   // the stones a shade down, the planks greyed and dulled by weather (no per-frame work: set once)
-   const bool bTwo=CVarLandPlaces2.GetValueOnGameThread()!=0;   // LAND-PLACES2: the further step (see CVarLandPlaces2)
-   const FLinearColor StoneTint=bTwo?FLinearColor(.50f,.49f,.47f,1.f):FLinearColor(.72f,.71f,.69f,1.f),WoodTint=bTwo?FLinearColor(.50f,.46f,.41f,1.f):FLinearColor(.70f,.66f,.61f,1.f);
-   const FLinearColor StepTint(.44f,.43f,.42f,1.f),RoofTint(.40f,.38f,.35f,1.f),HandledTint(.58f,.53f,.47f,1.f);   // LAND-PLACES2 only
+   // LAND-PLACES2: weather planks and darken stones/roof (set once on build)
+   const FLinearColor StoneTint(.50f,.49f,.47f,1.f),WoodTint(.50f,.46f,.41f,1.f);
+   const FLinearColor StepTint(.44f,.43f,.42f,1.f),RoofTint(.40f,.38f,.35f,1.f),HandledTint(.58f,.53f,.47f,1.f);
    for(const auto& P:Shack.All)if(UStaticMeshComponent* C=P.Get())
    {
     if(C==Shack.Glass.Get()||C==Shack.LampGlass.Get())continue;
@@ -198,10 +187,10 @@ namespace S47LandLineShackLocal
      if(Tag.ToString().StartsWith(TEXT("S47LandPart."))){N=Tag.ToString();break;}
     }
     if(N.EndsWith(TEXT("_Stones")))Tone(C,StoneTint);
-    else if(N.EndsWith(TEXT("_Step")))Tone(C,bTwo?StepTint:StoneTint);
-    else if(bTwo&&N.EndsWith(TEXT("_Roof")))Tone(C,RoofTint);
-    else if(bTwo&&(N.EndsWith(TEXT("_Door"))||N.EndsWith(TEXT("_BackDoor"))||N.EndsWith(TEXT("_Sash"))))Tone(C,HandledTint);
-    else if(N.EndsWith(TEXT("_Walls"))||N.EndsWith(TEXT("_Floor"))||N.EndsWith(TEXT("_Roof"))||N.EndsWith(TEXT("_Door"))||N.EndsWith(TEXT("_BackDoor"))||N.EndsWith(TEXT("_Sash"))||N.EndsWith(TEXT("_Rail")))Tone(C,WoodTint);
+    else if(N.EndsWith(TEXT("_Step")))Tone(C,StepTint);
+    else if(N.EndsWith(TEXT("_Roof")))Tone(C,RoofTint);
+    else if(N.EndsWith(TEXT("_Door"))||N.EndsWith(TEXT("_BackDoor"))||N.EndsWith(TEXT("_Sash")))Tone(C,HandledTint);
+    else if(N.EndsWith(TEXT("_Walls"))||N.EndsWith(TEXT("_Floor"))||N.EndsWith(TEXT("_Rail")))Tone(C,WoodTint);
    }
   }
   {

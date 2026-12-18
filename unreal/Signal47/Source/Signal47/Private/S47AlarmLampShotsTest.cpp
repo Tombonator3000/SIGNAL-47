@@ -29,7 +29,6 @@ void FS47FreeformTest::StepAlarmLampShots(double Dt)
  if(Age>150){Finish(false,FString::Printf(TEXT("alarm lamp shots exceeded the time bound at stage %d"),Stage));return;}
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Freeform->Field||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World)return;
  auto& F=*M->Freeform;FS47FreeformWorld& W=*F.Field;
- static IConsoleVariable* const Lamp=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.ArrayAlarmLamp"));
  static IConsoleVariable* const Lit=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.ArrayAlarmLampTest"));
  static const TCHAR* const Modes[]={TEXT("off"),TEXT("on"),TEXT("old")};
  static const TCHAR* const Views[]={TEXT("seat"),TEXT("close"),TEXT("side"),TEXT("door-south"),TEXT("door-east")};
@@ -38,8 +37,8 @@ void FS47FreeformTest::StepAlarmLampShots(double Dt)
  if(Stage==0)
  {
   if(Age<4)return;M->UI->Close(true);if(F.Director)F.Director->Stop();
-  if(!Check(Lamp&&Lit,TEXT("the lamp's switches exist")))return;
-  Lamp->Set(1,ECVF_SetByCode);Lit->Set(0,ECVF_SetByCode);
+  if(!Check(Lit!=nullptr,TEXT("the lamp's switches exist")))return;
+  S47AlarmLamp::SetForTest(true);Lit->Set(0,ECVF_SetByCode);
   UE_LOG(LogTemp,Display,TEXT("S47 alarm lamp shot dir: %s"),*FPaths::ConvertRelativePathToFull(Root));
   Go(1,1.);return;
  }
@@ -68,7 +67,7 @@ void FS47FreeformTest::StepAlarmLampShots(double Dt)
   if((Stage-10)%2==0)
   {
    M->UI->Close(true);
-   Lamp->Set(Mode==2?0:1,ECVF_SetByCode);Lit->Set(Mode==0?0:2,ECVF_SetByCode);
+   S47AlarmLamp::SetForTest(Mode!=2);Lit->Set(Mode==0?0:2,ECVF_SetByCode);
    Aim();Go(Stage+1,View==0?1.6:1.);return;
   }
   if(Mode==2&&View==0)
@@ -81,7 +80,7 @@ void FS47FreeformTest::StepAlarmLampShots(double Dt)
   UE_LOG(LogTemp,Display,TEXT("S47 alarm lamp shot: %s from (%.2f %.2f) at (%.3f %.3f %.3f) -> %s/%s.png"),*Name,Stand.X,Stand.Y,Target.X,Target.Y,Target.Z,*FPaths::ConvertRelativePathToFull(Root),*Name);
   Shot(Name);Go(Stage+1,.8);return; // the picture is written on the next frame
  }
- Lamp->Set(1,ECVF_SetByCode);Lit->Set(0,ECVF_SetByCode);
+ S47AlarmLamp::SetForTest(true);Lit->Set(0,ECVF_SetByCode);
  if(Check(ServiceTrial==0,TEXT("the pilot lamp stands on the ARRAY monitor's side and s47.look.ArrayAlarmLamp 0 gives the red box where it stood (the S47 alarm lamp check lines)")))
   Finish(true,FString::Printf(TEXT("alarm lamp: checked against the monitor and shot, %d pictures."),ShotCount));
  FPlatformMisc::RequestExit(false);

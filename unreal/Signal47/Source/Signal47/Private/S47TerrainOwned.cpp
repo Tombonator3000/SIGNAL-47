@@ -15,7 +15,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -69,12 +68,6 @@ struct FS47TerrainOwnedState
 
 namespace S47TerrainOwnedLocal
 {
-	TAutoConsoleVariable<int32> CvRange(TEXT("s47.look.RangeOwned"), 1,
-		TEXT("T16-02: 1 owned scanned rocks (the 8K sandstone cliff, Tom's FAB layered formation, outcrops, boulders, FAB cluster rocks) on the lower flanks of the near range, and a 1986 palette on its haze and bare rock; 2 the rocks alone; 3 as 1, and the range's owned sandstone skin once Tools/freeformterrain/terrain_owned.py has built it; 0 the range as in d179. At once, either way."),
-		ECVF_Default);
-	TAutoConsoleVariable<int32> CvFarm(TEXT("s47.look.FarmGround"), 1,
-		TEXT("T16-03: 1 the flats round the Alderete farm in large patches where FAB's crust and gravel come up through the sand (M_S47_FarmGroundPatch, built by Tools/freeformterrain/terrain_owned.py); 0 the ground as in d179. At once, either way."),
-		ECVF_Default);
 	bool bDevBefore = false;
 
 	const TCHAR* const SkinPackage = TEXT("/Game/Licensed/TerrainOwned/M_S47_FreeformRangeOwned");
@@ -558,8 +551,8 @@ namespace S47TerrainOwnedLocal
 	}
 }
 
-int32 S47TerrainOwned::RangeMode() { return FMath::Clamp(S47TerrainOwnedLocal::CvRange.GetValueOnGameThread(), 0, 3); }
-bool S47TerrainOwned::FarmGroundOn() { return S47TerrainOwnedLocal::CvFarm.GetValueOnGameThread() != 0; }
+int32 S47TerrainOwned::RangeMode() { return 1; }
+bool S47TerrainOwned::FarmGroundOn() { return true; }
 void S47TerrainOwned::DevBefore(bool bBefore) { S47TerrainOwnedLocal::bDevBefore = bBefore; }
 
 void S47TerrainOwned::Reconcile(AS47Web* W, TSharedPtr<FS47TerrainOwnedState>& State, bool bReliefOn, UStaticMeshComponent* Range, UMaterialInstanceDynamic* RangeMid, UMaterialInstanceDynamic* GroundMid)

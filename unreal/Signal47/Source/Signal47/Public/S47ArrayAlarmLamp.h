@@ -14,6 +14,7 @@
 namespace S47AlarmLamp
 {
  SIGNAL47_API bool On();      // s47.look.ArrayAlarmLamp
+ SIGNAL47_API void SetForTest(bool bEnabled);
  SIGNAL47_API int32 Forced(); // s47.look.ArrayAlarmLampTest: 0 the alarm decides; 1 blinks as a live alarm; 2 lit steadily (pictures). The look only.
  SIGNAL47_API float Lumens(); // s47.look.ArrayAlarmLampLight: the pilot's point light at full glow
 

@@ -5,7 +5,6 @@
 #include "S47Three.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
@@ -13,24 +12,7 @@
 // ANYMACHINE-20261120 (object 2): a named namespace (unity builds).
 namespace S47AuthoredArrayLocal
 {
-	// The AnyMachine dish (unreal/ArtSource/AnyMachineDish): a reflector on a steel pedestal and concrete foot, with drives, gearboxes
-	// and a junction box. TOM-ANSWERS-20261123 (Tom 23 Nov, question 3: «15m»): on by default, about 15 m across like the authored array
-	// (s47.look.AnyDishMetres), once its meshes are imported; until then the authored array stays (said in the log). 0 keeps the
-	// authored VLA-style array, the look as before. Read when the world is built (Engine.ini [ConsoleVariables], or
-	// -ini:Engine:[ConsoleVariables]:s47.look.AnyDish=0).
-	TAutoConsoleVariable<int32> CvAnyDish(TEXT("s47.look.AnyDish"), 1,
-		TEXT("ANYMACHINE: 1 (default, Tom 23 Nov) draws the array's 27 antennas as the AnyMachine dish (s47.look.AnyDishMetres across, 15 m; the red lamps, floods, follow aim and album framing use its axes) once /Game/RadioArray/AnyDish is imported, else the authored array stays. 0: the authored VLA-style array, as before. Read when the world is built."));
-	// TOM-ANSWERS-20261123: the dish's size. The sheet's is 4 m; Tom chose the array's own size. The whole model is scaled about its
-	// pivots (the foot on the ground, the axes and the lamp with it), so the drives and the junction box grow too.
-	TAutoConsoleVariable<float> CvAnyMetres(TEXT("s47.look.AnyDishMetres"), 15.f,
-		TEXT("ANYMACHINE (Tom 23 Nov: «15m»): the AnyMachine dish's reflector across, in metres, for the antennas of scale 0.85 (S-03 at 0.9 is a little larger): 15 (default, about the authored array's 15.3 m), clamped 4..18; 0: the sheet's 4 m, as built. Read when the world is built."));
-
-	// DISH-LADDER-20261124 (Tom 24 Nov, 0.9.198: «leideren ser gigantisk ut ... de står på blokker»): the 15 m dish with its
-	// hand-height parts at human size (ArtSource/AnyMachineDish + fix_ladder.py: ladders with 0.29-0.30 m rungs and a cage,
-	// a walkway at the bearing, a 2 m door, a 0.6 x 0.8 m junction box) on a pad 0.30 m over the land instead of the
-	// 1.75 m block, from /Game/RadioArray/AnyDish15. The same pivots and rig. 0: the d186 meshes, the whole model scaled.
-	TAutoConsoleVariable<int32> CvAnyHuman(TEXT("s47.look.AnyDishHuman"), 1,
-		TEXT("DISH-LADDER (Tom 24 Nov): 1 (default) draws the 15 m AnyMachine dish with human-size ladders, walkway, door and junction box on a low pad (/Game/RadioArray/AnyDish15, once imported, and only near 15 m: s47.look.AnyDishMetres 13.5..16.5); else the d186 meshes stay. 0: the d186 meshes, the whole 4 m model scaled up, on its block (0.9.186-0.9.198). Read when the world is built."));
+	constexpr float AnyDishMetresDefault = 15.f;
 	// fix_ladder.py's pad in the model's metres: its bottom (buried) and its top (0.30 m over the land at x3.75)
 	constexpr double HumanPadBot = -0.20, HumanPadTop = (-0.62 + 0.30) / 3.75;
 
@@ -58,7 +40,7 @@ namespace S47AuthoredArrayLocal
 
 	FString AnyPath(const TCHAR* Name, bool bHuman = false) { return FString::Printf(TEXT("/Game/RadioArray/%s/%s.%s"), bHuman ? TEXT("AnyDish15") : TEXT("AnyDish"), Name, Name); }
 	// DISH-LADDER-20261124: the human-scale set is built for 15 m (x3.75 at 0.85); far from it its rungs would be wrong
-	bool WantHuman(double Metres) { return CvAnyHuman.GetValueOnGameThread() == 1 && FMath::Abs(Metres - 15.0) <= 1.5; }
+	bool WantHuman(double Metres) { return FMath::Abs(Metres - 15.0) <= 1.5; }
 	// The land under a foot of half side H at (X, Z): the lowest and highest of nine points (corners, edge middles and middle)
 	void LandUnder(double X, double Z, double H, double& Lo, double& Hi)
 	{
@@ -78,7 +60,7 @@ double S47AuthoredArray::MetresFor(double CvarValue)
 
 double S47AuthoredArray::AnyMetres()
 {
-	return MetresFor(double(S47AuthoredArrayLocal::CvAnyMetres.GetValueOnGameThread()));
+	return MetresFor(double(S47AuthoredArrayLocal::AnyDishMetresDefault));
 }
 
 double S47AuthoredArray::AnySize(double Metres)
@@ -104,7 +86,6 @@ void AS47Web::BuildAuthoredArray(TFunctionRef<void(bool)> BeforeInstances)
 	bool bAny = false, bHuman = false;
 	// TOM-ANSWERS-20261123: the dish's size (s47.look.AnyDishMetres; the sheet's 4 m at 0) and the meshes' scale for it
 	const double AnyM = S47AuthoredArray::AnyMetres(), AnyK = S47AuthoredArray::AnySize(AnyM);
-	if (AA::CvAnyDish.GetValueOnGameThread() == 1)
 	{
 		// (asked first, quietly: on by default, a missing import is one line below, not four loader warnings)
 		// DISH-LADDER-20261124: the human-scale set first when asked for and imported, else the d186 set
@@ -117,12 +98,12 @@ void AS47Web::BuildAuthoredArray(TFunctionRef<void(bool)> BeforeInstances)
 					if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *AA::AnyPath(Name, bTry), nullptr, LOAD_NoWarn | LOAD_Quiet)) Meshes.Add(M);
 			bAny = Meshes.Num() == int32(UE_ARRAY_COUNT(AA::AnyNames));
 			if (bAny) { bHuman = bTry; break; }
-			if (bTry) UE_LOG(LogTemp, Warning, TEXT("S47: AnyDish15 missing, the d186 dish is drawn (s47.look.AnyDishHuman 1, /Game/RadioArray/AnyDish15 has %d of 4 meshes: not imported or not cooked)"), Meshes.Num());
+			if (bTry) UE_LOG(LogTemp, Warning, TEXT("S47: AnyDish15 missing, the d186 dish is drawn (/Game/RadioArray/AnyDish15 has %d of 4 meshes: not imported or not cooked)"), Meshes.Num());
 		}
 		if (bAny) { Names = AA::AnyNames; Levels = AA::AnyLevels; }
 		else
 		{
-			UE_LOG(LogTemp, Warning, TEXT("S47: s47.look.AnyDish is 1 but /Game/RadioArray/AnyDish has %d of 4 meshes (not imported yet: unreal/ArtSource/AnyMachineDish/import.sh); the authored array stays"), Meshes.Num());
+			UE_LOG(LogTemp, Warning, TEXT("S47: /Game/RadioArray/AnyDish has %d of 4 meshes (not imported yet: unreal/ArtSource/AnyMachineDish/import.sh); the authored array stays"), Meshes.Num());
 			Meshes.Reset();
 		}
 	}
@@ -247,8 +228,8 @@ bool S47AuthoredArray::SelfTest(TArray<FString>& Lines, AS47Web* Web)
 	const double M = AnyMetres(), K = AnySize(M), S = .85;
 	Check(FMath::IsNearlyEqual(2 * AA::AnyRadius * AnySize(MetresFor(15)) * S, 15.0, 1e-9) && FMath::IsNearlyEqual(AnySize(MetresFor(0)), 1 / .85, 1e-9)
 		&& MetresFor(-1) == 4 && MetresFor(99) == 18 && FMath::IsNearlyEqual(2 * AA::AnyRadius * K * S, M, 1e-9),
-		FString::Printf(TEXT("the reflector %.1f m across at scale 0.85 (%.1f m for S-03 at 0.9), meshes x%.3f; s47.look.AnyDishMetres %.1f (15 by default, 0 the sheet's 4 m), s47.look.AnyDish %d (1 by default, 0 the authored array)"),
-			M, 2 * AA::AnyRadius * K * .9, K, AA::CvAnyMetres.GetValueOnGameThread(), AA::CvAnyDish.GetValueOnGameThread()));
+		FString::Printf(TEXT("the reflector %.1f m across at scale 0.85 (%.1f m for S-03 at 0.9), meshes x%.3f"),
+			M, 2 * AA::AnyRadius * K * .9, K));
 	// The foot inside the export's walk box round the antenna, so no one walks into the concrete (the walker's radius kept off it)
 	const double Foot = AA::AnyFootHalf * K * S, Box = AA::ExportWalkHalf * S;
 	Check(Foot <= Box + AA::WalkerRadius, FString::Printf(TEXT("the foot %.2f m either side of the middle, the walk box %.2f m and the walker %.2f m round: %.2f m to spare"),
@@ -267,7 +248,7 @@ bool S47AuthoredArray::SelfTest(TArray<FString>& Lines, AS47Web* Web)
 	// In the world, with the dish drawn: its own rig (the authored array's if the AnyMachine meshes are not imported)
 	const AS47Web::FDishRig& R = Web->DishRig();
 	const bool bAny = R.MeshScale != 1;
-	if (!bAny) Lines.Add(FString::Printf(TEXT("SKIP anydish: the authored array is drawn (s47.look.AnyDish %d; /Game/RadioArray/AnyDish not imported, or switched off); its spacing below"), AA::CvAnyDish.GetValueOnGameThread()));
+	if (!bAny) Lines.Add(TEXT("SKIP anydish: the authored array is drawn (/Game/RadioArray/AnyDish not imported); its spacing below"));
 	// Clear of the others however each points: the furthest the reflector's rim or the red lamp reaches from its azimuth axis
 	const double Reach = FMath::Max(R.Beacon, FMath::Sqrt(R.Bowl * R.Bowl + R.Radius * R.Radius));
 	double Worst = 1e9; int32 WA = -1, WB = -1;

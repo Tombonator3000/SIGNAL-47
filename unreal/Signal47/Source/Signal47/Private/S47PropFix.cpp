@@ -74,16 +74,11 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47PropFix, Log, All);
 // A named namespace, not an anonymous one: unity builds put several files in one translation unit.
 namespace S47PropFixLocal
 {
- TAutoConsoleVariable<int32> CvFix(TEXT("s47.look.PropFix"), 1,
-  TEXT("PROP-FIX-20261124 (Tom's pictures of 0.9.203): 1 (the default) on the control room's west wall the archive carton stands clear of the lunch pail, the pail on a file and a ledger, the LISTEN poster south of the keepsake shelf and the tray bracket, a typed card over the radio, and the printout at the console hangs over the desk's edge with tape; 0 everything where it stood in 0.9.203. At once."),
-  ECVF_Default);
+ bool bTestOn = true;
  TAutoConsoleVariable<int32> CvWalk(TEXT("s47.dev.PropClash"), 0,
   TEXT("PROP-FIX-20261124: set to 1 at SARO to walk the props of the control room and the annex once: \"S47: prop clash: A x B overlap ... cm\" for boxes more than 1 cm into each other on all three axes, \"S47: prop float\" for a bottom more than 2 cm over what is under it (not for what hangs on a wall), \"S47: prop cover\" for a thing on the wall over a print. Goes back to 0."),
   ECVF_Default);
 
- TAutoConsoleVariable<int32> CvNoPail(TEXT("s47.look.NoLunchPail"), 1,
-  TEXT("PAIL-RAIN-20261125 (Tom 25 Nov: the food box is deleted from the game): 1 (the default) the dented lunch pail on the control room's west cabinets is cut out of the lived-in dressing's mesh (its triangles, no model) and the file/ledger that filled the gap under it is not made; 0 as before. At once. Needs the dressing mesh's CPU data (import_lived.py sets it); without it the log says so and the pail stays. The townsperson's lunch box (S47TownDay) is another object."),
-  ECVF_Default);
  constexpr int32 PosterNode = 163, PosterGeo = 65, CartonNode = 373, CartonGeo = 229, LidNode = 374, LidGeo = 230, LabelNode = 365, LabelGeo = 222, ClutterGeo = 219;
  constexpr double PosterShift = .65, CartonShift = .275, SheetShift = .016, CabinetTop = 1.32, PailBottom = 1.40;
  const FVector CartonAt(-5.70, 1.32, -.62), PailMiddle(-5.68, 0, -.72);
@@ -533,7 +528,7 @@ namespace S47PropFixLocal
   return true;
  }
 
- bool PailWanted() { return CvNoPail.GetValueOnGameThread() != 0 && LivedThere(); }
+ bool PailWanted() { return LivedThere(); }
 
  // PAIL-RAIN-20261125: the pail (M_Lived_TrayGalv body and lid, M_Lived_Chrome handle, inside PailBox) out of LivedControlDressing.
  bool Pail(FState& S, AS47Web* W, bool bOn)
@@ -617,7 +612,12 @@ namespace S47PropFixLocal
 bool S47PropFix::On()
 {
  static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("S47PropFixOff"));
- return !bOff && S47PropFixLocal::CvFix.GetValueOnGameThread() != 0;
+ return !bOff && S47PropFixLocal::bTestOn;
+}
+
+void S47PropFix::SetForTest(bool bEnabled)
+{
+ S47PropFixLocal::bTestOn = bEnabled;
 }
 
 void S47PropFix::Update(US47Main* M, double Dt)

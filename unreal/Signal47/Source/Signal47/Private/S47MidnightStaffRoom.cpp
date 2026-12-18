@@ -41,10 +41,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47StaffRoom, Log, All);
 
 namespace S47MidnightStaffRoomLocal // (D320: named, not anonymous: in a unity blob its names and its using-directive stay here)
 {
-	TAutoConsoleVariable<int32> CVarLookStaffRoom(TEXT("s47.look.StaffRoom"), 1,
-		TEXT("STAFF ROOM look, every mode (Freeform/SARO, Dead Air County, County Desk, Invasion, Night Shift): the parts room behind the service bay is the staff room and parts store divided by a row of lockers, with the time clock, the notices and a window to the rear yard (1). 0: today's parts room (the north rack and the CORE RETURNS cabinet) and the solid west wall, exactly. Read when the back rooms are built."));
 	TAutoConsoleVariable<int32> CVarCalicheStaffRoom(TEXT("s47.caliche.StaffRoom"), 1,
-		TEXT("STAFF ROOM gameplay (Night Shift, with s47.look.StaffRoom on): the shift starts and ends at the staff-room time clock and the end locker hides the clerk (1). 0: today's start on the timecard at the counter, exactly; the room is still there to look at and read."));
+		TEXT("STAFF ROOM gameplay (Night Shift): the shift starts and ends at the staff-room time clock and the end locker hides the clerk (1). 0: today's start on the timecard at the counter, exactly; the room is still there to look at and read."));
 
 	using namespace S47MidnightStaffRoom;
 
@@ -242,7 +240,7 @@ namespace S47MidnightStaffRoom { using namespace S47MidnightStaffRoomLocal; }
 
 // ---------------------------------------------------------------- pure parts
 
-bool S47MidnightStaffRoom::LookOn() { return CVarLookStaffRoom.GetValueOnGameThread() != 0; }
+bool S47MidnightStaffRoom::LookOn() { return true; }
 
 bool S47MidnightStaffRoom::On()
 {

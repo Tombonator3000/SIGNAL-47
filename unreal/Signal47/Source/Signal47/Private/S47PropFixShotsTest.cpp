@@ -11,7 +11,6 @@
 #include "S47Web.h"
 #include "S47World.h"
 #include "HAL/FileManager.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
 
 // PROP-FIX-20261124, -S47PropFixShots: Tom's four pictures of 0.9.203 taken again in the control room, each as it stood
@@ -28,15 +27,13 @@ void FS47FreeformTest::StepPropFixShots(double Dt)
  if(Age>150){Finish(false,FString::Printf(TEXT("prop fix shots exceeded the time bound at stage %d"),Stage));return;}
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World)return;
  auto& F=*M->Freeform;
- static IConsoleVariable* const Fix=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.PropFix"));
  static const TCHAR* const Modes[]={TEXT("before"),TEXT("after")};
  static const TCHAR* const Views[]={TEXT("radio-box"),TEXT("records"),TEXT("receiver-desk"),TEXT("array-desk"),TEXT("radio-calendar")};
  constexpr int32 ViewCount=int32(UE_ARRAY_COUNT(Views)),ShotCount=ViewCount*int32(UE_ARRAY_COUNT(Modes));
  if(Stage==0)
  {
   if(Age<4)return;M->UI->Close(true);if(F.Director)F.Director->Stop();
-  if(!Check(Fix!=nullptr,TEXT("s47.look.PropFix exists")))return;
-  Fix->Set(0,ECVF_SetByCode);
+  S47PropFix::SetForTest(false);
   UE_LOG(LogTemp,Display,TEXT("S47 prop fix shot dir: %s"),*FPaths::ConvertRelativePathToFull(Root));
   ServiceTrial=0;Go(10,1.5);return;
  }
@@ -57,7 +54,7 @@ void FS47FreeformTest::StepPropFixShots(double Dt)
   if((Stage-10)%2==0)
   {
    M->UI->Close(true);
-   Fix->Set(Mode,ECVF_SetByCode);
+   S47PropFix::SetForTest(Mode!=0);
    Aim();Go(Stage+1,View==0?2.5:1.);return;
   }
   // the room stands as the switch says before a picture of it is taken (or the log has said what would not move)
@@ -74,7 +71,7 @@ void FS47FreeformTest::StepPropFixShots(double Dt)
   UE_LOG(LogTemp,Display,TEXT("S47 prop fix shot: %s from (%.2f %.2f) at (%.3f %.3f %.3f) -> %s/%s.png"),*Name,Stand.X,Stand.Y,Target.X,Target.Y,Target.Z,*FPaths::ConvertRelativePathToFull(Root),*Name);
   Shot(Name);Go(Stage+1,.8);return; // the picture is written on the next frame
  }
- Fix->Set(1,ECVF_SetByCode);
+ S47PropFix::SetForTest(true);
  if(Check(ServiceTrial==0,TEXT("with s47.look.PropFix 1 the walk finds the lunch pail in nothing and nothing over the LISTEN poster (the S47: prop lines)")))
   Finish(true,FString::Printf(TEXT("prop fix: %d pictures, before and after, and the prop walk in the log."),ShotCount));
  FPlatformMisc::RequestExit(false);
