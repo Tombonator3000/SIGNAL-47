@@ -1,5 +1,7 @@
 #include "S47FreeformCases.h"
 #include "S47Happenings.h"
+#include "S47TextFix.h"
+#include "S47CasesWard.h"
 
 namespace
 {
@@ -163,7 +165,7 @@ namespace
  };
  // CASES-OPS-20261109: the senders above and below are made up. Real bodies (the observatory at Socorro, the federal radio regulator,
  // the county's electric cooperative) never sign for anything the story invents; the county sheriff stands as geography only.
- const FS47FreeformCases::FCaseDef Defs[FS47FreeformCases::CaseCount]={
+ const FS47FreeformCases::FCaseDef Defs[FS47FreeformCases::HiveFollowupLine]={
  {
   TEXT("THE REPEATED INTERVAL"),
   TEXT("What produces the extra ticks between 9 and 13 seconds of the pulsar record? Three explanations fit the first original. Each test below predicts a different result for each of them."),
@@ -198,7 +200,7 @@ namespace
    {true,true,false}},  // nobody can reach the receiver through shut doors
   {TEXT("FIELD SERVICE / ALBUQUERQUE\nRE: SARO RECEIVER TIMING PATH\n\nTiming relays from the 1983 batch drift when warm. Your swap test isolates the fault exactly as the bulletin describes. Two replacements are in your depot.\n\nThe disagreement is an instrument fault. The original papers remain valid with the offset noted."),
    TEXT("CALICHE VALLEY ELECTRIC CO-OP / FREQUENCY LOG\nRE: SARO CLOCK COMPLAINT\n\nThe feeder frequency sagged on the nights you list. Any clock driven from the mains loses time while the line is loaded.\n\nYour generator records show the offset vanish off the mains. Expect it again whenever the line is loaded."),
-   TEXT("SOCORRO COUNTY SHERIFF / NIGHT LOG\nRE: SARO ANNEX\n\nA deputy on the night patrol noted lights in the SARO annex at 02:40 on two nights when the operator was off shift. No forced entry was found and nothing was reported missing.\n\nYour sealed-station recording shows the receiver keeps time when nobody else can reach it. Keep the doors shut at night. The patrol will take in the SARO stretch from now on.")},
+   TEXT("SOCORRO COUNTY SHERIFF / NIGHT LOG\nRE: SARO ANNEX\n\nA deputy on the night patrol noted lights in the SARO annex at 02:40 on two nights when the operator was off shift. No forced entry was found and nothing was reported missing.\n\nYour sealed-station recording shows the receiver keeps time when nobody else can reach it. Keep the doors shut at night.")},
   TEXT("Records reply: disagreeing records"),TEXT("access.nightwatch")
  },
  {
@@ -215,7 +217,7 @@ namespace
    {true,true,false},    // people: impacts continue, the seal is broken, the sequence follows one path
    {true,false,true}},   // unexplained: impacts continue, no crossing, both sites at once
   {TEXT("COUNTY BUILDING INSPECTOR / SOCORRO\nRE: SARO ANNEX ROOF\n\nThe roof plate you fastened was the last unsecured sheet on the 1962 annex. Wind loading on that roof is noted in the 1979 inspection.\n\nNo further action. Your sealed-gate record shows nothing crossing to the station."),
-   TEXT("SOCORRO COUNTY SHERIFF\nRE: SARO SERVICE GATE\n\nYour broken seal and the track along the service road match reports of people taking copper and scrap from remote sites this spring.\n\nA deputy will drive past SARO on night patrol. Keep the gate sealed and photograph any vehicle."),
+   TEXT("SOCORRO COUNTY SHERIFF\nRE: SARO SERVICE GATE\n\nYour broken seal and the track along the service road match reports of people taking copper and scrap from remote sites this spring.\n\nThe county has it on file. Keep the gate sealed and photograph any vehicle."),
    TEXT("SARO OPERATIONS / FILE NOTE\nRE: VISITORS AROUND THE BASE\n\nThe fastened plate did not stop the impacts and the sealed gate stayed intact.\n\nNo person, vehicle or animal accounts for it. Do not approach it alone.")},
   TEXT("Records reply: visitors around the base"),TEXT("access.visitors")
  },
@@ -301,16 +303,16 @@ namespace
  },
  {
   // LOOP-WHOLE-20261109, step 2. An assessment: nothing out there can be held still for a control the way the roof plate or the gate
-  // can, and nobody will say what it was. The controls use what the player has: the trip camera (whose own frames are the result,
-  // FS47FreeformSession::LandRecord), the magnetometer and the loan field logger.
+  // can, and nobody will say what it was. The trip camera and magnetometer are controls; a retained field logger comparison is a lead.
   TEXT("OUT ON THE LAND"),
   TEXT("Things happen out on the land at night, and some of them you have kept: on the ground, at a place, on the road. Nothing yet says they have one cause, and nobody is going to tell you whether they do. A control uses the kit you have; when the records disagree they rule nothing out. File what you think it is: the reply comes the next morning, and the county acts on what you file."),
   FS47FreeformCases::EObservable::FieldTrace,
   {TEXT("Animals and weather"),TEXT("People and vehicles"),TEXT("Not accounted for")},
   {TEXT("Animals"),TEXT("People"),TEXT("Unaccounted")},
   {{TEXT("Trip camera overnight"),EC::FieldWork,TEXT("Build the trip camera at the workshop on the east wing bench. Leave it out on the land where the last record was kept, and read it in the morning. What its frames show is the result."),TEXT("the ground lit, or a shape on the frames"),TEXT("nothing on the frames but what lives out here")},
-   {TEXT("Magnetometer and the survey"),EC::FieldWork,TEXT("Order the magnetometer from the Western Surplus catalog at the mailbox, take it to a place out on the land and read it there. OPS sets the reading against the county survey sheet for that ground."),TEXT("a reading off the survey sheet"),TEXT("the reading the survey sheet gives")},
-   {TEXT("Field logger that night"),EC::FieldWork,TEXT("Take the field logger at CALIBRATION / REPAIR in the east wing. Set it at a field post marked on your map at night; it records a full window by itself. Fetch it and lay it on the bench. OPS sets the tape against that night out on the land."),TEXT("a carrier on the tape that night"),TEXT("the tape quiet that night"),TEXT("access.fieldlogger")}},
+   {TEXT("Magnetometer and the survey"),EC::PointedOut,TEXT("Order the magnetometer from the Western Surplus catalog at the mailbox, take it to a place out on the land and read it there. OPS sets the reading against the county survey sheet for that ground."),TEXT("a reading off the survey sheet"),TEXT("the reading the survey sheet gives")},
+   // Older saves can retain this result. The present-day RF logger measures local noise and has no carrier test.
+   {TEXT("Field logger that night"),EC::FieldWork,TEXT("Retained control from an older case file. New logger comparisons are kept as leads."),TEXT("a carrier on the tape that night"),TEXT("the tape quiet that night"),TEXT("access.fieldlogger")}},
   // Camera, Needle, Logger (present = Yes)
   {{false,false,false},  // animals and weather: nothing strange on the frames, no iron left on the ground, nothing on the air
    {false,true,true},    // people: no lit ground, but iron dropped or dragged (wire, tools, a vehicle), and a set or an engine on the air
@@ -320,10 +322,33 @@ namespace
  }};
 }
 
-const FS47FreeformCases::FCaseDef& FS47FreeformCases::Def(int32 Line){return Defs[FMath::Clamp(Line,0,CaseCount-1)];}
+const FS47FreeformCases::FCaseDef& FS47FreeformCases::Def(int32 Line)
+{
+ if(Line!=HiveFollowupLine)return Defs[FMath::Clamp(Line,0,LandLine)];
+ // The follow-up uses the same interpretations. Its evidence is a retained new finding, and its receipt
+ // never instructs the county to repeat an action on the archived case.
+ static const FMysteryDef FollowupReplies=[]
+ {
+  FMysteryDef Reply={};
+  Reply.ReplyTitle=TEXT("Reply: out on the land follow-up");
+  for(auto& Row:Reply.Replies)for(FReplyDef& Answer:Row)Answer.Text=S47CaseHonest::FiledTelex();
+  return Reply;
+ }();
+ static const FCaseDef Followup=[]
+ {
+  FCaseDef Result=Defs[LandLine];
+  Result.Title=TEXT("OUT ON THE LAND / FOLLOW-UP");
+  Result.Question=TEXT("What accounts for the new finding? Review what you brought in and file your own report.");
+  Result.TelexTitle=TEXT("Station log: out on the land follow-up");
+  Result.Access=nullptr;
+  Result.Mystery=&FollowupReplies;
+  return Result;
+ }();
+ return Followup;
+}
 int32 FS47FreeformCases::LineForFinding(const FString& Id)
 {
- for(int32 Line=0;Line<CaseCount;++Line)if(const auto* Y=Defs[Line].Mystery)for(const auto& Clue:Y->Clues)if(DatedKey(Id,Clue.Finding))return Line;
+ for(int32 Line=0;Line<HiveFollowupLine;++Line)if(const auto* Y=Defs[Line].Mystery)for(const auto& Clue:Y->Clues)if(DatedKey(Id,Clue.Finding))return Line;
  if(Id==TEXT("pulse-review")||DatedKey(Id,TEXT("extra_pulse")))return 0;
  if(DatedKey(Id,TEXT("time_disagreement"))||DatedKey(Id,TEXT("duplicate_print"))||DatedKey(Id,TEXT("unsigned_telex")))return 1;
  if(DatedKey(Id,TEXT("roof_steps"))||DatedKey(Id,TEXT("observer"))||DatedKey(Id,TEXT("landing_trace")))return 2;
@@ -355,7 +380,19 @@ int32 FS47FreeformCases::LineForFinding(const FString& Id)
  // T16-17 (→ M3/M7): Reyes's page in the windmill's pump housing (FS47Predecessor, S47PredecessorBook.cpp): the vane turned again in
  // April and wired new, by somebody who leaves no ladder marks. A lead on the land like a thing moved at a place; never a result.
  if(Id==TEXT("reyes_book_windmill"))return LandLine;
+ // ROOM6-FREEFORM-20261122 (A9): Reyes's cards on the wall of room 6 (FS47Predecessor, S47PredecessorRoom6.cpp): three bearings to the
+ // rise and the array's own after two. A lead on the land as the windmill's page is; the room's other traces are Reyes's April.
+ if(Id==TEXT("reyes_r6_wall"))return LandLine;
+ if(IsLoggerComparison(Id))return LandLine;
  return -1;
+}
+bool FS47FreeformCases::IsLoggerComparison(const FString& Id)
+{
+ constexpr TCHAR Prefix[]=TEXT("fieldlogger01.tape");
+ constexpr int32 PrefixLength=UE_ARRAY_COUNT(Prefix)-1;
+ if(!Id.StartsWith(Prefix,ESearchCase::CaseSensitive)||Id.Len()<=PrefixLength)return false;
+ for(int32 I=PrefixLength;I<Id.Len();++I)if(Id[I]<'0'||Id[I]>'9')return false;
+ return true;
 }
 bool FS47FreeformCases::IsCaseRecord(const FString& Key)
 {
@@ -381,14 +418,15 @@ bool FS47FreeformCases::AddLead(int32 Line,const FString& ObservationId,int32 Da
 int32 FS47FreeformCases::Seeded(int32 Seed,int32 Line){return int32(Mix(uint32(Seed)^Mix(0x43415345u+uint32(Line)))%uint32(CauseCount));}
 bool FS47FreeformCases::PresentFor(int32 Line,int32 Cause,int32 Test)
 {
- if(Line<0||Line>=CaseCount||Cause<0||Cause>=CauseCount||Test<0||Test>=TestCount)return true;return Defs[Line].Present[Cause][Test];
+ if(Line<0||Line>=CaseCount||Cause<0||Cause>=CauseCount||Test<0||Test>=TestCount)return true;return Def(Line).Present[Cause][Test];
 }
 bool FS47FreeformCases::Offered(int32 Line,int32 Test)
 {
- return Test>=0&&Test<TestCount&&Def(Line).Tests[Test].Condition!=ECondition::Repeat;
+ return Line!=HiveFollowupLine&&Test>=0&&Test<TestCount&&Def(Line).Tests[Test].Condition!=ECondition::Repeat&&(Line!=LandLine||Test!=LandLogger);
 }
 FString FS47FreeformCases::UnavailableReason(int32 Line,int32 Test,bool bSecondLogger)
 {
+ if(Line==LandLine&&Test==LandLogger)return TEXT("The logger measures local electrical noise. Its SARO comparison goes into OUT ON THE LAND as a lead. Choose a camera or magnetometer control on CASE BOARD.");
  // Tom, 13 November: a withdrawn test is refused everywhere; the board never shows it (nor this), so the words are only a guard.
  if(!Offered(Line,Test))return TEXT("Choose another control on CASE BOARD.");
  // M7: what has gone from a post in town, or what was raked over out on the land, is not on any recording the station can make.
@@ -397,12 +435,14 @@ FString FS47FreeformCases::UnavailableReason(int32 Line,int32 Test,bool bSecondL
 }
 void FS47FreeformCases::Reset(int32 Seed)
 {
- Cases.SetNum(CaseCount);Access.Reset();CaseSeed=Seed;bBeforeLand=false;
+ Cases.SetNum(CaseCount);Access.Reset();CaseSeed=Seed;bBeforeLand=false;bBeforePieces=false;
  for(int32 I=0;I<CaseCount;++I){Cases[I]=FCase();Cases[I].Truth=Seeded(Seed,I);}
 }
 void FS47FreeformCases::Load(const S47J::FObj& Saved,int32 Seed)
 {
  Reset(Seed);if(!Saved||S47J::Int(Saved,TEXT("v"))!=1)return;
+ // review 24 Nov: a save from before the pieces has no "pieceRules"; the traces its open questions kept are then pieces brought (below)
+ bBeforePieces=!Saved->HasField(TEXT("pieceRules"));
  for(const FString& A:S47J::Strs(Saved,TEXT("access")))if(!A.IsEmpty()&&A.Len()<64)Access.Add(A);
  const auto List=S47J::Arr(Saved,TEXT("cases"));
  for(int32 I=0;I<FMath::Min(CaseCount,List.Num());++I)
@@ -421,6 +461,8 @@ void FS47FreeformCases::Load(const S47J::FObj& Saved,int32 Seed)
   if(C.Planned>=0&&!Offered(I,C.Planned)){C.Planned=-1;C.PlannedJob.Empty();}
   C.Conclusion=C.bConcluded?FMath::Clamp(S47J::Int(O,TEXT("conclusion"),-1),-1,CauseCount-1):-1;
   C.ValidTests=FMath::Clamp(S47J::Int(O,TEXT("validTests")),0,1000);
+  // PLAN-CHECK-5 / P3: the day's pointed-out place (an older save has none)
+  C.Pointed=C.bOpen&&!C.bConcluded?S47J::Str(O,TEXT("pointed")).Left(64):FString();C.PointedDay=C.Pointed.IsEmpty()?0:FMath::Clamp(S47J::Int(O,TEXT("pointedDay")),0,36500);
   // Older saves have neither: no assessment could have been filed in them.
   C.ConcludeDay=C.bConcluded?FMath::Clamp(S47J::Int(O,TEXT("concludeDay")),0,36500):0;C.bReplied=C.bConcluded&&S47J::Bool(O,TEXT("replied"));
   // The cause is never trusted from disk: it is a pure function of the session seed,
@@ -435,6 +477,16 @@ void FS47FreeformCases::Load(const S47J::FObj& Saved,int32 Seed)
   C.RefTries=C.bOpen?FMath::Clamp(S47J::Int(O,TEXT("refTries")),0,RefTriesMax):0;C.RefRuled=C.bOpen&&I==0?(S47J::Int(O,TEXT("refRuled"))&((1<<CauseCount)-1)&~(1<<C.Truth)):0;
   C.FoldedLeads=FMath::Clamp(S47J::Int(O,TEXT("folded")),0,100000);C.LastLeadDay=C.bOpen?FMath::Clamp(S47J::Int(O,TEXT("lastLeadDay")),0,36500):0;
   for(const FString& L:S47J::Strs(O,TEXT("leads")))if(!L.IsEmpty()&&L.Len()<=160&&!C.Leads.Contains(L)){if(C.Leads.Num()>=LeadCap(I)){C.Leads.RemoveAt(0);++C.FoldedLeads;}C.Leads.Add(L);}
+  // CASES-WARD-20261124: the pieces brought to the question (s47.loop.SimpleCases); none in an older save
+  {
+   const TArray<FString> Ids=S47J::Strs(O,TEXT("pieces")),Said=S47J::Strs(O,TEXT("pieceSaid"));
+   for(int32 P=0;P<Ids.Num()&&C.Pieces.Num()<64;++P)if(!Ids[P].IsEmpty()&&Ids[P].Len()<=160&&!C.Pieces.Contains(Ids[P])){C.Pieces.Add(Ids[P]);C.PieceSaid.Add(Said.IsValidIndex(P)?Said[P].Left(200):FString());}
+   C.LandPieces=FMath::Clamp(S47J::Int(O,TEXT("landPieces")),0,C.Pieces.Num());C.bByPieces=C.bConcluded&&S47J::Bool(O,TEXT("byPieces"));
+   // CASE-HONEST-20261203: none of these in a save made before it, or with s47.case.Honest at 0
+   C.GoodPieces=FMath::Clamp(S47J::Int(O,TEXT("goodPieces")),0,C.Pieces.Num());
+   C.bHive=(I==LandLine||I==HiveFollowupLine)&&C.bOpen&&S47J::Bool(O,TEXT("hive"));C.bWardSaid=C.bHive&&S47J::Bool(O,TEXT("wardSaid"));
+   if(I==HiveFollowupLine&&C.bHive)C.Truth=LandUnaccounted;
+  }
   if(C.bConcluded&&C.Conclusion<0)C.bConcluded=false;
   // CASES-OPS-20261109: a save from before the visitors' lock was fixed can hold results that contradict all three explanations
   // (the hidden cause moved after a result was kept). The latest result goes, one at a time, until one explanation survives them:
@@ -452,16 +504,16 @@ void FS47FreeformCases::Load(const S47J::FObj& Saved,int32 Seed)
  }
  // LOOP-WHOLE-20261109: a save from before the land had its own line (fewer lines than now) kept the land's leads under the visitors.
  // They move, once, here; a save that has the land's line has nothing to move. The land's hidden cause follows its kept records.
- bBeforeLand=List.Num()<CaseCount;
+ bBeforeLand=List.Num()<=LandLine;
  if(bBeforeLand)MoveLandLeads();
  FollowLand();
  // A saved conclusion must still be supported by its retained tests.
  // An assessment needs only not to contradict them.
- for(int32 I=0;I<Cases.Num();++I)if(Cases[I].bConcluded&&(Excluded(I,Cases[I].Conclusion)||(!Defs[I].Mystery&&Remaining(I)!=1))){Cases[I].bConcluded=false;Cases[I].Conclusion=-1;Cases[I].ConcludeDay=0;Cases[I].bReplied=false;}
+ for(int32 I=0;I<Cases.Num();++I)if(Cases[I].bConcluded&&!Cases[I].bByPieces&&(Excluded(I,Cases[I].Conclusion)||(!Def(I).Mystery&&Remaining(I)!=1))){Cases[I].bConcluded=false;Cases[I].Conclusion=-1;Cases[I].ConcludeDay=0;Cases[I].bReplied=false;}
 }
 S47J::FObj FS47FreeformCases::Save() const
 {
- auto O=S47J::New();S47J::Set(O,TEXT("v"),1);
+ auto O=S47J::New();S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("pieceRules"),1); // review 24 Nov: pieces kept by this save itself (Load)
  TArray<FString> A=Access.Array();A.Sort();S47J::Set(O,TEXT("access"),A);
  TArray<TSharedPtr<FJsonValue>> List;
  for(const FCase& C:Cases)
@@ -474,9 +526,14 @@ S47J::FObj FS47FreeformCases::Save() const
   if(C.ConcludeDay>0)S47J::Set(X,TEXT("concludeDay"),C.ConcludeDay);
   if(C.bOpen&&(C.RefDay!=C.OpenDay||C.RefClock!=C.OpenClock)){S47J::Set(X,TEXT("refDay"),C.RefDay);S47J::Set(X,TEXT("refClock"),C.RefClock);}
   if(C.bReplied)S47J::Set(X,TEXT("replied"),true);
+  if(!C.Pointed.IsEmpty()){S47J::Set(X,TEXT("pointed"),C.Pointed);S47J::Set(X,TEXT("pointedDay"),C.PointedDay);} // PLAN-CHECK-5 / P3
   if(C.FoldedLeads>0)S47J::Set(X,TEXT("folded"),C.FoldedLeads);
   if(C.RefTries>0)S47J::Set(X,TEXT("refTries"),C.RefTries);if(C.RefRuled!=0)S47J::Set(X,TEXT("refRuled"),C.RefRuled);
   if(C.bOpen&&C.LastLeadDay>0)S47J::Set(X,TEXT("lastLeadDay"),C.LastLeadDay);
+  if(!C.Pieces.IsEmpty()){S47J::Set(X,TEXT("pieces"),C.Pieces);S47J::Set(X,TEXT("pieceSaid"),C.PieceSaid);if(C.LandPieces>0)S47J::Set(X,TEXT("landPieces"),C.LandPieces);}
+  if(C.bByPieces)S47J::Set(X,TEXT("byPieces"),true);
+  if(C.GoodPieces>0)S47J::Set(X,TEXT("goodPieces"),C.GoodPieces); // CASE-HONEST-20261203
+  if(C.bHive){S47J::Set(X,TEXT("hive"),true);if(C.bWardSaid)S47J::Set(X,TEXT("wardSaid"),true);}
   X->SetArrayField(TEXT("results"),R);List.Add(MakeShared<FJsonValueObject>(X));
  }
  O->SetArrayField(TEXT("cases"),List);return O;
@@ -503,6 +560,12 @@ void FS47FreeformCases::FollowLand()
  // every kept record agrees with, so that the other controls and the reply follow what was seen. A pure function of the seed and
  // the results, so a Continue finds the same. When no cause fits them all the records disagree, and it stays the seed's.
  const int32 Own=Seeded(CaseSeed,LandLine);
+ // CASE-HONEST-20261203 (MarkHive): a piece from the Hive's act holds it at "not accounted for" while every kept record agrees
+ if(HiveRules(C))
+ {
+  bool bFits=true;for(int32 T=0;T<TestCount;++T)bFits&=!C.Results[T].bDone||PresentFor(LandLine,LandUnaccounted,T)==C.Results[T].bPresent;
+  if(bFits){C.Truth=LandUnaccounted;return;}
+ }
  // (LOOP-3-20261109: with animals and weather struck by the same minute on the array, the cause is first looked for among the others)
  for(int32 Pass=C.bBeyondWind?0:1;Pass<2;++Pass)for(int32 K=0;K<CauseCount;++K)
  {
@@ -534,6 +597,11 @@ bool FS47FreeformCases::Plan(int32 Line,int32 Test,const FString& JobId)
  if(!Cases.IsValidIndex(Line)||JobId.IsEmpty()||!Offered(Line,Test))return false;FCase& C=Cases[Line];
  if(!C.bOpen||C.bConcluded||C.Planned>=0||C.Results[Test].bDone||Remaining(Line)<=1)return false;
  C.Planned=Test;C.PlannedJob=JobId;return true;
+}
+bool FS47FreeformCases::SetPointed(int32 Line,const FString& Place,int32 Day)
+{
+ if(!Cases.IsValidIndex(Line)||!Cases[Line].bOpen||Cases[Line].bConcluded)return false;
+ FCase& C=Cases[Line];C.Pointed=Place.Left(64);C.PointedDay=FMath::Clamp(Day,0,36500);return true; // (an empty place keeps its day: none today)
 }
 void FS47FreeformCases::CancelPlan(int32 Line){if(Cases.IsValidIndex(Line)){Cases[Line].Planned=-1;Cases[Line].PlannedJob.Empty();}}
 bool FS47FreeformCases::Record(int32 Line,int32 Test,int32 Day,bool bValid,bool bPresent,bool& bFirstValid)
@@ -610,13 +678,15 @@ int32 FS47FreeformCases::Remaining(int32 Line) const{int32 N=0;for(int32 I=0;I<C
 bool FS47FreeformCases::Conclude(int32 Line,int32 Cause,FString& Why,int32 Day)
 {
  if(!Cases.IsValidIndex(Line)||!Cases[Line].bOpen||Cause<0||Cause>=CauseCount){Why=TEXT("No open case.");return false;}
- FCase& C=Cases[Line];const FCaseDef& D=Defs[Line];
+ FCase& C=Cases[Line];const FCaseDef& D=Def(Line);
  if(C.bConcluded){Why=TEXT("This case is already concluded; its record is retained.");return false;}
+ if(Line==HiveFollowupLine&&(!C.bHive||C.Pieces.IsEmpty())){Why=TEXT("Retain a new field finding first.");return false;}
  if(Excluded(Line,Cause)){Why=FString(D.Causes[Cause])+TEXT(" is contradicted by your own retained test. Read the result again.");return false;}
  if(D.Mystery)
  {
   // On any evidence, right or wrong. An unfinished plan no longer tests anything, and no filing can be taken back.
-  C.bConcluded=true;C.Conclusion=Cause;C.ConcludeDay=FMath::Clamp(Day,0,36500);C.Planned=-1;C.PlannedJob.Empty();Access.Add(D.Access);
+  C.bConcluded=true;C.Conclusion=Cause;C.ConcludeDay=FMath::Clamp(Day,0,36500);C.Planned=-1;C.PlannedJob.Empty();
+  if(D.Access)Access.Add(D.Access);
   Why=TEXT("Assessment filed.");return true;
  }
  TArray<FString> Open;for(int32 I=0;I<CauseCount;++I)if(I!=Cause&&!Excluded(Line,I))Open.Add(D.Causes[I]);
@@ -625,9 +695,46 @@ bool FS47FreeformCases::Conclude(int32 Line,int32 Cause,FString& Why,int32 Day)
  C.bConcluded=true;C.Conclusion=Cause;C.Planned=-1;C.PlannedJob.Empty();Access.Add(D.Access);
  Why=TEXT("Conclusion supported by your retained tests.");return true;
 }
+int32 FS47FreeformCases::PieceCount(int32 Line) const
+{
+ const FCase* C=Get(Line);if(!C)return 0;
+ int32 N=C->Pieces.Num()+(HiveRules(*C)?C->GoodPieces:0);for(const FResult& R:C->Results)N+=R.bDone?1:0; // a test an older save kept is a piece brought
+ return N; // (CASE-HONEST-20261203: a good piece weighs one more, on a question from the Hive's act only, and only with s47.case.Honest)
+}
+bool FS47FreeformCases::AddPiece(int32 Line,const FString& Id,const FString& Said,bool bLand,bool bGood)
+{
+ if(!Cases.IsValidIndex(Line)||Id.IsEmpty()||Id.Len()>160)return false;
+ FCase& C=Cases[Line];if(!C.bOpen||C.bConcluded||C.Pieces.Contains(Id)||C.Pieces.Num()>=64)return false;
+ C.Pieces.Add(Id);C.PieceSaid.Add(Said.Left(200));C.LandPieces+=bLand?1:0;C.GoodPieces+=bGood?1:0;return true;
+}
+bool FS47FreeformCases::HiveRules(const FCase& C){return C.bHive&&S47CaseHonest::On();}
+bool FS47FreeformCases::MarkHive(int32 Line)
+{
+ if((Line!=LandLine&&Line!=HiveFollowupLine)||!Cases.IsValidIndex(Line)||!Cases[Line].bOpen||Cases[Line].bConcluded)return false;
+ Cases[Line].bHive=true;
+ if(Line==HiveFollowupLine){Cases[Line].Truth=LandUnaccounted;return true;}
+ // FollowCause holds while no control is kept; with one, FollowLand moves it there only if every kept record agrees (a kept result is
+ // never contradicted after the fact)
+ if(!FollowCause(Line,LandUnaccounted))FollowLand();
+ return true;
+}
+bool FS47FreeformCases::ConcludeByPieces(int32 Line,int32 Day)
+{
+ if(!Cases.IsValidIndex(Line)||Line==HiveFollowupLine)return false;FCase& C=Cases[Line];
+ if(!C.bOpen||C.bConcluded)return false;
+ // What the pieces showed is what it was: the hidden cause, or (an older save's results ruled it out) the next still possible.
+ int32 Cause=-1;for(int32 K=0;K<CauseCount&&Cause<0;++K){const int32 I=(C.Truth+K)%CauseCount;if(!Excluded(Line,I))Cause=I;}
+ if(Cause<0)Cause=C.Truth;
+ C.bConcluded=true;C.bByPieces=true;C.Conclusion=Cause;C.ConcludeDay=FMath::Clamp(Day,0,36500);C.Planned=-1;C.PlannedJob.Empty();
+ if(Defs[Line].Access)Access.Add(Defs[Line].Access);
+ return true;
+}
 bool FS47FreeformCases::Supported(int32 Line,const bool Kept[ClueCount]) const
 {
  const FCase* C=Get(Line);if(!C||!C->bOpen)return false;
+ if(Line==HiveFollowupLine)return C->bConcluded&&C->bHive&&!C->Pieces.IsEmpty();
+ if(C->bByPieces)return true; // CASES-WARD-20261124: closed on enough pieces
+ if(HiveRules(*C)&&C->bConcluded&&PieceCount(Line)>=PiecesNeeded(Line))return true; // CASE-HONEST-20261203: filed by the player on as much
  const FMysteryDef* Y=Def(Line).Mystery;
  if(!Y||C->ValidTests>0)return true;
  int32 Traces=0;for(int32 I=0;I<ClueCount;++I)Traces+=Kept&&Kept[I]?1:0;
@@ -635,7 +742,7 @@ bool FS47FreeformCases::Supported(int32 Line,const bool Kept[ClueCount]) const
 }
 int32 FS47FreeformCases::ClueReading(int32 Line,int32 Clue) const
 {
- const FCase* C=Get(Line);if(!C||!Def(Line).Mystery||Clue<0||Clue>=ClueCount)return -1;
+ const FCase* C=Get(Line);if(Line==HiveFollowupLine||!C||!Def(Line).Mystery||Clue<0||Clue>=ClueCount)return -1;
  const uint32 Draw=Mix(uint32(CaseSeed)^Mix(0x434c5545u+uint32(Line)));
  const int32 Straight=int32(Draw%uint32(ClueCount));
  const int32 Stray=(C->Truth+1+int32((Draw>>8)%uint32(CauseCount-1)))%CauseCount;
@@ -644,16 +751,36 @@ int32 FS47FreeformCases::ClueReading(int32 Line,int32 Clue) const
  bool bControl=false;for(int32 Ctl=0;Ctl<TestCount;++Ctl)bControl|=UnavailableReason(Line,Ctl,true).IsEmpty();
  return Clue==Straight||!bControl||((Draw>>16)&1u)?C->Truth:Stray;
 }
+namespace
+{
+ // MANUS-20261129 (s47.text.Manus1, third slice): three readings that drew the conclusion where the others end on a plain
+ // objection. Chosen here, where the text is read, since the definitions are built before the switch is.
+ struct FClueFix{const TCHAR* Old;const TCHAR* New;};
+ const FClueFix ClueFixes[]={
+  {TEXT("Receiver log, the night they went: nothing on the horizon channel toward town but the town's own lights, steady all night, as on any night. Whatever happened there made no noise the dishes could hear."),
+   TEXT("Receiver log, the night they went: nothing on the horizon channel toward town but the town's own lights, steady all night, as on any night. A car leaving town makes no noise the dishes can hear.")},
+  {TEXT("The raked ground: combed smooth in a wide circle, and outside it the tracks of the two cars and a third set, a truck with a trailer, going off toward the county road. Somebody brought something to carry away."),
+   TEXT("The raked ground: combed smooth in a wide circle, and outside it the tracks of the two cars and a third set, a truck with a trailer, going off toward the county road. Scrap haulers work every track out there.")},
+  {TEXT("The raked ground: combed smooth in a wide circle, and in the middle of it the rake marks go round and round one place and stop short of it, as if whoever held the rake did not want to step there."),
+   TEXT("The raked ground: combed smooth in a wide circle, and in the middle of it the rake marks go round and round one place and stop short of it, a patch a yard across that nobody combed. Men raking in the dark miss places.")},
+ };
+ const TCHAR* ClueFixed(const TCHAR* Text)
+ {
+  if(!Text||!S47Manus1On())return Text;
+  for(const FClueFix& Fx:ClueFixes)if(FCString::Strcmp(Fx.Old,Text)==0)return Fx.New;
+  return Text;
+ }
+}
 FString FS47FreeformCases::ClueText(int32 Line,int32 Clue) const
 {
  const int32 Reading=ClueReading(Line,Clue);
- return Reading<0?FString():FString(Def(Line).Mystery->Clues[Clue].Read[Reading]);
+ return Reading<0?FString():FString(ClueFixed(Def(Line).Mystery->Clues[Clue].Read[Reading]));
 }
 bool FS47FreeformCases::TrailCold(int32 Line,int32 Day) const
 {
  // The land gathers records all month: its trail goes cold from the newest of them, not from the night it opened.
  const FCase* C=Get(Line);if(!C||!C->bOpen||!Def(Line).Mystery)return false;
- return Day>(Line==LandLine?FMath::Max(C->OpenDay,C->LastLeadDay):C->OpenDay)+Def(Line).Mystery->FreshDays;
+ return Line!=HiveFollowupLine&&Day>(Line==LandLine?FMath::Max(C->OpenDay,C->LastLeadDay):C->OpenDay)+Def(Line).Mystery->FreshDays;
 }
 bool FS47FreeformCases::ReplyDue(int32 Line,int32 Day) const
 {
@@ -670,6 +797,21 @@ FString FS47FreeformCases::ConclusionText(int32 Line) const
  const FCase* C=Get(Line);
  if(!C||!C->bConcluded||C->Conclusion<0||C->Conclusion>=CauseCount)return TEXT("No supported conclusion is retained.");
  const FCaseDef& D=Def(Line);
+ if(C->bByPieces)
+ {
+  // CASES-WARD-20261124: what was brought in, line by line, and what it points to. Nothing about what it is.
+  FString Text=FString::Printf(TEXT("SARO OPERATIONS / RECORDS REVIEW\nRE: %s\n\nWHAT WAS BROUGHT IN\n"),D.Title);
+  for(int32 P=0;P<C->PieceSaid.Num();++P)if(!C->PieceSaid[P].IsEmpty())Text+=TEXT("- ")+C->PieceSaid[P]+TEXT("\n");
+  for(int32 T=0;T<TestCount;++T)if(C->Results[T].bDone)Text+=FString::Printf(TEXT("- DAY %d / %s: %s\n"),C->Results[T].Day,D.Tests[T].Name,*TestResultText(Line,T,C->Results[T].bPresent));
+  Text+=FString::Printf(TEXT("\nTHE RECORDS POINT TO\n%s.\n\nThat is what was found, not why. Keep the originals."),D.Causes[C->Conclusion]);
+  return Text;
+ }
+ if(Line==HiveFollowupLine)
+ {
+  FString Text=TEXT("SARO OPERATIONS / FOLLOW-UP REPORT\n\nWHAT WAS BROUGHT IN\n");
+  for(const FString& Said:C->PieceSaid)if(!Said.IsEmpty())Text+=TEXT("- ")+Said+TEXT("\n");
+  return Text+FString::Printf(TEXT("\nYOUR ASSESSMENT\n%s.\n\nFiled for the station's records."),D.Causes[C->Conclusion]);
+ }
  FString Text=FString::Printf(TEXT("SARO OPERATIONS / RECORDS REVIEW\nRE: %s\n\nRETAINED VALID TESTS\n"),D.Title);
  for(int32 T=0;T<TestCount;++T)
  {
@@ -781,9 +923,10 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
   // save's plan for it goes on Continue, its job with it (the session), and a result it kept is still evidence and still listed.
   {
    bool bGone=true;
-   for(int32 Line=0;Line<CaseCount;++Line)for(int32 T=0;T<TestCount;++T)
-    bGone&=Offered(Line,T)==(Def(Line).Tests[T].Condition!=EC::Repeat)&&(Offered(Line,T)||!UnavailableReason(Line,T,true).IsEmpty());
-   bGone&=!Offered(0,2)&&!Offered(MysteryLine,2)&&!Offered(MinuteLine,2)&&Offered(0,0)&&Offered(0,1)&&Offered(2,2)&&Offered(LandLine,2);
+   for(int32 Line=0;Line<HiveFollowupLine;++Line)for(int32 T=0;T<TestCount;++T)
+    bGone&=Offered(Line,T)==(Def(Line).Tests[T].Condition!=EC::Repeat&&(Line!=LandLine||T!=LandLogger))&&(Offered(Line,T)||!UnavailableReason(Line,T,true).IsEmpty());
+   for(int32 T=0;T<TestCount;++T)bGone&=!Offered(HiveFollowupLine,T);
+   bGone&=!Offered(0,2)&&!Offered(MysteryLine,2)&&!Offered(MinuteLine,2)&&Offered(0,0)&&Offered(0,1)&&Offered(2,2)&&!Offered(LandLine,LandLogger)&&Offered(LandLine,LandCamera)&&Offered(LandLine,LandNeedle);
    FS47FreeformCases G;G.Reset(Seed);G.Open(0,1,0);bGone&=!G.Plan(0,2,TEXT("G"))&&G.Get(0)->Planned<0;
    FS47FreeformCases Old;Old.Load(S47J::Read(TEXT("{\"v\":1,\"cases\":[{\"open\":true,\"openDay\":1,\"planned\":2,\"plannedJob\":\"FF-D0002-CT3-4\"},{},{},{\"open\":true,\"openDay\":2,\"planned\":2,\"plannedJob\":\"FF-D0003-CT3-5\"}]}")),Seed);
    bGone&=Old.Get(0)->Planned<0&&Old.Get(0)->PlannedJob.IsEmpty()&&Old.Get(MysteryLine)->Planned<0&&Old.Get(0)->bOpen&&Old.Remaining(0)==3;
@@ -804,7 +947,7 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
   if(D.Mystery)for(const auto& Row:D.Mystery->Replies)for(const FReplyDef& R:Row)Texts.Add(R.Text);
   for(const TCHAR* T:Texts)if(T){const FString Up=FString(T).ToUpper();Good&=!Up.Contains(TEXT("NRAO"))&&!Up.Contains(TEXT("FCC "))&&!Up.Contains(TEXT("SOCORRO ELECTRIC"));}
  }
- for(int32 Line=0;Line<CaseCount;++Line)
+ for(int32 Line=0;Line<HiveFollowupLine;++Line)
  {
   // Every pair of different tests on offer separates all three causes (the repeat withdrawn, Tom 13 November: two left there).
   for(int32 A=0;A<TestCount;++A)for(int32 B=A+1;B<TestCount;++B)if(Offered(Line,A)&&Offered(Line,B))
@@ -860,6 +1003,19 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
  FS47FreeformCases Both;Both.Reset(3);bool First=false;Both.Open(0,1,0);Both.Open(1,1,0);
  Both.Plan(0,1,TEXT("A"));Both.Record(0,1,1,true,true,First);Good&=First;Both.Plan(1,1,TEXT("B"));Both.Record(1,1,1,true,true,First);Good&=!First;
  Good&=LineForFinding(TEXT("pulse-review"))==0&&LineForFinding(TEXT("extra_pulse.day4"))==0&&LineForFinding(TEXT("extra_pulse.daylight"))==-1&&LineForFinding(TEXT("duplicate_print"))==1&&LineForFinding(TEXT("unsigned_telex.day3"))==1&&LineForFinding(TEXT("observer"))==2&&LineForFinding(TEXT("close_pass"))==-1&&LineForFinding(TEXT("peek-4"))==2&&LineForFinding(TEXT("flood-room-5-2"))==2&&LineForFinding(TEXT("door-visit-5"))==2&&LineForFinding(TEXT("door-marks-5"))==2;
+ {
+  FS47FreeformCases Land;Land.Reset(47);Land.Open(LandLine,1,22*3600.);
+  Good&=LineForFinding(TEXT("fieldlogger01.tape2"))==LandLine&&LineForFinding(TEXT("fieldlogger01.tape2-other"))==-1;
+  Good&=!Land.Plan(LandLine,LandLogger,TEXT("TAPE-PLAN"))&&Land.AddLead(LandLine,TEXT("fieldlogger01.tape2"),1,22*3600.)&&!Land.Get(LandLine)->Results[LandLogger].bDone;
+  auto Old=Land.Save();const auto OldLand=S47J::Arr(Old,TEXT("cases"))[LandLine]->AsObject();
+  S47J::Set(OldLand,TEXT("planned"),LandLogger);S47J::Set(OldLand,TEXT("plannedJob"),TEXT("FIELD-D0001-CASE9-T3-TAPE0"));
+  FS47FreeformCases Back;Back.Load(S47J::Read(S47J::Write(Old)),47);
+  Good&=Back.Get(LandLine)->Planned<0&&Back.Get(LandLine)->Leads.Contains(TEXT("fieldlogger01.tape2"));
+  const auto OldResult=S47J::Arr(OldLand,TEXT("results"))[LandLogger]->AsObject();
+  S47J::Set(OldResult,TEXT("done"),true);S47J::Set(OldResult,TEXT("present"),true);S47J::Set(OldResult,TEXT("day"),1);
+  Back.Load(S47J::Read(S47J::Write(Old)),47);
+  Good&=Back.Get(LandLine)->Results[LandLogger].bDone&&Back.Get(LandLine)->Results[LandLogger].bPresent&&Back.Get(LandLine)->Planned<0;
+ }
  Good&=Clock(-1800)==TEXT("23:30")&&Clock(86400.+60)==TEXT("00:01");
  FS47FreeformCases Bad;Bad.Load(S47J::Read(TEXT("{\"v\":1,\"cases\":[{\"open\":true,\"planned\":99,\"openClock\":1e99,\"concluded\":true,\"conclusion\":7}]}")),5);
  Good&=Bad.Get(0)->Planned==-1&&Bad.Get(0)->OpenClock<=86399&&!Bad.Get(0)->bConcluded&&Bad.Get(0)->Conclusion==-1;
@@ -940,7 +1096,7 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
   static const TCHAR* const Far[]={TEXT("forty-seven"),TEXT("forty seven"),TEXT("47"),TEXT("tomas"),TEXT("tomás"),TEXT("silhouette"),TEXT("cable"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("taken"),TEXT("1947"),TEXT("8.15"),TEXT("the event"),TEXT("old road"),TEXT("chevy"),TEXT("winnebago"),TEXT("grey"),TEXT("tyre")};
   TSet<FString> Ids;bool bLate=true,bClean=true;FString Offender;
   const auto Clean=[&](const TCHAR* Text){const FString Low=FString(Text).ToLower();for(const TCHAR* W:Far)if(Low.Contains(W)){bClean=false;Offender=FString(W)+TEXT(": ")+FString(Text).Left(50);}};
-  for(int32 Line=0;Line<CaseCount;++Line)if(const FMysteryDef* Y=Defs[Line].Mystery)for(const FClueDef& Clue:Y->Clues)Ids.Add(Clue.Finding);
+  for(int32 Line=0;Line<HiveFollowupLine;++Line)if(const FMysteryDef* Y=Defs[Line].Mystery)for(const FClueDef& Clue:Y->Clues)Ids.Add(Clue.Finding);
   for(int32 Line=LateFirst;Line<=RakedLine;++Line)
   {
    const FCaseDef& D=Defs[Line];const FMysteryDef* Y=D.Mystery;
@@ -973,7 +1129,7 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
    if(Y)
    {
     Clean(D.Title);Clean(D.Question);for(int32 C=0;C<CauseCount;++C){Clean(D.Causes[C]);Clean(D.Short[C]);}
-    for(const FTestDef& T:D.Tests){Clean(T.Name);Clean(T.Instruction);if(T.Yes)Clean(T.Yes);if(T.No)Clean(T.No);bLand&=T.Yes&&T.No&&T.Condition==EC::FieldWork;}
+    for(const FTestDef& T:D.Tests){Clean(T.Name);Clean(T.Instruction);if(T.Yes)Clean(T.Yes);if(T.No)Clean(T.No);bLand&=T.Yes&&T.No&&FieldCondition(T.Condition);}
     for(const FClueDef& Clue:Y->Clues)for(const TCHAR* Read:Clue.Read)Clean(Read);
     for(int32 Sent=0;Sent<CauseCount;++Sent)for(int32 Was=0;Was<CauseCount;++Was)
     {
@@ -982,7 +1138,7 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
     }
     bLand&=Y->Replies[2][2].Effect==EReply::None;
    }
-   for(int32 T=0;T<TestCount;++T)bLand&=UnavailableReason(LandLine,T).IsEmpty();
+   for(int32 T=0;T<TestCount;++T)bLand&=T==LandLogger?!UnavailableReason(LandLine,T).IsEmpty():UnavailableReason(LandLine,T).IsEmpty(); // the logger is a lead now, not a control (GAMEPLAY-LOOP-01)
    static const TCHAR* const Out[]={TEXT("cattle_ring_d4"),TEXT("road_tracks_d6"),TEXT("geiger_sample_3"),TEXT("place_windmill_moved_d5"),TEXT("tripcam_d3"),TEXT("roadcar_b2"),TEXT("place_saucer_rock_night4_t3"),TEXT("balloon_lights_d5")};
    static const TCHAR* const Home[]={TEXT("roof_steps"),TEXT("observer.day3"),TEXT("door-visit-5"),TEXT("door-marks-5"),TEXT("peek-4"),TEXT("flood-room-5-2"),TEXT("taken-3"),TEXT("farm_gate_visit"),TEXT("farm_trace_daylight_d3")};
    for(const TCHAR* Id:Out)bLand&=LineForFinding(Id)==LandLine;
@@ -1029,7 +1185,7 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
    bLand&=!N.FromBeforeLand()&&N.Get(2)->Leads==O1.Get(2)->Leads&&N.Get(LandLine)->Leads==O1.Get(LandLine)->Leads&&N.Get(LandLine)->OpenDay==2;
   }
   if(!bLand)Lines.Add(TEXT("FAIL Freeform cases: out on the land (routing, cap, cold trail, the camera's own frames, older saves)"));
-  Good&=bLate&&bClean&&bLand&&Ids.Num()==ClueCount*(CaseCount-3);
+  Good&=bLate&&bClean&&bLand&&Ids.Num()==ClueCount*(HiveFollowupLine-3);
   if(!bClean)Lines.Add(TEXT("FAIL Freeform cases: a late case says what it must not: ")+Offender);
   // A save from before them has five lines: the three new ones wait, closed.
   FS47FreeformCases Old;Old.Load(S47J::Read(TEXT("{\"v\":1,\"cases\":[{\"open\":true},{},{},{},{}]}")),3);

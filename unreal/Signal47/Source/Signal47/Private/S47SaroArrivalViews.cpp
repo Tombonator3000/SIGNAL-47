@@ -5,6 +5,10 @@
 #include "S47Main.h"
 #include "S47Startup.h"
 #include "S47Story.h"
+#include "S47Warmup.h"
+#include "S47Freeform.h"
+#include "S47Sky.h"
+#include "S47WorldLife.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47World.h"
@@ -28,7 +32,14 @@ void AS47Web::BeginSaroArrivalViews()
 {
  const bool SurfaceViews=FParse::Param(FCommandLine::Get(),TEXT("S47SaroSurfaceViews"));
  if(!SurfaceViews&&!FParse::Param(FCommandLine::Get(),TEXT("S47SaroViews")))return;
- struct FState { bool Done=false,Placed=false;int32 Index=0;double Since=0;FString Shots; };
+ struct FState
+ {
+  bool Done=false,Placed=false,Held=false,MenuWasPaused=false,StoryWasPaused=false;
+  int32 Index=0,LastLight=INDEX_NONE;
+  double Since=0,Hold=2;
+  uint64 PlacedFrame=0;
+  FString Shots;
+ };
  const auto P=MakeShared<FState>();FParse::Value(FCommandLine::Get(),TEXT("S47SaroShots="),P->Shots);
  const TWeakObjectPtr<AS47Web> Self=this;FTimerHandle Timer;
  GetWorldTimerManager().SetTimer(Timer,[Self,P,SurfaceViews] {
@@ -38,7 +49,13 @@ void AS47Web::BeginSaroArrivalViews()
   // BILDEPROVER-AVSLUTT-20261115: the tour ends the game itself once the last PNG is complete (signature and IEND, as S47ProductionViews
   // checks it), at most 10 s after the request, also on failure (no file to wait for). -S47SaroViewsNoExit keeps the game open.
   const bool bNoExit=FParse::Param(FCommandLine::Get(),TEXT("S47SaroViewsNoExit"));
-  const auto QuitSoon=[W,bNoExit](int32 Code,const FString& Last){
+  const auto QuitSoon=[W,M,P,bNoExit](int32 Code,const FString& Last){
+   if(P->Held)
+   {
+    M->bPausedByMenu=P->MenuWasPaused;
+    M->Story->SetPaused(P->StoryWasPaused);
+    P->Held=false;
+   }
    if(bNoExit)return;
    const TSharedRef<FTimerHandle> Handle=MakeShared<FTimerHandle>();const TSharedRef<int32> Waits=MakeShared<int32>(0);
    W->GetWorldTimerManager().SetTimer(*Handle,[Code,Last,Waits]{
@@ -81,23 +98,60 @@ void AS47Web::BeginSaroArrivalViews()
   static const double Clocks[]={-8.5*3600,-4.5*3600,-2*3600};
   const int32 View=P->Index%ViewCount,Light=P->Index/ViewCount;
   const double Now=FPlatformTime::Seconds();
+  const bool Free=M->IsFreeform();
+  if(P->Held&&!Free){Fail(TEXT("session changed during Freeform capture"));return;}
+  if(Free&&(S47Warmup::Blocking()||!M->UI||M->UI->Faded()))
+  {
+   P->Since=Now;P->PlacedFrame=GFrameCounter;return;
+  }
+  // Without dusk stretch the sky reaches night by 19:07. Use the production fixture's 18:30 dusk.
+  const double Target=Light==1 ? 18.5*3600. : 86400.+Clocks[Light];
   if(!P->Placed)
   {
-   if(M->World->Area!=TEXT("saro")||M->World->bDriving){Fail(TEXT("start with S47Evening=parking"));return;}
+   if(M->World->Area!=TEXT("saro")||M->World->bDriving){Fail(TEXT("start at SARO, on foot"));return;}
    const auto& V=Views[View];
    if(!M->Player->Walkable(V.Foot.X,V.Foot.Z)){Fail(TEXT("view fixture is outside walkable SARO"));return;}
-   M->Story->SetClock(Clocks[Light]);
+   P->Hold=Free&&P->LastLight!=Light ? 5. : 2.;
+   if(!Free)M->Story->SetClock(Clocks[Light]);
+   else if(P->LastLight!=Light)
+   {
+    if(!M->Freeform){Fail(TEXT("missing Freeform session"));return;}
+    if(!P->Held)
+    {
+     P->MenuWasPaused=M->bPausedByMenu;
+     P->StoryWasPaused=M->Story->IsPaused();
+     P->Held=true;
+    }
+    M->bPausedByMenu=true;
+    M->Story->SetPaused(true);
+    double Advance=Target-FMath::Fmod(M->Freeform->Clock(),86400.);
+    if(Advance<0)Advance+=86400.;
+    if(!M->Freeform->TestAdvance(Advance)){Fail(TEXT("cannot advance Freeform clock"));return;}
+    P->LastLight=Light;
+   }
    M->Player->Place(V.Foot.X,V.Foot.Z,0);
    const FVector D=V.Target-FVector(V.Foot.X,M->Player->FloorY+M->Player->Eye,V.Foot.Z);
    M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FMath::Sqrt(D.X*D.X+D.Z*D.Z));
-   P->Placed=true;P->Since=Now;return;
+   P->Placed=true;P->Since=Now;P->PlacedFrame=GFrameCounter;return;
   }
-  if(Now-P->Since<2)return;
+  if(Now-P->Since<P->Hold||(Free&&GFrameCounter-P->PlacedFrame<30))return;
   TArray<FString> Lines;const bool Ok=W->AuditSaroArrival(Lines);
   if(P->Index==0)for(const FString& Line:Lines)UE_LOG(LogS47ArrivalViews,Display,TEXT("S47: arrival %s"),*Line);
   if(!Ok){Fail(TEXT("native arrival geometry/collision audit"));return;}
   IFileManager::Get().MakeDirectory(*P->Shots,true);
   const FString Name=FString(Lights[Light])+TEXT("-")+Views[View].Name;
+  if(Free)
+  {
+   if(!P->Held||!M->bPausedByMenu||!M->Story->IsPaused()||!M->Freeform||!M->Life||!M->Life->Sky)
+   {Fail(TEXT("Freeform clock or sky unavailable"));return;}
+   const double Session=FMath::Fmod(M->Freeform->Clock(),86400.);
+   const double Story=M->Story->Clock(),Sky=M->Life->Sky->ClockOfDay,Daylight=M->Life->Sky->Daylight();
+   const bool Lit=Light==0 ? Daylight>.99 : Light==1 ? Daylight>0.&&Daylight<1. : Daylight>=0.&&Daylight<.01;
+   UE_LOG(LogS47ArrivalViews,Display,TEXT("S47: arrival clock %s session=%.2f story=%.2f sky=%.2f daylight=%.5f frames=%llu"),
+    *Name,Session,Story,Sky,Daylight,GFrameCounter-P->PlacedFrame);
+   if(!Lit||!FMath::IsNearlyEqual(Session,Target,1.)||!FMath::IsNearlyEqual(Story,Target,1.)||!FMath::IsNearlyEqual(Sky,Target,1.))
+   {Fail(TEXT("Freeform capture clock or daylight mismatch"));return;}
+  }
   const FString File=P->Shots/(Name+TEXT(".png"));
   if(IFileManager::Get().FileExists(*File)){Fail(TEXT("refusing to overwrite view evidence"));return;}
   // Camera setup/parking toasts obscure the lot in short developer fixtures; retain the HUD.

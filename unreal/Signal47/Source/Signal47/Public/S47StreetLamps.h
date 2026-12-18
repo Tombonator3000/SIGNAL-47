@@ -84,7 +84,7 @@ namespace S47StreetLamps
  // becomes a cobra head on a davit arm, on a steel pole cut to the old post's height, the arm turned to the antenna its light serves,
  // its foot on SARO's ground (US47Night::SaroFloorAt). The lights keep their feeds (the floods' pools, ArrayBack's red and dark, SARO's
  // power, dusk) and move into the bowl, aimed down and out over the antenna's apron and pedestal, as a cobra head throws (its housing
- // cuts it off above the horizontal); the glow over the old top goes. -S47ArrayLampsOld: the old posts.
+ // cuts it off above the horizontal); the glow over the old top goes.
  // The cone of a field head's spot (outer, degrees; the inner is 0.4 of it, a refractor's soft edge).
  inline constexpr float FieldCone = 62.f;
  // The field's lamp whose pole stands within 3 m of (X, Z), site metres: where its spot goes (in the bowl) and a point it aims at.
@@ -92,7 +92,8 @@ namespace S47StreetLamps
  SIGNAL47_API bool FieldHead(AS47Web* W, double X, double Z, FVector& Spot, FVector& Aim);
  // That lamp's lens and halo lit so (linear; black: dark), and the spot that lights from it (for MeasureGlow). Call it each frame,
  // lit or dark (the halo keeps its size far off). False: no head there.
- SIGNAL47_API bool ShineField(AS47Web* W, double X, double Z, const FLinearColor& Emissive, USpotLightComponent* Light);
+ // LAMPS-ALL2-20261201: Feed, the flood's feed 0..1 for its bowl and cone (-1: taken from Emissive, six times the feed).
+ SIGNAL47_API bool ShineField(AS47Web* W, double X, double Z, const FLinearColor& Emissive, USpotLightComponent* Light, float Feed = -1.f);
  // The field's lamps: no old post left in the pole batch, no old glow over a post's top, and every lamp a head with a lens, a halo
  // and its spot inside the head under the bowl. Lines: a summary first, a line a lamp. Returns how many are wrong.
  SIGNAL47_API int32 MeasureField(AS47Web* W, TArray<FString>& Lines);
@@ -104,6 +105,8 @@ namespace S47StreetLamps
  // Counts: the triangles taken per box. Null: the batch has no CPU data (nothing is changed). The caller sets it on the component
  // (InitResources first), as the lamps do.
  SIGNAL47_API UStaticMesh* CutBatch(AS47Web* W, UStaticMeshComponent* Batch, const TArray<FBox>& Boxes, TArray<int32>& Counts);
+ // Exact local UE positions and retained indices until the next cut. True with zero indices means nothing is drawn.
+ SIGNAL47_API bool CutTriangles(const UStaticMesh* Mesh, TConstArrayView<FVector3f>& Positions, TConstArrayView<uint32>& Indices);
  // How many of a batch's triangles lie wholly inside each box, from its CPU data only. False: not readable.
  SIGNAL47_API bool CountBatch(const UStaticMeshComponent* Batch, const TArray<FBox>& Boxes, TArray<int32>& Counts);
 }

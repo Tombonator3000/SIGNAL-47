@@ -20,6 +20,7 @@ public:
 	double Length() const;   // the loop: every clip in turn, in seconds
 	double Fps() const;      // the pictures a second (the sources' own)
 	double Time = 0;         // the picture's clock, seconds into the loop
+	FString Pack = TEXT("unarius"); // TOWN-LOOK 18 Nov: the frame pack's name in WebData/tv (and its .wav in Audio/Raw/tv); the Plaza's film names its own
 
 	/** Each frame. Level is the speaker's gain: 0 is silence (the sound fades and stops). At is where
 	 *  the speaker is (three.js metres); bThrough: heard through a wall (duller and quieter). */
@@ -30,6 +31,7 @@ public:
 	/** The frame at Time, 4:3, into Width x Height of a screen whose shape is Aspect (width / height):
 	 *  black bars at the sides or above and below when the screen is not 4:3. */
 	bool Frame(TArray<FColor>& Out, int32 Width, int32 Height, double Aspect = 4.0 / 3.0);
+	/** TV-SHARP 19 Nov: the pack's own frame size (its header; 320 x 240 for every pack before, and for the sign-off's flag). */
 	/** The last decoded frame's mean brightness, 0..1 (what the set throws on the room). */
 	double Brightness() const { return Lum; }
 	FString Describe() const;
@@ -79,6 +81,7 @@ private:
 	bool bSign = false;
 	int32 LastFrame = -1;
 	TArray<FColor> Pixels;
+	int32 PixW = 320, PixH = 240;   // the size of Pixels (the pack's frame, or the flag's)
 	double Lum = 0;
 	// the speaker: the graph's source and the nodes that change, and the sound's clock
 	TSharedPtr<FS47AudioContext> Ctx;

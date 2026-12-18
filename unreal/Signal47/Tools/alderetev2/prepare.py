@@ -50,6 +50,7 @@ GLASS_ROW = {'name': 'M_Alderete_Glass', 'textures': {'base_color': 'textures/T_
              'alpha_mode': 'translucent', 'two_sided': True, 'roughness': .08, 'metallic': 0, 'specular': .6,
              'base_color_linear': [1, 1, 1, 1], 'texture_tint_linear': [1, 1, 1]}
 WINDOW_HOLES = {}  # vindusnavn: [u0, u1, h0, h1, flater] for de malte vinduene shell() fjernet (plan-m)
+SHELL_INNER_REMOVED = []  # ALDERETE-V2-20261119: flater shell() tok bort inne i huset under himlingen
 
 
 def m(px, py, h):
@@ -252,6 +253,14 @@ def shell(collection):
     # (Verandaen slutter ved x 12,07; Tripo-trappas vange ligger fra 12,01 og opp, så grensen går like utenfor veggen.)
     gone = [f for f in bm.faces if f.calc_center_median().x + 6 > P.W + .05 and f.calc_center_median().z < 5.0]
     bmesh.ops.delete(bm, geom=gone, context='FACES')
+    # ALDERETE-V2-20261119 (sett i spillet: takbordene stakk ned i den øvre gangen langs nordveggen): utskyvingen over flytter hvert
+    # hjørne for seg, så en flate fra veggen (under himlingen) til et hjørne inne over 5,40 ble en skrå flis gjennom himlingen. Flater
+    # med midtpunkt inne i huset (2 cm fra veggene) og under 5,45, eller med et hjørne under himlingen, tas bort; alt der ligger over
+    # himlingen eller i veggen uansett. (Takflatene ved takfoten starter på 5,50 og blir.)
+    inner = [f for f in bm.faces if (lambda c: .02 < c.x + 6 < P.W - .02 and .02 < c.y + 4.5 < P.D - .02
+                                               and (c.z < P.CEIL2 + .20 or min(v.co.z for v in f.verts) < P.CEIL2 + .02))(f.calc_center_median())]
+    bmesh.ops.delete(bm, geom=inner, context='FACES')
+    SHELL_INNER_REMOVED.append(len(inner))
     # Malte vinduer der planen har vindu (P.WINDOWS): skallets vindusøyer (karm, glass, sprosser, sål) fjernes. Under dem har skallet
     # allerede et hull, og egen karm i SM_Alderete_Windows dekker kanten. Hullets ytre mål (plan-m) huskes for karmen og kontrollen.
     bm.faces.ensure_lookup_table()
@@ -809,7 +818,7 @@ def main():
     meshes, got = readback(paths)
     wins = got.pop('windows')
     contract = {'source': str(FBX), 'tripo_measured': measured, 'export_dir': 'Export', 'meshes': meshes, 'measured_from_export': got,
-                'windows': wins, 'glass_dirt': dirt,
+                'windows': wins, 'glass_dirt': dirt, 'shell_inner_faces_removed': sum(SHELL_INNER_REMOVED),
                 'frame': 'mesh (x,y,z) = plan (x-6, y-4.5, h); UE cm = (100x, -100y, 100z); road = (104-x, PadY+h, 216+y)'}
     (OUT / 'alderete-contract.json').write_text(json.dumps(contract, indent=1) + '\n')
     rows = [{'name': 'M_Alderete_Tripo', 'textures': {'base_color': 'textures/T_Alderete_Tripo_BC.jpg'}, 'texture_tint_linear': [1, 1, 1],

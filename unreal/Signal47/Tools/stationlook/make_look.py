@@ -7,7 +7,10 @@ the replacing material; verified in the game pictures of 11 November, S/gas/lift
 colour, the viewport UV, the view size and time, with the grade's values as material parameters (the names S47StationLook sets):
   Saturation, Contrast (scalars, 1 = as is), Gamma, Gain (rgb), OffsetShadows (rgb, lifted blacks), GainHighlights (rgb, a
   soft shoulder), Grain (0..1, animated hash noise, 24 frames a second, subtle, more in the dark), GrainSize (pixels per
-  grain), Vignette (0..1).
+  grain), Vignette (0..1), SkyKeep (0 or 1: 1 leaves every pixel further than 24 km from the eye exactly as it came in, i.e. the
+  sky dome 30 km out with its stars, moon and painted horizon; the nearest far land, the sand ring, ends at 18 km. LOOK86-B
+  20261118: Tom's rule «Ikke endre stjernehimmelen punktum»; the gas station leaves it at 0, as before), GrainBlack (1: grain
+  on pure black too, as before; 0: none where the picture is black, since clipped grain there lifts the black level).
 Runs headless like Tools/fx: bash Tools/stationlook/make_look.sh (through the queue). The material is ours and lives in Git.
 """
 import json
@@ -27,6 +30,8 @@ PATH = FOLDER + '/' + NAME
 report = {'engine': unreal.SystemLibrary.get_engine_version(), 'checks': [], 'steps': []}
 
 HLSL = r'''
+// the sky as it came in (SkyKeep): the dome is 30 km out, the far land ends at 18 km; WP is camera-relative (centimetres)
+if (SkyKeep > 0.5 && length(WP) > 2400000.0) return Color.rgb;
 float3 c = saturate(Color.rgb);
 c *= Gain.rgb;
 c = pow(max(c, 0.0), 1.0 / max(Gamma.rgb, 0.05));
@@ -48,7 +53,7 @@ float f = floor(T * 24.0);
 float n = frac(sin(dot(px + f * 7.13, float2(12.9898, 78.233))) * 43758.5453);
 float n2 = frac(sin(dot(px + f * 3.71 + 11.0, float2(26.651, 59.149))) * 23421.631);
 float g = (n + n2 - 1.0) * 0.5;
-c += g * Grain * 0.09 * (0.35 + 0.65 * (1.0 - lum));
+c += g * Grain * 0.09 * (0.35 + 0.65 * (1.0 - lum)) * lerp(saturate(lum * 25.0), 1.0, GrainBlack);
 return saturate(c);
 '''
 
@@ -78,7 +83,9 @@ def make():
     uv = expression(mat, unreal.MaterialExpressionScreenPosition, -900, -60)
     tm = expression(mat, unreal.MaterialExpressionTime, -900, 20)
     vs = expression(mat, unreal.MaterialExpressionViewSize, -900, 80)
-    scalars = {'Saturation': 1.0, 'Contrast': 1.0, 'Grain': 0.0, 'GrainSize': 1.0, 'Vignette': 0.0}
+    wp = expression(mat, unreal.MaterialExpressionWorldPosition, -900, 100,
+                    world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+    scalars = {'Saturation': 1.0, 'Contrast': 1.0, 'Grain': 0.0, 'GrainSize': 1.0, 'Vignette': 0.0, 'SkyKeep': 0.0, 'GrainBlack': 1.0}
     vectors = {'Gamma': (1, 1, 1, 1), 'Gain': (1, 1, 1, 1), 'OffsetShadows': (0, 0, 0, 0), 'GainHighlights': (1, 1, 1, 1)}
     params = {}
     y = 120
@@ -88,7 +95,7 @@ def make():
     for name, v in vectors.items():
         params[name] = expression(mat, unreal.MaterialExpressionVectorParameter, -900, y, parameter_name=name, default_value=unreal.LinearColor(*v))
         y += 110
-    order = ['Color', 'UV', 'T', 'VS'] + list(scalars) + list(vectors)
+    order = ['Color', 'UV', 'T', 'VS', 'WP'] + list(scalars) + list(vectors)
     inputs = []
     for n in order:   # (unreal.CustomInput takes no arguments in its constructor)
         ci = unreal.CustomInput()
@@ -100,6 +107,7 @@ def make():
     check('viewport uv connected', M.connect_material_expressions(uv, 'ViewportUV', custom, 'UV'))
     check('time connected', M.connect_material_expressions(tm, '', custom, 'T'))
     check('view size connected', M.connect_material_expressions(vs, '', custom, 'VS'))
+    check('camera-relative world position connected', M.connect_material_expressions(wp, '', custom, 'WP'))
     for name, node in params.items():
         check('parameter %s connected' % name, M.connect_material_expressions(node, '', custom, name))
     check('emissive connected', M.connect_material_property(custom, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR))
@@ -109,7 +117,7 @@ def make():
     check('domain post process', back.get_editor_property('material_domain') == unreal.MaterialDomain.MD_POST_PROCESS)
     check('location after tonemapping', back.get_editor_property('blendable_location') == unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING)
     names = sorted(str(n) for n in M.get_scalar_parameter_names(back)) + sorted(str(n) for n in M.get_vector_parameter_names(back))
-    check('parameters', set(names) == set(order[4:]), names)
+    check('parameters', set(names) == set(order[5:]), names)
     report['asset'] = PATH + '.' + NAME
 
 

@@ -8,4 +8,7 @@ class AS47Web;
 namespace S47MesaRock
 {
  void Step(AS47Web* Web,double Dt);
+ /** SURVEY-01: the desert ground's shared instance SARO's yard is drawn with (its tone follows the day), null before it is made
+  *  or without M_S47_DesertGround. S47Station01Fix lays it on STATION 01's own sand. */
+ class UMaterialInstanceDynamic* DesertGround();
 }

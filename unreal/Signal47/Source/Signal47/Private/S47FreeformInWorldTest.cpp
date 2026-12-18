@@ -1,4 +1,5 @@
 #include "S47FreeformInWorldTest.h"
+#include "S47OneStation.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47FreeformAudioDesk.h"
@@ -6,7 +7,9 @@
 #include "S47Main.h"
 #include "S47Flow.h"
 #include "S47Web.h"
+#include "S47ArrayPoseAudit.h"
 #include "S47World.h"
+#include "S47Drive.h"
 #include "S47Walker.h"
 #include "S47UI.h"
 #include "S47Three.h"
@@ -14,7 +17,9 @@
 #include "S47Story.h"
 #include "S47Inter.h"
 #include "S47Audio.h"
+#include "S47Observing.h"
 #include "S47Score.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/CommandLine.h"
@@ -23,6 +28,13 @@
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 #include "UnrealClient.h"
+#if WITH_EDITOR
+#include "S47Mirrors.h"
+#include "S47Truck.h"
+#include "RenderTimer.h"
+#include "DynamicRHI.h"
+#include "RHIStats.h"
+#endif
 
 namespace
 {
@@ -96,10 +108,11 @@ void FS47FreeformInWorldTest::Finish(bool Good,const FString& Why)
  const bool ScreensOnly=FParse::Param(FCommandLine::Get(),TEXT("S47FreeformScreensOnly"));
  const bool SearchOnly=FParse::Param(FCommandLine::Get(),TEXT("S47ReceiverSearchOnly"));
  const bool SoundOnly=FParse::Param(FCommandLine::Get(),TEXT("S47SoundReferencesOnly"));
- if(Good)for(const TCHAR* Name:{TEXT("operations.png"),TEXT("status.png"),TEXT("tracking.png"),TEXT("receiver.png"),TEXT("pump-before.png"),TEXT("pump-after.png"),TEXT("actual-jeep-driver.png"),TEXT("fysisk-audio.png"),TEXT("space-reference-desk.png"),TEXT("receiver-search.png")})
+ const int32 PartialModes=int32(ScreensOnly)+int32(SearchOnly)+int32(SoundOnly);
+ if(Good)for(const TCHAR* Name:{TEXT("operations.png"),TEXT("status.png"),TEXT("tracking.png"),TEXT("receiver.png"),TEXT("pump-before.png"),TEXT("pump-after.png"),TEXT("actual-jeep-driver.png"),TEXT("fysisk-audio.png"),TEXT("space-reference-desk.png"),TEXT("space-reference-playing.png"),TEXT("receiver-search.png")})
  {
   if(SearchOnly!=(FString(Name)==TEXT("receiver-search.png")))continue;
-  if(!SearchOnly&&SoundOnly!=(FString(Name)==TEXT("space-reference-desk.png")))continue;
+  if(!SearchOnly&&SoundOnly!=(FString(Name)==TEXT("space-reference-desk.png")||FString(Name)==TEXT("space-reference-playing.png")))continue;
   if(ScreensOnly && FString(Name)!=TEXT("operations.png") && FString(Name)!=TEXT("status.png") && FString(Name)!=TEXT("tracking.png") && FString(Name)!=TEXT("receiver.png"))continue;
   TArray<uint8> Bytes;const bool PNG=FFileHelper::LoadFileToArray(Bytes,*(Root/Name))&&Bytes.Num()>1000&&Bytes[0]==137&&Bytes[1]==80&&Bytes[2]==78&&Bytes[3]==71;
   if(!Check(PNG,FString(TEXT("native screenshot exists with PNG signature: "))+Name)){Good=false;}
@@ -122,6 +135,13 @@ void FS47FreeformInWorldTest::Finish(bool Good,const FString& Why)
   S47J::Set(O,TEXT("method"),TEXT("Production CRT opening and live session update, explicit receiver dial values, carrier graph response, music hold, screen switch, power loss and native screenshot."));
   S47J::Set(O,TEXT("limits"),TEXT("Isolated developer profile and explicit dial/camera fixtures; no actual mouse navigation or human listening acceptance. PCM is tested separately by ReceiverMonitorSelfTest."));
  }
+ S47J::Set(O,TEXT("partial"),PartialModes!=0);
+ if(PartialModes>1)
+ {
+  S47J::Set(O,TEXT("scope"),TEXT("invalid overlapping partial routes"));
+  S47J::Set(O,TEXT("method"),TEXT("No route selected."));
+  S47J::Set(O,TEXT("limits"),TEXT("Use one partial mode per process."));
+ }
  if(!Root.IsEmpty())FFileHelper::SaveStringToFile(S47J::Write(O,true),*(Root/TEXT("result.json")));
  FPlatformMisc::RequestExitWithStatus(false,Good?0:1);
 }
@@ -131,9 +151,25 @@ void FS47FreeformInWorldTest::Step(double Dt)
  if(!bInit)
  {
   bInit=true;if(!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformInWorldTest"))){bDone=true;return;}
+  FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   if(!User.StartsWith(TEXT("/tmp/"))){Finish(false,TEXT("explicit temporary profile required"));return;}
-  Root=FPaths::ProjectSavedDir()/TEXT("FreeformInWorldTest");IFileManager::Get().MakeDirectory(*Root,true);
+  const FString Output=FPaths::ProjectSavedDir()/TEXT("FreeformInWorldTest");
+  if(IFileManager::Get().DirectoryExists(*Output)||!IFileManager::Get().MakeDirectory(*Output,true))
+  {
+   UE_LOG(LogTemp,Error,TEXT("S47 InWorld FAIL: require a fresh output directory under a temporary profile"));
+   Finish(false,TEXT("fresh output directory required"));return;
+  }
+  Root=Output;
+  // The receipt and required screenshots belong to exactly one route.
+  const auto* Cmd=FCommandLine::Get();
+  if((FParse::Param(Cmd,TEXT("S47ArrayPoseAudit"))&&!FParse::Param(Cmd,TEXT("S47ReceiverSearchOnly")))
+     ||(FParse::Param(Cmd,TEXT("S47ArrayPadAudit"))&&!FParse::Param(Cmd,TEXT("S47ArrayPoseAudit")))
+     ||(FParse::Param(Cmd,TEXT("S47ArrayPoseShift10"))&&!FParse::Param(Cmd,TEXT("S47ArrayPoseAudit"))))
+  {Finish(false,TEXT("array pose audit requires receiver search and explicit audit"));return;}
+  if(int32(FParse::Param(Cmd,TEXT("S47FreeformScreensOnly")))+int32(FParse::Param(Cmd,TEXT("S47ReceiverSearchOnly")))
+     +int32(FParse::Param(Cmd,TEXT("S47SoundReferencesOnly")))>1)
+  {Finish(false,TEXT("select only one in-world partial route"));return;}
  }
  Age+=FMath::Clamp(Dt,0.,.2);if(Age>238){Finish(false,TEXT("bounded in-world test timeout"));return;}
  if(!M||!M->Flow||!M->Freeform||!M->Freeform->Active()||!M->Freeform->Field||!M->Web||!M->Web->IsLoaded()||!M->World||!M->Player||M->Flow->bStarting||S47Startup::Blocking())return;
@@ -145,7 +181,14 @@ void FS47FreeformInWorldTest::Step(double Dt)
   if(F.Director)F.Director->Stop();DayBefore=F.Day();CardsBefore=Cards(DayBefore);CaptureCards(TEXT("before-save"));
   if(!Check(F.Jobs().Num()>=3&&!CardsBefore.IsEmpty(),TEXT("daily source parameter cards exist in production session")))return;
   if(FParse::Param(FCommandLine::Get(),TEXT("S47ReceiverSearchOnly")))
-  {if(!OpenScreen(3))return;Go(50);return;}
+  {
+   // Freeform mixes the live source only when the array actually points at it.
+   int32 Pulsar=INDEX_NONE;
+   for(int32 I=0;I<F.Jobs().Num();++I)
+    if(F.Jobs()[I].Source==1&&F.Jobs()[I].Stage<=FS47FreeformSession::EJobStage::Pointed){Pulsar=I;break;}
+   if(!Check(Pulsar!=INDEX_NONE&&F.SelectJob(Pulsar)&&F.PointSelected(),TEXT("receiver search commands an available pulsar through tracking")))return;
+   Go(49);return;
+  }
   if(FParse::Param(FCommandLine::Get(),TEXT("S47SoundReferencesOnly")))
   {
    if(!Check(F.AudioDesk.IsValid(),TEXT("production reference desk exists")))return;
@@ -163,7 +206,7 @@ void FS47FreeformInWorldTest::Step(double Dt)
  }
  if(Stage==2)
  {
-  if(Age-At<.25)return;M->UI->Close(true);
+  if(Age-At<.25||FScreenshotRequest::IsScreenshotRequested())return;M->UI->Close(true);
   if(++ScreenIndex<4){if(!OpenScreen(ScreenIndex))return;Go(1);return;}
   if(FParse::Param(FCommandLine::Get(),TEXT("S47FreeformScreensOnly"))){Finish(true,TEXT("four native workstations rendered"));return;}
   if(!Restore(TEXT("cards-and-terminals")))return;Go(3);return;
@@ -187,7 +230,8 @@ void FS47FreeformInWorldTest::Step(double Dt)
  if(Stage==11)
  {
   if(M->World->bBusy||Age-At<.5)return;ParkAtPump();
-  if(!Check(W.TripoPumpLoaded(),TEXT("actual private regular-pump model and trimmed station are mounted with their exact native asset paths; no fallback")))return;
+  // ONE-STATION-20261208 (s47.look.GasModels.RegularPump 1, the default): the modelled REGULAR pump of every mode, no Tripo pump
+  if(!Check(W.TripoPumpLoaded()==S47OneStation::FreeformTripo(),S47OneStation::FreeformTripo()?TEXT("actual private regular-pump model and trimmed station are mounted with their exact native asset paths; no fallback"):TEXT("the modelled REGULAR pump of every mode stands at the island (no Tripo pump, the station untrimmed)")))return;
   CashBefore=F.Budget();FuelBefore=W.VehicleFuel();AimAt(W.InteractionPoint(TEXT("ff:pump")));Go(111);return;
  }
  if(Stage==111)
@@ -196,7 +240,14 @@ void FS47FreeformInWorldTest::Step(double Dt)
  }
  if(Stage==12)
  {
-  if(Age-At<.9)return;FScreenshotRequest::RequestScreenshot(Root/TEXT("pump-before.png"),true,false);
+  // An immediate OnUse would draw STOP FUEL on the before frame. Let the sign stream in after the area transfer.
+  if(Age-At<3.||FScreenshotRequest::IsScreenshotRequested())return;
+  if(!Check(!W.PumpActive()&&W.VehicleFuel()==FuelBefore&&F.Budget()==CashBefore,TEXT("before image shows an idle pump with the original tank and budget")))return;
+  FScreenshotRequest::RequestScreenshot(Root/TEXT("pump-before.png"),true,false);Go(121);return;
+ }
+ if(Stage==121)
+ {
+  if(Age-At<.2||FScreenshotRequest::IsScreenshotRequested())return;
   const FString Picked=M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE());
   if(!Check(Picked==TEXT("ff:pump")||Picked==TEXT("town:pumps"),TEXT("native eye ray reaches actual regular pump meter: ")+Picked))return;
   M->Player->OnUse(Picked);
@@ -237,7 +288,7 @@ void FS47FreeformInWorldTest::Step(double Dt)
  }
  if(Stage==181)
  {
-  if(Age-At<.2)return;const FVector P=W.InteractionPoint(TEXT("ff:pump"));M->Player->Place(P.X+9.,P.Z,0);
+  if(Age-At<.2||FScreenshotRequest::IsScreenshotRequested())return;const FVector P=W.InteractionPoint(TEXT("ff:pump"));M->Player->Place(P.X+9.,P.Z,0);
   if(!Check(!W.StartPump()&&!W.PumpActive()&&F.Budget()==CashBefore-3,TEXT("player outside actual pump reach cannot start delivery or payment")))return;
   ParkAtPump();M->World->Roam(TEXT("diner"));Go(19);return;
  }
@@ -249,28 +300,76 @@ void FS47FreeformInWorldTest::Step(double Dt)
  }
  if(Stage==191)
  {
+#if WITH_EDITOR
+  static const bool bCabPerf=FParse::Param(FCommandLine::Get(),TEXT("S47CabPerf"));
+  if(bCabPerf && !bCabReported && Age-At>=3.)
+  {
+   const auto* Car=M->World->CabTruck();
+   const FS47Mirrors* Glass=Car ? Car->Mirrors() : nullptr;
+   if(!Glass || !Glass->Live() || !M->World->bDriving || !Car->bDriving)
+   {Finish(false,TEXT("CabPerf lost the driver or live mirrors"));return;}
+   const double Now=FPlatformTime::Seconds();
+   if(CabLast>0.)
+   {
+    CabFrames.Add((Now-CabLast)*1000.);
+    CabGame+=FPlatformTime::ToMilliseconds(GGameThreadTime);
+    CabRender+=FPlatformTime::ToMilliseconds(GRenderThreadTime);
+    CabRhi+=FPlatformTime::ToMilliseconds(GRHIThreadTime);
+    CabGpu+=FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+    CabDraws+=GNumDrawCallsRHI[0];
+   }
+   else CabFirst=Glass->Captures();
+   CabLast=Now;
+   CabLastCapture=Glass->Captures();
+   if(Age-At>=12.)
+   {
+    const int32 N=CabFrames.Num();
+    if(N<90 || CabGpu<=0 || CabLastCapture<=CabFirst)
+    {Finish(false,TEXT("CabPerf lacks frame, GPU or mirror samples"));return;}
+    CabFrames.Sort();
+    double Total=0;for(double Frame:CabFrames)Total+=Frame;
+    UE_LOG(LogTemp,Display,TEXT("S47 CabPerf n=%d captures=%d frame=%.3f p95=%.3f max=%.3f game=%.3f render=%.3f rhi=%.3f gpu=%.3f draws=%.1f tier=%d"),
+     N,CabLastCapture-CabFirst,Total/N,CabFrames[FMath::CeilToInt(N*.95)-1],CabFrames.Last(),
+     CabGame/N,CabRender/N,CabRhi/N,CabGpu/N,CabDraws/N,S47Mirrors::Quality());
+    bCabReported=true;
+   }
+  }
+#endif
   if(Age-At<13.)return; // Let ordinary boarding/pump notices fade before the visual check.
   const auto* Truck=M->World->CabTruck();
   if(!Check(M->World->bDriving&&Truck&&Truck->bDriving&&Truck->TripoJeep()&&Truck->JeepCabReady(),TEXT("production driving fixture uses the real mounted Jeep interior and native driver seat without fallback")))return;
-  const TCHAR* MeshNames[]={TEXT("SM_TripoJeep_InteriorBody"),TEXT("SM_TripoJeep_Interior"),TEXT("SM_TripoJeep_Steering"),TEXT("SM_TripoJeep_SpeedFace"),TEXT("SM_TripoJeep_FuelFace"),TEXT("SM_TripoJeep_TempFace"),TEXT("SM_TripoJeep_RadioFace")};
-  for(const TCHAR* Name:MeshNames)
+  const TCHAR* const Classic[]={TEXT("SM_TripoJeep_InteriorBody"),TEXT("SM_TripoJeep_Interior"),TEXT("SM_TripoJeep_Steering"),TEXT("SM_TripoJeep_SpeedFace"),TEXT("SM_TripoJeep_FuelFace"),TEXT("SM_TripoJeep_TempFace"),TEXT("SM_TripoJeep_RadioFace")};
+  // InstallJeep2 mounts separate cab, floor, seats and wheels. Never let a legacy fallback certify this configuration.
+  const bool NewCab=Truck->Jeep2Cab();
+  if(!Check(NewCab!=FParse::Param(FCommandLine::Get(),TEXT("S47OldJeep")),TEXT("installed cab matches the requested Jeep generation")))return;
+  const TCHAR* const Jeep2[]={TEXT("SM_Jeep2_Body"),TEXT("SM_Jeep2_Cab"),TEXT("SM_Jeep2_CabFloor"),TEXT("SM_Jeep2_Seats"),
+   TEXT("SM_Jeep2_Steering"),TEXT("SM_Jeep2_SpeedFace"),TEXT("SM_Jeep2_FuelFace"),TEXT("SM_Jeep2_TempFace"),TEXT("SM_Jeep2_RadioFace"),
+   TEXT("SM_Jeep2_WheelFL"),TEXT("SM_Jeep2_WheelFR"),TEXT("SM_Jeep2_WheelRL"),TEXT("SM_Jeep2_WheelRR")};
+  const int32 Count=NewCab?UE_ARRAY_COUNT(Jeep2):UE_ARRAY_COUNT(Classic);
+  for(int32 Index=0;Index<Count;++Index)
   {
-   bool Found=false;
+   const TCHAR* Name=NewCab?Jeep2[Index]:Classic[Index];
+   int32 Found=0;
    Truck->Body.Traverse([&](FS47Obj O)
    {
     const auto* N=M->Web->Node(O.I);const auto* C=N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;
     const UStaticMesh* Mesh=C?C->GetStaticMesh():nullptr;
-    // N1110: since the wheel split the body is SM_TripoJeep_WheelBody (Lived or TripoFleet), in place of the cab body (S47TripoFleet::InstallJeep)
-    const bool bBodyName=FString(Name)==TEXT("SM_TripoJeep_InteriorBody")&&Mesh&&Mesh->GetName()==TEXT("SM_TripoJeep_WheelBody");
-    if(Mesh&&(Mesh->GetName()==Name||bBodyName)&&(Mesh->GetPathName().StartsWith(TEXT("/Game/Licensed/TripoFleet/"))||Mesh->GetPathName().StartsWith(TEXT("/Game/Lived/")))&&Mesh->GetRenderData()&&Mesh->GetNumLODs()>0&&Mesh->GetNumTriangles(0)>0&&C->IsRegistered()&&C->IsVisible()&&!C->bHiddenInGame&&O.Shown())Found=true;
+    if(!Mesh)return;
+    const FString Actual=Mesh->GetName();
+    if(Actual!=Name && !(!NewCab&&Index==0&&Actual==TEXT("SM_TripoJeep_WheelBody")))return;
+    const FString Suffix=Actual+TEXT(".")+Actual;
+    const FString Fleet=NewCab?TEXT("/Game/Licensed/TripoFleet/jeep2/"):TEXT("/Game/Licensed/TripoFleet/classic_jeep/");
+    if((Mesh->GetPathName()==Fleet+Suffix||Mesh->GetPathName()==TEXT("/Game/Lived/Truck/")+Suffix)
+       &&Mesh->GetRenderData()&&Mesh->GetNumLODs()==3&&Mesh->GetNumTriangles(0)>0
+       &&C->IsRegistered()&&C->IsVisible()&&!C->bHiddenInGame&&O.Shown())++Found;
    });
-   if(!Check(Found,FString(TEXT("actual driving Jeep has a valid visible mounted native mesh: "))+Name))return;
+   if(!Check(Found==1,FString::Printf(TEXT("actual driving Jeep has a valid visible mounted native mesh: %s (found %d)"),Name,Found)))return;
   }
   FScreenshotRequest::RequestScreenshot(Root/TEXT("actual-jeep-driver.png"),true,false);Go(192);return;
  }
  if(Stage==192)
  {
-  if(Age-At<.25)return;
+  if(Age-At<.25||FScreenshotRequest::IsScreenshotRequested())return;
   M->World->StopDriving();M->UI->Close(true);M->World->Enter(TEXT("saro"));Go(20);return;
  }
  if(Stage==20)
@@ -322,7 +421,16 @@ void FS47FreeformInWorldTest::Step(double Dt)
  if(Stage==26)
  {
   if(Age-At<.35)return;if(!UseAimedAudio(TEXT("ff:audio:play")))return;
-  if(!Check(F.AudioPlaying()&&!M->ModalOpen()&&F.AudioDesk->Label(TEXT("ff:audio:play")).Contains(TEXT("Stop")),TEXT("native PLAY key starts actual transport and updates its physical interaction status")))return;
+  // StepAudio prepares captured tape, discards the build frame and starts on a stable frame.
+  // Send PLAY only once. A second press during preparation would cancel the transport.
+  if(!Check((F.AudioPreparing()||F.AudioPlaying())&&!M->ModalOpen()&&F.AudioSource()==0,TEXT("native PLAY accepts the original without a modal")))return;
+  Go(261);return;
+ }
+ if(Stage==261)
+ {
+  if(F.AudioPreparing()&&Age-At<5.)return;
+  if(!Check(!F.AudioPreparing()&&F.AudioSource()==0&&F.AudioDesk&&F.AudioDesk->ListeningPosition()
+     &&F.AudioPlaying()&&!M->ModalOpen()&&F.AudioDesk->Label(TEXT("ff:audio:play")).Contains(TEXT("Stop")),TEXT("native PLAY key starts actual transport and updates its physical interaction status")))return;
   ClockBefore=F.Clock();Go(27);return;
  }
  if(Stage==27)
@@ -347,7 +455,7 @@ void FS47FreeformInWorldTest::Step(double Dt)
  }
  if(Stage==30)
  {
-  if(Age-At<.35)return;
+  if(Age-At<.35||FScreenshotRequest::IsScreenshotRequested())return;
   Finish(true);return;
  }
  if(Stage==38)
@@ -363,7 +471,7 @@ void FS47FreeformInWorldTest::Step(double Dt)
  }
  if(Stage==40)
  {
-  if(Age-At<.5)return;
+  if(Age-At<.5||FScreenshotRequest::IsScreenshotRequested())return;
   if(!Check(F.AudioDesk->ListeningPosition(),TEXT("powered reference desk reachable in actual SARO scene")))return;
   if(!UseAimedAudio(TEXT("ff:audio:ref_play")))return;
   if(!Check(F.AudioDesk->Label(TEXT("ff:audio:ref_play")).Contains(TEXT("Stop")),TEXT("native reference key starts staged recording")))return;
@@ -373,8 +481,15 @@ void FS47FreeformInWorldTest::Step(double Dt)
  if(Stage==41)
  {
   if(Age-At<.8)return;
+  if(!Check(F.AudioDesk&&F.AudioDesk->ReferencePlaying()&&F.AudioDesk->ReferenceIndex()==ScreenIndex,
+     FString::Printf(TEXT("staged reference still playing at index %d"),ScreenIndex)))return;
   if(!Check(!F.AudioPlaying()&&F.CurrentJob()&&F.CurrentJob()->OriginalCovered==0&&F.CurrentJob()->ControlCovered==0&&!F.CurrentJob()->bAudioReviewed,TEXT("listening reference grants no acquisition or comparison coverage")))return;
-  if(ScreenIndex==0)FScreenshotRequest::RequestScreenshot(Root/TEXT("space-reference-desk.png"),true,false);
+  if(ScreenIndex==0)FScreenshotRequest::RequestScreenshot(Root/TEXT("space-reference-playing.png"),true,false);
+  Go(411);return;
+ }
+ if(Stage==411)
+ {
+  if(FScreenshotRequest::IsScreenshotRequested())return;
   F.AudioDesk->Use(TEXT("ff:audio:ref_stop"));
   if(!Check(F.AudioDesk->Label(TEXT("ff:audio:ref_play")).Contains(TEXT("Play")),TEXT("reference stop returns physical transport to stopped state")))return;
   if(++ScreenIndex<6)
@@ -382,6 +497,7 @@ void FS47FreeformInWorldTest::Step(double Dt)
    F.AudioDesk->Use(TEXT("ff:audio:ref_next"));AimAt(F.AudioDesk->InteractionPoint(TEXT("ff:audio:ref_play")));Go(40);return;
   }
   F.AudioDesk->Use(TEXT("ff:audio:ref_play"));
+  if(!Check(F.AudioDesk->ReferencePlaying(),TEXT("reference restarted before walking away")))return;
   const FVector P=F.AudioDesk->InteractionPoint(TEXT("ff:audio:ref_play"));M->Player->Place(P.X,P.Z-4,0);Go(42);return;
  }
  if(Stage==42)
@@ -391,44 +507,123 @@ void FS47FreeformInWorldTest::Step(double Dt)
   if(!Check(M->Score&&!M->Score->MusicHeld(),TEXT("Freeform music is released after reference listening")))return;
   Finish(true,TEXT("six staged space references exercised through native SARO controls; no human listening acceptance"));return;
  }
+ if(Stage==49)
+ {
+  if(M->Web->DishesMoving()||Age-At<.5)return;
+  if(!Check(M->Web->DishCount()==27&&F.CurrentJob()&&F.CurrentJob()->Source==1,TEXT("pulsar array has stopped slewing")))return;
+  const auto* P=F.ConsoleProfile();
+  if(!Check(M->Story&&P,TEXT("receiver search has a live profile and receiver")))return;
+  const double Az=.5*(P->Az[0]+P->Az[1]);
+  const double El=F.CurrentJob()->bGenerated?F.CurrentJob()->Card.El:FS47Observing::Runs()[1].El;
+  // Fresh Freeform starts with the outer branches down. Check all 27 against
+  // the actual wear plan before testing both encoders on every working dish.
+  const auto& Wear=W.ArrayWear();
+  if(!Check(Wear.bActive&&Wear.DownCount()==15,TEXT("new Freeform station has fifteen dishes awaiting branch repairs")))return;
+  int32 Aligned=0;
+  for(int32 I=0;I<27;++I)
+  {
+   const bool Remote=M->Web->DishRemoteAvailable(I);
+   if(!Check(Remote==(Wear.BranchOfDish(M->Web->DishId(I))==nullptr),FString::Printf(TEXT("pulsar dish %d availability agrees with branch wear"),I)))return;
+   if(!Remote)continue;
+   if(!Check(FMath::Abs(FMath::FindDeltaAngleDegrees(M->Web->DishAz(I),Az))<=.1&&
+      FMath::Abs(M->Web->DishEl(I)-El)<=.1,FString::Printf(TEXT("pulsar encoder %d aligned on both axes"),I)))return;
+   ++Aligned;
+  }
+  if(!Check(Aligned==12&&Aligned==F.AvailableDishCount()&&!F.ArrayBlocked(),TEXT("all twelve working dishes pointed at the requested pulsar and ready to measure")))return;
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47ArrayPoseAudit")))
+  {
+   if(!S47AuditArrayPose(M->Web.Get(), FParse::Param(FCommandLine::Get(),TEXT("S47ArrayPoseShift10")),
+      FParse::Param(FCommandLine::Get(),TEXT("S47ArrayPadAudit")),
+      [this](bool Ok,const FString& Label){return Check(Ok,Label);}))return;
+  }
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47ArrayDriveMixed")))
+  {
+   // Sample the live Freeform leg only after initialization. Leave the owned truck parked.
+   IS47DriveArea* A=M->World->LegArea(TEXT("saro"));
+   if(!Check(A && M->IsFreeform() && M->World->Area==TEXT("saro"),TEXT("active SARO drive leg")))return;
+   for (const int32 N : {2, 6})
+   {
+    const FS47Area Foot = M->Web->Rect(FString::Printf(TEXT("world.field.colliders[%d]"), N - 1));
+    const FVector Delta = M->Web->Vec(FString::Printf(TEXT("s47.web.s%02d.delta"), N));
+    const double X = M->Web->DishX(N - 1), Z = M->Web->DishZ(N - 1);
+    if (!Foot.bValid || FMath::Abs(Delta.Z) < .2 || FMath::Abs(X - (Foot.MinX + Foot.MaxX)*.5) > .0001
+     || FMath::Abs(Z - (Foot.MinZ + Foot.MaxZ)*.5) > .0001)
+    {
+     Check(false,FString::Printf(TEXT("invalid drive fixture S-%02d"),N));return;
+    }
+    for (const int32 Side : {-1, 1})
+    {
+     FS47DriveController Probe(nullptr, A);
+     // The controller's reference truck has 2.65 m half-length.
+     const double Stop = Side > 0 ? Foot.MaxZ + 2.65 : Foot.MinZ - 2.65;
+     const double Start = Stop + Side * 4.;
+     Probe.Place(FVector(X, A->Height(X, Start), Start), Side > 0 ? 0. : UE_DOUBLE_PI);
+     for (int32 Step = 0; Step < 1200 && Probe.LastStop.IsEmpty(); ++Step)
+      Probe.Update(1./120., {0., .4}, FVector2D::ZeroVector);
+     const double Gap = Side * (Probe.Pos.Z - Stop);
+     const FString Shape = FString::Printf(TEXT("a box x %.2f..%.2f z %.2f..%.2f"), Foot.MinX, Foot.MaxX, Foot.MinZ, Foot.MaxZ);
+     if (!Check(Probe.LastStop.EndsWith(Shape) && Gap >= -.0001 && Gap < .06 && FMath::Abs(Probe.Pos.X-X) < .01,
+      FString::Printf(TEXT("array drive contact S-%02d side=%d gap=%.5f %s"), N, Side, Gap, *Probe.LastStop))) return;
+    }
+   }
+  }
+  if(!OpenScreen(3))return;Go(50);return;
+ }
  if(Stage==50)
  {
   if(Age-At<1)return;
   if(!Check(F.TerminalWindowRendered()&&M->Audio&&M->Audio->ReceiverMonitorOn(),TEXT("physical receiver starts continuous monitor through production Step")))return;
   if(!Check(M->Score&&!M->Score->MusicHeld()&&M->Score->MusicDuck()<.5,TEXT("search listening lowers the adaptive music without stopping it")))return;
-  const auto* P=F.ConsoleProfile();if(!Check(P!=nullptr,TEXT("receiver uses the current observing profile")))return;
-  auto& Rx=M->Story->Rx;Rx.Frequency=P->F;Rx.Gain=P->Gain[0];Rx.Bandwidth=P->Bw[0];Rx.Azimuth=(P->Az[0]+P->Az[1])*.5;
+  const auto* P=F.ConsoleProfile();if(!Check(M->Story&&P!=nullptr,TEXT("receiver uses the current observing profile")))return;
+  auto& Rx=M->Story->Rx;Rx.Frequency=P->F;Rx.Gain=(P->Gain[0]+P->Gain[1])*.5;Rx.Bandwidth=(P->Bw[0]+P->Bw[1])*.5;Rx.Azimuth=(P->Az[0]+P->Az[1])*.5;
   Go(51);return;
  }
  if(Stage==51)
  {
   if(Age-At<.7)return;
-  if(!Check(M->Story->Rx.Quality(*F.ConsoleProfile())>.99&&M->Audio->Carrier.Gain->Gain.Value()>.02,TEXT("meter lock produces strong carrier through live receiver update")))return;
+  const auto* Profile=F.ConsoleProfile();
+  if(!Check(Profile&&M->Story&&M->Audio&&M->Audio->ReceiverMonitorOn(),TEXT("live monitor has an active observing profile")))return;
+  const auto& Graph=M->Audio->ReceiverTexture;
+  if(!Check(Graph.Source&&Graph.Noise&&Graph.SignalGain&&Graph.NoiseGain&&Graph.Id==TEXT("freeform-source-1"),TEXT("Freeform pulsar signal and noise nodes exist")))return;
+  if(!Check(M->Story->Rx.Quality(*Profile)>.99&&Graph.SignalGain->Gain.Value()>.02,TEXT("meter lock produces strong carrier through live receiver update")))return;
   FScreenshotRequest::RequestScreenshot(Root/TEXT("receiver-search.png"),true,false);
-  M->Story->Rx.Frequency=F.ConsoleProfile()->F+.4;Go(52);return;
+  Go(57);return;
+ }
+ if(Stage==57)
+ {
+  if(Age-At<.2||FScreenshotRequest::IsScreenshotRequested())return;
+  const auto* P=F.ConsoleProfile();
+  if(!Check(M->Story&&P,TEXT("receiver remains on the selected card after capture")))return;
+  M->Story->Rx.Frequency=P->F+.4;Go(52);return;
  }
  if(Stage==52)
  {
   if(Age-At<.7)return;
-  if(!Check(M->Audio->Carrier.Gain->Gain.Value()<.001&&M->Audio->Carrier.Stat->Gain.Value()>.005,TEXT("detuning replaces locked carrier with audible search static")))return;
+  if(!Check(M->Audio&&M->Audio->ReceiverMonitorOn()&&M->Audio->ReceiverTexture.SignalGain&&M->Audio->ReceiverTexture.NoiseGain,
+    TEXT("detuning preserves both receiver nodes")))return;
+  SearchNoise=M->Audio->ReceiverTexture.NoiseGain;
+  if(!Check(M->Audio->ReceiverTexture.SignalGain->Gain.Value()<.001&&SearchNoise->Gain.Value()>.005,TEXT("detuning replaces locked carrier with audible search static")))return;
   if(!OpenScreen(0))return;Go(53);return;
  }
  if(Stage==53)
  {
   if(Age-At<.7)return;
-  if(!Check(!M->Audio->ReceiverMonitorOn()&&M->Audio->Carrier.Stat->Gain.Value()<.0001&&!M->Score->MusicHeld(),TEXT("switching workstations silences search and releases music")))return;
+  if(!Check(M->Audio&&!M->Audio->ReceiverMonitorOn()&&!M->Audio->ReceiverTexture.Source&&SearchNoise&&SearchNoise->Gain.Value()<.0001&&M->Score&&!M->Score->MusicHeld()&&M->Score->MusicDuck()>.99,TEXT("switching workstations silences search and releases music")))return;
   if(!OpenScreen(3))return;Go(54);return;
  }
  if(Stage==54)
  {
   if(Age-At<.7)return;
-  if(!Check(M->Audio->ReceiverMonitorOn(),TEXT("reopening receiver resumes continuous monitor")))return;
+  if(!Check(M->Audio&&M->Audio->ReceiverMonitorOn()&&M->Audio->ReceiverTexture.NoiseGain&&
+     M->Audio->ReceiverTexture.NoiseGain->Gain.Value()>.005,TEXT("reopening receiver resumes continuous monitor")))return;
+  // ReceiverTextureStop resets the graph. Keep its actual gain to check the fade after release.
+  SearchNoise=M->Audio->ReceiverTexture.NoiseGain;
   F.SetPowerFault(true);Go(55);return;
  }
  if(Stage==55)
  {
-  if(Age-At<.7)return;
-  if(!Check(!M->Audio->ReceiverMonitorOn()&&M->Audio->Carrier.Stat->Gain.Value()<.0001,TEXT("feeder power loss silences receiver monitor")))return;
+  if(Age-At<.7||F.PowerSagging())return; // M1-POWERFELT-20261122: the lights sag about 1.2 s before the cut
+  if(!Check(M->Audio&&!M->Audio->ReceiverMonitorOn()&&!M->Audio->ReceiverTexture.Source&&SearchNoise&&SearchNoise->Gain.Value()<.0001&&M->Score&&M->Story&&!M->Story->Rx.bPowered,TEXT("feeder power loss silences receiver monitor")))return;
   F.SetPowerFault(false);M->UI->Close(true);
   M->Player->Place(60,60,0);M->Score->Held.FaceQuiet=[] { return 47.; };
   Go(56);return;
@@ -436,10 +631,74 @@ void FS47FreeformInWorldTest::Step(double Dt)
  if(Stage==56)
  {
   if(Age-At<1)return;
+  if(!M->Score){Finish(false,TEXT("score no longer available after receiver power loss"));return;}
   if(M->Score->Playing.IsEmpty()&&Age-At<20)return;
   if(!Check(M->Space==TEXT("yard")&&!M->Score->MusicHeld(),TEXT("outdoor Freeform music is released despite an inactive Story silence timer")))return;
   if(!Check(M->Score->Playing==M->Score->MusicWant()&&M->Score->ActiveDecks()>0,TEXT("ordinary outdoor update starts the imported score stream")))return;
   Finish(true,TEXT("receiver search and outdoor music stream passed; human listening remains unverified"));return;
  }
 
+}
+
+bool S47AuditArrayPose(AS47Web* Web, bool Shift998, bool MixedPads,
+                       TFunctionRef<bool(bool, const FString&)> Check)
+{
+   if(!Check(IsValid(Web) && Web->DishCount()==27,TEXT("complete array for pose audit")))return false;
+   const auto& Rig998=Web->DishRig();
+   const double Size998=Rig998.MeshScale;
+   const FVector Delta998=Web->Vec(TEXT("s47.web.s03.delta"),FVector::ZeroVector);
+   TArray<UPrimitiveComponent*> Parts998;
+   Web->DishComponents(Parts998);
+   if(!Check(Parts998.Num()==4&&Web->Area()==TEXT("saro")&&FMath::IsFinite(Size998)&&Size998>0.
+      &&Web->HasPath(TEXT("s47.web.s03.delta"))==Shift998&&!Delta998.ContainsNaN()
+      &&Delta998.Equals(FVector(0.,0.,Shift998?.10:0.),1.e-6),TEXT("AnyDish array and requested S-03 placement")))return false;
+   const TCHAR* Role998[]={TEXT("Base"),TEXT("Azimuth"),TEXT("Elevation"),TEXT("Dish")};
+   for(int32 J998=0;J998<4;++J998)
+   {
+    auto* Part998=Cast<UInstancedStaticMeshComponent>(Parts998[J998]);
+    const FString Path998=FString::Printf(TEXT("/Game/RadioArray/%s/SM_AnyDish_%s.SM_AnyDish_%s"),
+       Rig998.bHuman?TEXT("AnyDish15"):TEXT("AnyDish"),Role998[J998],Role998[J998]);
+    if(!Check(IsValid(Part998)&&Part998->GetOwner()==Web&&Part998->IsRegistered()
+       &&Part998->IsVisible()&&!Part998->bHiddenInGame&&!Part998->GetOwner()->IsHidden()
+       &&Part998->GetInstanceCount()==27&&GetPathNameSafe(Part998->GetStaticMesh())==Path998,
+       FString::Printf(TEXT("AnyDish registered visible batch %s x27"),*Path998)))return false;
+    for(int32 I998=0;I998<27;++I998)
+    {
+     const FString Id998=FString::Printf(TEXT("S-%02d"),I998+1);
+     const double K998=Web->DishScale(I998)*Size998;
+     const double A998=FMath::DegreesToRadians(Web->DishAz(I998));
+     const double E998=FMath::DegreesToRadians(Web->DishEl(I998));
+     // AnyDish modelling pivots in metres. Three +Y is the feed axis, UE +Z.
+     FVector At998=S47Three::ToUE(Web->DishX(I998),0.,Web->DishZ(I998));
+     if(MixedPads && I998!=2)
+     {
+      // ARRAY5 private map: every ordinary dish has a distinct displacement in cm.
+      const int32 N=I998+1;
+      const FVector Delta((N%2?N:-N)*.01,0.,(N%3?28-N:N-28)*.01);
+      const auto* Mast=Web->Item(TEXT("mast:")+Id998);
+      const auto* Look=Web->Item(TEXT("look:")+Id998);
+      const auto Box=Web->Rect(FString::Printf(TEXT("world.field.colliders[%d]"),I998));
+      const auto AtPad=[&](double X,double Z){return FMath::Abs(X*100.-At998.X)<.01 && FMath::Abs(Z*100.-At998.Y)<.01;};
+      if(!J998 && !Check(Web->Vec(FString::Printf(TEXT("s47.web.s%02d.delta"),N)).Equals(Delta,.00001)
+        && Mast && Look && Box.bValid && AtPad((Box.MinX+Box.MaxX)*.5,(Box.MinZ+Box.MaxZ)*.5)
+        && AtPad((Mast->Min.X+Mast->Max.X)*.5,(Mast->Min.Z+Mast->Max.Z)*.5)
+        && AtPad((Look->Min.X+Look->Max.X)*.5,(Look->Min.Z+Look->Max.Z)*.5),
+        TEXT("moved pad, collision and both use targets ")+Id998))return false;
+      if(!I998)At998=FVector(-4799.,-6573.,0.);
+     }
+     else if(I998==0)At998=FVector(-4800.,-6600.,0.);
+     if(I998==2)At998=FVector(950.,Shift998?-4190.:-4200.,0.);
+     At998.Z=(J998==0?0.:J998==1?62.:262.)*K998;
+     const FVector Side998=J998?FVector(FMath::Cos(A998),FMath::Sin(A998),0.):FVector::ForwardVector;
+     const FVector Axis998=J998<2?FVector::UpVector:FVector(Side998.Y*FMath::Cos(E998),-Side998.X*FMath::Cos(E998),FMath::Sin(E998));
+     FTransform T998=FTransform::Identity;
+     const bool Read998=Part998->GetInstanceTransform(I998,T998,true);
+     if(!Check(Read998&&Web->DishId(I998)==Id998
+        &&T998.IsValid()&&T998.GetLocation().Equals(At998,.01)&&T998.GetScale3D().Equals(FVector(K998),1.e-5)
+        &&T998.GetUnitAxis(EAxis::X).Equals(Side998,1.e-5)&&T998.GetUnitAxis(EAxis::Z).Equals(Axis998,1.e-5),
+        FString::Printf(TEXT("AnyDish %s %s remote=%d world=%s axis=%s"),*Id998,Role998[J998],
+         int32(Web->DishRemoteAvailable(I998)),*T998.GetLocation().ToString(),*T998.GetUnitAxis(EAxis::Z).ToString())))return false;
+    }
+   }
+   return true;
 }

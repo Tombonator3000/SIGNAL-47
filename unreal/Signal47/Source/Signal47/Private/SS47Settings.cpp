@@ -8,8 +8,11 @@
 #include "S47Keys.h"
 #include "S47Gamepad.h"
 #include "S47HudGauges.h"
+#include "S47AimDot.h"
 #include "S47Picture.h"
+#include "S47Pointer.h"
 #include "S47Theme.h"
+#include "S47VramGuard.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
@@ -233,18 +236,22 @@ void SS47Settings::BuildRows()
 			[this](int32 I)
 			{
 				Shown.Mode = I;
-				// borderless covers the screen at its own size
-				if (I == 1) if (UGameUserSettings* GS = GEngine ? GEngine->GetGameUserSettings() : nullptr) Shown.Res = GS->GetDesktopResolution();
+				// borderless covers the screen at its own size (FULLSCREEN-MOUSE-20261123: on Linux so does FULLSCREEN, S47Pointer.h)
+				if (S47Pointer::ModeFor(I) == EWindowMode::WindowedFullscreen) if (UGameUserSettings* GS = GEngine ? GEngine->GetGameUserSettings() : nullptr) Shown.Res = GS->GetDesktopResolution();
 			}, 0,
-			Says(TEXT("Display mode")), Says(TEXT("Fullscreen has the screen to itself. Borderless is a window as large as the screen, quick to leave. Windowed is a window you can move. Choose, then APPLY.")));
+			Says(TEXT("Display mode")), Says(S47Pointer::ModeFor(0) == EWindowMode::WindowedFullscreen
+				? TEXT("Fullscreen covers the whole screen. On Linux it is a borderless window as large as the screen, the same as Borderless, so the mouse keeps working. Windowed is a window you can move. Choose, then APPLY.")
+				: TEXT("Fullscreen has the screen to itself. Borderless is a window as large as the screen, quick to leave. Windowed is a window you can move. Choose, then APPLY.")));
 		Display(Rows.Last());
 		{
 			TArray<FString> Names;
 			for (const FIntPoint& R : Resolutions) Names.Add(FString::Printf(TEXT("%d × %d"), R.X, R.Y));
 			AddChoice(TEXT("Resolution"), Names, [this] { return FMath::Max(0, Resolutions.IndexOfByKey(Shown.Res)); },
 				[this](int32 I) { if (Resolutions.IsValidIndex(I)) Shown.Res = Resolutions[I]; }, FMath::Max(0, Resolutions.Num() - 1),
-				Says(TEXT("Resolution")), Says(TEXT("The picture's size in pixels, from the sizes this screen offers. Borderless always takes the screen's own. Choose, then APPLY.")));
-			Rows.Last().Usable = [this] { return Shown.Mode != 1; };
+				Says(TEXT("Resolution")), Says(S47Pointer::ModeFor(0) == EWindowMode::WindowedFullscreen
+					? TEXT("The picture's size in pixels, from the sizes this screen offers. Fullscreen and Borderless always take the screen's own. Choose, then APPLY.")
+					: TEXT("The picture's size in pixels, from the sizes this screen offers. Borderless always takes the screen's own. Choose, then APPLY.")));
+			Rows.Last().Usable = [this] { return S47Pointer::ModeFor(Shown.Mode) != EWindowMode::WindowedFullscreen; };
 			Display(Rows.Last());
 		}
 		AddChoice(TEXT("Frame limit"), { TEXT("30 FPS"), TEXT("60 FPS"), TEXT("90 FPS"), TEXT("120 FPS"), TEXT("144 FPS"), TEXT("UNLIMITED") },
@@ -315,6 +322,11 @@ void SS47Settings::BuildRows()
 				[P](int32 I) { const float V = FMath::Clamp(I, 0, 5) / 100.f; if (FMath::IsNearlyEqual(P->ScreenEdge, V)) return; P->ScreenEdge = V; P->OnScreenEdge(V); }, 0,
 				[] { return FString(TEXT("Screen edge")); },
 				Says(TEXT("Moves the clock, the task card, the prompts, the captions and the gauges in from the edges of the screen. On a computer screen leave it at 0 %. On a TV that cuts off the edges of the picture, try 3 to 5 %.")));
+		// AIM-DOT-20261124: the aim point at the middle of the screen (s47.hud.AimDot; S47AimDot.h), kept in GameUserSettings.ini
+		AddChoice(TEXT("Aim point"), { TEXT("ON"), TEXT("OFF") }, [] { return S47AimDot::Mode() > 0 ? 0 : 1; },
+			[](int32 I) { const bool bOn = I == 0; if ((S47AimDot::Mode() > 0) == bOn) return; S47AimDot::SetOn(bOn); }, 0,
+			Says(TEXT("Aim point")),
+			Says(TEXT("A small dot in the middle of the screen, where you look and where Use and a click land. It opens to a ring on something you can use, on foot and in the truck. Off: the plain ring as before, and none in the truck.")));
 		break;
 	}
 	case 2: // SOUND
@@ -342,9 +354,9 @@ void SS47Settings::BuildRows()
 		break;
 	case 3: // VOICES (UI.pause's notes)
 		AddToggle(TEXT("Character voices"), &FS47PauseOpts::bCharacters, &FS47PauseOpts::OnCharacters, true,
-			TEXT("Character voices for the attendant, deputy, souvenir man, Nora and the recorded field line."));
-		AddToggle(TEXT("The Night Narrator"), &FS47PauseOpts::bSerling, &FS47PauseOpts::OnSerling, true,
-			TEXT("The Night Narrator reads descriptions and chapter transitions. Hold Zoom for a spoken closer look; V repeats a description."));
+			TEXT("Recorded voices for Dale on the walkie and the phone, and for the people who have one. Off: every line is text."));
+		// (VOICE-CLONES-20261122, Tom 22 November: no "The Night Narrator" toggle; the Serling narrator, a clone, is gone, and the
+		// attendant and the deputy, whose voices were clones too, are text)
 		// (KINSKI-READ-OUT, Tom 9 November 2026: no "Dale's voice (read-aloud)" toggle; papers are text only)
 		AddToggle(TEXT("Earl, 1420 AM (radio host)"), &FS47PauseOpts::bArtBell, &FS47PauseOpts::OnArtBell, true,
 			TEXT("Earl's voice on Night Line, AM 1420, and when you speak with him in Caliche."));
@@ -372,7 +384,13 @@ void SS47Settings::BuildRows()
 		AddPad(TEXT("Radio"), TEXT("D-PAD DOWN"), TEXT("Change the radio station, including in the truck."));
 		AddPad(TEXT("Map"), TEXT("D-PAD LEFT"), TEXT("Open the notebook's map."));
 		AddPad(TEXT("Describe"), TEXT("D-PAD RIGHT"), TEXT("Repeat the description of what you are looking at when spoken descriptions are enabled."));
-		AddPad(TEXT("Notebook"), TEXT("LB / VIEW"), TEXT("Open or close the notebook. View is the small button with two overlapping rectangles."));
+		// PADALL-20261201 (s47.input.PadAll): LB held is the kit layer, so the notebook opens when LB is let go
+		if (S47Gamepad::PadAll())
+		{
+			AddPad(TEXT("Notebook"), TEXT("LB / VIEW"), TEXT("Open or close the notebook. View opens it at once; LB opens it when you let go, as LB held is the kit. View is the small two-squares button."));
+			AddPad(TEXT("Kit (LB held)"), TEXT("LB + A/B/X/Y"), TEXT("Hold LB: A starts or stops the field recorder, B takes a sample, X throws (hold) or sets down, Y turns the walkie channel, D-pad Up the Geiger counter, D-pad Down talks on the walkie (in the truck too)."));
+		}
+		else AddPad(TEXT("Notebook"), TEXT("LB / VIEW"), TEXT("Open or close the notebook. View is the small two-squares button."));
 		AddPad(TEXT("Case board"), TEXT("RB"), TEXT("Open the case board."));
 		AddPad(TEXT("Pause"), TEXT("MENU"), TEXT("Pause or resume the night. Menu is the small button with three horizontal lines."));
 		AddPad(TEXT("Menus and panels"), TEXT("D-PAD / A / B"), TEXT("D-pad or left stick selects; A confirms; B goes back. LB and RB turn tabs. On complex panels, move the right stick for a pointer and use A to click or hold A to drag. D-pad or left stick returns to selection navigation."));
@@ -447,8 +465,10 @@ void SS47Settings::BuildRows()
 			if (P->Graphics == G) return;
 			P->Graphics = G;
 			if (P->OnGraphics) P->OnGraphics(G);
-			Status = TEXT("Applied. Saved automatically.");
+			// VRAM-GUARD-20261123: the guard's notice (S47VramGuard): a level that runs as a lighter one, caps that show, a card short of memory
+			Status = S47VramGuard::Notice().IsEmpty() ? FString(TEXT("Applied. Saved automatically.")) : S47VramGuard::Notice();
 		};
+		if (Status.IsEmpty()) Status = S47VramGuard::Notice();
 		auto GraphicsChoice = [&](const FString& Label, int32 FS47GraphicsSettings::*Field, int32 Min,
 			TArray<FString> Names, const FString& Help)
 		{
@@ -457,19 +477,26 @@ void SS47Settings::BuildRows()
 				Defaults.*Field - Min, Says(Label), Says(Help + TEXT("\n\nApplies immediately and saves automatically. R restores this setting to High's default.")));
 		};
 		{
-			const TArray<FString> Ids = { TEXT("verylow"), TEXT("low"), TEXT("medium"), TEXT("high"), TEXT("ultra") };
+			const TArray<FString> Ids = { TEXT("verylow"), TEXT("low"), TEXT("medium"), TEXT("high"), TEXT("ultra"), TEXT("max") }; // GRAPHICS-MAX-20261203: MAX after Ultra
 			FRow R; R.Kind = FRow::EKind::Choice; R.Label = TEXT("Graphics preset");
-			R.Value = [P] { const FString Id = P->Graphics.PresetId(); return Id == TEXT("verylow") ? FString(TEXT("VERY LOW")) : Id.ToUpper(); };
+			// VRAM-GUARD-20261124: the row says what runs when the guard holds the choice lighter ("ULTRA, RUNS AS HIGH"; s47.display.VramSessionReserve 0: the choice alone)
+			R.Value = [P]
+			{
+				const FString Id = P->Graphics.PresetId(), Name = Id == TEXT("verylow") ? FString(TEXT("VERY LOW")) : Id.ToUpper(), Runs = S47VramGuard::RunsAs(P->Graphics);
+				return Runs.IsEmpty() ? Name : Name + TEXT(", RUNS AS ") + Runs;
+			};
 			R.Step = [P, Ids, SetGraphics](int32 Dir)
 			{
 				const int32 I = Ids.IndexOfByKey(P->Graphics.PresetId());
 				const int32 Next = I == INDEX_NONE ? (Dir < 0 ? Ids.Num() - 1 : 0) : (I + Dir + Ids.Num()) % Ids.Num();
-				SetGraphics(FS47GraphicsSettings::ForPreset(Ids[Next]));
+				FS47GraphicsSettings NextG = FS47GraphicsSettings::ForPreset(Ids[Next]); NextG.Look86 = P->Graphics.Look86; // the film look stays as chosen
+				NextG.bMegaLights = P->Graphics.bMegaLights; // GRAPHICS-MAX-20261203: and so does the MegaLights switch
+				SetGraphics(NextG);
 			};
 			R.Activate = [Step = R.Step] { Step(1); };
-			R.Default = [Defaults, SetGraphics] { SetGraphics(Defaults); };
+			R.Default = [Defaults, SetGraphics, P] { FS47GraphicsSettings G = Defaults; G.Look86 = P->Graphics.Look86; G.bMegaLights = P->Graphics.bMegaLights; SetGraphics(G); };
 			R.Title = Says(TEXT("Choose a starting point"));
-			R.Text = Says(TEXT("Very Low reduces the most expensive rendering for weaker computers. Low and Medium keep simpler lighting; High is the game's normal balance. Ultra spends more on sharpness and lighting. Changing one of the controls below shows Custom.\n\nChanges apply immediately and save automatically. Display size, frame limit and V-sync are on Picture. A preset does not change those or your film/tape look."));
+			R.Text = Says(TEXT("Very Low reduces the most expensive rendering for weaker computers. Low and Medium keep simpler lighting; High is the game's normal balance. Ultra spends more on sharpness and lighting. MAX goes further for the most realistic light and shadow: soft, accurate shadows, shafts of light in the night air, finer bounced light and reflections. It costs a lot of frame rate and needs a powerful graphics card; if the card's memory cannot hold it, it runs as Ultra or lower and says so here. Changing one of the controls below shows Custom.\n\nChanges apply immediately and save automatically. Display size, frame limit and V-sync are on Picture. A preset does not change those or your film/tape look."));
 			Push(MoveTemp(R));
 		}
 		{
@@ -486,24 +513,30 @@ void SS47Settings::BuildRows()
 		}
 		AddSep(TEXT("LIGHTING"));
 		GraphicsChoice(TEXT("Shadows"), &FS47GraphicsSettings::Shadows, 0,
-			{ TEXT("OFF"), TEXT("LOW"), TEXT("HIGH"), TEXT("ULTRA") },
-			TEXT("Lower settings simplify dynamic shadows and reduce GPU work. Off removes dynamic shadows, so objects can look flatter. Lights still illuminate the scene."));
+			{ TEXT("OFF"), TEXT("LOW"), TEXT("HIGH"), TEXT("ULTRA"), TEXT("MAX") },
+			TEXT("Lower settings simplify dynamic shadows and reduce GPU work. Off removes dynamic shadows, so objects can look flatter. Lights still illuminate the scene.\n\nMax draws lamp shadows at a finer resolution with softer, more accurate edges, and uses a finer volume in the night air so lamp, headlight and flashlight beams show shafts where something blocks them. It costs a lot of frame rate and video memory."));
 		GraphicsChoice(TEXT("Indirect lighting"), &FS47GraphicsSettings::IndirectLighting, 0,
-			{ TEXT("OFF"), TEXT("LUMEN HIGH"), TEXT("LUMEN ULTRA") },
-			TEXT("Lumen adds light bouncing from nearby surfaces. It can be expensive, especially indoors with many lights. Off keeps direct lights and a simpler ambient fill; rooms can look less natural."));
+			{ TEXT("OFF"), TEXT("LUMEN HIGH"), TEXT("LUMEN ULTRA"), TEXT("LUMEN MAX") },
+			TEXT("Lumen adds light bouncing from nearby surfaces. It can be expensive, especially indoors with many lights. Off keeps direct lights and a simpler ambient fill; rooms can look less natural.\n\nLumen Max gathers bounced light more finely, includes small objects and reaches twice as far, for less noise and steadier dark corners. It costs a lot of frame rate."));
 		GraphicsChoice(TEXT("Reflections"), &FS47GraphicsSettings::Reflections, 0,
-			{ TEXT("OFF"), TEXT("SCREEN SPACE"), TEXT("LUMEN HIGH"), TEXT("LUMEN ULTRA") },
-			TEXT("Screen Space reflects what is already on screen and costs less than Lumen, but reflections can disappear at the edges. Lumen can include surfaces outside the view. Off removes these dynamic reflections.\n\nWith Indirect lighting Off, a Lumen choice uses Screen Space instead. Your Lumen preference is kept and returns automatically when indirect lighting is enabled."));
+			{ TEXT("OFF"), TEXT("SCREEN SPACE"), TEXT("LUMEN HIGH"), TEXT("LUMEN ULTRA"), TEXT("LUMEN MAX") },
+			TEXT("Screen Space reflects what is already on screen and costs less than Lumen, but reflections can disappear at the edges. Lumen can include surfaces outside the view. Off removes these dynamic reflections. Lumen Max traces rougher surfaces too and reflects them at full resolution; it costs frame rate.\n\nWith Indirect lighting Off, a Lumen choice uses Screen Space instead. Your Lumen preference is kept and returns automatically when indirect lighting is enabled."));
 		Rows.Last().Value = [P]
 		{
 			if (P->Graphics.IndirectLighting == 0 && P->Graphics.Reflections >= 2) return FString(TEXT("SSR (GI OFF)"));
-			const TCHAR* Names[] = { TEXT("OFF"), TEXT("SCREEN SPACE"), TEXT("LUMEN HIGH"), TEXT("LUMEN ULTRA") };
-			return FString(Names[FMath::Clamp(P->Graphics.Reflections, 0, 3)]);
+			const TCHAR* Names[] = { TEXT("OFF"), TEXT("SCREEN SPACE"), TEXT("LUMEN HIGH"), TEXT("LUMEN ULTRA"), TEXT("LUMEN MAX") };
+			return FString(Names[FMath::Clamp(P->Graphics.Reflections, 0, 4)]);
 		};
 		{
 			AddChoice(TEXT("Lumen tracing"), { TEXT("SOFTWARE"), TEXT("HARDWARE IF AVAILABLE") }, [P] { return P->Graphics.bHardwareRayTracing ? 1 : 0; },
 				[P, SetGraphics](int32 I) { FS47GraphicsSettings G = P->Graphics; G.bHardwareRayTracing = I == 1; SetGraphics(G); }, Defaults.bHardwareRayTracing ? 1 : 0,
 				Says(TEXT("Lumen tracing")), Says(TEXT("Hardware uses ray-tracing support when the GPU and driver provide it; otherwise Lumen uses its software path. Software can suit older cards, but which runs faster depends on the scene and GPU.\n\nThis affects Lumen lighting and reflections only. It has no effect when neither lighting nor reflections uses Lumen. Changes apply immediately and save automatically.")));
+		}
+		{
+			// GRAPHICS-MAX-20261203: the engine's experimental MegaLights, off by default and in every preset; a preset keeps it as chosen
+			AddChoice(TEXT("MegaLights"), { TEXT("OFF"), TEXT("ON (EXPERIMENTAL)") }, [P] { return P->Graphics.bMegaLights ? 1 : 0; },
+				[P, SetGraphics](int32 I) { FS47GraphicsSettings G = P->Graphics; G.bMegaLights = I == 1; SetGraphics(G); }, 0,
+				Says(TEXT("MegaLights (experimental)")), Says(TEXT("An experimental renderer feature that lets many lamps cast shadows at once, with ray-traced soft shadows. It needs a graphics card with ray tracing and may show noise, flicker or missing shadows; it can cost frame rate and some video memory. Where the card or driver cannot run it, lighting stays as before.\n\nOff by default; a preset does not change it. Changes apply immediately and save automatically.")));
 		}
 		AddSep(TEXT("SCENE DETAIL"));
 		GraphicsChoice(TEXT("Streamed textures"), &FS47GraphicsSettings::Textures, 0,
@@ -530,11 +563,20 @@ void SS47Settings::BuildRows()
 			Says(TEXT("Reduced simplifies optional distant vegetation and scenery details. Lower detail can reduce drawing and scene work; it does not remove story objects or change interaction distances.")));
 		AddToggle(TEXT("Vehicle mirrors"), &FS47PauseOpts::bVehicleMirrors, &FS47PauseOpts::OnVehicleMirrors, true,
 			TEXT("Live side and rear-view mirrors in the truck: each mirror shows the road behind you as you drive. They draw a few small extra views of the scene, which costs a little performance while you are in the driver's seat. Off shows plain dark mirror glass.\n\nChanges apply immediately and save automatically."));
+		// MIRROR-OPTION-20261126: the mirrors' cost follows the presets (Low 0, Medium and High 1, Ultra 2)
+		GraphicsChoice(TEXT("Mirror quality"), &FS47GraphicsSettings::Mirrors, 0,
+			{ TEXT("LOW"), TEXT("STANDARD"), TEXT("FULL") },
+			TEXT("How the live truck mirrors are drawn. Standard leaves dynamic shadows out of the mirror views, which saves a lot of GPU work in the driver's seat while the picture looks nearly the same. Low also updates the mirrors less often, saving a little more but making them less smooth. Full draws the mirrors with shadows. Has no effect with Vehicle mirrors off."));
+		// LOOK86-OPTION-20261126: the 1986 film look (grade, film curve, vignette and grain; the star sky is kept), off as before
+		GraphicsChoice(TEXT("1986 film look"), &FS47GraphicsSettings::Look86, 0,
+			{ TEXT("OFF"), TEXT("SUBTLE"), TEXT("FULL") },
+			TEXT("A colour grade, film grain and soft vignette after the look of 1980s photographs. Off is the picture as the game draws it. Subtle is half strength. Full is the whole look. The night sky's stars are left as they are. A preset does not change this."));
 		AddSep();
 		FRow R; R.Kind = FRow::EKind::Action; R.Label = TEXT("Restore High defaults");
 		R.Activate = [Defaults, SetGraphics, P]
 		{
-			SetGraphics(Defaults);
+			FS47GraphicsSettings Reset = Defaults; Reset.Look86 = P->Graphics.Look86; // the film look stays as chosen
+			SetGraphics(Reset);
 			if (!P->bVehicleMirrors) { P->bVehicleMirrors = true; if (P->OnVehicleMirrors) P->OnVehicleMirrors(true); }
 		};
 		R.Default = R.Activate;
@@ -862,8 +904,8 @@ void SS47Settings::ReadDisplay()
 	UGameUserSettings* GS = GEngine ? GEngine->GetGameUserSettings() : nullptr;
 	if (GS)
 	{
-		const EWindowMode::Type M = GS->GetFullscreenMode();
-		Applied.Mode = M == EWindowMode::Fullscreen ? 0 : M == EWindowMode::WindowedFullscreen ? 1 : 2;
+		// (FULLSCREEN-MOUSE-20261123: a borderless window is FULLSCREEN or BORDERLESS by what was chosen, where the two are one mode)
+		Applied.Mode = S47Pointer::ChoiceFor(GS->GetFullscreenMode());
 		Applied.Res = GS->GetScreenResolution();
 		Applied.Fps = GS->GetFrameRateLimit();
 		Applied.bVSync = GS->IsVSyncEnabled();
@@ -872,8 +914,7 @@ void SS47Settings::ReadDisplay()
 	if (GEngine && GEngine->GameViewport && GEngine->GameViewport->GetWindow().IsValid())
 	{
 		const TSharedPtr<SWindow> W = GEngine->GameViewport->GetWindow();
-		const EWindowMode::Type M = W->GetWindowMode();
-		Applied.Mode = M == EWindowMode::Fullscreen ? 0 : M == EWindowMode::WindowedFullscreen ? 1 : 2;
+		Applied.Mode = S47Pointer::ChoiceFor(W->GetWindowMode());
 		FVector2D Size(0, 0);
 		GEngine->GameViewport->GetViewportSize(Size);
 		if (Size.X > 0 && Size.Y > 0) Applied.Res = FIntPoint(FMath::RoundToInt32(Size.X), FMath::RoundToInt32(Size.Y));
@@ -916,7 +957,13 @@ bool SS47Settings::ApplyDisplay(const FDisplay& D)
 		UE_LOG(LogS47Settings, Warning, TEXT("S47: display change unavailable: GameUserSettings missing"));
 		return false;
 	}
-	GS->SetFullscreenMode(D.Mode == 0 ? EWindowMode::Fullscreen : D.Mode == 1 ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
+	// FULLSCREEN-MOUSE-20261123 (S47Pointer.h): the engine resizes from Slate's window origin and the display GameUserSettings names, so
+	// both are set to where the window is first; FULLSCREEN is the mode this platform applies for it (borderless on Linux, as a rule)
+	FString Origin;
+	if (S47Pointer::SyncOrigin(&Origin)) UE_LOG(LogS47Settings, Display, TEXT("S47: before the display change: %s"), *Origin);
+	S47Pointer::PinDisplay(GS);
+	GS->SetFullscreenMode(S47Pointer::ModeFor(D.Mode));
+	S47Pointer::RememberChoice(D.Mode);
 	GS->SetScreenResolution(D.Res);
 	GS->SetFrameRateLimit(D.Fps);
 	GS->SetVSyncEnabled(D.bVSync);
@@ -926,6 +973,8 @@ bool SS47Settings::ApplyDisplay(const FDisplay& D)
 	// Restore this device's independent graphics choices after both Apply and rollback.
 	if (O->OnReapplyGraphics) O->OnReapplyGraphics();
 	Applied = D;
+	// the pointer's input set again for the menu, after the engine's own events for the new mode or size (S47Pointer::Resync)
+	S47Pointer::Resync(TEXT("display change"));
 	return true;
 }
 
@@ -933,17 +982,23 @@ void SS47Settings::Apply()
 {
 	if (Shown == Applied) { Status = TEXT("No display changes to apply. Other settings are saved automatically."); return; }
 	Before = Applied;
-	const bool bAsk = Shown.Mode != Applied.Mode || Shown.Res != Applied.Res;
+	// (a change of label between two choices that are one window mode changes nothing on the screen: nothing to keep or go back from)
+	const bool bAsk = S47Pointer::ModeFor(Shown.Mode) != S47Pointer::ModeFor(Applied.Mode) || Shown.Res != Applied.Res;
 	if (!ApplyDisplay(Shown)) return;
 	ConfirmLeft = bAsk ? 10.f : -1.f;
 	Status = bAsk ? FString() : TEXT("Display settings applied.");
-	UE_LOG(LogS47Settings, Display, TEXT("S47: display applied: %s %dx%d, frame limit %.0f, v-sync %s%s"), S47SettingsLocal::ModeNames[Shown.Mode], Shown.Res.X, Shown.Res.Y, Shown.Fps, Shown.bVSync ? TEXT("on") : TEXT("off"), bAsk ? TEXT(", to keep or go back") : TEXT(""));
+	if (!bAsk && !S47VramGuard::Notice().IsEmpty()) Status += TEXT("\n") + S47VramGuard::Notice(); // VRAM-GUARD-20261123
+	const EWindowMode::Type Applies = S47Pointer::ModeFor(Shown.Mode);
+	UE_LOG(LogS47Settings, Display, TEXT("S47: display applied: %s %dx%d (%s), frame limit %.0f, v-sync %s%s"), S47SettingsLocal::ModeNames[Shown.Mode], Shown.Res.X, Shown.Res.Y,
+		Applies == EWindowMode::Fullscreen ? TEXT("exclusive fullscreen") : Applies == EWindowMode::WindowedFullscreen ? TEXT("borderless window") : TEXT("window"),
+		Shown.Fps, Shown.bVSync ? TEXT("on") : TEXT("off"), bAsk ? TEXT(", to keep or go back") : TEXT(""));
 }
 
 void SS47Settings::Keep()
 {
 	ConfirmLeft = -1.f;
 	Status = TEXT("Display settings applied.");
+	if (!S47VramGuard::Notice().IsEmpty()) Status += TEXT("\n") + S47VramGuard::Notice(); // VRAM-GUARD-20261123: a new size the level does not fit
 }
 
 void SS47Settings::Revert()

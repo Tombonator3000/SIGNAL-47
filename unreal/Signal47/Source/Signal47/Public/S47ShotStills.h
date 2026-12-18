@@ -33,14 +33,21 @@ namespace S47ShotStills
  // What a line trace found: Dist metres from where it began (below 0: nothing), and what.
  struct FHit { double Dist=-1; FString What; bool Blocked() const{return Dist>=0;} };
  // What is under and over one point.
+ // DIRECTOR-MODE-01 (review of step 3): indoors a floor can lie under the land's line (SARO's own ground is up to 2.4 m off the
+ // road's, a cellar): a point under that line with a floor of its own straight below it, within FloorReachM (the free camera's own
+ // rule for an eye under the line, S47DirectorCam), is over that floor, not under the ground.
+ inline constexpr double FloorReachM=2.5;
  struct FGround
  {
   bool bOnLand=false;   // over the land of the area the player is in (S47FarmWorld::FloorRoad)
   double OverLand=0;    // metres over the land there (the range's hills included, which have no collision), below 0: under it
-  FHit Below;           // the first thing straight below, within 500 m
+  FHit Below;           // the first thing straight below, within 500 m (traced from 5 cm over the point, so a floor it lies on counts)
   FHit Above;           // the first thing straight above, within 300 m (Dist: how far above)
-  bool Under() const{return bOnLand&&OverLand<0;}
-  // the clearance a picture sees: the land or what is below, whichever is nearer (no land and nothing below: a large number)
+  // under the land's line with a floor of its own within FloorReachM below it: indoors, the floor is its ground
+  bool OnFloor() const{return bOnLand&&OverLand<0&&Below.Blocked()&&Below.Dist<=FloorReachM;}
+  bool Under() const{return bOnLand&&OverLand<0&&!OnFloor();}
+  // the clearance a picture sees: the land (not under a floor of its own) or what is below, whichever is nearer (no land and nothing
+  // below: a large number)
   double Clear() const;
  };
  struct FShotSheet

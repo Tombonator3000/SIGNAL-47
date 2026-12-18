@@ -1,6 +1,8 @@
 #include "S47FreeformTerminal.h"
 #include "S47Kit.h"
 #include "S47RxLook.h"
+#include "S47Crosstalk.h"
+#include "S47SignalInstrument.h"
 #include "S47Gamepad.h"
 #include "SS47Widgets.h"
 #include "Fonts/FontMeasure.h"
@@ -14,6 +16,7 @@
 #include "Widgets/Input/SSlider.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SUniformGridPanel.h"
@@ -57,6 +60,7 @@ namespace S47FreeformTerminal
   // D45-20261110: the tracking plot's search tone and how near the pointer is to the source (the owner's), and the screen the
   // next frame is for (its hum bar keeps the phase of the idle picture on the same monitor); -1 for none.
   TFunction<void(float)> ProbeSink;TFunction<double(FVector2D)> NearSource;int32 HumScreen=-1;
+  double ProbeHold=0,ProbeHoldGap=.11; // TRACK-PEAK-20261124: SetProbeHold
   TFunction<bool()> CalmSource; // RX-TABS-DUE-20261113 (SetCalm)
   void Key(int32 Kind)
   {
@@ -85,6 +89,8 @@ namespace S47FreeformTerminal
    RefusedAt=Now();RefusedWhy=Why.TrimStartAndEnd().ToUpper(); // (empty: RefusalLine says "NOT AVAILABLE NOW")
    Key(5);
   }
+  // PT159-INPUT-20261121: the amber key a page's keys start on (S47Kit::DefaultFocus; SS47ScreenView gives the keys to it)
+  FW Lead(FW Key,bool bLead){return bLead?S47Kit::Default(Key):Key;}
   // Around a key that can be off: the off key lets the press through to here (SButton answers only when enabled)
   TSharedRef<SWidget> Refusable(TSharedRef<SWidget> Inner,TAttribute<bool> Enabled,TAttribute<FString> Why)
   {
@@ -159,6 +165,20 @@ namespace S47FreeformTerminal
  FW Text(const FString& Value,int32 Tone){return Text(TAttribute<FString>(Value),TAttribute<int32>(Tone));}
  FW Paper(const FString& Value){return Text(Value);}
  FW Small(const FString& Value){return SNew(STextBlock).Text(FText::FromString(Value)).Font(S47Style::Mono(20)).ColorAndOpacity(Green*.8f).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>()).Margin(FMargin(0,6));}
+ FW SmallTyping(const FString& Whole,TFunction<int32()> Shown)
+ {
+  struct FTyped{int32 N=-1;FText Text;};
+  const TSharedRef<FTyped> Cache=MakeShared<FTyped>();
+  const auto Typed=[Whole,Shown,Cache]
+  {
+   const int32 N=Shown?FMath::Clamp(Shown(),0,Whole.Len()):Whole.Len();
+   if(N!=Cache->N){Cache->N=N;Cache->Text=FText::FromString(N>=Whole.Len()?Whole:N<=0?FString():Whole.Left(N)+TEXT("_"));}
+   return Cache->Text;
+  };
+  return SNew(SOverlay)
+   +SOverlay::Slot()[SNew(STextBlock).Text(FText::FromString(Whole)).Font(S47Style::Mono(20)).ColorAndOpacity(FLinearColor::Transparent).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>()).Margin(FMargin(0,6))]
+   +SOverlay::Slot()[SNew(STextBlock).Text_Lambda(Typed).Font(S47Style::Mono(20)).ColorAndOpacity(Green*.8f).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>()).Margin(FMargin(0,6))];
+ }
  // WHY-GREY-20261115: the reason line in the workstation's own look: the small mono size, amber frame on focus. R8A-20261117 (the
  // terminal critic: the reason under a grey key read as dim noise): it says what to do next, so it is the next action's amber.
  FW Why(FW Inner,TAttribute<bool> Enabled,TAttribute<FString> Reason){return S47Kit::WhyStyled(Inner,Enabled,Reason,S47Style::Mono(20),Amber,Amber);}
@@ -166,8 +186,8 @@ namespace S47FreeformTerminal
  {
   if(WhyGrey.IsSet()){NextWhy=WhyGrey;const FW Inner=ButtonLive(Text,Action,Primary,Enabled);return Why(Inner,Enabled,WhyGrey);}
   const TAttribute<FString> Reason=TakeWhy();
-  return Refusable(SNew(SButton).ButtonStyle(Primary?&PrimaryStyle():&OutlineStyle()).ContentPadding(FMargin(12,7)).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Primary]{Act(Primary?1:0,Action);return FReply::Handled();})
-  [SNew(STextBlock).Text_Lambda([Text]{return FText::FromString(Text.Get());}).Font(S47Style::Mono(24)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,OffNow=OffText()]{return FSlateColor(!Enabled.Get()?OffNow:Primary?AmberNow:GreenNow);}).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())],Enabled,Reason);
+  return Refusable(Lead(SNew(SButton).ButtonStyle(Primary?&PrimaryStyle():&OutlineStyle()).ContentPadding(FMargin(12,7)).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Primary]{Act(Primary?1:0,Action);return FReply::Handled();})
+  [SNew(STextBlock).Text_Lambda([Text]{return FText::FromString(Text.Get());}).Font(S47Style::Mono(24)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,OffNow=OffText()]{return FSlateColor(!Enabled.Get()?OffNow:Primary?AmberNow:GreenNow);}).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())],Primary),Enabled,Reason);
  }
  FW Toggle(const FString& Text,TAttribute<bool> On,TFunction<void()> Action,TAttribute<bool> Enabled)
  {
@@ -181,8 +201,8 @@ namespace S47FreeformTerminal
  }
  FW Filled(const FString& Text,TFunction<void()> Action,TAttribute<bool> Enabled)
  {
-  return Refusable(SNew(SButton).ButtonStyle(&SelectedStyle()).ContentPadding(FMargin(12,7)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action]{Act(1,Action);return FReply::Handled();})
-   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(26)).ColorAndOpacity_Lambda([Enabled,OffNow=OffText()]{return FSlateColor(Enabled.Get()?Ink:OffNow);})],Enabled,TAttribute<FString>());
+  return Refusable(Lead(SNew(SButton).ButtonStyle(&SelectedStyle()).ContentPadding(FMargin(12,7)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action]{Act(1,Action);return FReply::Handled();})
+   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(26)).ColorAndOpacity_Lambda([Enabled,OffNow=OffText()]{return FSlateColor(Enabled.Get()?Ink:OffNow);})],true),Enabled,TAttribute<FString>());
  }
  FW Button(const FString& Text,TFunction<void()> Action,bool Primary,TAttribute<bool> Enabled,TAttribute<FString> WhyGrey){return ButtonLive(TAttribute<FString>(Text),Action,Primary,Enabled,WhyGrey);}
  FW Pair(FW Left,FW Right)
@@ -204,7 +224,11 @@ namespace S47FreeformTerminal
      +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(44).HeightOverride(40)[SNew(SButton).ButtonStyle(&OutlineStyle()).ContentPadding(0).HAlign(HAlign_Center).VAlign(VAlign_Center).OnClicked_Lambda([Nudge,Step]{return Nudge(-Step);})[Glyph(TEXT("-"))]]]
      +SHorizontalBox::Slot().FillWidth(1).Padding(10,0)
       [SNew(SBox).HeightOverride(40).VAlign(VAlign_Fill)
-       [SNew(SSlider).Style(&KnobStyle()).MinValue(Min).MaxValue(Max).StepSize(Step).MouseUsesStep(true).Value(Value)
+       [SNew(SSlider).Style(&KnobStyle()).MinValue(Min).MaxValue(Max).StepSize_Lambda([Step]
+        {
+         const bool bCoarse=S47Gamepad::UsingGamepad()&&S47Gamepad::Down(EKeys::Gamepad_FaceButton_Left);
+         return bCoarse?Step*10.f:Step;
+        }).MouseUsesStep(true).Value(Value)
         .SliderBarColor(Line).SliderHandleColor(Amber).OnValueChanged_Lambda([OnChange](float V){Key(3);if(OnChange)OnChange(V);})]]
      +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(44).HeightOverride(40)[SNew(SButton).ButtonStyle(&OutlineStyle()).ContentPadding(0).HAlign(HAlign_Center).VAlign(VAlign_Center).OnClicked_Lambda([Nudge,Step]{return Nudge(Step);})[Glyph(TEXT("+"))]]]]];
  }
@@ -243,6 +267,7 @@ namespace S47FreeformTerminal
  void SetHumScreen(int32 Screen){HumScreen=Screen;}
  void SetProbeSound(TFunction<void(float)> Sink){ProbeSink=MoveTemp(Sink);}
  void SetNearness(TFunction<double(FVector2D)> Near){NearSource=MoveTemp(Near);}
+ void SetProbeHold(double Seconds,double Gap){ProbeHold=FMath::IsFinite(Seconds)?FMath::Clamp(Seconds,0.,10.):0.;ProbeHoldGap=FMath::IsFinite(Gap)?FMath::Clamp(Gap,.05,1.):.11;}
  void Probe(float Near){if(ProbeSink)ProbeSink(FMath::Clamp(Near,0.f,1.f));}
  float Interference(){return JamSource?FMath::Clamp(JamSource(),0.f,1.f):0.f;}
  // D45-20261110 (Tom: the band was too big and always there, and the picture jumped on every menu; a real CRT does not). A real
@@ -301,6 +326,17 @@ namespace S47FreeformTerminal
    +SOverlay::Slot()[SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage(Fill()).BorderBackgroundColor_Lambda([Level,AmberNow]{const float L=Level();FLinearColor C=AmberNow;C.A=L<0?0.f:.16f*L;return FSlateColor(C);})]
    +SOverlay::Slot()[SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage(DueOutline()).BorderBackgroundColor_Lambda([Level,AmberNow]{const float L=Level();FLinearColor C=FMath::Lerp(AmberNow,S47Kit::Css(0xffe2b0),L<0?0.f:L);C.A=L<0?0.f:.35f+.65f*L;return FSlateColor(C);})];
  }
+ FW HoldRoom(FW Key,int32 WhyLines)
+ {
+  // the stand-in: Big's label line (Mono 28, ContentPadding 16,9, the style's frame) and the why-line's lines (Mono 20 in WhyStyled's
+  // 6,2 border, 2 above): the same fonts, so the room scales as the key does
+  FString Lines(TEXT("X"));for(int32 I=1;I<FMath::Max(1,WhyLines);++I)Lines+=TEXT("\nX");
+  const FW Room=SNew(SVerticalBox).Visibility(EVisibility::Hidden)
+   +SVerticalBox::Slot().AutoHeight().Padding(0,2)[SNew(SBox).Padding(FMargin(16,9))[SNew(STextBlock).Text(FText::FromString(TEXT("X"))).Font(S47Style::Mono(28))]]
+   +SVerticalBox::Slot().AutoHeight().Padding(0,2,0,0)[SNew(SBox).Padding(FMargin(6,2))[SNew(STextBlock).Text(FText::FromString(Lines)).Font(S47Style::Mono(20))]];
+  return SNew(SOverlay)+SOverlay::Slot()[Room]+SOverlay::Slot().VAlign(VAlign_Top)[Key];
+ }
+ static bool PadControlsSelfTest(TArray<FString>& Report);
  bool SelfTest(TArray<FString>& Report)
  {
   bool bDueOk=true;
@@ -336,7 +372,22 @@ namespace S47FreeformTerminal
   const FString Cut=FitWords(Walkie,30,Len),Whole=FitWords(Walkie,200,Len),Word=FitWords(TEXT("ALDERETE"),6,Len);
   const bool bFit=Cut==TEXT("At 09:47 the walkie went to...")&&Whole==Walkie&&Word==TEXT("ALD...")&&FitWords(Walkie,0,Len).IsEmpty();
   Report.Add(FString::Printf(TEXT("%s freeform terminal: a record's title ends at a word (\"%s\"), whole when it fits"),bFit?TEXT("ok"):TEXT("FAIL"),*Cut));
-  return bOk&&bSafe&&bDueOk&&bFit;
+  // PT160 (playtest d160, 382->383): a held key keeps its height whether its grey reason shows or not (the TUNE page's START RECORDING)
+  bool bHold=true;
+  if(FSlateApplication::IsInitialized())
+  {
+   const TSharedRef<bool> bOn=MakeShared<bool>(false);
+   const TAttribute<bool> Lit=TAttribute<bool>::CreateLambda([bOn]{return *bOn;});
+   const TSharedRef<SBox> Box=SNew(SBox).WidthOverride(260)[HoldRoom(Big(FString(TEXT("START RECORDING")),nullptr,1,Lit,FString(TEXT("NOT ON THE CARD YET: TUNE FREQUENCY, GAIN AND BANDWIDTH."))))];
+   Box->SlatePrepass(1.f);const float Grey=float(Box->GetDesiredSize().Y);
+   *bOn=true;Box->SlatePrepass(1.f);const float Locked=float(Box->GetDesiredSize().Y);
+   const TSharedRef<SBox> Bare=SNew(SBox).WidthOverride(260)[Big(FString(TEXT("START RECORDING")),nullptr,1,true)];
+   Bare->SlatePrepass(1.f);const float Key=float(Bare->GetDesiredSize().Y);
+   bHold=Grey>0&&FMath::Abs(Grey-Locked)<.5f&&Locked>Key;
+   Report.Add(FString::Printf(TEXT("%s freeform terminal: a held key is %.0f high with its grey reason and %.0f lit (the key alone %.0f): the page does not move at the lock"),bHold?TEXT("ok"):TEXT("FAIL"),Grey,Locked,Key));
+  }
+  const bool bPad=!FSlateApplication::IsInitialized()||PadControlsSelfTest(Report);
+  return bOk&&bSafe&&bDueOk&&bFit&&bHold&&bPad;
  }
  // What a tube does that a drawing of one does not: the picture opens from a line when the set comes on, a faint hum bar drifts
  // through it now and then, and what is on the air tonight tears lines out of it. A page change is just the new page, as on a real
@@ -456,7 +507,8 @@ namespace S47FreeformTerminal
  }
  FW Tabs(const TArray<FNav>& Items)
  {
-  TSharedRef<SHorizontalBox> Box=SNew(SHorizontalBox);
+  // Preserve the native buttons and their order when the larger type needs another line.
+  TSharedRef<SWrapBox> Box=SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(10,4));
   for(const FNav& I:Items)
   {
    const bool Sel=I.bSelected;const TFunction<void()> Act=I.Action;
@@ -467,10 +519,10 @@ namespace S47FreeformTerminal
    const FLinearColor GreenNow=Green,AmberNow=Amber;
    const TSharedRef<SWidget> TabKey=SNew(SButton).ButtonStyle(Sel?&FilledStyle():&PlainStyle()).ContentPadding(FMargin(0,2,16,2)).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Act]{Key(2);if(Act)Act();return FReply::Handled();})
      [SNew(SHorizontalBox)
-      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(16)[SNew(STextBlock).Text_Lambda([Level]{return FText::FromString(Level()<0?TEXT(""):TEXT("*"));}).Font(S47Style::Mono(26)).ColorAndOpacity(AmberNow)]]
+      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(FMath::Max(16.f,S47Style::TextPx(26)*.48f))[SNew(STextBlock).Text_Lambda([Level]{return FText::FromString(Level()<0?TEXT(""):TEXT("*"));}).Font(S47Style::Mono(26)).ColorAndOpacity(AmberNow)]]
       +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Text(FText::FromString(I.Label)).Font(S47Style::Mono(26))
        .ColorAndOpacity_Lambda([Sel,Level,GreenNow,AmberNow]{if(Sel)return FSlateColor(Ink);const float L=Level();return FSlateColor(L<0?GreenNow:FMath::Lerp(GreenNow,AmberNow,.35f+.65f*L));})]];
-   Box->AddSlot().AutoWidth().Padding(0,0,10,0)
+   Box->AddSlot()
     [SNew(SOverlay)
      +SOverlay::Slot()[TabKey]
      +SOverlay::Slot()[SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage(DueOutline()).BorderBackgroundColor_Lambda([Level,AmberNow]{const float L=Level();FLinearColor C=AmberNow;C.A=L<0?0.f:.25f+.75f*L;return FSlateColor(C);})]];
@@ -573,11 +625,21 @@ namespace S47FreeformTerminal
       return FText::FromString(RefusalShown()?RefusalLine():Prompt.Get()); // FEEL-TIERS-20261117: a refused key says why here
      }).Font(S47Style::Mono(RxSmall)).ColorAndOpacity(AmberNow).Justification(ETextJustify::Center).WrapTextAt(1040.f)];
    // The key row: the keys that work on this terminal, and nothing else.
-   const TSharedRef<SHorizontalBox> KeyRow=SNew(SHorizontalBox);
-   for(int32 I=0;I<In.Keys.Num();++I)
+   const auto BuildKeys=[&](const TArray<FString>& Names)
    {
-    if(I)KeyRow->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)[Label(FString(TEXT("|")),RxSmall,LineNow)];
-    KeyRow->AddSlot().AutoWidth().VAlign(VAlign_Center)[Label(In.Keys[I],RxSmall,GreenNow*.85f)];
+    const auto Keys=SNew(SHorizontalBox);
+    for(int32 I=0;I<Names.Num();++I)
+    {
+     if(I)Keys->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)[Label(FString(TEXT("|")),RxSmall,LineNow)];
+     Keys->AddSlot().AutoWidth().VAlign(VAlign_Center)[Label(Names[I],RxSmall,GreenNow*.85f)];
+    }
+    return Keys;
+   };
+   const auto KeyboardKeys=BuildKeys(In.Keys),PadKeys=BuildKeys(In.PadKeys);
+   if(!In.PadKeys.IsEmpty())
+   {
+    KeyboardKeys->SetVisibility(TAttribute<EVisibility>::CreateLambda([]{return S47Gamepad::UsingGamepad()?EVisibility::Collapsed:EVisibility::Visible;}));
+    PadKeys->SetVisibility(TAttribute<EVisibility>::CreateLambda([]{return S47Gamepad::UsingGamepad()?EVisibility::Visible:EVisibility::Collapsed;}));
    }
    const auto Fx=SNew(SGlassFx);Fx->Seed=HumScreen>=0?HumScreen:7;Fx->Jam=JamSource;
    const TFunction<float()> Jam=JamSource;
@@ -599,12 +661,14 @@ namespace S47FreeformTerminal
      +SVerticalBox::Slot().FillHeight(1).Padding(0,6,0,0)[Scroll.ToSharedRef()]
      +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[SNew(SBox).HeightOverride(PromptTall)[Say]]
      +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[SNew(SBox).HeightOverride(KeysTall).Clipping(EWidgetClipping::ClipToBounds)
-      [SNew(SBorder).BorderImage(Outline()).BorderBackgroundColor(LineNow).Padding(FMargin(10,0)).VAlign(VAlign_Center)[KeyRow]]]]]
+      [SNew(SBorder).BorderImage(Outline()).BorderBackgroundColor(LineNow).Padding(FMargin(10,0)).VAlign(VAlign_Center)
+       [SNew(SOverlay)+SOverlay::Slot()[KeyboardKeys]+SOverlay::Slot()[PadKeys]]]]]]
     +SOverlay::Slot()[Fx]];
   }
   virtual bool SupportsKeyboardFocus()const override{return true;}
   virtual FReply OnKeyDown(const FGeometry&,const FKeyEvent& E)override
   {
+   if(E.IsRepeat()&&(E.GetKey()==EKeys::Gamepad_LeftShoulder||E.GetKey()==EKeys::Gamepad_RightShoulder))return FReply::Handled();
    // (the handler may build the screen again; nothing of this widget is touched after it)
    const TFunction<bool(const FKey&)> Fn=KeyFn;
    if(Fn&&Fn(E.GetKey())){Key(2);return FReply::Handled();}
@@ -646,9 +710,9 @@ namespace S47FreeformTerminal
   if(WhyGrey.IsSet()){NextWhy=WhyGrey;const FW Inner=Big(V,Action,Kind,Enabled);return Why(Inner,Enabled,WhyGrey);}
   const FButtonStyle* S=Kind==2?&FilledStyle():Kind==1?&PrimaryStyle():&OutlineStyle();
   const TAttribute<FString> Reason=TakeWhy();
-  return Refusable(SNew(SButton).ButtonStyle(S).ContentPadding(FMargin(16,9)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Kind]{Act(Kind?1:0,Action);return FReply::Handled();})
+  return Refusable(Lead(SNew(SButton).ButtonStyle(S).ContentPadding(FMargin(16,9)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Kind]{Act(Kind?1:0,Action);return FReply::Handled();})
    [SNew(STextBlock).Text_Lambda([V]{return FText::FromString(V.Get());}).Font(S47Style::Mono(28)).Justification(ETextJustify::Center).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())
-    .ColorAndOpacity_Lambda([Kind,Enabled,OffNow=OffText(),AmberNow=Amber,GreenNow=Green]{return FSlateColor(!Enabled.Get()?OffNow:Kind==2?Ink:Kind==1?AmberNow:GreenNow);})],Enabled,Reason);
+    .ColorAndOpacity_Lambda([Kind,Enabled,OffNow=OffText(),AmberNow=Amber,GreenNow=Green]{return FSlateColor(!Enabled.Get()?OffNow:Kind==2?Ink:Kind==1?AmberNow:GreenNow);})],Kind==1),Enabled,Reason);
  }
  FW Picture(UTexture2D* Image,float Width,const FString& Caption,bool bSelected,TFunction<void()> Action,bool bDue)
  {
@@ -815,19 +879,21 @@ namespace S47FreeformTerminal
  {
  public:
   SLATE_BEGIN_ARGS(STuneZoom){} SLATE_END_ARGS()
-  TFunction<FS47Rx()> Rx;TFunction<FS47Profile()> Card;TFunction<double()> Q;
+  TFunction<FS47Rx()> Rx;TFunction<FS47Profile()> Card;TFunction<double()> Q;TFunction<FTuneLook()> Look;
   void Construct(const FArguments&){ForceVolatile(true);}
   virtual FVector2D ComputeDesiredSize(float)const override{return FVector2D(1100,190);}
   virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool)const override
   {
    const FVector2f S(G.GetLocalSize());const float X0=60,Y0=26,W=S.X-X0-10,H=S.Y-Y0-28;
    const FS47Rx R=Rx?Rx():FS47Rx();const FS47Profile P=Card?Card():R.Profile();const double Quality=R.bPowered&&Q?FMath::Clamp(Q(),0.,1.):0.;
-   const double Half=FMath::Max(.04,P.FTol*5),Lo=P.F-Half;
+   // TUNE-VARIETY-20261124: the job's own look; the window is shifted so the target stands at its own place in it
+   const FTuneLook V=Look?Look():FTuneLook();
+   const double Half=FMath::Max(.04,P.FTol*5),Lo=P.F-Half-(V.bOn?double(V.Place)*Half:0.);
    auto Fx=[&](double F){return X0+float((F-Lo)/(2*Half))*W;};
    for(int32 I=0;I<=3;++I){const float Y=Y0+H*I/3;Lines(Out,L,G,{{X0,Y},{X0+W,Y}},Dim,1);}
    for(int32 I=0;I<=8;++I)
    {
-    const float X=X0+W*I/8;Lines(Out,L,G,{{X,Y0},{X,Y0+H}},I==4?Line:Dim,1);
+    const float X=X0+W*I/8;Lines(Out,L,G,{{X,Y0},{X,Y0+H}},I==4&&!V.bOn?Line:Dim,1); // (a varied window has no bright centre line: the target is not there)
     // (round 2, 13 November: the receiver's small words did not read on the glass; these are the next step's size now)
     if(I%2==0){const float Wide=S47RxLook::TextWide(8,RxSmall);Text2(Out,L,G,S47RxLook::Num(Lo+2*Half*I/8,3),X-(I==8?Wide:I==0?0.f:Wide*.5f),Y0+H+3,RxSmall,Green*.85f);}
    }
@@ -840,13 +906,104 @@ namespace S47FreeformTerminal
    const float Bw=FMath::Clamp(float(R.Bandwidth/1000./(2*Half)*W),2.f,W);
    const float B0=FMath::Clamp(Tune-Bw*.5f,X0,X0+W),B1=FMath::Clamp(Tune+Bw*.5f,X0,X0+W);
    if(B1>B0)FSlateDrawElement::MakeBox(Out,L+1,G.ToPaintGeometry(FVector2f(B1-B0,H),FSlateLayoutTransform(FVector2f(B0,Y0))),Fill(),ESlateDrawEffect::None,FLinearColor(.1f,.5f,.2f,.12f));
+   // SIGNAL-EXT-05 (S47SignalInstrument.h): the neighbour station at its own frequency, a narrow spike while it keys on the monitor's
+   // clock (the same marks the monitor plays when the band reaches it); with Calm flashes it stands down, as the rest does
+   S47SignalInstrument::FNow Heard;
+   const bool bKey=!CalmNow()&&S47SignalInstrument::On()&&S47SignalInstrument::HeardNow(Heard)&&S47SignalInstrument::NeighbourKeyed(Heard.Audio)>0.f;
+   const double KeyX=bKey?Fx(Heard.NeighbourMhz):-1e9,KeyAmp=bKey?70.*H/200.:0.,KeySigma=FMath::Max(2.5,double(Sigma)*.35);
+   // CROSSTALK-20261125 (S47Crosstalk.h): an unscheduled carrier on the air, a spike of its own while it keys, as tall as it is strong
+   S47Crosstalk::FLive Xt;
+   const bool bXtLive=!CalmNow()&&S47Crosstalk::LiveNow(Xt);
+   // HIVE-MARK-20261203 (s47.hive.Mark; TOTAL-PAKKE.md 2.4 A): the Hive's carrier carries its mark in the sidebands. Week 1 three faint
+   // spurs on the low side, only with the GAIN over 70. Week 2 (the lures) a fourth on the other side, too near and lower: a mirrored
+   // sideband with one line that no real set makes; each spur lifts on its beat of the mark. Week 3 the spike and the spurs rise 0.6 s
+   // before the monitor keys, mirrored, and the noise goes ruler-flat around the carrier (too clean). Week 4 the fourth stands on the
+   // amber TUNED line. Nights 28-29 three, and a gap in the grid where the fourth was. Only the CROSSTALK carrier, never the card's.
+   using S47HiveMark::EStage;
+   const S47HiveMark::FMark Mk=bXtLive&&Xt.bHive?Xt.Mark:S47HiveMark::FMark();
+   const bool bMk=Mk.bShow;
+   const bool bAhead=bMk&&(Mk.Stage==EStage::FourthFirst||Mk.Stage==EStage::FourthIsYou);
+   const bool bXt=bXtLive&&(bAhead?Xt.bKeyedSoon:Xt.bKeyed);
+   // HORROR-CRIT3-20261203 (s47.hive.MarkPlain): with the mark shown in week 2 or 4 the carrier is a clear narrow peak while it is in the
+   // window, half height between its keys; week 1, week 3 (too clean), 28-30 and the mark off exactly as before
+   const bool bPlainMk=S47HiveMark::PlainStage(S47HiveMark::PlainOn(),Mk);
+   // HORROR-CRIT4-20261203 (s47.hive.CleanReads; horror critique 4, change 1): nights 28-29 the carrier and its three in the plain sizes,
+   // so the three read and the gap after them reads as a gap (0: the old sizes, as before)
+   const bool bCleanReads=S47HiveMark::CleanReadsOn();
+   const bool bMissPlain=S47HiveMark::MissingPlain(bCleanReads,Mk);
+   const bool bPlainLook=bPlainMk||bMissPlain;
+   const S47HiveMark::FCarrierLook XtLook=S47HiveMark::CarrierLook(bPlainLook,double(Xt.Level),double(H),bXtLive,bXt,KeySigma);
+   const double XtFull=XtLook.Full;
+   const double XtX=XtLook.bDraw?Fx(Xt.Mhz):-1e9,XtAmp=XtLook.Amp,XtSigma=XtLook.Sigma;
+   const double XtAt=bXtLive?double(Fx(Xt.Mhz)):-1e9,Delta=FMath::Max(double(Fx(Lo+.0008)-Fx(Lo)),KeySigma*1.7);
+   double MarkX[4]={-1e9,-1e9,-1e9,-1e9},MarkH[4]={0,0,0,0},GapX=-1e9;
+   // HORROR-CRIT4-20261203 (s47.hive.CleanReads): week 3's too-clean zone wide, ruler-flat and hard-edged; week 4 and 0 the old soft zone
+   const S47HiveMark::FCleanZone CleanZ=S47HiveMark::CleanZone(bCleanReads,Mk,bAhead,Delta,double(W));
+   // HORROR-CRIT3-20261203 (s47.hive.MarkBigOnce; horror critique 3, change 2): the first lure night it shows here, plain: wider and
+   // taller spurs that read on the glass without the GAIN; every later night as subtle as before
+   const bool bBigMk=bMk&&S47HiveMark::BigNight(S47HiveMark::BigOnceOn(),Mk,Xt.Night,S47HiveMark::FirstShownFrom(S47HiveMark::EChannel::TuneZoom,8));
+   // HORROR-CRIT3-20261203 (s47.hive.MarkRising): week 4 never weaker than week 2: its spurs at least the plain once's, the fourth on the
+   // dial wide enough to show beside the amber TUNED line drawn over it (0: week 2's ordinary plain sizes, as before)
+   const bool bRiseMk=S47HiveMark::RisingStage(S47HiveMark::RisingOn(),bPlainMk,Mk);
+   const double SpurW=bBigMk?S47HiveMark::BigSpurPx:bRiseMk?S47HiveMark::RisingSpurPx:bPlainLook?S47HiveMark::PlainSpurPx:S47HiveMark::SpurPx;
+   double MarkW[4]={SpurW,SpurW,SpurW,SpurW};
+   if(bMk)
+   {
+    const double Full=XtFull;
+    const int32 Beat=S47HiveMark::BeatAt(Mk,Xt.KeyT+(bAhead?.6:0.)),Fourth=S47HiveMark::FourthOf(Mk.Stage);
+    const double Side=Mk.bMirror?1.:-1.; // the three on the low side; mirrored in week 3
+    // (week 4's fourth on the TUNED line only with the dial well off the card's own peak: never a spur on the target)
+    const double PeakWide=double(Sigma)*(!V.bOn?1.:V.Kind==1?.6:V.Kind==2?2.4:.85)*(V.bOn?double(V.Width):1.);
+    const bool bTuneIn=Tune>=X0&&Tune<=X0+W&&FMath::Abs(double(Tune)-double(Peak))>2.*PeakWide;
+    double BeatT[4];float Cents[4],Lens[4];int32 N=0;S47HiveMark::Beats(Mk.Stage,1.,BeatT,Cents,Lens,N);
+    int32 Nth=0;
+    for(int32 I=0;I<N;++I)
+    {
+     const bool bFourth=I==Fourth;
+     MarkX[I]=bFourth?(Mk.bOnPlayer&&bTuneIn?double(Tune):XtAt-Side*.62*Delta):XtAt+Side*Delta*double(++Nth);
+     if(Mk.Stage==EStage::Three)MarkH[I]=R.Gain>70?Full*.15:0.; // (week 1 as before: barely, with the GAIN; Full is the old height there)
+     else MarkH[I]=Full*S47HiveMark::SpurHeightRising(bRiseMk,bPlainLook,bBigMk,bFourth,Beat==I);
+     if(CleanZ.bDeadBetween&&Beat!=I)MarkH[I]=0.; // (HORROR-CRIT4-20261203: week 3 ruler-flat between its beats)
+     if(bRiseMk&&bFourth)MarkW[I]=S47HiveMark::RisingFourthPx;
+    }
+    if(Mk.Stage==EStage::Missing)GapX=XtAt-Side*.62*Delta;
+   }
+   if(GapX>X0&&GapX<X0+W)Rect(Out,L+1,G,FVector2f(float(GapX)-1.5f,Y0),FVector2f(3.f,H),Black,true); // (the empty place: a break in the grid)
+   // HORROR-CRIT3-20261203 (s47.hive.HonestNotice): the mark really drawn in the window this frame (the Hive's noticing on TUNE)
+   {
+    bool bDrawnMk=false;for(int32 K=0;K<4;++K)bDrawnMk|=MarkH[K]>0&&MarkX[K]>X0&&MarkX[K]<X0+W;
+    if(bDrawnMk)S47Crosstalk::NoteMarkDrawn();
+   }
    TArray<FVector2f> Trace;Trace.Reserve(241);
+   // TUNE-VARIETY-20261124: the kind's shape and the job's own figures. The highest point is always the target's: the lobe and the
+   // spurs stay well under the locked peak and well away from the hold window, so finding the peak stays the same skill.
+   const double Shape=!V.bOn?1.:V.Kind==1?.6:V.Kind==2?2.4:.85;
+   const double PeakSigma=double(Sigma)*Shape*(V.bOn?double(V.Width):1.),CoreSigma=double(Sigma)*.7*(V.bOn?double(V.Width):1.);
+   const double Sway=V.bOn?.5*FMath::Sin(T*FMath::Abs(double(V.Drift))*1.3):0.;
+   const double LobeX=Peak+(double(V.LobeAt)+Sway)*double(Sigma)*FMath::Max(1.,Shape),Run=V.bOn?double(V.Drift)*T*40.:0.;
    for(int32 I=0;I<=240;++I)
    {
-    const double X=X0+W*I/240.,Noise=(FMath::Sin(X*.31+T*5)*2+FMath::Sin(X*.97+T*9)*3+FMath::Sin(I*12.9898+T*13)*1.5)*(R.Bandwidth/35+.2)*H/220;
+    const double X=X0+W*I/240.,Xn=V.bOn?X*double(V.Grain)-Run:X;
+    const double Noise=(FMath::Sin(Xn*.31+T*5)*2+FMath::Sin(Xn*.97+T*9)*3+FMath::Sin(I*12.9898+T*13)*1.5)*(R.Bandwidth/35+.2)*H/220*(V.bOn?double(V.Floor):1.);
     // The peak is what the dishes hear, so it follows the lock; a dial far off it hardly shows, one on it stands up.
-    const double Amp=(8+130*Quality*(.35+.65*R.Gain/100))*H/200;
-    const double Y=Y0+H*.82-Noise-Amp*FMath::Exp(-FMath::Square((X-Peak)/Sigma));
+    const double Amp=(8+130*Quality*(.35+.65*R.Gain/100))*H/200*(V.bOn?double(V.Strength):1.);
+    double Signal=Amp*FMath::Exp(-FMath::Square((X-Peak)/PeakSigma));
+    if(V.bOn&&V.Kind==2)Signal=Amp*(.55*FMath::Exp(-FMath::Square((X-Peak)/PeakSigma))+.45*FMath::Exp(-FMath::Square((X-Peak)/CoreSigma)));
+    if(V.bOn&&V.LobeGain>0)Signal+=Amp*double(V.LobeGain)*FMath::Exp(-FMath::Square((X-LobeX)/(PeakSigma*.8)));
+    for(int32 K=0;V.bOn&&K<V.Spurs&&K<2;++K)
+    {
+     const double SpurX=X0+W*(.5+.5*double(V.SpurAt[K]));
+     Signal+=double(V.SpurGain[K])*H/200*(.75+.25*FMath::Sin(T*(7.+3*K)+K))*FMath::Exp(-FMath::Square((X-SpurX)/2.2));
+    }
+    // HIVE-MARK-20261203: too clean around its carrier from week 3; its sidebands
+    const double Clean=S47HiveMark::CleanAt(CleanZ,FMath::Abs(X-XtAt)); // (HORROR-CRIT4-20261203: CleanZone; 0 the old soft ramp exactly)
+    double Spurs=0;for(int32 K=0;K<4;++K)if(MarkH[K]>0)Spurs+=MarkH[K]*FMath::Exp(-FMath::Square((X-MarkX[K])/MarkW[K]));
+    double Y=Y0+H*.82-Noise*(1.-Clean)-Signal-Spurs-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma))-XtAmp*FMath::Exp(-FMath::Square((X-XtX)/XtSigma));
+    // HORROR-CRIT4-20261203 (s47.hive.CleanReads): nights 28-29, where the fourth should stand the floor drops flat for one beat spacing:
+    // no noise and no spur there, but the carrier's own term is kept whole (its flank runs into the gap), so the reading is a clean peak
+    // and a flat gap beside it; the card's own peak and the neighbour's key still draw. The gap begins two of the carrier's widths clear
+    // of it, so no step falls on the carrier's flank
+    if(bMissPlain&&S47HiveMark::InGap(X,GapX,Delta)&&FMath::Abs(X-XtAt)>=2.*XtSigma)Y=Y0+H*(.82+S47HiveMark::GapDipK)-Signal-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma))-XtAmp*FMath::Exp(-FMath::Square((X-XtX)/XtSigma));
     Trace.Add(FVector2f(float(X),FMath::Clamp(float(Y),Y0+2,Y0+H-2)));
    }
    Lines(Out,L+1,G,Trace,FLinearColor(.25f,.8f,.35f,.18f),4);Lines(Out,L+2,G,Trace,Green,1.6f);
@@ -855,7 +1012,26 @@ namespace S47FreeformTerminal
    if(In)
    {
     Lines(Out,L+3,G,{{Tune,Y0},{Tune,Y0+H}},Amber,2.5f);
-    Text2(Out,L+3,G,TEXT("TUNED ")+S47RxLook::Num(R.Frequency,3),FMath::Clamp(Tune+8,X0,X0+W-140),Y0+H-26,RxSmall,Amber);
+    const float TX=FMath::Clamp(Tune+8,X0,X0+W-140),TY=Y0+H-26;
+    // HIVE-MARK-20261203 (TOTAL-PAKKE.md 2.4 C): week 3, the dial held on the Hive's carrier: once a cycle of its mark (7.5 s), for a
+    // blink of a few frames (0.07 s), the last digit is a shape that is no digit (a, b, c, d lit, no g: a closed hook) and the point
+    // stands one place early
+    if(bXtLive&&Xt.bFalseDigit&&FMath::Fmod(FMath::Max(0.,Xt.KeyT),S47HiveMark::CycleS)>=S47HiveMark::CycleS-S47HiveMark::FalseDigitS()) // (HORROR-CRIT3-20261203: 0.3 s with s47.hive.MarkBigOnce)
+    {
+     FString Fig=S47RxLook::Num(R.Frequency,3);
+     const int32 Dot=Fig.Find(TEXT("."));
+     if(Dot>0){Fig.RemoveAt(Dot);Fig.InsertAt(Dot-1,TEXT('.'));}
+     if(Fig.Len()>0)Fig[Fig.Len()-1]=TEXT(' ');
+     Text2(Out,L+3,G,TEXT("TUNED ")+Fig,TX,TY,RxSmall,Amber);
+     const float Gx=TX+S47RxLook::TextWide(6+Fig.Len()-1,RxSmall),Gw=S47RxLook::TextWide(1,RxSmall),Gh=float(RxSmall);
+     const uint8 Seg=S47HiveMark::FalseDigit();
+     const FVector2f A0(Gx+.18f*Gw,TY+.14f*Gh),A1(Gx+.82f*Gw,TY+.14f*Gh),Mid(Gx+.82f*Gw,TY+.5f*Gh),D1(Gx+.82f*Gw,TY+.86f*Gh),D0(Gx+.18f*Gw,TY+.86f*Gh);
+     if(Seg&1)Lines(Out,L+4,G,{A0,A1},Amber,2.f);
+     if(Seg&2)Lines(Out,L+4,G,{A1,Mid},Amber,2.f);
+     if(Seg&4)Lines(Out,L+4,G,{Mid,D1},Amber,2.f);
+     if(Seg&8)Lines(Out,L+4,G,{D1,D0},Amber,2.f);
+    }
+    else Text2(Out,L+3,G,TEXT("TUNED ")+S47RxLook::Num(R.Frequency,3),TX,TY,RxSmall,Amber);
    }
    else
    {
@@ -872,8 +1048,41 @@ namespace S47FreeformTerminal
    return L+5;
   }
  };
- FW TuneZoom(TFunction<FS47Rx()> Receiver,TFunction<FS47Profile()> Card,TFunction<double()> Quality,float Height)
- {const auto W=SNew(STuneZoom);W->Rx=Receiver;W->Card=Card;W->Q=Quality;return SNew(SBox).HeightOverride(Height)[W];}
+ FW TuneZoom(TFunction<FS47Rx()> Receiver,TFunction<FS47Profile()> Card,TFunction<double()> Quality,float Height,TFunction<FTuneLook()> Look)
+ {const auto W=SNew(STuneZoom);W->Rx=Receiver;W->Card=Card;W->Q=Quality;W->Look=Look;return SNew(SBox).HeightOverride(Height)[W];}
+ // TUNE-VARIETY-20261124
+ int32 TuneKind(int32 Source){return Source==1?1:Source==2?2:0;}
+ FTuneLook TuneLook(uint32 Seed,int32 Source,bool bOn)
+ {
+  FTuneLook V;V.Kind=TuneKind(Source);if(!bOn)return V;
+  V.bOn=true;FRandomStream R(int32(Seed^0x5455u));
+  const auto Sign=[&R]{return R.FRand()<.5f?-1.f:1.f;};
+  V.Place=Sign()*FMath::Lerp(.15f,.6f,R.FRand());
+  V.Width=FMath::Lerp(.75f,1.4f,R.FRand());V.Strength=FMath::Lerp(.8f,1.15f,R.FRand());
+  if(R.FRand()<.6f){V.LobeAt=Sign()*FMath::Lerp(2.6f,4.2f,R.FRand());V.LobeGain=FMath::Lerp(.18f,.38f,R.FRand());}
+  V.Drift=Sign()*FMath::Lerp(.15f,.6f,R.FRand());
+  V.Floor=FMath::Lerp(.7f,1.4f,R.FRand());V.Grain=FMath::Lerp(.6f,1.6f,R.FRand());
+  // spurs: across the window, but never within a fifth of it of the target (Place is where the target stands)
+  V.Spurs=R.RandRange(0,2);
+  for(int32 K=0;K<V.Spurs;++K)
+  {
+   float At=0;for(int32 Try=0;Try<8;++Try){At=FMath::Lerp(-.95f,.95f,R.FRand());if(FMath::Abs(At-V.Place)>=.4f)break;}
+   if(FMath::Abs(At-V.Place)<.4f)At=V.Place>0?V.Place-.5f:V.Place+.5f;
+   V.SpurAt[K]=FMath::Clamp(At,-.95f,.95f);V.SpurGain[K]=FMath::Lerp(10.f,22.f,R.FRand());
+  }
+  return V;
+ }
+ bool FTuneLook::Same(const FTuneLook& O)const
+ {
+  return bOn==O.bOn&&Kind==O.Kind&&Place==O.Place&&Width==O.Width&&Strength==O.Strength&&LobeAt==O.LobeAt&&LobeGain==O.LobeGain&&Drift==O.Drift
+   &&Floor==O.Floor&&Grain==O.Grain&&Spurs==O.Spurs&&SpurAt[0]==O.SpurAt[0]&&SpurAt[1]==O.SpurAt[1]&&SpurGain[0]==O.SpurGain[0]&&SpurGain[1]==O.SpurGain[1];
+ }
+ float FTuneLook::Apart(const FTuneLook& O)const
+ {
+  // by eye: the target's place counts most (a fifth of the window is plain), then the width, the lobe, the floor and the spurs
+  return FMath::Abs(Place-O.Place)/.2f+FMath::Abs(Width-O.Width)/.25f+FMath::Abs(LobeGain-O.LobeGain)/.15f+FMath::Abs(Floor-O.Floor)/.35f
+   +(Spurs!=O.Spurs?1.f:0.f)+(FMath::Sign(Drift)!=FMath::Sign(O.Drift)?.5f:0.f)+(Kind!=O.Kind?2.f:0.f);
+ }
  // D48-20261110 (D46-14): a grid of tube-green cells, time across and low frequency at the foot. Brightest cells go amber.
  class SSpectrogram:public SLeafWidget
  {
@@ -912,7 +1121,48 @@ namespace S47FreeformTerminal
   // Over the plot the tube draws its own cursor: a wide, thin frame far from the source that closes into a small bright square
   // as the pointer nears it, amber on it, while a quiet search tick quickens and rises. Freeform only (OnAim set).
   FVector2f HoverLocal=FVector2f::ZeroVector;FVector2D HoverAzEl=FVector2D::ZeroVector;double MovedAt=-10;mutable double NextProbe=0;
+  // TRACK-PEAK-20261124: the lock on the source, heard as an even tick for ProbeHold seconds from the moment the marker reaches it
+  mutable bool bLockSeen=false,bWasOn=false;mutable double LockAt=-100,NextHold=0;
+  bool bPadAim=false,bFineAim=false;
   void Construct(const FArguments&){ForceVolatile(true);}
+  virtual bool SupportsKeyboardFocus()const override{return bool(OnAim);}
+  virtual void OnFocusLost(const FFocusEvent& E)override
+  {
+   bPadAim=false;
+   SLeafWidget::OnFocusLost(E);
+  }
+  virtual FReply OnKeyDown(const FGeometry&,const FKeyEvent& E)override
+  {
+   if(!OnAim||!Target)return FReply::Unhandled();
+   const FKey K=E.GetKey();
+   if(K==EKeys::Gamepad_FaceButton_Bottom)
+   {
+    if(!E.IsRepeat()){bPadAim=!bPadAim;Key(3);}
+    return FReply::Handled();
+   }
+   if(!bPadAim)return FReply::Unhandled();
+   if(K==EKeys::Gamepad_FaceButton_Left)
+   {
+    if(!E.IsRepeat()){bFineAim=!bFineAim;Key(3);}
+    return FReply::Handled();
+   }
+   FVector2D Direction=FVector2D::ZeroVector;
+   if(K==EKeys::Gamepad_DPad_Left)Direction.X=-1;
+   if(K==EKeys::Gamepad_DPad_Right)Direction.X=1;
+   if(K==EKeys::Gamepad_DPad_Up)Direction.Y=1;
+   if(K==EKeys::Gamepad_DPad_Down)Direction.Y=-1;
+   if(Direction.IsZero())return FReply::Unhandled();
+   // Use the larger step to move away from a marker already snapped to the source.
+   const double Step=bFineAim&&!(OnTarget&&OnTarget())?1.:5.;
+   const FVector2D Before=Target();
+   OnAim(Before+Direction*Step);
+   if(NearSource&&Target()!=Before&&!(OnTarget&&OnTarget())&&Now()>=NextProbe)
+   {
+    Probe(float(NearSource(Target())));
+    NextProbe=Now()+.13;
+   }
+   return FReply::Handled();
+  }
   virtual FVector2D ComputeDesiredSize(float)const override{return FVector2D(560,360);}
   FVector2D AzElAt(const FGeometry& G,const FVector2D& Screen)const
   {
@@ -925,7 +1175,7 @@ namespace S47FreeformTerminal
   void Track(const FGeometry& G,const FVector2D& Screen){HoverLocal=FVector2f(G.AbsoluteToLocal(Screen));HoverAzEl=AzElAt(G,Screen);MovedAt=Now();}
   float Near()const{return NearSource?FMath::Clamp(float(NearSource(HoverAzEl)),0.f,1.f):0.f;}
   virtual FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E)override
-  {if(!OnAim||E.GetEffectingButton()!=EKeys::LeftMouseButton)return FReply::Unhandled();Key(3);Track(G,E.GetScreenSpacePosition());AimFrom(G,E.GetScreenSpacePosition());return FReply::Handled();}
+  {if(!OnAim||E.GetEffectingButton()!=EKeys::LeftMouseButton)return FReply::Unhandled();bPadAim=false;Key(3);Track(G,E.GetScreenSpacePosition());AimFrom(G,E.GetScreenSpacePosition());return FReply::Handled();}
   // A drag is heard through the search tick, never flashed and never keyed on every move.
   virtual FReply OnMouseMove(const FGeometry& G,const FPointerEvent& E)override
   {
@@ -940,6 +1190,13 @@ namespace S47FreeformTerminal
    // Half-sky plot: zenith at the centre of the base line, horizon on the rim,
    // azimuth 0 to 180 degrees around the arc, elevation rings at 0, 30 and 60 degrees.
    const FVector2f S(G.GetLocalSize());const float R=FMath::Min(S.X*.5f-26,S.Y-96);const FVector2f C(S.X*.5f,S.Y-44);
+   if(OnAim&&S47Gamepad::UsingGamepad())
+   {
+    const bool bFocus=HasAnyUserFocus().IsSet();
+    if(bFocus)Rect(Out,L,G,FVector2f(2,2),S-FVector2f(4,4),Amber,false);
+    const FString Hint=bPadAim?FString::Printf(TEXT("D-PAD AIM %d°   X STEP   A DONE"),bFineAim&&!(OnTarget&&OnTarget())?1:5):FString(TEXT("A AIM ARRAY"));
+    Text2(Out,L+1,G,Hint,12,S.Y-22,16,bFocus?Amber:Green);
+   }
    auto At=[&](FVector2D AzEl){const double Az=FMath::Clamp(AzEl.X,0.,180.),El=FMath::Clamp(AzEl.Y,0.,90.);const double Th=PI*(1-Az/180.),Rr=R*(90-El)/90;return C+FVector2f(float(FMath::Cos(Th)*Rr),float(-FMath::Sin(Th)*Rr));};
    for(const double El:{0.,30.,60.})
    {
@@ -986,7 +1243,15 @@ namespace S47FreeformTerminal
     Rect(Out,L+4,G,P-FVector2f(1.5f,1.5f),FVector2f(3,3),Col,true);
     // slow ticks far off, a fast chatter close in; only while the hand moves, so a resting pointer is quiet
     if(T>NextProbe+1)NextProbe=T;
-    if(T-MovedAt<.6&&ProbeSink&&T>=NextProbe){ProbeSink(N);NextProbe=T+FMath::Lerp(.46,.07,FMath::Pow(double(N),1.6));}
+    if(T-MovedAt<.6&&ProbeSink&&T>=NextProbe&&!(bMarkerOn&&T-LockAt<ProbeHold)){ProbeSink(N);NextProbe=T+FMath::Lerp(.46,.07,FMath::Pow(double(N),1.6));}
+   }
+   // TRACK-PEAK-20261124: the lock holds an even tick for a moment, hand moving or not (a page opened on the source is no new lock)
+   if(OnAim&&ProbeSink&&ProbeHold>0)
+   {
+    if(!bLockSeen){bLockSeen=true;bWasOn=bMarkerOn;}
+    else if(bMarkerOn&&!bWasOn){LockAt=T;NextHold=T;}
+    bWasOn=bMarkerOn;
+    if(bMarkerOn&&T-LockAt<ProbeHold&&T>=NextHold){ProbeSink(1.f);NextHold=T+ProbeHoldGap;}
    }
    Lines(Out,L+1,G,{{10,14},{26,14}},Amber,2.5f);Lines(Out,L+1,G,{{18,6},{18,22}},Amber,2.5f);Text2(Out,L+1,G,OnAim?FString(TEXT("YOUR MARKER")):TEXT("TARGET ")+Source.Left(12),34,3,18,Green);
    Rect(Out,L+1,G,FVector2f(12,32),FVector2f(12,12),Green,false);Text2(Out,L+1,G,TEXT("ARRAY (CURRENT)"),34,28,18,Green);
@@ -1001,9 +1266,20 @@ namespace S47FreeformTerminal
  {
  public:
   SLATE_BEGIN_ARGS(SFivePoint){} SLATE_END_ARGS()
-  TFunction<int32()> Done;TFunction<bool()> Running,Required;
+  TFunction<int32()> Done;TFunction<bool()> Running,Required;TFunction<void(int32)> Pick;
   void Construct(const FArguments&){ForceVolatile(true);}
   virtual FVector2D ComputeDesiredSize(float)const override{return FVector2D(300,230);}
+  // LOOP-DESK-20261120: a click on (or near) a point of the cross is that point's
+  virtual FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E)override
+  {
+   if(!Pick||E.GetEffectingButton()!=EKeys::LeftMouseButton)return FReply::Unhandled();
+   const FVector2f S(G.GetLocalSize());const FVector2f C(S.X*.5f,S.Y*.5f+4);const float Dx=S.X*.36f,Dy=S.Y*.33f;
+   const FVector2f P[5]={C+FVector2f(0,-Dy),C+FVector2f(0,Dy),C+FVector2f(Dx,0),C+FVector2f(-Dx,0),C};
+   const FVector2f At(G.AbsoluteToLocal(E.GetScreenSpacePosition()));
+   int32 Best=-1;float Closest=40.f;for(int32 I=0;I<5;++I){const float D=FVector2f::Distance(At,P[I]);if(D<Closest){Closest=D;Best=I;}}
+   if(Best<0)return FReply::Unhandled();
+   Key(0);Pick(Best);return FReply::Handled();
+  }
   virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool)const override
   {
    const FVector2f S(G.GetLocalSize());const FVector2f C(S.X*.5f,S.Y*.5f+4);const float Dx=S.X*.36f,Dy=S.Y*.33f;
@@ -1024,8 +1300,8 @@ namespace S47FreeformTerminal
    return L+3;
   }
  };
- FW FivePoint(TFunction<int32()> Done,TFunction<bool()> Running,TFunction<bool()> Required)
- {const auto W=SNew(SFivePoint);W->Done=Done;W->Running=Running;W->Required=Required;return SNew(SBox).HeightOverride(230)[W];}
+ FW FivePoint(TFunction<int32()> Done,TFunction<bool()> Running,TFunction<bool()> Required,TFunction<void(int32)> Pick)
+ {const auto W=SNew(SFivePoint);W->Done=Done;W->Running=Running;W->Required=Required;W->Pick=Pick;return SNew(SBox).HeightOverride(230)[W];}
 
  class SAntennaCell:public SLeafWidget
  {
@@ -1033,6 +1309,14 @@ namespace S47FreeformTerminal
   SLATE_BEGIN_ARGS(SAntennaCell){} SLATE_END_ARGS()
   TFunction<FString()> Label;TFunction<int32()> State;TFunction<void()> Click;
   void Construct(const FArguments&){ForceVolatile(true);}
+  virtual bool SupportsKeyboardFocus()const override{return bool(Click);}
+  virtual FReply OnKeyDown(const FGeometry&,const FKeyEvent& E)override
+  {
+   const FKey K=E.GetKey();
+   if(!Click||(K!=EKeys::Gamepad_FaceButton_Bottom&&K!=EKeys::Enter&&K!=EKeys::SpaceBar))return FReply::Unhandled();
+   if(!E.IsRepeat()){Key(0);Click();}
+   return FReply::Handled();
+  }
   virtual FVector2D ComputeDesiredSize(float)const override{return FVector2D(64,64);}
   virtual FReply OnMouseButtonDown(const FGeometry&,const FPointerEvent& E)override{if(E.GetEffectingButton()==EKeys::LeftMouseButton&&Click){Key(0);Click();return FReply::Handled();}return FReply::Unhandled();}
   virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool)const override
@@ -1042,7 +1326,8 @@ namespace S47FreeformTerminal
    Rect(Out,L,G,FVector2f(2,2),S-FVector2f(4,4),C,Filled);if(Filled)Rect(Out,L+1,G,FVector2f(2,2),S-FVector2f(4,4),C,false);
    const FString T=Label?Label():FString();const float Tw=float(T.Len())*12.f;
    Text2(Out,L+2,G,T,(S.X-Tw)*.5f,(S.Y-30)*.5f,26,Filled?Ink:C);
-   return L+3;
+   if(Click&&HasAnyUserFocus().IsSet())Rect(Out,L+3,G,FVector2f(0,0),S,Amber,false);
+   return L+4;
   }
  };
  FW AntennaGrid(int32 Count,TFunction<FString(int32)> LabelOf,TFunction<int32(int32)> State,TFunction<void(int32)> Pick)
@@ -1051,10 +1336,39 @@ namespace S47FreeformTerminal
   for(int32 I=0;I<Count;++I)
   {
    const auto Cell=SNew(SAntennaCell);Cell->Label=[LabelOf,I]{return LabelOf?LabelOf(I):FString::Printf(TEXT("S%02d"),I+1);};Cell->State=[State,I]{return State?State(I):0;};
-   Cell->Click=[Pick,I]{if(Pick)Pick(I);};
+   if(Pick)Cell->Click=[Pick,I]{Pick(I);};
    Grid->AddSlot(I%9,I/9).HAlign(HAlign_Fill).VAlign(VAlign_Fill)[SNew(SBox).MinDesiredWidth(64).HeightOverride(66)[Cell]];
   }
   return Grid;
+ }
+ static bool PadControlsSelfTest(TArray<FString>& Report)
+ {
+  const auto Event=[](FKey K,bool bRepeat=false){return FKeyEvent(K,FModifierKeysState(),0,bRepeat,0,0);};
+  const FGeometry Geometry;
+  FVector2D Aim(40,40);
+  const auto Plot=SNew(SSkyPlot);
+  Plot->Target=[&Aim]{return Aim;};
+  Plot->OnAim=[&Aim](FVector2D At){Aim=At;};
+  const auto PlotKey=[&](FKey K){return Plot->OnKeyDown(Geometry,Event(K)).IsEventHandled();};
+  const bool bStartsInNavigation=!PlotKey(EKeys::Gamepad_DPad_Right);
+  PlotKey(EKeys::Gamepad_FaceButton_Bottom);
+  const bool bCoarse=PlotKey(EKeys::Gamepad_DPad_Right)&&Aim==FVector2D(45,40);
+  PlotKey(EKeys::Gamepad_FaceButton_Left);
+  const bool bFine=PlotKey(EKeys::Gamepad_DPad_Up)&&Aim==FVector2D(45,41);
+  PlotKey(EKeys::Gamepad_FaceButton_Bottom);
+  const bool bAim=bStartsInNavigation&&bCoarse&&bFine&&!PlotKey(EKeys::Gamepad_DPad_Up);
+
+  int32 Picks=0;
+  const auto Cell=SNew(SAntennaCell);
+  const bool bReadOnly=!Cell->SupportsKeyboardFocus();
+  Cell->Click=[&Picks]{++Picks;};
+  const bool bSelectable=Cell->SupportsKeyboardFocus();
+  Cell->OnKeyDown(Geometry,Event(EKeys::Gamepad_FaceButton_Bottom));
+  Cell->OnKeyDown(Geometry,Event(EKeys::Gamepad_FaceButton_Bottom,true));
+  const bool bGrid=bReadOnly&&bSelectable&&Picks==1;
+  Report.Add(bAim?TEXT("ok freeform terminal: A enters and exits array aim; D-pad moves both axes and X changes the step"):TEXT("FAIL freeform terminal: array aim mode, direction or step"));
+  Report.Add(bGrid?TEXT("ok freeform terminal: only selectable antennas take focus; A selects once"):TEXT("FAIL freeform terminal: antenna input or focus"));
+  return bAim&&bGrid;
  }
  // D45-20261110: the reel deck's faceplate (see the header). The header row is Frame's own, kept apart so that the glass's frame
  // can change without the deck; the body sits in a clipping box of the faceplate's height and never scrolls.

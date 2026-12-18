@@ -1,0 +1,3 @@
+{
+ "_doc": "TOWN-REMODEL-20261118. One contract per rebuilt Caliche building, read by S47TownRemodel: cinema.json, radio.json, feed.json, sheriff.json. Written by the building's modeller (prepare.py), checked with Tools/townremodel/check_contract.py. Schema: Tools/townremodel/CONTRACT_SCHEMA.md. A building without its file here keeps the old building. This file is not a contract."
+}

@@ -31,6 +31,14 @@ public:
   double K=1;             // 0: out. Above 1 at the very end of being taken.
   double Seconds=0;       // drives the dust
   bool bThroughRoof=false; // a shut room, once they are held: it comes down on them all the same
+  // T16-14 (s47.look.OutsideShafts), read when it first comes on: the room's lamps and SARO's power are left as they are (a visit held
+  // off with the lights on; the big night, whose own power runs its own course). bNoCore: nothing drawn out there (the big night's light
+  // is kilometres off, on the land; a ball outside the glass would put it in the yard).
+  bool bKeepLamps=false;
+  bool bNoCore=false;
+  // UFO-CLOSE-20261203 (S47UfoClose's light at SARO's windows): the lamps near the room go out, but SARO's power is not this light's to
+  // cut or give back (a cut someone else makes while it lasts stays theirs). Default false: as before.
+  bool bKeepPower=false;
  };
  void Show(const FFrame& Frame);
  // Out, and the lamps and the renderer as they were. The air has its own level: see SetAir.
@@ -48,6 +56,15 @@ public:
  static FVector Swept(const FVector& From,const FVector& Aim,double Seconds);
  // A place out in the open from which a straight line reaches Chest, through a window or a door. False: nothing does.
  static bool FindWayIn(US47Main* Main,const FVector& Chest,FVector& OutFrom);
+ // T16-14: the same, but only from the side Toward points to (three's; level), within MaxOffDeg of it, Far metres out (or three
+ // quarters or five quarters of it) and 3.5 to 9 m up: an enormous light far off that way, low over the land, its shafts near level.
+ static bool FindWayInToward(US47Main* Main,const FVector& Chest,const FVector& Toward,double MaxOffDeg,double Far,FVector& OutFrom);
+ // T16-14: s47.look.OutsideShafts, 0 or more: the massive light at SARO's windows in play (a visit held off with the lights on, the big
+ // night seen from inside), as a strength. 0: none, as before.
+ static float OutsideShafts();
+ // T16-14 v3: s47.flood.CinemaCold, 0 to 1. The Plaza cinema's shafts are colder (steel blue, less red and green) than the rest: Base, or Base
+ // pulled toward that when Chest (three's) stands in the cinema's room. 0: as before.
+ static FLinearColor ColdFor(const FVector& Chest,const FLinearColor& Base);
 private:
  static int32 ShownNow;
  US47Main* M=nullptr;
@@ -63,9 +80,9 @@ private:
  int32 DustNext=0;
  struct FHeld{FString Name;float Was=0;};
  TArray<FHeld> HeldCvars;
- bool bShown=false,bPowerCut=false,bFogAsked=false;
+ bool bShown=false,bPowerCut=false,bFogAsked=false,bDoused=false;
  void Hold(const TCHAR* Name,float Want);
- void Acquire(const FVector& Aim);
+ void Acquire(const FFrame& Frame);
  void Release();
  void StepDust(const FFrame& Frame);
  void StepCore(const FFrame& Frame);

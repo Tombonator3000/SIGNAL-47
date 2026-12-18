@@ -130,3 +130,27 @@ Tom 15. november: «CB-lyd ja, vi prøver.» Ekte, lav radiomumling i stedet for
 ## Tillegg 17. november 2026: gratis lydeffekter (FREE-SFX-20261117)
 
 Tom 17. november: «Lyder: bruk mp3, ta de du synes er best, så mange som mulig, ikke nightjar». **I bruk, CC0 1.0, utenfor Git:** 36 klipp fra tolv Freesound-opptak, alle merket CC0 på egen side, i stedet for lyd koden lager: lastebilens alarm (aaron.drh 513942), bank på døra (AUDACITIER 621234, Flem0527 629987), reserveaggregatet (yahsay 842647), fjernskriverens motor (craigsmith 675940), torden langt borte og en lastebil om natta (TRP 572443 og 567745), elektrisk brum uten lydbanken (kyles 453445), hovedkontaktoren (tt_runscript 807384), geigertelleren (parabolix 417424, Lionel 6B), kameralukkeren (cabled_mess 338219), metallbank (LittleLuigi 364785) og et løst vindu (Profispiesser 583058). Spillet leser dem fra `Content/Audio/Raw/night/`; uten filene lages lyden som før. Utsnitt, nivå, behandling og det som ble valgt bort: [`Assets/FREE_SFX_20261117.md`](Assets/FREE_SFX_20261117.md).
+
+## Tillegg 17. november 2026: postjeepen (MAILJEEP-20261117)
+
+Tom 17. november: postbilen av kube og sylinder byttes mot en gratis modell. **I bruk, CC BY 4.0, utenfor Git:** «FREE 1950s American Postal van (based on Jeep)» av Libau Media, <https://sketchfab.com/3d-models/free-1950s-american-postal-van-based-on-jeep-10fccc5140d84ec89575a2af5d8c3294>, lastet ned 17.11.2026 via Sketchfabs API med Toms konto (kilde og `SOURCE.txt` i `~/scratch-bm/free-mailvan-20261117/`). Høyrestyrt jeep av Dispatcher-typen, som US Mail brukte til 1987. Kreditert i rulleteksten og `CREDITS.txt` som endret.
+
+| Ressurs og opphav | Bruk i spillet | Lisens | Endring | Merknad |
+|---|---|---|---|---|
+| «FREE 1950s American Postal van (based on Jeep)», Libau Media | Postbilen (`FS47MailCarModel`), `/Game/Free/MailJeep` | CC BY 4.0 | Dekalen «AMERICA POST 1775–1955», skilt, merker og speedometertekst fjernet; malt hvit med smal rød/blå stripe; hjulene skilt ut; gult takblink lagt til; redusert fra 61k til om lag 30k trekanter; flate materialspor uten teksturer. | Klargjøres av [`Tools/mailjeep/prepare.py`](../../unreal/Signal47/Tools/mailjeep/prepare.py) og importeres av `import_mailjeep.sh`. Uten importen bygger spillet den gamle bilen. |
+
+## Tillegg 3. desember 2026: tallstasjoner (NUMBERS-STATION-20261203)
+
+Eierbeslutning 3. desember: ekte opptak av tallstasjoner kan av og til bryte inn på mottakeren når spilleren søker mellom kanalene (`S47NumbersStation`, `s47.rx.Numbers`). **Lisensregel:** bare filer der lisensen er lest på filens egen side: Wikimedia Commons merket fri bruk (Public Domain) eller Freesound CC0. Ikke The Conet Project, ikke CC BY/CC BY-SA, ikke YouTube. Lisensmalene under er lest i filsidenes kildetekst 3.12.2026 (Commons-API, `prop=revisions`). Hentet 3.12.2026 kl. 19:25 UTC.
+
+**I bruk, fri bruk, i Git via LFS:** fem klipp i `unreal/Signal47/Content/NumbersStation/Audio/` (WAV, 44,1 kHz, 16 bit, mono, høypass 120 Hz, -20 LUFS, 0,3/0,4 s inn-/uttoning). Spillet leser dem fra disk ved første bruk; uten filene spilles ingenting.
+
+| Fil i spillet | Kilde (Commons) | Opphav | Lisens (mal) | Utsnitt | Merknad |
+|---|---|---|---|---|---|
+| `numbers_poacher.wav` | [File:Poacher.ogg](https://commons.wikimedia.org/wiki/File:Poacher.ogg) | Oona Räisänen (Mysid), eget opptak 2007 | Public domain (`PD-self`) | Hele, 26,2 s | Lincolnshire Poacher (E03): engelsk stemme som leser tall, folketonen som intervallsignal. Opptakerens egen frigivelse. |
+| `numbers_buzzer.wav` | [File:UVB-76.ogg](https://commons.wikimedia.org/wiki/File:UVB-76.ogg) | Mysid, eget opptak 2002 | Public domain (`PD-self`) | Hele, 9,3 s | UVB-76 «The Buzzer», summende markør på 4625 kHz. |
+| `numbers_gong.wav` | [File:Gong numbers station.ogg](https://commons.wikimedia.org/wiki/File:Gong_numbers_station.ogg) | Ukjent opphav; kilde Simon Mason, ca. 1988 | Public domain (`PD-ineligible`) | 26–62 s (36 s) | Østtysk «The Gong»: klokkeslag, så maskinstemme med tallgrupper. Tidsriktig (1980-tallet). |
+| `numbers_g06.wav` | [File:12 03 23 1930z G06.ogg](https://commons.wikimedia.org/wiki/File:12_03_23_1930z_G06.ogg) | Sendingsopptak («on-air recording»), 23.3.2012 | Public domain (`PD-ineligible`) | 30–60 s (30 s) | Tysk kvinnestemme (G06) som leser tall. |
+| `numbers_skylark.wav` | [File:V01 Ciocârlia numbers station with interval signal and message.ogg](https://commons.wikimedia.org/wiki/File:V01_Cioc%C3%A2rlia_numbers_station_with_interval_signal_and_message.ogg) | ENIGMA-medlem, før 1991 | Public domain (`PD-ineligible`) | 145–181 s (36 s) | V01 «Ciocârlia»: slutten av intervallmelodien, så stemmen. Tidsriktig. |
+
+Merknad: `PD-ineligible` er Commons' vurdering av at opptaket ikke har vernet innhold (syntetisk eller maskinell stemme, tall, gamle folketoner); `PD-self` er opptakerens egen frigivelse og det sikreste grunnlaget. Utsnittene er valgt etter måling (nivå og spekter), ikke lytting; Tom lytter. Originalene (OGG) ble hentet til en midlertidig mappe og er ikke tatt vare på; sha256: Poacher.ogg `4e6f63ba…5e09`, UVB-76.ogg `a9ceef29…922c`, Gong `99474d79…4157`, G06 `50bcb40e…622f`, V01 `476c69f0…dc79`. Vurdert, ikke brukt: alle CC BY-SA- og CC BY-filer i [Category:Numbers stations](https://commons.wikimedia.org/wiki/Category:Numbers_stations) (bl.a. S06s, S32, V32, Russian Man, flere UVB-76-opptak) og CC0-filer der regelen bare godtar Commons' Public Domain-merke.

@@ -51,7 +51,8 @@ bool FS47Balloon::HaveModel()
  for(const FLay& L:Layout)if(!FPackageName::DoesPackageExist(FString(Folder)+L.Name))return false;
  return true;
 }
-UStaticMesh* FS47Balloon::Piece(const TCHAR* Name) const
+UStaticMesh* FS47Balloon::Piece(const TCHAR* Name) const{return LoadPiece(Name);}
+UStaticMesh* FS47Balloon::LoadPiece(const TCHAR* Name)
 {
  // As FS47FieldLife's TripModel: only with every material bound and collision to answer the use trace; otherwise nothing.
  const FString Package=FString(Folder)+Name;

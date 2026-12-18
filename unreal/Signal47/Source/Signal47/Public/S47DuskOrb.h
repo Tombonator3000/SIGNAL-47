@@ -24,6 +24,8 @@ public:
  int32 VisitLights() const { return Lights; }
  double VisitSeconds() const { return Seconds; }
  int32 VisitSeed() const { return Seed; }
+ // SCEN-ARRAYORBS-20261121: the scenario's third evening has all three in flight (and a fourth of its own over the truck).
+ void SetVisitLights(int32 N) { Lights = FMath::Clamp(N, 1, Count); }
  // Before the first photograph they come every second or third evening; from it, every fourth to seventh, and the nights
  // grow further apart too (M7: a light at every dusk was a timetable, not a visit). Clock: the photograph's, to space from it.
  void Photographed(double Clock=-1);
@@ -70,6 +72,9 @@ public:
  static double ScanLevel(double Age,int32 Index=0,int32 Seed=0);
  // One orb's own fade: the first is there for the whole visit, the others come later and go earlier, each in its own time.
  static double Presence(double Age,int32 Index=0,int32 Seed=0,double VisitLength=Duration);
+ // ORB-ASCENT-20261124: seconds since this one began to leave at the visit's end (where Presence begins its fade), or -1. With
+ // s47.orb.AscentSound 1 the Director draws that as a climb straight up (FS47OrbAscent::Rise, Shown) in place of the fade.
+ static double LeaveAge(double Age,int32 Index=0,int32 Seed=0,double VisitLength=Duration);
  // Over a whole visit, for what a test or a log line says about it.
  struct FFlight { int32 Hops=0; double ShortestHold=0,LongestHold=0,LongestHop=0,Fastest=0,FirstHopAt=0; };
  static FFlight Flight(int32 Index,int32 Seed,double VisitLength=Duration);

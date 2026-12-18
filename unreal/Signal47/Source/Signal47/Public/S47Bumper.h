@@ -60,8 +60,21 @@ namespace S47Bumper
 	float MasterVolumeFrom(const FString& SettingsJson);
 	// A test or tool run gets no tape: unattended, a relaunch (the tape was seen already), or a switch that names a test or a tool
 	// (Test, Shot, Views, Review, Audit, Journey, Smoke, Seconds, Export, Capture, Sweep, Contract, Tour, Probe, Bench, Relaunched).
-	// Every other -S47 switch starts the game for a player (Tom's launchers: -S47Title, -S47DinerV2, -S47FarmV2, -S47Quality, ...).
+	// Every other -S47 switch starts the game for a player (Tom's launchers: -S47Title, -S47FarmV2, -S47Quality, ...).
 	bool IsToolRun(const FString& CommandLine, bool bUnattended);
+	// BUMPER-COVER-20261123: why a long game-thread block is not covered by MoviePlayer (nullptr: it is), checked in this order.
+	const TCHAR* CoverOff(bool bSwitchOff, int32 CVar, bool bShowing, bool bEditor, bool bMoviePlayer, bool bMoviePlaying, bool bSlate);
+	// The tape's paints by a loading thread (MoviePlayer's): how many, and the longest wait between two (from Begin; the gap
+	// still open at the end counts too). The proof in the log that the tape moved, and how smoothly.
+	struct FPaintClock
+	{
+		int32 Paints = 0;
+		double From = 0, Last = 0, Longest = 0;
+		void Begin(double T) { *this = FPaintClock(); From = Last = T; }
+		void Note(double T) { ++Paints; Longest = FMath::Max(Longest, T - Last); Last = T; }
+		double LongestTo(double T) const { return FMath::Max(Longest, T - Last); }
+		double Rate(double T) const { return T > From ? Paints / (T - From) : 0; }
+	};
 	bool SelfTest(TArray<FString>& Out);
 
 	// ---------- the running tape (game thread unless said) ----------
@@ -72,4 +85,26 @@ namespace S47Bumper
 	bool Showing();         // any thread: the picture is on the screen now (the decoder says when it is over)
 	void WhenOver(TFunction<void()> Fn); // at the end or the skip; at once when nothing plays (one waiting call: the last one)
 	TSharedRef<SWidget> MakeLayer();     // the picture, 4:3 in the middle on black, collapsed when it is over
+
+	// BUMPER-COVER-20261123 (Tom 23 Nov: "the intro film lags a lot and stops for 10 seconds"): after the map load all of
+	// AS47HUD::Start (the world's modules, the saves, the town's four rebuilt buildings: 12 s in Tom's 0.9.185 log) runs in one
+	// game-thread frame, and nothing drew the tape; the picture stood still while the sound went on. While an FCover lives,
+	// MoviePlayer's loading thread paints the tape layer alone (black and the 4:3 picture: no text, no UObjects), as it does
+	// during the map load. What runs and its order are unchanged. Nothing is covered when the tape is not on the screen (test
+	// and tool runs never get it), in the editor, when a loading screen already plays, with -S47NoBumperCover or with
+	// s47.startup.BumperCover 0 (exactly as before). Game thread only; it must end in the same frame (a scope in one function).
+	// Ending gives the keyboard focus back to the widget that had it (MoviePlayer's end moves it to the game viewport).
+	class FCover
+	{
+	public:
+		explicit FCover(const TCHAR* InWhere);
+		~FCover() { End(); }
+		FCover(const FCover&) = delete;
+		FCover& operator=(const FCover&) = delete;
+		void End();
+	private:
+		const TCHAR* Where = TEXT("");
+		bool bOn = false;
+		double At = 0;
+	};
 }

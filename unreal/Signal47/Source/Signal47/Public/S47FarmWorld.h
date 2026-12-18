@@ -11,6 +11,8 @@ namespace S47FarmWorld
  FVector HouseOffset(const US47Main* Main);
  FVector HerdOffset(const US47Main* Main);
  FVector RoadToArea(const FString& Area,const FVector& RoadLocal);
+ // UE cm on the visible, non-colliding SARO yard, excluding the sloped perimeter.
+ TOptional<double> VisibleYardZ(const AS47Web* Web,const FVector& PointUE);
  bool InRoadAccess(double RoadX,double RoadZ);
  double FloorRoad(double RoadX,double RoadZ);
  // ALDERETE-V2-20261115: with the feet's road Y, the storey they are on (S47FarmHouseV2::FloorAt); NaN is FloorRoad's ground floor.
@@ -28,7 +30,6 @@ namespace S47FarmWorld
  bool IsGateRemainder(const AS47Web* Web,const UStaticMeshComponent* Component,const UStaticMesh* Source);
  bool GateReady(const US47Main* Main);
  void ReconcileRanch(US47Main* Main);
- void Reconcile(US47Main* Main);
  // The parked truck is an oriented rectangle (three heading: forward is (sin,cos)), tested like FS47DriveController::Hit
  // against obstacles in one frame. Shrink is the drive's own give (.05 wide, .10 long) so a legal park stays legal.
  bool TruckHits(const TArray<FS47Obstacle>& Obstacles,double X,double Z,double Heading,double HalfWidth,double HalfLength,double Shrink=0);

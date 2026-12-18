@@ -1,8 +1,8 @@
-// Unreal-only original 1420 AM station. The closed studio, signs and anomaly proxies retain state.
+// 1420 AM: the web export's old station cut out of the town's shared meshes, under the rebuilt station (S47TownRemodel "radio").
+// REFACTOR-C-20261119 (Tom 19 Nov: «Fjern de gamle byggene»): the old station's own patching went (its studio photograph moved to
+// the old rear wall, its lobby door's use, the buzzer on the old jamb); the rebuilt station hides the photograph, has its own doors
+// and hangs the buzzer (Earl's amDoor) on its own jamb. The cut and the two archival glow sprites stay: the new building needs both.
 #include "S47Web.h"
-#include "S47Inter.h"
-#include "S47Main.h"
-#include "S47Props.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
@@ -12,7 +12,6 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "StaticMeshResources.h"
-#include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47RadioStation, Log, All);
 
@@ -89,20 +88,6 @@ void AS47Web::BuildRadioStation()
 			for (int32 Slot = 0; Slot < Materials.Num(); ++Slot) P.Comp->SetMaterial(Slot, Materials[Slot]);
 		}
 	}
-	// Town.ts baked its old room photograph into a quad directly over the front window. Keep
-	// that dynamic atlas (presenter on duty / empty after sign-off) flush against the studio's
-	// rear wall, so it cannot cut through the room or show its reverse to an interior camera.
-	// build_station.py: back lining centre Blender Y=9.7, thickness .04; its inner face is
-	// world X=8029.68. Put the quad .02 m in front of that face, at world X=8029.66.
-	// Exported quad X=19.965 is baked into its vertices; the runtime parent is identity and
-	// Caliche translates by +8000 X. Thus its node needs offset 29.66-19.965=9.695, once.
-	for (const FString& Path : PathsUnder(TEXT("world.town.runtime.panels.studio.")))
-	{
-		FS47Obj Backdrop = Obj(Path);
-		FVector At = Backdrop.Position();
-		At.X = 9.695; // World x 8029.66000015, two centimetres before the walnut lining.
-		Backdrop.SetPosition(At);
-	}
 	// These two giant archival sprites stood in for a lit window and rooftop board.
 	// Real room/facade fixtures now supply their light; a sprite would float in the glass.
 	if (FS47GlowPoints* G = Glow(TEXT("world.town.glow.points")))
@@ -112,35 +97,5 @@ void AS47Web::BuildRadioStation()
 			if ((FMath::Abs(P.X - 19.6) < .02 && FMath::Abs(P.Z - 2037.2) < .02) ||
 				(FMath::Abs(P.X - 19.7) < .02 && FMath::Abs(P.Z - 2036.1) < .02)) G->SetSize(I, 0.f);
 		}
-	// The public lobby has its own door. The existing studio buzzer keeps its dialogue and moves
-	// to the jamb so that its old broad invisible proxy cannot swallow the new door's use trace.
-	int32 DoorNode = -1;
-	for (int32 I = 0; I < Nodes.Num(); ++I) if (Nodes[I].Name == TEXT("prop:radioStationDoor")) { DoorNode = I; break; }
-	if (Nodes.IsValidIndex(DoorNode))
-	{
-		if (UPrimitiveComponent* Door = Cast<UPrimitiveComponent>(Nodes[DoorNode].Comp.Get()))
-			Door->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
-		FS47Obj Buzzer = Obj(TEXT("world.town.proxies.amDoor"));
-		if (Buzzer) { FVector At = Buzzer.Position(); At.Z = 2032.6; Buzzer.SetPosition(At); }
-		// AS47Web builds before the HUD initializes Main/Inter. Register once that owner exists,
-		// including a world rebuilt by Load case. Weak delegates are cancelled with this actor.
-		const TSharedPtr<FTimerHandle> Timer = MakeShared<FTimerHandle>();
-		const TSharedPtr<int32> Attempts = MakeShared<int32>(0);
-		GetWorldTimerManager().SetTimer(*Timer, FTimerDelegate::CreateWeakLambda(this, [this, DoorNode, Timer, Attempts]
-		{
-			US47Main* M = US47Main::Get(this);
-			if (!M || M->Web != this || !M->Inter)
-			{
-				if (++*Attempts >= 100) { GetWorldTimerManager().ClearTimer(*Timer); UE_LOG(LogS47RadioStation, Warning, TEXT("S47: station lobby interaction owner unavailable")); }
-				return;
-			}
-			M->Inter->Add({ TEXT("radio:lobbyDoor"), ObjAt(DoorNode),
-				[] { return AS47Props::IsDoorOpen(TEXT("radioLobbyDoor")) ? FString(TEXT("Close station lobby door")) : FString(TEXT("Open station lobby door")); },
-				[] { AS47Props::UseDoor(TEXT("radioLobbyDoor")); }, 2.8,
-				[] { return FString(TEXT("1420 AM. A narrow public lobby, a bulletin board and a buzzer beside the entrance.")); }, 5 });
-			GetWorldTimerManager().ClearTimer(*Timer);
-			UE_LOG(LogS47RadioStation, Display, TEXT("S47: 1420 AM public lobby door registered; studio buzzer dialogue retained"));
-		}), 0.1f, true);
-	}
-	UE_LOG(LogS47RadioStation, Display, TEXT("S47: 1420 AM original station: %d shared meshes patched; studio, ON AIR, 1420 AM, mast and story proxies preserved"), Ready.Num());
+	UE_LOG(LogS47RadioStation, Display, TEXT("S47: 1420 AM: the web export's old station cut out of %d shared meshes for the rebuilt station"), Ready.Num());
 }

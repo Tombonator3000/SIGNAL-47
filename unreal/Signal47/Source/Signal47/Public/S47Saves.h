@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "Tasks/Task.h"
 
 // Saved games, ported from web/src/core/saves.ts (the save contract in the design bible, part 13)
 // and web/src/story/state.ts (what a save holds).
@@ -29,13 +30,16 @@ namespace S47Saves
 	SIGNAL47_API double NowMs();                                                // Date.now()
 	// SAVE-SAFETY-20261116: the save format's revision. Raise it by one whenever a save gets fields an older build would drop
 	// (a build refuses to open, or write over, a save with a higher rev: "Saved by a newer build (0.9.86). Not opened.").
-	constexpr int32 FORMAT_REV = 1;
+	constexpr int32 FORMAT_REV = 2;
 	SIGNAL47_API FString BuildVersion();                                        // ProjectVersion, "0.9.84"
 	// SAVE-SAFETY-20261116: written to Path.tmp, flushed to disk (fsync), then renamed over Path with the physical platform
 	// file's MoveFile (POSIX rename(2) on Linux: the old file stays until the new one replaces it; FFileManagerGeneric::Move
 	// deletes the target first). Good (when set) decides whether the file being replaced is kept as Path.bak first.
 	SIGNAL47_API bool WriteAtomic(const FString& Path, const FString& Text, TFunctionRef<bool(const FString&)> Good);
 	SIGNAL47_API bool WriteAtomic(const FString& Path, const FString& Text);
+	// PLAYLOG-FIX-20261125 (s47.save.BakTrust): pure: whether the file about to become a .bak is the one this store wrote itself (its
+	// size and CRC as written, KnownSize -1: not written by it), so that it is cloned without being parsed and checked again
+	SIGNAL47_API bool BakTrusted(bool bOn, int64 KnownSize, uint32 KnownCrc, int64 SizeNow, uint32 CrcNow);
 	// tests: the next atomic write to a path ending so stops after the .tmp is on disk, before the rename (a kill between the two).
 	// Set it with FTestStop, which clears it when it goes out of scope (a test that never reaches the write leaves nothing behind).
 	SIGNAL47_API FString& TestStopBeforeRename();
@@ -73,6 +77,9 @@ struct SIGNAL47_API FS47SaveMeta
 	int32 Version = 2;
 	int32 Rev = 0;            // SAVE-SAFETY-20261116: S47Saves::FORMAT_REV of the build that wrote it (0: before revisions)
 	FString Build;            // that build's ProjectVersion
+	FString Synopsis;         // SAVE-VHS-20261122: two or three notebook lines of the night, written with the save (optional; old saves have none)
+	int32 TakenNight = 0;     // MENU-TALL-SAVE-20261203: the Freeform night the player was last taken (optional, "taken"; 0 never, or an older save)
+	bool bChewed = false;     // SAVE-VHS-20261122: runtime only, never written: the menu shows it as a chewed tape that cannot be played
 	bool Newer() const { return Rev > S47Saves::FORMAT_REV; }
 	bool Timed() const { return Kind == TEXT("auto") && Slot >= S47Saves::AUTO; }
 
@@ -86,7 +93,24 @@ struct FS47SaveCard
 	FString Chapter, Place, Clock;
 	double Playtime = 0;
 	FString Thumb;
+	FString Synopsis; // SAVE-VHS-20261122
+	int32 TakenNight = 0; // MENU-TALL-SAVE-20261203
 };
+
+// SAVE-VHS-20261122: what a save's synopsis is made of (the game state at save time) and the synopsis made of it; pure.
+struct FS47SynopsisIn
+{
+	int32 Night = 0;          // the Freeform day, 0: none (a story chapter)
+	FString Place, Clock;
+	FString Seen;             // the last kind of thing noticed tonight, as the happenings tally names it ("visit", "highway ufo"); empty: none
+	bool bNoticed = false;    // something was noticed tonight, kind not known
+	bool bCaseOpen = false;   // a case or a deadline is still open
+	FString AskKind;          // Dale's last request: "look", "map" or "log"; empty: none
+};
+namespace S47Saves
+{
+	SIGNAL47_API FString Synopsis(const FS47SynopsisIn& In);
+}
 
 // story/state.ts: the chapter titles of the checkpoints the first web version knew, and the names
 // of a GameState's fields (v 2):
@@ -116,6 +140,7 @@ class SIGNAL47_API FS47SaveStore
 {
 public:
 	explicit FS47SaveStore(const FString& InDir = FString());
+	~FS47SaveStore(); // (D203-20261126: a write still on its way is finished first)
 
 	// the web version opens its store while the title is up (ready); here the files are read at once
 	void Init();
@@ -139,7 +164,8 @@ public:
 	void SetActive(int32 CaseId);
 	// the save Continue opens: the newest in the case played last, else the newest of all
 	TOptional<FS47SaveMeta> ContinueSave() const;
-	// FREEFORM-ONLY (Tom 16 Nov): a Story save (a legacy chapter save, or a Freeform night marked with a storyDirector). Read from the file; nothing is loaded or changed.
+	// FREEFORM-ONLY (Tom 16 Nov): a Story save (a legacy chapter save; with s47.save.NewStoryAsFreeform 0 also a Freeform night marked with
+	// a storyDirector, which opens as Freeform since G2). Read from the file; nothing is loaded or changed.
 	bool IsStorySave(const FString& Id) const;
 	S47J::FObj Load(const FString& Id);                           // the GameState, or null (also for a save from a newer build)
 	// SAVE-SAFETY-20261116: the build that wrote this save when it is newer than this one (its format rev is higher), else empty
@@ -171,8 +197,38 @@ public:
 	TFunction<FString()> MissingPrint;
 	// tests: the next N photograph reads fail (a failed transaction)
 	int32 FailReads = 0;
+	// PLAYLOG-FIX-20261125: the last Save's writes (size, JSON, disk with its .bak and fsyncs, sweep), for the save timing line
+	FString LastTiming;
+	// D203-20261126 (s47.save.AsyncWrite, set by US47Flow::WriteAutosave for a routine autosave): the next Save builds its record on the
+	// calling (game) thread as before, then hands the JSON text and the disk write (its .bak, fsyncs, rename; the timed copy's too) to a
+	// worker. The card is in List() at once; the prints' sweep and seen.json follow when the write is done (Pump, each frame). Every
+	// other call that touches the save files (Save, Load, Remove, RemoveCase, Init, ArchiveCase, RestoreArchived) finishes it first
+	// (Drain). Cleared by Save. A write that fails rereads the folder (Init) and calls OnAsyncFail.
+	bool bAsyncNext = false;
+	TFunction<void(const FString&)> OnAsyncFail;
+	void Pump();
+	void Drain();
+	bool WriteInFlight() const { return Pending.Task.IsValid(); }
+	FString LastAsyncTiming; // the last background write's sizes and times, for the play log
 
 private:
+	struct FAsyncJob { FString Path, Id, Line; S47J::FObj Record; int32 CaseId = 0; bool bTimed = false, bOk = false, bSkipped = false; int32 KB = 0; double JsonMs = 0, DiskMs = 0; };
+	TArray<FAsyncJob> Queued;                              // the records one Save leaves for the worker
+	// the write on its way: the worker holds the jobs too (a shared copy), so they live until it is done whatever happens to the store;
+	// a store assigned over (the live tests: call Drain first for the bookkeeping) waits for its own write before it takes the other's
+	struct FPendingWrite
+	{
+		TSharedPtr<TArray<FAsyncJob>> Jobs;
+		UE::Tasks::FTask Task;
+		double Since = 0;
+		FPendingWrite() = default;
+		FPendingWrite(const FPendingWrite&) = default;
+		FPendingWrite& operator=(const FPendingWrite& O) { if (this != &O) { if (Task.IsValid()) Task.Wait(); Jobs = O.Jobs; Task = O.Task; Since = O.Since; } return *this; }
+	};
+	FPendingWrite Pending;
+	bool bDeferWrite = false;
+	void CompleteAsync();
+	void LaunchQueued();
  bool bStoryCompleted=false,bTitle47Erased=false,bCompletionWritable=true;
  bool WriteCompletion(bool Completed,bool Erased);
 	TMap<FString, FS47SaveMeta> Metas;

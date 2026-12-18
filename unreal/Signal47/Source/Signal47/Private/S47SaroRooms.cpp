@@ -1,5 +1,8 @@
 #include "S47SaroRooms.h"
 #include "S47SaroOverlays.h"
+#include "S47SaroInside.h"
+#include "S47SaroLight.h"
+#include "S47SaroV2.h"
 
 #include "S47Main.h"
 #include "S47Sky.h"
@@ -9,7 +12,10 @@
 #include "S47WorldLife.h"
 #include "Components/RectLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Level.h"
+#include "S47WorldLayer.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 
@@ -43,11 +49,27 @@ struct FS47SaroRooms::FState
  double RetryWait = 0;
  bool bMissingReported = false, bControlMissingReported = false;
 
+ // An unclaimed finish is hidden in game by default in the map, including with the control-room opt-out.
+ void BindFinish(FName Tag, int32 Parent, const TCHAR* NodeName, TWeakObjectPtr<UStaticMeshComponent>& Slot, int32& Node)
+ {
+  if (Slot.IsValid() || !Web.IsValid() || !Web->SaroLayer) return;
+  Slot = Web->SaroLayer->BindSaroPart(Web.Get(), Tag, Parent, NodeName, Node);
+  if (!Slot.IsValid()) return;
+  UE_LOG(LogS47SaroRooms, Display, TEXT("SARO room bound %s as %s"), *Tag.ToString(), NodeName);
+ }
+
  void Reset()
  {
-  if (auto* C = Finish.Get()) C->DestroyComponent();
+  const auto Release = [this](UStaticMeshComponent* C)
+  {
+   if (!C || !IsValid(C->GetOwner())) return;
+   if (C->GetOwner() == Web.Get()) C->DestroyComponent();
+   // EndPlay may already have returned this finish to another Web.
+   else if (Web.IsValid() && Web->SaroLayer) Web->SaroLayer->Mask(C->GetOwner(), true);
+  };
+  Release(Finish.Get());
   Finish.Reset(); FinishNode = -1;
-  if (auto* C = ControlFinish.Get()) C->DestroyComponent();
+  Release(ControlFinish.Get());
   ControlFinish.Reset(); ControlFinishNode = -1;
   for (FBounce& B : Bounces)
   {
@@ -75,6 +97,7 @@ void FS47SaroRooms::Update(US47Main* Main, double Dt)
  for (auto It = Rooms.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
  if (!Main) return;
  S47SaroOverlays::Update(Main->Web.Get());
+ S47SaroV2::Update(Main, Dt);
  TSharedPtr<FS47SaroRooms>& Room = Rooms.FindOrAdd(TWeakObjectPtr<US47Main>(Main));
  if (!Room) Room = MakeShared<FS47SaroRooms>(Main);
  Room->Step(Dt);
@@ -93,6 +116,7 @@ void FS47SaroRooms::TryBuildCorridor()
  const FS47WebNode* Parent = Annex ? W->Node(Annex.I) : nullptr;
  if (!Parent || !Parent->Comp.IsValid() || !W->NodeWorldThree(Annex.I).Equals(FTransform::Identity, .0001)) return;
  USceneComponent* Attach = Parent->Comp.Get();
+ State->BindFinish(TEXT("S47SaroPart.SaroCorridorFinishes"), Annex.I, TEXT("saro:rooms:corridorFinishes"), State->Finish, State->FinishNode);
  if (!State->Finish.IsValid())
  {
   // Native finish assets are optional on a public source clone. Until import is
@@ -154,6 +178,7 @@ void FS47SaroRooms::TryBuildControlRoom()
  const FS47WebNode* Parent = Room ? W->Node(Room.I) : nullptr;
  if (!Parent || !Parent->Comp.IsValid() || !W->NodeWorldThree(Room.I).Equals(FTransform::Identity, .0001)) return;
  USceneComponent* Attach = Parent->Comp.Get();
+ State->BindFinish(TEXT("S47SaroPart.SaroControlRoomFinishes"), Room.I, TEXT("saro:rooms:controlFinishes"), State->ControlFinish, State->ControlFinishNode);
  if (!State->ControlFinish.IsValid())
  {
   if (FPackageName::DoesPackageExist(ControlPackage))
@@ -244,7 +269,10 @@ void FS47SaroRooms::Step(double Dt)
  const bool Visible = M->Mode == US47Main::EMode::Play && M->World && M->World->Area == TEXT("saro") && AnnexInterior.Shown();
  if (State->FinishNode >= 0) W->ObjAt(State->FinishNode).SetVisible(Visible);
  const bool Low = W->GetGraphicsSettings().IndirectLighting == 0;
- auto Reflect = [Low](auto& Parts, bool Shown, float Limit, const FLinearColor& Tint)
+ // (integration review 1 Dec, s47.look.SaroInsideBounceGain: the corridor's and the control room's tube bounces (Records has none
+ // here) clamp at their tubes' lumens times s47.look.SaroInside's gain on them; TubeGain is 1 with the look off. None: the windows' sky, as before)
+ const bool bGain = FS47SaroInside::BounceGainOn();
+ auto Reflect = [Low, bGain](auto& Parts, bool Shown, float Limit, const FLinearColor& Tint, FS47SaroInside::ETubeRoom Tube)
  {
   for (FState::FBounce& B : Parts) if (auto* L = B.Surface.Get())
   {
@@ -252,23 +280,32 @@ void FS47SaroRooms::Step(double Dt)
    const bool On = Shown && Low && Driver && Driver->IsVisible() && !Driver->bHiddenInGame;
    // Read the finished fixture state after WorldLife's driver update. The tiny
    // floor reflection preserves dimming, flicker and complete blackout exactly.
-   L->SetIntensity(On ? FMath::Clamp(Driver->Intensity, 0.f, Limit) * .05f : 0.f);
+   const float Max = On && bGain && Tube != FS47SaroInside::ETubeRoom::None ? Limit * FS47SaroInside::TubeGain(Tube, Driver->GetComponentLocation().X) : Limit;
+   L->SetIntensity(On ? FMath::Clamp(Driver->Intensity, 0.f, Max) * .05f : 0.f);
    if (Driver) L->SetLightColor(Driver->GetLightColor() * Tint);
    L->SetVisibility(On && Driver->Intensity > .0001f);
   }
  };
- Reflect(State->Bounces, Visible, FixtureLumens, FLinearColor(.79f, .82f, .75f));
+ Reflect(State->Bounces, Visible, FixtureLumens, FLinearColor(.79f, .82f, .75f), FS47SaroInside::ETubeRoom::Corridor);
  const FS47Obj Room = W->Obj(TEXT("room.group"));
  const bool ControlVisible = !bControlOff && M->Mode == US47Main::EMode::Play && M->World && M->World->Area == TEXT("saro") && Room.Shown();
  if (State->ControlFinishNode >= 0) W->ObjAt(State->ControlFinishNode).SetVisible(ControlVisible);
  const FS47Sky* Sky = M->Life && M->Life->Sky.IsValid() ? M->Life->Sky.Get() : nullptr;
  const float Daylight = Sky ? float(FMath::Clamp(Sky->Daylight(), 0., 1.)) : 0.f;
  const FLinearColor SkyTint = FMath::Lerp(FLinearColor(.90f, .95f, 1), FLinearColor(1, .87f, .72f), Sky ? float(Sky->Evening) : 0.f);
- for (auto& Light : State->WindowSky) if (auto* L = Light.Get())
+ const int32 Detail = W->GetGraphicsSettings().Detail;
+ for (int32 I = 0; I < UE_ARRAY_COUNT(State->WindowSky); ++I) if (auto* L = State->WindowSky[I].Get())
  {
-  L->SetIntensity(ControlVisible ? WindowLumens * Daylight : 0.f); L->SetLightColor(SkyTint);
-  L->SetVisibility(ControlVisible && Daylight > .001f);
+  // SARO-LIGHT-20261203 (s47.look.SaroLight): at night two of the panes let in the field's and the yard's light while those lamps
+  // burn (no shadow on Low); 0 and by day exactly as before
+  const float Day = ControlVisible ? WindowLumens * Daylight : 0.f;
+  const float Spill = FS47SaroLight::WindowSpill(I, Daylight, ControlVisible);
+  L->SetIntensity(Day + Spill);
+  L->SetLightColor(Spill > 0.f ? FMath::Lerp(SkyTint, FS47SaroLight::WindowSpillColour(), Spill / (Day + Spill)) : SkyTint);
+  const bool bShadow = FS47SaroLight::WindowShadow(I, Daylight, Detail);
+  if (bool(L->CastShadows) != bShadow) L->SetCastShadows(bShadow);
+  L->SetVisibility(ControlVisible && (Daylight > .001f || Spill > 0.f));
  }
- Reflect(State->ControlBounces, ControlVisible, ControlFixtureLumens, FLinearColor(.88f, .77f, .61f));
- Reflect(State->WindowBounces, ControlVisible, WindowLumens, FLinearColor(.88f, .77f, .61f));
+ Reflect(State->ControlBounces, ControlVisible, ControlFixtureLumens, FLinearColor(.88f, .77f, .61f), FS47SaroInside::ETubeRoom::Control);
+ Reflect(State->WindowBounces, ControlVisible, WindowLumens, FLinearColor(.88f, .77f, .61f), FS47SaroInside::ETubeRoom::None);
 }

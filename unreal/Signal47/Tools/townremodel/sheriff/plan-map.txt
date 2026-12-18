@@ -1,0 +1,91 @@
+
+
+
+                        ...........
+                        ...........
+                        ...........
+                        ...........
+                        ...........
+                        xxxx...xxxx
+         ##################x...x##########################################################
+         ##################x...x##########################################################
+         ##xxxxxxxxxxxxxxxxx...xxxffffffffxxxxxff#xxffffffffxxxxxxxxxxxxxfffxxfffffffffx##
+         ##ffx...................xffffffffx...xff#xxffffffffxxxxxxxxxxxxxfffxxfffffffffx##
+         ##ffx...................xxxxxxxxxx...xff#xxffffffffxxxxxxxxxxxxxfffxxfffffffffx##
+         ##ffx...................xxxxxxxxxx...xff#xxxxxxxxxxxxfffffffffxxfffxxxxxxxxxxff##
+         ##ffx................................xff#x..........xfffffffffxxfffx........xxx##
+         ##ffx................................xff#x..........xfffffffffxxfffx..........x##
+         ##ffx.....xxxxxx.....................xxx#x..........xfffffffffxxfffx..........x##   .....
+         ##ffx.....xffffx.......................x#x..........xxxxfffxxxxxfffx..........x####x.....
+         ##ffx.....xffffx..........xxxxxxx......x#x..............fff....xfffx..........x####x.....
+         ##ffx.....xffffx..........xxffffx......x#x..............fff....xfffx..........x##xxx.....
+         ##ffx.....xffffx..........xxffffx......x#x.....................xfffx..........xxxxxx.....
+         ##ffx.....xffffx..........xxffffx......xxx.....................xfffx.....................
+         ##ffx.....xffffx..........xxffffx..............................xfffx.....................
+         ##ffx.....xffffx..........xxffffx..............................xfffx.....................
+         ##ffx.....xffffx..........xxffffx..............................xfffx.....................
+         ##ffx.....xffffx..........xxffffx......xxx.....................xfffx.....................
+         ##ffx.....xffffx..........xxffffx......xxx.....................xfffx..........xxxxxx.....
+         ##ffx.....xffffx..........xxffffx......x#x.....................xfffx..........x##xxx.....
+         ##ffx.....xffffx..........xxffffx......x#x.....................xfffx..........x####x.....
+         ##ffx.....xffffx..........xxffffx......x#x.....................xxxxx..........x##xxx.....
+         ##ffx.....xffffx..........xxffffx....xxx#x.....................xxxxx..........x##xxx.....
+         ##xxx.....xxxxxx..........xxxxxxx....xxx#x....................................x##
+         ##x..................................xff#x....................................x##
+         ##xxxxx..............................xff#x....................................x##
+         ##xxxxx..............................xff#xxxxxxx..............................x##
+         ##ffffx..............................xff#ffffffx...............xxxxx.ffffffxxxx##
+         ##ffffx..............................xff#ffffffx...............xxxxx.ffffffxxff##
+         ##ffffxxxxxxxxxxxxx...xxxxxxxxxxxxxxxxxx#ffffffxxxxxxxxxxxx...xxfffxxffffffxxff##
+         ##################x...x###################################x...xx#################
+         ##ffffffxxxxxxxxxxx...xxxxxxfffffffffxxfffffffffxffxxxxxxxx...xxxxffffffffffffx##
+         ##ffffffx.................xxfffffffffxxfffffffffxffx.............xffffffffffffx##
+         ##xxxxxxx.................xxxxxxxxxxxxxfffffffffxxxx.............xffffffffffffx##
+         ##x.......................xxxxxxxxxxxxxxxxxxxxxxx................xxxxxxxxxxxxxx##
+   ..... ##x...........................................................................x##
+   .....x##x...........................................................................x##
+   .....x##x...........................................................................x##
+   .....xxxx...........................................................................x##
+   ....................................................................................x##
+   ....................................................................................x##
+   ....................................................................................x##
+   .....xxxx...........................................................................x##
+   .....x##x........................................................................fffx##
+   .....x##x......................................................................xxfffx##
+   ..... ##x......................................................................xfffff##
+         ##x.......................xxxxxxxxx.xxxxxxxxxxxxxxxxxxx..................xfffff##
+         ##x...xxxxxxxxx...........xxxxxxxxx.xxxxxxxxffffffffffx.................fffffff##
+         ##x...xxffffffx...........xxffffffx.xffffffxffffffffffx.................fffffff##
+         ##xxxxxxffffffxxxxx...xxxxxxffffffxxxffffffxffffffffffxxxxx...xxxxxxxxxxxxfffff##
+         ##################x...x###################################x...xx#################
+         ##ffxxxxxxxxxxxxxxx...xxxxxxxxxxxxxxxxxx#xxxxxxxxxxxxxxxxxx...xxxxxxxxxxxxxxxff##
+         ##ffxx.................................x#fffx...............................xff##
+         ##ffxx.................................x#fffx...............................xxx##
+         ##ffxx.................................x#fffx.................................x##
+         ##ffxx..xxxxx..........................x#fffx.................................x##
+         ##xxxx..xfffx..........................x#fffx.................................x##
+         ##fffx..xfffx..........................x#fffx.................................x##
+         ##fffx..xfffx..........................x#xxxx.................................x##
+         ##fffx..xfffx..........................x#x.................................xxxx##
+         ##xxxx..xfffx...fff....ff..............x#x........xxxxxxxxxx...............xxff##
+         ##x.....xfffx...fff....ff..............x#x........xxxxxxxxxx...............xxff##
+         ##x.....xfffx...fff....ff..............x#x........xffffffffx...............xxff##
+         ##x.....xfffx..xxxxxxxxxxx.............xxx........xffffffffx...............xxff##
+         ##x.....xfffx..xfffffffffx........................xffffffffx...............xxff##
+         ##x.....xxxxx..xfffffffffx........................xffffffffx...............xxff##
+         ##x.....xxxxx..xfffffffffx........................xxxxxxxxxx...............xxff##
+         ##x............xfffffffffx.............xxx........xxxxxxxxxx...............xxff##
+         ##x............xfffffffffx...........xxx#x.................................xxff##
+         ##xxxxxxxxxx...xxxxxxxxxxx...........xxx#x.......ff........................xxff##
+         ###########x.......fff...............xff#xxxx....ff........................xxxx##
+         ##xxxxxxxx#x.......fff...............xff#fffx.....................fff......xxxx##
+         ##x......x#x.........................xff#fffx.....................fff.........x##
+         ##x......xxx.........................xff#fffx...............xxxxxxfffxxxxxxxxxx##
+         ##xxxx...xxx.........................xff#fffx.xxxxxxxxxxxxx.xxxxxxxxxxxxxxxxfff##
+         ##xffx.........xxxxxxxxxxxxxxxxxxxx..xff#fffx.xfffffffffffx.xfffffffffffffxxfff##
+         ##xffx...xxx...xxxxxxxxxxxffffffffx..xxx#fffx.xfffffffffffx.xfffffffffffffxxfff##
+         ##xffx...xxx...xfffffffffxffffffffx..xff#fffx.xfffffffffffx.xfffffffffffffxxfff##
+         ##xffxxxxx#xxxxxfffffffffxffffffffxxxxff#fffxxxfffffffffffxxxfffffffffffffxxfff##
+         #################################################################################
+
+

@@ -13,6 +13,8 @@
 #include "S47UI.h"
 #include "S47Audio.h"
 #include "S47FieldRadio.h"
+#include "S47Happenings.h"
+#include "S47Predecessor.h"
 #include "S47Script.h"
 #include "S47Dossier.h"
 
@@ -50,6 +52,8 @@ namespace S47MMine
   FString Log(const FString& At){return FString::Printf(TEXT("SARO LOG / %s: ticks in threes, twice. The fix points on west, to the Esperanza mine. Circled on your map. No field credit."),*At);}
   const TCHAR* Mouth=TEXT("Cold air comes out of the adit, steady as a fan. The boards are stacked neat beside it, the way somebody left them. Watch it from a little way off, out of the draught.");
   const TCHAR* MouthFile=TEXT(" April's file put a bearing on this hillside.");
+  const TCHAR* MouthDay=TEXT(" By daylight there is nothing more to it. Come back after dark and watch it from a little way off.");
+  const TCHAR* RowWatchDay=TEXT("Esperanza mine: come back after dark and watch the adit from a little way off, out of its draught");
   const TCHAR* Hum=TEXT("A hum from the adit, low, more in the ground than in the air.");
   const TCHAR* Breath=TEXT("Three breaths of cold air out of the adit, a second apart. The brush in front of it lies down and gets up again.");
   const TCHAR* Light=TEXT("Deep in the adit, a light. Three times. Then dark, and the air stops.");
@@ -87,7 +91,7 @@ const FS47MissionDef& FS47MissionMine::Def()
   {FS47MissionScene S;S.Id=Id;S.Phases=MoveTemp(Phases);S.Anchor=Anchor;S.Radius=Radius;S.Leave=Leave;S.Seconds=Seconds;S.bDramatic=bDramatic;S.Then=Then;return Out.Scenes.Add_GetRef(MoveTemp(S));};
   Add(TEXT("followup_shack"),{TEXT("signal")},TEXT("shack"),40,140,5,false,TEXT("mine")).bOnce=true;
   Add(TEXT("followup_log"),{TEXT("signal")},TEXT("saro"),60,160,1,false,TEXT("mine")).bOnce=true;
-  Add(TEXT("mouth"),{TEXT("mine")},TEXT("mine"),25,90,4,false,TEXT("watch")).bOnce=true;
+  {FS47MissionScene& MouthSc=Add(TEXT("mouth"),{TEXT("mine")},TEXT("mine"),25,90,4,false,TEXT("watch"));MouthSc.bOnce=true;MouthSc.bNightOnly=false;} // (TOMTEST-20261125: by day too; s47.mission.MineDay 0 holds it to the night in the Gate)
   Add(TEXT("watch"),{TEXT("watch")},TEXT("vantage"),9,45,S47MMine::WatchSeconds,true,TEXT("report"));
   Out.LastPhase=TEXT("done");
   Out.Places={{TEXT("shack"),{TEXT("followup")}},{TEXT("mine"),{TEXT("mouth"),TEXT("watch")}}};
@@ -96,7 +100,7 @@ const FS47MissionDef& FS47MissionMine::Def()
  return D;
 }
 
-void FS47MissionMine::Begin(const S47J::FObj& Saved){St.Load(Saved,Def());bOn=true;bReportArmed=false;Beat=0;}
+void FS47MissionMine::Begin(const S47J::FObj& Saved){St.Load(Saved,Def());bOn=true;bReportArmed=false;Beat=0;RetryOpeningIn=0;}
 void FS47MissionMine::Stop(){bOn=false;St.Active.Empty();St.Pending.Empty();Beat=0;}
 
 bool FS47MissionMine::AnchorAt(const FString& A,FVector2D& Out) const
@@ -152,9 +156,14 @@ void FS47MissionMine::Step(double Dt,int32 AldLevel,int32 AldNight)
  {
   St.Vars.Add(TEXT("openNight"),F.Night);
   UE_LOG(LogS47MissionMine,Display,TEXT("S47 mission esperanza: opens (night %d, %s; Alderete's report night %d)"),F.Night,*S47MMine::Clock(Clock),AldNight);
-  Toast(S47MMine::Say::Opens,8);
-  if(M->FieldRadio&&M->FieldRadio->HearsDale())M->FieldRadio->Message(FString(TEXT("DALE: "))+S47MMine::Say::DaleOpens);
+  auto& Session=*M->Freeform;
+  const bool bTaskOpen=Session.Predecessor&&Session.Predecessor->TaskOpen(Clock);
+  const bool bLandingFirst=F.Night==3&&Session.Happenings&&Session.Happenings->LandingRumorDue(Clock);
+  if(bLandingFirst)St.Vars.Add(TEXT("landingFirst"),1);
+  if(bTaskOpen||bLandingFirst)Toast(TEXT("SIDE LEAD / Ticks in threes toward the line shack. The field fix pays. Marked on your map."),8);
+  else Toast(S47MMine::Say::Opens,8);
  }
+ TryOpeningCall(Dt,F);
  switch(R)
  {
  case ES47MissionStep::Started:Begun(Sc);break;
@@ -167,6 +176,44 @@ void FS47MissionMine::Step(double Dt,int32 AldLevel,int32 AldNight)
  if(St.Active==TEXT("watch"))Scene();
  Report();
  if(St.Phase!=PhaseWas){UE_LOG(LogS47MissionMine,Display,TEXT("S47 mission esperanza: phase %s -> %s"),*PhaseWas,*St.Phase);M->RequestAutosave();}
+}
+bool FS47MissionMine::IsLineShackRow(const FString& Row){return Row==S47MMine::Say::RowSignal;}
+bool FS47MissionMine::LandingOwnsOpening(int32 Night) const
+{
+ return bOn&&St.Phase==TEXT("signal")&&St.Var(TEXT("openNight"))==Night&&St.Has(TEXT("landingFirst"))&&!St.Has(TEXT("openingHeard"));
+}
+void FS47MissionMine::TryOpeningCall(double Dt,const FS47MissionFacts& F)
+{
+ if(!F.bNight||St.Phase!=TEXT("signal")||!St.Active.IsEmpty()||St.Has(TEXT("openingHeard"))||!M->FieldRadio)return;
+ RetryOpeningIn-=Dt;
+ if(RetryOpeningIn>0)return;
+ RetryOpeningIn=2;
+ auto& Session=*M->Freeform;
+ if(Session.Predecessor&&Session.Predecessor->Ask().Kind==TEXT("shack"))
+ {
+  // Older saves can retain the delivered shack task after the queue released it.
+  St.Vars.Add(TEXT("openingHeard"),1);
+  M->RequestAutosave();
+  return;
+ }
+ if(Session.Predecessor&&Session.Predecessor->TaskOpen(F.Clock))return;
+ if(LandingOwnsOpening(F.Night)&&Session.Happenings&&Session.Happenings->LandingRumorDue(F.Clock))return;
+ FVector2D Shack;
+ if(!AnchorAt(TEXT("shack"),Shack))return;
+ auto Ask=FS47Predecessor::AskAt(M,TEXT("shack"),TEXT("shack"),true,Shack.X,Shack.Y,40);
+ Ask.Title=TEXT("the line shack");Ask.bFieldLead=true;
+ const TWeakObjectPtr<US47Main> Main=M;
+ const double OpenNight=St.Var(TEXT("openNight"));
+ M->FieldRadio->TryLeadMessage(FString(TEXT("DALE: "))+S47MMine::Say::DaleOpens,[Main,OpenNight,Ask]
+ {
+  if(!Main.IsValid()||!Main->Freeform||!Main->Freeform->Director)return;
+  const FS47Missions* Missions=Main->Freeform->Director->Mission();
+  FS47MissionMine* Mine=Missions?Missions->Mine():nullptr;
+  if(!Mine||!Mine->bOn||Mine->St.Phase!=TEXT("signal")||Mine->St.Var(TEXT("openNight"))!=OpenNight||Mine->St.Has(TEXT("openingHeard")))return;
+  Mine->St.Vars.Add(TEXT("openingHeard"),1);
+  FS47Predecessor::NoteAsk(Main.Get(),Ask);
+  Main->RequestAutosave();
+ });
 }
 void FS47MissionMine::Begun(const FString& Sc)
 {
@@ -194,7 +241,8 @@ void FS47MissionMine::Ended(const FString& Sc,bool bWhole)
  if(Sc==TEXT("mouth"))
  {
   const bool bFile=M->Freeform->SaroKnows&&M->Freeform->SaroKnows->State().BearingDay>0;
-  const FString Words=FString(S47MMine::Say::Mouth)+(bFile?S47MMine::Say::MouthFile:TEXT(""));
+  const bool bDay=!S47MMine::IsNight(Now);
+  const FString Words=FString(S47MMine::Say::Mouth)+(bFile?S47MMine::Say::MouthFile:TEXT(""))+(bDay?S47MMine::Say::MouthDay:TEXT(""));
   Toast(Words,8);Record(TEXT("esperanza-mouth"),Words);
  }
  if(Sc==TEXT("watch")){Toast(S47MMine::Say::Done,5);FS47MissionEvidence E;E.Id=TEXT("watched");E.Kind=TEXT("field");E.Night=Night;E.Clock=Now;E.Where=TEXT("vantage");St.Note(E);}
@@ -248,6 +296,7 @@ TArray<TPair<FString,bool>> FS47MissionMine::Rows() const
  TArray<TPair<FString,bool>> Out;
  if(!bOn||St.Phase.IsEmpty())return Out;
  if(St.Active==TEXT("watch")){Out.Add({S47MMine::Say::RowWatchUp,false});return Out;}
+ if(St.Phase==TEXT("watch")&&M&&M->Freeform&&!S47MMine::IsNight(M->Freeform->Clock())){Out.Add({S47MMine::Say::RowWatchDay,false});return Out;} // TOMTEST-20261125
  if(const FS47MissionPhase* P=Def().Phase(St.Phase))if(!P->Row.IsEmpty())Out.Add({P->Row,false});
  return Out;
 }
@@ -320,7 +369,8 @@ bool FS47MissionMine::SelfTest(TArray<FString>& Lines)
  { // the words
   using namespace S47MMine::Say;
   TArray<FString> All;
-  for(const TCHAR* W:{RowSignal,RowMine,RowWatch,RowWatchUp,RowReport,S47MMine::Say::Opens,DaleOpens,Shack,Mouth,Hum,Breath,Light,Done,Left,Dawn,Filed})All.Add(W);
+  for(const TCHAR* W:{RowSignal,RowMine,RowWatch,RowWatchUp,RowReport,S47MMine::Say::Opens,DaleOpens,Shack,Mouth,Hum,Breath,Light,Done,Left,Dawn,Filed,RowWatchDay})All.Add(W);
+  All.Add(FString(Mouth)+MouthDay);
   All.Add(Log(TEXT("02:10")));All.Add(FString(Mouth)+MouthFile);All.Add(ShackWords(true));All.Add(S47MMine::Say::Report(4,TEXT("Fix."),true,true));
   bool bLint=true;FString Why;
   for(const FString& T:All)

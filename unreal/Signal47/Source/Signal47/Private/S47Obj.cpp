@@ -182,17 +182,12 @@ float FS47Light::Distance() const
 	const ULocalLightComponent* L = Cast<ULocalLightComponent>(Component());
 	return L ? L->AttenuationRadius / 100.f : 0.f;
 }
-void FS47Light::SetDistance(float D) const
-{
-	if (ULocalLightComponent* L = Cast<ULocalLightComponent>(Component())) L->SetAttenuationRadius(D > 0 ? D * 100.f : 3000.f);
-}
 
 // ---------- FS47Mat ----------
 
 void FS47Mat::SetColor(const FLinearColor& C) const { if (UMaterialInstanceDynamic* D = IsValid() ? W->SharedMid(Id) : nullptr) D->SetVectorParameterValue(TEXT("Color"), C); }
 void FS47Mat::SetEmissive(const FLinearColor& C, float Intensity) const { if (UMaterialInstanceDynamic* D = IsValid() ? W->SharedMid(Id) : nullptr) D->SetVectorParameterValue(TEXT("Emissive"), C * Intensity); }
 void FS47Mat::SetOpacity(float A) const { if (UMaterialInstanceDynamic* D = IsValid() ? W->SharedMid(Id) : nullptr) { D->SetScalarParameterValue(TEXT("Opacity"), A); D->SetScalarParameterValue(TEXT("Brightness"), A); } }
-void FS47Mat::SetScalar(const FName& Param, float V) const { if (UMaterialInstanceDynamic* D = IsValid() ? W->SharedMid(Id) : nullptr) D->SetScalarParameterValue(Param, V); }
 void FS47Mat::SetMap(UTexture* T, bool bFlipY) const
 {
 	UMaterialInstanceDynamic* D = IsValid() ? W->SharedMid(Id) : nullptr;

@@ -1,6 +1,7 @@
 // LAND-PLACES-MINE-20261114 (→ M6, M1): see S47LandMine.h. The model's root stands on the place, turned by Yaw; under it every piece
 // is placed in the meshes' own frame (Unreal: x east, y = -north, z up, centimetres; Blender's north is -y here).
 #include "S47LandMine.h"
+#include "S47BakedLand.h"
 #include "S47Drive.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
@@ -154,7 +155,15 @@ namespace S47LandMineLocal
   for(int32 K=0;K<CaveCount;++K)
   {
    const FCavePiece& P=CavePieces[K];
-   auto* C=NewObject<UStaticMeshComponent>(W,*FString::Printf(TEXT("S47LandMineCave_%03d"),K));
+   const FString Key=FString::Printf(TEXT("S47LandMineCave_%03d"),K);
+   const bool bFixed=!(P.Flags&(CaveSolid|CaveUse|CaveFloor))&&P.Group!=CaveRamp&&!Clipped(P.Mesh);
+   if(bFixed&&W->HasBakedOutposts())
+   {
+    if(auto* Baked=S47BakedLand::Find(W,Key)){Mine.CaveComp.Add(Baked);continue;}
+    UE_LOG(LogS47LandMine,Warning,TEXT("S47: no baked %s, using live component"),*Key);
+   }
+   auto* C=NewObject<UStaticMeshComponent>(W,*Key);
+   if(bFixed)C->ComponentTags.Add(TEXT("S47StaticLand"));
    C->SetupAttachment(R);C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Meshes[P.Mesh]);
    C->SetCastShadow((P.Flags&CaveShadow)!=0);C->bCastContactShadow=false;
    C->SetGenerateOverlapEvents(false);C->SetCanEverAffectNavigation(false);C->SetReceivesDecals(false);
@@ -304,7 +313,7 @@ namespace S47LandMineLocal
    Mine.CaveUp[K]=Up;
    FQuat Q(FRotator(P.Pitch,P.Yaw,P.Roll));
    if(P.Group==CaveRamp)Q=FQuat(FRotator(0,0,Tilt))*Q;   // (a positive roll lifts model north, into the mountain)
-   if(auto* C=Mine.CaveComp[K].Get())
+   if(auto* C=Mine.CaveComp[K].Get();C&&C->GetOwner()==Mine.Web.Get())
    {
     C->SetRelativeLocationAndRotation(FVector(P.X*100,-P.Y*100,Up*100),Q);
     C->SetRelativeScale3D(FVector(P.SX,P.SY,P.SZ));

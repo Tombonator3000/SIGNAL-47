@@ -62,12 +62,13 @@ FString FS47FreeformSession::CatalogNextLine() const
 }
 int32 FS47FreeformSession::CasesConcluded() const
 {
- int32 N=0;for(int32 L=0;L<FS47FreeformCases::CaseCount;++L)if(const auto* C=Cases.Get(L);C&&C->bConcluded)++N;
+ int32 N=0;for(int32 L=0;L<FS47FreeformCases::HiveFollowupLine;++L)if(const auto* C=Cases.Get(L);C&&C->bConcluded)++N;
  return N;
 }
 FString FS47FreeformSession::CaseTotalLine(int32 Concluded,int32 Day)
 {
- const FString Total=FString::Printf(TEXT("CASES %d OF %d CONCLUDED"),FMath::Clamp(Concluded,0,FS47FreeformCases::CaseCount),FS47FreeformCases::CaseCount);
+ const int32 TrackedCases=FS47FreeformCases::HiveFollowupLine;
+ const FString Total=FString::Printf(TEXT("CASES %d OF %d CONCLUDED"),FMath::Clamp(Concluded,0,TrackedCases),TrackedCases);
  if(Day<FS47Predecessor::LateCaseDay)return Total+FString::Printf(TEXT(" / LATER CASES OPEN FROM DAY %d"),FS47Predecessor::LateCaseDay);
  if(Day==FS47Predecessor::LateCaseDay)return Total+TEXT(" / LATER CASES OPEN FROM TODAY");
  return Total;

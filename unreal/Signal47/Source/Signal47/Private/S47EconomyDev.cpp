@@ -1,13 +1,20 @@
 #include "S47DevFreeform.h"
+#include "S47BrokeJourney.h"
 #include "S47DevEvents.h"
+#include "S47EconFollow.h"
 #include "S47Fatigue.h"
+#include "S47FieldLife.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47FreeformWorld.h"
+#include "S47Happenings.h"
+#include "S47Json.h"
+#include "S47Legs.h"
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47Openings.h"
 #include "S47Outfit.h"
+#include "S47Walker.h"
 #include "S47World.h"
 
 // F10, M7 (Tom, 9 November): the loop money, motivation, upgrades, going out. What a card pays now and for what, the week's sheet
@@ -27,7 +34,7 @@ void FS47DevFreeform::AddEconomy(FS47DevEvents& E)
 		const int32 Halves = FS47FreeformSession::UpkeepHalves(Week);
 		Tell(true, FString::Printf(TEXT("Day %d, week %d. Budget $%d, carried $%d. Next review %s. Fault tariff $%d.%02d an antenna out (%d in service: $%d). Pump $%.2f a unit. Side money left this week $%d of $%d. Cards filed tonight %d. Repairs due $%d."),
 			F->Day(), Week, F->Budget(), F->Arrears(), *F->NextReviewText(), Halves / 2, Halves % 2 * 50, F->AvailableDishCount(), F->ReviewPowerNow(), 1.0 / F->Field->FuelPerDollar(),
-			F->SideLeftThisWeek(), int32(FS47FreeformSession::SideCap), F->CardsTonight(), F->RepairsDue()), 14);
+			F->SideLeftThisWeek(), FS47FreeformSession::SideCapNow(), F->CardsTonight(), F->RepairsDue()), 14);
 	});
 	E.AddFreeform(Group, TEXT("Money: what a card pays, good and sloppy"), TEXT("the base by age and the bonus for good work: on time, a clean recording, an anomaly controlled"), [this]
 	{
@@ -72,6 +79,19 @@ void FS47DevFreeform::AddEconomy(FS47DevEvents& E)
 		UE_LOG(LogTemp, Display, TEXT("S47: F10 economy: truck upgraded: %s"), *Said);
 		Tell(true, TEXT("Fitted. ") + Said, 14);
 	});
+	// JEEP2-LAMPS-20261118: the two lamp sets, each on its own, as if bought or sold back (FS47Outfit fits them at the next step)
+	for (const TCHAR* Id : { TEXT("truck_lamps"), TEXT("truck_lightbar") })
+	{
+		const FString Kit = Id; const FS47KitOffer* O = FS47Openings::Def(Kit);
+		E.AddFreeform(Group, FString::Printf(TEXT("Truck: %s on/off"), O ? O->Title : Id), TEXT("fits or removes this lamp set as if bought; it burns with the headlights"), [this, Kit]
+		{
+			FS47FreeformSession* F = Session();
+			if (!F) { Tell(false, TEXT("Freeform only")); return; }
+			const bool bHas = F->HasKit(Kit);
+			if (bHas) F->TestTakeKit(Kit); else F->TestGiveKit(Kit);
+			Tell(true, FString::Printf(TEXT("%s: %s. Lamp sets now %d (1 driving, 2 roof bar)."), *Kit, bHas ? TEXT("taken off") : TEXT("fitted"), FS47Outfit::LampsFor(F)), 8);
+		});
+	}
 	E.AddFreeform(Group, TEXT("Truck: back to stock"), TEXT("the four truck upgrades taken off again"), [this]
 	{
 		FS47FreeformSession* F = Session();
@@ -109,5 +129,45 @@ void FS47DevFreeform::AddEconomy(FS47DevEvents& E)
 		F->TestGiveKit(TEXT("rdf"));
 		F->Outfit->DevRdfNow();
 		Tell(true, M->World && M->World->bDriving ? TEXT("The loop is read now: a bearing comes up if something keys the band within 3 km.") : TEXT("Given. It reads only in the cab, at night."), 8);
+	});
+	// GAMEPLAY-03 (S47BrokeJourney.h): the broke journey's start in the game as it stands, to play it by hand; -S47BrokeJourneyTest plays
+	// it through and logs every game minute and dollar. The clock to 17:00 (forward, as the other lines move it), the budget spent to $0
+	// (the requisition as it stands), the relays and donors out of stock, a burnt relay at the next ordinary antenna, the Jeep stuck in
+	// the mud 9.5 m east of the stock tank and the operator at its rack. The game's own rules from here (TestLiveRules), as this group has.
+	E.AddFreeform(Group, TEXT("Broke journey (GAMEPLAY-03)"), TEXT("17:00, the budget at $0, no relay in stock, a burnt relay at the next antenna, the truck stuck in the mud by the stock tank and you at its rack; the plan in the log"), [this]
+	{
+		FS47FreeformSession* F = Session();
+		if (!F || !F->Field || !F->Care || !F->Happenings || !M->World) { Tell(false, TEXT("Freeform only")); return; }
+		F->TestLiveRules();
+		if (!F->Field->HasArrayFault() && !F->PowerFault()) F->Field->TriggerServiceFault(false, F->Field->NextServiceDish());
+		ToLandPlace(TEXT("tank"), 12, S47BrokeJourney::StartHour, 18.9, [this](double WorldX, double WorldZ)
+		{
+			FS47FreeformSession* G = Session();
+			if (!G || !G->Field || !G->Care || !G->Happenings || !M->World || !M->Player) { Tell(false, TEXT("Freeform only")); return; }
+			const FVector Road = S47Legs::ORIGINS(TEXT("road"));
+			FVector T3 = FVector::ZeroVector;
+			if (!G->Happenings->DevWorldOf(WorldX - Road.X + S47BrokeJourney::TruckOffX, WorldZ - Road.Z + S47BrokeJourney::TruckOffZ, T3)) { Tell(false, TEXT("no ground for the truck by the stock tank")); return; }
+			auto Pose = S47J::New();
+			S47J::Set(Pose, TEXT("at"), FString(TEXT("diner"))); S47J::Set(Pose, TEXT("x"), T3.X); S47J::Set(Pose, TEXT("y"), T3.Y); S47J::Set(Pose, TEXT("z"), T3.Z); S47J::Set(Pose, TEXT("h"), -UE_DOUBLE_PI / 2);
+			M->World->PlaceTruck(TEXT("diner"), Pose);
+			M->Player->Place(T3.X - S47BrokeJourney::BehindM, T3.Z, -UE_DOUBLE_PI / 2);
+			G->Care->TestStick();
+			int32 Relays = 0;
+			for (const TCHAR* Id : { TEXT("relay"), TEXT("donor"), TEXT("recorder_donor") })
+			{
+				const bool bRelay = FCString::Strcmp(Id, TEXT("relay")) == 0;
+				while (G->Field->InventoryCount(Id) > 0 && G->Field->Consume(Id)) { if (bRelay) ++Relays; }
+			}
+			const int32 Had = G->Budget();
+			if (Had > 0) G->Spend(Had);
+			const int32 Pay = FS47FreeformSession::PayAfterDays(0) + FS47FreeformSession::OnTimeBonus + FS47FreeformSession::CleanBonus;
+			const int32 Relay = FS47FreeformWorld::ShopPrice(TEXT("relay"));
+			const int32 Write = S47EconFollow::CardTime() ? S47EconFollow::CardMinutes : 0;
+			for (const FString& Line : S47BrokeJourney::Plan(G->Debt(), Pay, Relay, G->Care->DigTime(), Write)) UE_LOG(LogTemp, Display, TEXT("S47: F10 broke journey plan: %s"), *Line);
+			const int32 Secs = int32(FMath::Fmod(FMath::Max(0., G->Clock()), 86400.));
+			Tell(true, FString::Printf(TEXT("Broke journey, day %d %02d:%02d: $%d spent to $0 (requisition $%d), %d relay%s out of stock, the command relay burnt at %s, the truck stuck in the %s by the stock tank and you at its rack. Dig out (%.0f min; the winch is $%d at OPS), home, OPS cards from 19:00 ($%d a good one, %d min to write up), Caliche for the relay ($%d; after 20:00 the emergency requisition), home, GARAGE RECEIVING, the antenna. The plan is in the log."),
+				G->Day(), Secs / 3600, (Secs / 60) % 60, Had, G->Debt(), Relays, Relays == 1 ? TEXT("") : TEXT("s"), G->Field->HasArrayFault() ? *G->Field->ServiceDishId() : TEXT("(no antenna: a fault was already open or the power is out)"),
+				S47EconFollow::Winch() ? TEXT("mud") : TEXT("sand-free ground (s47.econ.FollowWinch 0)"), G->Care->DigTime(), G->KitPrice(TEXT("truck_winch")), Pay, Write, Relay), 16);
+		});
 	});
 }

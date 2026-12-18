@@ -55,7 +55,21 @@ public:
 	bool Unfiled() const { return bUnfiled; }
 	// F10: tonight is this kind, whatever the seed says.
 	void DevKind(int32 Kind) { ForcedKind = Kind; }
+	// N-55: the handle tried (the same latch the Handle night plays), for room 6's wall (FS47Predecessor::StepRoom6Wall).
+	static void PlayHandle(US47Main* Main, const FVector& At);
 	static bool SelfTest(TArray<FString>& Lines);
+	// C4B-MOTEL-ROOM-20261122 (master plan C4b; DECISIONS, Tom's progression: «feltseng og motellrom»). s47.motel.Room, default 1: a room
+	// taken at the desk is a room. The price ($8, or the Ledger's coupon), the desk, TakeRoom, the night's own and the sleep rules are as
+	// they were; on top, its door shuts behind the player, the screen goes dark and comes back (the station cot's own dark,
+	// FS47SaroCot::LieDownAway), and the player is let out at the room's door on the covered walk, facing the lot: room RoomNumber, never
+	// room 6 (it stays shut in Freeform: Tom's sheet of 22 November, question 16, a late room). Nothing is saved at the motel, as before.
+	// 0: the rest at the desk, as before.
+	static bool RoomOn();
+	static constexpr int32 RoomNumber = 3;
+	// Room's door on the walk, SARO's x and z (S47MotelV2RouteTest's aisle at x -41.9; the doors at z 680 + 5 a room, room 6 at 705).
+	static FVector2D RoomDoor(int32 Room = RoomNumber);
+	// Out of the room: facing +x, across the walk to the lot (the walker's yaw: forward is (-sin, -cos)).
+	static constexpr double RoomYaw = -UE_DOUBLE_HALF_PI;
 private:
 	US47Main* M = nullptr;
 	bool bUnfiled = false;

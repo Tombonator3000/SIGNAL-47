@@ -29,6 +29,9 @@ namespace S47Score
 	inline const TCHAR* const IntroDriveId = TEXT("signal47_intro_drive");
 	inline const TCHAR* const IntroDriveFile = TEXT("music/signal47_intro_drive.mp3");
 	inline const TCHAR* const IntroDriveRadioFile = TEXT("radio/signal47_intro_drive.mp3");
+	// TOMTEST-20261125 (Tom, 0.9.208: "the song playing now must ONLY be played on the radio"): s47.score.IntroDriveRadioOnly 1, Intro
+	// Drive is never picked for the score (it stays in TRACKS and the drive's pool for 0) and is one of the far station's records.
+	SIGNAL47_API bool IntroDriveRadioOnly();
 	// MUSIC-SNEAK (Tom 15 November): the pool for keeping low where something may be, and its two pieces (both optional)
 	inline const TCHAR* const SneakCue = TEXT("sneak");
 	inline const TCHAR* const SneakStill = TEXT("stilleBakLaven");  // holding one's breath
@@ -143,7 +146,6 @@ public:
 	// SIDEBAND-20261113, channels: whether an own mix may play as its stems (S47ScoreStems.h), and the tension that lets them in
 	// and out (0 to 1). Off: the mix file, as before. A piece that is playing keeps the form it started in.
 	void SetStems(bool bOn, double InTension);
-	int32 StemsPlaying() const;
 	// SIDEBAND-20261113 (d69: a render of the scene had no music for its first 8 s and lost it at 58 s): a developer render owns the
 	// score. Own(piece): that piece (a TRACKS key, "coldDish", or its file's name, "s47_cold_dish") starts now, in a twentieth of a
 	// second, through the stems when they may play, and keeps playing: what the night wants, a listening hold, a fade, a pause or a

@@ -1,4 +1,6 @@
 #include "S47GearFlicker.h"
+#include "S47Body.h" // N-91 (s47.body.Budget)
+#include "S47Aftermath.h"
 
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -12,8 +14,10 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47Omen.h"
+#include "S47OneNear.h"
 #include "S47OpenLand.h"
 #include "S47Radio.h"
+#include "S47SelfSource.h"
 #include "S47Trouble.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -73,6 +77,13 @@ double FS47GearFlicker::ClockJumpEvery(double Level)
 	return Level < 0.6 ? 0.0 : FMath::Lerp(14.0, 2.5, FMath::SmoothStep(0.6, 1.0, FMath::Min(1.0, Level)));
 }
 
+int32 FS47GearFlicker::SelfHopMinutes(const FString& Real)
+{
+	// N-71: one minute on, or two when one would show :47 (the watch never shows it from the player's own hop)
+	const FString One = ShiftClock(Real, 1);
+	return One != Real && One.Len() >= 5 && One.Mid(3, 2) == TEXT("47") ? 2 : 1;
+}
+
 int32 FS47GearFlicker::JumpMinutes(double Level, float Roll)
 {
 	const double Rv = FMath::Clamp(double(Roll), 0.0, 0.999);
@@ -121,11 +132,23 @@ FString FS47GearFlicker::ShiftClock(const FString& Real, int32 Minutes)
 	return Out;
 }
 
-FString FS47GearFlicker::ClockSays(const FString& Real) const
+FString FS47GearFlicker::SlowShown(const FString& Real, int32 Slow)
 {
-	if (ClockLeft <= 0 || Real.IsEmpty()) return Real;
+	if (Slow <= 0 || Real.IsEmpty()) return Real;
+	const FString Out = ShiftClock(Real, -Slow);
+	return Out.Len() >= 5 && Out.Mid(3, 2) == TEXT("47") ? ShiftClock(Real, -Slow - 1) : Out; // N-71's skip: one minute more lost, never :47
+}
+
+FString FS47GearFlicker::ClockSays(const FString& Real, bool bWatch) const
+{
+	// N-87 (s47.body.WatchSlow): only what the watch shows lags; the game's clock is not touched
+	const int32 Slow = bWatch && M && M->Freeform && M->Freeform->Aftermath ? M->Freeform->Aftermath->WatchSlowNow() : 0;
+	const FString Seen = SlowShown(Real, Slow);
+	if (ClockLeft <= 0 || Seen.IsEmpty()) return Seen;
 	if (bScramble) return TEXT("88:88");
-	return ShiftClock(Real, ClockShift);
+	if (bSelfHop && Slow > 0 && S47Body::BudgetOn()) return Seen; // N-91 (s47.body.Budget): one clock lie a night: the slow watch is it, no hop on top
+	const FString Out = ShiftClock(Seen, bSelfHop ? SelfHopMinutes(Seen) : ClockShift); // N-71: per reading, so a minute turning over in it never shows :47
+	return Slow > 0 && Out.Len() >= 5 && Out.Mid(3, 2) == TEXT("47") ? ShiftClock(Out, -1) : Out;
 }
 
 FString FS47GearFlicker::Broken(const FString& Line, int32 Seed) const
@@ -158,7 +181,7 @@ void FS47GearFlicker::Release()
 	}
 	if (M && M->FieldRadio) { M->FieldRadio->SetGearNoise(0); M->FieldRadio->SetOrdinaryNoise(0, 0); }
 	if (M && M->World) M->World->Trouble.GearDim = 1;
-	ClockLeft = 0; bScramble = false; bTouched = false; LastBand = 0;
+	ClockLeft = 0; bScramble = false; bSelfHop = false; bTouched = false; LastBand = 0;
 }
 
 void FS47GearFlicker::Reset()
@@ -180,13 +203,19 @@ void FS47GearFlicker::Apply(double Dt)
 {
 	FS47Omen& Om = *M->Omen;
 	const bool bDrive = M->World && M->World->bDriving;
+	// PROXIMITY-ONE-20261203 (s47.presence.OneNear): the one nearness value (S47OneNear::Gear, 0 in a cryptid's quiet and with the
+	// switch off) under the lamp and the receivers too, through their own curves and caps: max(x, 0) is x, so 0 changes nothing.
+	const double NearGear = S47OneNear::Gear();
+	// N-71 (s47.body.SelfSource): the player's own lamp pulse after a taking (0 otherwise, and max(x, 0) is x). The walkie's goes to its
+	// audible hiss only (SetOrdinaryNoise below), never to its gear noise or what it hears as near.
+	const double LampK = FMath::Max3(KLamp, NearGear, S47SelfSource::Lamp()), RadioK = FMath::Max(KRadio, NearGear);
 	// The lamp: the beam sags, then blinks, then goes out for moments; and a loose contact blinks it on rough ground, at a walk.
 	LampOrdinary = bDrive ? 0.0 : ContactFlicker(Om.Ordinary(ES47Ordinary::Contact), FeetSpeed);
 	if (M->Night && M->Night->Flashlight)
 	{
 		FS47Flashlight& Lamp = *M->Night->Flashlight;
-		Lamp.Flicker(FMath::Max(LampFlicker(KLamp), LampOrdinary), S47GearLocal::From);
-		Lamp.Sag(LampSag(KLamp), S47GearLocal::From);
+		Lamp.Flicker(FMath::Max(LampFlicker(LampK), LampOrdinary), S47GearLocal::From);
+		Lamp.Sag(LampSag(LampK), S47GearLocal::From);
 	}
 	// The walkie, SARO's AM set and the receiver monitor share one interference voice (FS47FieldRadio). The walkie also hears
 	// what any set does: distance from the mast and low ground (crackle), a spell when the squelch opens on nothing (hiss), a far
@@ -208,8 +237,8 @@ void FS47GearFlicker::Apply(double Dt)
 		const double Burst = FMath::Max(0.7 * Om.Ordinary(ES47Ordinary::Traffic), 0.25 * Om.Ordinary(ES47Ordinary::Gust));
 		// STRIKE-FIELD-20261116: Tafoya Flat crackles on the walkie, a lot in a storm, and a strike near can kill it till morning
 		const double Strike = FS47StrikeField::Interference();
-		M->FieldRadio->SetGearNoise(FMath::Max(RadioBreak(KRadio), FS47StrikeField::RadioNoise()));
-		M->FieldRadio->SetOrdinaryNoise(FMath::Max(Hiss, .4 * Strike), FMath::Max3(Path, Burst, Strike));
+		M->FieldRadio->SetGearNoise(FMath::Max(RadioBreak(RadioK), FS47StrikeField::RadioNoise()));
+		M->FieldRadio->SetOrdinaryNoise(FMath::Max3(Hiss, .4 * Strike, S47SelfSource::Radio()), FMath::Max3(Path, Burst, Strike)); // N-71: the self hiss
 	}
 	// The truck, while it is driven: its electrics sag, its lights stutter, and close by the engine coughs. A bad tank misses under
 	// load all day; a washboard track makes a headlight stutter now and then.
@@ -253,8 +282,11 @@ void FS47GearFlicker::Apply(double Dt)
 		}
 	}
 	// The truck's AM set, on: bursts of static, more and longer nearer; and the ordinary fade of a far station in low ground.
+	const bool bSelfCar = S47SelfSource::TakeCarCrackle(); // N-71: taken here whether the set is on or not (one moment, not saved up)
 	if (M->CarRadio && M->CarRadio->Live())
 	{
+		// N-71 (s47.body.SelfSource): getting in, the set crackles at the player; nothing felt, nothing written down
+		if (bSelfCar && M->CarRadio->Drift(1.4, .8)) ++DriftCount;
 		const double DriftGap = DriftEvery(KRadio);
 		if (DriftGap > 0) DriftIn = FMath::Min(DriftIn, DriftGap);
 		if (DriftGap > 0 && (DriftIn -= Dt) <= 0)
@@ -277,7 +309,14 @@ void FS47GearFlicker::Apply(double Dt)
 	}
 	// The clocks: close by, the watch and the dash jump a few minutes for a moment; on top of it they show nothing sensible.
 	const double JumpGap = ClockJumpEvery(KClock);
-	if (ClockLeft > 0) ClockLeft -= Dt;
+	// N-71 (s47.body.SelfSource): the watch hops a minute for about a second, one chirp (never onto :47, SelfHopMinutes); nothing felt,
+	// nothing written down
+	if (S47SelfSource::TakeWatchHop() && ClockLeft <= 0)
+	{
+		ClockLeft = 1.0; bScramble = false; ClockShift = 1; bSelfHop = true; ++Jumps;
+		if (M->Audio) M->Audio->Beep(4100.f, 0.022f, 0.018f);
+	}
+	if (ClockLeft > 0) { ClockLeft -= Dt; if (ClockLeft <= 0) bSelfHop = false; }
 	else if (JumpGap > 0)
 	{
 		ClockIn = FMath::Min(ClockIn, JumpGap);
@@ -286,7 +325,7 @@ void FS47GearFlicker::Apply(double Dt)
 			ClockIn = JumpGap * FMath::FRandRange(0.6f, 1.4f);
 			ClockLeft = FMath::FRandRange(0.35f, 1.1f);
 			bScramble = KClock > 0.85 && FMath::FRand() < 0.5f;
-			ClockShift = JumpMinutes(KClock, FMath::FRand());
+			ClockShift = JumpMinutes(KClock, FMath::FRand()); bSelfHop = false;
 			++Jumps;
 			// the watch's own chirp, twice, as when it is set
 			if (M->Audio) { M->Audio->Beep(4100.f, 0.022f, 0.018f); M->Audio->Beep(4100.f, 0.022f, 0.018f, 0.09f); }
@@ -312,8 +351,12 @@ void FS47GearFlicker::Count(double Dt)
 			if (bOnFoot && SinceCut > S47GearLocal::SpellGap)
 			{
 				++FlickerCount;
-				const bool bReal = LampFlicker(KLamp) > 0 && LampFlicker(KLamp) >= LampOrdinary;
-				if (M->Omen) M->Omen->Felt(ES47OmenChannel::Lamp, TEXT("the lamp cut out"), bReal, FVector::ZeroVector, false);
+				const double LampK = FMath::Max(KLamp, S47OneNear::Gear()); // PROXIMITY-ONE-20261203: as Apply had it
+				const bool bReal = LampFlicker(LampK) > 0 && LampFlicker(LampK) >= LampOrdinary;
+				// N-71: a blink the player's own pulse made (marked while it runs and a moment after, stronger than anything else) is not felt:
+				// no FS47FeltEvents::OnOmen, no note
+				const bool bSelf = S47SelfSource::LampMarked() && !bReal && LampOrdinary <= 0;
+				if (M->Omen && !bSelf) M->Omen->Felt(ES47OmenChannel::Lamp, TEXT("the lamp cut out"), bReal, FVector::ZeroVector, false);
 			}
 			SinceCut = 0;
 		}
@@ -328,7 +371,9 @@ void FS47GearFlicker::Count(double Dt)
 			DriftCount += Drops - RadioDropsSeen;
 			RadioDropsSeen = Drops;
 			const bool bReal = M->FieldRadio->GearNoiseNow() >= M->FieldRadio->OrdinaryNoiseNow() && (M->FieldRadio->GearNoiseNow() > 0.05 || M->FieldRadio->PresenceLevel() > 0.04);
-			if (M->Omen) M->Omen->Felt(ES47OmenChannel::Radio, TEXT("the walkie went to hiss"), bReal, FVector::ZeroVector, false);
+			// N-71: a hiss the player's own pulse made (nothing real, and the self hiss the loudest of the ordinary) is not felt either
+			const bool bSelf = !bReal && S47SelfSource::Radio() > 0 && S47SelfSource::Radio() >= M->FieldRadio->OrdinaryNoiseNow() - 1e-9;
+			if (M->Omen && !bSelf) M->Omen->Felt(ES47OmenChannel::Radio, TEXT("the walkie went to hiss"), bReal, FVector::ZeroVector, false);
 		}
 	}
 }
@@ -336,6 +381,8 @@ void FS47GearFlicker::Count(double Dt)
 void FS47GearFlicker::Step(double Dt)
 {
 	if (!bLogChecked) { bLogChecked = true; bLog = FParse::Param(FCommandLine::Get(), TEXT("S47GearLog")); }
+	S47OneNear::Frame(M, Dt); // PROXIMITY-ONE-20261203: after the omen, before the gear, the receivers and SIDEBAND read it (0 outside Freeform play)
+	S47SelfSource::Frame(M, Dt); // N-71 (s47.body.SelfSource): the player as a weak source the nights after a taking (0 outside them)
 	if (!M || !M->IsFreeform() || M->Mode != US47Main::EMode::Play || !M->Omen.IsValid())
 	{
 		if (bTouched || K > 0) Reset();
@@ -409,6 +456,28 @@ bool FS47GearFlicker::SelfTest(TArray<FString>& Lines)
 	int32 Bad = 0; bool bKept = true;
 	for (int32 OnDay = 1; OnDay <= 200; ++OnDay) { Bad += BadTank(470047, OnDay) ? 1 : 0; bKept &= BadTank(470047, OnDay) == BadTank(470047, OnDay); }
 	Check(bKept && Bad > 30 && Bad < 75, TEXT("about one day in four the tank is bad, the same day every time"));
+	{ // N-71: the player's own hop is one minute, two when one would show :47, and wraps
+		bool bNo47 = true;
+		for (int32 Mn = 0; Mn < 1440; ++Mn)
+		{
+			const FString Real = FString::Printf(TEXT("%02d:%02d"), Mn / 60, Mn % 60);
+			bNo47 &= !ShiftClock(Real, SelfHopMinutes(Real)).EndsWith(TEXT(":47"));
+		}
+		Check(bNo47 && SelfHopMinutes(TEXT("23:46")) == 2 && ShiftClock(TEXT("23:46"), SelfHopMinutes(TEXT("23:46"))) == TEXT("23:48") && SelfHopMinutes(TEXT("02:10")) == 1
+			&& ShiftClock(TEXT("23:59"), SelfHopMinutes(TEXT("23:59"))) == TEXT("00:00") && SelfHopMinutes(TEXT("LATE")) == 1,
+			TEXT("N-71: the watch's own hop is a minute on and never shows :47"));
+	}
+	{ // N-87: a slow watch never shows :47, loses exactly what it should, and 0 minutes is the real clock
+		bool bNo47 = true;
+		for (int32 Slow = 1; Slow <= 12; ++Slow)
+			for (int32 Mn = 0; Mn < 1440; ++Mn)
+			{
+				const FString Real = FString::Printf(TEXT("%02d:%02d"), Mn / 60, Mn % 60);
+				bNo47 &= !SlowShown(Real, Slow).EndsWith(TEXT(":47"));
+			}
+		Check(bNo47 && SlowShown(TEXT("02:58"), 11) == TEXT("02:46") && SlowShown(TEXT("02:58"), 9) == TEXT("02:49") && SlowShown(TEXT("00:05"), 9) == TEXT("23:56")
+			&& SlowShown(TEXT("10:30"), 0) == TEXT("10:30") && SlowShown(TEXT("LATE"), 5) == TEXT("LATE"), TEXT("N-87: the slow watch loses its minutes, wraps, and never shows :47"));
+	}
 	FS47GearFlicker Probe(nullptr);
 	Check(Probe.ClockSays(TEXT("23:41")) == TEXT("23:41") && Probe.Broken(TEXT("DALE: where are you, answer me"), 3) == TEXT("DALE: where are you, answer me"), TEXT("no level, no jump and no lost words"));
 	Probe.KRadio = 1;

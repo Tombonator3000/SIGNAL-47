@@ -1,4 +1,5 @@
 #include "S47MotelNight.h"
+#include "S47TextCritic.h"
 #include "S47Audio.h"
 #include "S47EventPlaces.h"
 #include "S47Freeform.h"
@@ -12,6 +13,14 @@
 #include "S47Web.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MotelNight, Log, All);
+
+// S47: s47.motel.Room brent inn til standardverdi 1
+bool FS47MotelNight::RoomOn() { return true; }
+
+FVector2D FS47MotelNight::RoomDoor(int32 Room)
+{
+	return FVector2D(-41.9, 680. + 5. * (FMath::Clamp(Room, 1, 8) - 1));
+}
 
 FS47MotelNight::EKind FS47MotelNight::KindOf(int32 Seed, int32 Night, bool bCanSteal)
 {
@@ -124,8 +133,8 @@ void FS47MotelNight::AfterRest(double Morning, double SleptFrom, double Until)
 		F.Consume(bSpare ? TEXT("spare") : TEXT("water"));
 		Text = bSpare ? TEXT("In the morning the truck's tailgate is down and the spare wheel is gone off its bracket. Nothing else is touched, and nobody at the desk saw a thing.")
 			: TEXT("In the morning the truck's tailgate is down and a can of radiator water is gone out of the bed. Nothing else is touched, and nobody at the desk saw a thing.");
-		Record = bSpare ? TEXT("Sierra Motor Court: the truck gone through in the night; the spare wheel taken off its bracket, nothing else.")
-			: TEXT("Sierra Motor Court: the truck gone through in the night; a can of radiator water taken from the bed, nothing else.");
+		Record = bSpare ? S47TextCritic::T(TEXT("Sierra Motor Court: the truck gone through in the night; the spare wheel gone off its bracket, nothing else."),TEXT("Sierra Motor Court: the truck gone through in the night; the spare wheel taken off its bracket, nothing else."))
+			: S47TextCritic::T(TEXT("Sierra Motor Court: the truck gone through in the night; a can of radiator water gone from the bed, nothing else."),TEXT("Sierra Motor Court: the truck gone through in the night; a can of radiator water taken from the bed, nothing else."));
 		break;
 	}
 	case EKind::Party:
@@ -159,6 +168,11 @@ void FS47MotelNight::AfterRest(double Morning, double SleptFrom, double Until)
 	Rows.Add(S47Kit::Button(Wakes(K) ? TEXT("Stay up") : TEXT("Check out"), [this] { if (M && M->UI) M->UI->Close(); }));
 	M->UI->Open(S47Kit::Shell(M->UI, Title, S47Kit::Col(Rows), 780));
 	UE_LOG(LogS47MotelNight, Display, TEXT("S47: motel night %d: kind %d at %s"), Night, int32(K), *Time);
+}
+
+void FS47MotelNight::PlayHandle(US47Main* Main, const FVector& At)
+{
+	if (Main && Main->Audio) Main->Audio->Play(TEXT("door_latch"), .6f, At);
 }
 
 void FS47MotelNight::Step(double Dt)
@@ -263,5 +277,13 @@ bool FS47MotelNight::SelfTest(TArray<FString>& Lines)
 	Check(B.LastNight == 6 && !B.Unfiled(), TEXT("a Continue starts with the motel night filed: no save was written during one"));
 	Check(B.RoomPaid(5 * 86400. + 3 * 3600.) && !B.RoomPaid(5 * 86400. + 9 * 3600.) && !B.TakeRoom(5 * 86400. + 8 * 3600.),
 		TEXT("a room paid tonight is kept in a save made at SARO before the morning (and nothing is taken without a session)"));
+	{
+		// C4B-MOTEL-ROOM-20261122: the room is a door on the covered walk (x -43.6..-40.76, the doors at z 680..715), never room 6's
+		const FVector2D Door = RoomDoor(), Six = RoomDoor(6);
+		const FVector2D Facing(-FMath::Sin(RoomYaw), -FMath::Cos(RoomYaw));
+		Check(RoomNumber >= 1 && RoomNumber <= 8 && RoomNumber != 6 && Door.X > -43.6 && Door.X < -40.76 && Door.Y >= 680 && Door.Y <= 715
+			&& FMath::IsNearlyEqual(Door.Y, 690.) && FMath::IsNearlyEqual(Six.Y, 705.) && !FMath::IsNearlyEqual(Door.Y, Six.Y) && Facing.X > .99 && FMath::Abs(Facing.Y) < .01,
+			TEXT("C4B: a room taken lets the player out at room 3's door on the covered walk, facing the lot; room 6 stays shut"));
+	}
 	return bAll;
 }

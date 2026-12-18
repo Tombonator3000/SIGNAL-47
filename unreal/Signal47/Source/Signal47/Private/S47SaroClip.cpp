@@ -1,4 +1,5 @@
 #include "S47SaroClip.h"
+#include "S47SaroToilet.h"
 #include "S47Three.h"
 #include "S47Web.h"
 #include "Dom/JsonObject.h"
@@ -46,7 +47,13 @@ namespace
   Add(TEXT("annex west"), B(-6.3, -6.0, 0, 2.8, 4.8, 10.8), { HoleZ(5.22, 6.18, 0, 2.12) });
   // Dale's window (S47OfficeWindow.cpp) goes through it
   Add(TEXT("annex south"), B(-6.3, 2.3, 0, 2.8, 10.5, 10.8), { HoleX(-.55, 1.30, 1.08, 2.40) });
-  Add(TEXT("annex east"), B(2.0, 2.3, 0, 2.8, 4.8, 10.8));
+  // LOOKS-M6-20261125: the restroom's doorway (S47SaroToilet, SARO-TOILET d98) goes through it; without the hole every part of the door
+  // that stands in its own opening (the leaf's bolt, the hinges, the stop, the light strip under the leaf) counted as in the wall
+  Add(TEXT("annex east"), B(2.0, 2.3, 0, 2.8, 4.8, 10.8), { HoleZ(S47SaroToilet::DoorZ0, S47SaroToilet::DoorZ1, 0, S47SaroToilet::DoorTop) });
+  // SARO-TOILET-V2-20261125: the restroom's own east and south walls (S47SaroToilet: tiled faces at x 4.30 and z 6.85, to its ceiling at
+  // 2.55), so its fixtures are measured against them as AnyScene's validator does in Blender (Tools/sarotoiletv2)
+  Add(TEXT("toilet east"), B(4.30, 4.45, 0, 2.55, 4.83, 6.85));
+  Add(TEXT("toilet south"), B(2.32, 4.30, 0, 2.55, 6.85, 7.0));
   // corridor / records partition with the records doorway; east of -0.94 the office's own partitions (S47Office.cpp)
   Add(TEXT("records partition"), B(-6.0, -.94, 0, 2.8, 6.6, 6.8), { HoleX(-4.4, -3.4, 0, 2.1) });
   Add(TEXT("records / office wall"), B(-1.0, -.82, 0, 2.8, 6.8, 10.5));
@@ -205,7 +212,7 @@ TArray<FHit> Run(UWorld* World, double Tol, TArray<FString>& Lines, const FStrin
      const FString Key = Thing + TEXT("|") + Slabs[Which].Name;
      int32* At = HitIndex.Find(Key);
      if (!At) { FHit H; H.Thing = Thing; H.Wall = Slabs[Which].Name; At = &HitIndex.Add(Key, Hits.Add(H)); }
-     FHit& H = Hits[*At]; ++H.Count; H.Depth = FMath::Max(H.Depth, D); H.Where += P;
+     FHit& H = Hits[*At]; H.bExact &= bExact; ++H.Count; H.Depth = FMath::Max(H.Depth, D); H.Where += P;
     }
     if (bDump && Dump.Num() / 3 > DumpStart)
     {

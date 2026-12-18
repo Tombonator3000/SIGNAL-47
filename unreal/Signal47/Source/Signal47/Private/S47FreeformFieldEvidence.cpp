@@ -1,10 +1,12 @@
 #include "S47Freeform.h"
+#include "S47LoopLedger.h"
 #include "S47FreeformTerminal.h"
 #include "S47Album.h"
 #include "S47Dossier.h"
 #include "S47EventPlaces.h"
 #include "S47FieldCamera.h"
 #include "S47FieldPay.h"
+#include "S47FieldQuestions.h"
 #include "S47FieldSamples.h"
 #include "S47FieldSources.h"
 #include "S47FreeformDirector.h"
@@ -12,10 +14,12 @@
 #include "S47Happenings.h"
 #include "S47Main.h"
 #include "S47Night.h"
+#include "S47Nosebleed.h"
 #include "S47RadioTips.h"
 #include "S47SaroSave.h"
 #include "S47Taken.h"
 #include "S47UI.h"
+#include "S47UfoTropes.h"
 #include "S47Witness.h"
 #include "S47World.h"
 #include "S47StrikeField.h"
@@ -48,22 +52,30 @@ bool FS47FreeformSession::CloseWork(double From,double Until,double TakenAt,bool
  const double End=Until>=From?Until:From+CloseWorkWindow;
  return TakenAt>=From-60&&TakenAt<=End;
 }
-int32 FS47FreeformSession::EarnFieldFor(int32 Amount,const TCHAR* Kind,const FString& Ref,const FString& Type,EFieldPay* OutWhy,double TakenAt,bool bNearBeing)
+int32 FS47FreeformSession::EarnFieldFor(int32 Offer,const TCHAR* Kind,const FString& Ref,const FString& Type,EFieldPay* OutWhy,double TakenAt,bool bNearBeing)
 {
  if(OutWhy)*OutWhy=EFieldPay::Paid;
+ // STANDING-20261124 (s47.econ.EvidenceStanding): the land's evidence other than a photograph (a jar, a logger tape or a slip's recording,
+ // a plaster cast) pays half the offer and goes in Dr. Ward's file by it (RecordMarks), paid or capped. A photograph's pay and grade
+ // are its caller's (ClaimReward); a mission's report, reading or follow-up, a settled cause, a witness, the array's take keep their
+ // published pay and are no evidence of this kind (bAsIs: none of this).
+ const bool bAsIs=!(Type.StartsWith(TEXT("sample"))||Type==TEXT("logger")||Type==TEXT("recording")||Type==TEXT("cast"));
+ LastStandingOffered=LastStandingCounted=0;
+ const int32 Amount=bAsIs?Offer:EvidencePay(Offer);
  if(Amount<=0)return 0;
+ const auto Standing=[this,bAsIs,Offer]{if(!bAsIs)NoteStanding(RecordMarks(Offer));};
  const int32 Week=FS47FieldPay::WeekOf(DayNumber);
  const auto Said=[OutWhy,Amount](int32 Paid){if(OutWhy&&Paid<Amount)*OutWhy=EFieldPay::Capped;return Paid;};
  if(!SourcesLive()||!FS47FieldPay::Sound(Ref,Type))
  {
-  const int32 Paid=EarnSide(Amount,Kind);
+  const int32 Paid=EarnSide(Amount,Kind);Standing();
   if(SourcesLive())FieldPay.Plain(Week,Amount,Paid);
   // LOOP-R4C: close work could only be had at a field source; a frame got near the being (or good, or flashed from near:
   // FS47FreeformDirector::CloseShot) away from one is close work too
   if(bNearBeing&&SourcesLive())
   {
    EarnOutside(CloseWorkPay,TEXT("close work"));
-   if(M&&M->UI)M->UI->Toast(FString::Printf(TEXT("+$%d close work, outside the field allowance."),int32(CloseWorkPay)),4);
+   if(!SlipNote(FString::Printf(TEXT("+$%d close work"),int32(CloseWorkPay)))&&M&&M->UI)M->UI->Toast(FString::Printf(TEXT("+$%d close work, outside the field allowance."),int32(CloseWorkPay)),4); // LOOP-LEDGER-20261120
   }
   return Said(Paid);
  }
@@ -79,17 +91,20 @@ int32 FS47FreeformSession::EarnFieldFor(int32 Amount,const TCHAR* Kind,const FSt
  const bool bClose=Src&&CloseWork(Src->From,Src->Until,TakenAt,bNearBeing);
  CloseTail=bClose?int32(CloseWorkPay):0;
  const int32 Paid=EarnSide(Amount,Kind);
- CloseTail=0;
+ CloseTail=0;Standing();
+ const uint8 AskedBefore=S47FieldQuestions::On()?S47FieldQuestions::Answered(FieldPay.All(),Ref):uint8(0); // FELT-0212: what the place answered before
  FieldPay.Note(Ref,Type,Kind?Kind:TEXT(""),Amount,Paid,Week,WorldClock);
  if(bClose)
  {
   EarnOutside(CloseWorkPay,TEXT("close work"));
-  if(Paid<=0&&M&&M->UI)M->UI->Toast(FString::Printf(TEXT("+$%d close work, outside the field allowance."),int32(CloseWorkPay)),4);
+  if(!SlipNote(FString::Printf(TEXT("+$%d close work"),int32(CloseWorkPay)))&&Paid<=0&&M&&M->UI)M->UI->Toast(FString::Printf(TEXT("+$%d close work, outside the field allowance."),int32(CloseWorkPay)),4); // LOOP-LEDGER-20261120
  }
  // LOOP-R2A-20261116: the first of each kind of source, outside the allowance (also when it is used up); ECON-R3: else the week's new kind
  if(PayFirstKind(Ref,Type)<=0)PayWeekKind(Ref,Type);
+ // FELT-0212 (s47.field.Questions): a place answering its 2nd or 3rd question is felt and paid outside the allowance; the slip lists them
+ if(S47FieldQuestions::On())S47FieldQuestions::Settle(*this,M,Ref,AskedBefore);
  UE_LOG(LogTemp,Display,TEXT("S47: field pay %s for %s / %s: $%d of $%d offered; %s"),Kind?Kind:TEXT("?"),*Ref,*Type,Paid,Amount,*FieldPay.SourceLine(Ref));
- UE_LOG(LogTemp,Display,TEXT("S47: %s"),*FieldPay.WeekLine(Week,SideCap,SideWeek==Week?SidePaid:-1));
+ UE_LOG(LogTemp,Display,TEXT("S47: %s"),*FieldPay.WeekLine(Week,SideCapNow(),SideWeek==Week?SidePaid:-1));
  return Said(Paid);
 }
 FString FS47FreeformSession::FieldPayLine(int32 Paid,EFieldPay Why)
@@ -102,7 +117,8 @@ FString FS47FreeformSession::PayRecording(const FString& Ref,const TCHAR* Kind,i
  EFieldPay Why=EFieldPay::Paid;
  const int32 Paid=EarnFieldFor(Amount,Kind,Ref,TEXT("logger"),&Why);
  UE_LOG(LogTemp,Display,TEXT("S47: recording %s (%s): $%d of $%d"),*Ref,Kind?Kind:TEXT("?"),Paid,Amount);
- return FieldPayLine(Paid,Why);
+ const FString Standing=StandingNow(); // STANDING-20261124 (s47.econ.EvidenceStanding)
+ return Standing.IsEmpty()?FieldPayLine(Paid,Why):FieldPayLine(Paid,Why)+TEXT(" ")+Standing;
 }
 FString FS47FreeformSession::WardDueRow() const
 {
@@ -110,7 +126,8 @@ FString FS47FreeformSession::WardDueRow() const
  for(const FS47FieldSamples::FSample& S:Samples.All())if(S.ReadAt>=0&&S.WardDue>=0&&S.WardAt<0){++Jars;Due=Due<0?S.WardDue:FMath::Min(Due,S.WardDue);}
  if(Jars==0)return FString();
  const int32 Hour=FMath::Clamp(int32(FMath::Fmod(FMath::Max(0.,Due),86400.)/3600.),0,23);
- return Jars==1?FString::Printf(TEXT("Ward's reply due %02d:00: $%d"),Hour,S47Samples::WardPay):FString::Printf(TEXT("Ward's replies due %02d:00: $%d each, %d jars"),Hour,S47Samples::WardPay,Jars);
+ const int32 Pay=EvidencePay(S47Samples::WardPay); // STANDING-20261124: half with s47.econ.EvidenceStanding
+ return Jars==1?FString::Printf(TEXT("Ward's reply due %02d:00: $%d"),Hour,Pay):FString::Printf(TEXT("Ward's replies due %02d:00: $%d each, %d jars"),Hour,Pay,Jars);
 }
 FString FS47FreeformSession::PaidBeforeLine(const TCHAR* What)
 {
@@ -152,7 +169,7 @@ int32 FS47FreeformSession::FogTheRoll()
  bFogDone=true;LastFogCount=0;
  if(!M||!SourcesLive()||S47SaroSave::InStation(M)||!M->FieldCamera||!M->FieldCamera->bHave||!M->Night||!M->Night->Album)return 0;
  TArray<FString> OnRoll;
- for(const FS47AlbumShot& Shot:M->Night->Album->Shots())if(Shot.LabStage==0&&!Shot.bUnavailable)OnRoll.Add(Shot.Id);
+ for(const FS47AlbumShot& Shot:M->Night->Album->Shots())if(Shot.LabStage==0&&!Shot.bUnavailable&&!Shot.IsAway()&&!Shot.bInTrail)OnRoll.Add(Shot.Id); // (film at the town lab is not in the camera: it cannot fog; nor is the trail camera's roll out at its post, TRAIL-CAM-20261114)
  FogFrames(OnRoll);
  LastFogCount=OnRoll.Num();
  return LastFogCount;
@@ -167,6 +184,24 @@ FString FS47FreeformSession::SourcePlaceTitle(const FS47FieldSources::FSource& S
  }
  return Source.Place;
 }
+// N-73: what the blood of a nosebleed is paid under: what the taking's own blood jar is paid under (its source, else the taking's key), so the
+// taking's jar and a bleed's jar are one piece of evidence for Dr. Ward whatever source either was taken at (FS47FieldPay: once a source and a
+// kind). The taking is the newest one at or before the bleed. Any other ref, or s47.body.Nosebleed 0, is its own.
+FString FS47FreeformSession::BloodPayRef(const FString& Ref) const
+{
+ if(!S47Nosebleed::On()||!S47Nosebleed::IsKey(Ref))return Ref;
+ const double At=S47Nosebleed::ClockOf(Ref);FString Best;double BestAt=-1;
+ for(const TPair<FString,FString>& Kept:Findings)
+ {
+  if(!Kept.Key.StartsWith(TEXT("taken-")))continue;
+  FString Day,Clk;if(!Kept.Key.RightChop(6).Split(TEXT("-"),&Day,&Clk))continue;
+  const double T=FCString::Atod(*Clk);
+  if(T<=At&&T>BestAt){Best=Kept.Key;BestAt=T;}
+ }
+ if(Best.IsEmpty())return Ref;
+ for(const FS47FieldSamples::FSample& J:Samples.All())if(J.Ref==Best&&J.Kind==S47Samples::EKind::Blood&&!J.SourceId.IsEmpty())return J.SourceId;
+ return Best;
+}
 int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
 {
  using namespace S47Samples;
@@ -178,7 +213,7 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
  const bool bStock=Field&&Field->StockLive();
  bool bNoJar=false;
  const double Now=WorldClock;const int32 Night=NightOf(Now);
- struct FCand{ETrace Trace;FString Ref,Source,Place;double Away=0;};
+ struct FCand{ETrace Trace;FString Ref,Source,Place;double Away=0;bool bHair=false;};
  TArray<FCand> Cands;
  // The blood under the nose, for a few hours after being taken from the field (FS47Taken's record of it: "taken-<day>-<clock>").
  {
@@ -194,6 +229,38 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
   {
    const FString Src=SourceNear(X,Z,Now);const FS47FieldSources::FSource* S=FieldSources.Find(Src);
    Cands.Add({ETrace::Taken,Best,Src,S?SourcePlaceTitle(*S):FString(TEXT("where I came to")),-1});
+  }
+  // N-88 (s47.body.HairOut): the hair where the head lay, for HairFor after the taking: a candidate of its own, tried after every other
+  // (Away is huge), only the hair (the blood has its own, within BloodFor).
+  if(S47Samples::HairOn())
+  {
+   FString HairKey;double HairAt=-1;
+   for(const TPair<FString,FString>& Kept:Findings)
+   {
+    if(!Kept.Key.StartsWith(TEXT("taken-"))||!Kept.Value.Contains(S47FieldEvidenceLocal::BloodWords))continue;
+    FString Day,At;if(!Kept.Key.RightChop(6).Split(TEXT("-"),&Day,&At))continue;
+    const double Safe=FCString::Atod(*At);
+    if(HairFresh(Now-Safe)&&Safe>HairAt){HairKey=Kept.Key;HairAt=Safe;}
+   }
+   if(!HairKey.IsEmpty())
+   {
+    const FString Src=SourceNear(X,Z,Now);const FS47FieldSources::FSource* S=FieldSources.Find(Src);
+    FCand H{ETrace::Taken,HairKey,Src,S?SourcePlaceTitle(*S):FString(TEXT("where I came to")),1e12};H.bHair=true;Cands.Add(H);
+   }
+  }
+  // N-73 (s47.body.Nosebleed): the nose bleeding again, for an hour (BleedFor). Its own jar, but the same blood in Dr. Ward's file:
+  // WardReplies pays it under the taking's key (BloodPayRef), so a second jar of it never pays twice.
+  FString Bleed;double BleedAt=-1;
+  for(const TPair<FString,FString>& Kept:Findings)
+  {
+   if(!S47Nosebleed::IsKey(Kept.Key)||!Kept.Value.Contains(S47FieldEvidenceLocal::BloodWords))continue;
+   const double At=S47Nosebleed::ClockOf(Kept.Key);
+   if(Now-At>=0&&Now-At<=S47Nosebleed::BleedFor&&At>BleedAt){Bleed=Kept.Key;BleedAt=At;}
+  }
+  if(!Bleed.IsEmpty()&&S47Nosebleed::On())
+  {
+   const FString Src=SourceNear(X,Z,Now);const FS47FieldSources::FSource* S=FieldSources.Find(Src);
+   Cands.Add({ETrace::Taken,Bleed,Src,S?SourcePlaceTitle(*S):FString(TEXT("where I stood")),-1});
   }
  }
  // The ground of a field source of tonight or last night, within reach of its place, once it began and while it is fresh: there
@@ -220,6 +287,7 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
  for(const FCand& C:Cands)for(const EKind K:KindsAt(C.Trace))
  {
   if(Samples.Has(C.Ref,K))continue;
+  if(C.Trace==ETrace::Taken&&(K==EKind::Hair)!=C.bHair)continue; // N-88: hair only from its own candidate, and it takes nothing else
   if(C.Trace==ETrace::Strike&&K==EKind::Soil&&!C.Ref.StartsWith(TEXT("fulg.")))continue; // a burn without glass in it: the brush only
   const bool bBag=bStock&&Baggable(K)&&Field->InventoryCount(TEXT("bags"))>0;
   if(bStock&&!bBag&&Field->InventoryCount(TEXT("jar"))<=0){bNoJar=true;continue;}
@@ -291,10 +359,20 @@ bool FS47FreeformSession::ReadJar(int32 Jar,FString& Words)
  FS47FieldSamples::FSample* S=Samples.Find(Jar);
  if(!S||!S->bIn||S->ReadAt>=0){Words=NoneToReadToast();return false;}
  S->ReadAt=WorldClock;S->WardDue=WardDue(WorldClock);
- RecordEvidence(FString::Printf(TEXT("sample-read.jar%d"),S->Jar),BenchText(S->Jar,S->Kind,S->Trace,S->Jar));
+ int32 Var=S->Jar;
+ if(S->Kind==EKind::Hair&&S->Trace==ETrace::Taken)
+ {
+  // N-88: the one measurement of the player a night can hold (N-74's gate): cut on a free night, which takes the night; else shed
+  const int32 ReadNight=NightOf(WorldClock);
+  S->bCut=HairIsCut(HairOn(),S47UfoTropes::StudyTaken(ReadNight));
+  if(S->bCut)S47UfoTropes::NoteWatched(ReadNight,TEXT("hair"));
+  Var=S->bCut?1:0;
+  UE_LOG(LogTemp,Display,TEXT("S47: samples: hair from the operator (jar %d, %s)"),S->Jar,S->bCut?TEXT("cut"):TEXT("shed"));
+ }
+ RecordEvidence(FString::Printf(TEXT("sample-read.jar%d"),S->Jar),BenchText(S->Jar,S->Kind,S->Trace,Var));
  UE_LOG(LogTemp,Display,TEXT("S47: sample jar %d read at the TEST LAB; Dr. Ward's reply due at %.0f"),S->Jar,S->WardDue);
  // the bench's own short printout, then that it goes on (the whole reading is in the notebook's records)
- Words=FString::Printf(TEXT("TEST LAB / JAR %d / %s: %s %s"),S->Jar,*S47Samples::Label(S->Kind,S->Trace).ToUpper(),*BenchShort(S->Kind,S->Trace,S->Jar),*BenchToast(S->Jar));
+ Words=FString::Printf(TEXT("TEST LAB / JAR %d / %s: %s %s"),S->Jar,*S47Samples::Label(S->Kind,S->Trace).ToUpper(),*BenchShort(S->Kind,S->Trace,Var),*BenchToast(S->Jar));
  Changed();
  return true;
 }
@@ -307,12 +385,15 @@ int32 FS47FreeformSession::WardReplies()
   FS47FieldSamples::FSample* S=Samples.Find(Jar);if(!S)continue;
   // LOOP-R2A-20261116: a full telex does not lose her reply: it waits, unpaid, until the machine has room (the next look)
   if(TelexSheets.Num()>=MostTelex){UE_LOG(LogTemp,Display,TEXT("S47: Dr. Ward's reply on jar %d waits: the telex is full"),Jar);break;}
-  const FString Ref=S->SourceId.IsEmpty()?S->Ref:S->SourceId,Type=PayType(S->Kind);
+  // N-73: a bleed's blood is paid under what the taking's blood is paid under, before any source of its own (BloodPayRef)
+  const FString Ref=(S47Nosebleed::On()&&S47Nosebleed::IsKey(S->Ref))?BloodPayRef(S->Ref):S->SourceId.IsEmpty()?S->Ref:S->SourceId,Type=PayType(S->Kind);
   int32 Code=0;
   if(SourcesLive()&&FieldPaidFor(Ref,Type)){FieldPay.Refused(FS47FieldPay::WeekOf(DayNumber));Code=-1;S->Paid=0;}
   else{const int32 Paid=EarnFieldFor(WardPay,TEXT("sample to Dr. Ward"),Ref,Type,nullptr,S->At);S->Paid=Paid;Code=Paid>0?Paid:-2;}
   S->WardAt=WorldClock;
-  const FString Page=WardText(Jar,S->Kind,S->Trace,Jar,Code);
+  const FString Standing=Code==-1?FString():StandingNow(); // STANDING-20261124 (s47.econ.EvidenceStanding): her file, under her reply
+  const int32 WardVar=S->Kind==EKind::Hair&&S->Trace==ETrace::Taken?(S->bCut?1:0):Jar; // N-88: the hair's reading, not the jar's number
+  const FString Page=WardText(Jar,S->Kind,S->Trace,WardVar,Code)+(Standing.IsEmpty()?FString():TEXT("\n")+Standing);
   QueueTelex(FString::Printf(TEXT("telex-sample-%d"),Jar),FString::Printf(TEXT("Dr. Ward's office: jar %d"),Jar),TEXT("TELEX / READ"),Page);
   RecordEvidence(FString::Printf(TEXT("sample-ward.jar%d"),Jar),Page);
   UE_LOG(LogTemp,Display,TEXT("S47: Dr. Ward's reply on jar %d (%s), paid %d"),Jar,*Ref,S->Paid);
@@ -377,7 +458,9 @@ FString FS47FreeformSession::SourceEntry(const FString& SourceId) const
  for(const FS47PlasterCasts::FCast* C:Casts.OfSource(SourceId))
  {
   const TCHAR* Stage=C->Stage==S47Cast::EStage::Shelved?TEXT("ON THE SHELF AT SARO"):C->Stage==S47Cast::EStage::AtSaro?TEXT("AT SARO"):C->Stage==S47Cast::EStage::Carried?TEXT("CARRIED"):TEXT("SETTING IN THE GROUND");
-  Add(ERow::Cast,FString::Printf(TEXT("CAST %d / %s / %s"),C->N,*S47Cast::Label(C->Shape).ToUpper(),Stage));
+  // COW-TRACKS-20261122: a hoof cast is filed as ordinary livestock, the control beside whatever else this place had that night
+  if(S47Cast::Controls(C->Shape))Add(ERow::Cast,FString::Printf(TEXT("CAST %d / %s / %s / %s"),C->N,*S47Cast::Label(C->Shape).ToUpper(),*S47Cast::ControlRow(),Stage));
+  else Add(ERow::Cast,FString::Printf(TEXT("CAST %d / %s / %s"),C->N,*S47Cast::Label(C->Shape).ToUpper(),Stage));
  }
  if(Rows.IsEmpty())return FString();
  return S47Dossier::EntryHead(S->Night,SourcePlaceTitle(*S))+TEXT("\n")+FString::Join(Rows,TEXT("\n"));
@@ -406,7 +489,7 @@ void FS47FreeformSession::FieldEvidenceStep()
  // what the week cost: the frames exposed on the roll, and the fuel the truck burned (refuelling is not counted)
  if(M->Night&&M->Night->Album)
  {
-  int32 Frames=0;for(const FS47AlbumShot& Shot:M->Night->Album->Shots())Frames+=Shot.LabStage>=0?1:0;
+  int32 Frames=0;for(const FS47AlbumShot& Shot:M->Night->Album->Shots())Frames+=Shot.LabStage>=0&&!Shot.bInTrail&&!Shot.Id.StartsWith(TEXT("trail"))?1:0; // (TRAIL-CAM-20261114: the trail camera's roll is its own film, paid at the counter)
   if(FieldFramesSeen>=0&&Frames>FieldFramesSeen)FieldPay.Film(Week,Frames-FieldFramesSeen,(Frames-FieldFramesSeen)*FS47FreeformWorld::ShopPrice(TEXT("film"))/36.);
   FieldFramesSeen=Frames;
  }
@@ -419,7 +502,7 @@ void FS47FreeformSession::FieldEvidenceStep()
  if(S47SaroSave::InStation(M))Samples.BringIn();
  WardReplies();
  // the week's line in the log once it is over (Tom measures what a field week costs against what it paid)
- if(FieldWeekLogged>0&&Week!=FieldWeekLogged)UE_LOG(LogTemp,Display,TEXT("S47: week over: %s"),*FieldPay.WeekLine(FieldWeekLogged,SideCap,SideWeek==FieldWeekLogged?SidePaid:-1));
+ if(FieldWeekLogged>0&&Week!=FieldWeekLogged)UE_LOG(LogTemp,Display,TEXT("S47: week over: %s"),*FieldPay.WeekLine(FieldWeekLogged,SideCapNow(),SideWeek==FieldWeekLogged?SidePaid:-1));
  FieldWeekLogged=Week;
 }
 
@@ -459,10 +542,13 @@ void FS47FreeformSession::LoadFieldEvidence(const S47J::FObj& Saved)
 bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
 {
  using namespace S47Samples;
- bool bOk=FS47FieldPay::SelfTest(Lines)&FS47FieldSamples::SelfTest(Lines)&PlasterCastSelfTest(Lines)&DiscoverSelfTest(Lines)&RewardsSelfTest(Lines)&S47Feedback::SelfTest(Lines)&S47FreeformTerminal::RefusalSelfTest(Lines); // FEEL-TIERS-20261117: S47Feedback, the refused key // LOOP-R2A-20261116: RewardsSelfTest // PLASTER-CAST-20261114, DISCOVER-20261114
+ bool bOk=FS47FieldPay::SelfTest(Lines)&FS47FieldSamples::SelfTest(Lines)&PlasterCastSelfTest(Lines)&DiscoverSelfTest(Lines)&RewardsSelfTest(Lines)&S47LoopLedger::SelfTest(Lines)&S47Feedback::SelfTest(Lines)&S47FreeformTerminal::RefusalSelfTest(Lines); // FEEL-TIERS-20261117: S47Feedback, the refused key // LOOP-R2A-20261116: RewardsSelfTest // PLASTER-CAST-20261114, DISCOVER-20261114
  const auto Check=[&bOk,&Lines](bool bGood,const TCHAR* Name){bOk&=bGood;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("FIELD-SOURCES trinn 3: ")+Name);};
  const double Night3=2*86400.;
+ bOk&=S47FieldQuestions::SelfTest(Lines); // FELT-0212: each tool its question, the moment at a place's 2nd and 3rd
  { // field money once a source and a kind, under the week's cap; outside the rules as before; over a Continue
+  const FEconTestHold OldCap(-1,0); // LOOP-SIMPLE-20261124: the $60 cap's own arithmetic
+  const S47FieldQuestions::FTestHold NoQuestions(0); // FELT-0212: this sum is the allowance's own (a photo and a jar at one place)
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
   const int32 Cash0=S.Budget();
   const int32 A=S.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n3.1"),TEXT("photo")),B=S.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n3.1"),TEXT("photo"));
@@ -490,7 +576,7 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   const FString C=S.PayRecording(TEXT("tape_2"),TEXT("cassette"),TapePay);
   Check(A==FString::Printf(TEXT("$%d from the field allowance."),LoggerPay)&&B.Contains(TEXT("Paid for before"))&&C.StartsWith(TEXT("$"))&&S.Budget()==Cash0+LoggerPay+TapePay+FirstKindPay&&S.FieldPaidFor(TEXT("tape_2"),TEXT("logger")),
    TEXT("LOOP-R1: a field logger's tape and a cassette pay once each (type logger), under the week's cap; the first recording adds $15 outside it (LOOP-R2A)"));
-  S.SidePaid=SideCap;S.SideWeek=1;
+  S.SidePaid=SideCapNow();S.SideWeek=1;
   Check(S.PayRecording(TEXT("fieldlogger01.tape3"),TEXT("field logger"),LoggerPay)==TEXT("Field allowance used up this week: no payment.")&&FieldPayLine(4,EFieldPay::Capped).Contains(TEXT("$4")),
    TEXT("LOOP-R1: the week's allowance used up is said, never a silent $0"));
   Check(HeldLine(20,12)==TEXT("Pay $20 ($12 went to supply credit).")&&S47Dossier::LintWords({HeldLine(20,12),A,B,FieldPayLine(0,EFieldPay::Paid),FieldPayLine(4,EFieldPay::Capped),FirstShiftRowText(),FString::Printf(TEXT("Ward's reply due 08:00: $%d"),WardPay)}).IsEmpty(),
@@ -507,6 +593,97 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   if(J)J->WardAt=S.WorldClock+9*3600.;
   Check(bNone&&bRead&&Row==FString::Printf(TEXT("Ward's reply due 08:00: $%d"),WardPay)&&S.WardDueRow().IsEmpty(),TEXT("LOOP-R1: NOW says when Dr. Ward's reply on a jar is due and what it pays, until it comes"));
   S.Stop();
+ }
+ { // N-73 (Nosebleed): the nose bleeding again is a sample for an hour, and the blood is paid once with the taking's
+  const S47FieldQuestions::FTestHold NoQuestions(0);
+  const double Now=Night3+23*3600.;
+  FString Words;
+  {
+   // the taking at Now, its blood taken within 8 h (BloodFor); the bleed a night later, its blood taken within the hour (priority over hair); then the hair jar
+   const double Tk=Now,Bl=Now+86400.+1800.;
+   const FString TakenKey=FString::Printf(TEXT("taken-3-%d"),int32(Tk)),BleedKey=S47Nosebleed::Key(4,Bl);
+   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.DayNumber=3;
+   S.WorldClock=Tk+3600.;
+   S.RecordEvidence(TakenKey,TEXT("Out by the wash. There is dried blood under my nose, and it is not sore."));
+   const int32 J1=S.TakeSampleAt(0,0,Words);
+   S.WorldClock=Bl+600.;S.DayNumber=4;
+   S.RecordEvidence(BleedKey,S47Nosebleed::Line());
+   const int32 J2=S.TakeSampleAt(0,0,Words);const int32 J3=S.TakeSampleAt(0,0,Words);const int32 J4=S.TakeSampleAt(0,0,Words);
+   const FS47FieldSamples::FSample* A=S.Samples.Find(J1);const FS47FieldSamples::FSample* B=S.Samples.Find(J2);const FS47FieldSamples::FSample* C=S.Samples.Find(J3);
+   Check(J1>0&&J2>0&&J3>0&&J4==0&&A&&B&&C&&A->Kind==EKind::Blood&&B->Kind==EKind::Blood&&C->Kind==EKind::Hair&&A->Ref==TakenKey&&B->Ref==BleedKey,
+    TEXT("N-73: a taking within 8 h gives the first blood jar, a bleed on a later night within the hour the second, then the taking's hair jar"));
+   Check(S.BloodPayRef(BleedKey)==TakenKey&&S.BloodPayRef(TEXT("sample.jar1"))==TEXT("sample.jar1")&&S.BloodPayRef(TakenKey)==TakenKey,TEXT("N-73: with no source its pay ref is the taking's key; other refs are their own"));
+   S.WorldClock=4*86400.+2*3600.;S.JarsForBench();S.ReadJar(J1,Words);S.ReadJar(J2,Words);
+   S.WorldClock=4*86400.+8*3600.+60;S.DayNumber=5;
+   S.WardReplies();
+   const FS47FieldSamples::FSample* PA=S.Samples.Find(J1);const FS47FieldSamples::FSample* PB=S.Samples.Find(J2);
+   Check(PA&&PB&&PA->WardAt>=0&&PB->WardAt>=0&&((PA->Paid>0)!=(PB->Paid>0)),TEXT("N-73: Dr. Ward pays the pair of blood jars once, never twice"));
+   S.Stop();
+  }
+  {
+   // the leak: the bleed jar has a source of its own, other than the taking jar's: still one piece of evidence
+   const double Tk=Now,Bl=Now+86400.+1800.;
+   const FString TakenKey=FString::Printf(TEXT("taken-3-%d"),int32(Tk)),BleedKey=S47Nosebleed::Key(4,Bl);
+   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.DayNumber=4;S.WorldClock=Bl+600.;
+   S.RecordEvidence(TakenKey,TEXT("Out by the wash. There is dried blood under my nose, and it is not sore."));
+   S.RecordEvidence(BleedKey,S47Nosebleed::Line());
+   const int32 J1=S.Samples.Take(EKind::Blood,ETrace::Taken,TakenKey,TEXT("src.x"),TEXT("the dry wash"),0,0,Tk+3600.,3);
+   const int32 J2=S.Samples.Take(EKind::Blood,ETrace::Taken,BleedKey,TEXT("src.y"),TEXT("the dry wash"),0,0,Bl+600.,4);
+   S.WorldClock=4*86400.+2*3600.;S.JarsForBench();S.ReadJar(J1,Words);S.ReadJar(J2,Words);
+   Check(S.BloodPayRef(BleedKey)==TEXT("src.x"),TEXT("N-73: a bleed jar is paid under what the taking's jar is paid under (its source), before any source of its own"));
+   S.WorldClock=4*86400.+8*3600.+60;S.DayNumber=5;
+   S.WardReplies();
+   const FS47FieldSamples::FSample* PA=S.Samples.Find(J1);const FS47FieldSamples::FSample* PB=S.Samples.Find(J2);
+   Check(J1>0&&J2>0&&PA&&PB&&PA->WardAt>=0&&PB->WardAt>=0&&((PA->Paid>0)!=(PB->Paid>0)),TEXT("N-73: with a source on each jar the pair still pays once"));
+   S.Stop();
+  }
+  FS47FreeformSession L(nullptr);L.Begin(nullptr);L.TestLiveRules();L.DayNumber=3;
+  L.RecordEvidence(S47Nosebleed::Key(3,Now-600),S47Nosebleed::Line());
+  L.WorldClock=Now-600+S47Nosebleed::BleedFor+60;const int32 Late=L.TakeSampleAt(0,0,Words);
+  L.WorldClock=Now-600+S47Nosebleed::BleedFor-60;const int32 InTime=L.TakeSampleAt(0,0,Words);
+  Check(Late==0&&InTime>0,TEXT("N-73: the bleed's blood can be taken for an hour, not after"));
+  L.Stop();
+ }
+ { // N-88 (HairOut): the hair where the head lay, for 60 h; cut or shed at the bench through N-74's one-per-night gate
+  const S47FieldQuestions::FTestHold NoQuestions(0);
+  const S47J::FObj KeepBook=S47UfoTropes::SaveRetrace();
+  const double Tk=Night3+23*3600.;
+  const FString TakenKey=FString::Printf(TEXT("taken-3-%d"),int32(Tk));
+  FString Words;
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.DayNumber=3;
+  S.WorldClock=Tk+3600.;
+  S.RecordEvidence(TakenKey,TEXT("Out by the wash. There is dried blood under my nose, and it is not sore."));
+  const int32 Blood=S.TakeSampleAt(0,0,Words);
+  S.WorldClock=Tk+20*3600.; // the blood is gone from under the nose (8 h), the hair is not (60 h)
+  const int32 Hair=S.TakeSampleAt(0,0,Words),Again=S.TakeSampleAt(0,0,Words);
+  const FS47FieldSamples::FSample* HS=S.Samples.Find(Hair);
+  Check(Blood>0&&Hair>0&&Again==0&&HS&&HS->Kind==EKind::Hair&&HS->Trace==ETrace::Taken&&HS->Ref==TakenKey&&S.Samples.Find(Blood)->Kind==EKind::Blood,TEXT("N-88: after a taking the blood goes first, and after 8 h the hair is still a jar of its own, once"));
+  S.WorldClock=Tk+59*3600.;FS47FreeformSession Late(nullptr);Late.Begin(nullptr);Late.TestLiveRules();Late.DayNumber=5;Late.WorldClock=Tk+59*3600.;
+  Late.RecordEvidence(TakenKey,TEXT("Out by the wash. There is dried blood under my nose, and it is not sore."));
+  const bool bIn59=Late.TakeSampleAt(0,0,Words)>0;
+  FS47FreeformSession Gone(nullptr);Gone.Begin(nullptr);Gone.TestLiveRules();Gone.DayNumber=6;Gone.WorldClock=Tk+61*3600.;
+  Gone.RecordEvidence(TakenKey,TEXT("Out by the wash. There is dried blood under my nose, and it is not sore."));
+  Check(bIn59&&Gone.TakeSampleAt(0,0,Words)==0,TEXT("N-88: hair 59 h after the taking is a sample, 61 h after there is none"));
+  S.WorldClock=Tk+21*3600.;S.JarsForBench();
+  const int32 ReadNight=NightOf(S.WorldClock);
+  const bool bWantCut=HairIsCut(HairOn(),S47UfoTropes::StudyTaken(ReadNight));
+  S.ReadJar(Hair,Words);
+  HS=S.Samples.Find(Hair);
+  Check(HS&&HS->bCut==bWantCut&&(!bWantCut||!S47UfoTropes::OneGateOn()||S47UfoTropes::StudyTaken(ReadNight))&&S.FindingText(FString::Printf(TEXT("sample-read.jar%d"),Hair)).Contains(bWantCut?TEXT("Cut, not fallen out"):TEXT("Shed at the root")),
+   TEXT("N-88: the bench reads the hair cut on a night free for a study and takes the night, else shed (the one-per-night gate)"));
+  // a night already had gives the usual reading, and the gate's own switch decides it: the bench never reads two cuts on one night
+  S47UfoTropes::NoteWatched(ReadNight,TEXT("self-test"));
+  FS47FieldSamples Two;const int32 T1=Two.Take(EKind::Hair,ETrace::Taken,TEXT("taken-3-9"),FString(),TEXT("x"),0,0,Tk,3);
+  FS47FreeformSession G(nullptr);G.Begin(nullptr);G.TestLiveRules();G.DayNumber=3;G.WorldClock=Tk+22*3600.;G.Samples=Two;G.JarsForBench();
+  G.ReadJar(T1,Words);
+  const FS47FieldSamples::FSample* GS=G.Samples.Find(T1);
+  Check(GS&&GS->bCut==HairIsCut(HairOn(),S47UfoTropes::StudyTaken(ReadNight))&&(S47UfoTropes::OneGateOn()?!GS->bCut:true),TEXT("N-88: on a night already had (N-74) the hair reads shed"));
+  const int32 HairWakeNight=3;
+  Check(HairWakeDue(true,HairWakeNight,HairWakeNight+1,0,6*3600.)&&HairWakeDue(true,HairWakeNight,HairWakeNight+2,0,6*3600.)&&!HairWakeDue(true,HairWakeNight,HairWakeNight+3,0,6*3600.)&&!HairWakeDue(true,HairWakeNight,HairWakeNight,0,6*3600.)
+   &&!HairWakeDue(true,HairWakeNight,HairWakeNight+1,HairWakeNight,6*3600.)&&!HairWakeDue(true,HairWakeNight,HairWakeNight+1,0,600.)&&!HairWakeDue(false,HairWakeNight,HairWakeNight+1,0,6*3600.)&&!HairWakeDue(true,0,2,0,6*3600.),
+   TEXT("N-88: the wake line comes once per taking, after a real sleep, night +1 or +2, and not with the switch at 0"));
+  S47UfoTropes::LoadRetrace(KeepBook);
+  S.Stop();Late.Stop();Gone.Stop();G.Stop();
  }
  { // LOOP-R1-20261116: the first shift holds the night only until 19:00; NOW says so from 16:00 (LOOP-R3A-20261116, was 18:00)
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=2;S.WorldClock=15*3600.;
@@ -563,7 +740,7 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   const FString Entry=S.SourceEntry(Src);
   const FVector2D Wash(812,-1440);
   S.TagEvidenceAt(TEXT("ts-ground"),S47Dossier::EKind::Low,S47Dossier::EType::Ground,3,23,&Wash);
-  const TArray<S47Binder::FUnknownIn> Sheets=S.BinderSource().Unknowns;
+  TArray<S47Binder::FUnknownIn> Sheets=S.BinderSource().Unknowns;Sheets.RemoveAll([](const S47Binder::FUnknownIn& X){return X.Number<1;}); // (STUDY-20261205: the player's own files only)
   const int32 Bearings=[&Entry]{int32 N=0;FString Rest=Entry;int32 At=0;while((At=Rest.Find(TEXT("THE ARRAY POINTED THERE")))!=INDEX_NONE){++N;Rest=Rest.Mid(At+5);}return N;}();
   Check(Entry.StartsWith(TEXT("NIGHT 03 / THE DRY WASH"))&&Entry.Contains(TEXT("ON THE RECEIVER / JOB FF-D0003-J2"))&&Bearings==1&&Entry.Contains(TEXT("JAR 1 / SOIL FROM INSIDE THE RING / DR. WARD'S REPLY IN"))
    &&Entry.Contains(TEXT("DRIED BLOOD"))&&S.Unknowns.SourceOf(TEXT("ts-ground"))==Src&&Sheets.Num()==1&&Sheets[0].Body.Contains(S47Dossier::EntryHeading())&&Sheets[0].Body.Contains(TEXT("JAR 3"))
@@ -578,7 +755,7 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   S.Unknowns.SetLost(TEXT("strange.pale.n3"),true); // as SyncFog does for a claim on album12 (no Director in a pure session's claims here)
   const S47Dossier::FFile File=S.Unknowns.Files()[0];
   FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(S47J::Write(S.Save())));
-  const TArray<S47Binder::FUnknownIn> Sheets=Back.BinderSource().Unknowns;
+  TArray<S47Binder::FUnknownIn> Sheets=Back.BinderSource().Unknowns;Sheets.RemoveAll([](const S47Binder::FUnknownIn& X){return X.Number<1;}); // (STUDY-20261205)
   Check(bFog&&File.Photos.IsEmpty()&&File.Lost.Num()==1&&File.Boxes[0].How==TEXT("seen")&&Back.PhotoFogged(TEXT("album13"))&&Back.Unknowns.IsLost(TEXT("strange.pale.n3"))&&Sheets.Num()==1&&Sheets[0].Body.Contains(TEXT("SHAPE     SEEN")),
    TEXT("a frame fogged in the light is no original: its claim stays in the file as seen, not on film, also after a Continue"));
   S.Stop();Back.Stop();
@@ -608,7 +785,7 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   const bool bLostFirst=S.Unknowns.IsLost(TEXT("strange.pale.n3"))&&S.Director->PhotoClaims()[0].PhotoId==TEXT("album21");
   const int32 Fell=S.Director->SecureClaims(TArray<FS47AlbumShot>{Roll,Tank,Old,Fogged},S.FoggedShots);
   S.SyncFog();
-  const bool bBack=Fell==1&&S.Director->PhotoClaims()[0].PhotoId==TEXT("album12")&&!S.Unknowns.IsLost(TEXT("strange.pale.n3"))&&S.Director->PhotoClaims()[0].Reward==FS47FreeformDirector::StrangeBase(TEXT("pale"))
+  const bool bBack=Fell==1&&S.Director->PhotoClaims()[0].PhotoId==TEXT("album12")&&!S.Unknowns.IsLost(TEXT("strange.pale.n3"))&&S.Director->PhotoClaims()[0].Reward==FS47FreeformDirector::ClaimReward(S.Director->PhotoClaims()[0])
    &&S.Director->SecureClaims(TArray<FS47AlbumShot>{Roll,Tank,Old,Fogged},S.FoggedShots)==0;
   Check(bSwap&&bCounts&&bLostFirst&&bBack,TEXT("review: a secured print is never swapped for one on the roll; a fogged print falls back to the claim's secured print, and the file has it on film again; OPS counts only a developed, unfogged print"));
   S.Stop();

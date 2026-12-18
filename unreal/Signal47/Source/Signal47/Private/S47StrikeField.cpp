@@ -10,13 +10,14 @@
 #include "UnrealClient.h"
 #include "S47Album.h"
 #include "S47Audio.h"
-#include "S47Chapter1.h"
+#include "S47PhotoLab.h"
 #include "S47FieldCamera.h"
 #include "S47Flashlight.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47FxPass.h"
+#include "S47SkyFlicker.h"
 #include "NiagaraComponent.h"
 #include "S47Legs.h"
 #include "S47Main.h"
@@ -146,7 +147,7 @@ void FS47StrikeField::ClearWorld()
 	LightPool.Reset();
 	for (FFxSlot& F : FxPool) Kill(F.C.Get());
 	FxPool.Reset();
-	Kill(RainFx.Get()); RainFx.Reset(); RainIdle = 0;
+	Kill(RainFx.Get()); RainFx.Reset(); RainIdle = 0; RainCover = S47RainCover::FState();
 	for (auto& P : Marks) Kill(P.Value.Get());
 	Marks.Reset();
 	for (auto& C : GateParts) Kill(C.Get());
@@ -461,11 +462,11 @@ void FS47StrikeField::Fire(const S47StrikeField::FStrike& S, bool bNear)
 			Fx->Activate(true);
 			Bolt.Fx = Fx;
 		}
-		for (int32 I = 0; I < Bolt.Segs.Num(); ++I) if (UStaticMeshComponent* C = Seg()) { C->SetVisibility(true); C->SetRenderInMainPass(!Bolt.Fx.IsValid() || bExposing); Bolt.Comps.Add(C); }
+		for (int32 I = 0; I < Bolt.Segs.Num(); ++I) if (UStaticMeshComponent* C = Seg()) { C->SetVisibility(true); S47SkyFlicker::FilmOnly(C, !Bolt.Fx.IsValid() || bExposing); Bolt.Comps.Add(C); } // (SKY-FLICKER-20261125: out of the depth pass too, else a black line through the Niagara bolt)
 		if (UPointLightComponent* L = Light()) { L->SetWorldLocation(S47Three::ToUE(Base + FVector(0, 4, 0))); L->SetAttenuationRadius(140000); Bolt.Foot = L; }
 		if (UPointLightComponent* L = Light()) { L->SetWorldLocation(S47Three::ToUE(Base + FVector(0, CloudBase * .55, 0))); L->SetAttenuationRadius(600000); Bolt.High = L; }
 		Bolts.Add(MoveTemp(Bolt));
-		while (Bolts.Num() > 6) { FBolt Old = Bolts[0]; Bolts.RemoveAt(0); FreeFx(Old); for (auto& C : Old.Comps) if (C.IsValid()) { C->SetVisibility(false); C->SetRenderInMainPass(true); Pool.Add(C); } if (Old.Foot.IsValid()) { Old.Foot->SetIntensity(0); LightPool.Add(Old.Foot); } if (Old.High.IsValid()) { Old.High->SetIntensity(0); LightPool.Add(Old.High); } }
+		while (Bolts.Num() > 6) { FBolt Old = Bolts[0]; Bolts.RemoveAt(0); FreeFx(Old); for (auto& C : Old.Comps) if (C.IsValid()) { C->SetVisibility(false); S47SkyFlicker::FilmOnly(C.Get(), true); Pool.Add(C); } if (Old.Foot.IsValid()) { Old.Foot->SetIntensity(0); LightPool.Add(Old.Foot); } if (Old.High.IsValid()) { Old.High->SetIntensity(0); LightPool.Add(Old.High); } }
 	}
 	// the thunder after the light: one second for every 343 metres; near, a crack first
 	const double Delay = S47StrikeField::ThunderDelay(Away), Loud = S47StrikeField::ThunderLoud(Away) * S.Power;
@@ -546,7 +547,7 @@ void FS47StrikeField::StepBolts(double Dt)
 		if (B.Age >= B.Life)
 		{
 			FreeFx(B);
-			for (auto& C : B.Comps) if (C.IsValid()) { C->SetVisibility(false); C->SetRenderInMainPass(true); Pool.Add(C); }
+			for (auto& C : B.Comps) if (C.IsValid()) { C->SetVisibility(false); S47SkyFlicker::FilmOnly(C.Get(), true); Pool.Add(C); }
 			if (B.Foot.IsValid()) { B.Foot->SetIntensity(0); LightPool.Add(B.Foot); }
 			if (B.High.IsValid()) { B.High->SetIntensity(0); LightPool.Add(B.High); }
 			Bolts.RemoveAt(I);
@@ -578,10 +579,8 @@ void FS47StrikeField::FreeFx(FBolt& B)
 void FS47StrikeField::Exposure(bool bOn)
 {
 	bExposing = bOn;
-	for (const FBolt& B : Bolts) if (B.Fx.IsValid()) for (const auto& W : B.Comps) if (UStaticMeshComponent* C = W.Get()) C->SetRenderInMainPass(bOn);
+	for (const FBolt& B : Bolts) if (B.Fx.IsValid()) for (const auto& W : B.Comps) if (UStaticMeshComponent* C = W.Get()) S47SkyFlicker::FilmOnly(C, bOn);
 }
-
-bool FS47StrikeField::RainLive() const { const UNiagaraComponent* C = RainFx.Get(); return C && C->IsActive(); }
 
 void FS47StrikeField::StepRain(double Dt)
 {
@@ -596,11 +595,14 @@ void FS47StrikeField::StepRain(double Dt)
 		return;
 	}
 	RainIdle = 0;
-	// at the player's feet (the streaks are short-lived, so they keep up with a walk; in the truck the cab keeps them out anyway)
-	C->SetWorldLocation(S47Three::ToUE(M->Player->Pos));
+	S47RainCover::Claim(); // SHOWER-RAIN-20261125: the weather's shower rain stands aside here
+	// at the player's feet (the streaks are short-lived, so they keep up with a walk; in the truck the cab keeps them out anyway);
+	// RAIN-INDOOR-20261124: only where the sky is open over the ground, and faded out inside a building (S47RainCover)
 	const S47Weather::FLive& Wx = S47Weather::Live();
 	const FVector Wind = Wx.bOn ? S47Three::DirToUE(FVector(Wx.DirX, 0, Wx.DirZ)).GetSafeNormal2D() * (Wx.Mph * 44.7 * .5) : FVector::ZeroVector;
-	S47FxPass::Apply(C, S47FxPass::RainFrame(R, Wind, FMath::Max(FS47Sky::Strike.Flash, .0)));
+	// (REVIEW3-20261125: s47.weather.RainOcclusion 0 is the old box at the player's own point, as before)
+	const FVector RainFeet = S47RainCover::Enabled() ? FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z) : M->Player->Pos;
+	S47RainCover::Drive(RainCover, M, C, RainFeet, Dt, R.Cpu, R.Gpu, R.Splash, Wind, FMath::Max(FS47Sky::Strike.Flash, .0));
 	if (!C->IsActive()) C->Activate(true);
 }
 
@@ -872,12 +874,12 @@ void FS47StrikeField::TestStep(double Dt)
 	};
 	auto Photo = [&](const TCHAR* Name, const TCHAR* Group) -> bool
 	{
-		auto* C1 = M->Story ? Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1"))) : nullptr;
+		FS47PhotoLab* C1 = M->PhotoLab.Get(); // the camera in hand (was chapter one)
 		if (!C1 || !M->FieldCamera || !M->Night || !M->Night->Album.IsValid()) return TestCheck(false, TEXT("the camera is there"));
 		M->FieldCamera->bHave = true;
 		if (M->Night->Album->Left() <= 0) M->Night->Album->AddFilm();
 		const int32 Before = M->Night->Album->Shots().Num();
-		if (!M->FieldCamera->bRaised) C1->ToggleCamera();
+		if (!M->FieldCamera->bRaised) C1->Toggle();
 		C1->Shutter();
 		const bool bShot = M->Night->Album->Shots().Num() == Before + 1;
 		FString Tag;

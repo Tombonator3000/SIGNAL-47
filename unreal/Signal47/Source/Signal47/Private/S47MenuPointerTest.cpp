@@ -1,4 +1,5 @@
 #include "S47MenuPointerTest.h"
+#include "S47LightAct.h"
 #include "S47CreatureClips.h"
 #include "S47ReliefProbe.h"
 #include "S47FloodProbe.h"
@@ -8,6 +9,7 @@
 #include "S47TownLayer.h"
 #include "S47Herd.h"
 #include "S47Taken.h"
+#include "S47TakenWake.h"
 #include "S47Aftermath.h"
 #include "S47FieldRadio.h"
 #include "S47IndoorDread.h"
@@ -1041,7 +1043,7 @@ namespace
    {
     if(DoorStep==0)
     {
-     if(!F.Taken->Begin(ES47Taker::Roswell,TEXT("the door test")))return Fail(TEXT("the test needs something bigger"));
+     if(!F.Taken->Begin(ES47Taker::Roswell,TEXT("the door test"),false,true))return Fail(TEXT("the test needs something bigger"));
      DoorStep=1;DreadAt=Elapsed;return true;
     }
     if(Visit.Active()){if(Elapsed-DreadAt>2)return Fail(TEXT("it gives way at once"));return true;}
@@ -1071,7 +1073,7 @@ namespace
      }
      if(bSeen&&!Visit.SawItOpen())return true;
      if(!bSeen&&Visit.SawItOpen())return Fail(TEXT("behind the player's back nobody saw it"));
-     if(!F.Taken->Begin(ES47Taker::Roswell,TEXT("the door test")))return Fail(TEXT("the test needs something bigger"));
+     if(!F.Taken->Begin(ES47Taker::Roswell,TEXT("the door test"),false,true))return Fail(TEXT("the test needs something bigger"));
      DoorStep=1;DreadAt=Elapsed;return true;
     }
     if(Visit.Active()){if(Elapsed-DreadAt>(bSeen?8:2))return Fail(TEXT("it must be over soon"));return true;}
@@ -1597,8 +1599,9 @@ namespace
     const double Gone=(M->Freeform->Clock()-DreadClock)/60.;
     const double Moved=FVector2D::Distance(FVector2D(Feet.X,Feet.Z),FVector2D(DreadPos.X,DreadPos.Z));
     UE_LOG(LogTemp,Display,TEXT("S47: kinds: crab took them, %.0f minutes, moved %.0f m. %s"),Gone,Moved,*Tk.LastNote());
-    if(Gone<Terms.MinMinutes-3||Gone>Terms.MaxMinutes+12)return Fail(TEXT("the crab's hours are its own"));
-    if(Moved<Terms.WakeMin-1)return Fail(TEXT("the crab leaves them far from there"));
+    const double Span=S47TakenWake::LengthScale(ES47Taker::Crab,FS47FreeformSession::NightOf(DreadClock)); // FF-FARM-MISSING-TIME-01: the week's length (s47.taken.WeekLength)
+    if(Gone<Terms.MinMinutes*Span-3||Gone>Terms.MaxMinutes*Span+12)return Fail(TEXT("the crab's hours are its own"));
+    if(Moved<Terms.WakeMin-1&&Tk.WokeIn().IsEmpty())return Fail(TEXT("the crab leaves them far from there"));
     UE_LOG(LogTemp,Display,TEXT("S47: kinds PASS: tall from %.0f m, radio %.3f, %.3f, %.3f, %d crackles; small; crab"),FMath::Min(DreadFirst,58.),DreadLevels[0],DreadLevels[1],DreadLevels[2],M->FieldRadio->CrackleCount());
     FPlatformMisc::RequestExitWithStatus(false,0);return false;
    }
@@ -1748,7 +1751,8 @@ namespace
   }
   // D76-MENU (Tom 16 Nov): the way out of a night with one input device: pause, QUIT TO TITLE (and, when the night cannot be
   // saved, QUIT WITHOUT SAVING), then the title's QUIT. Keys and pad pick by the menus' own up/down: the pause menu wraps from
-  // RESUME to QUIT TO TITLE, the title from its first usable line to QUIT.
+  // RESUME to QUIT TO TITLE; the title (PT159-INPUT-20261121) no longer wraps, so Down runs to its last line, QUIT, which then asks
+  // QUIT TO DESKTOP? with NO chosen: Down and Enter (or a click on YES) answer it.
   bool StepPauseQuit(US47Main* M)
   {
    const bool bMouse=PauseQuit==TEXT("mouse"),bPad=PauseQuit==TEXT("pad");
@@ -1784,10 +1788,19 @@ namespace
    {
     UE_LOG(LogTemp,Display,TEXT("S47: menu pointer PASS: pause -> QUIT TO TITLE -> title by %s; now QUIT (the process ends with 0, or this run fails in 45 s)"),*PauseQuit);
     if(bMouse){if(!ClickText(TEXT("QUIT")))return Fail(TEXT("QUIT not on the title"));}
-    else{Press(Up);Press(Ok);}
+    else{for(int32 I=0;I<12;++I)Press(Down);Press(Ok);}
     Stage=804;StageAt=Elapsed;return true;
    }
-   return true; // 804: the quit is under way; the 45 s guard fails the run if the game stays
+   if(Stage==804)
+   {
+    // PT159-INPUT-20261121: QUIT asks first; the run answers YES
+    if(!Sees(TEXT("QUIT TO DESKTOP?")))return Fail(TEXT("QUIT on the title did not ask QUIT TO DESKTOP?"));
+    if(bMouse){if(!ClickText(TEXT("YES")))return Fail(TEXT("YES not on the quit question"));}
+    else{Press(Down);Press(Ok);}
+    UE_LOG(LogTemp,Display,TEXT("S47: pause quit (%s): the title's QUIT asked QUIT TO DESKTOP?; YES chosen"),*PauseQuit);
+    Stage=805;StageAt=Elapsed;return true;
+   }
+   return true; // 805: the quit is under way; the 45 s guard fails the run if the game stays
   }
   bool Step(float Dt)
   {
@@ -1808,7 +1821,13 @@ namespace
    // -S47MenuPointerWaves (D76-MENU, INVASION-20261116): the title's INVASION starts the shooter in this process, in a Freeform developer night
    if(Stage==820)
    {
-    if(M->Mode!=US47Main::EMode::Play){StageAt=Elapsed;return true;}
+    if(M->Mode!=US47Main::EMode::Play)
+    {
+     // MENU-V2-20261127: the INVASION click came while the menu still held (the start tape): its own screen is up now, START once
+     static bool bStartClicked=false;
+     if(!bStartClicked&&M->Mode==US47Main::EMode::Title&&Sees(TEXT("START"))&&ClickText(TEXT("START")))bStartClicked=true;
+     StageAt=Elapsed;return true;
+    }
     if(FS47DevWaves::On(M))
     {
      if(!M->IsFreeform()||!M->Flow->bDevRun)return Fail(TEXT("INVASION must run in a Freeform developer night"));
@@ -1828,8 +1847,17 @@ namespace
    {
     // FREEFORM-ONLY (Tom 16 Nov): the title offers no Story; NEW GAME is Freeform.
     if(GEngine&&GEngine->GameViewport&&GEngine->GameViewport->GetWindow()&&FindText(GEngine->GameViewport->GetWindow().ToSharedRef(),TEXT("NEW STORY"))) return Fail(TEXT("the title must not offer NEW STORY: Freeform is the only game from the menu"));
-    if(!M->ModalOpen()) ClickText(Label); // Second click selects it after the gate, if necessary.
+    // (PT159-INPUT-20261121: QUIT's question is already up after the first click; a second click on QUIT would put it away)
+    // MENU-V2-20261127: INVASION opens its own screen (s47.ui.MenuV2 1); its START starts the shooter
+    if(bWaves&&Sees(TEXT("START"))) ClickText(TEXT("START"));
+    else if(!M->ModalOpen()&&!(bQuit&&Sees(TEXT("QUIT TO DESKTOP?")))) ClickText(Label); // Second click selects it after the gate, if necessary.
     Stage=bQuit?4:bWaves?820:2;StageAt=Elapsed;
+    return true;
+   }
+   if(Stage==4)
+   {
+    // PT159-INPUT-20261121: QUIT asks QUIT TO DESKTOP? (NO chosen); the click on YES quits (the process ends, or the 45 s guard fails)
+    if(Sees(TEXT("QUIT TO DESKTOP?"))&&ClickText(TEXT("YES"))){Stage=840;StageAt=Elapsed;}
     return true;
    }
    if(Stage==2)
@@ -1853,7 +1881,6 @@ namespace
    {
     if(M->Mode!=US47Main::EMode::Play) return true;
     if(!M->IsFreeform() || !M->Freeform || !M->Freeform->Active()) return Fail(TEXT("menu started a non-Freeform session"));
-    if(M->Flow->StoryNight()) return Fail(TEXT("NEW GAME must start Freeform without the Story mark"));
     if(FMath::Fmod(M->Freeform->Clock(),86400.)>12*3600) return Fail(TEXT("NEW FREEFORM must still start in the morning"));
     if(M->Freeform->Lethal()!=bLethal || M->Freeform->Day()!=1 || M->Freeform->Jobs().Num()==0 || M->ModalOpen())
      return Fail(TEXT("Freeform consequences, daily work or closed-menu state is incorrect"));
@@ -1916,6 +1943,7 @@ namespace
     if(FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerChain")))
     {
      M->Flow->bDevRun=true;
+     S47LightAct::SetForTest(0); // LIGHTS-ONE-20261203: the fixture waits through whatever the night starts until its lights come
      if(!M->Freeform->TestAdvance(37.*3600.))return Fail(TEXT("the chain needs night two"));
      M->Freeform->TestEndFirstShift();M->Freeform->Director->TestLightsTonight();ChainFrom=Elapsed;Stage=170;StageAt=Elapsed;
      UE_LOG(LogTemp,Display,TEXT("S47: chain: night two, day %d, clock %.0f, area %s"),M->Freeform->Day(),M->Freeform->Clock(),*M->Web->Area());
@@ -2034,6 +2062,7 @@ namespace
     {
      // The Director stays on. From 19:00 of night two, in the control room, the world and scheduler clocks run fast.
      M->Flow->bDevRun=true;M->Freeform->TestEndFirstShift();
+     S47LightAct::SetForTest(0); // LIGHTS-ONE-20261203: the night's events are started and cancelled one after another, lights among them
      if(!M->Freeform->TestAdvance(35.*3600.))return Fail(TEXT("the night test needs night two"));
      M->Player->Place(0,-1.2,0);M->Player->Pitch=0;
      M->Freeform->Director->TestSchedule(-1.f,25.2,40.);
@@ -2053,6 +2082,7 @@ namespace
     {
      // The Director stays on. 22:00 of night two, in the control room, the lights drawn for 22:00 and nothing else.
      M->Flow->bDevRun=true;M->Freeform->TestEndFirstShift();
+     S47LightAct::SetForTest(0); // LIGHTS-ONE-20261203: the planner's fixtures below follow the lights with more of the night's events
      if(!M->Freeform->TestAdvance(38.*3600.))return Fail(TEXT("the planner test needs night two"));
      M->Player->Place(0,-1.2,0);M->Player->Pitch=0;
      M->Freeform->Director->TestSchedule(0.f,22.,40.);
@@ -2509,10 +2539,12 @@ namespace
      const double Gone=(M->Freeform->Clock()-VisitClock)/60.;
      const double Moved=FVector(M->Player->Pos.X-TakenPos.X,0,M->Player->Pos.Z-TakenPos.Z).Size();
      UE_LOG(LogTemp,Display,TEXT("S47: taken: %.0f minutes gone, moved %.0f m, area %s. %s"),Gone,Moved,*M->Web->Area(),*Tk.LastNote());
-     if(Gone<T.MinMinutes-3||Gone>T.MaxMinutes+12)return Fail(TEXT("the time gone must be within this taker's terms"));
+     const double Span=S47TakenWake::LengthScale(TakenKind==1?ES47Taker::Crab:TakenKind==2?ES47Taker::Tall:ES47Taker::Roswell,FS47FreeformSession::NightOf(VisitClock)); // FF-FARM-MISSING-TIME-01: the week's length
+     if(Gone<T.MinMinutes*Span-3||Gone>T.MaxMinutes*Span+12)return Fail(TEXT("the time gone must be within this taker's terms"));
      if(T.bHome&&FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(9.2,1.2))>2)return Fail(TEXT("the tall one must leave them at SARO"));
-     if(T.WakeMax>0&&Moved<T.WakeMin-1)return Fail(TEXT("the crab must leave them away from the place"));
-     if(!T.bHome&&T.WakeMax==0&&Moved>4)return Fail(TEXT("the small ones must leave them where they stood"));
+     // (FF-FARM-MISSING-TIME-01: taken in Caliche they may come to elsewhere in town, s47.taken.TownWake: WokeIn says where)
+     if(T.WakeMax>0&&Moved<T.WakeMin-1&&Tk.WokeIn().IsEmpty())return Fail(TEXT("the crab must leave them away from the place"));
+     if(!T.bHome&&T.WakeMax==0&&Moved>4&&Tk.WokeIn().IsEmpty())return Fail(TEXT("the small ones must leave them where they stood"));
      if(M->Player->CameraOverride&&Tk.Busy())return Fail(TEXT("the camera must be given back"));
      TakenAt=Elapsed;Stage=153;return true;
     }
@@ -3051,6 +3083,13 @@ namespace
     if(M->Night->Album->Shots().Num()!=1)return Fail(TEXT("a kept print was thrown away"));
     UE_LOG(LogTemp,Display,TEXT("S47: album PASS: tab, open print, two-step throw away, frame stays used, kept print refused"));
     M->UI->Close(true);
+    // WALL-PINS-20261202: with s47.room.WallPins no frame is built; the frame stages are for 0
+    if(FS47RoomDecor::Pins())
+    {
+     UE_LOG(LogTemp,Display,TEXT("S47: room decor: no frames with s47.room.WallPins 1 (%d built), the frame stages skipped"),M->Freeform->Decor?M->Freeform->Decor->PlacedCount():-1);
+     if(M->Freeform->Decor&&M->Freeform->Decor->PlacedCount()!=0)return Fail(TEXT("no frame may be built with s47.room.WallPins 1"));
+     S47Panels::WetBench(M->UI,TEXT("SARO / PHOTO LAB  |  FILM: free1067653  |  Control room"),0,FString(),[]{});Stage=16;StageAt=Elapsed;return true;
+    }
     const auto& Decor=M->Freeform->Decor;const FString Kept=M->Night->Album->Shots()[0].Id;
     if(!Decor||!Decor->Hang(1,Kept)||!Decor->HoldsPhoto(Kept))return Fail(TEXT("a developed print must go up in a frame"));
     const TArray<FString> Saved=S47J::Strs(Decor->Save(),TEXT("frames"));
@@ -3112,6 +3151,7 @@ void S47MenuPointerTest::Start(US47Main* Main)
  FString PauseQuitFlag;
  FParse::Value(FCommandLine::Get(),TEXT("S47MenuPointerPauseQuit="),PauseQuitFlag);
  if(!FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerTest"))&&PauseQuitFlag.IsEmpty()) return;
+ FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
  FString User;
  FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
  if(!(User.StartsWith(TEXT("/tmp/S47-menu-pointer-"))||User.StartsWith(TEXT("/tmp/s47-mergegate-"))) || !FParse::Param(FCommandLine::Get(),TEXT("S47Title")))

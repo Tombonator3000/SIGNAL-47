@@ -235,6 +235,17 @@ def import_lod_same_frame(mesh, lod, path, dest):
     return got
 
 
+def check_authored_lod_box(mesh, lod, name, low_m, high_m):
+    """Compare an imported LOD to its own Blender bounds in the shared FBX frame."""
+    x0, y0, z0 = low_m
+    x1, y1, z1 = high_m
+    expected = [[x0*100, -y1*100, z0*100], [x1*100, -y0*100, z1*100]]
+    actual = lod_box(mesh, lod)
+    error = max(abs(a-b) for got, want in zip(actual, expected) for a, b in zip(got, want))
+    check(f'{name} LOD{lod} authored frame', error <= .35,
+          {'actual_cm': actual, 'expected_cm': expected, 'error_cm': error})
+
+
 def check_lod_frames(mesh, name, tolerance=3.0):
     """Every LOD's extent within tolerance cm of LOD0's on each axis (a turned LOD swaps X and Y)."""
     base = lod_box(mesh, 0)

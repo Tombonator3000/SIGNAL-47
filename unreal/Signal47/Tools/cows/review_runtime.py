@@ -230,7 +230,7 @@ def command(linux, out, seconds, case):
     argv = [str(linux / 'Signal47/Binaries/Linux/Signal47'), 'Signal47',
             '-UserDir=' + str(leaf / 'profile'), '-unattended', '-NoCrashDialog',
             '-RenderOffscreen', '-windowed', '-ForceRes', '-ResX=1600', '-ResY=900',
-            '-S47SmokeTest', '-S47Seconds=' + str(seconds), '-S47Jump=chapter1',
+            '-S47SmokeTest', '-S47Seconds=' + str(seconds), '-S47Freeform', '-S47Relaunched',
             '-S47Quality=' + quality, '-S47Picture=off',
             '-S47Shot=' + str(leaf / 'view.png'),
             '-S47RenderAudit=' + str(leaf / 'audit'), '-log', *flags]

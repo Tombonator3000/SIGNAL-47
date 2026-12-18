@@ -279,8 +279,7 @@ def additive_streak(name):
 
 def lit_dust(name):
     """Smoke and dust that the scene lights: translucent, default lit, volumetric non-directional lighting (cheap, no
-    normals), base colour from ParticleColor.rgb, opacity = soft puff * ParticleColor.a. So headlights and the sun light it,
-    and at night it is as dark as the night is, instead of glowing like an unlit sprite would."""
+    normals), base colour from ParticleColor.rgb, opacity = soft puff * ParticleColor.a * near-camera fade."""
     mat, path = fresh_material(name, unreal.BlendMode.BLEND_TRANSLUCENT, unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
     try:
         mat.set_editor_property('translucency_lighting_mode', unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)
@@ -289,9 +288,19 @@ def lit_dust(name):
     shape, _ = radial(mat, 1.3)
     pc = expression(mat, unreal.MaterialExpressionParticleColor, -500, 200)
     M.connect_material_property(pc, '', unreal.MaterialProperty.MP_BASE_COLOR)
-    op = expression(mat, unreal.MaterialExpressionMultiply, -200, 100)
-    M.connect_material_expressions(shape, '', op, 'A')
-    check(path + ' alpha connected', M.connect_material_expressions(pc, 'A', op, 'B'))
+    pdepth = expression(mat, unreal.MaterialExpressionPixelDepth, -760, 260)
+    near_sub = expression(mat, unreal.MaterialExpressionSubtract, -600, 260, const_b=95.0)
+    M.connect_material_expressions(pdepth, '', near_sub, 'A')
+    near_div = expression(mat, unreal.MaterialExpressionDivide, -460, 260, const_b=145.0)
+    M.connect_material_expressions(near_sub, '', near_div, 'A')
+    near_fade = expression(mat, unreal.MaterialExpressionSaturate, -330, 260)
+    M.connect_material_expressions(near_div, '', near_fade, '')
+    op0 = expression(mat, unreal.MaterialExpressionMultiply, -220, 100)
+    M.connect_material_expressions(shape, '', op0, 'A')
+    check(path + ' alpha connected', M.connect_material_expressions(pc, 'A', op0, 'B'))
+    op = expression(mat, unreal.MaterialExpressionMultiply, -100, 140)
+    M.connect_material_expressions(op0, '', op, 'A')
+    M.connect_material_expressions(near_fade, '', op, 'B')
     M.connect_material_property(op, '', unreal.MaterialProperty.MP_OPACITY)
     rough = expression(mat, unreal.MaterialExpressionConstant, -200, 300, r=1.0)
     M.connect_material_property(rough, '', unreal.MaterialProperty.MP_ROUGHNESS)

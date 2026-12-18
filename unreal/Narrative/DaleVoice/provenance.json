@@ -69,7 +69,7 @@
         "license": "CC0-1.0 as stated for voice-donations in the pinned README: \"Voices of volunteers submitted through our Unmute Voice Donation Project, licensed as CC0.\"",
         "license_evidence": "https://huggingface.co/kyutai/tts-voices/blob/323332d33f997de8394f24a193e1a76df720e01a/README.md#voice-donations",
         "readme_sha256": "47c610f38e0e0bfb4b353a2afa84a5277b748b1b808d5f77fb8ef74fb836689b",
-        "readme_same_as": "web/production/radiocast/provenance.json (Selfie.wav, Butter.wav, oldNerd.wav)",
+        "readme_same_as": "unreal/AudioSource/provenance/radiocast/provenance.json (Selfie.wav, Butter.wav, oldNerd.wav)",
         "donor": "Anonymous volunteer; the file name is the only description of the accent. Not a known person, not from film or television.",
         "autocorrelation_f0_median_hz": 109.6,
         "autocorrelation_f0_iqr_hz": [

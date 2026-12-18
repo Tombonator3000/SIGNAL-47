@@ -1,5 +1,6 @@
 // story/motelTv.ts
 #include "S47MotelTv.h"
+#include "S47TextCritic.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/PointLightComponent.h"
@@ -20,6 +21,8 @@
 #include "Misc/Paths.h"
 #include "S47Audio.h"
 #include "S47UiSound.h"
+#include "S47TvSnow.h"
+#include "Misc/App.h"
 #include "S47Geo.h"
 #include "S47Image.h"
 #include "S47Inter.h"
@@ -30,6 +33,8 @@
 #include "S47Three.h"
 #include "S47Web.h"
 
+// S47: s47.motel.TvSteady brent inn til standardverdi 1
+
 namespace
 {
 	const double GAP = 10 * 60, CARRIER = 47, FRAME = 2.6, DWELL = 6;
@@ -39,6 +44,8 @@ namespace
 	// the broadcast's sound from the set's speaker (the plate beside the screen), and its light on the
 	// office following the picture (the film is darker than the card: its mean is about 0.25)
 	const double PROGRAMME = 0.32;
+	// TV-SNOW-20261127: the made snow's level for a full screen of it (as loud as the old high-passed noise: about .05 RMS)
+	const double SNOW_BASE = 0.14;
 	const FVector GRILLE(0.155, 0.17, 0.183);
 	double FilmLight(double Brightness) { return FMath::Clamp(FMath::Sqrt(FMath::Max(0.0, Brightness) / 0.25), 0.35, 1.35); }
 	// motelTv.ts: new PointLight(0xe4ebf2, 700, 70, 1.6), held 22 m above the floor.
@@ -107,15 +114,15 @@ FS47MotelTv::FS47MotelTv(US47Main* InM, FS47MotelTvDeps InD) : M(InM), D(MoveTem
 			if (Snowing()) { Toast(TEXT("Snow and a hiss. The station signed off at two; nobody has turned the set off."), 4); return; }
 			if (Mode == TEXT("card") && Seen(TEXT("ev:tv"))) { Toast(ShowsFilm() ? TEXT("The broadcast is back. The notebook has the observation, but the picture from that earlier case is unavailable.") : TEXT("The test card again. The notebook has the observation, but the picture from that earlier case is unavailable."), 5); return; }
 			Toast(Mode == TEXT("card") && ShowsFilm() ? TEXT("A strange late-night broadcast. Robes, spacecraft and a promise of visitors from the stars.") : Mode == TEXT("card") ? TEXT("A portable set on the shelf, left on. The station signed off hours ago: the test card, and a thin tone.")
-				: Mode == TEXT("carrier") ? TEXT("Nothing on the screen but grey, and the hum.") : TEXT("The lot, from straight above. The truck exactly where you left it."), 4);
+				: Mode == TEXT("carrier") ? S47TextCritic::T(TEXT("Nothing on the screen but gray, and the hum."),TEXT("Nothing on the screen but grey, and the hum.")) : TEXT("The lot, from straight above. The truck exactly where you left it."), 4);
 		};
 		It.Examine = [this]
 		{
 			if (bChannel && Mode == TEXT("card") && Air == FS47TvProgramme::EAir::SignOff) return FString(TEXT("The flag in a slow wind, and the anthem. The station is signing off for the night."));
 			if (Snowing()) return FString(TEXT("Snow and a hiss: the station is off the air until six. Nobody has turned it off."));
 			return Mode == TEXT("card") && ShowsFilm() && !Seen(TEXT("ev:tv")) ? FString(TEXT("A faded broadcast of a cosmic pageant, flickering behind the glass.")) : Mode == TEXT("card") ? D.Document && D.Document() ? FString(ShowsFilm() ? TEXT("The broadcast is back. The single picture of the lot is kept in the notebook.") : TEXT("The test card again. The single picture of the lot is kept in the notebook."))
-				: Seen(TEXT("ev:tv")) ? FString(ShowsFilm() ? TEXT("The broadcast is back. The notebook has the observation, but the earlier picture is unavailable.") : TEXT("The test card again. The notebook has the observation, but the earlier picture is unavailable.")) : FString(TEXT("Colour bars, and a thin tone. Nobody has turned it off."))
-				: Mode == TEXT("carrier") ? FString(TEXT("A grey field. The hum of a carrier with nothing on it.")) : FString(TEXT("The motel lot, straight down. Your truck, at the same angle you parked it. No camera could stand there."));
+				: Seen(TEXT("ev:tv")) ? FString(ShowsFilm() ? TEXT("The broadcast is back. The notebook has the observation, but the earlier picture is unavailable.") : TEXT("The test card again. The notebook has the observation, but the earlier picture is unavailable.")) : FString(S47TextCritic::T(TEXT("Color bars, and a thin tone. Nobody has turned it off."),TEXT("Colour bars, and a thin tone. Nobody has turned it off.")))
+				: Mode == TEXT("carrier") ? FString(S47TextCritic::T(TEXT("A gray field. The hum of a carrier with nothing on it."),TEXT("A grey field. The hum of a carrier with nothing on it."))) : FString(TEXT("The motel lot, straight down. Your truck, at the same angle you parked it. No camera could stand there."));
 		};
 		M->Inter->Add(It);
 	}
@@ -171,7 +178,7 @@ void FS47MotelTv::Update(double Dt, const FS47MotelTvIn& S)
 		if (bCould && S.May != TOptional<bool>(false) && Dwell > DWELL)
 		{
 			Carrier();
-			Toast(TEXT("On the television the picture is gone: a blank grey screen, and the hum of a carrier with nothing on it."), 5.5);
+			Toast(S47TextCritic::T(TEXT("On the television the picture is gone: a blank gray screen, and the hum of a carrier with nothing on it."),TEXT("On the television the picture is gone: a blank grey screen, and the hum of a carrier with nothing on it.")), 5.5);
 		}
 	}
 	else if (Mode == TEXT("carrier"))
@@ -338,7 +345,7 @@ bool FS47MotelTv::Shoot()
 	// Match AS47Web::BeginPlay's exposure on the capture's first frame as on the player's view.
 	C->PostProcessSettings.bOverride_AutoExposureMethod = true; C->PostProcessSettings.AutoExposureMethod = AEM_Manual;
 	C->PostProcessSettings.bOverride_AutoExposureApplyPhysicalCameraExposure = true; C->PostProcessSettings.AutoExposureApplyPhysicalCameraExposure = false;
-	C->PostProcessSettings.bOverride_AutoExposureBias = true; C->PostProcessSettings.AutoExposureBias = M->Web->ExposureOffset;
+	C->PostProcessSettings.bOverride_AutoExposureBias = true; C->PostProcessSettings.AutoExposureBias = M->Web->CurrentAutoExposureEV();
 	C->ShowFlags.SetTemporalAA(false);
 	const FVector Forward = S47Three::DirToUE(FVector(0, -1, 0)), Up = S47Three::DirToUE(FVector(-1, 0, 0));
 	Capture->SetActorLocationAndRotation(S47Three::ToUE(CaptureAt), FRotationMatrix::MakeFromXZ(Forward, Up).Rotator());
@@ -484,17 +491,31 @@ void FS47MotelTv::Sound(double InDist)
 		const auto Hp = Ctx->CreateBiquadFilter(); Hp->SetType(TEXT("highpass")); Hp->Frequency.SetValue(900); N->Connect(Hp); Hp->Connect(Hiss);
 		const auto Whine = Gain(); const auto WOsc = Ctx->CreateOscillator(); WOsc->Frequency.SetValue(15734); WOsc->Connect(Whine);
 		TOsc->Start(); HOsc->Start(); N->Start(0, Bed ? FMath::FRand() * Bed->Duration() : 0.0); WOsc->Start();
-		Snd = FSnd{ Tone, HumGain, Hb ? 1.8 : 1, Hiss, Whine, [TOsc, HOsc, N, WOsc, Spk] { TOsc->Stop(); HOsc->Stop(); N->Stop(); WOsc->Stop(); Spk->Disconnect(); },
-			Bed ? S47UiSound::TvBedLift(S47UiSound::EChain::Motel) : 1.0 };
+		// TV-SNOW-20261127: the snow made in the graph, from the same speaker
+		TSharedPtr<FS47TvSnow> Snow;
+		if (FS47TvSnow::On()) { Snow = MakeShared<FS47TvSnow>(); if (!Snow->Build(A, Spk)) Snow.Reset(); }
+		Snd = FSnd{ Tone, HumGain, Hb ? 1.8 : 1, Hiss, Whine, [TOsc, HOsc, N, WOsc, Spk, Snow] { TOsc->Stop(); HOsc->Stop(); N->Stop(); WOsc->Stop(); if (Snow) Snow->Stop(0); Spk->Disconnect(); },
+			Bed ? S47UiSound::TvBedLift(S47UiSound::EChain::Motel) : 1.0, Snow };
 	}
 	const double Now = Ctx->CurrentTime();
 	auto Set = [Now](const TSharedPtr<FS47GainNode>& G, double V) { G->Gain.SetTargetAtTime(V, Now, 0.04); };
-	const double U = Mode == TEXT("card") ? Unrest : 0, Waver = U > 0 ? 1 - U * (0.35 + 0.65 * FMath::FRand() * FMath::FRand()) : 1;
-	Set(Snd->Tone, Mode == TEXT("card") && !ShowsFilm() && !Snowing() ? 0.03 * (Roll ? 0.3 : Waver) : 0);
-	Set(Snd->Hum, Mode == TEXT("carrier") ? 0.11 * Snd->HumK : 0.05 * U * U * Snd->HumK);
-	// (TV-CHANNEL-20261110: the snow's hiss off the air; in Freeform the hiss comes up under what is on the air, bChannel)
-	Set(Snd->Hiss, (Mode == TEXT("carrier") ? 0.014 : Snowing() ? 0.09 : Mode == TEXT("card") ? 0.006 + (bChannel ? 0.07 * U * U : 0.0) : 0) * Snd->HissK);
+	const double U = Mode == TEXT("card") ? Unrest : 0, Waver = WaverNow(U, Now);
+	if (!Snd->Snow)
+	{
+		Set(Snd->Tone, Mode == TEXT("card") && !ShowsFilm() && !Snowing() ? 0.03 * (Roll ? 0.3 : Waver) : 0);
+		Set(Snd->Hum, Mode == TEXT("carrier") ? 0.11 * Snd->HumK : Snowing() ? 0.0 : 0.05 * U * U * Snd->HumK);
+		// (TV-CHANNEL-20261110: the snow's hiss off the air; in Freeform the hiss comes up under what is on the air, bChannel)
+		Set(Snd->Hiss, (Mode == TEXT("carrier") ? 0.014 : Snowing() ? 0.09 : Mode == TEXT("card") ? 0.006 + (bChannel ? 0.07 * U * U : 0.0) : 0) * Snd->HissK);
+	}
 	Set(Snd->Whine, Mode == TEXT("frame") ? 0 : 0.0016);
+	if (Snd->Snow)
+	{ // TV-SNOW-20261127: the snow as much as the picture's (off the air: all of it; the card's unrest: that much), no waver or blips
+		const double SnowK = Snowing() ? 1.0 : Mode == TEXT("card") && !ShowsFilm() ? U : Mode == TEXT("card") && bChannel ? U * U : 0.0;
+		Set(Snd->Tone, Mode == TEXT("card") && !ShowsFilm() && !Snowing() ? 0.03 * (Roll ? 0.3 : 1.0) * (1 - U) : 0);
+		Set(Snd->Hum, Mode == TEXT("carrier") ? 0.11 * Snd->HumK : 0.0);
+		Set(Snd->Hiss, (Mode == TEXT("carrier") ? 0.014 : Mode == TEXT("card") && !Snowing() ? 0.006 : 0) * Snd->HissK);
+		Snd->Snow->Frame(SnowK, SNOW_BASE, FApp::GetDeltaTime());
+	}
 }
 
 /** The broadcast's own sound, in step with its picture: only while the set shows it (the carrier and
@@ -505,10 +526,19 @@ void FS47MotelTv::Broadcast(double Dt, const FS47MotelTvIn& S, double InDist)
 	// (off the air now, TV-SCHEDULE-20261109: the programme's sound stops with its picture)
 	if (!ShowsFilm()) { Programme.Silence(); return; }
 	const bool bInside = M && M->Web && (M->Web->Rect(TEXT("world.motel.zones[2]")).Contains(S.Cam.Pos, 0.3) || M->Web->Rect(TEXT("world.motel.zones[3]")).Contains(S.Cam.Pos, 0.3));
-	const double U = Mode == TEXT("card") ? Unrest : 0, Waver = U > 0 ? 1 - U * (0.35 + 0.65 * FMath::FRand() * FMath::FRand()) : 1;
+	const double AudioNow = M && M->Audio && M->Audio->Ctx ? M->Audio->Ctx->CurrentTime() : FPlatformTime::Seconds();
+	const double U = Mode == TEXT("card") ? Unrest : 0, Waver = WaverNow(U, AudioNow);
 	const double Duck = M && M->Story ? M->Story->VoicesDuck() : 1.0;
 	const double Level = Mode == TEXT("card") && InDist <= 30 ? PROGRAMME * Duck * (Roll ? 0.3 : Waver) : 0;
 	Programme.Update(Dt, M ? M->Audio.Get() : nullptr, Tv ? Tv.LocalToWorld(GRILLE) : TvAt, Level, !bInside);
+}
+
+double FS47MotelTv::WaverNow(double U, double AudioNow)
+{
+	// (TOMTEST-20261125: the same waver as before, held for .35 s at a time; none without unrest)
+	if (U <= 0) { WaverAt = -1; return WaverHeld = 1; }
+	if (WaverAt < 0 || AudioNow < WaverAt || AudioNow - WaverAt >= 0.35) { WaverAt = AudioNow; WaverHeld = 1 - U * (0.35 + 0.65 * FMath::FRand() * FMath::FRand()); }
+	return WaverHeld;
 }
 
 void FS47MotelTv::Click()
@@ -524,6 +554,7 @@ void FS47MotelTv::Silence()
 	Programme.Silence();
 	if (!Snd) return;
 	const FSnd S = *Snd; Snd.Reset();
+	if (S.Snow) S.Snow->Stop(.03);
 	const auto Ctx = M && M->Audio ? M->Audio->Ctx : nullptr;
 	if (Ctx)
 	{
@@ -618,6 +649,13 @@ bool FS47MotelTv::SelfTest(TArray<FString>& Lines)
 	S.bOk = true; TvTest.Update(46.99, S); Check(TvTest.Mode == TEXT("carrier"), TEXT("the carrier still holds before 47 seconds"));
 	TvTest.Update(0.01, S); Check(TvTest.Mode == TEXT("card") && TvTest.NotBefore == S.Clock + 600 && TvTest.FrameUrl.IsEmpty(), TEXT("an unavailable actual scene cannot spend an event or invent artwork"));
 	TvTest.Reset(); S.Clock = 5 * 3600 + 5 * 60; TvTest.Update(7, S); Check(!TvTest.bWaiting && TvTest.Mode == TEXT("card"), TEXT("the event's hours stop at 05:05"));
+	{
+		// TOMTEST-20261125: the waver held for .35 s, drawn again after it; none without unrest
+		FS47MotelTv WTv(nullptr, {});
+		const double A0 = WTv.WaverNow(.8, 10.0), A1 = WTv.WaverNow(.8, 10.2);
+		WTv.WaverNow(.8, 10.4);
+		Check(A0 == A1 && A0 <= 1 && A0 >= 1 - .8 && WTv.WaverAt == 10.4 && WTv.WaverNow(0, 11.0) == 1, TEXT("the set's waver is held a third of a second, not drawn every frame"));
+	}
 	const FS47Doc Doc = FrameDocument(TEXT("data:image/jpeg;base64,test"), TEXT("03:00"));
 	Check(Doc.Id == TEXT("motel-tv-frame") && Doc.Title == TEXT("TV FRAME / Sierra Motor Court (03:00)") && Doc.Transcript.Contains(TEXT("After 47 seconds of bare carrier")), TEXT("the recorded frame keeps the exact finding and transcript"));
 	const TArray<FColor> Bars = TestCard(); Check(Bars.Num() == 320 * 240 && Bars[10] == Colour(0xc0c0c0) && Bars[319] == Colour(0x0000c0), TEXT("the fallback card's 320 by 240 colour bars"));

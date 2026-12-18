@@ -16,6 +16,8 @@
 // Three metres (x, height y, z). The room: x -6.0..-1.0, z 6.8..10.5, the doorway x -4.4..-3.4 in the north partition. The plan
 // with its measures: Docs/Design/World/RecordsRoom.
 #include "S47SaroFixes.h"
+#include "S47SaroInside.h"
+#include "S47TextCritic.h"
 
 #include "S47Glow.h"
 #include "S47Main.h"
@@ -24,10 +26,18 @@
 #include "S47Story.h"
 #include "S47Three.h"
 #include "S47Web.h"
+#include "S47OfficeAudit.h"
 #include "S47World.h"
+#include "S47WorldLayer.h"
+#include "Misc/CommandLine.h"
+#include "S47Atmos.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/BoxComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Level.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -45,12 +55,23 @@ namespace
 {
  const TCHAR* Root = TEXT("/Game/RecordsRoom/");
  constexpr int32 WallGeo = 342, FloorGeo = 345;       // the export's records walls (mat 224) and floor (the room's own quad)
+ // RECORDS-BLEED-20261201 (Tom 1 Dec, the installed 0.9.234: «lys som blør inn i Records-rommet», the west shelving and wall washed
+ // white with the room's own tubes off). The fire exit's canopy tube (S47Exterior_FireExit, a fluorescent green-white at three times
+ // its candela and 1.6 times its reach with SARO's hero look: 8 m) hangs outside the annex's west wall a metre north of the room, its
+ // cone down over the room's north-west floor; the export's walls are single faces turned into the room, and a single face casts no
+ // shadow toward a light behind it. 1: the room's walls, floor and hung ceiling cast shadows from both faces, and the canopy's tube is
+ // eased out while the eye stands in the room (its glass still glows); the lights round the eye logged once on entering. 0 as before.
+ TAutoConsoleVariable<int32> CvRecordsBleed(TEXT("s47.look.RecordsBleed"), 1,
+  TEXT("RECORDS-BLEED-20261201 (Tom 1 Dec: light bleeding into the records room): 1 the records room's walls, floor and ceiling cast shadows from both faces, the fire exit canopy's tube eases out (.3 s) while the eye is in the room, and the lights within 12 m are logged once on entering (LogS47Atmos 'records-bleed'); 0 as before."));
 
  // ---------- the plan (also what the self test measures) ----------
  namespace Lay
  {
   struct FRect { double X0, X1, Z0, Z1; const TCHAR* What; };
   constexpr double X0 = -6.0, X1 = -1.0, Z0 = 6.8, Z1 = 10.5, Radius = .27;
+  // PLAY-31-19: threshold plate bridging the 0.19 m physical floor gap between corridor (g344, Z <= 6.60) and records (g345, Z >= 6.80);
+  // top flush at Y = 0.000 (2 mm under both lino floors so no z-fighting, and under Roswell's 0.035 m capsule sole clearance).
+  constexpr double ThresholdX0 = -4.40, ThresholdX1 = -3.40, ThresholdZ0 = 6.55, ThresholdZ1 = 6.83, ThresholdTopY = 0.0, ThresholdH = .03;
   const FRect Zone = { -5.75, -1.25, 7.05, 10.25, TEXT("annex.zone.records") };
   const FRect DoorZone = { -4.38, -3.42, 5.6, 7.7, TEXT("annex.zone.recordsDoor") };
   // The export's boxes in the room (walks.saro 33..40) and the dressing's, as they stand after this file's changes.
@@ -58,7 +79,7 @@ namespace
   const FRect TableOld = { -4.53, -2.77, 8.15, 9.05, TEXT("the work table as exported") };
   const FRect ChairOld = { -3.9, -3.4, 9.05, 9.7, TEXT("the folding chair at the table (moved to the clerk's desk)") };
   const FRect DrawerOld = { -4.7, -4.22, 9.48, 9.86, TEXT("the middle cabinet's open drawer (now 7 cm ajar on the west cabinet, inside its box)") };
-  const FRect FlatOld = { -5.48, -4.92, 6.80, 7.06, TEXT("the flattened cartons by the door (taken away)") };
+  const FRect FlatOld = { -5.48, -4.92, 6.80, 7.06, S47TextCritic::T(TEXT("the flattened cartons by the door (carried away)"),TEXT("the flattened cartons by the door (taken away)")) };
   const FRect Chair = { -1.76, -1.24, 7.26, 7.50, TEXT("the folding chair pushed in at the clerk's desk") };
   const FRect Bay2 = { -1.82, -1.0, 8.48, 8.97, TEXT("the second shelving, south of the card index") };
   const FRect Kept[] = {
@@ -72,15 +93,17 @@ namespace
   struct FUse { const TCHAR* Id; double X, Z, Reach; };
   const FUse Uses[] = { { TEXT("binder"), -2.32, 10.2, 2.4 }, { TEXT("recPhone"), -1.12, 9.25, 2.4 }, { TEXT("lineage"), -1.3, 7.95, 2.4 },
    { TEXT("workTable"), -3.65, 8.6, 2.4 }, { TEXT("fieldBox"), -5.55, 8.6, 2.4 }, { TEXT("arc:drawer"), -6.14, 8.6, 2.6 }, { TEXT("arc:recorder"), -1.14, 10.22, 2.4 },
-   { TEXT("roomlight:records"), -4.75, 6.853, 2.2 }, { TEXT("recordsDoor"), -3.9, 6.8, 2.4 }, { TEXT("ff:hide:annex"), -3.70, 8.30, 2.4 } };
-  // Where the tests and the hunt stand and walk (S47Spine, S47FreeformEvidenceTest, S47HorrorTest, S47NightSequenceTest, S47RoomLightsTest, S47SC04).
+   { TEXT("roomlight:records"), -4.75, 6.853, 2.2 }, { TEXT("recordsDoor"), -3.9, 6.8, 2.4 }, { TEXT("ff:hide:annex"), -1.27, 9.25, 2.4 } };
+  // (A11, Tom 22 November: the hiding place, ff:hide:annex, is the nook behind the card index since then, FS47Hide's
+  // s47.hide.RecordsNook 1; under the table, at Hide below, with 0)
+  // Where the tests and the hunt stand and walk (S47Spine, S47FreeformEvidenceTest, S47HorrorTest, S47NightSequenceTest, S47SC04).
   const FVector2D Stands[] = { { -2.3, 9.45 }, { -1.75, 9.3 }, { -2.4, 9.4 }, { -2.32, 9.4 }, { -4.75, 7.703 }, { -3.9, 7.5 }, { -2.3, 7.6 }, { -2.2, 9.6 }, { -5.0, 7.7 }, { -5.0, 9.2 } };
   const FVector2D Walks[][2] = { { { -3.9, 7.5 }, { -2.3, 7.6 } }, { { -2.3, 7.6 }, { -2.3, 9.6 } }, { { -2.3, 9.6 }, { -2.2, 9.6 } }, { { -3.9, 7.4 }, { -2.5, 7.7 } }, { { -2.5, 7.7 }, { -2.4, 9.4 } },
    { { -3.9, 7.5 }, { -5.0, 7.7 } }, { { -5.0, 7.7 }, { -5.0, 9.2 } }, { { -2.3, 7.7 }, { -3.9, 7.5 } } };
   // Round the table: west aisle, south of it, east aisle, north of it.
   const FVector2D Round[] = { { -4.99, 7.72 }, { -4.99, 9.42 }, { -2.33, 9.42 }, { -2.33, 7.72 }, { -4.99, 7.72 } };
   const FVector2D Door[] = { { -4.38, 7.0 }, { -3.9, 6.9 }, { -3.42, 7.0 } };     // where one looks in from
-  const FVector2D Nook(-1.27, 9.25), Hide(-3.70, 8.30);
+  const FVector2D Nook(-1.27, 9.25), Hide(-3.70, 8.30);   // the nook behind the card index (the hiding place since A11); the table's old one
 
   bool In(const FRect& R, double X, double Z, double Grow = 0) { return X > R.X0 - Grow && X < R.X1 + Grow && Z > R.Z0 - Grow && Z < R.Z1 + Grow; }
   void Now(TArray<FRect>& Out) { Out.Reset(); Out.Append(Kept, UE_ARRAY_COUNT(Kept)); Out.Add(Table); Out.Add(Chair); Out.Add(Bay2); }
@@ -141,15 +164,19 @@ namespace
   bool bBuilt[PartCount] = {};
   FString Why[PartCount];
   int32 Props[PartCount] = {};
-  TWeakObjectPtr<UMaterialInterface> Block, Floor;
+  TWeakObjectPtr<UMaterialInterface> Block, Floor, AppliedWall;
   TArray<TWeakObjectPtr<UStaticMeshComponent>> Walls;
-  TWeakObjectPtr<UStaticMeshComponent> FloorComp, CeilingComp, LampComp;
+  TWeakObjectPtr<UStaticMeshComponent> FloorComp, CeilingComp, LampComp, ThresholdComp;
   TWeakObjectPtr<URectLightComponent> LampLight;
   TWeakObjectPtr<UMaterialInstanceDynamic> LampGlass, LampInner;
   TWeakObjectPtr<UTexture2D> Labels;
   TArray<TWeakObjectPtr<UPrimitiveComponent>> Made;
   int32 Seq = 0;
-  bool bLoaded = false;
+  bool bLoaded = false, bExtReplaced = false;
+  // RECORDS-BLEED-20261201: the room's shells made to cast shadows from both faces, with what they had; the lights logged once
+  TArray<TPair<TWeakObjectPtr<UPrimitiveComponent>, bool>> TwoSided;
+  bool bBleedSaid = false;
+  double BleedScanAt = -100;
  };
  TMap<TWeakObjectPtr<US47Main>, FState> States;
 
@@ -258,7 +285,11 @@ namespace
  }
 
  // ---------- placing ----------
- struct FCtx { AS47Web* W = nullptr; FState* S = nullptr; int32 Part = 0, Parent = -1; USceneComponent* ParentComp = nullptr; };
+ struct FCtx { AS47Web* W = nullptr; FState* S = nullptr; int32 Part = 0, Parent = -1; USceneComponent* ParentComp = nullptr;
+  // Each card/slip immediately follows its carton, binder or cabinet in the same build pass.
+  UStaticMeshComponent* LabelOwner = nullptr;
+  FTransform OwnerPlan = FTransform::Identity;
+ };
  bool Open(FCtx& C, AS47Web* W, FState& S, int32 Part)
  {
   C.W = W; C.S = &S; C.Part = Part;
@@ -272,14 +303,42 @@ namespace
  double Facing(double Dx, double Dz) { return FMath::RadiansToDegrees(FMath::Atan2(-Dx, Dz)); }
  UStaticMeshComponent* Place(FCtx& C, const FString& Name, UStaticMesh* M, const FVector& At, double Yaw, const FRotator& Tilt = FRotator::ZeroRotator, bool bShadow = true)
  {
+  C.LabelOwner = nullptr;
   if (!M || !C.ParentComp) return nullptr;
-  auto* Comp = NewObject<UStaticMeshComponent>(C.W, *FString::Printf(TEXT("S47Records_%d_%s"), C.S->Seq++, *Name.Replace(TEXT(":"), TEXT("_"))));
+  const int32 Seq = C.S->Seq++;
+  const FString Suffix = Name.Replace(TEXT(":"), TEXT("_"));
+  const FTransform Planned(FQuat(FRotator(0, Yaw, 0)) * FQuat(Tilt), S47Three::ToUE(At));
+  // The archive table keeps the old hunt collision. Its small props are independent of the walk plan.
+  const bool bTableProp = C.Part == Table && (Name == TEXT("workTable") || Name == TEXT("tablePapers") || Name == TEXT("tableFolders"));
+  const bool bFixedRoom = C.Part == Fittings && Name == TEXT("fittings");
+  if (C.W->SaroLayer && (C.Part == Shelving || C.Part == Cabinets || C.Part == Bay2 || C.Part == Bookcase
+      || bTableProp || bFixedRoom || (C.Part == Typewriter && Name == TEXT("typewriter"))))
+  {
+   const FName Key(*(TEXT("S47SaroPart.records.") + Suffix));
+   int32 Node = INDEX_NONE;
+   // The walk and sight boxes, supporting shelves and drawer contents remain authored as a unit.
+   const bool bFixed = bFixedRoom || Name == TEXT("workTable") || Name == TEXT("bay2") || Name.StartsWith(TEXT("shelfBay")) || Name == TEXT("shelfEnd")
+    || Name == TEXT("cabinet0") || Name == TEXT("cabinet1") || Name == TEXT("cabinet2");
+   // A missing level or an older SARO map keeps Place's original path and deterministic sequence.
+   if (auto* Bound = C.W->SaroLayer->BindSaroPart(C.W, Key, C.Parent, *(TEXT("records:") + Name), Node, M, bFixed ? &Planned : nullptr))
+   {
+    C.LabelOwner = Bound;
+    C.OwnerPlan = Planned;
+    C.S->Made.Add(Bound);
+    ++C.S->Props[C.Part];
+    if (FParse::Param(FCommandLine::Get(), TEXT("S47RecordsAudit")))
+     UE_LOG(LogS47RecordsRoom, Display, TEXT("S47 records bound %s plan=%d shadow=%d decals=%d"),
+      *Suffix, int32(Bound->GetComponentTransform().Equals(Planned, .001)), int32(Bound->CastShadow == bShadow), int32(Bound->bReceivesDecals));
+    return Bound;
+   }
+  }
+  auto* Comp = NewObject<UStaticMeshComponent>(C.W, *FString::Printf(TEXT("S47Records_%d_%s"), Seq, *Suffix));
   Comp->SetupAttachment(C.ParentComp); Comp->SetMobility(EComponentMobility::Movable); Comp->SetStaticMesh(M);
   Comp->SetCollisionProfileName(TEXT("NoCollision")); Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   Comp->SetCollisionResponseToAllChannels(ECR_Ignore); Comp->SetGenerateOverlapEvents(false); Comp->SetCanEverAffectNavigation(false);
   Comp->SetCastShadow(bShadow);
   C.W->AddInstanceComponent(Comp); Comp->RegisterComponent();
-  Comp->SetWorldTransform(FTransform(FQuat(FRotator(0, Yaw, 0)) * FQuat(Tilt), S47Three::ToUE(At)));
+  Comp->SetWorldTransform(Planned);
   C.W->AdoptNode(Comp, C.Parent, TEXT("records:") + Name);
   C.S->Made.Add(Comp); ++C.S->Props[C.Part];
   return Comp;
@@ -313,7 +372,12 @@ namespace
   Comp->SetCollisionProfileName(TEXT("NoCollision")); Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   Comp->SetCollisionResponseToAllChannels(ECR_Ignore); Comp->SetGenerateOverlapEvents(false); Comp->SetCanEverAffectNavigation(false); Comp->SetCastShadow(false);
   C.W->AddInstanceComponent(Comp); Comp->RegisterComponent();
-  Comp->SetWorldTransform(FTransform(Q, S47Three::ToUE(Centre), FVector(Length, Height, 1)));
+  const FTransform Card(Q, S47Three::ToUE(Centre), FVector(Length, Height, 1));
+  const FTransform Live = C.LabelOwner ? Card.GetRelativeTransform(C.OwnerPlan) * C.LabelOwner->GetComponentTransform() : Card;
+  Comp->SetWorldTransform(Live);
+  if (FParse::Param(FCommandLine::Get(), TEXT("S47RecordsAudit")))
+   UE_LOG(LogS47RecordsRoom, Display, TEXT("S47 records label %s storage=%d plan=%d cell=%d"),
+    *Name, int32(C.LabelOwner != nullptr), int32(Comp->GetComponentTransform().Equals(Card, .001)), CellIndex);
   C.W->AdoptNode(Comp, C.Parent, TEXT("records:") + Name);
   C.S->Made.Add(Comp); ++C.S->Props[C.Part];
  }
@@ -406,6 +470,51 @@ namespace
  }
 
  // ---------- the parts ----------
+ bool EnsureThreshold(AS47Web* W, FState& S)
+ {
+  if (S.ThresholdComp.IsValid()) return true;
+  const FS47Obj Interior = W->Obj(TEXT("annex.interior"));
+  const FS47WebNode* ParentNode = W->Node(Interior.I);
+  UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+  if (!ParentNode || !ParentNode->Comp.IsValid() || !Cube) return false;
+  UMaterialInterface* Mat = nullptr;
+  if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque")))
+  {
+   UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, W);
+   Mid->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(0x3e4240));
+   Mid->SetScalarParameterValue(TEXT("NativeLighting"), 1.f);
+   Mid->SetScalarParameterValue(TEXT("Roughness"), .48f);
+   Mid->SetScalarParameterValue(TEXT("Metalness"), .65f);
+   Mid->SetScalarParameterValue(TEXT("EmissivePower"), 0.f);
+   Mat = Mid;
+  }
+  auto* Comp = NewObject<UStaticMeshComponent>(W, TEXT("S47Records_doorThreshold"));
+  Comp->SetupAttachment(ParentNode->Comp.Get());
+  Comp->SetMobility(EComponentMobility::Movable);
+  Comp->SetStaticMesh(Cube);
+  if (Mat) Comp->SetMaterial(0, Mat);
+  Comp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+  Comp->SetCollisionObjectType(ECC_WorldStatic);
+  Comp->SetCollisionResponseToAllChannels(ECR_Ignore);
+  Comp->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+  Comp->SetGenerateOverlapEvents(false);
+  Comp->SetCanEverAffectNavigation(false);
+  Comp->SetCastShadow(false);
+  W->AddInstanceComponent(Comp);
+  Comp->RegisterComponent();
+  const FVector Center((Lay::ThresholdX0 + Lay::ThresholdX1) * .5, Lay::ThresholdTopY - Lay::ThresholdH * .5, (Lay::ThresholdZ0 + Lay::ThresholdZ1) * .5);
+  const FVector Size(Lay::ThresholdX1 - Lay::ThresholdX0, Lay::ThresholdH, Lay::ThresholdZ1 - Lay::ThresholdZ0);
+  Comp->SetWorldLocationAndRotation(S47Three::ToUE(Center), FQuat::Identity);
+  Comp->SetWorldScale3D(S47Three::DirToUE(Size));
+  const int32 NodeIdx = W->AdoptNode(Comp, Interior.I, TEXT("records:doorThreshold"));
+  if (NodeIdx >= 0) W->ObjAt(NodeIdx).SetScale(Size);
+  S.ThresholdComp = Comp;
+  S.Made.Add(Comp);
+  UE_LOG(LogS47RecordsRoom, Display, TEXT("S47: records room door threshold placed (X %.2f..%.2f, Z %.2f..%.2f, top Y %.3f)"),
+   Lay::ThresholdX0, Lay::ThresholdX1, Lay::ThresholdZ0, Lay::ThresholdZ1, Lay::ThresholdTopY);
+  return true;
+ }
+
  bool BuildSurfaces(AS47Web* W, FState& S)
  {
   UMaterialInterface* Block = Asset<UMaterialInterface>(TEXT("Materials/M_Rec_Block"));
@@ -418,7 +527,8 @@ namespace
   S.Walls.Reset(); S.Walls.Add(Walls);
   // S47Office's green skin over the partition east of the door (x -3.4..-0.94, 6 mm): the same block wall as the rest of the room.
   if (UStaticMeshComponent* Skin = Cast<UStaticMeshComponent>(Named(W, TEXT("annex.group"), TEXT("office:partitionRecords")))) S.Walls.Add(Skin);
-  for (const auto& Wall : S.Walls) Wear(Wall.Get(), Block);
+  S.AppliedWall = FS47SaroInside::RecordsBlock(Block);
+  for (const auto& Wall : S.Walls) Wear(Wall.Get(), S.AppliedWall.Get()); // (SARO-INSIDE-20261201: the painted 1986 tint)
   Wear(FloorComp, Floor);
   return true;
  }
@@ -461,19 +571,90 @@ namespace
   return true;
  }
 
- bool BuildLamp(AS47Web* W, FState& S)
+ // The cord is part of SM_Rec_Fittings. Its endpoint (-302,830,77.6 cm)
+ // stays under the 8.2 cm brass foot throughout this 10 cm slide.
+ bool RecordsLampPoint(AS47Web* W, FVector& At)
  {
+  At = Lay::LampAt;
+  ULevel* Level = W->SaroLayer ? W->SaroLayer->Get() : nullptr;
+  if (!Level) return true;
+  static const FName HostTag(TEXT("S47SaroPart.records.workTable"));
+  static const FName Role(TEXT("S47Mount.RecordsLamp")), MountName(TEXT("RecordsLampMount"));
+  int32 Hosts = 0;
+  USceneComponent* Mark = nullptr;
+  for (AActor* A : Level->Actors)
+  {
+   if (!IsValid(A)) continue;
+   if (A->ActorHasTag(Role)) return false;
+   const bool bTable = A->ActorHasTag(HostTag);
+   if (bTable) ++Hosts;
+   for (UActorComponent* Part : A->GetComponents())
+   {
+    if (!IsValid(Part)) continue;
+    const bool bName = Part->GetFName() == MountName, bTag = Part->ComponentHasTag(Role);
+    if (!bName && !bTag) continue;
+    if (Mark || !bTable || !bName || !bTag || Part->ComponentTags.Num() != 1
+        || Part->GetOwner() != A || Part->GetClass() != USceneComponent::StaticClass()) return false;
+    Mark = CastChecked<USceneComponent>(Part);
+   }
+  }
+  if (!Mark) return true;
+  AActor* Host = Mark->GetOwner();
+  if (Hosts != 1 || !IsValid(Host) || Host->GetClass() != AStaticMeshActor::StaticClass() || Host->Tags.Num() != 1
+      || Host->GetLevel() != Level || Level->GetWorld() != W->GetWorld() || Host->IsActorBeingDestroyed() || Host->IsEditorOnly()) return false;
+  auto* Desk = Cast<UStaticMeshComponent>(Host->GetRootComponent());
+  const FS47WebNode* N = Desk ? W->Node(W->NodeOf(Desk)) : nullptr;
+  const FVector Cm = Mark->GetComponentLocation();
+  if (!N || N->Comp.Get() != Desk || N->Name != TEXT("records:workTable") || N->Parent != W->Handle(TEXT("annex.interior"))
+      || Desk->GetOwner() != Host || Desk->GetAttachParent() || !Desk->IsRegistered()
+      || !Desk->GetComponentTransform().Equals(FTransform(S47Three::ToUE(Lay::TableAt)), .00001)
+      || Mark->GetAttachParent() != Desk || !Mark->GetAttachSocketName().IsNone() || !Mark->IsRegistered() || Mark->IsEditorOnly() || !Mark->GetVisibleFlag() || Mark->bHiddenInGame
+      || Mark->IsUsingAbsoluteLocation() || Mark->IsUsingAbsoluteRotation() || Mark->IsUsingAbsoluteScale()
+      || Mark->GetRelativeTransform().ContainsNaN() || Mark->GetComponentTransform().ContainsNaN()
+      || Cm.X < -307. || Cm.X > -297.
+      || !Mark->GetRelativeTransform().Equals(FTransform(FVector(Cm.X + 365., -25., 77.)), .00001)
+      || !Mark->GetComponentTransform().Equals(FTransform(FVector(Cm.X, 835., 77.)), .00001)) return false;
+  At.X = Cm.X / 100.;
+  return true;
+ }
+
+ bool BuildLamp(AS47Web* W, FState& S, bool& bAfterExtras)
+ {
+  FVector At;
+  if (!RecordsLampPoint(W, At))
+  {
+   S.Why[Lamp] = TEXT("rejected: invalid RecordsLampMount or unbound workTable");
+   return false;
+  }
+  const bool bMoved = At.X != Lay::LampAt.X;
+  // Geometry 370 also carries the extinguisher bracket. Wait for both
+  // replacements before hiding it; do not depend on a private asset on old maps.
+  if (bMoved && !bAfterExtras)
+  {
+   bAfterExtras = true;
+   return false;
+  }
+  auto* Rod = bMoved ? GeoMesh(W, 370) : nullptr;
+  if (bMoved && (!S.bExtReplaced || !Rod || !S.bBuilt[Fittings]))
+  {
+   S.Why[Lamp] = TEXT("rejected: RecordsLampMount needs the replacement bracket, extinguisher, original rod and fittings");
+   return false;
+  }
   UStaticMesh* M = Mesh(TEXT("SM_Rec_BankerLamp"));
   FCtx C;
   if (!M) { S.Why[Lamp] = TEXT("waiting: SM_Rec_BankerLamp absent; the export's lamp and its light as before"); return false; }
   if (!Open(C, W, S, Lamp)) return false;
   // its shade opens to the south, over the table's middle
-  const FVector Bulb = S47Three::ToUE(Lay::LampAt + FVector(0, .345, .006));
+  const FVector Bulb = S47Three::ToUE(At + FVector(0, .345, .006));
   if (!W->RehouseSaroRecordsLamp(Bulb, false)) { S.Why[Lamp] = TEXT("waiting: the desk lamp's fixture (annex slot 5) not fitted yet"); return false; }
-  UStaticMeshComponent* L = Place(C, TEXT("bankerLamp"), M, Lay::LampAt, Facing(0, 1));
+  UStaticMeshComponent* L = Place(C, TEXT("bankerLamp"), M, At, Facing(0, 1));
   URectLightComponent* Light = L ? W->RehouseSaroRecordsLamp(Bulb, true) : nullptr;
   if (!Light) { S.Why[Lamp] = TEXT("waiting: the lamp could not be placed"); return false; }
   S.LampComp = L; S.LampLight = Light;
+  if (bMoved) Retire(Rod);
+  if (FParse::Param(FCommandLine::Get(), TEXT("S47RecordsAudit")))
+   UE_LOG(LogS47RecordsRoom, Display, TEXT("S47 records lamp moved=%d foot=%s bulb=%s oldRodHidden=%d"),
+    int32(bMoved), *L->GetComponentLocation().ToString(), *Light->GetComponentLocation().ToString(), int32(Rod && Rod->bHiddenInGame));
   const int32 Glass = L->GetMaterialIndex(TEXT("M_Rec_LampGlass")), Inner = L->GetMaterialIndex(TEXT("M_Rec_LampInner"));
   if (Glass >= 0) { S.LampGlass = UMaterialInstanceDynamic::Create(L->GetMaterial(Glass), W); L->SetMaterial(Glass, S.LampGlass.Get()); }
   if (Inner >= 0) { S.LampInner = UMaterialInstanceDynamic::Create(L->GetMaterial(Inner), W); L->SetMaterial(Inner, S.LampInner.Get()); }
@@ -665,8 +846,9 @@ namespace
   if (Ext && Bracket)
   {
    constexpr double X = -5.05, Foot = .52;        // the bracket's foot; its hook .40 above, the sign over it
-   Place(C, TEXT("extBracket"), Bracket, FVector(X, Foot, Lay::Z0), Facing(0, 1));
-   Stand(C, TEXT("extinguisher"), Ext, FVector(X, Foot + .43, Lay::Z0 + .008), 0, true, .52);
+   auto* Mount = Place(C, TEXT("extBracket"), Bracket, FVector(X, Foot, Lay::Z0), Facing(0, 1));
+   auto* Bottle = Stand(C, TEXT("extinguisher"), Ext, FVector(X, Foot + .43, Lay::Z0 + .008), 0, true, .52);
+   S.bExtReplaced = IsValid(Mount) && IsValid(Bottle) && Mount->IsRegistered() && Bottle->IsRegistered();
    Retire(GeoMesh(W, 375));                      // the export's red cylinder
    if (S.bBuilt[Lamp]) Retire(GeoMesh(W, 370));  // and its bracket (that mesh holds only this and the old lamp's rod by now)
   }
@@ -703,6 +885,18 @@ namespace
  }
 }
 
+bool WallBinding(const AS47Web* W, const UStaticMeshComponent* C, UMaterialInterface*& Out)
+{
+ for (const auto& Pair : States)
+ {
+  const FState& S = Pair.Value;
+  if (!Pair.Key.IsValid() || S.Web.Get() != W || !S.bBuilt[Surfaces]) continue;
+  Out = !S.Walls.IsEmpty() && S.Walls[0].Get() == C ? S.AppliedWall.Get() : nullptr;
+  return true; // A broken binding must fail the audit, even if the original is still present.
+ }
+ return false;
+}
+
 void Update(US47Main* M, double Dt)
 {
  if (!M || !OffReason().IsEmpty()) return;
@@ -711,13 +905,16 @@ void Update(US47Main* M, double Dt)
  FState& S = States.FindOrAdd(TWeakObjectPtr<US47Main>(M));
  if (S.Web.Get() != W) { S = FState(); S.Web = W; }
  const bool bSaro = M->World && M->World->Area == TEXT("saro") && W->Area() == TEXT("saro");
+ if (bSaro && !S.ThresholdComp.IsValid()) EnsureThreshold(W, S);
  S.Retry -= Dt;
  if (bSaro && S.Retry <= 0)
  {
   S.Retry = 2;
   if (!S.bLoaded) { S.bLoaded = Loaded(); if (!S.bLoaded) { S.Retry = .25; return; } }
-  for (int32 I = 0; I < PartCount; ++I)
+  bool bAfterExtras = false;
+  for (int32 Pass = 0; Pass < PartCount + int32(bAfterExtras); ++Pass)
   {
+   const int32 I = Pass < PartCount ? Pass : int32(Lamp);
    if (S.bBuilt[I]) continue;
    const FString Old = S.Why[I];
    bool bOk = false;
@@ -727,7 +924,10 @@ void Update(US47Main* M, double Dt)
     case Ceiling: bOk = BuildCeiling(W, S); break;
     case Lights: bOk = BuildLights(W, S); break;
     case Table: bOk = BuildTable(W, S); break;
-    case Lamp: bOk = BuildLamp(W, S); break;
+    case Lamp:
+     bOk = BuildLamp(W, S, bAfterExtras);
+     if (bAfterExtras && Pass == Lamp) continue;
+     break;
     case Typewriter: bOk = BuildTypewriter(W, S); break;
     case Shelving: bOk = BuildShelving(W, S); break;
     case Cabinets: bOk = BuildCabinets(W, S); break;
@@ -740,6 +940,8 @@ void Update(US47Main* M, double Dt)
    }
    S.bBuilt[I] = bOk;
    if (bOk) { S.Why[I].Reset(); UE_LOG(LogS47RecordsRoom, Display, TEXT("S47: records room %s built (%d pieces)"), PartNames[I], S.Props[I]); }
+   else if (Old != S.Why[I] && I == Lamp && S.Why[I].StartsWith(TEXT("rejected:")))
+   { UE_LOG(LogS47RecordsRoom, Error, TEXT("S47: records lamp %s"), *S.Why[I]); }
    else if (Old != S.Why[I]) { UE_LOG(LogS47RecordsRoom, Display, TEXT("S47: records room %s %s"), PartNames[I], *S.Why[I]); }
   }
  }
@@ -750,7 +952,43 @@ void Update(US47Main* M, double Dt)
   if (S.bBuilt[Layout]) { RetireNamed(W, TEXT("records:flatCarton")); for (FS47Rect& R : W->CollidersMutable(TEXT("saro"))) if (R.Id == TEXT("records:flatCartons")) R.bEnabled = false; }
  }
  // The export's own materials can come back on a node (a private copy for a story colour): the walls and floor keep the new ones.
- if (S.bBuilt[Surfaces]) { for (const auto& Wall : S.Walls) Wear(Wall.Get(), S.Block.Get()); Wear(S.FloorComp.Get(), S.Floor.Get()); }
+ if (S.bBuilt[Surfaces])
+ {
+  S.AppliedWall = FS47SaroInside::RecordsBlock(S.Block.Get());
+  for (const auto& Wall : S.Walls) Wear(Wall.Get(), S.AppliedWall.Get());
+  Wear(S.FloorComp.Get(), S.Floor.Get());
+ }
+ // RECORDS-BLEED-20261201 (Tom 1 Dec: light bleeding into the records room): the shells cast shadows from both faces (0: as they were)
+ {
+  const bool bGuard = CvRecordsBleed.GetValueOnGameThread() != 0;
+  if (bGuard && bSaro && (FPlatformTime::Seconds() - S.BleedScanAt >= 2.0 || FPlatformTime::Seconds() < S.BleedScanAt)) // (every 2 s of real time, so not every paused frame)
+  {
+   S.BleedScanAt = FPlatformTime::Seconds();
+   TArray<UPrimitiveComponent*> Shells;
+   for (const auto& Wall : S.Walls) if (UStaticMeshComponent* C = Wall.Get()) Shells.Add(C);
+   if (UStaticMeshComponent* C = S.FloorComp.Get()) Shells.Add(C);
+   if (UStaticMeshComponent* C = S.CeilingComp.Get()) Shells.Add(C);
+   if (UStaticMeshComponent* C = GeoMesh(W, WallGeo)) Shells.AddUnique(C);
+   for (UPrimitiveComponent* C : Shells)
+   {
+    if (C->bCastShadowAsTwoSided || S.TwoSided.ContainsByPredicate([C](const TPair<TWeakObjectPtr<UPrimitiveComponent>, bool>& P) { return P.Key.Get() == C; })) continue;
+    S.TwoSided.Emplace(TWeakObjectPtr<UPrimitiveComponent>(C), bool(C->bCastShadowAsTwoSided));
+    C->bCastShadowAsTwoSided = true; C->MarkRenderStateDirty();
+   }
+  }
+  else if (!bGuard && S.TwoSided.Num())
+  {
+   for (const auto& P : S.TwoSided) if (UPrimitiveComponent* C = P.Key.Get()) { C->bCastShadowAsTwoSided = P.Value; C->MarkRenderStateDirty(); }
+   S.TwoSided.Reset();
+  }
+  // the lights round the eye, once, the first time it stands in the room (what reaches the room shows in the log: shadow 0 is a suspect)
+  if (bGuard && bSaro && !S.bBleedSaid)
+   if (const APlayerController* Pc = W->GetWorld() ? W->GetWorld()->GetFirstPlayerController() : nullptr; Pc && Pc->PlayerCameraManager)
+   {
+    const FVector EyeUE = Pc->PlayerCameraManager->GetCameraLocation();
+    if (BleedGuard(S47Three::ToThree(EyeUE))) { S.bBleedSaid = true; S47Atmos::LogLights(W->GetWorld(), EyeUE, 12.f, TEXT("records-bleed")); }
+   }
+ }
  // The lamp's glass and its white inside glow with its light (the fixture keeps power, the dark and the dimming).
  if (URectLightComponent* L = S.LampLight.Get())
  {
@@ -758,6 +996,28 @@ void Update(US47Main* M, double Dt)
   if (UMaterialInstanceDynamic* G = S.LampGlass.Get()) G->SetVectorParameterValue(TEXT("EmissiveFactor"), FLinearColor(.02f, .30f, .09f) * (K * .11f));
   if (UMaterialInstanceDynamic* In = S.LampInner.Get()) In->SetVectorParameterValue(TEXT("EmissiveFactor"), FLinearColor(1.f, .78f, .5f) * (K * 2.2f));
  }
+}
+
+bool BleedGuard(const FVector& EyeThree)
+{
+ // (the room's own rectangle and height, Three metres; the other areas' ground may lie at these coordinates, so SARO's area alone)
+ if (!(EyeThree.X > Lay::X0 && EyeThree.X < Lay::X1 && EyeThree.Z > Lay::Z0 && EyeThree.Z < Lay::Z1 && EyeThree.Y > -.5 && EyeThree.Y < 3.5)) return false;
+ if (CvRecordsBleed.GetValueOnGameThread() == 0 || !OffReason().IsEmpty()) return false;
+ const US47Main* M = nullptr;
+ for (const auto& P : States) if (P.Key.IsValid() && P.Value.Web.IsValid()) { M = P.Key.Get(); break; }
+ const AS47Web* W = M ? M->Web.Get() : nullptr;
+ return W && W->Area() == TEXT("saro");
+}
+
+float CanopyShare(const FVector& EyeThree, double Now)
+{
+ static float CanopyK = 1.f;
+ static double CanopyAt = -1.0;
+ const double DtS = CanopyAt < 0 || Now < CanopyAt ? 0.0 : FMath::Min(Now - CanopyAt, .1);
+ CanopyAt = Now;
+ if (CvRecordsBleed.GetValueOnGameThread() == 0) { CanopyK = 1.f; return CanopyK; }
+ CanopyK = FMath::FInterpConstantTo(CanopyK, BleedGuard(EyeThree) ? 0.f : 1.f, float(DtS), 1.f / .3f);
+ return CanopyK;
 }
 
 void Report(US47Main* M, TArray<FString>& Lines)
@@ -799,15 +1059,16 @@ bool SelfTest(TArray<FString>& Lines)
  bool bWas = true;
  for (int32 I = 0; I + 1 < UE_ARRAY_COUNT(Lay::Round) && bWas; ++I) bWas = Lay::WalkLine(Before, Lay::Round[I], Lay::Round[I + 1]);
  Lines.Add(FString::Printf(TEXT("INFO records room: before the lift the same round was %s (the chair 0.14 m from the cabinets, the open drawer 0.43 m from the table)"), bWas ? TEXT("open") : TEXT("shut")));
- // 2. Sight: the second shelving stands between the doorway and the nook under the wall phone; the hide under the table is
+ // 2. Sight: the second shelving stands between the doorway and the nook under the wall phone, the hiding place since A11 (Tom 22
+ // November: no new door; the hiding place out of the line from the door); the old one under the table (s47.hide.RecordsNook 0) is
  // open to the doorway (its north side has no panel: a hider must see out), measured, not required.
  int32 Blocked = 0;
  for (const FVector2D& D : Lay::Door) Blocked += Lay::Crosses(Lay::Bay2, D, Lay::Nook) ? 1 : 0;
- Check(Blocked == UE_ARRAY_COUNT(Lay::Door), FString::Printf(TEXT("the second shelving breaks the line from the doorway to the nook at (%.2f, %.2f): %d of %d lines cross it"), Lay::Nook.X, Lay::Nook.Y, Blocked, int32(UE_ARRAY_COUNT(Lay::Door))));
+ Check(Blocked == UE_ARRAY_COUNT(Lay::Door), FString::Printf(TEXT("the second shelving breaks the line from the doorway to the nook at (%.2f, %.2f), the hiding place behind the card index (A11): %d of %d lines cross it"), Lay::Nook.X, Lay::Nook.Y, Blocked, int32(UE_ARRAY_COUNT(Lay::Door))));
  Check(Lay::Walkable(Boxes, Lay::Nook.X, Lay::Nook.Y), TEXT("the nook behind the second shelving is a place a walker can stand"));
  int32 HideSeen = 0;
  for (const FVector2D& D : Lay::Door) { bool bCut = false; for (const Lay::FRect& R : Boxes) bCut |= (&R != &Boxes[TableIndex]) && Lay::Crosses(R, D, Lay::Hide); HideSeen += bCut ? 0 : 1; }
- Lines.Add(FString::Printf(TEXT("INFO records room: the hide under the table (%.2f, %.2f) is in line of sight of the doorway from %d of %d points, %.2f m away (the game sees a hider from at most 3.0 m); nothing can stand between without closing the hider's own view or the tests' walks"),
+ Lines.Add(FString::Printf(TEXT("INFO records room: the old hide under the table (%.2f, %.2f; s47.hide.RecordsNook 0) is in line of sight of the doorway from %d of %d points, %.2f m away (the game sees a hider from at most 3.0 m); A11 moved the hiding place to the nook instead"),
   Lay::Hide.X, Lay::Hide.Y, HideSeen, int32(UE_ARRAY_COUNT(Lay::Door)), FVector2D::Distance(Lay::Door[1], Lay::Hide)));
  // 3. Everything the game uses in the room can still be reached: a free standing point within its reach, the second shelving not between.
  TArray<FString> Lost;
@@ -840,6 +1101,9 @@ bool SelfTest(TArray<FString>& Lines)
   if (!bAll) Fallback.Add(PartNames[I]);
  }
  Check(true, FString::Printf(TEXT("%d of %d named assets of /Game/RecordsRoom are here%s%s"), HereN, Total, Fallback.Num() ? TEXT("; as before (fallback): ") : TEXT("; no part falls back"), *FString::Join(Fallback, TEXT(", "))));
+ // 7. Threshold plate across recordsDoor: covers the full doorway width and bridges corridor (Z <= 6.57) to records (Z >= 6.80) flush at Y = 0.000.
+ Check(Lay::ThresholdX0 <= Lay::DoorZone.X0 && Lay::ThresholdX1 >= Lay::DoorZone.X1 && Lay::ThresholdZ0 <= 6.57 && Lay::ThresholdZ1 >= Lay::Z0 && FMath::IsNearlyZero(Lay::ThresholdTopY) && Lay::ThresholdH > 0.,
+  FString::Printf(TEXT("the recordsDoor threshold plate spans X %.2f..%.2f and Z %.2f..%.2f with top at Y %.3f"), Lay::ThresholdX0, Lay::ThresholdX1, Lay::ThresholdZ0, Lay::ThresholdZ1, Lay::ThresholdTopY));
  return bOk;
 }
 }

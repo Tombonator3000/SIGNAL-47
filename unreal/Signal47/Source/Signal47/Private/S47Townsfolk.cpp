@@ -1,15 +1,21 @@
 #include "S47Townsfolk.h"
 #include "S47EventPlaces.h"
-#include "S47Evening.h"
+#include "S47FieldOutcome.h"
+#include "S47Fatigue.h"
+#include "S47GameStyle.h"
 #include "S47Freeform.h"
+#include "S47HiveFieldManifest.h"
 #include "S47GameStyle.h"
 #include "S47Kit.h"
 #include "S47Main.h"
+#include "S47NpcPanel.h"
+#include "S47NpcTalk.h"
 #include "S47NightRhythm.h"
 #include "S47OpenLand.h"
 #include "S47Places.h"
 #include "S47RadioTips.h"
 #include "S47Script.h"
+#include "S47TownAnchors.h"
 #include "S47TownDay.h"
 #include "S47TownUse.h"
 #include "S47Town.h"
@@ -23,6 +29,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Townsfolk, Log, All);
 
 namespace S47TownsfolkLocal
 {
+	// S47: s47.town.TakenByPlan brent inn til standardverdi 1
 	// Whoever is gone in the running game (one game at a time).
 	TSet<FString> GAway;
 	const TCHAR* const Weekdays[] = { TEXT("Monday"), TEXT("Tuesday"), TEXT("Wednesday"), TEXT("Thursday"), TEXT("Friday"), TEXT("Saturday"), TEXT("Sunday") };
@@ -120,6 +127,26 @@ namespace S47TownsfolkLocal
 		TEXT("Somebody said you're feeding the coyotes out there. Is that science?"),
 		TEXT("Salt blocks off the lease draw cattle onto the highway. Mind where you put them."),
 		TEXT("Salt on open ground, to see what comes. Smart. Animals know first. Always have.") };
+	FFour SpineDishesLines = {
+		TEXT("People saw those big station dishes wheel round on their own last night. Routine check, they tell me. Keeps my pumps quiet."),
+		TEXT("Folks having coffee swore those dishes out at your place swung together by themselves. I poured seconds and didn't look out."),
+		TEXT("Somebody called in the station dishes turning on their own after midnight. Calibration, your office says. I noted the hour."),
+		TEXT("Saw all those big dishes swing together past midnight without a truck in the lot. County says calibration. I ordered ashtrays.") };
+	FFour SpineWindmillLines = {
+		TEXT("Hands heading out east heard the old windmill on the Baca lease hammering in a dead calm. Needs grease, likely."),
+		TEXT("Customers are swearing the old windmill banged three beats in dead air last night. I poured extra coffee and left the blind down."),
+		TEXT("Call came in about the Baca windmill knocking in flat air last night. Loose pump rod. Wrote it down anyway."),
+		TEXT("Everybody out by the highway heard the Baca windmill knocking in a still dark. Ask me, the rod isn't what's pulling.") };
+	FFour SpineShedLines = {
+		TEXT("Alderete's morning boy stopped by for fence wire. Said something took the latch clean off his feed shed before three."),
+		TEXT("Alderete brought in a bent padlock for coffee and left without eating. Said his shed door opened from inside."),
+		TEXT("Took a call on the Alderete feed shed latch last night. Written up as stray livestock. I've got forms to file."),
+		TEXT("Word's out about the Alderete shed latch breaking out from inside. Coyotes, the county says. Bold coyotes this spring.") };
+	FFour SpineRoadLines = {
+		TEXT("Two truckers fueled up before dawn talking about a tall shadow past the highway turnoff. Long shift, I told them."),
+		TEXT("Driver at the counter looked pale over his eggs. Said something tall stepped clean off the blacktop by the turnoff."),
+		TEXT("Two reports about a tall shape and odd tracks out by the highway turnoff. State crew surveying early, my log says."),
+		TEXT("Tracks across the gravel out by the turnoff and somebody too tall in the high beams. Nobody stops there twice.") };
 	FFour TourLines = {
 		TEXT("Took his tour, did you? Five dollars to look at a rock."),
 		TEXT("You went on his tour! Did he do the voices? He does the voices."),
@@ -140,6 +167,8 @@ namespace S47TownsfolkLocal
 		TEXT("The cook is working the counter and the grill both. \"She's not in. Don't ask me.\""),
 		TEXT("The substation is locked and the patrol car is gone. A note on the door: CALL SOCORRO."),
 		TEXT("A girl from the high school is minding the register. \"He hasn't been in. He left the lights on.\"") };
+	// N-17 (s47.town.Witness17): the attendant taken under the light on night 17: nobody at the counter, the till left open, a note.
+	const TCHAR* const WitnessNoteText = TEXT("Nobody behind the counter. The lights are on and the till is open. A note taped to the door, in pencil: GONE OUT. LEAVE IT ON THE COUNTER.");
 	FFour GonePost = {
 		TEXT("The night window is shut. A card in it: BACK SOON. Under it, in another hand: SINCE {b}."),
 		TEXT("The cook is working the counter as well as the grill. \"She's not in. Don't ask me.\""),
@@ -202,13 +231,35 @@ FString FS47Townsfolk::TakenAfter(int32 Seed, int32 Night, TFunctionRef<int32(co
 	for (const FString& Who : People()) if (LastNightOf(NightPlaceOf(Who)) == Night && TakenBy(Seed, Night, Who)) return Who;
 	return FString();
 }
+FString FS47Townsfolk::TakenWhere(int32 Seed, int32 Night, TFunctionRef<int32(const FString&)> LastNightOf, TFunctionRef<double(const FString&)> LastClockOf,
+	TFunctionRef<bool(const FString& Who, double Clock, FString& OutPlace)> PlaceAt, FString* OutPlace)
+{
+	for (const FString& Who : People())
+	{
+		if (!TakenBy(Seed, Night, Who)) continue;
+		// Their places: where they work and their house (the attendant lives at his station). (The Mesa's waitress is the day's "mesa_waitress".)
+		const FString Home = S47TownDay::HomeOf(Who == TEXT("waitress") ? FString(TEXT("mesa_waitress")) : Who).ToLower();
+		for (const FString& Place : { WorksAt(Who), Home })
+		{
+			if (Place.IsEmpty() || LastNightOf(Place) != Night) continue;
+			const double Clock = LastClockOf(Place);
+			FString Was;
+			const bool bThere = Clock >= 0 && PlaceAt(Who, Clock, Was) ? Was == Place : Place == NightPlaceOf(Who);
+			if (!bThere) continue;
+			if (OutPlace) *OutPlace = Place;
+			return Who;
+		}
+	}
+	return FString();
+}
+bool FS47Townsfolk::TakenByPlan() { return true; }
 FString FS47Townsfolk::Talk(const FString& Kind)
 {
 	const auto Any = [&Kind](std::initializer_list<const TCHAR*> Words) { for (const TCHAR* W : Words) if (Kind.Contains(W)) return true; return false; };
 	if (Kind.IsEmpty() || Kind.Contains(TEXT("motel"))) return FString();
-	if (Any({ TEXT("lights"), TEXT("landing"), TEXT("site_visit"), TEXT("field_visit"), TEXT("flyover"), TEXT("close_pass"), TEXT("burst"), TEXT("crash"), TEXT("marks") })) return TEXT("lights");
-	if (Any({ TEXT("door"), TEXT("peek"), TEXT("lit_room"), TEXT("house_lit"), TEXT("knock") })) return TEXT("doors");
-	if (Any({ TEXT("figure"), TEXT("walker"), TEXT("hitch"), TEXT("missing"), TEXT("taken"), TEXT("observer") })) return TEXT("figure");
+	if (Any({ TEXT("lights"), TEXT("landing"), TEXT("site_visit"), TEXT("field_visit"), TEXT("flyover"), TEXT("close_pass"), TEXT("burst"), TEXT("crash"), TEXT("marks"), TEXT("array_turn") })) return TEXT("lights");
+	if (Any({ TEXT("door"), TEXT("peek"), TEXT("lit_room"), TEXT("house_lit"), TEXT("knock"), TEXT("windmill"), TEXT("shed"), TEXT("weekcase") })) return TEXT("doors");
+	if (Any({ TEXT("figure"), TEXT("walker"), TEXT("hitch"), TEXT("missing"), TEXT("taken"), TEXT("observer"), TEXT("road_glimpse"), TEXT("road_tracks"), TEXT("roadtracks") })) return TEXT("figure");
 	if (Any({ TEXT("cattle"), TEXT("carcass") })) return TEXT("stock");
 	return FString();
 }
@@ -228,6 +279,7 @@ void FS47Townsfolk::Begin(const S47J::FObj& Saved)
 				const auto X = V->AsObject(); FGone G;
 				G.Who = S47J::Str(X, TEXT("who")); G.Place = S47J::Str(X, TEXT("place")).Left(64);
 				G.Day = FMath::Clamp(S47J::Int(X, TEXT("day")), 0, 1000000); G.Back = FMath::Clamp(S47J::Int(X, TEXT("back")), 0, 1000000);
+				G.bLight = S47J::Bool(X, TEXT("light"));
 				if (People().Contains(G.Who) && G.Day > 0) Out.Add(G);
 			}
 		};
@@ -237,6 +289,21 @@ void FS47Townsfolk::Begin(const S47J::FObj& Saved)
 		if (const auto L = S47J::Obj(Saved, TEXT("lastSaid"))) for (const auto& Pair : L->Values) { FString S; if (Pair.Value && Pair.Value->TryGetString(S)) LastSaid.Add(FString(*Pair.Key), S.Left(400)); }
 		LastVanishDay = FMath::Clamp(S47J::Int(Saved, TEXT("lastGoneDay"), -100), -100, 1000000);
 		CheckedNight = FMath::Clamp(S47J::Int(Saved, TEXT("checkedNight")), 0, 1000000);
+	}
+	// NPC-TALK-C-20261124: the talks written into the notebook come back with the game (none in a new one or an older save)
+	S47NpcPanel::TalkLog().Reset();
+	S47NpcPanel::ResetLogMerge(); // REVIEW2-20261124
+	if (Saved.IsValid()) for (const FString& E : S47J::Strs(Saved, TEXT("talks"))) if (!E.IsEmpty() && S47NpcPanel::TalkLog().Num() < S47NpcPanel::LogMax) S47NpcPanel::TalkLog().Add(E.Left(4000));
+	if (M)
+	{
+		const TWeakObjectPtr<US47Main> Wk(M);
+		S47NpcPanel::StampFn() = [Wk]() -> FString
+		{
+			const US47Main* Run = Wk.Get();
+			if (!Run || !Run->Freeform) return FString();
+			const double Clock = Run->Freeform->Clock();
+			return S47Game::OsdLine(Run->Freeform->DateOfDay(FMath::FloorToInt(Clock / 86400.) + 1), Clock);
+		};
 	}
 	Publish();
 }
@@ -269,7 +336,7 @@ S47J::FObj FS47Townsfolk::Save() const
 	{
 		if (List.IsEmpty()) return;
 		TArray<TSharedPtr<FJsonValue>> A;
-		for (const FGone& G : List) { auto X = S47J::New(); S47J::Set(X, TEXT("who"), G.Who); if (!G.Place.IsEmpty()) S47J::Set(X, TEXT("place"), G.Place); S47J::Set(X, TEXT("day"), G.Day); S47J::Set(X, TEXT("back"), G.Back); A.Add(MakeShared<FJsonValueObject>(X)); }
+		for (const FGone& G : List) { auto X = S47J::New(); S47J::Set(X, TEXT("who"), G.Who); if (!G.Place.IsEmpty()) S47J::Set(X, TEXT("place"), G.Place); S47J::Set(X, TEXT("day"), G.Day); S47J::Set(X, TEXT("back"), G.Back); if (G.bLight) S47J::Set(X, TEXT("light"), true); A.Add(MakeShared<FJsonValueObject>(X)); }
 		O->SetArrayField(Key, A);
 	};
 	WriteList(TEXT("gone"), Gone); WriteList(TEXT("returned"), Returned);
@@ -278,6 +345,8 @@ S47J::FObj FS47Townsfolk::Save() const
 	if (!LastSaid.IsEmpty()) { auto D = S47J::New(); TArray<FString> K; LastSaid.GetKeys(K); K.Sort(); for (const FString& Key : K) S47J::Set(D, *Key, LastSaid[Key]); S47J::Set(O, TEXT("lastSaid"), D); }
 	if (LastVanishDay > -100) S47J::Set(O, TEXT("lastGoneDay"), LastVanishDay);
 	if (CheckedNight) S47J::Set(O, TEXT("checkedNight"), CheckedNight);
+	// NPC-TALK-C-20261124: the notebook's TALKS (S47NpcPanel::TalkLog), the last 100, newest first
+	if (!S47NpcPanel::TalkLog().IsEmpty()) S47J::Set(O, TEXT("talks"), S47NpcPanel::TalkLog());
 	return O;
 }
 
@@ -302,12 +371,13 @@ bool FS47Townsfolk::Has(const FString& Key) const
 	return Returned.ContainsByPredicate([&](const FGone& G) { return G.Who == Who && Today <= G.Back + 3; });
 }
 
-bool FS47Townsfolk::Vanish(const FString& Who, const FString& Place)
+bool FS47Townsfolk::Vanish(const FString& Who, const FString& Place, int32 BackDay, int32 OnDay, bool bUnderLight)
 {
 	if (!People().Contains(Who) || !Gone.IsEmpty() || !M || !M->Freeform) return false;
 	FS47FreeformSession& F = *M->Freeform;
 	// After 08:00 it counts from the day it was noticed; before, from the day the night belongs to.
-	FGone G; G.Who = Who; G.Place = Place.Left(64); G.Day = F.Day(); G.Back = G.Day + DaysAway(F.Seed(), Who, G.Day);
+	FGone G; G.Who = Who; G.Place = Place.Left(64); G.Day = OnDay > 0 ? OnDay : F.Day(); G.Back = BackDay > G.Day ? BackDay : G.Day + DaysAway(F.Seed(), Who, G.Day);
+	G.bLight = bUnderLight;
 	Returned.RemoveAll([&Who](const FGone& R) { return R.Who == Who; });
 	Gone.Add(G);
 	LastVanishDay = G.Day;
@@ -355,10 +425,17 @@ void FS47Townsfolk::Step(double Dt)
 	for (int32 N = From; N <= Done; ++N)
 	{
 		if (!Gone.IsEmpty() || Today - LastVanishDay < RestDays) break;
-		const FString Who = TakenAfter(F.Seed(), N, [&F](const FString& Id) { return F.EventPlaces->LastNight(Id); });
+		// NPC-DAY-FOLLOW-20261123 (s47.town.TakenByPlan): by the hour of the event, where their own day had them (S47TownDay::WhereAt)
+		FString Where;
+		const auto LastOf = [&F](const FString& Id) { return F.EventPlaces->LastNight(Id); };
+		const FString Who = TakenByPlan()
+			? TakenWhere(F.Seed(), N, LastOf, [&F](const FString& Id) { return F.EventPlaces->LastClock(Id); },
+				[this](const FString& Each, double At, FString& Out) { return S47TownDay::WhereAt(M, Each, At, Out); }, &Where)
+			: TakenAfter(F.Seed(), N, LastOf);
 		if (Who.IsEmpty()) continue;
-		UE_LOG(LogS47Townsfolk, Display, TEXT("S47: townsfolk: night %d settled in the morning: %s taken"), N, *Who);
-		Vanish(Who, NightPlaceOf(Who));
+		if (Where.IsEmpty()) Where = NightPlaceOf(Who);
+		UE_LOG(LogS47Townsfolk, Display, TEXT("S47: townsfolk: night %d settled in the morning: %s taken at %s"), N, *Who, *Where);
+		Vanish(Who, Where);
 		break;
 	}
 }
@@ -443,6 +520,17 @@ TArray<FS47Townsfolk::FLine> FS47Townsfolk::Lines(const FString& Who) const
 			const FString Id = Kept.Mid(6);
 			if (FS47Places::Def(Id)) Add(TEXT("found:") + Id, Cap(Fill(FoundLines[I], TitleOf(Id))), 50 + FMath::Min(F.FindingDay(Kept), 40) / 10);
 		}
+		else if (F.FindingDay(Kept) <= Today && Today <= F.FindingDay(Kept) + 2)
+		{
+			auto AddSpine = [&](const TCHAR* Key, const FFour& Texts)
+			{
+				if (!Out.ContainsByPredicate([Key](const FLine& E) { return E.Key == Key; })) Add(Key, Texts[I], 59);
+			};
+			if ((Kept == TEXT("array_turn_d1") || Kept == TEXT("array_log_0214_d4")) && F.FindingDay(Kept) < Today) AddSpine(TEXT("spine:dishes"), SpineDishesLines);
+			else if (Kept.StartsWith(TEXT("windmill_knock_d")) && F.FindingDay(Kept) < Today) AddSpine(TEXT("spine:windmill"), SpineWindmillLines);
+			else if (Kept.StartsWith(TEXT("weekcase_shed_"))) AddSpine(TEXT("spine:shed"), SpineShedLines);
+			else if ((Kept.StartsWith(TEXT("road_glimpse_d")) || Kept.StartsWith(TEXT("road_tracks_d"))) && F.FindingDay(Kept) < Today) AddSpine(TEXT("spine:road"), SpineRoadLines);
+		}
 	}
 	if (F.TimesTaken() > 0) Add(FString::Printf(TEXT("taken:%d"), F.TimesTaken()), TakenLines[I], 57);
 	if (const FS47TownUse* T = F.TownUse.Get())
@@ -459,7 +547,23 @@ TArray<FS47Townsfolk::FLine> FS47Townsfolk::Lines(const FString& Who) const
 		if (!New.IsEmpty()) Add(TEXT("hear:") + New, Cap(Fill(HearLines[I], TitleOf(New)).Replace(TEXT("{A}"), *Cap(TitleOf(New)))), 30);
 	}
 	Add(FString::Printf(TEXT("chat:%d"), Today % 2), Chatter[I][Today % 2], 1);
+	// FELT-0212 slice D (S47FieldOutcome): a statement revised after the station's night at its place, or the town's trust (audit 12),
+	// told in the next talk; said, the outcome has landed (Gossip)
+	for (const S47FieldOutcome::FTownLine& T : S47FieldOutcome::TownLinesFor(M, Who)) Add(T.Key, T.Text, T.Key.StartsWith(TEXT("fo:trust.")) ? 54 : 95);
 	Out.Sort([](const FLine& A, const FLine& B) { return A.Rank > B.Rank; });
+	// One line per resident per day. Break a tie between existing rumours at the gas
+	// window only. Do not displace a higher priority line or change the place roll.
+	if (Who == TEXT("attendant") && FS47HiveFieldManifest::LastNightLure(F) == TEXT("barn_yard"))
+	{
+		const FString Barn = FString::Printf(TEXT("rumor:barn:%d"), Night - 1);
+		const int32 At = Out.IndexOfByPredicate([&](const FLine& L) { return L.Key == Barn; });
+		for (int32 J = 0; J < At; ++J)
+			if (Out[J].Rank == Out[At].Rank && Out[J].Key.StartsWith(TEXT("rumor:")))
+			{
+				Out.Swap(J, At);
+				break;
+			}
+	}
 	return Out;
 }
 
@@ -492,6 +596,7 @@ FString FS47Townsfolk::CardLine(const FString& Who, const TArray<FString>& Keys,
 		else if (K.StartsWith(TEXT("selfback:"))) { Say = FString::Printf(TEXT("Back at work. Won't say where %s was."), *He(Who)); R = 90; }
 		else if (K.StartsWith(TEXT("back:"))) { Say = Cap(FString::Printf(TEXT("%s is back, %s says. Nothing more."), *Called(Part(K, 1)), *He(Who))); R = 80; }
 		else if (K.StartsWith(TEXT("rumor:"))) { Say = FString::Printf(TEXT("Passed on talk about %s."), *TitleOf(Part(K, 1))); R = 60 + FMath::Min(FCString::Atoi(*Part(K, 2)), 30); }
+		else if (K.StartsWith(TEXT("spine:"))) { Say = TEXT("Brushed off last night's goings-on as county routine."); R = 59; }
 		else if (K.StartsWith(TEXT("help:"))) { Say = TEXT("Knows I called in the blue pickup."); R = 58; }
 		else if (K.StartsWith(TEXT("taken:"))) { Say = TEXT("Says I look like I lost a night."); R = 57; }
 		else if (K.StartsWith(TEXT("tip:"))) { Say = FString::Printf(TEXT("Heard my call to the radio about %s."), *TitleOf(Part(K, 1))); R = 55; }
@@ -551,6 +656,7 @@ FString FS47Townsfolk::Gossip(const FString& Who)
 		Told.Add(Who + TEXT(":") + L.Key);
 		SaidDay.Add(Who, Today); LastSaid.Add(Who, L.Text);
 		if (L.Key.StartsWith(TEXT("hear:")) && M->Freeform->Places) M->Freeform->Places->Hear(L.Key.Mid(5));
+		if (L.Key.StartsWith(TEXT("fo:"))) S47FieldOutcome::TownSaid(M, L.Key, Who); // FELT-0212 slice D: the revision lands as it is told
 		// Asking about someone gone keeps what the town says as a field record.
 		if (L.Key.StartsWith(TEXT("gone:")))
 		{
@@ -568,9 +674,16 @@ FString FS47Townsfolk::CounterLine(const FString& Who)
 {
 	const int32 I = S47TownsfolkLocal::Index(Who);
 	if (I < 0) return FString();
-	if (Away(Who)) return S47TownsfolkLocal::GoneMinding[I];
+	if (Away(Who))
+	{
+		// N-17 (s47.town.Witness17 0: the minding line as before)
+		const FGone* G = Gone.FindByPredicate([&Who](const FGone& X) { return X.Who == Who; });
+		if (G && G->bLight && Who == TEXT("attendant") && S47TownAnchors::Witness17On()) return WitnessNote();
+		return S47TownsfolkLocal::GoneMinding[I];
+	}
 	return Gossip(Who);
 }
+const TCHAR* FS47Townsfolk::WitnessNote() { return S47TownsfolkLocal::WitnessNoteText; }
 
 bool FS47Townsfolk::ShowAway(const FString& Who)
 {
@@ -595,9 +708,25 @@ bool FS47Townsfolk::ShowAway(const FString& Who)
 bool FS47Townsfolk::Use(const FString& Id)
 {
 	if (Id != TEXT("diner:waitress") || !M || !M->IsFreeform()) return false;
-	if (M->Evening && M->Evening->Commute()) return false; // the evening's own supper scene
+	// (STORY-OUT-20261123, slice 5: the Story evening's supper scene was asked here; that host is never on in a Freeform game)
 	OpenDiner();
 	return true;
+}
+
+// TIP-TRUE-20261124: the quarter left at the counter is taken, as the coffee is (FS47Fatigue::LeaveTip, only when chosen, never below $0);
+// short of it, what change there is; nothing, a plain leave. The band's tag shows the cents taken.
+S47NpcPanel::FChoice FS47Townsfolk::TipChoice()
+{
+	const TSharedPtr<FS47Fatigue> Fat = M && M->Freeform ? M->Freeform->Fatigue : nullptr;
+	S47NpcPanel::FChoice Ch = S47NpcPanel::DinerTip(Fat && Fat->TipNow(25) > 0 ? Fat->ChangeCents() : 0, Fat && Fat->TipNow(25) > 0 && M->Freeform ? M->Freeform->Budget() : 0);
+	const TWeakPtr<FS47Fatigue> Weak = Fat;
+	Ch.bBye = Ch.Cents == 0;
+	Ch.Do = [this, Weak, Cents = Ch.Cents]
+	{
+		if (Cents > 0) if (const TSharedPtr<FS47Fatigue> F = Weak.Pin()) F->LeaveTip(25);
+		if (M && M->UI) M->UI->Close();
+	};
+	return Ch;
 }
 
 void FS47Townsfolk::OpenDiner()
@@ -608,24 +737,85 @@ void FS47Townsfolk::OpenDiner()
 	// NPC-DAY-FOLLOW-20261109: her shift is the night (S47TownDay, about seven at night to five). By day the cook pours through the
 	// hatch and has nothing to say; before the kitchen opens, and on the cook's break, nobody is behind the counter and the coffee is cold.
 	const FString Behind = S47TownDay::Counter();
+	// NPC-PANEL-V2-20261124 (s47.ui.NpcPanelV2): the same words in the lower-third band, the quarter with its cost
+	if (S47NpcPanel::On())
+	{
+		TArray<S47NpcPanel::FChoice> Choices;
+		const auto Close = [this] { if (M && M->UI) M->UI->Close(); };
+		if (Behind != TEXT("waitress"))
+		{
+			const double Hour = FMath::Fmod(M->Freeform->Clock(), 86400.) / 3600.;
+			if (Behind == TEXT("cook")) Choices.Add(TipChoice());
+			else Choices.Add({ FString(TEXT("Leave")), Close, true });
+			S47NpcPanel::OpenTexts(M->UI, TEXT("MESA DINER"), { Behind == TEXT("cook") ? DinerLine(TEXT("cook"), Hour) : DinerLine(FString(), Hour) }, MoveTemp(Choices), 800);
+			return;
+		}
+		OpenSister(false);
+		return;
+	}
 	if (Behind != TEXT("waitress"))
 	{
 		const double Hour = FMath::Fmod(M->Freeform->Clock(), 86400.) / 3600.;
 		Rows.Add(S47Kit::Paper(Behind == TEXT("cook") ? DinerLine(TEXT("cook"), Hour) : DinerLine(FString(), Hour)));
-		Rows.Add(S47Kit::Button(Behind == TEXT("cook") ? TEXT("Leave a quarter and go") : TEXT("Leave"), [this] { if (M && M->UI) M->UI->Close(); }));
-		M->UI->Open(S47Kit::Shell(M->UI, Behind == TEXT("cook") ? TEXT("MESA DINER / THE COOK") : TEXT("MESA DINER"), S47Kit::Col(Rows), 800));
+		if (Behind == TEXT("cook")) { const S47NpcPanel::FChoice Tip = TipChoice(); Rows.Add(S47Kit::Button(Tip.Label, Tip.Do)); }
+		else Rows.Add(S47Kit::Button(TEXT("Leave"), [this] { if (M && M->UI) M->UI->Close(); }));
+		M->UI->Open(S47Kit::Shell(M->UI, TEXT("MESA DINER"), S47Kit::Col(Rows), 800)); // (WAITRESS-BLUE-20261124: the cook has no figure: narrated, no speaker)
 		return;
 	}
-	Rows.Add(S47Kit::Paper(TEXT("MESA DINER. She pours your coffee without asking and leaves the pot where you can reach it.")));
-	const FString Said = Gossip(TEXT("waitress"));
-	if (!Said.IsEmpty()) Rows.Add(S47Kit::Text(Said));
-	Rows.Add(S47Kit::Button(TEXT("Leave a quarter and go"), [this] { if (M && M->UI) M->UI->Close(); }));
-	M->UI->Open(S47Kit::Shell(M->UI, TEXT("MESA DINER / THE WAITRESS"), S47Kit::Col(Rows), 820));
+	OpenSister(false); // (the same lines as Kit rows with s47.ui.NpcPanelV2 0: S47NpcPanel::Open)
+}
+
+// SISTERS-20261124 (Tom: "Let the lady in blue have breaks, or, more absurd, a twin with another name on the night shift." Both.) The
+// counter's talk is the sister's on shift: Darlene by day (the figure in blue on her day), Marlene at night (the same figure at the hatch,
+// S47TownDay::NightSister). Marlene is quieter and knows the player's day; she never speaks of her sister unless asked, and then only
+// "That's my sister."
+TArray<FString> FS47Townsfolk::MarleneLines()
+{
+	return {
+		TEXT("MARLENE: You parked facing the road this morning. Most people don't."),
+		TEXT("MARLENE: You were out past the cattle guard about four. The wind was on your left."),
+		TEXT("MARLENE: Pie's cherry. You were going to ask."),
+		TEXT("MARLENE: You've been sleeping in the chair again. It shows on that side of your face."),
+		TEXT("MARLENE: You came in by the south road. The dust on you is the white kind."),
+		TEXT("MARLENE: Black, the way you had it at noon. You didn't finish that one either."),
+	};
+}
+
+void FS47Townsfolk::OpenSister(bool bAskedSister)
+{
+	if (!M || !M->UI || !M->Freeform) return;
+	const bool bNight = S47TownDay::NightSister();
+	const FString Name = FString(S47TownDay::SisterName(bNight)).ToUpper();
+	TArray<FString> Texts;
+	TArray<S47NpcPanel::FChoice> Choices;
+	// (her gossip is the Mesa waitress's: what she remembers of the player; in her own name)
+	FString Said = Gossip(TEXT("waitress"));
+	Said.ReplaceInline(TEXT("THE WAITRESS:"), *(Name + TEXT(":")));
+	if (!bNight)
+	{
+		Texts.Add(TEXT("MESA DINER. She pours your coffee without asking and leaves the pot where you can reach it. Her name tag says DARLENE."));
+		if (!Said.IsEmpty()) Texts.Add(Said);
+	}
+	else if (bAskedSister)
+	{
+		Texts.Add(TEXT("MARLENE: That's my sister."));
+	}
+	else
+	{
+		Texts.Add(TEXT("She pours before you have sat down. Her name tag says MARLENE, in the same hand as the one on days."));
+		const TArray<FString> Odd = MarleneLines();
+		const int32 Day = FMath::FloorToInt(M->Freeform->Clock() / 86400.);
+		Texts.Add(Odd[((Day % Odd.Num()) + Odd.Num()) % Odd.Num()]);
+		if (!Said.IsEmpty()) Texts.Add(Said);
+		Choices.Add({ FString(TEXT("Ask about the waitress who works days")), [this] { OpenSister(true); }, false });
+	}
+	Choices.Add(TipChoice());
+	S47NpcPanel::OpenTexts(M->UI, TEXT("MESA DINER / ") + Name, Texts, MoveTemp(Choices), 820);
 }
 
 FString FS47Townsfolk::DinerLine(const FString& Behind, double Hour)
 {
-	if (Behind == TEXT("cook")) return TEXT("MESA DINER. Nobody at the counter. The cook leans out through the hatch, pours you a cup from the kitchen pot and goes back to the grill without a word. The counter is the waitress's from about seven at night.");
+	if (Behind == TEXT("cook")) return TEXT("MESA DINER. Nobody at the counter. The cook leans out through the hatch, pours you a cup from the kitchen pot and goes back to the grill without a word. The waitress is not at her counter just now.");
 	if (Hour < 12) return TEXT("MESA DINER. The chairs are still up on the tables and the coffee machine is cold, the pot upside down on the drainer. Nobody comes out. The kitchen light comes on at six.");
 	return TEXT("MESA DINER. Nobody behind the counter. Cigarette smoke drifts in from the back door: the cook is on a break. What is left in the pot has gone cold.");
 }
@@ -683,6 +873,23 @@ bool FS47Townsfolk::SelfTest(TArray<FString>& Lines)
 			TEXT("who is gone, who came back and what was said survive a Continue, and the town's figures know who is gone"));
 		B.Stop();
 		Check(!AwayNow(TEXT("deputy")), TEXT("out of Freeform nobody is kept away"));
+		// N-17: taken under the light: kept over a Continue; the counter has nobody and a note on the door (with the cvar), else the minding line
+		{
+			FS47Townsfolk W(nullptr);
+			FGone A; A.Who = TEXT("attendant"); A.Place = TEXT("gas"); A.Day = 17; A.Back = 19; A.bLight = true; W.Gone.Add(A);
+			FS47Townsfolk Wb(nullptr); Wb.Begin(S47J::Read(S47J::Write(W.Save())));
+			const bool bKept = Wb.Gone.Num() == 1 && Wb.Gone[0].bLight && Wb.Gone[0].Back == 19 && Wb.Gone[0].Day == 17;
+			const bool bOn = S47TownAnchors::Witness17On();
+			const FString Line = Wb.CounterLine(TEXT("attendant"));
+			const bool bNote = bOn ? Line == WitnessNote() : Line == FString(GoneMinding[0]);
+			W.Gone[0].bLight = false;
+			const TArray<TSharedPtr<FJsonValue>> Plain = S47J::Arr(W.Save(), TEXT("gone"));
+			const bool bPlain = W.CounterLine(TEXT("attendant")) == FString(GoneMinding[0]) && Plain.Num() == 1 && Plain[0] && Plain[0]->Type == EJson::Object
+				&& !Plain[0]->AsObject()->HasField(TEXT("light"));
+			Wb.Stop();
+			Check(bKept && bNote && bPlain && !AwayNow(TEXT("attendant")),
+				TEXT("N-17 witness17: the attendant taken under the light on day 17, back day 19, kept over a Continue; his counter's line the note on the door (s47.town.Witness17), the minding line otherwise"));
+		}
 		FS47Townsfolk None(nullptr); None.Begin(nullptr);
 		Check(None.Save()->Values.Num() == 0 && !None.Vanish(TEXT("nobody"), FString()), TEXT("an older save has nobody gone and writes nothing; only the four can go"));
 	}
@@ -693,7 +900,7 @@ bool FS47Townsfolk::SelfTest(TArray<FString>& Lines)
 		for (const auto* Set : { &GoneLines, &SelfBackLines, &BackLines, &RumorLines, &DoorRumorLines, &FigureRumorLines, &StockRumorLines, &TipLines, &FoundLines, &HelpLines, &TakenLines, &SheriffCarLines, &HearLines, &SpacemanLines, &LureLines, &TourLines, &PrintLines, &GoneMinding, &GonePost })
 			for (int32 I = 0; I < 4; ++I) All.Add((*Set)[I]);
 		for (int32 I = 0; I < 4; ++I) { All.Add(Chatter[I][0]); All.Add(Chatter[I][1]); }
-		All.Add(GraveLine); All.Add(GraveSeenLine);
+		All.Add(GraveLine); All.Add(GraveSeenLine); All.Add(WitnessNoteText);
 		for (const TCHAR* Said : All)
 		{
 			FString Word;
@@ -736,6 +943,25 @@ bool FS47Townsfolk::SelfTest(TArray<FString>& Lines)
 		const bool bSlept = FS47FreeformSession::NightOf(At8) == N + 1 && FS47FreeformSession::NightsOver(At8) == N && FS47FreeformSession::NightsOver(At8 + 86400.) == N + 1;
 		Check(N < 400 && bNotYet && bSlept && TakenAfter(47, N, Home) == TEXT("deputy") && TakenAfter(47, N + 1, Home).IsEmpty() && (!bDay || TakenAfter(47, N, Office).IsEmpty()),
 			FString::Printf(TEXT("night %d's event at the deputy's house, slept through to 08:00: settled that morning, and the deputy is taken; one at the empty substation takes nobody"), N));
+		// NPC-DAY-FOLLOW-20261123: by the hour. At two he was asleep at home: taken there. On the county's round at two: not taken from his
+		// house. An older save's use with no hour: by the night as before. The substation at two, with him at home: nobody.
+		const auto HomeAt2 = [](const FString& Id) { return Id == TEXT("h02") ? 2 * 3600. : -1.; };
+		const auto NoClock = [](const FString&) { return -1.; };
+		const auto AtHome = [](const FString& Who, double, FString& Out) { Out = Who == TEXT("deputy") ? TEXT("h02") : FString(); return true; };
+		const auto OnRound = [](const FString&, double, FString& Out) { Out.Empty(); return true; };
+		const auto NoDay = [](const FString&, double, FString&) { return false; };
+		const auto Both = [N](const FString& Id) { return Id == TEXT("h02") || Id == TEXT("sheriff") ? N : 0; };
+		const auto UsedHome = [N](const FString& Id) { return Id == TEXT("h02") ? N : 0; };
+		const auto AllAt2 = [](const FString&) { return 2 * 3600.; };
+		FString Where;
+		const bool bAtHome = TakenWhere(47, N, UsedHome, HomeAt2, AtHome, &Where) == TEXT("deputy") && Where == TEXT("h02");
+		const bool bRound = TakenWhere(47, N, UsedHome, HomeAt2, OnRound).IsEmpty();
+		// (with -S47TownDayOff the night rule has him at the substation, so his house by the night alone takes nobody)
+		const FString Old = bDay ? FString(TEXT("deputy")) : FString();
+		const bool bOld = TakenWhere(47, N, UsedHome, NoClock, OnRound) == Old && TakenWhere(47, N, UsedHome, HomeAt2, NoDay) == Old;
+		const bool bOffice = TakenWhere(47, N, Both, AllAt2, AtHome, &Where) == TEXT("deputy") && Where == TEXT("h02") && TakenWhere(47, N, Office, AllAt2, AtHome).IsEmpty();
+		Check(bAtHome && bRound && bOld && bOffice,
+			TEXT("NPC-DAY-FOLLOW: a night's event takes the deputy only where his day had him at its hour: at home asleep, yes; out on the county's round, not from his house; from the substation with him at home, never; an older save's place by the night as before"));
 	}
 	Check(Talk(TEXT("farm_lights")) == TEXT("lights") && Talk(TEXT("site_visit")) == TEXT("lights") && Talk(TEXT("door_visit")) == TEXT("doors") && Talk(TEXT("figure_near")) == TEXT("figure") && Talk(TEXT("cattle_ring")) == TEXT("stock") && Talk(TEXT("motel_night")).IsEmpty(),
 		TEXT("talk follows what kind of thing it was; a night at the motel is not the town's"));
@@ -748,8 +974,25 @@ bool FS47Townsfolk::SelfTest(TArray<FString>& Lines)
 		const FString Cook = DinerLine(TEXT("cook"), 10), Early = DinerLine(FString(), 5.5), Break = DinerLine(FString(), 15.1);
 		bool bClean = true;
 		for (const FString& L : { Cook, Early, Break }) bClean &= S47Script::LintText(L).IsEmpty() && !L.Contains(TEXT("47"));
-		Check(bClean && Cook != Early && Early != Break && Early.Contains(TEXT("cold")) && Break.Contains(TEXT("cold")) && !Cook.Contains(TEXT("cold")) && Cook.Contains(TEXT("seven at night")),
+		Check(bClean && Cook != Early && Early != Break && Early.Contains(TEXT("cold")) && Break.Contains(TEXT("cold")) && !Cook.Contains(TEXT("cold")) && Cook.Contains(TEXT("hatch")) && !Cook.Contains(TEXT("COOK:")),
 			TEXT("off her shift the counter says who pours (the cook through the hatch) or that nobody does and the coffee is cold"));
 	}
+	// NPC-TALK-20261124 and NPC-PANEL-V2-20261124: the talk box on the walkers' bodies, and the lower-third band's lines and measure
+	bAll &= S47NpcTalk::SelfTest(Lines);
+	{
+		// NPC-TALK-C-20261124: the notebook's TALKS go with the save and come back, newest first; Marlene's lines through the word check
+		const TArray<FString> Was = S47NpcPanel::TalkLog();
+		S47NpcPanel::TalkLog() = { TEXT("APR.16 1986  02:10 - MESA DINER - MARLENE\nARLENE: \"That's my sister.\""), TEXT("APR.15 1986  19:52 - MESA DINER - DARLENE") };
+		FS47Townsfolk Saver(nullptr);
+		const S47J::FObj Out = Saver.Save();
+		S47NpcPanel::TalkLog().Reset();
+		FS47Townsfolk Loader(nullptr); Loader.Begin(S47J::Read(S47J::Write(Out)));
+		const bool bBack = S47NpcPanel::TalkLog().Num() == 2 && S47NpcPanel::TalkLog()[0].StartsWith(TEXT("APR.16")) && S47NpcPanel::TalkLog()[0].Contains(TEXT("That's my sister."));
+		S47NpcPanel::TalkLog() = Was;
+		bool bWords = true;
+		for (const FString& L : MarleneLines()) bWords &= S47Script::LintText(L).IsEmpty() && !L.ToLower().Contains(TEXT("sister")) && !L.ToLower().Contains(TEXT("taken"));
+		Check(bBack && bWords && MarleneLines().Num() >= 5, TEXT("the talks written into the notebook are saved with the game and come back newest first; Marlene's own lines pass the word check and never speak of her sister"));
+	}
+	bAll &= S47NpcPanel::SelfTest(Lines);
 	return bAll;
 }

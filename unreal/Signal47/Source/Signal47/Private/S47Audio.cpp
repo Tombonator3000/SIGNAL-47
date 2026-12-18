@@ -81,9 +81,19 @@ void US47Audio::Unlock(bool bWithSynth, bool bDecode)
 		FS47AudioContext::FBatch Batch(*Ctx);
 		Master = Ctx->CreateGain(); Master->Gain.SetValue(Volume); Master->Connect(Ctx->Destination);
 		SfxBus = Ctx->CreateGain(); SfxBus->Connect(Master);
-		Music = Ctx->CreateGain(); Music->Gain.SetValue(MusicLevel); Music->Connect(Master);
-		Amb = Ctx->CreateGain(); Amb->Gain.SetValue(1); Amb->Connect(Master);
-		RadioBus = Ctx->CreateGain(); RadioBus->Gain.SetValue(RadioLevel); RadioBus->Connect(Master);
+		// SOUND-MOOD-20261203: the dead air's gates (unity until s47.audio.DeadAir pulls them) and the ambience's duck (s47.audio.DynMix)
+		AirAmb = Ctx->CreateGain(); AirAmb->Connect(Master);
+		AirSfx = Ctx->CreateGain(); AirSfx->Connect(SfxBus);
+		AmbDuck = Ctx->CreateGain(); AmbDuck->Connect(AirAmb);
+		Music = Ctx->CreateGain(); Music->Gain.SetValue(MusicLevel); Music->Connect(AirAmb);
+		Amb = Ctx->CreateGain(); Amb->Gain.SetValue(1); Amb->Connect(AmbDuck);
+		RadioBus = Ctx->CreateGain(); RadioBus->Gain.SetValue(RadioLevel); RadioBus->Connect(Master); // (speech and the receivers: never inside the dead air's gate)
+		OutdoorBus = Ctx->CreateGain(); OutdoorLp = Ctx->CreateBiquadFilter(); OutdoorLp->SetType(TEXT("lowpass")); OutdoorLp->Frequency.SetValue(20000);
+		OutdoorBus->Connect(OutdoorLp); OutdoorLp->Connect(AirSfx); // INDOOR-QUIET-20261120
+		ThunderIndoor = Ctx->CreateGain(); ThunderIndoor->Connect(Amb);
+		// SOUND-SPACE-20261202: the safety bed (room tone, hums) at unity until a deep hush takes it (SafetyHush)
+		SafeAmb = Ctx->CreateGain(); SafeAmb->Connect(Amb);
+		SafeSfx = Ctx->CreateGain(); SafeSfx->Connect(AirSfx);
 		Noise = MakeNoise(false); Brown = MakeNoise(true);
 	}
 	if (bDecode) DecodeAll();
@@ -169,6 +179,7 @@ void US47Audio::BeginDestroy()
 {
 	for (auto& Mix : SoundMixes) Mix.Value->Stop(0);
 	SoundMixes.Empty();
+	VacuumHits.Empty(); VacuumSerial++; // SOUND-SPACE-20261202: a vacuum's hits do not outlive the audio they would play on
 	if (Ctx.IsValid()) Ctx->Close();
 	Super::BeginDestroy();
 }
@@ -176,6 +187,7 @@ void US47Audio::BeginDestroy()
 void US47Audio::Tick(float DeltaSeconds)
 {
 	if (!Ctx.IsValid()) return;
+	FS47PannerNode::ShadeByDefault.store(RearShadeOn(), std::memory_order_relaxed); // SOUND-SPACE-20261202: every panner made from now on
 	Ctx->Tick(DeltaSeconds); // onended, setTimeout
 	// main.ts: audio.listener(camera) every frame. The camera is the player's eye; Unreal to
 	// three.js is the same swap of two axes as the other way (S47Three), so DirToUE turns back too.
@@ -186,6 +198,7 @@ void US47Audio::Tick(float DeltaSeconds)
 	const FVector Eye = S47Three::ToThree(PC->PlayerCameraManager->GetCameraLocation());
 	Listener(Eye, S47Three::DirToUE(R.Vector()), S47Three::DirToUE(R.RotateVector(FVector::UpVector)));
 	StepTransferWalls(Eye);
+	StepObstruct(DeltaSeconds); // SOUND-MOOD-20261203 (s47.audio.Obstruct, s47.audio.DynMix)
 }
 
 // ---------- the prologue's names: Unreal positions, file names ----------
@@ -221,6 +234,16 @@ void US47Audio::Play(const FString& Name, float Gain, const FVector& At, float R
 		return;
 	}
 	USoundBase* S = Find(Name);
+	// PLAY-1127-D (Tom's log 27 Nov: «handset_up» has no recording): the receiver lifted off the cradle is two low clicks, the
+	// hook switch and the handset, made from the CC0 click as the other made sounds are
+	if (!S && Name == TEXT("handset_up") && ByFile.Contains(TEXT("click")))
+	{
+		const FString& Click = ByFile[TEXT("click")];
+		FS47Sound A; A.Gain = Gain; A.Rate = .72f; FS47Sound B; B.Gain = Gain * .7f; B.Rate = .55f; B.When = .07f;
+		if (!At.IsNearlyZero()) { A.At = B.At = S47Three::ToThree(At); }
+		Sfx(Click, A); Sfx(Click, B);
+		return;
+	}
 	if (!S || !World.IsValid()) return;
 	if (At.IsNearlyZero()) UGameplayStatics::PlaySound2D(World.Get(), S, Gain, Rate);
 	else UGameplayStatics::PlaySoundAtLocation(World.Get(), S, At, Gain, Rate);
@@ -327,6 +350,7 @@ TSharedPtr<FS47AudioNode> US47Audio::BusNamed(const FString& Name) const
 	if (Name == TEXT("radioBus")) return RadioBus;
 	if (Name == TEXT("master")) return Master;
 	if (Name == TEXT("sfx")) return SfxBus;
+	if (Name == TEXT("outdoor")) return OutdoorBus.IsValid() ? OutdoorBus : SfxBus; // INDOOR-QUIET-20261120
 	return nullptr;
 }
 
@@ -355,8 +379,11 @@ bool US47Audio::SelfTest(TArray<FString>& Out)
 	bAll &= TitleTextureSelfTest(Out);
 	bAll &= ReceiverMonitorSelfTest(Out);
 	bAll &= TransferSelfTest(Out); // (T16-09)
+	bAll &= NoYtSelfTest(Out); // NOYT-ALL-20261130
 	bAll &= FS47ReceiverSound::SelfTest(Out);
 	bAll &= FS47Ambience::SelfTest(Out);
+	bAll &= SpaceSelfTest(Out); // SOUND-SPACE-20261202
+	bAll &= MoodSelfTest(Out); // SOUND-MOOD-20261203
 	auto Check = [&](bool bOk, const FString& What)
 	{
 		bAll &= bOk;

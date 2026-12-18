@@ -1,12 +1,14 @@
 #include "S47EastWing.h"
+#include "S47Atmos.h"
 #include "S47EastWingProps.h"
+#include "S47EastWingSound.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
 #include "S47FreeformTest.h"
 #include "S47FreeformWorld.h"
 #include "S47Story.h"
-#include "S47Chapter1.h"
 #include "S47Web.h"
+#include "S47WorldLayer.h"
 #include "S47Obj.h"
 #include "S47Three.h"
 #include "S47World.h"
@@ -18,19 +20,24 @@
 #include "S47Startup.h"
 #include "Misc/FileHelper.h"
 #include "S47SaroSite.h"
+#include "S47CountyMap.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/LocalFogVolumeComponent.h"
 #include "S47Inter.h"
 #include "S47MesaRock.h"
 #include "S47Audio.h"
 #include "S47UI.h"
+#include "S47OutsideLight.h"
+#include "S47Taken.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 
@@ -38,11 +45,56 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47EastWing,Log,All);
 
 namespace
 {
+ // ATMOS-20261119, CinematicFog/OPPSKRIFT.md step 3-4 (light before haze, one beam and one fog pocket): the lab's tubes shape the beam,
+ // compared at volumetric scattering 0, .4 and .8 with the surface light unchanged; every other tube then 0. -1: as before (Unreal's 1 on all).
+ TAutoConsoleVariable<float> CvTubeScatter(TEXT("s47.eastwing.TubeScatter"),-1.f,TEXT("East Wing: the lab tubes' volumetric scattering (0, .4, .8), the other tubes 0. -1: as before (1 on every tube)."));
+ // The lab's haze pocket: 0 as built (radial .35, height .15, the room-shaped ellipsoid), 1 the recipe's thinner .18 / .08 in a uniform
+ // sphere moved toward the personnel door (Local Fog Volumes are spheres with uniform scale).
+ // (pictures only: -S47AtmosViews lights the tubes for its East Wing night views, power or not)
+ TAutoConsoleVariable<int32> CvTubesTest(TEXT("s47.eastwing.TubesTest"),0,TEXT("East Wing, pictures only: 1 lights every tube whatever the power and the switches."));
+ // ATMOS2-20261119 (OPPSKRIFT.md step 2-3): one Movable Spot Light at the lab's first tube, straight down onto the bench, 16 degree
+ // outer cone, 8 m reach, candela, shadows and volumetric shadow: the beam the haze pocket shows. Lit with the tube; 0: none (as before).
+ TAutoConsoleVariable<int32> CvBeam(TEXT("s47.eastwing.Beam"),0,TEXT("East Wing: 1 adds the lab's shaped beam (a spot at the first tube, 16 degree cone, 8 m, candela) while the tube is lit. 0: none, as before."));
+ TAutoConsoleVariable<float> CvBeamCd(TEXT("s47.eastwing.BeamCd"),120.f,TEXT("East Wing: the lab beam's candela on its axis."));
+ TAutoConsoleVariable<float> CvBeamScatter(TEXT("s47.eastwing.BeamScatter"),.8f,TEXT("East Wing: the lab beam's volumetric scattering (0, .4, .8)."));
+ // FOG4-20261119 (FILMLOOK_OPPSKRIFT.md test 1): the engine keeps every local fog volume 10 m off the eye
+ // (r.LocalFogVolume.GlobalStartDistance 1000 cm), and in the East Wing the player is always nearer than that to the room's air. While the
+ // player is inside the wing (under its roof) the start is held at this many cm, given back on the way out. 0: not touched (as before).
+ // It holds with SetByGameOverride as the yard's (S47FarmNight, 150 outside at night) and the massive light's do, and never over the latter.
+ TAutoConsoleVariable<float> CvLabStart(TEXT("s47.eastwing.LabStart"),0.f,TEXT("East Wing: r.LocalFogVolume.GlobalStartDistance in cm while the player is inside the wing (at least 100). 0: not touched, the engine's 1000."));
+ struct FStartHold{bool bHeld=false;float Was=1000.f,Set=0.f;};
+ FStartHold LabStartHold;
+ TAutoConsoleVariable<int32> CvLabHaze(TEXT("s47.eastwing.LabHaze"),0,TEXT("East Wing: the lab's haze pocket. 0: as built (.35/.15, a sphere at the room's middle). 1: .18/.08, a smaller sphere toward the door. -1: none (pictures: the beam without the pocket)."));
+ // FOG5-20261119: the pocket's density for the measured steps (pictures only). 0: as s47.eastwing.LabHaze has it.
+ TAutoConsoleVariable<float> CvLabRadial(TEXT("s47.eastwing.LabRadial"),0.f,TEXT("East Wing: the lab pocket's radial extinction. 0: as s47.eastwing.LabHaze has it (.35 or .18)."));
+ TAutoConsoleVariable<float> CvLabHeight(TEXT("s47.eastwing.LabHeight"),0.f,TEXT("East Wing: the lab pocket's height extinction. 0: as s47.eastwing.LabHaze has it (.15 or .08)."));
+ // FOG6-20261120 (FILMLOOK_OPPSKRIFT.md layer 1, light first: a pool of light with dark round it): at night the lab's two tubes go low and
+ // the beam under the first tube is the room's source, in the pocket as built, with the local fog's start at 150 while inside, the tubes'
+ // own scattering 0 and the yard haze's glow off the lab's pocket (S47FarmNight). Only what is drawn changes: the tubes' level K (switch,
+ // power, flicker), s47.eastwing.TubesTest, the diffusers' glow and everything that reads them are as before. 0: exactly as before.
+ // The values are the measured pick (variant e of ~/scratch-bm/fog5-pairs): the fixed exposure burns the vinyl floor white near 100 cd,
+ // so the beam is 45 cd and lights the air through its scattering (2.0) instead.
+ TAutoConsoleVariable<int32> CvLabMood(TEXT("s47.eastwing.LabMood"),0,TEXT("East Wing: 1 lights the lab for its beam at night (tubes low, the beam the room's source, no glow in the pocket). 0: as before."));
+ TAutoConsoleVariable<float> CvLabMoodTubeA(TEXT("s47.eastwing.LabMoodTubeA"),.2f,TEXT("East Wing, LabMood: the first lab tube's share of its lumens (the one over the beam)."));
+ TAutoConsoleVariable<float> CvLabMoodTubeB(TEXT("s47.eastwing.LabMoodTubeB"),.2f,TEXT("East Wing, LabMood: the second lab tube's share of its lumens (the one toward the personnel door)."));
+ TAutoConsoleVariable<float> CvLabMoodCd(TEXT("s47.eastwing.LabMoodCd"),45.f,TEXT("East Wing, LabMood: the beam's candela (0: no beam)."));
+ TAutoConsoleVariable<float> CvLabMoodCone(TEXT("s47.eastwing.LabMoodCone"),22.f,TEXT("East Wing, LabMood: the beam's outer cone in degrees (the inner is 9/16 of it)."));
+ TAutoConsoleVariable<float> CvLabMoodScatter(TEXT("s47.eastwing.LabMoodScatter"),2.f,TEXT("East Wing, LabMood: the beam's volumetric scattering (over 1 lights the air more than the floor)."));
+ TAutoConsoleVariable<int32> CvLabNightLight(TEXT("s47.eastwing.LabNightLight"),1,TEXT("PT160-DARK-20261121: 1 (default) the test lab's tubes come on for one in the lab at night with current, unless he switched them off on this visit. 0: as before (the switch only)."));
+ float LabMoodAmount=0.f;
  // Exterior wall planes of the exported shell, wall thickness and openings (three.js metres).
  constexpr double X0=20.6,X1=38.6,Z0=-5.5,Z1=5.5,T=.25,H=3.6,Ceil=3.32;
  constexpr double LabX=26.0,GarageX=31.6,StoreZ=.5;
  struct FGap{double A,B,Y0,Y1;};
  const FGap SouthGaps[]={{21.3,22.4,0,2.15},{33.2,37.6,0,3.0}};            // personnel door, roll-up door
+ // DOORFIT-20261124: the authored leaf from its hinge anchor (Shell/layout.py: along the wall .05..1.05, up .02..2.12, its outer face
+ // 45 mm outside the wall plane), the frame's opening, and what s47.look.DoorFit makes of it: the leaf scaled and moved in its own
+ // frame so it ends 3 mm from both jambs and the head and 8 mm over a 6 mm saddle; a stop on the outside of the frame laps it.
+ TAutoConsoleVariable<int32> CvDoorFit(TEXT("s47.look.DoorFit"),1,TEXT("DOORFIT-20261124: 1 (default) the east wing's personnel and service leaves fill their frames (3 mm at jambs and head, a stop outside, a saddle under); DOORFIT2-20261125 also the restroom (liners, a stop, butt hinges), SARO's visitor entrance and its service door (the export leaves fitted, a stop each). 0: all as before (east wing 50 / 30 mm, restroom 15 / 18, visitor entrance 5 mm and 17.5 under the surround, service door 15 / 60, no stops)."));
+ constexpr double EwLeafA0=.05,EwLeafA1=1.05,EwLeafY0=.02,EwLeafY1=2.12,EwLeafFace=.045,EwFrameW=1.10,EwFrameH=2.15;
+ constexpr double EwFitGap=.003,EwFitSaddle=.006,EwFitUnder=.008,EwStopLip=.018,EwStopDepth=.018,EwStopClear=.002,EwStopCover=.054;
+ constexpr double EwFitSX=(EwFrameW-2*EwFitGap)/(EwLeafA1-EwLeafA0),EwFitDX=EwFitGap-EwLeafA0*EwFitSX;
+ constexpr double EwFitSY=(EwFrameH-EwFitGap-EwFitSaddle-EwFitUnder)/(EwLeafY1-EwLeafY0),EwFitDY=EwFitSaddle+EwFitUnder-EwLeafY0*EwFitSY;
  const FGap NorthGaps[]={{21.4,23.0,1.0,2.25},{23.6,25.2,1.0,2.25},{27.0,28.6,1.0,2.25},{29.2,30.8,1.0,2.25},{33.0,34.6,1.6,2.4},{35.6,37.2,1.6,2.4}};
 }
 
@@ -50,7 +102,31 @@ FS47EastWing::FS47EastWing(US47Main* InM):M(InM)
 {
  Tick=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this](float Dt){return Step(Dt);}));
 }
-FS47EastWing::~FS47EastWing(){FTSTicker::GetCoreTicker().RemoveTicker(Tick);}
+FS47EastWing::~FS47EastWing()
+{
+ FTSTicker::GetCoreTicker().RemoveTicker(Tick);
+ S47Atmos::ReleaseStart(TEXT("East Wing lab"),this);
+}
+
+int32 FS47EastWing::RoomAt(double X,double Z)
+{
+ // each room with half the wall round it, so a threshold belongs to a room; the outer walls whole (the doorway's own depth is indoors)
+ if(X<X0||X>X1||Z<Z0||Z>Z1)return -1;
+ for(int32 I=0;I<4;++I){const FBox2D R=Room(I).ExpandBy(T+.01);if(R.IsInside(FVector2D(X,Z)))return I;}
+ return -1;
+}
+int32 FS47EastWing::RoomOfPlayer() const{return bBuilt&&bShown&&M&&M->Player?RoomAt(M->Player->Pos.X,M->Player->Pos.Z):-1;}
+float FS47EastWing::RoomLight(int32 Room) const
+{
+ if(!bBuilt||!bShown)return -1.f;
+ float Most=0.f;
+ for(int32 I=0;I<Tubes.Num()&&I<TubeKNow.Num();++I)if(const URectLightComponent* L=Tubes[I].Get())
+ {
+  const FVector At=S47Three::ToThree(L->GetComponentLocation());
+  if(RoomAt(At.X,At.Z)==Room)Most=FMath::Max(Most,TubeKNow[I]);
+ }
+ return Most;
+}
 
 FBox2D FS47EastWing::Room(int32 I)
 {
@@ -67,7 +143,6 @@ void FS47EastWing::Init()
 {
  if(bBuilt||!M||!M->Web||!M->Web->IsLoaded()||!M->World)return;
  if(FParse::Param(FCommandLine::Get(),TEXT("S47EastWingDump")))Dump();
- if(FParse::Param(FCommandLine::Get(),TEXT("S47EastWingOld")))return; // developer comparison: keep the exported wing
  if(!Retire()){UE_LOG(LogS47EastWing,Error,TEXT("S47: east wing: exported shell not found exactly; original retained"));bBuilt=true;return;}
  if(FS47SaroSite* Site=M->Web->Site())Site->ReplaceWing(); // the earlier native facade yields to this building
  RelocateAccessDressing();Build();PropsHelper=MakeUnique<FS47EastWingProps>();PropsHelper->Build(M,Parts);bBuilt=true;
@@ -110,7 +185,7 @@ bool FS47EastWing::Retire()
 
 void FS47EastWing::Block(const FString& Name,const FVector& Min,const FVector& Max,UMaterialInterface* Mat,bool bShadow)
 {
- static UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+ UStaticMesh* const Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
  AS47Web* W=M->Web;if(!Cube||!W)return;
  const FVector C=(Min+Max)*.5,S=(Max-Min).GetAbs();if(S.X<1e-4||S.Y<1e-4||S.Z<1e-4)return;
  UStaticMeshComponent* Comp=NewObject<UStaticMeshComponent>(W,*FString::Printf(TEXT("EastWing_%s"),*Name));
@@ -210,7 +285,7 @@ void FS47EastWing::UseLeaf(int32 Index)
  // FIX-20261110: locked with the rest of the station until the keys are out of the mailbox (closing is never refused).
  if(!LeafOpen[Index]&&M->Freeform&&M->Freeform->RefuseLocked(Index==0?TEXT("eastwing:personnel-door"):TEXT("eastwing:service-door")))return;
  LeafOpen[Index]=!LeafOpen[Index];
- if(M->Audio)M->Audio->Play(TEXT("door_metal"),.45f,S47Three::ToUE(Index==0?FVector(21.3,1,5.5):FVector(38.6,1,1.2)));
+ // (EASTWING-SOUND-20261120: its sound is FS47EastWingSound's, by the leaf as it moves: opening and shutting told apart)
 }
 bool FS47EastWing::LeafControls()
 {
@@ -222,7 +297,8 @@ bool FS47EastWing::LeafControls()
   auto* C=NativeDoors[I==0?0:2].Get();if(!C)return false;
   const FString Id=I==0?TEXT("eastwing:personnel-door"):TEXT("eastwing:service-door");
   FS47Interactable It;It.Id=Id;It.Object=M->Web->ObjAt(M->Web->AdoptNode(C,Group,Id));It.Range=2.4;
-  It.Label=[this,I]{return M&&M->IsFreeform()?FString(LeafOpen[I]?TEXT("Close "):TEXT("Open "))+(I==0?TEXT("lab door"):TEXT("service door")):FString(TEXT("East wing door (locked)"));};
+  // PT159-S7: "lab door" was also the photo lab's own door (the web door's name); this one is the east wing's (its test lab behind it)
+  It.Label=[this,I]{return M&&M->IsFreeform()?FString(LeafOpen[I]?TEXT("Close "):TEXT("Open "))+(I==0?TEXT("east wing door"):TEXT("east wing service door")):FString(TEXT("East wing door (locked)"));};
   It.Use=[this,I]{UseLeaf(I);};M->Inter->Add(It);
  }
  bLeafControls=true;return true;
@@ -232,6 +308,7 @@ void FS47EastWing::UseTubeSwitch()
 {
  if(!M||!M->IsFreeform())return;
  bTubesOn=!bTubesOn;
+ bLabHeldOff=!bTubesOn&&bLabWasIn; // PT160-DARK-20261121: switched off by hand in the lab: left off until he leaves it
  if(M->Audio){FS47Sound S;S.At=S47Three::ToUE(FVector(22.9,1.3,Z1-T));S.Gain=.45f;M->Audio->Sfx(M->Audio->Or(TEXT("small_switch"),TEXT("switch")),S);}
  const bool Powered=M->Freeform&&M->Freeform->HasPowerForReactiveLight();
  if(M->UI)M->UI->Toast(FString::Printf(TEXT("East wing ceiling lights %s.%s"),bTubesOn?TEXT("ON"):TEXT("OFF"),bTubesOn&&!Powered?TEXT(" No power: the tubes stay dark until the station has current."):TEXT("")),3);
@@ -376,15 +453,34 @@ void FS47EastWing::Grime()
  UMaterialInterface* Base=Mat(TEXT("M_EW_GrimeWallBase"));UMaterialInterface* Dust=Mat(TEXT("M_EW_FloorEdgeDust"));
  UMaterialInterface* Scuff=Mat(TEXT("M_EW_GrimeScuff"));UMaterialInterface* Streak=Mat(TEXT("M_EW_GrimeStreaks"));
  if(!Base||!Dust||!Scuff||!Streak){UE_LOG(LogS47EastWing,Warning,TEXT("S47: east wing grime decals unavailable; clean surfaces kept"));return;}
- int32 Count=0;
+ int32 Count=0; int32 BoundCount = 0;
  auto Decal=[&](UMaterialInterface* Mt,const FVector& At,const FRotator& Rot,const FVector& HalfCm,float Opacity)
  {
-  UDecalComponent* D=NewObject<UDecalComponent>(W,*FString::Printf(TEXT("EastWingGrime_%03d"),Count++));
-  UMaterialInstanceDynamic* I=UMaterialInstanceDynamic::Create(Mt,D);I->SetScalarParameterValue(TEXT("Opacity"),Opacity);
-  // -S47EastWingDecalProbe: paint wall/floor bands saturated red to verify texture orientation in screenshots.
-  if(FParse::Param(FCommandLine::Get(),TEXT("S47EastWingDecalProbe"))&&(Mt==Base||Mt==Dust)){I->SetVectorParameterValue(TEXT("Tint"),FLinearColor(3,0,0));}
-  D->SetDecalMaterial(I);D->DecalSize=HalfCm;D->SetFadeScreenSize(0.f);
-  D->SetupAttachment(W->GetRootComponent());D->RegisterComponent();D->SetWorldLocationAndRotation(S47Three::ToUE(At),Rot);Parts.Add(D);
+  const FString Name = FString::Printf(TEXT("EastWingGrime_%03d"), Count++);
+  const FName Key(*(FString(TEXT("S47SaroDecal.")) + Name));
+  UMaterialInstanceDynamic* I = nullptr;
+  UDecalComponent* D = W->SaroLayer ? W->SaroLayer->ClaimDecal(Key, Mt, I) : nullptr;
+  if (D) ++BoundCount;
+  else
+  {
+   D = NewObject<UDecalComponent>(W, *Name);
+   I = UMaterialInstanceDynamic::Create(Mt, D);
+   D->SetDecalMaterial(I); D->DecalSize = HalfCm; D->SetFadeScreenSize(0.f);
+   D->SetupAttachment(W->GetRootComponent()); D->RegisterComponent();
+   D->SetWorldLocationAndRotation(S47Three::ToUE(At), Rot);
+  }
+  I->SetScalarParameterValue(TEXT("Opacity"), Opacity);
+  if (FParse::Param(FCommandLine::Get(), TEXT("S47EastWingDecalProbe")) && (Mt == Base || Mt == Dust))
+   I->SetVectorParameterValue(TEXT("Tint"), FLinearColor(3, 0, 0));
+  Parts.Add(D);
+  if (FParse::Param(FCommandLine::Get(), TEXT("S47SaroDecalAudit")))
+  {
+   const FTransform Plan(Rot, S47Three::ToUE(At));
+   const bool bMatches = Plan.Equals(D->GetComponentTransform(), .001) && D->DecalSize.Equals(HalfCm, .001)
+    && D->SortOrder == 0 && FMath::IsNearlyEqual(D->FadeScreenSize, 0.f) && D->GetDecalMaterial() == I
+    && I->Parent.Get() == Mt && FMath::IsNearlyEqual(I->K2_GetScalarParameterValue(TEXT("Opacity")), Opacity);
+   UE_LOG(LogTemp, Display, TEXT("S47 SARO decal %s level=%d plan=%d opacity=%.7f"), *Name, int32(D->GetOwner()!=W), int32(bMatches), Opacity);
+  }
  };
  // Interior wall faces per room: bX true = wall at x=C spanning z A..B; Dir is +1/-1 toward the wall.
  struct FWall{bool bX;double C,A,B;int Dir;};
@@ -455,6 +551,7 @@ void FS47EastWing::Grime()
     Decal(Dust,Ground,FRotator(-90,F.Yaw+180,90),FVector(12,55,Half),.9f);
    }
  }
+ UE_LOG(LogTemp, Display, TEXT("S47 SARO EastWingGrime bound %d/%d"), BoundCount, Count);
  UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing grime: %d deferred decals (wall bases, floor dust, jamb scuffs, run-off)"),Count);
 }
 
@@ -468,6 +565,16 @@ void FS47EastWing::Build()
   static const FFix Fixtures[]={{TEXT("Lab"),23.4,-.7,0,68},{TEXT("Lab2"),23.4,2.6,0,68},{TEXT("Store"),28.75,-2.1,90,56},
    {TEXT("Cal"),28.85,3.1,90,56},{TEXT("Garage"),35.4,.1,0,75},{TEXT("Garage2"),35.4,-3.2,0,75},{TEXT("Garage3"),35.4,3.4,0,75}};
   for(const FFix& F:Fixtures)Light(F.Name,FVector(F.X,3.16,F.Z),F.Lumens,Tube,F.Yaw);
+  {
+   // ATMOS2: the lab's shaped beam, a hand under the first tube, straight down (off until s47.eastwing.Beam)
+   USpotLightComponent* B=NewObject<USpotLightComponent>(M->Web,TEXT("EastWingBeam_Lab"));
+   B->SetMobility(EComponentMobility::Movable);B->SetIntensityUnits(ELightUnits::Candelas);B->SetIntensity(0);B->SetLightColor(Tube);
+   B->SetOuterConeAngle(16);B->SetInnerConeAngle(9);B->SetAttenuationRadius(800);B->SetSourceRadius(4);
+   B->SetCastShadows(true);B->SetCastVolumetricShadow(true);B->SetVolumetricScatteringIntensity(.8f);B->SetVisibility(false);
+   B->SetupAttachment(M->Web->GetRootComponent());B->RegisterComponent();
+   B->SetWorldLocationAndRotation(S47Three::ToUE(FVector(23.4,3.0,-.7)),FRotator(-90,0,0));
+   Parts.Add(B);LabBeam=B;
+  }
   Grime();
   // Reference pass: faint interior haze so sun through blinds/doors and the tubes read as shafts
   // (the global height fog already renders volumetric fog). One volume per room, scaled ellipsoid.
@@ -481,10 +588,15 @@ void FS47EastWing::Build()
     F->SetupAttachment(M->Web->GetRootComponent());F->RegisterComponent();
     F->SetWorldLocation(S47Three::ToUE(FVector((Hz.X0+Hz.X1)*.5,1.6,(Hz.Z0+Hz.Z1)*.5)));
     // Unit volume radius is 500 cm; oversize a little so corners keep some haze.
-    F->SetWorldScale3D(FVector((Hz.X1-Hz.X0)*.12,(Hz.Z1-Hz.Z0)*.12,.42));
-    F->SetRadialFogExtinction(.35f);F->SetHeightFogExtinction(.15f);F->SetHeightFogFalloff(400.f);
+    // FOG4-20261119: a local fog volume must be scaled alike on every axis (Epic; the shader keeps one scale). The lab's is a sphere of
+    // the room's half width (oversized a little, as before), its falloff scaled with it so the air at the ceiling is as thin as it was.
+    // (The store's, calibration's and garage's are left as they were: not looked at in this round.)
+    const bool bLab=FCString::Strcmp(Hz.Name,TEXT("Lab"))==0;
+    const double Wide=(Hz.X1-Hz.X0)*.12;
+    F->SetWorldScale3D(bLab?FVector(Wide):FVector((Hz.X1-Hz.X0)*.12,(Hz.Z1-Hz.Z0)*.12,.42));
+    F->SetRadialFogExtinction(.35f);F->SetHeightFogExtinction(.15f);F->SetHeightFogFalloff(bLab?float(400.*Wide/.42):400.f);
     F->SetFogAlbedo(FLinearColor(.85f,.8f,.7f));F->SetFogPhaseG(.55f);
-    Parts.Add(F);
+    Parts.Add(F);if(bLab)LabFog=F;
    }
   }
   Walls();return;
@@ -562,7 +674,8 @@ void FS47EastWing::Walls()
  // down to the apron (-0.58) at the personnel door and the roll-up door; walls collide.
  const int32 Removed=M->World->RemoveLandOut(TEXT("saro"),20.2,39.0,-5.9,5.9);
  UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing opened to walking (%d exclusion zone removed)"),Removed);
- AS47Props::AddFloor(33.2,37.6,Z1,Z1+4.0,0,-.576,TEXT("z"),true); // garage ramp to the apron
+ // County E lifts SARO +60 cm so the apron meets Landscape grade via the real ramp (-0.576 m).
+ AS47Props::AddFloor(33.2,37.6,Z1,Z1+4.0,0,-.576,TEXT("z"),true);
  // Personnel and service doors have concrete steps (Shell/layout.py steps()): 0.45 m landing at floor
  // level, then a 0.60 m flight of three 0.192 m risers; the walk plane slopes over the flight.
  AS47Props::AddFloor(21.0,22.7,Z1,Z1+.45,0,0,TEXT("z"),true);
@@ -587,6 +700,53 @@ void FS47EastWing::Walls()
  for(auto& Rect:C)if(Rect.Id.StartsWith(TEXT("eastwing:lock-")))Rect.bEnabled=!M->IsFreeform();
 }
 
+// FOG5-20261119: the lab beam and the lab's pocket as they are now, one line for a picture's log (S47AtmosViews). The overlap is the length
+// of the beam's axis (from the spot down to the floor or its reach) that lies inside the pocket's sphere.
+float FS47EastWing::LabMood(){return LabMoodAmount;}
+bool FS47EastWing::OwnsLabFogDensity(){return CvLabHaze.GetValueOnAnyThread()==1||CvLabRadial.GetValueOnAnyThread()>0.f;}
+
+FString FS47EastWing::LabFogState(const FVector& EyeUE) const
+{
+ const USpotLightComponent* B=LabBeam.Get();const ULocalFogVolumeComponent* F=LabFog.Get();
+ const URectLightComponent* T0=Tubes.Num()?Tubes[0].Get():nullptr;const URectLightComponent* T1=Tubes.Num()>1?Tubes[1].Get():nullptr;
+ const float K=LabTubeK;
+ FString Out=FString::Printf(TEXT("shown=%d K=%.3f mood=%.2f tube0 vis=%d lm=%.1f scatter=%.2f tube1 vis=%d lm=%.1f"),bShown?1:0,K,LabMoodAmount,T0&&T0->IsVisible()?1:0,T0?T0->Intensity:-1.f,T0?T0->VolumetricScatteringIntensity:-1.f,T1&&T1->IsVisible()?1:0,T1?T1->Intensity:-1.f);
+ if(B)
+ {
+  const FVector P=B->GetComponentLocation(),D=B->GetForwardVector();
+  Out+=FString::Printf(TEXT(" | beam vis=%d cd=%.1f scatter=%.2f cone=%.0f/%.0f reach=%.0f cm pos=%.0f,%.0f,%.0f dir=%.2f,%.2f,%.2f volshadow=%d eye-dist=%.2f m"),B->IsVisible()?1:0,B->Intensity,B->VolumetricScatteringIntensity,
+   B->InnerConeAngle,B->OuterConeAngle,B->AttenuationRadius,P.X,P.Y,P.Z,D.X,D.Y,D.Z,B->bCastVolumetricShadow?1:0,FVector::Dist(P,EyeUE)/100.);
+ }
+ else Out+=TEXT(" | beam none");
+ if(F)
+ {
+  const FVector C=F->GetComponentLocation(),Sc=F->GetComponentScale();const double R=500.*Sc.X;const double De=FVector::Dist(C,EyeUE);
+  Out+=FString::Printf(TEXT(" | fog vis=%d pos=%.0f,%.0f,%.0f scale=%.3f,%.3f,%.3f radius=%.0f cm radial=%.3f height=%.3f falloff=%.0f offset=%.0f g=%.2f glow=%.3f,%.3f,%.3f eye-centre=%.2f m eye-inside=%d eye-to-edge=%.2f m"),F->IsVisible()?1:0,C.X,C.Y,C.Z,Sc.X,Sc.Y,Sc.Z,R,
+   F->RadialFogExtinction,F->HeightFogExtinction,F->HeightFogFalloff,F->HeightFogOffset,F->FogPhaseG,F->FogEmissive.R,F->FogEmissive.G,F->FogEmissive.B,De/100.,De<R?1:0,FMath::Max(0.,De-R)/100.);
+  if(B)
+  {
+   const FVector P=B->GetComponentLocation(),D=B->GetForwardVector().GetSafeNormal();
+   const double Len=D.Z<-1e-3?FMath::Min(double(B->AttenuationRadius),P.Z/-D.Z):double(B->AttenuationRadius); // (down to the floor, UE z 0)
+   const FVector Rel=P-C;const double Bq=FVector::DotProduct(Rel,D),Cq=Rel.SizeSquared()-R*R,Disc=Bq*Bq-Cq;
+   double In=0.;
+   if(Disc>0.){const double Rt=FMath::Sqrt(Disc);In=FMath::Max(0.,FMath::Min(Len,-Bq+Rt)-FMath::Max(0.,-Bq-Rt));}
+   Out+=FString::Printf(TEXT(" | axis %.2f m, in fog %.2f m, axis-to-centre %.2f m"),Len/100.,In/100.,FMath::Sqrt(FMath::Max(0.,Rel.SizeSquared()-Bq*Bq))/100.);
+  }
+ }
+ else Out+=TEXT(" | fog none");
+ return Out;
+}
+
+void FS47EastWing::SyncGrimeVisibility()
+{
+ if(!bBuilt||!M||!M->Web)return;
+ const bool Shown=M->Web->Area()==TEXT("saro");
+ // Only decals change here. The ticker owns the power, haze and door states.
+ for(const auto& P:Parts)
+  if(auto* D=Cast<UDecalComponent>(P.Get()))
+   if(!M->Web->SaroLayer||!M->Web->SaroLayer->SetDecalVisible(D,Shown))D->SetVisibility(Shown,false);
+}
+
 bool FS47EastWing::Step(float Dt)
 {
  if(!bBuilt&&M&&M->Web&&M->Web->IsLoaded()&&M->World)Init();
@@ -595,17 +755,139 @@ bool FS47EastWing::Step(float Dt)
  {
   // Not adopted into the exported hierarchy: shown only while SARO is the loaded area.
   const bool Shown=M->Web->Area()==TEXT("saro");
-  if(Shown!=bShown){bShown=Shown;for(const auto& P:Parts)if(USceneComponent* C=P.Get())C->SetVisibility(Shown,true);}
+  if(Shown!=bShown)
+  {
+   bShown=Shown;
+   for(const auto& P:Parts)if(USceneComponent* C=P.Get())
+   {
+    if(auto* D=Cast<UDecalComponent>(C); D && M->Web->SaroLayer && M->Web->SaroLayer->SetDecalVisible(D,Shown))continue;
+    C->SetVisibility(Shown,true);
+   }
+  }
   const bool Free=M->IsFreeform();
   const bool Powered=Free?(M->Freeform&&M->Freeform->HasPowerForReactiveLight()):(M->Story&&M->Story->bPowered);
   DoorControls();LeafControls();TubeSwitchControls();GarageSwitchControls();StepDoor(Dt,Free,Powered);
+  // PT160-DARK-20261121: the test lab lit at night for one in it (s47.eastwing.LabNightLight)
+  if(Free&&bTubeSwitch&&M->Player&&M->Freeform)
+  {
+   const FBox2D Lab=Room(0);
+   const bool bIn=Shown&&M->Mode==US47Main::EMode::Play&&Lab.IsInside(FVector2D(M->Player->Pos.X,M->Player->Pos.Z))&&M->Player->FloorY<2.;
+   if(!bIn)bLabHeldOff=false;
+   const double Hour=FMath::Fmod(FMath::Fmod(M->Freeform->Clock(),86400.)+86400.,86400.)/3600.;
+   if(LabAutoOn(CvLabNightLight.GetValueOnGameThread()!=0,Free,Powered,bIn,Hour>=18.||Hour<7.,bTubesOn,bLabHeldOff))
+   {
+    bTubesOn=true;
+    if(M->Audio){FS47Sound S;S.At=S47Three::ToUE(FVector(22.9,1.3,Z1-T));S.Gain=.45f;M->Audio->Sfx(M->Audio->Or(TEXT("small_switch"),TEXT("switch")),S);}
+    if(M->UI)M->UI->Toast(TEXT("You find the switch inside the lab door: the tubes flicker on."),3);
+    UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing lab tubes on for one in the lab at night (hour %.2f, %s)"),Hour,bLabWasIn?TEXT("power back"):TEXT("came in"));
+    M->RequestAutosave();
+   }
+   bLabWasIn=bIn;
+  }
   for(int32 I=0;I<2;++I)LeafAmount[I]=FMath::FInterpConstantTo(LeafAmount[I],Free&&LeafOpen[I]?1.:0.,double(Dt),2.5);
   // Tubes strike on / die off individually (S47TubeFlicker); the diffuser glow follows their mean.
   {
    const double Now=M->Web->GetWorld()?M->Web->GetWorld()->GetTimeSeconds():0.;
    const float Target=TubeTarget(Shown,Free,Powered);float Sum=0;int32 N=0;
+   // FOG6: the mood's amount, 0..1 over two seconds: asked for, Freeform, and night by Freeform's clock (as S47FarmNight has night)
+   {
+    const double Hour=Free&&M->Freeform?FMath::Fmod(M->Freeform->Clock(),86400.)/3600.:12.;
+    const bool bWant=CvLabMood.GetValueOnGameThread()!=0&&Free&&(Hour>=18.75||Hour<6.25);
+    LabMoodAmount=FMath::FInterpConstantTo(LabMoodAmount,bWant?1.f:0.f,Dt,.5f);
+   }
+   const float Mood=LabMoodAmount;
+   TubeKNow.SetNumZeroed(Tubes.Num());
    for(int32 I=0;I<Tubes.Num();++I)if(URectLightComponent* L=Tubes[I].Get())
-   {const float K=TubeFlicker[I].Apply(Now,TubeTarget(Shown,Free,Powered,TubeGarage.IsValidIndex(I)&&TubeGarage[I]),uint32(I+11)); /* PLAYTEST-20261115: the garage's own switch */L->SetIntensity(TubeLumens[I]*K);L->SetVisibility(Shown&&K>1e-4f);Sum+=K;++N;}
+   {const float K=TubeFlicker[I].Apply(Now,CvTubesTest.GetValueOnGameThread()!=0&&Shown?1.f:TubeTarget(Shown,Free,Powered,TubeGarage.IsValidIndex(I)&&TubeGarage[I]),uint32(I+11)); /* PLAYTEST-20261115: the garage's own switch */if(I==0)LabTubeK=Shown?K:0.f;if(TubeKNow.IsValidIndex(I))TubeKNow[I]=K;
+    // FOG6: the lab's two tubes drawn lower in the mood; K itself, and with it the beam, the diffusers and the sums, as before
+    const float Drawn=I<2&&Mood>0.f?FMath::Lerp(1.f,FMath::Clamp((I==0?CvLabMoodTubeA:CvLabMoodTubeB).GetValueOnGameThread(),0.f,1.f),Mood):1.f;
+    L->SetIntensity(TubeLumens[I]*K*Drawn);L->SetVisibility(Shown&&K*Drawn>1e-4f);Sum+=K;++N;
+    // ATMOS-20261119: the scattering step (the lab's two tubes are the first two fixtures)
+    // (-1: not touched here at all, so the night haze's beam pass can hold the tubes at 0)
+    const float Step=CvTubeScatter.GetValueOnGameThread();const float Want=I<2?FMath::Clamp(Step,0.f,4.f):0.f;
+    if(Step>=0.f&&!FMath::IsNearlyEqual(L->VolumetricScatteringIntensity,Want))L->SetVolumetricScatteringIntensity(Want);
+    // (FOG6: in the mood the lab tubes do not light the air, only the beam does; given back as Unreal's 1 after)
+    else if(Step<0.f&&I<2){const bool bHold=Mood>0.f;if(bHold&&L->VolumetricScatteringIntensity!=0.f){L->SetVolumetricScatteringIntensity(0.f);bMoodScatter=true;}else if(!bHold&&bMoodScatter&&I==1){for(int32 J=0;J<2;++J)if(URectLightComponent* Tb=Tubes.IsValidIndex(J)?Tubes[J].Get():nullptr)Tb->SetVolumetricScatteringIntensity(1.f);bMoodScatter=false;}}}
+   // EASTWING-SOUND-20261120: the wing as it sounds from where the player stands (each tube's hum at its K)
+   if(M->Audio)
+   {
+    if(!Sound)Sound=MakeUnique<FS47EastWingSound>();
+    FS47EastWingSound::FIn In;In.bShown=Shown&&M->Mode==US47Main::EMode::Play;In.bPowered=Powered;In.Now=Now;In.Leaf[0]=LeafAmount[0];In.Leaf[1]=LeafAmount[1];In.Door=DoorOpen;
+    In.Room=RoomOfPlayer();if(M->Player)In.Eye=M->Player->Pos+FVector(0,1.6,0);
+    {const double Hour=Free&&M->Freeform?FMath::Fmod(M->Freeform->Clock(),86400.)/3600.:12.;In.bNight=Free&&(Hour>=20.||Hour<6.);}
+    In.TubeK=TubeKNow;for(const auto& Tb:Tubes)In.TubeAt.Add(Tb.IsValid()?S47Three::ToThree(Tb->GetComponentLocation()):FVector::ZeroVector);
+    Sound->Step(M->Audio,In);
+   }
+   if(USpotLightComponent* B=LabBeam.Get())
+   {
+    // ATMOS2: the lab beam follows the first tube (the lab's own switch and power), when asked for
+    // (FOG6: from the tube's level K, not from its drawn lumens, which the mood lowers; the mood brings its own candela and cone)
+    const float K=LabTubeK>1e-4f?LabTubeK:0.f;
+    const float Cd=FMath::Lerp(CvBeam.GetValueOnGameThread()!=0?FMath::Max(0.f,CvBeamCd.GetValueOnGameThread()):0.f,FMath::Max(0.f,CvLabMoodCd.GetValueOnGameThread()),Mood);
+    const bool bOn=Cd>0.f&&Shown&&K>1e-3f;
+    if(B->IsVisible()!=bOn)B->SetVisibility(bOn);
+    const float Cone=FMath::Lerp(16.f,FMath::Clamp(CvLabMoodCone.GetValueOnGameThread(),8.f,40.f),Mood);
+    if(!FMath::IsNearlyEqual(B->OuterConeAngle,Cone,.01f)){B->SetOuterConeAngle(Cone);B->SetInnerConeAngle(Cone*9.f/16.f);}
+    if(bOn){B->SetIntensity(Cd*K);const float Sc=FMath::Lerp(CvBeamScatter.GetValueOnGameThread(),CvLabMoodScatter.GetValueOnGameThread(),Mood);if(!FMath::IsNearlyEqual(B->VolumetricScatteringIntensity,Sc))B->SetVolumetricScatteringIntensity(Sc);}
+   }
+   {
+    // ATMOS-20261119: the lab's haze pocket, as built or the recipe's thinner sphere (s47.eastwing.LabHaze)
+    const int32 Haze=CvLabHaze.GetValueOnGameThread();
+    if(ULocalFogVolumeComponent* F=LabFog.Get())
+    {
+     if(Haze!=LabHazeShown)
+     {
+      LabHazeShown=Haze;
+      const bool bThin=Haze==1;
+      // FOG5: the thin sphere stood at 22.6/2.2, 3.0 m from the beam's axis with a radius of 2.75 m: the beam never crossed it. Now
+      // halfway between there and the beam (1.55 m from the axis, all 3 m of the beam inside).
+      F->SetWorldLocation(S47Three::ToUE(bThin?FVector(23.0,1.6,.8):FVector((20.85+25.925)*.5,1.6,0.)));
+      // (FOG4: both spheres alike on every axis; as built, the room's half width with the falloff scaled to keep the ceiling as thin)
+      F->SetWorldScale3D(bThin?FVector(.55):FVector((25.925-20.85)*.12));F->SetHeightFogFalloff(bThin?400.f:float(400.*(25.925-20.85)*.12/.42));
+     }
+     // FOG5: the density (the steps' own, else the pocket's) and -1's none, looked at every frame: the area's show/hide above sets every part
+     // The radial extinction is the yard haze's by default (S47FarmNight writes .35 and its glow's extra on every EastWingHaze_ each
+     // frame, which also wrote over the thin pocket's .18 in FOG4); it is this file's only while OwnsLabFogDensity, and given back after.
+     const bool bThin=Haze==1;const float Rad=CvLabRadial.GetValueOnGameThread(),Hgt=CvLabHeight.GetValueOnGameThread();
+     const float WantRad=Rad>0.f?Rad:bThin?.18f:.35f,WantHgt=Hgt>0.f?Hgt:bThin?.08f:.15f;
+     const bool bOwn=OwnsLabFogDensity();
+     if((bOwn||bLabFogOwned)&&!FMath::IsNearlyEqual(F->RadialFogExtinction,WantRad))F->SetRadialFogExtinction(WantRad);
+     bLabFogOwned=bOwn;
+     if(!FMath::IsNearlyEqual(F->HeightFogExtinction,WantHgt))F->SetHeightFogExtinction(WantHgt);
+     const bool bFog=Shown&&Haze>=0;
+     if(F->IsVisible()!=bFog)F->SetVisibility(bFog);
+    }
+   }
+   // FOG4: the local fog's start distance while inside the wing (s47.eastwing.LabStart)
+   const float Asked=CvLabStart.GetValueOnGameThread(), Want=Asked>0.f?Asked:Mood>0.f?150.f:0.f;
+   const FS47Taken* Tk=M->Freeform?M->Freeform->Taken.Get():nullptr;
+   const bool bIn=Want>0.f&&Shown&&M->Player&&!FS47OutsideLight::AnyShown()&&M->Player->Pos.X>X0&&M->Player->Pos.X<X1&&M->Player->Pos.Z>Z0&&M->Player->Pos.Z<Z1&&(!Tk||Tk->Indoors());
+   static IConsoleVariable* LabStartCv=nullptr; if(!LabStartCv)LabStartCv=IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")); // PLAY-1127-D: looked up once, not every frame
+   if(S47Atmos::StartOwnerOn())
+   {
+    if(bIn)S47Atmos::ClaimStart(TEXT("East Wing lab"),FMath::Max(100.f,Want),this);
+    else S47Atmos::ReleaseStart(TEXT("East Wing lab"),this);
+   }
+   else if(IConsoleVariable* Sd=LabStartCv)
+   {
+    FStartHold& Hd=LabStartHold;
+    if(bIn)
+    {
+     if(!Hd.bHeld){Hd.bHeld=true;Hd.Was=Sd->GetFloat();}
+     Hd.Set=FMath::Max(100.f,Want);
+     if(!FMath::IsNearlyEqual(Sd->GetFloat(),Hd.Set))Sd->Set(Hd.Set,ECVF_SetByGameOverride);
+    }
+    else if(Hd.bHeld)
+    {
+     // Given back only if it is still ours; out in the yard the yard's own hold (S47FarmNight) takes it at its next look, so a value equal
+     // to the yard's is left to it there.
+     Hd.bHeld=false;
+     static const IConsoleVariable* Yard=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.haze.Start"));
+     const bool bYards=Tk&&!Tk->Indoors()&&Yard&&FMath::IsNearlyEqual(Sd->GetFloat(),Yard->GetFloat());
+     // (FOG6: let go while still indoors, the value goes back to the engine's own, not to a yard's 150 that was held on the way in)
+     if(FMath::IsNearlyEqual(Sd->GetFloat(),Hd.Set)&&!bYards)Sd->Set(Tk&&Tk->Indoors()?FMath::Max(Hd.Was,1000.f):Hd.Was,ECVF_SetByGameOverride);
+    }
+   }
    if(USceneComponent* Lv=TubeLever.Get()){const FVector Rest=S47Three::ToUE(FVector(22.9,bTubesOn?1.325:1.275,Z1-T-.031));if(!Lv->GetComponentLocation().Equals(Rest,.01))Lv->SetWorldLocation(Rest);} // lever up = on
    // the levers' locators: FS47RoomLights' rule at SARO (lit while their tubes are switched off, unless the story's dark)
    const bool StoryDark=M->Story&&M->Story->bDark;
@@ -625,12 +907,17 @@ bool FS47EastWing::Step(float Dt)
     if(UStaticMeshComponent* Mesh=Cast<UStaticMeshComponent>(C)){Mesh->SetCollisionEnabled(Visible?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);Mesh->SetCastShadow(Visible);}
    }
   }
+  const bool bDoorFit=CvDoorFit.GetValueOnGameThread()!=0;
+  // (hidden in game, not by visibility: the area's show and hide above sets every part's visibility)
+  if(DoorFitShown!=int32(bDoorFit)){DoorFitShown=int32(bDoorFit);for(const auto& Fp:DoorFitParts)if(UStaticMeshComponent* Fc=Fp.Get())Fc->SetHiddenInGame(!bDoorFit);}
   for(int32 I=0;I<NativeDoors.Num();++I)if(UStaticMeshComponent* C=NativeDoors[I].Get())
   {
-   const FVector At=I==0?FVector(21.3,0,5.5):I==1?FVector(35.4,3,5.5):FVector(38.6,0,1.2);
+   FVector At=I==0?FVector(21.3,0,5.5):I==1?FVector(35.4,3,5.5):FVector(38.6,0,1.2);
    // The roll-up curtain (I==1) shrinks toward its top pivot as it rolls into the head drum.
-   const FQuat Q=I!=1?S47Three::Euler(0,(I==0?PI/2:-PI/2)*LeafAmount[I==0?0:1],0):FQuat::Identity;
-   const FVector Scale=I==1?FVector(1,FMath::Max(.04,1.-.96*DoorOpen),1):FVector::OneVector;
+   const FQuat Q=I!=1?S47Three::Euler(0,LeafAngle(I==0?0:1,LeafAmount[I==0?0:1]),0):FQuat::Identity;
+   FVector Scale=I==1?FVector(1,FMath::Max(.04,1.-.96*DoorOpen),1):FVector::OneVector;
+   // DOORFIT-20261124: the leaf to its frame, in the leaf's own frame (the hinge line stays the anchor: about it the leaf still turns)
+   if(I!=1&&bDoorFit){Scale=I==0?FVector(EwFitSX,EwFitSY,1):FVector(1,EwFitSY,EwFitSX);At+=Q.RotateVector(I==0?FVector(EwFitDX,EwFitDY,0):FVector(0,EwFitDY,EwFitDX));}
    double Matrix[16];S47Three::Compose(At,Q,Scale,Matrix);C->SetWorldTransform(S47Three::MatToUE(Matrix));
    const bool Blocks=I==1?(!Free||DoorOpen<.9):(!Free||LeafAmount[I==0?0:1]<.85);
    C->SetVisibility(Shown&&(I!=1||DoorOpen<.995));
@@ -648,6 +935,7 @@ bool FS47EastWing::Step(float Dt)
   DoorTest();
  }
  DriveTest();
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47DoorFitShots")))return DoorFitShots(); // DOORFIT-20261124
  // Developer views (-S47EastWingShots): exterior and each room, then exit.
  const bool bFrameShots=FParse::Param(FCommandLine::Get(),TEXT("S47FrameFlickerShots"));
  if((!bFrameShots&&!FParse::Param(FCommandLine::Get(),TEXT("S47EastWingShots")))||!M||!M->Player||!bBuilt||S47Startup::Blocking()||M->Mode!=US47Main::EMode::Play||!M->World||M->World->Area!=TEXT("saro"))return true;
@@ -665,7 +953,10 @@ bool FS47EastWing::Step(float Dt)
   {TEXT("20-parking-aisle"),39.0,17.0,1.20,-.22},
   {TEXT("21-parking-surface"),29.0,16.5,0.,-.48},
   {TEXT("22-desert-relief-near"),24.0,24.0,PI,-.62},
-  {TEXT("23-desert-relief-grazing"),24.0,24.0,PI,-.12}};
+  {TEXT("23-desert-relief-grazing"),24.0,24.0,PI,-.12},
+  // PT160-DARK-20261121: the generator's box from beside it, from the pad and from the yard; the pad's west and east steps; the lab's cot
+  {TEXT("24-gen-box-pocket"),5.9,8.6,PI/4,-.37},{TEXT("25-gen-from-pad"),9.5,9.0,1.275,-.23},{TEXT("26-yard-west-steps"),8.8,10.7,PI/2,-.30},
+  {TEXT("27-yard-east-steps"),15.5,8.0,PI/2,-.15},{TEXT("28-lab-cot"),24.0,1.5,2.06,-.25},{TEXT("29-gen-from-yard"),11.5,13.5,.841,-.12}};
  const double Now=FPlatformTime::Seconds();
  if(ShotStage==0)
  {
@@ -687,7 +978,9 @@ bool FS47EastWing::Step(float Dt)
    M->Freeform->Field->AddItem(TEXT("fragment"));
    UE_LOG(LogS47EastWing,Display,TEXT("S47: explicit isolated sample-holder visual fixture"));
   }
-  ShotAt=Now+6;ShotStage=!bFrameShots&&FParse::Param(FCommandLine::Get(),TEXT("S47GroundReliefShots"))?43:1;return true;
+  ShotAt=Now+6;ShotStage=!bFrameShots&&FParse::Param(FCommandLine::Get(),TEXT("S47GroundReliefShots"))?43:1;
+  {int32 From=0;if(!bFrameShots&&FParse::Value(FCommandLine::Get(),TEXT("S47EastWingFrom="),From)&&From>0)ShotStage=2*From+1;} // PT160-DARK-20261121: from that view on
+  return true;
  }
  if(Now<ShotAt)return true;
  if(bFrameShots)
@@ -743,9 +1036,126 @@ bool FS47EastWing::Step(float Dt)
  {
   const FString Dir=FPaths::ProjectSavedDir()/TEXT("EastWingShots");IFileManager::Get().MakeDirectory(*Dir,true);
   FScreenshotRequest::RequestScreenshot(Dir/(FString(Views[I].Name)+TEXT(".png")),false,false);ShotAt=Now+1.2;
-  UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing shot %s floor %.2f"),Views[I].Name,M->Player->FloorY);
+  UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing shot %s floor %.2f power %d beacon %d lab tubes %d clock %.2f"),Views[I].Name,M->Player->FloorY,
+   M->Freeform&&M->Freeform->HasPowerForReactiveLight()?1:0,M->Freeform&&M->Freeform->Field&&M->Freeform->Field->CutBeaconLit()?1:0,bTubesOn?1:0,
+   M->Freeform?FMath::Fmod(M->Freeform->Clock(),86400.)/3600.:-1.);
  }
  ++ShotStage;return true;
+}
+
+// DOORFIT-20261124, -S47DoorFitShots: SARO's doors shut, each from 2 m inside and 2 m outside at 10:00 (the sky behind a gap shows by
+// day), first with s47.look.DoorFit 1 and then 0: the east wing's personnel and service doors, the visitor entrance and the restroom
+// door (DOORFIT2-20261125: the switch changes these too) and the office door (its build_frames frame already fits it, 4 mm). Pictures in
+// <Saved>/DoorFitShots: doorfit-<fit|old>-<door>-<in|out>.png; the game quits after the last. An isolated profile only:
+//   -S47Freeform -S47Relaunched -S47DoorFitShots -UserDir=/tmp/<isolated dir> -unattended
+bool FS47EastWing::DoorFitShots()
+{
+ if(!M||!M->Player||!M->Web||!bBuilt||S47Startup::Blocking()||M->Mode!=US47Main::EMode::Play||!M->World||M->World->Area!=TEXT("saro"))return true;
+ struct FShot{const TCHAR* Name;double X,Z,Tx,Tz;};
+ static const FShot Shots[]={
+  {TEXT("eastwing-personnel-in"),21.85,3.5,21.85,5.5},{TEXT("eastwing-personnel-out"),21.85,7.5,21.85,5.5},
+  {TEXT("eastwing-service-in"),36.6,1.75,38.6,1.75},{TEXT("eastwing-service-out"),40.6,1.75,38.6,1.75},
+  {TEXT("visitor-entrance-in"),-4.27,5.70,-6.27,5.70},{TEXT("visitor-entrance-out"),-8.27,5.70,-6.27,5.70},
+  {TEXT("office-in"),.47,9.2,.47,7.2},{TEXT("office-out"),.47,5.2,.47,7.2},
+  {TEXT("restroom-in"),4.1,5.70,2.15,5.70},{TEXT("restroom-out"),.15,5.70,2.15,5.70},
+  {TEXT("saro-service-in"),4.06,1.60,6.06,1.60},{TEXT("saro-service-out"),8.06,1.60,6.06,1.60}}; // DOORFIT2-20261125
+ constexpr int32 Count=int32(UE_ARRAY_COUNT(Shots));
+ static IConsoleVariable* const Fit=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.DoorFit"));
+ const double Now=FPlatformTime::Seconds();
+ auto Shut=[this]
+ {
+  for(int32 I=0;I<2;++I){LeafOpen[I]=false;LeafAmount[I]=0.;}
+  for(const TCHAR* Id:{TEXT("exit"),TEXT("east"),TEXT("south"),TEXT("lab"),TEXT("records")})M->Web->SetDoorOpen(Id,false,true);
+ };
+ if(ShotStage==0)
+ {
+  FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
+  if(!User.StartsWith(TEXT("/tmp/"))||!M->IsFreeform()||!M->Freeform||!Fit||NativeDoors.Num()!=3)
+  {UE_LOG(LogS47EastWing,Error,TEXT("S47: door fit shots require an isolated /tmp profile, Freeform and the wing's native doors"));FPlatformMisc::RequestExitWithStatus(false,1);return false;}
+  M->Freeform->TestAdvance(FMath::Fmod(10*3600.-FMath::Fmod(M->Freeform->Clock(),86400.)+86400.,86400.));
+  UE_LOG(LogS47EastWing,Display,TEXT("S47: door fit shot dir: %s"),*FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("DoorFitShots")));
+  ShotAt=Now+6;ShotStage=1;return true;
+ }
+ if(Now<ShotAt)return true;
+ const int32 Index=(ShotStage-1)/2;
+ if(Index>=Count*2)
+ {
+  Fit->Set(1,ECVF_SetByCode);
+  UE_LOG(LogS47EastWing,Display,TEXT("S47: door fit shots done, %d pictures"),Count*2);FPlatformMisc::RequestExit(false);return false;
+ }
+ const bool bOld=Index>=Count;const FShot& V=Shots[Index%Count];
+ Fit->Set(bOld?0:1,ECVF_SetByCode);Shut();
+ const double Dx=V.Tx-V.X,Dz=V.Tz-V.Z;
+ M->Player->Place(V.X,V.Z,FMath::Atan2(-Dx,-Dz));M->Player->bHeadMotion=false;
+ M->Player->Pitch=FMath::Clamp(FMath::Atan2(1.15-(M->Player->FloorY+M->Player->Eye),FMath::Sqrt(Dx*Dx+Dz*Dz)),-1.2,1.2);
+ if((ShotStage-1)%2==0){if(M->UI)M->UI->Close(true);ShotAt=Now+1.8;}
+ else
+ {
+  if(M->UI)M->UI->ClearToasts();
+  const FString Dir=FPaths::ProjectSavedDir()/TEXT("DoorFitShots");IFileManager::Get().MakeDirectory(*Dir,true);
+  const FString Name=FString::Printf(TEXT("doorfit-%s-%s"),bOld?TEXT("old"):TEXT("fit"),V.Name);
+  FScreenshotRequest::RequestScreenshot(Dir/(Name+TEXT(".png")),false,false);ShotAt=Now+1.2;
+  const FDoorFit F=DoorFit(!bOld);
+  UE_LOG(LogS47EastWing,Display,TEXT("S47: door fit shot %s from (%.2f %.2f) floor %.2f; east wing leaf %.0f x %.0f mm, hinge %.1f latch %.1f head %.1f mm, stop %d"),*Name,V.X,V.Z,M->Player->FloorY,
+   F.LeafW*1000,F.LeafH*1000,F.Hinge*1000,F.Latch*1000,F.Head*1000,int32(F.bStop));
+ }
+ ++ShotStage;return true;
+}
+
+FS47EastWing::FDoorFit FS47EastWing::DoorFit(bool bOn)
+{
+ FDoorFit F;const double SX=bOn?EwFitSX:1.,DX=bOn?EwFitDX:0.,SY=bOn?EwFitSY:1.,DY=bOn?EwFitDY:0.;
+ const double A0=EwLeafA0*SX+DX,A1=EwLeafA1*SX+DX,Y0=EwLeafY0*SY+DY,Y1=EwLeafY1*SY+DY;
+ F.RebateW=EwFrameW;F.RebateH=EwFrameH;F.LeafW=A1-A0;F.LeafH=Y1-Y0;F.Hinge=A0;F.Latch=EwFrameW-A1;F.Head=EwFrameH-Y1;
+ F.Bottom=Y0-(bOn?EwFitSaddle:0.);F.bStop=bOn;F.StopLap=bOn?EwStopLip-EwFitGap:0.;F.ClosedAngle=FMath::Max(FMath::Abs(LeafAngle(0,0.)),FMath::Abs(LeafAngle(1,0.)));
+ return F;
+}
+bool FS47EastWing::DoorFitGood(const FDoorFit& F)
+{
+ auto Gap=[](double G){return G>=.002-1e-9&&G<=.005+1e-9;};
+ return Gap(F.Hinge)&&Gap(F.Latch)&&Gap(F.Head)&&F.Bottom>=.006-1e-9&&F.Bottom<=.010+1e-9&&F.bStop&&F.StopLap>=.010&&F.ClosedAngle==0.
+  &&F.LeafW<F.RebateW&&F.LeafH<F.RebateH;
+}
+double FS47EastWing::LeafAngle(int32 Leaf,double Amount){return (Leaf==0?PI/2:-PI/2)*Amount;}
+
+// DOORFIT-20261124: what the frames lacked: a stop on the outside of each frame (the leaves open into the wing, so they shut against
+// it), as a flat plate over the frame's face that reaches 18 mm into the opening and laps the leaf by 15 mm, in the frame's own paint;
+// and a 6 mm saddle under each leaf. No collision (the use ray and the walking rectangles are as they were); shown by the switch.
+void FS47EastWing::BuildDoorFit(UStaticMesh* Trim,UStaticMesh* Door)
+{
+ UStaticMesh* const Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+ AS47Web* W=M?M->Web:nullptr;if(!Cube||!W||!Trim||!Door)return;
+ auto Slot=[](UStaticMesh* Mesh,const TCHAR* Name)->UMaterialInterface*
+ {for(int32 I=0;I<Mesh->GetStaticMaterials().Num();++I)if(Mesh->GetStaticMaterials()[I].MaterialSlotName==Name)return Mesh->GetMaterial(I);return nullptr;};
+ UMaterialInterface* Paint=Slot(Trim,TEXT("EW_Shell_GreenTrim"));if(!Paint)Paint=Slot(Door,TEXT("EW_Shell_GreenSteel"));
+ UMaterialInterface* Metal=Slot(Door,TEXT("EW_Shell_Galvanized"));if(!Metal)Metal=Paint;
+ if(!Paint){UE_LOG(LogS47EastWing,Warning,TEXT("S47: east wing door fit: the frame's paint not found, no stops made"));return;}
+ auto Box=[&](const TCHAR* Name,const FVector& Min,const FVector& Max,UMaterialInterface* Mat)
+ {
+  const FVector C=(Min+Max)*.5,S=(Max-Min).GetAbs();
+  UStaticMeshComponent* Comp=NewObject<UStaticMeshComponent>(W,*FString::Printf(TEXT("EastWingDoorFit_%s"),Name));
+  Comp->SetStaticMesh(Cube);Comp->SetMaterial(0,Mat);Comp->SetMobility(EComponentMobility::Movable);Comp->SetCastShadow(true);
+  Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);Comp->SetGenerateOverlapEvents(false);
+  Comp->SetupAttachment(W->GetRootComponent());Comp->RegisterComponent();
+  Comp->SetWorldTransform(FTransform(FQuat::Identity,S47Three::ToUE(C),FVector(S.X,S.Z,S.Y))); // engine cube is 1 m
+  Comp->SetHiddenInGame(true);Parts.Add(Comp);DoorFitParts.Add(Comp);
+ };
+ // Along the wall A..B, out from the wall plane O0..O1 (outside positive), up Y0..Y1; the personnel door in the south wall, the service door in the east.
+ for(int32 I=0;I<2;++I)
+ {
+  const double A=I==0?SouthGaps[0].A:1.2,B=A+EwFrameW,Plane=I==0?Z1:X1;
+  auto Put=[&](const TCHAR* Part,double S0,double S1,double Y0,double Y1,double O0,double O1,UMaterialInterface* Mat)
+  {
+   const FString Name=FString::Printf(TEXT("%s_%s"),I==0?TEXT("Personnel"):TEXT("Service"),Part);
+   if(I==0)Box(*Name,FVector(S0,Y0,Plane+O0),FVector(S1,Y1,Plane+O1),Mat);else Box(*Name,FVector(Plane+O0,Y0,S0),FVector(Plane+O1,Y1,S1),Mat);
+  };
+  const double Near=EwLeafFace+EwStopClear,Far=Near+EwStopDepth;
+  Put(TEXT("StopHinge"),A-EwStopCover,A+EwStopLip,0,EwFrameH-EwStopLip,Near,Far,Paint);
+  Put(TEXT("StopLatch"),B-EwStopLip,B+EwStopCover,0,EwFrameH-EwStopLip,Near,Far,Paint);
+  Put(TEXT("StopHead"),A-EwStopCover,B+EwStopCover,EwFrameH-EwStopLip,EwFrameH+EwStopCover,Near,Far,Paint);
+  Put(TEXT("Saddle"),A,B,0,EwFitSaddle,-.010,EwLeafFace+.012,Metal);
+ }
+ UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing door fit: %d parts (a stop of three pieces and a saddle at the personnel and the service door); s47.look.DoorFit shows them"),DoorFitParts.Num());
 }
 
 bool FS47EastWing::SelfTest(TArray<FString>& Lines)
@@ -753,6 +1163,16 @@ bool FS47EastWing::SelfTest(TArray<FString>& Lines)
  bool Good=true;double Area=0;for(int32 I=0;I<4;++I){const FBox2D R=Room(I);Good&=R.bIsValid&&R.GetArea()>15;Area+=R.GetArea();}
  Good&=Area>150&&Area<200&&Room(3).GetSize().X>6.5&&Room(3).GetSize().Y>10;
  Lines.Add(FString::Printf(TEXT("%s / East wing: four rooms on the exported footprint, garage wide and deep enough for the Jeep"),Good?TEXT("PASS"):TEXT("FAIL")));
+ // DOORFIT-20261124: the personnel and service leaves in their frames (s47.look.DoorFit 1), and what Tom saw (0) is told apart
+ {
+  const FDoorFit F=DoorFit(true),Was=DoorFit(false);
+  const bool Ok=DoorFitGood(F)&&!DoorFitGood(Was)&&FMath::IsNearlyEqual(Was.Hinge,.05,1e-6)&&FMath::IsNearlyEqual(Was.Latch,.05,1e-6)&&FMath::IsNearlyEqual(Was.Head,.03,1e-6)
+   &&FMath::IsNearlyEqual(F.RebateW,SouthGaps[0].B-SouthGaps[0].A,1e-9)&&FMath::IsNearlyEqual(F.RebateH,SouthGaps[0].Y1,1e-9)
+   &&FMath::Abs(FMath::Abs(LeafAngle(0,1.))-PI/2)<1e-9&&FMath::Abs(FMath::Abs(LeafAngle(1,1.))-PI/2)<1e-9&&LeafAngle(0,1.)*LeafAngle(1,1.)<0;
+  Good&=Ok;
+  Lines.Add(FString::Printf(TEXT("%s / East wing door fit: leaf %.0f x %.0f mm in a %.0f x %.0f mm frame, %.1f mm at the hinge, %.1f at the latch, %.1f at the head, %.1f over the saddle, a stop lapping %.0f mm, shut at 0 (before: %.0f x %.0f mm, %.0f / %.0f / %.0f mm, no stop)"),
+   Ok?TEXT("PASS"):TEXT("FAIL"),F.LeafW*1000,F.LeafH*1000,F.RebateW*1000,F.RebateH*1000,F.Hinge*1000,F.Latch*1000,F.Head*1000,F.Bottom*1000,F.StopLap*1000,Was.LeafW*1000,Was.LeafH*1000,Was.Hinge*1000,Was.Latch*1000,Was.Head*1000));
+ }
  // Tom d98: the wing's two light switches glow in the dark as SARO's do (FS47RoomLights: amber, EmissivePower 4, lights off and current on)
  {
   const bool Ok=SwitchGlows(true,true,false,false)&&!SwitchGlows(true,true,false,true)&&!SwitchGlows(true,true,true,false)&&!SwitchGlows(false,true,false,false)&&!SwitchGlows(true,false,false,false)
@@ -792,6 +1212,11 @@ bool FS47EastWing::SelfTest(TArray<FString>& Lines)
  }
  // FIX10-10: the wing's tubes are off at the first start of Freeform (no saved key = off), saved when switched on, dark without power.
  {
+  // PT160-DARK-20261121: the lab's tubes come on at night with current for one in it, not by day, not without current, not if he put them off
+  const bool bLabAuto=LabAutoOn(true,true,true,true,true,false,false)&&!LabAutoOn(true,true,false,true,true,false,false)&&!LabAutoOn(true,true,true,false,true,false,false)
+   &&!LabAutoOn(true,true,true,true,false,false,false)&&!LabAutoOn(true,true,true,true,true,false,true)&&!LabAutoOn(false,true,true,true,true,false,false)&&!LabAutoOn(true,false,true,true,true,false,false)
+   ;Good&=bLabAuto;
+  Lines.Add(FString(bLabAuto?TEXT("PASS "):TEXT("FAIL "))+TEXT("PT160-DARK: the east wing test lab lights for one in it at night with current (unless he switched it off there), not by day or without current"));
   FS47EastWing W(nullptr);bool Ok=!W.bTubesOn&&W.TubeTarget(true,true,true)==0.f;
   W.Begin(nullptr);Ok&=!W.bTubesOn&&!S47J::Bool(W.Save(),TEXT("tubes"),true);
   auto Old=S47J::New();S47J::Set(Old,TEXT("garage"),1.);W.Begin(Old);Ok&=W.TubeTarget(true,true,true)==0.f; // an older save without the key
@@ -814,6 +1239,12 @@ bool FS47EastWing::SelfTest(TArray<FString>& Lines)
   Good&=Ok;
  }
  Good&=FS47EastWingProps::SelfTest(Lines);
+ // EASTWING-SOUND-20261120: rooms by where one stands, and the wing's sound (its own checks)
+ {
+  const bool Ok=RoomAt(23.,0.)==0&&RoomAt(28.5,-2.)==1&&RoomAt(28.5,3.)==2&&RoomAt(35.,0.)==3&&RoomAt(21.8,5.4)==0&&RoomAt(35.4,5.45)==3&&RoomAt(21.8,5.9)==-1&&RoomAt(10.,0.)==-1&&RoomAt(39.,0.)==-1;
+  Good&=Ok;Lines.Add(FString::Printf(TEXT("%s / East wing: a point is in its room, the thresholds with it; the yard is no room"),Ok?TEXT("PASS"):TEXT("FAIL")));
+ }
+ Good&=FS47EastWingSound::SelfTest(Lines);
  return Good;
 }
 
@@ -831,25 +1262,12 @@ void FS47EastWing::DriveTest()
   for(const FString& Line:DriveChecks)UE_LOG(LogS47EastWing,Display,TEXT("%s"),*Line);
   auto Result=S47J::New();S47J::Set(Result,TEXT("status"),Good?TEXT("PASS"):TEXT("FAIL"));S47J::Set(Result,TEXT("reason"),Why);
   S47J::Set(Result,TEXT("method"),TEXT("Explicit approach fixtures; production Walker movement and owned Jeep input; Story chapter1 fixture only, no progression injection. Not normal menu input."));
-  if(FParse::Param(FCommandLine::Get(),TEXT("S47StoryAccessAfterFreeform")))
-  {
-   S47J::Set(Result,TEXT("method"),TEXT("Freeform source, explicit chapter1 transition, verified Story disk/title Continue, then unchanged three Walker entrance attempts and owned Jeep driving sequence. Explicit approach/Jeep fixtures; no ordinary save-menu or process-restart claim."));
-   S47J::Set(Result,TEXT("storyContinueHandoff"),M&&M->FreeformTest&&M->FreeformTest->StoryAccessReady());
-   S47J::Set(Result,TEXT("sourceFreeformCamera"),FParse::Param(FCommandLine::Get(),TEXT("S47StoryCameraUnowned"))?TEXT("unowned"):TEXT("owned"));
-  }
   S47J::Set(Result,TEXT("story"),M&&!M->IsFreeform());S47J::Set(Result,TEXT("checks"),FString::Join(DriveChecks,TEXT("\n")));
   FFileHelper::SaveStringToFile(S47J::Write(Result,true),*(Dir/TEXT("result.json")));
   FPlatformMisc::RequestExitWithStatus(false,Good?0:1);
  };
- if(FParse::Param(FCommandLine::Get(),TEXT("S47StoryAccessAfterFreeform")))
- {
-  if(!FParse::Param(FCommandLine::Get(),TEXT("S47CameraPickupTest"))||!FParse::Param(FCommandLine::Get(),TEXT("S47StoryCameraRegression"))||!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")))
-  {Finish(false,TEXT("Story-after-Freeform access requires camera pickup/regression and Freeform harness flags"));return;}
-  if(DriveWaitStarted==0)DriveWaitStarted=Now;
-  if(!M||!M->FreeformTest||!M->FreeformTest->StoryAccessReady())
-  {if(Now-DriveWaitStarted>240)Finish(false,TEXT("bounded wait for verified Story disk Continue handoff"));return;}
-  if(M->IsFreeform()){Finish(false,TEXT("verified Story handoff must not return to Freeform"));return;}
- }
+ // STORY-OUT-20261123: the Story-after-Freeform handoff (-S47StoryAccessAfterFreeform) waited for a Story Continue that nothing gave any more
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47StoryAccessAfterFreeform"))){Finish(false,TEXT("the Story-after-Freeform handoff went with Story mode"));return;}
  if(DriveStarted==0){DriveStarted=Now;return;}
  if(Now-DriveStarted>160){DriveChecks.Add(FString::Printf(TEXT("MEASURE / timeout at stage %d busy=%d driving=%d door=%.2f moving=%d"),DriveStage,W&&W->bBusy,W&&W->bDriving,DoorOpen,bDoorMoving));Finish(false,TEXT("bounded actual Jeep integration timeout"));return;}
  if(S47Startup::Blocking()||!bBuilt||!M||!W||!M->Player||M->Mode!=US47Main::EMode::Play||W->Area!=TEXT("saro"))return;
@@ -859,15 +1277,7 @@ void FS47EastWing::DriveTest()
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   if(!User.StartsWith(TEXT("/tmp/"))){Finish(false,TEXT("isolated temporary profile required"));return;}
   if(!W->AuditEastWingDrive(DriveChecks)){Finish(false,TEXT("production controller corridor audit"));return;}
-  if(!M->IsFreeform())
-  {
-   int32 Locks=0;for(const FS47Rect& R:M->Web->CollidersMutable(TEXT("saro")))if(R.bEnabled&&R.Id.StartsWith(TEXT("eastwing:lock-")))++Locks;
-   bool Closed=NativeDoors.Num()==3;for(const auto& Door:NativeDoors)Closed&=Door.IsValid()&&Door->GetCollisionEnabled()==ECollisionEnabled::QueryOnly;
-   if(!(Locks==3&&Closed)){Finish(false,TEXT("Story enables three walking entrance locks and closes garage driving"));return;}
-   auto* C=Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1")));if(!C){Finish(false,TEXT("Story chapter controller exists"));return;}
-   DriveStoryState=S47J::Write(C->SaveState());
-   M->Player->Place(21.85,9,0);M->Player->TestMove=FVector2D(0,-1);DriveSince=Now;DriveStage=100;return;
-  }
+  if(!M->IsFreeform()){Finish(false,TEXT("the east wing drive test is Freeform's (Story is gone)"));return;}
   M->Player->Place(21.85,9,0);M->Player->TestMove=FVector2D(0,-1);DriveStage=10;return;
  }
  if(DriveStage==10)
@@ -886,43 +1296,6 @@ void FS47EastWing::DriveTest()
   DriveChecks.Add(TEXT("PASS / Actual walking input crosses east service ramp and door into garage"));
   auto Pose=S47J::New();S47J::Set(Pose,TEXT("at"),TEXT("saro"));S47J::Set(Pose,TEXT("x"),35.4);S47J::Set(Pose,TEXT("y"),-.576);S47J::Set(Pose,TEXT("z"),15.);S47J::Set(Pose,TEXT("h"),0.);
   W->PlaceTruck(TEXT("saro"),Pose);W->Roam(TEXT("saro"));DriveStage=1;return;
- }
- if(DriveStage>=100)
- {
-  if(M->IsFreeform()||DoorOpen>.001){Finish(false,TEXT("Story mode and closed garage gate must survive access attempts"));return;}
-  auto* C=Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1")));
-  auto Current=C?C->SaveState():nullptr;auto Before=S47J::Read(DriveStoryState);
-  if(Current)Current->RemoveField(TEXT("eventClock"));if(Before)Before->RemoveField(TEXT("eventClock"));
-  if(!Current||!Before||!FJsonValue::CompareEqual(FJsonValueObject(Current),FJsonValueObject(Before))){Finish(false,TEXT("access attempts must not mutate Story progression"));return;}
-  if(DriveStage<=102)
-  {
-   if(Now-DriveSince<4)return;
-   M->Player->TestMove.Reset();const auto P=M->Player->Pos;
-   const bool Blocked=DriveStage==101?P.X>=38.6:P.Z>=5.5;
-   const bool Approached=DriveStage==101?P.X<41.:P.Z<8.;
-   DriveChecks.Add(FString::Printf(TEXT("MEASURE / Story walking stage %d pose %s"),DriveStage,*P.ToString()));
-   if(!Blocked||!Approached){Finish(false,TEXT("actual walking approaches but cannot cross locked entrance"));return;}
-   const FString Pick=M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE());
-   if(Pick.StartsWith(TEXT("eastwing:"))&&M->Player->OnUse)M->Player->OnUse(Pick);
-   DriveChecks.Add(TEXT("PASS / actual walking stopped outside Story entrance; offered native ray use attempted"));
-   if(DriveStage==100){M->Player->Place(42,1.75,PI/2);M->Player->TestMove=FVector2D(0,-1);DriveStage=101;DriveSince=Now;return;}
-   if(DriveStage==101){M->Player->Place(35.4,9,0);M->Player->TestMove=FVector2D(0,-1);DriveStage=102;DriveSince=Now;return;}
-   auto Pose=S47J::New();S47J::Set(Pose,TEXT("at"),TEXT("saro"));S47J::Set(Pose,TEXT("x"),35.4);S47J::Set(Pose,TEXT("y"),-.576);S47J::Set(Pose,TEXT("z"),15.);S47J::Set(Pose,TEXT("h"),0.);
-   W->PlaceTruck(TEXT("saro"),Pose);W->Roam(TEXT("saro"));DriveStage=103;return;
-  }
-  if(DriveStage==103)
-  {
-   if(W->bBusy||!W->bDriving||!W->CabDrive()||!W->CabTruck())return;
-   W->TestInput=[] {FS47DriveIn I;I.Throttle=.28;return I;};DriveStage=104;DriveSince=Now;return;
-  }
-  if(DriveStage==104)
-  {
-   if(!W->CabDrive()||!W->CabTruck()||!W->bDriving){Finish(false,TEXT("owned Story Jeep remains active during approach"));return;}
-   if(Now-DriveSince<8)return;
-   const auto P=W->CabDrive()->Pos;DriveChecks.Add(FString::Printf(TEXT("MEASURE / owned Story Jeep pose %s"),*P.ToString()));
-   Finish(P.Z>7.5&&P.Z<14,TEXT("actual owned Jeep advances then stops outside locked Story garage; Story progression unchanged"));return;
-  }
-  return;
  }
  FS47DriveController* D=W->CabDrive();FS47Truck* Jeep=W->CabTruck();
  if(DriveStage==1)
@@ -1004,9 +1377,23 @@ bool FS47EastWing::BuildDetailed()
  UMaterialInterface* SignArt=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/SaroSite/Materials/M_SaroSite_Sign.M_SaroSite_Sign"));
  if(!SignArt)return false;
  AS47Web* W=M->Web;
+ int32 LevelParts=0;
  for(int32 I=0;I<Meshes.Num();++I)
  {
-  UStaticMeshComponent* C=NewObject<UStaticMeshComponent>(W,*FString::Printf(TEXT("EastWingNative_%s"),Names[I]));
+  const FString PartName=FString::Printf(TEXT("EastWingNative_%s"),Names[I]);
+  if(I<5&&W->SaroLayer)
+  {
+   const FName Key(*(TEXT("S47SaroPart.eastwing.")+PartName));
+   const auto Kind=I<2?FS47WorldLayer::EWingPart::Structure:FS47WorldLayer::EWingPart::Finish;
+   if(auto* Part=W->SaroLayer->ClaimWingPart(W,Key,Meshes[I],Kind))
+   {
+    // Paint and sign overrides are persistent level materials. Never stack MIDs across Web lifetimes.
+    Parts.Add(Part);
+    ++LevelParts;
+    continue;
+   }
+  }
+  UStaticMeshComponent* C=NewObject<UStaticMeshComponent>(W,*PartName);
   C->SetStaticMesh(Meshes[I]);C->SetMobility(EComponentMobility::Movable);C->SetCastShadow(I!=3);
   C->SetCollisionEnabled(I==0||I==1?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);C->SetCollisionResponseToAllChannels(ECR_Block);
   if(I==4)for(int32 Slot=0;Slot<Meshes[I]->GetStaticMaterials().Num();++Slot)
@@ -1031,6 +1418,8 @@ bool FS47EastWing::BuildDetailed()
   C->SetupAttachment(W->GetRootComponent());C->RegisterComponent();C->SetWorldTransform(FTransform::Identity);Parts.Add(C);
   if(I>=5)NativeDoors.Add(C);
  }
+ BuildDoorFit(Meshes[2],Meshes[5]);
+ UE_LOG(LogS47EastWing,Display,TEXT("S47: EastWing native fixed parts bound %d/5, runtime doors %d"),LevelParts,NativeDoors.Num());
  UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing authored shell mounted: eight meshes, three LODs, retained sign art, native mode-controlled doors"));
  return true;
 }
@@ -1052,7 +1441,7 @@ bool FS47EastWing::RelocateAccessDressing()
  }
  if(FoundDressing!=1||FoundStains!=1||!OldDressing||!OldStains||!OldDressing->GetStaticMesh()||!OldStains->GetStaticMesh()
   ||OldDressing->GetStaticMesh()->GetName()!=TEXT("SM_SaroPark_ForecourtTrim")||OldDressing->GetStaticMesh()->GetNumTriangles(0)!=10328
-  ||OldStains->GetStaticMesh()->GetNumTriangles(0)!=1224||!OldDressing->GetMaterial(0)||!OldStains->GetMaterial(0))return false;
+  ||(OldStains->GetStaticMesh()->GetNumTriangles(0)!=1224&&OldStains->GetStaticMesh()->GetNumTriangles(0)!=1222)||!OldDressing->GetMaterial(0)||!OldStains->GetMaterial(0))return false;
  const FS47Rect Feet[]={{21.,21.6,6.45,7.05},{21.65,22.25,6.3,6.9},{21.781442517895076,22.818557482104925,7.080414960264715,7.919585039735285}};
  TArray<int32> Matches;auto& All=M->Web->CollidersMutable(TEXT("saro"));
  for(const FS47Rect& Foot:Feet)

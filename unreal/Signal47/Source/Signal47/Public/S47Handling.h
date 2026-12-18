@@ -8,6 +8,7 @@ class US47Main;
 class UStaticMeshComponent;
 class UMaterialInterface;
 class UPrimitiveComponent;
+class UNiagaraComponent;
 
 // PHYSICS-20261108 (Tom, 8 November): picking up, carrying and throwing loose things in Freeform. The parcel from the shop keeps
 // its own carry (FS47FreeformCarry); this is everything else: a stone off the ground wherever the player stands outdoors, and the
@@ -46,6 +47,17 @@ class UPrimitiveComponent;
 //   it waits), no health and no strain taken off by itself.
 // The one thing it does: a pause. Standing still at the stoop, or standing still with the mug or a cigarette in the hand, for
 // PauseAfter seconds (PausedFor, read by FS47Stress), with nothing near and the night quiet, the strain falls twice as fast.
+//
+// SMOKE-EMBER-20261122 (DECISIONS, Tom 14 November 4: «Røykepausen kommer sammen med koppen; gløden som kan røpe spilleren venter»).
+// The smoke break on SARO's steps eases the strain exactly as the coffee does: one pause, held by the mug or the cigarette alike
+// (PausesWith; FS47Stress::PauseEase, no more and no less). Now the glow: at night the coal lights a little round itself, a small
+// orange point light (EmberReachM, about 0.3 m) that flickers and flares with each draw, so the burning end and the paper show warm in
+// the picture low on the right (there are no hands: Tom's «Ikke lag hender»; the light is on what is held). And the ember is seen out
+// there: outdoors in the dark it adds a little to their attention (FS47Attention, the one number, nobody's kind), EmberPerSec while it
+// burns and EmberDraw at each draw, well under what the generator adds in the dark (GenPerSec) and nothing like the lamp on one of
+// them. Never a danger in the first week: it counts from night EmberFromNight (week two). s47.pause.Smoke (1): 0, no light and
+// nothing seen, as before. Before release Tom checks the age rating and the store rules for smoking in the game (flagged in DECISIONS
+// 14 November, point 4).
 class SIGNAL47_API FS47Handling
 {
 public:
@@ -113,10 +125,37 @@ public:
 	static double Burnt(double LitAt, double Now) { return LitAt < 0 || !FMath::IsFinite(Now) ? 1.0 : FMath::Clamp((Now - LitAt) / SmokeFor, 0.0, 1.0); }
 	/** The coal's glow, 0 to 1: alive while it burns, brighter for a moment at a draw, gone at the end. */
 	static double CoalGlow(double Burn, double DrawLeft);
+	// ---------- SMOKE-EMBER-20261122 (pure, tested) ----------
+	/** What makes standing still a pause besides the stoop: the mug and the cigarette, alike (the coffee's drop is the smoke's). */
+	static bool PausesWith(EKind K) { return K == EKind::Cup || K == EKind::Cigarette; }
+	static bool SmokeOn(); // s47.pause.Smoke
+	static constexpr int32 EmberFromNight = 8;            // week two
+	static constexpr double EmberPerSec = .01, EmberDraw = .12; // attention points (FS47Attention::GenPerSec is .03 a second)
+	static constexpr double EmberReachM = .3, EmberDrawReachM = .45, EmberLumens = 12, EmberDark = .35;
+	/** Their attention from the ember over Dt seconds (a draw begun now: EmberDraw more): lit, outdoors, in the dark, week two on. */
+	static double EmberSeen(double Dt, bool bDrawBegun, bool bLitNow, bool bOutdoors, bool bDark, int32 Night);
+	/** The coal's flicker, .7 to 1, on its own clock (no randomness: the same every run). */
+	static double EmberFlicker(double T);
+	/** The ember light's lumens for the coal's glow (CoalGlow) and the flicker; 0 by day (Daylight at or over EmberDark) or not lit. */
+	static double EmberLight(double Glow, double Flicker, double Daylight);
+	/** Its reach in metres: EmberReachM, out to EmberDrawReachM at the height of a draw (DrawLeft as CoalGlow has it). */
+	static double EmberReach(double DrawLeft);
 	/** DISCOVER-20261114: the ashtray's prompt with no pack, so the cigarette can be found before one is bought (the session's lint). */
 	static const TCHAR* NoPackLabel() { return TEXT("Ashtray / out of cigarettes (the gas station sells them)"); }
 	/** F10 (Visible gear): the mug into the hand, wherever it stands, with whatever coffee FS47Fatigue says it has. */
 	bool DevMugInHand();
+	// ---------- N-36 (s47.dread.MugPoured): the mug moved, full and hot, while the player was away ----------
+	static bool MugPouredOn(); // s47.dread.MugPoured
+	/** Where the mug lives (the desk) and where it is now, in three-space metres; false when there is no SARO mug or it is in the hand. */
+	bool MugWhere(FVector& Home, FVector& NowAt) const;
+	/** The mug set down at Bottom (three-space), turned Yaw, full, with the coffee hot and not started cooling until found (MugWarm). */
+	bool MugUnseen(const FVector& Bottom, double Yaw);
+	/** The player found it: the coffee is hot from now (ColdAfter). */
+	void MugWarm();
+	/** The mug was never found before the night turned: its coffee has gone cold (the heat clock set well back). */
+	void MugCool();
+	/** Whether a mug at rest shows steam: the cvar on, coffee in it, not gone cold. */
+	static bool MugSteams(bool bOn, bool bAtRest, bool bCoffee, bool bCold) { return bOn && bAtRest && bCoffee && !bCold; }
 
 	// ---------- the pure rules (tested) ----------
 	/** How much of a full throw, 0 to 1, after the key was held this long (a tap is none). */
@@ -151,6 +190,11 @@ public:
 	bool PocketHeld();
 	/** A stone out of the pocket into the empty hand. */
 	bool TakeOut();
+	/** ROOM-DECOR-20261106-03: a stone off the land (not one of SARO's own) in the hand or the pocket; and giving one up to the shelf at
+	 *  SARO (FS47RoomDecor keeps it from then on): the one in the hand first, else one out of the pocket. It goes back to being the
+	 *  ground, as an emptied pocket's do, and answers no trace. */
+	bool HasLandStone() const;
+	bool GiveLandStone();
 
 	// ---------- for F10 and the tests ----------
 	struct FView { EKind Kind = EKind::Stone; FString Id, Area; FVector At = FVector::ZeroVector; bool bHeld = false, bFlying = false, bResting = true; int32 Impacts = 0; double Speed = 0; };
@@ -181,6 +225,9 @@ private:
 		TWeakObjectPtr<UStaticMeshComponent> Model;
 		FTransform ModelRel = FTransform::Identity;
 		bool bModel = false;
+		// GEAR-MODELS-20261115: the model is the Gear20261122 one (S47HeldView::Model), its bounds' middle in its own centimetres
+		bool bGear = false;
+		FVector GearMid = FVector::ZeroVector;
 		FString Id, Area;
 		TWeakObjectPtr<UStaticMeshComponent> Comp;
 		TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts;
@@ -221,6 +268,13 @@ private:
 	FVector PauseFeet = FVector::ZeroVector, LastFeet = FVector::ZeroVector;
 	bool bLastFeet = false;
 	TWeakObjectPtr<class UMaterialInstanceDynamic> Coal;
+	// SMOKE-EMBER-20261122: the coal's piece (the light hangs on it), the light, and a draw begun since the last step
+	TWeakObjectPtr<UStaticMeshComponent> CoalPart;
+	TWeakObjectPtr<class UPointLightComponent> Ember;
+	bool bDrawBegun = false;
+	// GEAR-MODELS-20261115: the coal is the Gear20261122 cigarette's Ember slot (Coal its instance; the piece then only holds the light)
+	bool bCoalGear = false;
+	void StepEmber(double Dt, double Burn);
 	double Now() const;
 	void BuildGear();
 	void HideWebMug();
@@ -228,6 +282,9 @@ private:
 	void ShowCoffee();
 	void Spill(const TCHAR* Why);
 	void StepSmoke(double Dt);
+	void StepMugSteam();
+	TWeakObjectPtr<UNiagaraComponent> MugSteam;
+	bool bMugSteamTried = false;
 	void StepPause(double Dt);
 	void ShowStubs();
 	bool Drink();

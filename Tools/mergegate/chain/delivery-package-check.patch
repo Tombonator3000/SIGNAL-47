@@ -1,0 +1,32 @@
+--- delivery.py.orig
++++ delivery.py
+@@ -70,13 +70,29 @@
+  log=run(label+'-smoke',cmd,env,300)
+  for text in ('self test OK','smoke test OK','title shown'):assert text in log,text
+  for text in ('Fatal error:','self test FAILED','Failed to compile Material','Default Material will be used in game'):assert text not in log,text
++ # 20 Nov (PACKAGE-CONTENT-CHECK): unique SkipPackage /Game/ in the packaged run must not exceed the repo baseline.
++ chk=SRC/'Tools/mergegate/package_check.py';assert chk.is_file(),'package_check.py missing in the main copy'
++ res=subprocess.run([sys.executable,str(chk),'log',str(OUT/(label+'-smoke.log')),'--content',str(PROJECT/'Content')],capture_output=True,text=True)
++ stat=subprocess.run([sys.executable,str(chk),'static'],capture_output=True,text=True) # warnings only
++ (OUT/(label+'-package-check.txt')).write_text(res.stdout+res.stderr+'\n--- static (warnings) ---\n'+stat.stdout+stat.stderr)
++ assert res.returncode==0,'S47: FAIL '+res.stdout[-1500:]
+  png=OUT/(label+'.png');assert png.is_file() and png.stat().st_size>1024
+  data=png.read_bytes();assert data[:8]==b'\x89PNG\r\n\x1a\n' and data[-8:]==b'IEND\xaeB`\x82'
++DEBUG_FILES=('Signal47.debug','Signal47.sym')
++def sync_debug(base):
++ # 20 Nov (INSTALL-DEBUG-SYMBOLS): the symbol files must match the installed binary or crash stacks are wrong (d37: 4 Nov files).
++ # A build without them removes the old ones rather than leaving stale symbols next to a new binary.
++ for name in DEBUG_FILES:
++  src=base/BINARY.parent/name;dest=INST/BINARY.parent/name
++  if src.is_file():
++   subprocess.run(['cp','--reflink=auto','--',str(src),str(dest)],check=True);assert sha(dest)==sha(src),name
++  elif dest.exists():dest.unlink()
+ def copy_payload(base,expected):
+  for rel in expected:
+   dest=INST/rel;assert dest.is_file() and (base/rel).is_file()
+   subprocess.run(['cp','--reflink=always','--',str(base/rel),str(dest)],check=True)
+  assert payload(INST)==expected
++ sync_debug(base)
+ 
+ def main():
+  mode=sys.argv[1];assert mode in ('freeze','package','test','install')

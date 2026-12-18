@@ -1,4 +1,10 @@
 #include "S47FieldLife.h"
+#include "S47TextCritic.h"
+#include "S47GearEdge.h"
+#include "S47Attention.h"
+#include "S47EconFollow.h"
+#include "S47Noise.h"
+#include "S47Pump.h"
 #include "S47Outfit.h"
 #include "S47Audio.h"
 #include "S47Drive.h"
@@ -15,6 +21,7 @@
 #include "S47Inter.h"
 #include "S47Kit.h"
 #include "S47Legs.h"
+#include "S47LoopLedger.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
 #include "S47OpenLand.h"
@@ -26,17 +33,20 @@
 #include "S47Geo.h"
 #include "S47EngineSound.h"
 #include "S47Story.h"
+#include "S47DevWaves.h"
+#include "S47MessageQueue.h"
+#include "S47PlayLog.h"
 #include "S47Truck.h"
 #include "S47Three.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Weather.h"
 #include "S47Web.h"
+#include "S47CountyMap.h"
 #include "S47World.h"
 #include "CollisionQueryParams.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "HAL/IConsoleManager.h"
 #include "CoreGlobals.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -48,7 +58,6 @@
 // ---------- the truck
 namespace S47TruckCareLocal
 {
- TAutoConsoleVariable<int32> CvSandPatches(TEXT("s47.SandPatches"),1,TEXT("Freeform: pale sand lies in the dry wash where the truck can bog down (1), or the wash is left as the ground has it (0)."));
  const TCHAR* const SandLit=TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
  const TCHAR* const SandBall=TEXT("/Engine/BasicShapes/Sphere.Sphere");
  // how far round the player the pale sand is laid, and how far the player goes before it is laid again
@@ -88,8 +97,38 @@ double FS47TruckCare::FlatChance(double Mps,ES47SurfaceKind Kind)
 }
 bool FS47TruckCare::FirmNear(double RoadX,double RoadZ,double& OutX,double& OutZ)
 {
+ return FirmNearBy(RoadX,RoadZ,OutX,OutZ,[](double X,double Z){return SandAt(X,Z);});
+}
+// ECON-FOLLOW-20261122: the mud round scenario K's water (S47FieldLife.h), with the winch's switch on; nothing anywhere with it off.
+double FS47TruckCare::MudAtFor(double RoadX,double RoadZ,const FVector2D Waters[2],bool bOn)
+{
+ if(!bOn||!Waters||!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ))return 0;
+ double Soft=0;
+ for(int32 K=0;K<2;++K)
+ {
+  const double Reach=K==0?TankMudReach:TroughMudReach;
+  const double D=FVector2D::Distance(FVector2D(RoadX,RoadZ),Waters[K]);
+  if(D<Reach)Soft=FMath::Max(Soft,MudTop*(1.-FMath::SmoothStep(Reach*.45,Reach,D)));
+ }
+ return Soft;
+}
+double FS47TruckCare::MudAt(double RoadX,double RoadZ) const{return MudAtFor(RoadX,RoadZ,MudWater,S47EconFollow::Winch());}
+void FS47TruckCare::ReadWaters()
+{
+ if(!S47EconFollow::Winch())return; // (the switch off: no mud, so nothing to look up; MudAt and ShowMud read none)
+ // (FStrings made once: Spot takes them by reference, and this is asked every frame)
+ static const FString Ids[2]={FString(TEXT("tank")),FString(TEXT("trough"))};
+ for(int32 K=0;K<2;++K)
+ {
+  double X=0,Z=0;
+  if(M&&M->Freeform&&M->Freeform->Places&&M->Freeform->Places->Spot(Ids[K],X,Z))MudWater[K]=FVector2D(X,Z);
+  else if(const FS47Places::FDef* D=FS47Places::Def(Ids[K]))MudWater[K]=FVector2D(D->X,D->Z);
+ }
+}
+bool FS47TruckCare::FirmNearBy(double RoadX,double RoadZ,double& OutX,double& OutZ,TFunctionRef<double(double,double)> SoftOf)
+{
  if(!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ))return false;
- if(SandAt(RoadX,RoadZ)<.15){OutX=RoadX;OutZ=RoadZ;return true;}
+ if(SoftOf(RoadX,RoadZ)<.15){OutX=RoadX;OutZ=RoadZ;return true;}
  // Ring by ring outward, sixteen ways round: the first ring with firm ground on it, and on it the firmest.
  for(double R=4;R<=FirmReach;R+=4)
  {
@@ -97,7 +136,7 @@ bool FS47TruckCare::FirmNear(double RoadX,double RoadZ,double& OutX,double& OutZ
   for(int32 I=0;I<16;++I)
   {
    const double A=I*UE_DOUBLE_PI/8,X=RoadX+FMath::Cos(A)*R,Z=RoadZ+FMath::Sin(A)*R;
-   const double Soft=SandAt(X,Z);
+   const double Soft=SoftOf(X,Z);
    if(Soft<Best){Best=Soft;OutX=X;OutZ=Z;bAny=true;}
   }
   if(bAny)return true;
@@ -150,6 +189,7 @@ void FS47TruckCare::Rescued(double FirmMetres)
 }
 void FS47TruckCare::Begin(const S47J::FObj& Saved)
 {
+ bInMud=false;LastTripLine.Empty();
  WaterLeft=1;Metres=0;WeekMetres=0;LegMetres=0;bStuck=bFlat=bWarned=bPowerSet=bHeldSet=false;Bog=0;bSandHeld=false;bHissed=false;
  bGrace=bAfterRescue=bReWarned=false;GraceT=GraceM=ReturnT=WarnT=0;GraceNeed=GraceMetres;LastFirm=FVector2D(1e9,1e9);
  if(!Saved.IsValid())return;
@@ -195,6 +235,9 @@ TArray<TPair<FString,FString>> FS47TruckCare::LoadLines(int32 Spares,int32 Water
 }
 FString FS47TruckCare::RackNote(bool bParcelLoaded)
 {
+ // PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand): its parts count at a box near the truck, and it opens where it stands
+ if(S47PartsAtHand::On())return bParcelLoaded?FString::Printf(TEXT("The paid parcel rides in the rack. Its parts count at any box within %.0f m of the truck; open it here, or at SARO's GARAGE RECEIVING table."),S47PartsAtHand::TruckReach)
+  :FString(TEXT("The rack is empty until you buy something bulky. Parts and small things go in your pouch at the counter; a parcel from the Caliche gas station or the Feed & Seed loads here and opens here or at SARO's GARAGE RECEIVING."));
  return bParcelLoaded?FString(TEXT("The paid parcel rides in the rack until you unpack it at SARO's GARAGE RECEIVING table."))
   :FString(TEXT("The rack is empty until you buy something. Pay at the Caliche gas station counter or the Feed & Seed, carry the parcel here and use the rack to load it; unpack it at SARO's GARAGE RECEIVING."));
 }
@@ -204,15 +247,17 @@ FString FS47TruckCare::Steps(int32 Spares,int32 Waters) const
  FString T;
  if(bStuck)
  {
-  T+=TEXT("STUCK IN SAND. The back wheels have dug in; driving only digs deeper.\n");
+  T+=bInMud?TEXT("STUCK IN MUD. The back wheels have dug in; driving only digs deeper.\n"):TEXT("STUCK IN SAND. The back wheels have dug in; driving only digs deeper.\n"); // (ECON-FOLLOW-20261122: the mud)
   T+=TEXT("1. Get out of the truck (the exit key; the truck cannot move).\n");
-  T+=FString::Printf(TEXT("2. Stand by the truck, look at the cargo rack on the back and use it: SERVICE TRUCK / CARGO opens.\n3. Choose \"Dig it out with the spade\" (the spade is behind the seat, about %.0f minutes%s).\n"),DigTime(),DigTime()<DigMinutes?TEXT(", with the come-along"):TEXT(""));
+  // ECON-FOLLOW-20261122: with the winch fitted it is the first way out
+  if(WinchFitted())T+=FString::Printf(TEXT("2. Stand by the truck, look at the cargo rack on the back and use it: SERVICE TRUCK / CARGO opens.\n3. Choose \"Run the winch\" (the winch on the front bumper, its cable to a fence post or a rock, about %.0f minutes), or dig it out with the spade (about %.0f minutes%s).\n"),S47EconFollow::WinchMinutes,DigTime(),DigTime()<DigMinutes*S47GearEdge::HandsK(M?M->Freeform.Get():nullptr)-.01?TEXT(", with the come-along"):TEXT(""));
+  else T+=FString::Printf(TEXT("2. Stand by the truck, look at the cargo rack on the back and use it: SERVICE TRUCK / CARGO opens.\n3. Choose \"Dig it out with the spade\" (the spade is behind the seat, about %.0f minutes%s).\n"),DigTime(),DigTime()<DigMinutes*S47GearEdge::HandsK(M?M->Freeform.Get():nullptr)-.01?TEXT(", with the come-along"):TEXT(""));
  }
  if(bFlat)
  {
   T+=Spares>0?TEXT("FLAT TIRE. Jack and lug wrench are behind the seat; the spare wheel is in your pouch (you have it).\n")
               :TEXT("FLAT TIRE, AND NO SPARE WHEEL. The jack is no use without one. Buy a spare at the Caliche gas station ($15), or call the county tow.\n");
-  T+=FString::Printf(TEXT("%sGet out, use the cargo rack on the truck and choose \"Jack it up and change the wheel\" (about %.0f minutes).\n"),bStuck?TEXT("Then: "):TEXT("1. "),WheelMinutes);
+  T+=FString::Printf(TEXT("%sGet out, use the cargo rack on the truck and choose \"Jack it up and change the wheel\" (about %.0f minutes).\n"),bStuck?TEXT("Then: "):TEXT("1. "),WheelTime());
  }
  if(Hot())
  {
@@ -238,9 +283,10 @@ void FS47TruckCare::StepGround(double Dt,FS47DriveController& D,double RoadX,dou
  const double Going=FMath::Abs(D.Speed);
  // ---- the sand: it drags and tugs the wheel; driven hard and slow the wheels dig in, and it tells before it sinks ----
  // (WEATHER-20261108: on a sand day it drifts across the dirt tracks, less on gravel, never on the asphalt)
+ const bool bCountyE = M && M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld());
  const S47Weather::FLive& Wx=S47Weather::Live();
  const double Drift=Wx.bOn?Wx.Dust*(D.Surface.Kind==ES47SurfaceKind::Dirt?.18:.08):0.;
- const double Soft=D.Surface.Kind==ES47SurfaceKind::Asphalt?0.:FMath::Min(1.,SandAt(RoadX,RoadZ)+Drift);
+ const double Soft=(bCountyE||D.Surface.Kind==ES47SurfaceKind::Asphalt)?0.:FMath::Min(1.,SoftAt(RoadX,RoadZ)+Drift); // (ECON-FOLLOW-20261122: or the mud at scenario K's water)
  // a strong wind pushes the truck off its line at speed, in gusts, the way it blows
  if(Wx.bOn&&Wx.Wind>.15&&Going>4)
  {
@@ -265,10 +311,10 @@ void FS47TruckCare::StepGround(double Dt,FS47DriveController& D,double RoadX,dou
    if((SpinIn-=Dt)<=0)
    {
     SpinIn=FMath::Lerp(.7,.3,Bog);
-    if(M->Audio)M->Audio->Sfx(TEXT("gust"),FS47Sound{.Gain=float(.12+.3*Bog),.Rate=1.7f,.Lp=900.f,.Dur=.35f});
+    if(M->Audio)M->Audio->Sfx(TEXT("gust"),FS47Sound{.Gain=float(.12+.3*Bog),.Rate=1.7f,.Dest=TEXT("outdoor"),.Lp=900.f,.Dur=.35f}); // (INDOOR-QUIET-20261120: the outdoor bus)
     if(Engine&&Bog>.45&&FMath::FRand()<.45f)Engine->Cough(.25+.3*Bog);
    }
-   if(!bSandHinted&&!bAfterRescue&&Bog>.4&&M->UI){bSandHinted=true;M->UI->Toast(TEXT("Soft sand. Ease off, or back out."),4);}
+   if(!bSandHinted&&!bAfterRescue&&Bog>.4&&M->UI){bSandHinted=true;M->UI->Toast(MudAt(RoadX,RoadZ)>SandAt(RoadX,RoadZ)?TEXT("Soft mud. Ease off, or back out."):TEXT("Soft sand. Ease off, or back out."),4);}
   }
   if(Did==ESand::Warn)
   {
@@ -278,9 +324,10 @@ void FS47TruckCare::StepGround(double Dt,FS47DriveController& D,double RoadX,dou
   if(Did==ESand::Stuck)
   {
    if(bSandHeld){bSandHeld=false;}Hold();
+   bInMud=MudAt(RoadX,RoadZ)>SandAt(RoadX,RoadZ); // ECON-FOLLOW-20261122: the mud at scenario K's water, and the winch's word when it is fitted
    if(M->Audio)M->Audio->Sfx(TEXT("thudSoft"),FS47Sound{.Gain=.5f,.Rate=.6f});
-   if(M->UI)M->UI->Toast(TEXT("The back end settles. Stuck to the axle in sand."),6);
-   UE_LOG(LogTemp,Display,TEXT("S47: truck: bogged in sand at %.0f, %.0f (depth %.2f)"),RoadX,RoadZ,Soft);M->RequestAutosave();
+   if(M->UI)M->UI->Toast(FString(bInMud?TEXT("The back end settles. Stuck to the axle in mud."):TEXT("The back end settles. Stuck to the axle in sand."))+(WinchFitted()?TEXT(" The winch is on the front bumper: the cargo rack runs it."):TEXT("")),6);
+   UE_LOG(LogTemp,Display,TEXT("S47: truck: bogged in %s at %.0f, %.0f (depth %.2f)"),bInMud?TEXT("mud"):TEXT("sand"),RoadX,RoadZ,Soft);M->RequestAutosave();
   }
  }
  // ---- a flat: it pulls to one side and thumps once a turn of the wheel ----
@@ -297,14 +344,29 @@ void FS47TruckCare::StepGround(double Dt,FS47DriveController& D,double RoadX,dou
  if(!Hot()&&WaterLeft<.12&&Engine)
  {
   if((PingIn-=Dt)<=0){PingIn=FMath::FRandRange(18.f,40.f);Engine->Cough(.2);}
-  if(WaterLeft<.05&&!bHissed){bHissed=true;if(M->Audio)M->Audio->Sfx(TEXT("gust"),FS47Sound{.Gain=.2f,.Rate=2.2f,.Lp=4000.f,.Dur=1.4f});}
+  if(WaterLeft<.05&&!bHissed){bHissed=true;if(M->Audio)M->Audio->Sfx(TEXT("gust"),FS47Sound{.Gain=.2f,.Rate=2.2f,.Dest=TEXT("outdoor"),.Lp=4000.f,.Dur=1.4f});}
  }
 }
 void FS47TruckCare::Step(double Dt)
 {
  if(!M||!M->Freeform||!M->World||!M->Freeform->RulesLive())return;
+ ReadWaters(); // ECON-FOLLOW-20261122: where scenario K's water stands today (the trough drifts), for the mud
  ShowSand();
- if(!M->World->bDriving){if(M->World->TruckAt==TEXT("saro"))LegMetres=0;Bog=0;return;} // parked at SARO: the next tow is priced from there
+ if(!M->World->bDriving)
+ {
+  if(M->World->TruckAt==TEXT("saro"))
+  {
+   // LOOP-LEDGER-20261120: out of the truck at SARO, the trip's kilometres and what they put on the weekly sheet, said once
+   if(LegMetres>=1000&&S47LoopLedger::On())
+   {
+    LastTripLine=S47LoopLedger::TripLine(LegMetres/1000.,WeekMetres/1000.);
+    S47PlayLog::Note(M,TEXT("TRUCK_LEDGER"),LastTripLine);
+    if(M->UI&&!(S47UiQuiet::Enabled()&&!M->Midnight&&!FS47DevWaves::On(M)))M->UI->ToastTagged(LastTripLine,6,TEXT("truck.trip"),FS47MessageQueue::EPurpose::Log);
+   }
+   LegMetres=0;
+  }
+  Bog=0;return;
+ } // parked at SARO: the next tow is priced from there
  if(M->World->bCommuteVehicle){Bog=0;return;} // STORY-DRIVE-OWN-CAR-20261113: the player's own wagon on a Story night's drive: none of the truck's wear, sand or strand
  auto* D=M->World->CabDrive();if(!D)return;
  // (WEATHER-20261108: after a shower the dirt is slick for a few hours, the gravel a little, the asphalt hardly)
@@ -321,7 +383,7 @@ void FS47TruckCare::Step(double Dt)
  const double Step=FMath::Abs(D->Speed)*FMath::Min(Dt,.2);
  if(Step<=0)return;
  const bool bWasHot=Hot();
- WaterLeft=FMath::Max(0.,WaterLeft-Step/WaterRange);
+ WaterLeft=FMath::Max(0.,WaterLeft-Step/WaterRange*(1.-S47GearEdge::Held(M->Freeform.Get(),TEXT("truck_engine")))); // GEAR-EDGE-20261124: the rebuilt engine runs cooler
  WeekMetres+=Step;
  if(WaterLeft<.25&&!bWarned){bWarned=true;if(M->UI)M->UI->Toast(StatusLine(),5);}
  if(!bWasHot&&Hot())
@@ -333,7 +395,7 @@ void FS47TruckCare::Step(double Dt)
  Metres+=Step;if(Metres<100)return;Metres=0;
  if(bStuck||bFlat)return;
  // a tyre goes on rough ground taken fast: never on the blacktop, seldom at a crawl (no dice for the sand: that is StepGround's)
- if(FMath::FRand()<FlatChance(D->Speed,D->Surface.Kind))
+ if(FMath::FRand()<FlatChance(D->Speed,D->Surface.Kind)*S47GearEdge::FlatK(M->Freeform.Get())) // GEAR-EDGE-20261124: the tires, and the lamps after dark
  {
   bFlat=true;PullSide=FMath::RandBool()?1.:-1.;ThumpIn=.4;
   if(M->Audio)M->Audio->Sfx(TEXT("thudSoft"),FS47Sound{.Gain=1.f,.Rate=.5f});
@@ -349,8 +411,11 @@ void FS47TruckCare::ShowSand()
  UInstancedStaticMeshComponent* Shown=SandShown.Get();
  const FString Area=M->Web->Area();
  double Rx=0,Rz=0;
+ const bool bCountyE=S47CountyMap::IsCountyE(M->Web->GetWorld());
  const bool bArea=Area==TEXT("road")||Area==TEXT("saro")||Area==TEXT("diner")||Area==TEXT("motel");
- const bool bWant=CvSandPatches.GetValueOnGameThread()!=0&&M->IsFreeform()&&bArea&&S47OpenLand::RoadOf(Area,M->Player->Pos.X,M->Player->Pos.Z,Rx,Rz);
+ const bool bWant=!bCountyE&&M->IsFreeform()&&bArea&&S47OpenLand::RoadOf(Area,M->Player->Pos.X,M->Player->Pos.Z,Rx,Rz);
+ ShowMud(Area,bWant&&S47EconFollow::Winch(),Rx,Rz); // ECON-FOLLOW-20261122
+ if(bCountyE){if(Shown){Shown->ClearInstances();Shown->SetVisibility(false);}SandArea.Empty();return;}
  // nothing to lay where neither the wash nor a bed is within reach
  const double ToWash=FMath::Abs(Rx+330+.25*(Rz-500))/FMath::Sqrt(1.0625);
  bool bBedNear=false;
@@ -413,14 +478,84 @@ void FS47TruckCare::ShowSand()
  }
  Shown->SetVisibility(Shown->GetInstanceCount()>0);
 }
+namespace S47TruckCareLocal
+{
+ // ECON-FOLLOW-20261122: a low patch laid on the ground at a road-local point along the slope there, as the sand's (ShowSand), Scale its size.
+ void LayPatch(UInstancedStaticMeshComponent* Ism,const FString& Area,double X,double Z,double Soft,int32 Nth,double Scale)
+ {
+  FVector OnGround=S47OpenLand::FromRoad(Area,X,Z);
+  const double Y=S47FarmWorld::FloorRoad(X,Z);
+  const double Ex=(S47FarmWorld::FloorRoad(X+1,Z)-S47FarmWorld::FloorRoad(X-1,Z))*.5,Ez=(S47FarmWorld::FloorRoad(X,Z+1)-S47FarmWorld::FloorRoad(X,Z-1))*.5;
+  if(!Ism||!FMath::IsFinite(Y)||!FMath::IsFinite(Ex)||!FMath::IsFinite(Ez)||FMath::Abs(Ex)>.25||FMath::Abs(Ez)>.25)return;
+  OnGround.Y=Y-.035;
+  const FVector Normal=S47Three::DirToUE(FVector(-Ex,1,-Ez).GetSafeNormal());
+  const uint32 Hashed=uint32(Nth)*2654435761u;
+  const double Yaw=double(Hashed%360u),Long=FMath::Lerp(5.0,7.5,double((Hashed>>9)%100u)/100.0)*(.7+.3*Soft)*Scale,Wide=FMath::Lerp(3.5,5.0,double((Hashed>>17)%100u)/100.0)*(.7+.3*Soft)*Scale;
+  const FQuat Turn=FQuat::FindBetweenNormals(FVector::UpVector,Normal)*FQuat(FVector::UpVector,FMath::DegreesToRadians(Yaw));
+  Ism->AddInstance(FTransform(Turn,S47Three::ToUE(OnGround),FVector(Long,Wide,.1)),true);
+ }
+}
+void FS47TruckCare::ShowMud(const FString& Area,bool bWant,double Rx,double Rz)
+{
+ // ECON-FOLLOW-20261122: the churned mud round scenario K's water, dark and wet, where it is soft enough to bog the truck (MudAt); laid
+ // again only when the player has gone a way, the area has changed or the trough has moved (it drifts by the day).
+ using namespace S47TruckCareLocal;
+ UInstancedStaticMeshComponent* Shown=MudShown.Get();
+ if(M&&M->Web&&S47CountyMap::IsCountyE(M->Web->GetWorld())){if(Shown){Shown->ClearInstances();Shown->SetVisibility(false);}MudArea.Empty();return;}
+ bool bNear=false;
+ if(bWant)for(const FVector2D& W:MudWater)bNear|=FVector2D::Distance(W,FVector2D(Rx,Rz))<SandReach;
+ if(!bNear){if(Shown&&Shown->IsVisible())Shown->SetVisibility(false);MudArea.Empty();return;}
+ const bool bSameWater=MudLaid[0]==MudWater[0]&&MudLaid[1]==MudWater[1];
+ if(Shown&&MudScene.Get()==M->Web.Get()&&Area==MudArea&&bSameWater&&FVector2D::Distance(MudCentre,FVector2D(Rx,Rz))<SandRelay){if(!Shown->IsVisible())Shown->SetVisibility(true);return;}
+ MudArea=Area;MudCentre=FVector2D(Rx,Rz);MudLaid[0]=MudWater[0];MudLaid[1]=MudWater[1];
+ if(!Shown||MudScene.Get()!=M->Web.Get())
+ {
+  UStaticMesh* Dome=LoadObject<UStaticMesh>(nullptr,SandBall);UMaterialInterface* Lit=LoadObject<UMaterialInterface>(nullptr,SandLit);
+  if(!Dome||!Lit)return;
+  AS47Web* Web=M->Web.Get();
+  auto* Ism=NewObject<UInstancedStaticMeshComponent>(Web,TEXT("ff:mud"));
+  Ism->SetupAttachment(Web->GetRootComponent());Ism->SetMobility(EComponentMobility::Movable);Ism->SetStaticMesh(Dome);
+  UMaterialInstanceDynamic* Mat=UMaterialInstanceDynamic::Create(Lit,Web);
+  Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.2f,.155f,.11f));Mat->SetScalarParameterValue(TEXT("Roughness"),.3f);Mat->SetScalarParameterValue(TEXT("NativeLighting"),1.f);
+  Ism->SetMaterial(0,Mat);Ism->SetCastShadow(false);Ism->SetCollisionEnabled(ECollisionEnabled::NoCollision);Ism->SetCanEverAffectNavigation(false);
+  Ism->RegisterComponent();
+  MudShown=Ism;MudScene=M->Web;Shown=Ism;
+ }
+ Shown->ClearInstances();
+ int32 Laid=0;
+ for(int32 K=0;K<2;++K)
+ {
+  if(FVector2D::Distance(MudWater[K],FVector2D(Rx,Rz))>SandReach+30)continue;
+  // a ring of patches from the water's edge out to where it firms up (the tank is seven metres across, the trough a narrow box)
+  const double Reach=K==0?TankMudReach:TroughMudReach,Edge=K==0?4.:2.;
+  for(int32 P=0;P<14;++P)
+  {
+   const double A=P*(2*UE_DOUBLE_PI/14)+K*.4,Ring=Edge+1.5+(Reach*.55-Edge)*double(P%3)/2.;
+   const FVector2D At=MudWater[K]+FVector2D(FMath::Cos(A),FMath::Sin(A))*Ring;
+   const double Soft=MudAtFor(At.X,At.Y,MudWater,true);
+   if(Soft>=.3)LayPatch(Shown,Area,At.X,At.Y,Soft,++Laid,.7);
+  }
+ }
+ Shown->SetVisibility(Shown->GetInstanceCount()>0);
+}
+double FS47TruckCare::WheelTime() const{return WheelMinutes*S47GearEdge::HandsK(M?M->Freeform.Get():nullptr);}
 double FS47TruckCare::DigTime() const
 {
- return M&&M->Freeform&&M->Freeform->InventoryCount(TEXT("rope"))>0?RopeDigMinutes:DigMinutes;
+ // GEAR-EDGE-20261124: the bed rack's tools to hand, the work lights after dark (S47GearEdge::HandsK; 1 with s47.gear.Edge 0)
+ return (M&&M->Freeform&&M->Freeform->InventoryCount(TEXT("rope"))>0?RopeDigMinutes:DigMinutes)*S47GearEdge::HandsK(M?M->Freeform.Get():nullptr);
 }
-bool FS47TruckCare::DigOut()
+bool FS47TruckCare::WinchFitted() const
+{
+ static const FString Kit(TEXT("truck_winch"));
+ return S47EconFollow::Winch()&&M&&M->Freeform&&M->Freeform->HasKit(Kit);
+}
+bool FS47TruckCare::DigOut(){return GetOut(false);}
+bool FS47TruckCare::WinchOut(){return CanWinch()&&GetOut(true);}
+bool FS47TruckCare::GetOut(bool bWinch)
 {
  if(!bStuck||!M||!M->Freeform||!M->World)return false;
- const bool bRope=M->Freeform->InventoryCount(TEXT("rope"))>0;const double Minutes=DigTime();
+ // ECON-FOLLOW-20261122: the winch, or the spade (with the come-along when there is one)
+ const bool bRope=!bWinch&&M->Freeform->InventoryCount(TEXT("rope"))>0;const double Minutes=bWinch?S47EconFollow::WinchMinutes:DigTime();
  // STUCK-GRACE-20261109: where it stands, how far firm ground is and which way; the way it came in, when that is near enough.
  double Rx=0,Rz=0,Fx=0,Fz=0;bool bAt=false;
  if(M->Web)
@@ -429,8 +564,8 @@ bool FS47TruckCare::DigOut()
   const FVector P=T?T->Position:(M->Player?M->Player->Pos:FVector::ZeroVector);
   bAt=(T||M->Player)&&S47OpenLand::RoadOf(M->Web->Area(),P.X,P.Z,Rx,Rz);
  }
- const bool bSoftHere=bAt&&SandAt(Rx,Rz)>=.15;
- bool bFirm=bSoftHere&&FirmNear(Rx,Rz,Fx,Fz);
+ const bool bSoftHere=bAt&&SoftAt(Rx,Rz)>=.15;
+ bool bFirm=bSoftHere&&FirmNearBy(Rx,Rz,Fx,Fz,[this](double X,double Z){return SoftAt(X,Z);});
  bool bBack=false;
  if(bSoftHere&&LastFirm.X<1e8)
  {
@@ -444,18 +579,37 @@ bool FS47TruckCare::DigOut()
  // past sixty only "a good way off". Where nothing was measured (no road position), nothing said of the ground.
  const int32 Yards=int32(FMath::Max(5.,FMath::RoundToDouble(FirmM*1.0936/5)*5));
  const FString HowFar=Yards>60?FString(TEXT("a good way off to the")):FString::Printf(TEXT("about %d yards"),Yards);
+ // (ECON-FOLLOW-20261122: winched out there is no brush under the wheels; and mud is mud)
+ const TCHAR* const Holds=bWinch?TEXT("it will hold"):TEXT("the brush will hold");
  const FString Way=!bAt?FString():!bSoftHere?FString(TEXT(" It stands on firm ground."))
-  :bFirm?FString::Printf(TEXT(" Firm ground %s %s%s: take it there gently, the brush will hold that far."),*HowFar,*WayTo(Rx,Rz,Fx,Fz),bBack?TEXT(", back the way you came"):TEXT(""))
-  :FString(TEXT(" Sand all round: keep it moving, gently, and the brush will hold a while."));
- if(M->UI)M->UI->Toast((bRope?FString::Printf(TEXT("%.0f minutes: the spade, then the come-along on a fence post, a click at a time. It comes out."),Minutes):FString::Printf(TEXT("%.0f minutes with the spade and some brush under the wheels. It comes out."),Minutes))+Way,8);
- UE_LOG(LogTemp,Display,TEXT("S47: truck: dug out%s, grace %.0f s and %.0f m"),bSoftHere?*FString::Printf(TEXT(" in sand, firm ground %.0f m %s"),FirmM,*WayTo(Rx,Rz,Fx,Fz)):TEXT(" on firm ground"),GraceSeconds,GraceNeed);
+  :bFirm?FString::Printf(TEXT(" Firm ground %s %s%s: take it there gently, %s that far."),*HowFar,*WayTo(Rx,Rz,Fx,Fz),bBack?TEXT(", back the way you came"):TEXT(""),Holds)
+  :FString::Printf(TEXT(" %s all round: keep it moving, gently, and %s a while."),bInMud?TEXT("Mud"):TEXT("Sand"),Holds);
+ if(bWinch)
+ {
+  // ECON-FOLLOW-20261122: the winch's run, heard: its motor (the array's own servo whine), the engine labouring, the hook coming off the
+  // post; a noise out there where the truck stands, and in the dark their attention.
+  const FS47Truck* Tk=M->World->TruckHere();
+  const FVector Here=Tk?Tk->Position:(M->Player?M->Player->Pos:FVector::ZeroVector);
+  if(M->Audio){M->Audio->Servo(4.5f,TOptional<FVector>(Here));FS47Sound Hook;Hook.Gain=.45f;Hook.When=4.8f;Hook.At=Here;M->Audio->Sfx(TEXT("metalTap"),Hook);}
+  if(FS47EngineSound* Engine=M->World->EngineSound())Engine->Cough(.35);
+  S47Noise::Make(Here,S47EconFollow::WinchLoud,TEXT("the winch"),true);
+  const double Hour=FMath::Fmod(FMath::Max(0.,M->Freeform->Clock()),86400.)/3600.;
+  const bool bDark=M->Freeform->RulesLive()&&FS47Attention::WarnHours(Hour);
+  if(bDark&&M->Freeform->Attention)M->Freeform->Attention->Add(S47EconFollow::WinchAttention,TEXT("the winch whining in the dark"));
+  const TCHAR* Anchor=(int32(FMath::Abs(Rx)+FMath::Abs(Rz))%2)?TEXT("a fence post"):TEXT("a rock");
+  if(M->UI)M->UI->Toast(FString::Printf(TEXT("%.0f minutes: the winch cable out to %s, the motor whining and the cable singing taut. The truck drags itself up out of the %s, a foot at a time."),Minutes,Anchor,bInMud?TEXT("mud"):TEXT("sand"))
+   +(bDark?TEXT(" In the dark that whine carries a long way."):TEXT(""))+Way,8);
+ }
+ else if(M->UI)M->UI->Toast((bRope?FString::Printf(TEXT("%.0f minutes: the spade, then the come-along on a fence post, a click at a time. It comes out."),Minutes):FString::Printf(TEXT("%.0f minutes with the spade and some brush under the wheels. It comes out."),Minutes))+Way,8);
+ UE_LOG(LogTemp,Display,TEXT("S47: truck: %s%s, grace %.0f s and %.0f m"),bWinch?TEXT("winched out"):TEXT("dug out"),bSoftHere?*FString::Printf(TEXT(" in %s, firm ground %.0f m %s"),bInMud?TEXT("mud"):TEXT("sand"),FirmM,*WayTo(Rx,Rz,Fx,Fz)):TEXT(" on firm ground"),GraceSeconds,GraceNeed);
+ bInMud=false;
  M->RequestAutosave();return true;
 }
 bool FS47TruckCare::ChangeWheel()
 {
  if(!bFlat||!M||!M->Freeform)return false;
  if(!M->Freeform->Consume(TEXT("spare"))){if(M->UI)M->UI->Toast(TEXT("The spare is already on. The gas station sells them, or call the county."),5);return false;}
- bFlat=false;M->Freeform->SpendTime(WheelMinutes*60);
+ bFlat=false;M->Freeform->SpendTime(WheelTime()*60); // GEAR-EDGE-20261124
  if(M->UI)M->UI->Toast(TEXT("Jack, lug wrench, spare. The flat goes in the back."),5);
  UE_LOG(LogTemp,Display,TEXT("S47: truck: wheel changed"));M->RequestAutosave();return true;
 }
@@ -466,7 +620,7 @@ bool FS47TruckCare::TopUp()
  if(M->UI)M->UI->Toast(TEXT("You fill the radiator from the can and wait for it to stop ticking."),5);
  UE_LOG(LogTemp,Display,TEXT("S47: truck: radiator topped up"));M->RequestAutosave();return true;
 }
-void FS47TruckCare::Clear(){bStuck=bFlat=false;Bog=0;bHissed=false;bGrace=bAfterRescue=bReWarned=false;GraceT=GraceM=ReturnT=WarnT=0;GraceNeed=GraceMetres;WaterLeft=1;LegMetres=0;bWarned=false;if(M&&M->World){if(bHeldSet)M->World->HoldTruck(0);if(auto* D=M->World->CabDrive();D&&bPowerSet)D->Power=1;}bHeldSet=bPowerSet=false;}
+void FS47TruckCare::Clear(){bStuck=bFlat=false;bInMud=false;Bog=0;bHissed=false;bGrace=bAfterRescue=bReWarned=false;GraceT=GraceM=ReturnT=WarnT=0;GraceNeed=GraceMetres;WaterLeft=1;LegMetres=0;bWarned=false;if(M&&M->World){if(bHeldSet)M->World->HoldTruck(0);if(auto* D=M->World->CabDrive();D&&bPowerSet)D->Power=1;}bHeldSet=bPowerSet=false;}
 bool FS47TruckCare::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
@@ -571,6 +725,27 @@ bool FS47TruckCare::SelfTest(TArray<FString>& Lines)
   double Fx=0,Fz=0;const bool bFound=FirmNear(-330,500,Fx,Fz);
   Check(bFound&&SandAt(Fx,Fz)<.15&&FVector2D::Distance(FVector2D(Fx,Fz),FVector2D(-330,500))<=FirmReach&&WayTo(0,0,0,-10)==TEXT("north")&&WayTo(0,0,10,0)==TEXT("east")&&WayTo(0,0,-7,7)==TEXT("south-west"),
    TEXT("STUCK-GRACE: from the wash's bed firm ground is found within reach, and which way it lies is said in words"));
+ }
+ // ECON-FOLLOW-20261122 (S47EconFollow.h): the mud round scenario K's water, with the winch's switch, and the winch itself.
+ {
+  const FVector2D Waters[2]={FVector2D(-190,1010),FVector2D(240,1740)};
+  const double Edge=MudAtFor(240+3,1740,Waters,true),Tank=MudAtFor(-190,1010+6,Waters,true);
+  Check(Edge>.7&&Edge<=MudTop&&Tank>.7&&MudAtFor(240+3,1740,Waters,false)==0&&MudAtFor(240+TroughMudReach+.5,1740,Waters,true)==0&&MudAtFor(-190,1010+TankMudReach+.5,Waters,true)==0
+   &&MudAtFor(240,1740+FS47Pump::TruckM,Waters,true)==0&&SandAt(240+3,1740)==0&&SandAt(-190,1010+6)==0,
+   TEXT("ECON-FOLLOW: churned mud round the tank and the trough with the winch's switch on, none with it off, none past its reach nor where the truck may stand for scenario K; the sand is as it was"));
+  // from firm, full throttle at a crawl in the deepest mud: it sinks, not on a roll, slower than the wash's deepest sand, heard first
+  double Dug=0,Took=0,Heard=-1;
+  while(Dug<1&&Took<30){Dug=FMath::Clamp(Dug+.05*BogRate(MudTop,1,2,false),0.,1.);Took+=.05;if(Heard<0&&Dug>.2)Heard=Took;}
+  double Fx=0,Fz=0;const bool bFirm=FirmNearBy(240+3,1740,Fx,Fz,[&Waters](double X,double Z){return MudAtFor(X,Z,Waters,true);});
+  Check(Took>4&&Took<9&&Took-Heard>2.5&&bFirm&&MudAtFor(Fx,Fz,Waters,true)<.15&&FVector2D::Distance(FVector2D(Fx,Fz),FVector2D(240+3,1740))<=FirmReach,
+   *FString::Printf(TEXT("ECON-FOLLOW: driven hard at a crawl the deepest mud holds it in %.1f s, the wheels heard %.1f s before; firm ground found within reach"),Took,Took-Heard));
+  FS47TruckCare W(nullptr);W.Begin(nullptr);W.ReadWaters();
+  const bool bMudHere=W.MudAt(243,1740)>.7;
+  W.TestStick();const FString Said=W.Steps(1,2);
+  Check(bMudHere==S47EconFollow::Winch()&&W.SoftAt(243,1740)==FMath::Max(SandAt(243,1740),W.MudAt(243,1740))&&!W.WinchFitted()&&!W.CanWinch()&&!W.WinchOut()&&W.Stuck()&&!W.StuckInMud()
+   &&Said.Contains(TEXT("STUCK IN SAND"))&&Said.Contains(TEXT("Dig it out with the spade"))&&!Said.Contains(TEXT("winch")),
+   TEXT("ECON-FOLLOW: the waters read from the place list; with no winch bought the truck cannot be winched, and the steps are the spade's as before"));
+  Check(S47EconFollow::WinchMinutes<RopeDigMinutes&&RopeDigMinutes<DigMinutes&&MudTop<1,TEXT("ECON-FOLLOW: the winch is quicker than the come-along and the spade; the mud is never as deep as the wash's bed"));
  }
  return OK;
 }
@@ -737,6 +912,24 @@ bool FS47TripCamera::Sees(const FVector& Lens,const FVector& P) const
  const FVector A=S47Three::ToUE(Lens),B=S47Three::ToUE(P);
  return !M->Web->GetWorld()->LineTraceSingleByChannel(Hit,A,B,ECC_Visibility,Q)||Hit.Distance>FVector::Dist(A,B)-60.;
 }
+FS47TripCamera::ECatch FS47TripCamera::Passing(US47Main* M,const FVector& Lens,double Reach,double InLightReach,const TFunctionRef<bool(const FVector&)>& See,FVector& OutAt,FString& OutWhat,bool bPresented,const TFunction<bool(const FVector&)>& Accept)
+{
+ if(!M||!M->Freeform)return ECatch::None;
+ auto& F=*M->Freeform;
+ const auto Flat=[&Lens](const FVector& P){return FVector2D::Distance(FVector2D(P.X,P.Z),FVector2D(Lens.X,Lens.Z));};
+ const auto Takes=[&Accept](const FVector& P){return !Accept||Accept(P);};
+ const bool bShown=!bPresented||(F.Director&&F.Director->PhysicalObjectPresented());
+ if(M->Night&&M->Night->Glimpses)for(const auto& I:M->Night->Glimpses->Individuals())if((!bPresented||I.bRendered)&&Flat(I.Pos)<Reach&&Takes(I.Eye)&&See(I.Eye)){OutAt=I.Eye;OutWhat=FString::Printf(TEXT("body:glimpse%d"),int32(I.Id));return ECatch::Body;}
+ // N1110 (T16-20): a figure the night sent to the station's fences is a body near the lens as well.
+ if(F.Director)for(const TCHAR* Fig:{TEXT("observer"),TEXT("service_presence"),TEXT("feeder_presence"),TEXT("array_presence")})if(F.Director->ActiveEvent()==Fig&&Flat(F.Director->EventAnchor())<Reach&&Takes(F.Director->EventAnchor())&&See(F.Director->EventAnchor()+FVector(0,1.6,0))){OutAt=F.Director->EventAnchor()+FVector(0,1.6,0);OutWhat=FString(TEXT("body:"))+Fig;return ECatch::Body;}
+ if(F.FarmSite)if(const TOptional<FVector> Eye=F.FarmSite->VisitBodyEye();Eye&&Flat(*Eye)<Reach&&Takes(*Eye)&&See(*Eye)){OutAt=*Eye;OutWhat=TEXT("body:farm_visit");return ECatch::Body;}
+ if(F.Taken&&F.Taken->Stage()==FS47Taken::EStage::Flood&&Flat(F.Taken->LightFrom())<InLightReach&&Takes(F.Taken->LightFrom())){OutAt=F.Taken->LightFrom();OutWhat=TEXT("light:taken");return ECatch::Light;}
+ // N1110 (T16-20): a landing that came down within reach leaves its ring on the ground in front of the lens, lit or not.
+ if(F.Director&&bShown&&F.Director->ActiveEvent()==TEXT("landing_trace")&&Flat(F.Director->EventAnchor())<InLightReach&&Takes(F.Director->EventAnchor())){OutAt=F.Director->EventAnchor();OutWhat=TEXT("light:landing_trace");return ECatch::Light;}
+ static const TCHAR* const Lights[]={TEXT("farm_lights"),TEXT("town_lights"),TEXT("dusk_orb"),TEXT("response_lights"),TEXT("flyover"),TEXT("close_pass")};
+ if(F.Director&&bShown)for(const TCHAR* L:Lights)if(F.Director->ActiveEvent()==L&&Flat(F.Director->EventAnchor())<InLightReach&&Takes(F.Director->EventAnchor())&&See(F.Director->EventAnchor())){OutAt=F.Director->EventAnchor();OutWhat=FString(TEXT("light:"))+L;return ECatch::Light;}
+ return ECatch::None;
+}
 void FS47TripCamera::Watch()
 {
  if(!bOut||!M||!M->Freeform||!M->Web||!M->Freeform->RulesLive()||Caught==ECatch::Body)return;
@@ -748,11 +941,10 @@ void FS47TripCamera::Watch()
  if(!(Hour>=19||Hour<FS47NightRhythm::EndHour)||F.Clock()<SetClock)return;
  const FVector Lens=At+FVector(0,.9,0);
  const auto Flat=[&Lens](const FVector& P){return FVector2D::Distance(FVector2D(P.X,P.Z),FVector2D(Lens.X,Lens.Z));};
- TOptional<FVector> Body,Light;
  const double Reach=F.InventoryCount(TEXT("wire"))>0?WireBodyReach:BodyReach;
- if(M->Night&&M->Night->Glimpses)for(const auto& I:M->Night->Glimpses->Individuals())if(Flat(I.Pos)<Reach&&Sees(Lens,I.Eye)){Body=I.Eye;break;}
- // N1110 (T16-20): a figure the night sent to the station's fences is a body near the lens as well.
- if(!Body&&F.Director)for(const TCHAR* Fig:{TEXT("observer"),TEXT("service_presence"),TEXT("feeder_presence"),TEXT("array_presence")})if(F.Director->ActiveEvent()==Fig&&Flat(F.Director->EventAnchor())<Reach&&Sees(Lens,F.Director->EventAnchor()+FVector(0,1.6,0))){Body=F.Director->EventAnchor()+FVector(0,1.6,0);break;}
+ FVector Seen=FVector::ZeroVector;FString What;
+ const ECatch Got=Passing(M,Lens,Reach,LightReach,[this,&Lens](const FVector& P){return Sees(Lens,P);},Seen,What);
+ TOptional<FVector> Body,Light;if(Got==ECatch::Body)Body=Seen;else if(Got==ECatch::Light)Light=Seen;
 
  // T16-20: it only stood watch while this world was the loaded one and the night was going on; that is its cover, in game seconds. A step
  // longer than a normal tick (a sleep, a skip) adds a little, not the whole jump.
@@ -761,16 +953,6 @@ void FS47TripCamera::Watch()
  LastWatch=NowClock;
  // A coyote that really came by, within sight: it is all an animal frame is.
  if(AnimalClock<0&&M->Animals.IsValid())if(FVector Coy;M->Animals->CoyoteWhere(Coy)&&Flat(Coy)<Reach&&Sees(Lens,Coy+FVector(0,.5,0))){AnimalClock=NowClock;UE_LOG(LogTemp,Display,TEXT("S47: trip camera at %s saw a coyote at %.0f"),*Title,AnimalClock);}
- if(!Body&&F.FarmSite)if(const TOptional<FVector> Eye=F.FarmSite->VisitBodyEye();Eye&&Flat(*Eye)<Reach&&Sees(Lens,*Eye))Body=*Eye;
- if(!Body)
- {
-  if(F.Taken&&F.Taken->Stage()==FS47Taken::EStage::Flood&&Flat(F.Taken->LightFrom())<LightReach)Light=F.Taken->LightFrom();
-  // N1110 (T16-20): a landing that came down within reach leaves its ring on the ground in front of the lens, lit or not.
-  if(!Light&&F.Director&&F.Director->ActiveEvent()==TEXT("landing_trace")&&Flat(F.Director->EventAnchor())<LightReach)Light=F.Director->EventAnchor();
-  static const TCHAR* const Lights[]={TEXT("farm_lights"),TEXT("town_lights"),TEXT("dusk_orb"),TEXT("response_lights"),TEXT("flyover"),TEXT("close_pass")};
-  if(!Light&&F.Director)for(const TCHAR* L:Lights)if(F.Director->ActiveEvent()==L&&Flat(F.Director->EventAnchor())<LightReach&&Sees(Lens,F.Director->EventAnchor())){Light=F.Director->EventAnchor();break;}
- }
- const ECatch Got=Body?ECatch::Body:Light?ECatch::Light:ECatch::None;
  if(int32(Got)<=int32(Caught))return;
  Caught=Got;CaughtClock=F.Clock();
  UE_LOG(LogTemp,Display,TEXT("S47: trip camera at %s caught %s at %.0f"),*Title,Got==ECatch::Body?TEXT("a body"):TEXT("a light"),CaughtClock);
@@ -793,7 +975,7 @@ bool FS47TripCamera::Collect()
  // Set and fetched the same night: nothing has had a night to cross it.
  const bool bANight=F.Clock()-SetClock>=3600&&(FS47FreeformSession::NightOf(F.Clock())>Night||(Hour>=FS47NightRhythm::EndHour&&Hour<12));
  FString Page;
- if(!bANight)Page=TEXT("Too soon. The counter reads nothing yet. Taken up again.");
+ if(!bANight)Page=S47TextCritic::T(TEXT("Too soon. The counter reads nothing yet. Picked up again."),TEXT("Too soon. The counter reads nothing yet. Taken up again."));
  else
  {
   const int32 Read=Reading(Caught,SawAnimal());

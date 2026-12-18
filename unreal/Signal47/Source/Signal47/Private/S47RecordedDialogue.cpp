@@ -2,6 +2,7 @@
 #include "S47RecordedDialogue.h"
 
 #include "S47Audio.h"
+#include "S47CB.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -158,7 +159,18 @@ void FS47RecordedDialogue::PlayNext(int32 Gen, int32 I)
 		}
 		ClipLevels.PcmRms = Samples ? FMath::Sqrt(Sum / Samples) : 0;
 	}
-	if (bTelephone)
+	if (bTelephone && Output.Channel == TEXT("walkie"))
+	{
+		// Handset speaker, before the existing level tap and SFX slider. Never alter shared voice PCM.
+		auto Trim = Ctx->CreateGain();
+		Trim->Gain.SetValue(.72);
+		const auto Input = FS47CB::Speaker(Ctx.ToSharedRef(), Trim);
+		Tail->Connect(Input);
+		ExtraNodes.Add(Input);
+		ExtraNodes.Add(Trim);
+		Tail = Trim;
+	}
+	else if (bTelephone)
 	{
 		const FS47PhoneLine Line = A->PhoneLine(); Tail->Connect(Line.Input); ExtraNodes.Append(Line.Nodes);
 		Line.Gain->Disconnect(); Tail = Line.Gain;
@@ -235,18 +247,18 @@ bool FS47RecordedDialogue::SelfTest(TArray<FString>& Lines)
 	Check(!R.ActiveClip(ActiveId, ActiveSeconds) && ActiveId.IsEmpty(), TEXT("stop clears the active face take"));
 	// Render the real routing graph, not just decoded buffers or source state.
 	struct FRendered { FS47DialogueAudioLevels Levels; double Rms = 0; };
-	auto RenderRoute = [](bool bPhone, bool bRadio, TOptional<FVector> At, double RadioGain, double SfxGain) -> FRendered
+	auto RenderRoute = [](bool bPhone, bool bRadio, TOptional<FVector> At, double RadioGain, double SfxGain, bool bWalkie = false, double ToneHz = 1000.) -> FRendered
 	{
 		US47Audio* A2 = NewObject<US47Audio>(); A2->Ctx = FS47AudioContext::Make();
 		A2->Master = A2->Ctx->CreateGain(); A2->Master->Connect(A2->Ctx->Destination);
 		A2->SfxBus = A2->Ctx->CreateGain(); A2->SfxBus->Gain.SetValue(SfxGain); A2->SfxBus->Connect(A2->Master);
 		A2->RadioBus = A2->Ctx->CreateGain(); A2->RadioBus->Gain.SetValue(RadioGain); A2->RadioBus->Connect(A2->Master);
 		FS47RecordedDialogue D(A2, TEXT("ensemble"), {}, [bPhone](const FS47RadioClip&) { return bPhone; },
-			[bRadio, At](const FS47RadioClip&) { FOutput Out; Out.At = At; Out.bRadioBus = bRadio; return Out; });
+			[bRadio, At, bWalkie](const FS47RadioClip&) { FOutput Out; if (bWalkie) Out.Channel = TEXT("walkie"); Out.At = At; Out.bRadioBus = bRadio; return Out; });
 		D.SetLevelDiagnostics(true);
 		FS47RadioClip Clip; Clip.Id = TEXT("selftest-route"); Clip.Text = TEXT("Synthetic routing test.");
 		const auto B = A2->Ctx->CreateBuffer(1, 9600, 48000);
-		for (int32 F = 0; F < B->Length(); ++F) B->GetChannelData(0)[F] = 0.25f * FMath::Sin(2.0 * PI * 1000 * F / 48000);
+		for (int32 F = 0; F < B->Length(); ++F) B->GetChannelData(0)[F] = 0.25f * FMath::Sin(2.0 * PI * ToneHz * F / 48000);
 		D.Plan = { Clip }; D.Buffers.Add(Clip.Id, B); D.bPending = true; D.PlayNext(D.Generation, 0);
 		TArray<float> Rendered; Rendered.SetNumZeroed(2048 * 2); A2->Ctx->Render(Rendered.GetData(), 2048);
 		FRendered Result; Result.Levels = D.AudioLevels();
@@ -263,6 +275,15 @@ bool FS47RecordedDialogue::SelfTest(TArray<FString>& Lines)
 	Check(Direct.Levels.SourceSamples > 0 && Direct.Levels.SourceRms > 0.15 && Direct.Rms > 0.15, TEXT("diagnostics measure PCM pulled by the live destination; pause holds and resume advances it"));
 	const auto Receiver = RenderRoute(true, true, {}, 1, 0);
 	Check(Receiver.Levels.Channel == TEXT("radio") && Receiver.Levels.bReceiverFilter && Receiver.Levels.RoutedRms > 0.05 && Receiver.Rms > 0.05, TEXT("a filtered receiver reaches RadioBus even while SfxBus is muted"));
+	// Compare spectral balance, not loudness at the crossover of the two receivers.
+	const auto Handset = RenderRoute(true, false, {}, 1, 1, true, 1500.);
+	const auto WalkieLow = RenderRoute(true, false, {}, 1, 1, true, 450.);
+	const auto PhoneLow = RenderRoute(true, false, {}, 1, 1, false, 450.);
+	const auto MutedWalkie = RenderRoute(true, false, {}, 1, 0, true);
+	Check(Handset.Levels.Channel == TEXT("walkie") && Handset.Rms > .05 && WalkieLow.Rms > 0
+		&& WalkieLow.Rms < Handset.Rms * .6 && WalkieLow.Rms < PhoneLow.Rms * .75,
+		TEXT("walkie emphasizes speech mids and rejects more low end than the telephone"));
+	Check(MutedWalkie.Levels.RoutedRms > .01 && MutedWalkie.Rms == 0, TEXT("walkie respects SFX mute"));
 	const auto MutedRadio = RenderRoute(true, true, {}, 0, 1);
 	Check(MutedRadio.Levels.SourceRms > 0.15 && MutedRadio.Levels.RoutedRms > 0.05 && MutedRadio.Levels.BusGain == 0 && MutedRadio.Rms == 0, TEXT("the radio volume bus controls a filtered recording without losing its source metrics"));
 	const auto Near = RenderRoute(false, false, FVector(0, 0, -1), 1, 1);

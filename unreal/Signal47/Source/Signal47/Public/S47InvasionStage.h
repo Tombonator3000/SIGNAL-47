@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47DevWaves.h"
+#include "S47RainCover.h"
 
 class US47Main;
 class UNiagaraComponent;
@@ -8,6 +9,7 @@ class UPointLightComponent;
 class USceneComponent;
 class USpotLightComponent;
 class UStaticMeshComponent;
+class FS47InvasionChip;
 
 // INVASION-20261116 (Tom 16 Nov: «Modusene må skje om natten, men ikke helt bekmørkt: litt blå tone ... Niagara-UFO-effekter for å
 // gjøre det guffent. Forskjellige væreffekter som skifter mellom bølgene. Skummel musikk, skygge og lys.»). What is round a round of
@@ -34,6 +36,16 @@ public:
  // A wave begins (the blow on the score).
  void WaveBegins(int32 Wave);
  void Stop();
+ // RAIN-INDOOR-20261124: the rain's cover now (for -S47RainShots' log)
+ const S47RainCover::FState& RainCoverNow() const { return RainCover; }
+ // D209-TESTFIX: whether NS_S47_Rain loaded (false: the cover is measured, nothing drawn; the shots show no streaks)
+ bool RainFxOn() const { return RainFx.IsValid(); }
+ // RAIN-STORM-SHOTS-20261125: the rain component is running now (the streaks are being drawn); false when not loaded
+ bool RainFxActive() const;
+ // RAIN-STORM-SHOTS-20261125: test only (-S47RainShots): a floor for the light the rain catches, so the streaks show at night (0 = as the game)
+ void SetTestRainLit(double K) { TestRainLit = FMath::Clamp(K, 0., 1.); }
+ // INVASION-CHIP-20261126: the chip dress plays its own wave-clear jingle (FS47DevWaves leaves its wave_clear sting out then)
+ bool ChipClearJingle() const;
 
  // ---- the pure rules (tested) ----
  // Which weather the live system shows for a wave's weather.
@@ -55,7 +67,7 @@ private:
  int32 WaveNow = 0;
  FString CueNow;
  bool bBegun = false, bOwned = false;
- double Age = 0, NextBolt = 4, CraftK = 0, Spin = 0, Flash = 0;
+ double Age = 0, NextBolt = 4, CraftK = 0, Spin = 0, Flash = 0, TestRainLit = 0;
  S47DevWaves::EWeather WeatherNow = S47DevWaves::EWeather::Num;
  TArray<TWeakObjectPtr<USceneComponent>> Parts;
  TWeakObjectPtr<UStaticMeshComponent> Hull;
@@ -63,9 +75,11 @@ private:
  TArray<TWeakObjectPtr<UPointLightComponent>> RimLights;
  TWeakObjectPtr<UPointLightComponent> BoltLight;
  TWeakObjectPtr<UNiagaraComponent> UfoFx, RainFx;
+ S47RainCover::FState RainCover; // RAIN-INDOOR-20261124: no rain under SARO's roofs, faded out in its rooms
  TArray<TWeakObjectPtr<UNiagaraComponent>> BoltFx, MistFx;
  struct FBolt { TWeakObjectPtr<UNiagaraComponent> Fx; FVector Base = FVector::ZeroVector, Top = FVector::ZeroVector; double Age = 0, Life = .8, Power = 1; };
  TArray<FBolt> Bolts;
+ TSharedPtr<FS47InvasionChip> Chip; // INVASION-CHIP-20261126: the SID music and the bought 8-bit layers (s47.invasion.Chip)
  void Build();
  void SetWeather(S47DevWaves::EWeather W);
  void StepCraft(double Dt, S47DevWaves::EPhase Phase, double BannerLeft);

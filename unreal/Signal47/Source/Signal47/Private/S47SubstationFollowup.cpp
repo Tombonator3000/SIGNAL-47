@@ -1,6 +1,5 @@
 // Unreal-only physical follow-up. The historical T01 result is never rewritten by this cycle.
 #include "S47Substation.h"
-#include "S47Evening.h"
 #include "S47FieldCamera.h"
 #include "S47Flow.h"
 #include "S47Inter.h"
@@ -18,7 +17,6 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "Misc/Guid.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Followup, Log, All);
 
@@ -68,9 +66,8 @@ TArray<FS47Obj> FS47Substation::FollowupOccluders() const
 
 bool FS47Substation::FollowupAvailable() const
 {
- return bReady && bFollowupBuilt && M && M->Story && M->Evening && M->Evening->Enabled() &&
-  (M->Story->ChapterKey == TEXT("ch3") || M->Story->ChapterKey == TEXT("ch4")) &&
-  M->Office && M->Office->HasFieldSheet() && M->Evening->Pack.Flag(TEXT("office_evidence_taken"));
+ // It was open in chapters three and four of the old Story evening only; the chapters went in G2-20261119 (STORY-OUT-20261123).
+ return false;
 }
 
 bool FS47Substation::FollowupCameraContext() const
@@ -229,14 +226,6 @@ void FS47Substation::InstallFollowup()
   [this]
   {
    if (!FollowupAvailable() || !Here()) return;
-   if (!ReferenceMatched()) { M->UI->Toast(TEXT("First identify Dale's standing position against the real reference features."), 4); return; }
-   SyncFollowupFacts();
-   if (const auto* Scene = M->Evening->Pack.CurrentScene())
-   {
-    if (Scene->Id.StartsWith(TEXT("T02_"))) M->Evening->ShowDialogue();
-   }
-   else if (M->Evening->Pack.Flag(TEXT("trafo_anomaly_checked")) || FollowupFiled()) M->UI->Document(FollowupDocument(true));
-   else M->Evening->Trigger(TEXT("T02_CHECKS"));
   }, [] { return FString(TEXT("Keep an incomplete comparison unresolved. The STATION 01 field roll and Nora's route remain available. A verified disagreement also needs its own real reference photograph and return filing at SARO.")); });
  bFollowupBuilt = true;
  InstallField();
@@ -246,22 +235,6 @@ void FS47Substation::InstallFollowup()
 void FS47Substation::StartFollowup()
 {
  if (!FollowupAvailable() || !Here() || !M->UI) return;
- if (bFollowupFiled && FiledResolution == TEXT("verified")) { M->UI->Document(FollowupDocument(true)); return; }
- if (!HasNormalResult()) { M->UI->Toast(TEXT("No physical normal baseline is recorded. Read the journal, run the ordinary local service check and compare its actual lamp first. That new field baseline will be dated now."), 5); return; }
- if (M->Player && FVector2D(M->Player->Pos.X - FollowupReferencePosition().X, M->Player->Pos.Z - FollowupReferencePosition().Z).Size() > FollowupReferenceRadius())
- { M->UI->Toast(TEXT("Stand on the white apron mark beside the culvert before starting a new reference comparison."), 4); return; }
- M->Evening->Pack.ResetFollowupAttempt();
- // A second physical start makes a genuinely new attempt; no stale controls or picture survive it.
- ++AttemptNumber; AttemptId = FString::Printf(TEXT("T02-%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits));
- AttemptAt = M->Story->Clock(); BaselineAt = CompletedAt; BaselineObservedAt = ObservedAt; BaselineStamp = CompletedStamp;
- bReferenceArmed = true; bReferenceMatched = bIsolated = bBackupExcluded = bIndicatorCompared = bLampObserved = bFollowupFiled = false;
- bIsolationResponseSeen = bAuxiliaryPulseSeen = false; ReferenceView.Reset();
- FiledResolution.Empty();
- ReferenceAt = IsolationAt = BackupAt = IndicatorAt = LampAt = FiledAt = 0;
- FollowupRunning = 0; FollowupElapsed = FollowupVisualTime = LampViewSeconds = 0; LampViewMin = TNumericLimits<float>::Max(); LampViewMax = 0; FollowupPhoto.Reset();
- SyncFollowupFacts(); Apply(); M->RequestAutosave();
- M->UI->Toast(TEXT("Match the culvert, both white bands on the reference post, the nearest power pole, its two outer conductors and fence corner. Use the camera from the standing mark; opening the sheet alone proves nothing."), 6);
- UE_LOG(LogS47Followup, Display, TEXT("S47: T02 physical comparison started attempt=%s baseline=%s"), *AttemptId, *BaselineStamp);
 }
 
 void FS47Substation::StartIsolation()
@@ -366,7 +339,7 @@ void FS47Substation::StepFollowup(double Dt)
    }
    S47J::Set(ReferenceView,TEXT("features"),Features); bReferenceMatched = ReferenceViewValid();
    if (!bReferenceMatched) return;
-   Commit(TEXT("T02_REFERENCE")); SyncFollowupFacts(); M->RequestAutosave();
+   SyncFollowupFacts(); M->RequestAutosave();
    M->UI->Toast(TEXT("Reference matched against the actual culvert, banded reference post, power pole, outer conductors and fence corner. The enclosed test fixture is beside the ordinary service control."), 5);
   }
  }
@@ -420,39 +393,11 @@ void FS47Substation::StepFollowup(double Dt)
 
 void FS47Substation::SyncFollowupFacts()
 {
- if (!M || !M->Evening) return;
- const bool Sheet = M->Office && M->Office->HasFieldSheet();
- const bool Base = Sheet && ReferenceMatched();
- auto& P = M->Evening->Pack;
- P.SetExternal(TEXT("ctx_trafo_isolation_verified"), Base && bIsolated && bIsolationResponseSeen && Time(IsolationAt) && IsolationAt >= ReferenceAt);
- P.SetExternal(TEXT("ctx_trafo_backup_excluded"), Base && bIsolated && bIsolationResponseSeen && bBackupExcluded && bAuxiliaryPulseSeen && Time(BackupAt) && BackupAt >= IsolationAt);
- P.SetExternal(TEXT("ctx_trafo_indicator_checked"), Base && bIsolated && bIsolationResponseSeen && bBackupExcluded && bAuxiliaryPulseSeen && bIndicatorCompared && Time(IndicatorAt) && IndicatorAt >= BackupAt);
- P.SetExternal(TEXT("ctx_trafo_lamp_persists"), Sheet && FollowupControlsValid());
- P.SetExternal(TEXT("ctx_trafo_photo_available"), Sheet && FollowupVerified());
- if (Base) Commit(TEXT("T02_REFERENCE"));
 }
 
 bool FS47Substation::TryFileFollowup()
 {
- if (!M || !M->Player || !M->World || !M->Web || !M->Story || !M->Evening || !M->Office || !M->Office->HasFieldSheet() || M->Mode != US47Main::EMode::Play ||
-  M->World->bDriving || M->World->Area != TEXT("saro") || !M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos) || !ReferenceMatched()) return false;
- if (bFollowupFiled) return false;
- // An unavailable current photograph can invalidate proof, never undo the actual historical filing.
- if (FiledHistory.ContainsByPredicate([this](const S47J::FObj& H) { return S47J::Str(H,TEXT("attemptId")) == AttemptId; })) return false;
- const bool Verified = FollowupVerified() && M->Evening->Pack.Flag(TEXT("trafo_anomaly_checked"));
- if (!Verified && !M->Evening->Pack.Flag(TEXT("field_followup_unresolved"))) return false;
- bFollowupFiled = true; FiledResolution = Verified ? TEXT("verified") : TEXT("unresolved"); FiledAt = M->Story->Clock();
- const FS47Doc D = FollowupDocument();
- auto History = S47J::New(); S47J::Set(History,TEXT("attemptId"),AttemptId); S47J::Set(History,TEXT("resolution"),FiledResolution); S47J::Set(History,TEXT("filedAt"),FiledAt);
- S47J::Set(History,TEXT("baselineStamp"),BaselineStamp); S47J::Set(History,TEXT("referenceAt"),ReferenceAt); S47J::Set(History,TEXT("photoId"),FollowupPhoto ? FollowupPhoto->Photo.Id : FString());
- S47J::Set(History,TEXT("cardTitle"),D.Title); S47J::Set(History,TEXT("cardStamp"),D.Stamp); S47J::Set(History,TEXT("cardPage"),D.Page); FiledHistory.Add(History);
- // Only NEW physical filing reissues the canonical card. Prior dated paper metadata stays in history.
- M->Story->AddDoc(D);
- M->Story->Note(Verified ? TEXT("Caliche Junction follow-up and its original reference photograph filed at SARO. Under the recorded local controls, the marked lamp and service result disagreed. Cause unknown.")
-  : TEXT("Caliche Junction reference-bound follow-up filed UNRESOLVED at SARO. Missing checks and photograph limitations are retained; this gives no confirmed-anomaly credit."));
- M->RequestAutosave();
- UE_LOG(LogS47Followup, Display, TEXT("S47: T02 physical return filing attempt=%s resolution=%s photo=%s clock=%.3f"), *AttemptId, *FiledResolution, FollowupPhoto ? *FollowupPhoto->Photo.Id : TEXT("none"), FiledAt);
- return true;
+ return false;
 }
 
 FS47Doc FS47Substation::FiledFollowupDocument(bool bIncludePhoto) const
@@ -568,7 +513,7 @@ void FS47Substation::BeginFollowup(const S47J::FObj& O)
 TArray<FS47Task> FS47Substation::FollowupTasks() const
 {
  if (!FollowupAvailable() && AttemptId.IsEmpty()) return {};
- const bool Decision = M && M->Evening && (M->Evening->Pack.Flag(TEXT("trafo_anomaly_checked")) || M->Evening->Pack.Flag(TEXT("field_followup_unresolved")));
+ constexpr bool Decision = false;
  return {{TEXT("Retain a physically compared normal local inspection baseline"), HasNormalResult()},
   {TEXT("Match Dale's sheet at the culvert mark: banded reference post, nearest power pole, outer conductors and fence corner"), ReferenceMatched()},
   {TEXT("Complete and observe the enclosed local isolation response"), bIsolated && bIsolationResponseSeen},
@@ -578,20 +523,6 @@ TArray<FS47Task> FS47Substation::FollowupTasks() const
   {TEXT("Expose a separate T02 instant-back from the matched view (required for a verified result)"), FollowupVerified()},
   {TEXT("Review the physical follow-up; keep missing evidence unresolved"), Decision},
   {TEXT("File this follow-up once in SARO's control-room shift folder; STATION 01 and Nora remain available"), FollowupFiled()}};
-}
-
-FString FS47Substation::FollowupObjective() const
-{
- if (!Here() || !FollowupAvailable()) return FString();
- if (FollowupFiled()) return FiledResolution == TEXT("verified") ? TEXT("T02 // CONTROLLED FOLLOW-UP FILED. CONTINUE THE STATION 01 CASE") : TEXT("T02 // UNRESOLVED CARD FILED. THE MAIN CASE CONTINUES; A NEW PHYSICAL COMPARISON REMAINS OPTIONAL");
- if (!HasNormalResult()) return TEXT("CALICHE JUNCTION // READ THE JOURNAL, RUN THE ORDINARY CHECK AND COMPARE THE MARKED LAMP FOR A DATED BASELINE");
- if (!ReferenceMatched()) return TEXT("T02 // STAND ON THE WHITE MARK BY THE CULVERT AND MATCH DALE'S SHEET TO THE BANDS, POLE, OUTER CONDUCTORS AND FENCE CORNER");
- if (!bIsolated) return TEXT("T02 // RUN THE ENCLOSED ISOLATION CONTROL AND WATCH ITS INDEPENDENT RESPONSE");
- if (!bBackupExcluded) return TEXT("T02 // TEST THE SEPARATE AUXILIARY FEED; WATCH ITS PULSE RETURN DARK");
- if (!bIndicatorCompared) return TEXT("T02 // COMPARE THE PANEL WINDOW WITH THE INDEPENDENT ISOLATION FLAG");
- if (!bLampObserved) return TEXT("T02 // RETURN TO THE REFERENCE MARK AND OBSERVE THE MARKED LAMP'S SLOW SEQUENCE");
- if (!FollowupVerified()) return TEXT("T02 // EXPOSE ITS OWN REFERENCE PHOTOGRAPH, OR KEEP THE COMPARISON UNRESOLVED");
- return TEXT("T02 // REVIEW THE LOCAL COMPARISON, THEN FILE ITS CARD AND ORIGINAL PHOTOGRAPH AT SARO");
 }
 
 bool FS47Substation::FollowupSelfTest(TArray<FString>& Lines)

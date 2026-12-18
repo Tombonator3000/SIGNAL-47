@@ -8,13 +8,19 @@ struct FS47MediaStream;
 // Unreal difference: import-audio writes seekable PCM WAVE; only a few decoded chunks are
 // held, with the next chunks read on the thread pool. The output is an ordinary graph node.
 // SIDEBAND-STEMS-ADPCM: IMA ADPCM WAVE (0x11) plays too, behind the same interface; its blocks are decoded where a chunk is read.
+// AUDIO-SIZE-20261119: Ogg Vorbis plays too (what the package carries for media/music and media/radio: Tools/music/media_ogg.py),
+// decoded a chunk at a time where the chunk is read; a seek is exact to the sample, so grouped decks stay together.
 class SIGNAL47_API FS47MediaSource : public FS47AudioNode
 {
 public:
 	explicit FS47MediaSource(const TSharedRef<FS47AudioContext>& InCtx);
 	virtual ~FS47MediaSource() override;
-	// Web names: music/<file>.mp3 or radio/<file>.mp3. An absolute WAVE path also works (tests).
+	// Web names: music/<file>.mp3 or radio/<file>.mp3. An absolute WAVE or Ogg path also works (tests).
 	static TSharedPtr<FS47MediaSource> Open(const TSharedRef<FS47AudioContext>& Ctx, const FString& File);
+	// AUDIO-SIZE-20261119: the file a web name plays from: Content/Audio/Raw/media/<name>.ogg, else <name>.wav (the newer of the
+	// two when both are there); with -S47MediaPcm the 16-bit WAVE first, also from Content/Audio/RawPcm/media where
+	// media_ogg.py puts the PCM aside (that folder is not staged). Empty when there is none.
+	static FString Resolve(const FString& File);
 	bool Play();
 	void Pause(bool bOn = true);
 	void Seek(double Seconds);
@@ -37,6 +43,7 @@ public:
 	static bool Group(const TArray<TSharedPtr<FS47MediaSource>>& Decks);
 	bool Grouped() const { return Sync.IsValid(); }
 	bool Adpcm() const; // the file is IMA ADPCM (S47Adpcm.h), not 16-bit PCM
+	bool Vorbis() const; // the file is Ogg Vorbis (AUDIO-SIZE-20261119)
 	static bool SelfTest(TArray<FString>& Lines);
 	// Self-tests only (the game never waits on the reader): waits up to Seconds of wall clock, polling, until every deck has in
 	// memory the samples its next quantum needs (asking the reader's thread for those it lacks). False if a deck failed or the

@@ -19,6 +19,8 @@ struct FS47CameraSnap
  double Fov=45;                  // the vertical field of view it closes to, degrees (the player's is 70 as made)
  double In=.25,Hold=1.2,Out=.9;  // seconds: the snap toward it, the hold on it, the ease back
  double Shake=0;                 // 0 to 1, the walker's own shake as the snap lands; 0 none
+ bool bNoTurn=false;             // GLANCE-20261130 (S47Glance.h): the field of view only, the look left the player's (the glance's cue)
+ double Reach=1;                 // FORCED-GLANCE-20261203 (S47ForcedGlance.h): the share of the turn toward At (0..1]; 1 all the way, as before
 };
 
 namespace S47CameraMoment
@@ -50,6 +52,8 @@ public:
  bool Start(const FS47CameraSnap& S,FString& Why);
  // The view the player's again at once.
  void Stop();
+ // CASE-SHOT-20261204: the player's input breaks a moment: from where its share stands it eases back over OutSecs (never a cut).
+ void Release(double OutSecs);
  bool Live() const{return bLive;}
  double Age() const{return T;}
 private:

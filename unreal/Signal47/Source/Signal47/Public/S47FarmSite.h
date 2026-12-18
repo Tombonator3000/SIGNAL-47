@@ -7,12 +7,22 @@
 #include "S47IdleLure.h"
 #include "S47FieldChase.h"
 #include "S47NightTiers.h"
+#include "S47HoofPrints.h"
+#include "S47TallOne.h"
+#include "S47PaleOne.h"
+#include "S47HiveMark.h"
+#include "UObject/StrongObjectPtr.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformSession;
 class UStaticMeshComponent;
 class UPrimitiveComponent;
 class ULocalFogVolumeComponent;
+class UDecalComponent;
+class UMaterialInterface;
+class UMaterialInstanceDynamic;
+class UTexture2D;
+class UNiagaraComponent;
 struct FS47EventPlace;
 struct FS47Truck;
 enum class ES47Clip : uint8;
@@ -20,6 +30,26 @@ namespace S47Cast{struct FGround;}
 
 // Freeform only: what the lights leave behind until the next morning, at the farm or a place in town. Pressed
 // ground, a low local haze and an occasional sound from that spot; looking closer keeps a field record.
+// GROUND-FX-20261203 (s47.hive.GroundFx): the site's decals for the four, their instances, the shared maps (held strongly: only the
+// instances point at them, and week 4's char takes them off) and the Niagara pieces. Reset with the scene; Build adds four of each.
+struct FS47GroundFxParts
+{
+ TArray<TWeakObjectPtr<UDecalComponent>> FxPrint,FxHalo; TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> FxPrintMid,FxHaloMid;
+ TStrongObjectPtr<UObject> FxDecalMat,FxWhite,FxFlat,FxDustOrh; bool bFxChar=false; // (the maps are UTexture2D)
+ TStrongObjectPtr<UObject> FxSoilColor,FxSoilNormal,FxSoilOrh; // GROUND-FX2-20261203: the FAB soil scan (S47HiveMark::GroundFxSoilColor ..)
+ uint32 FxKey[4]={}; bool bFxUsed[4]={}; bool bFxScorchLaid[4]={};
+ TWeakObjectPtr<UNiagaraComponent> FxDust,FxEmber; bool bFxNiagaraTried=false;
+ /** Back to nothing made (a new scene: the old one's pieces went with it). */
+ void Reset();
+ /** One mark's two decals and their instances, in order. */
+ void AddMark(UDecalComponent* Print,UMaterialInstanceDynamic* PrintMid,UDecalComponent* Halo,UMaterialInstanceDynamic* HaloMid);
+ /** Exactly four of each: the decals can be drawn. */
+ bool Whole() const;
+ int32 Count() const { return FxPrint.Num() + FxHalo.Num() + FxPrintMid.Num() + FxHaloMid.Num(); }
+ /** The soil scan's three maps are held (the imprint and the dust are dirt, not a flat colour). */
+ bool Soil() const { return FxSoilColor.IsValid() && FxSoilNormal.IsValid() && FxSoilOrh.IsValid(); }
+};
+
 class FS47FarmSite
 {
 public:
@@ -34,6 +64,25 @@ public:
  bool ArmBarn(double Clock,const FVector& Door);
  // Finds open ground beside Point, so the marks are never inside the building they name.
  void Arm(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point);
+ // HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 G): the next Arm lays its first four marks as the Hive's mark (Mk, the
+ // caller's S47HiveMark::For; nothing when not shown): three on the arc at equal steps and the fourth too near and to the side, week 3
+ // the fourth first, 28-29 the fourth's place empty; week 4 (bOnPlayer) the fourth at Own (under the parked truck or where the player
+ // stood) when it is near. Used by that Arm only; any other Arm lies as before.
+ void MarkNext(const S47HiveMark::FMark& Mk,const FVector& Own,bool bOwn){NextMk=Mk;NextOwn=Own;bNextOwn=bOwn;bNextMk=true;}
+ // HIVE-MARK3-20261203 (s47.hive.MarkRest; TOTAL-PAKKE.md 2.4 G, 8.4): the Hive's own fresh marks at a week-3 lure's place, laid at the
+ // catch before anything lands: armed as Arm does, but with nothing coming to them and no second report (the act is what comes). Only
+ // on a site with nothing standing (S47HiveMark::FreshMayArm: not armed, raked, a week case's or a landing's, nor a field visit). A later
+ // Arm at the same place (the landing) keeps their layout (S47HiveMark::FreshKept). Saved ("hmFresh"). False: not laid.
+ bool ArmFresh(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point);
+ // The fresh marks stand at this place (the arrival reads them as the marks it found).
+ bool FreshAt(const FString& InPlace) const;
+ // CASE-HONEST-20261203 (s47.case.Honest): the marks standing now are the Hive's (its fresh marks, or laid as its mark); not a field visit.
+ bool HiveMarked() const{return ClearAt>0&&!bField&&!Raked()&&(bHiveFresh||CurMk.bShow);} // (CurMk is set anew at each Arm; ClearAt 0 once they clear)
+ // HIVE-NEXT-20261203 (s47.hive.LandOnFresh): where the fresh marks stand now (their place, area and middle, three-space); false: none.
+ bool FreshSpot(FString& OutPlace,FString& OutArea,FVector& OutMiddle) const;
+ // ... and nothing stands within NeedM of their middle (walls, props: the arming's own open-ground traces, in the area shown; another
+ // area's ground is not loaded and is taken as it was laid).
+ bool FreshClear(double NeedM) const;
  bool Use();
  FString Label() const;
  bool Armed() const{return ClearAt>0;}
@@ -99,18 +148,53 @@ public:
  void TestFreshPatience(){VisitPatience=120;}
  double VisitPatienceLeft() const{return VisitPatience;}
  double VisitHuntClock() const{return VisitHunt;}
+ // FELT-0212 (s47.farm.HuntFelt; audit 4: «besøksinteresse bygges stille til ett jaktsignal»). A visit's interest builds where it can be
+ // heard and seen, in steps: at a quarter, a half and three quarters of the way to its hunt (HuntStep). The small ones: their hunt clock
+ // against their temper's HuntAfter; the low one and the tall one: how near they have come (ApproachInterest, 40 m to 10 m) while not
+ // yet hunting. Each step once a visit, each stronger: the night goes quiet round the player and the lamp sags (FS47Omen, as the sign
+ // near), a step out there nearer each time, the lamp browning out, the place's radio noise, the breath and the pad. The hunt's own
+ // cues (SayChase) rumble, shake the view and go first in the queue (S47Felt::DangerThought, s47.ui.DangerPriority). A hunt refused
+ // (one a night) is felt too: the steps go off, the night comes back, «It's pulling back.» 0: as before.
+ static bool HuntFeltOn();
+ static int32 HuntStep(double Interest);
+ static double ApproachInterest(double Metres);
+ int32 HuntFeltSteps() const{return HuntFelt;}
+ // HORROR-LADDER-20261202 (horror critique 12; s47.farm.Aftermath 1): a hunt survived leaves the place wrong for the rest of the night:
+ // the crickets do not come back there (a hush on FS47Omen round the place's middle, nothing on the gear), the lamp stutters the next
+ // time it is switched on, and on the drive away the truck's radio carries the place's noise for about twenty seconds. Not saved (a
+ // Continue finds the night as it was). 0: nothing after, as before. The visit's own ladder (s47.felt.*, S47Rumble.h S47Felt) owns the
+ // one ladder while a visit is on here.
+ static bool AftermathOn();
+ // pure: whether a visit that ended this way leaves the aftermath: this very visit hunted the player (bHunted, set as its hunt began;
+ // not a calm visit later the same night, not a visit after a Continue) and did not take them
+ static bool AftermathWith(bool bOn,bool bTaken,bool bHunted);
+ bool AftermathArmed() const{return AfterNight>0;}
+ // pure: how long the night stays wrong after something withdraws (s47.felt.QuietRules: 20 to 40 s by Seed)
+ static double WithdrawLinger(uint32 Seed);
  // D48-20261110: the body out now as the camera can see it (its skinned mesh, only while it is drawn), and the marks standing, drawn.
  UPrimitiveComponent* VisitPhotoBody() const;
  TArray<UPrimitiveComponent*> PhotoMarks() const;
+ // GROUND-FX3-20261204 (N-12; -S47MarkWorldShots): where the Hive's I'th (0..3) mark lies now, three-space on the ground, when it is laid
+ // as the Hive's mark in its line (GroundReads) and is not the gap; also while it is drawn as decals (its wall hidden, so not in PhotoMarks).
+ bool HiveMarkAt(int32 I,FVector& OutThree) const;
+ // PHOTO-DECAL-MARKS-20261204 (s47.hive.PhotoDecalMarks): the Hive's marks drawn as decals now (walls hidden): a box each (engine cm, the
+ // print's extent) and its hidden wall as the part. Nothing with the switch off, the site not shown, or no mark drawn so.
+ void PhotoDecalMarks(TArray<FBox>& OutBoxes,TArray<const UPrimitiveComponent*>& OutParts) const;
  TOptional<FVector> VisitBodyEye() const{return bBodyOut?TOptional<FVector>(BodyAt+FVector(0,VisitWho==1?.6:1.9,0)):TOptional<FVector>();}
  // D45-20261110: the body out now walks at the player and is near (13 m), not held back by a lamp: what the music calls being
  // come at (FS47FieldRadio). Standing off, sitting or walking up from far off is not.
  bool VisitBodyComing() const{return bBodyOut&&bBodyComing;}
+ // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One out now holds its breath while it listens (s47.alien.PaleListen): its rasp is not
+ // heard then (FS47FieldRadio gives the body no voice for that while).
+ bool VisitBodyHoldsBreath() const{return bBodyOut&&PaleOwned()&&Pale.Listening();}
  // N1110 (N1110-7): the door loop's chase has the player now: the body goes, and how it ends is the loop's (gone, or the taking),
  // so it leaves no record of its own here.
  void YieldToDoors(){if(Visit>=1&&Visit<=3)EndVisit(true);}
  // After being taken, no new visit before this clock.
  void SetCalm(double Until){CalmUntil=Until;}
+ // GROUND-FX2-20261203 (-S47MarkWorldShots): the marks' dust settling started now, as the lamp's first fall on them starts it in play.
+ // False: no mark drawn as decals or no dust here.
+ bool TestGroundDust();
  // NEAR-CONTACT-20261117: a test's or F10's readied visit is forced: past the rhythm's two near-contact refusals (FS47Rhythm::May:
  // first_days, near_rare), on any night and hour; everything else still asks. Spent when a visit begins.
  void TestReadyVisit(){Visit=0;VisitDwell=0;bSiteForced=true;ForcedNight=-1;}
@@ -122,6 +206,12 @@ public:
  // PLASTER-CAST-20261114 (S47PlasterCast.h): while the marks stand and are drawn (not raked, not a field visit's open ground), one of
  // the nine pressed marks, and the prints of what came to them (MarksBy) in the middle, as ground a cast can be poured in.
  void CastGround(TArray<S47Cast::FGround>& Out) const;
+ // FARM-HOOVES-20261118 (PLASTER-CAST: «kuspor mangler»): the Alderete cattle walk the pasture round the farm's marks; their hoof
+ // prints (S47HoofPrints) lie in a patch just outside the ring while the marks stand, and are ground a cast can be poured in. The cast
+ // reads a cow's hoof: it closes one explanation. Only at the farm (Place "farm"), not for a field visit, not once raked. Pure.
+ static bool HoovesFor(const FString& InPlace,bool bInField,bool bIsRaked){return InPlace==TEXT("farm")&&!bInField&&!bIsRaked;}
+ static FVector HoofSpot(const FVector& InMiddle){return InMiddle+FVector(7.2,0,1.8);}
+ static FString HoofRef(const FString& InFindingId,int32 Night){return InFindingId+FString::Printf(TEXT("_hooves_d%d"),Night);}
  static int32 DaylightRead(int32 Seed,const FString& InPlace,int32 Day);
  static FString DaylightText(int32 Read,bool bFarm);
  static bool ByDaylight(double Clock);
@@ -197,11 +287,67 @@ public:
  {if(!bOwed||OwedOut<=0||bTaken||!bAway||bHeld||NightHour>=29.)return 0;return NightHour<OwedOut?1:2;}
  // A field visit that begins while an owed slot is pending (Owed > 0: by its own dice or forced) is the night's danger: the slot is taken.
  static bool OwedTakesSlot(int32 Owed){return Owed>0;}
+ // SCEN-WATERTANK-20261121 + SCEN-ARROYO-20261121 (S47MissionTank.h, S47Arroyo.h): a planned visit, a mission's. One at a time: a new plan
+ // is refused while a visit, a taking or another plan's visit is under way, and the plan is cleared when its visit ends (PlanEnded
+ // says how) or by the next Arm. It asks the rhythm as every visit does (one dangerous meeting a night, the near-contact hours,
+ // FS47Taken's gate). Who: 0 the small ones, 1 the low one, 2 the Tall One. The options:
+ //  bBreaksRule: lamp off and still does not help against it, learned or not (FS47RuleBreak once this visit, its fair warning kept),
+ //   and if it reaches a player still standing there it has seen them (the chase's sign first).
+ //  bStages: it comes in short stages (it lowers itself, sprints, slows) and starts further off, in view, so it is seen coming.
+ //  bHighSafe: a player up high over it (FS47Arroyo::UpHigh) is not reached: it stops below, circles, and goes.
+ //  bSits: the tall one sits at its first spot while the player keeps further off than RiseM (PlannedSitting).
+ struct FPlan{int32 Who=-1;bool bBreaksRule=false,bStages=false,bHighSafe=false,bSits=false;double RiseM=0;};
+ // At the armed marks (Arm them first): Visit 0, something may come to them, by the plan's own ways.
+ bool Plan(const FPlan& P);
+ // As a field visit at Spot (the area's x, z: no marks; marks elsewhere stand as they were), named InTitle. Its body is out first at
+ // Spot, when that is not in the player's view (after PlannedPopAfter seconds of the warning wherever it is). bForced is a test's.
+ // False: refused; nothing changed.
+ bool PlannedVisit(const FPlan& P,const FString& InTitle,const FVector& Spot,bool bForced=false);
+ // A planned visit is under way (begun, not ended).
+ bool HasPlan() const{return PlanNow.Who>=0;}
+ bool Planned() const{return bPlanBegan&&PlanNow.Who>=0&&Visit>=1&&Visit<=3;}
+ const FPlan& PlanOf() const{return PlanNow;}
+ // The planned tall one is out and still sitting (it has not shifted its weight yet).
+ bool PlannedSitting() const{return Planned()&&PlanNow.bSits&&bBodyOut&&TallSits();}
+ static constexpr double PlannedPopAfter=18;
+ // The nearest a planned sitter may let the player come before it rises (d162: inside the lamp's 25 m, so it is plainly seen sitting).
+ static constexpr double PlannedRiseMin=12;
+ // 0 none yet (or not planned), 1 it went with nothing taken, 2 the player was taken, 3 it gave up below a player up high, 4 it
+ // ended before a body showed (driven off, gone under a roof in its warning).
+ int32 PlanEnded() const{return PlanEnd;}
+ bool PlanBegun() const{return bPlanBegan;}
+ bool PlanRuleBroke() const{return bPlanBroke;}
+ FVector BodyFeetNow() const{return BodyAt;}
+ FS47RuleBreak::EPart RulePart() const{return RuleBreak.Part();}
 private:
+ FPlan PlanNow;
+ int32 PlanEnd=0;
+ bool bPlanBegan=false,bPlanHigh=false,bPlanBroke=false;
+ double PlanHighFor=0;
  US47Main* M=nullptr;
  TWeakObjectPtr<AS47Web> Scene;
  TSharedPtr<uint8> Life;
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Marks,Spots;
+ // GROUND-SEEN-20261203 (s47.hive.GroundReads): the first four marks' darkest core, pressed-up rim and dust (or scorch), laid with them
+ // when they read as the Hive's mark; bGrPainted: that mark's wall carries the readable look (put back to the old disc when it does not)
+ TArray<TWeakObjectPtr<UStaticMeshComponent>> GrCore,GrRim,GrHalo; bool bGrUsed[4]={}; bool bGrPainted[4]={};
+ // the ring's turn (in its steps) chosen for the night's marks at GrTurnAt, kept for that night (saved "hmTurn", "hmTurnN"); -1 none yet
+ int32 GrTurnK=-1,GrTurnNight=0; FVector GrTurnAt=FVector::ZeroVector;
+ // GROUND-FX-20261203 (s47.hive.GroundFx): the four as decals on the ground instead of GroundReads' pieces: each one's imprint and its
+ // dust (week 4 a char), their instances and the imprint's maps (remade when the mark's look or turn changes, FxKey); bFxUsed: that
+ // mark is drawn so (its cylinder and GroundReads' pieces hidden); all of it in Gfx, reset with the scene (FS47GroundFxParts). The dust
+ // settling (once a night a place, when the lamp first falls on the marks; looked for ten times a second) and week 4's ember at the fourth
+ // (its week asked once a night).
+ FS47GroundFxParts Gfx;
+ int32 FxDustNight=-1; FString FxDustPlace; double FxDustAge=-1; int32 FxDustMark=-1; double FxEmberClock=0,FxLookIn=0;
+ int32 FxEmberNight=-1; bool bFxEmberWeek=false,bFxEmberSet=false;
+ void LayGroundFx(int32 FxI,double FxX,double FxY,double FxZ,double FxA,const S47HiveMark::FGroundLook& FxGl,double FxK);
+ void StepGroundFx(double Dt);
+ void StopGroundFx();
+ bool bHiveFresh=false; // HIVE-MARK3-20261203 (ArmFresh)
+ TWeakObjectPtr<UStaticMeshComponent> EarTag; int32 EarNight=0; FString EarPlace; FVector EarAt=FVector::ZeroVector; // HIVE-NEXT-20261203 (s47.hive.EarTag): the tag's piece; the one site it lay at (saved "hmEar", "hmEarPlace", "hmEarAt")
+ bool EarHere() const;
+ S47HiveMark::FMark NextMk,CurMk; FVector NextOwn=FVector::ZeroVector,CurOwn=FVector::ZeroVector; bool bNextOwn=false,bCurOwn=false,bNextMk=false; // HIVE-MARK2-20261203
  TWeakObjectPtr<ULocalFogVolumeComponent> Haze;
  FS47Obj SpotSaro,SpotRoad;
  FString Place,Title,AreaId;
@@ -236,6 +382,50 @@ private:
  bool bFreezeTried=false,bSitsFar=false,bSatLogged=false;
  // LOOP-R3C-20261116: the flash has held it once this visit (FS47FarmSite::FlashSeen)
  bool bFlashHeld=false;
+ // ALIEN-OWNER-20261123 (S47TallOne.h): the Tall One's visit is its one decision owner's, chosen as the visit begins (s47.alien.TallOwner):
+ // its waits, seat, freeze, finger, light and reach from what it knows this frame (TallKnow: its senses' clues, or the true reading
+ // with s47.alien.Contract 0), and unaware it walks to where the player stood when the visit began (TallDrawn). Off: the fields above.
+ FS47TallOne Tall;
+ FS47TallOne::FKnow TallKnow;
+ FVector TallDrawn=FVector::ZeroVector;
+ bool bTallOwned=false,bTallSaidUnseen=false;
+ bool TallHolds=false; // ALIEN-GOALS-20261124: its owner holds it now (FS47TallOne::Pursue), for the log's one line
+ bool TallOwned() const{return bTallOwned&&VisitWho==2;}
+ bool TallSits() const{return TallOwned()?Tall.Sitting():bSitsFar;}
+ bool TallFreezeTried() const{return TallOwned()?Tall.TriedFreeze():bFreezeTried;}
+ double TallFreezeLeft() const{return TallOwned()?Tall.FreezeSecondsLeft():FreezeLeft;}
+ double TallShhLeft() const{return TallOwned()?Tall.ShhSecondsLeft():ShhLeft;}
+ FS47TallOne::FKnow TallKnowNow(const FVector& Feet,bool bSeen,const TOptional<FVector>& Heard,FS47FieldChase::EBy By) const;
+ // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's visit (kind 1, the low one) is its one decision owner's, chosen as the visit begins
+ // (s47.alien.PaleOwner): its light over a roof, its reach and its rush from what it knows this frame (PaleKnow: its senses' clues, or the
+ // true reading with s47.alien.Contract 0), unaware it walks to where the player stood when the visit began (PaleDrawn), a flash's hold
+ // and its listen where it lost the player are its own. Off: the site's old reads.
+ FS47PaleOne Pale;
+ FS47PaleOne::FKnow PaleKnow;
+ FS47PaleOne::FBodyDo PaleDo;
+ FVector PaleDrawn=FVector::ZeroVector;
+ bool bPaleOwned=false,bPaleSaidListen=false;
+ bool PaleOwned() const{return bPaleOwned&&VisitWho==1;}
+ // ANCHOR-FARM-20261203 (S47FarmAnchors.h, s47.anchor.Farm): farm:lamp_edge. At a visit at the farm, the Pale One is put at the edge of
+ // the lamp's light (or on the anchor's Stage) as its body comes out and stands still there for S47FarmAnchors::LampWaitS; its head turns
+ // only while the player is not looking (S47Gaze), then the visit goes on as always. bLampEdge: chosen as the visit begins; bLampEdgeOn:
+ // holding now; LampEdgeBlend: the head's blend back after. LampEdgeDrop: let go (its gaze line) wherever a visit ends or is reset.
+ bool bLampEdge=false,bLampEdgeOn=false,bLampEdgeStage=false;
+ double LampEdgeT=0,LampEdgeHead=0,LampEdgeBlend=0;
+ FVector LampEdgeStage=FVector::ZeroVector;
+ void LampEdgeDrop();
+ // The hold on the body out now that keeps its attention from stepping: the Tall One's freeze, the Pale One's flash hold, or the site's.
+ double HoldLeftNow() const{return TallOwned()?Tall.FreezeSecondsLeft():PaleOwned()?Pale.HeldSecondsLeft():FreezeLeft;}
+ // ALIEN-PROFILE-20261123 (S47AlienProfile.h): how long the body out waits before its legs go or its light comes (the Tall One stands
+ // to be found, the low one gathers itself): its owner's number, from its card (s47.alien.Profiles), or the site's own on the old path.
+ double BodyWaitSeconds() const{return TallOwned()?FS47TallOne::Numbers().WaitSeconds:PaleOwned()?FS47PaleOne::Numbers().WaitSeconds:VisitWho==2?TallStands:1.6;}
+ FS47PaleOne::FKnow PaleKnowNow(const FVector& Feet,bool bSeen,const TOptional<FVector>& Heard,FS47FieldChase::EBy By) const;
+ // Its listen, stepped once a frame with the chase's cue (None with the chase off); true when it said the player's thought for it, in
+ // place of the chase's own line.
+ bool StepPaleListen(double Dt,FS47FieldChase::ECue Cue,bool bChaseOn);
+ // SCEN-WATERTANK-20261121: a planned field visit's first spot (PlannedVisit); false for a plan at the marks
+ bool bPlanAtSpot=false;
+ FVector PlanSpot=FVector::ZeroVector;
  float SitRoll=-1;
  bool bBodyOut=false,bBodyComing=false;
  bool bStallSet=false,bNudged=false,bFalseCall=false;
@@ -294,6 +484,22 @@ private:
  bool bRuleBrokenThisSession=false; // N1110: set at the break, so that a full finding list cannot let it break twice
  // Hunt clock and how long it stays interested. Both slow or quicken with what the player gives it to go on.
  double VisitHunt=0,VisitPatience=120,RadioIn=-1;
+ // FELT-0212: the steps of the visit's interest felt so far (HuntStep), and the wait before the next may come
+ int32 HuntFelt=0;double HuntFeltWait=0;bool bTakeFeltWas=false;
+ void StepHuntFelt(double Dt,double Interest,const FVector& From,const FVector& Feet);
+ void WithdrawFelt(const FVector& From,const FVector& Feet);
+ // HORROR-LADDER-20261202: the felt step itself; the hush before the last (VisitAge it is due at, -1 none); the aftermath (the night it
+ // holds, where, the lamp's next switching on, the drive away), and where the player hid when the hunt let go
+ void HuntFeltTell(int32 Step,const FVector& From,const FVector& Feet);
+ double HuntHushDue=-1;
+ int32 AfterNight=0;FVector AfterAt=FVector::ZeroVector;FString AfterArea;double AfterPostIn=0,AfterLampLeft=-1,AfterRadioLeft=-1;
+ TArray<TSharedPtr<class FS47BufferSourceNode>> AfterRadioSrc;TArray<TSharedPtr<class FS47GainNode>> AfterRadioGain; // the drive away's noise, to stop it
+ void StopAfterRadio();
+ void EndAfterLamp();
+ bool bHuntedVisit=false; // this visit hunted the player (its hunt began)
+ bool bAfterLamp=false,bAfterLampWas=false,bAfterRadio=false,bAfterDroveWas=false,bHidKnown=false;
+ FVector HidAt=FVector::ZeroVector;
+ void StepAftermath(double Dt);
  FVector AttentionFeet=FVector::ZeroVector;
  bool bAttentionFeet=false,bWasDriving=false,bWasRunning=false,bTestHoldHunt=false,bTestNoticed=false,bSawTurn=false,bSawSetTurn=false;
  bool bHabitLampWas=false,bHabitLampUp=false; // EVIDENCE-DOSSIER slice 3: the lamp as it was, and raised this frame (LampRaised, every frame)
@@ -305,7 +511,7 @@ private:
  bool bChaseDriveStart=false,bBeamOnBody=false,bSmallHunting=false,bSmallSearchSaid=false,bSmallGaveUp=false,bChaseRefused=false,bTestSpotted=false;
  TOptional<FVector> ChaseGoal;
  bool ChaseAllowed() const;
- void SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,const FVector& At);
+ void SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,const FVector& At,bool bThought=true);
  bool ChaseSees(const FVector& Feet,bool& bSeen,TOptional<FVector>& Heard,FS47FieldChase::EBy& By);
  bool PutBody(const FVector& Near);
  void StepBody(double Dt,double Speed);
@@ -326,6 +532,8 @@ private:
  bool Build();
  void Show(bool bShow);
  void Layout();
+ FS47HoofPrintCards Hooves; // FARM-HOOVES-20261118
+ void ShowHooves(bool bShow);
  double GroundAt(double X,double Y,double Z) const;
  bool Here() const;
 };

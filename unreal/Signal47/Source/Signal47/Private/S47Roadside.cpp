@@ -75,7 +75,7 @@ void FS47Roadside::LineHum(double, const FS47RoadsideIn& O)
 			const auto Sg = Ctx->CreateGain(); Sg->Gain.SetValue(Def.V); S->Connect(Sg); Sg->Connect(Lp); S->Start(); Oscs.Add(S);
 		}
 		Lfo->Start();
-		const auto Pan = StaticCastSharedPtr<FS47PannerNode>(M->Audio->Spatial(FVector(POLE_X, 8.6, 0), 2.0));
+		const auto Pan = StaticCastSharedPtr<FS47PannerNode>(M->Audio->Spatial(FVector(POLE_X, 8.6, 0), 2.0, M->Audio->OutdoorBus)); // (INDOOR-QUIET-20261120: the outdoor bus)
 		Lp->Connect(Am); Am->Connect(G); G->Connect(Pan);
 		Hum = FHum{ G, Pan, [Oscs, Lfo, G, Pan] { for (const auto& S : Oscs) S->Stop(); Lfo->Stop(); G->Disconnect(); if (Pan) Pan->Disconnect(); } };
 	}

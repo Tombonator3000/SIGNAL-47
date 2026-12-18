@@ -8,6 +8,12 @@ class UPointLightComponent;
 namespace S47CalicheAccess
 {
  void Init(US47Main* Main);
+ void OnTownShown(AS47Web* Web);
+ // Only an explicitly rejected group, never an earlier map without Access actors.
+ bool SouvenirRejected(const AS47Web* Web);
+ // Offset from the original shop in Three metres. False before binding or for another Web.
+ bool SouvenirOffset(const AS47Web* Web,FVector& Out);
+ bool AuditDoors(US47Main* Owner, TArray<FString>& Lines);
  void Update();
  void Save(const S47J::FObj& State);
  void Restore(const S47J::FObj& State);
@@ -21,6 +27,11 @@ namespace S47CalicheAccess
  bool UseDoor(const FString& Id);
  bool IsOpen(const FString& Id);
  double FloorAt(double X,double Z); // NaN outside supported rooms and entry ramps.
+ // TOWN-REMODEL-20261118: the same for one whose feet are at RefY, where a rebuilt building has floors over one another (the Plaza's
+ // projection room): the floor not more than a metre over RefY. Without RefY (above, NaN) a rebuilt building answers with its ground
+ // storey: that is what the day's people and US47World::LandY get, on purpose. The player never asks here for a rebuilt building's
+ // floor: AS47Walker::FloorAt asks AS47Props' floors first, with its own feet's height, and the building's floors are laid there.
+ double FloorAt(double X,double Z,double RefY);
  // Something at a door, with nobody there: the nearest shut one within reach of this place comes open. Three-space metres.
  bool MoveNearestDoor(const FVector& At,double Range);
  // The rooms' own lamps, 1 as built and 0 out.
@@ -31,6 +42,8 @@ namespace S47CalicheAccess
  // ("H08"); and what a home's lamp is at now (the level times whether anyone is home), 0 for none: its windows go by it.
  void AddLamp(const FString& Id,UPointLightComponent* Light,double Lumens);
  double LampLevel(const FString& Id);
+ // LOOK-LIFT-20261118: the town's own level only (a blackout, a flicker), without a room's presence: a rebuilt house's business-hours lights.
+ double TownLampLevel();
  // Test: the middle of a room's floor, by its id or use.
  bool RoomMiddle(const FString& Id,FVector& Out);
  // The room this point is in, by its id. False: none of them.

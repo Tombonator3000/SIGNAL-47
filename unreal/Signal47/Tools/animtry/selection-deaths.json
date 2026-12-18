@@ -1,0 +1,40 @@
+{
+ "_doc": "DEATHANIM-20261208 (Night Shift, Tom 8 Dec: death and hit clips from Free100 on the customer figures, shot bodies stay and are carried out). Read by import_deaths.sh / migrate.py and retarget.py through S47_ANIMTRY_SELECTION. Names only, no licensed data. 'copy' are the package folders taken from the unpacked pack into a throwaway 5.8 project (the skeleton, mesh and materials only so the clips load there; only the two clip folders are copied into Content/Licensed/Free100, the rest is already there from ANIM-TRY). 'clips' maps our clip names to the migrated source sequence; 'kinds' says which are deaths (held at the end, checked to lie on the floor) and which hits (short, played over the figure's own clips). 'targets' are the eight Tripo townsfolk the Night Shift customers, copies and the tall clerk wear.",
+ "dest": "/Game/Licensed/Free100",
+ "copy": ["Characters/Mannequins/Meshes", "Characters/Mannequins/Materials", "Characters/Mannequins/Textures",
+          "Characters/Mannequins/Rigs/PA_Mannequin.uasset",
+          "Characters/Mannequins/Anims/Death", "Characters/Mannequins/Anims/Rifle/HitReact"],
+ "keep": ["Mannequins/Anims/Death", "Mannequins/Anims/Rifle/HitReact"],
+ "moves": {
+  "/Game/Characters/Mannequins": "/Game/Licensed/Free100/Mannequins"
+ },
+ "source_mesh": "/Game/Licensed/Free100/Mannequins/Meshes/SKM_Manny_Simple",
+ "source_skeleton": "/Game/Licensed/Free100/Mannequins/Meshes/SK_Mannequin",
+ "clips": {
+  "death_back": "/Game/Licensed/Free100/Mannequins/Anims/Death/MM_Death_Back_01",
+  "death_front1": "/Game/Licensed/Free100/Mannequins/Anims/Death/MM_Death_Front_01",
+  "death_front2": "/Game/Licensed/Free100/Mannequins/Anims/Death/MM_Death_Front_02",
+  "death_front3": "/Game/Licensed/Free100/Mannequins/Anims/Death/MM_Death_Front_03",
+  "death_left": "/Game/Licensed/Free100/Mannequins/Anims/Death/MM_Death_Left_01",
+  "death_right": "/Game/Licensed/Free100/Mannequins/Anims/Death/MM_Death_Right_01",
+  "hit_light": "/Game/Licensed/Free100/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Lgt_01",
+  "hit_medium": "/Game/Licensed/Free100/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Med_01",
+  "hit_heavy": "/Game/Licensed/Free100/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Front_Hvy_01",
+  "hit_back": "/Game/Licensed/Free100/Mannequins/Anims/Rifle/HitReact/MM_HitReact_Back_Med_01"
+ },
+ "kinds": {"death_back": "death", "death_front1": "death", "death_front2": "death", "death_front3": "death", "death_left": "death",
+           "death_right": "death", "hit_light": "hit", "hit_medium": "hit", "hit_heavy": "hit", "hit_back": "hit"},
+ "extras": {},
+ "gaits": [],
+ "stride": {},
+ "targets": {
+  "attendant": {"mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_attendant", "rig": "tripo23", "first": true},
+  "deputy": {"mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_deputy", "rig": "tripo23", "first": true},
+  "earl": {"mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_earl", "rig": "tripo23", "first": true},
+  "nora": {"mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_nora", "rig": "tripo23", "first": true},
+  "patron": {"mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_patron", "rig": "tripo23", "first": true},
+  "radio_woman": {"mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_radio_woman", "rig": "tripo23", "first": true},
+  "souvenir_man": {"mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_souvenir_man", "rig": "tripo23", "first": true},
+  "waitress": {"mesh": "/Game/Licensed/TripoNPC/Rigged/SK_Tripo_waitress", "rig": "tripo23", "first": true}
+ }
+}

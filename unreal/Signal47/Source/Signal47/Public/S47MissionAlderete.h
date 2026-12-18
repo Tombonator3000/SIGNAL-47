@@ -8,7 +8,11 @@ class UStaticMeshComponent;
 class FS47FarmScares;
 class FS47MissionMine;
 class FS47MissionRock;
+class FS47MissionTank;
+class FS47MissionFeed;
 class FS47FirstOut;
+class US47Audio;
+class FS47AudioNode;
 struct FS47AlbumShot;
 
 // MISSION-ALDERETE-20261115 (→ M1, M3, M7): «Signalet ved Alderete», the first planned mission of the first Freeform night, on the frame in
@@ -26,7 +30,7 @@ struct FS47AlbumShot;
 //  report  at SARO: full with a usable original (the barn's frame and the light in it), provisional with the note, the print in the
 //          dust by the barn or only the light seen. A provisional report waits for the next night's measurement (retry), which brings
 //          a new series without the house again.
-// Farm: Alderete Farm V2 when -S47FarmV2 is on (its kitchen bench and D03); without the flag the v1 house on its ground floor only (the
+// Farm: Alderete Farm V2 (the default; its kitchen bench and D03); with -S47FarmV2Off the v1 house on its ground floor only (the
 // build plan allows ground-floor routes before V2), the same barn, fence and yard. Without the farm's buildings the mission lies dormant.
 // Stand-ins: the note (a paper card), the print (a dark flat patch), the lights (S47StrangeLight's low rig, or plain glowing spheres
 // without it), the voice (the CB's recorded mumble, placed and low-passed), the steps (thudSoft and stepConcrete0 low-passed).
@@ -51,6 +55,10 @@ public:
  void Exposure(bool bOn);
  // NOW rows (done or not) and the map's mark (road-local).
  TArray<TPair<FString,bool>> Rows() const;
+ // ERRAND-AGES-20261124 (s47.loop.ErrandAges, S47LoopDirection.cpp): the mission whose NOW row (Rows) is Row is taken over by Dr. Ward's
+ // office tonight (S47Mission::HandOver: over, provisional, nothing paid). False when no open mission has that row, or it is under way.
+ // bDo false only asks. OutTitle: the mission's title ("The signal at the Alderete place").
+ bool HandOverRow(const FString& Row,int32 Night,bool bDo,FString& OutTitle);
  // LOOP-R3A-20261116: what the first open row pays, as NOW's TONIGHT row says it ("$15 field pay"); empty when it pays nothing more
  FString Gives() const;
  bool Mark(double& OutX,double& OutZ,FString& OutText) const;
@@ -69,8 +77,9 @@ public:
  static const FS47MissionDef& Def();
  // LOOP-R3C-20261116: the Esperanza mine's mark may show at this Alderete phase (none, or done: no mark of Alderete's own).
  static bool EsperanzaMarks(const FString& Phase){return Phase.IsEmpty()||Phase==TEXT("done");}
- // V2 when it is in, else v1's ground floor; false: no barn, nothing.
+ // V2 when it is in, else v1's ground floor; on Caliche_E the baked S47County.Farm buildings; false: no barn, nothing.
  static bool FarmReady();
+ bool IsFarmReady() const;
  // Where things are, road-local (y up): the vantages (0 the pasture fence, 1 the side opening), the lights of each (2: the rear
  // hay door's, for a player close by on the north side), the note.
  static FVector Vantage(int32 Which);
@@ -78,6 +87,12 @@ public:
  static FVector NotePoint();
  static FVector PrintPoint();
  static FVector KitchenPoint();
+ FVector VantageRoad(int32 Which) const;
+ FVector LightRoad(int32 Which,int32 Index) const;
+ FVector NoteRoad() const;
+ FVector PrintRoad() const;
+ FVector KitchenRoad() const;
+ FVector BarnRoadPos(double LocalX,double LocalY,double H=0.) const;
  // FARM-HORROR-20261116 (S47FarmScares.h): the place's own night scenes, saved here as "farm", sharing the event place with these.
  FS47FarmScares* Farm() const{return Scares.Get();}
  // MISSION-ESPERANZA-20261116 (S47MissionMine.h): the second planned mission, opened by this one's report; saved here as "mine". Its
@@ -85,6 +100,12 @@ public:
  FS47MissionMine* Mine() const{return Esperanza.Get();}
  // MISSION-SAUCER-20261116 (S47MissionRock.h): the third, opened by the mine's report and the magnetometer; saved here as "rock".
  FS47MissionRock* Rock() const{return Saucer.Get();}
+ // SCEN-WATERTANK-20261121 (S47MissionTank.h): scenario F, the water tank on the old grade (week three); saved here as "tank".
+ FS47MissionTank* Tank() const{return WaterTank.Get();}
+ // SCEN-FEEDSTORE-20261121 (S47MissionFeed.h): scenario G, the feed store after dark (weeks three and four); saved here as "feed".
+ FS47MissionFeed* Feed() const{return FeedStore.Get();}
+ // SCEN-ARROYO-20261121 (S47Arroyo.h): scenario C, week two's planned mission, saved here as "arroyo".
+ class FS47MissionArroyo* ArroyoMission() const{return Arroyo.Get();}
  // Another mission is open (Alderete's phase or the mine's set and not done): the third waits (pure).
  // LOOP-R6B-20261116 (sekvenstest 2): Alderete's retry (waiting for the next night's measurement) counts as closed here, so a barn that
  // never gives a photograph does not hold Saucer Rock back for good; Alderete's barn mark still wins over the others' (Mark).
@@ -107,6 +128,23 @@ public:
  // FARM-HORROR-20261116 (Tom, d76: «gått inn og ut av låven flere ganger, men ingenting skjedde»): the barn's light seen from inside
  // (the farm's barn_in scene): while the mission sends the player there, it counts as the barn's series seen tonight (to the report).
  void BarnInside();
+ // FIRSTHOUR-20261122 (s47.loop.FirstHour, S47FirstDay.cpp): on the first night the mission does not open at 19:45 but from the array's
+ // burst (FS47Happenings, array_burst), straight in the farm phase with the burst's log as its fix (the Fix ring at the farm, nobody's
+ // name on it), and NOW says only that the fix is the red circle on the field map until the place has been looked at. By the farm
+ // (within 120 m), that night only and in the dark after the burst, the truck's radio wakes with the same three pulses (on foot: the
+ // carried walkie), once, and a few seconds after the barn answers in threes (the night's one FLARES hit); a small figure stands in the
+ // hay door while the barn's series runs and the player is at the fence. Until 22:30 the burst holds the opening (a player out on foot
+ // then gets the mission the old way). bRadio: the burst came on the truck's radio (the farm's wake within RadioQuiet does not repeat it).
+ bool OpenFromBurst(double Clock,bool bRadio=false);
+ bool BarnRoad(FVector2D& Out) const{return AnchorAt(TEXT("barn"),Out);}
+ bool AnchorRoad(const FString& Anchor,FVector2D& Out) const{return AnchorAt(Anchor,Out);}
+ // Within Radius of the farm's yard, road-local, the truck's place when driving (no string made: the world's own area).
+ bool NearFarm(double Radius) const;
+ bool BarnAnswering() const{return AnswerT>=0;}
+ int32 RadioNightNow() const{return RadioNight;}
+ static const TCHAR* FirstHourRow();
+ // The three short pulses twice (1150 Hz, the first bearing's take), After seconds on, into Dest (unset: the effects bus).
+ static void Pulses(US47Audio* Audio,float After,const TSharedPtr<FS47AudioNode>& Dest=nullptr);
  // Tests and F10.
  const FS47MissionState& State() const{return St;}
  void ResetForTest(const FString& Phase);
@@ -131,6 +169,13 @@ private:
  int32 SeriesNo=0,Vantaged=-1,LastWait=-1;
  double Show[4]={0,0,0,0};
  double DaleOpensIn=0; // LOOP-R3A-20261116: seconds until Dale says the opening on the walkie (not saved)
+ // FIRSTHOUR-20261122: the night the truck's radio woke by the farm (saved as the var "radioNight"), the seconds since it did while the barn
+ // answers (-1: not answering), whether the answer's first blink has come, and the hay door's figure shown now. (Review:) the seconds
+ // since the burst woke the truck's radio (not saved), and the figure tried and not had this scene (not asked again every frame).
+ int32 RadioNight=0;double AnswerT=-1,RadioAgo=1e9;bool bAnswerLit=false,bFigureOn=false,bFigureWant=false,bFigureTried=false;
+ void FirstHourRadio(double Dt);
+ bool HoldForBurst(int32 Night) const;
+ void FirstHourFigure(bool bOn);
  bool bReacted=false,bPhotoThisScene=false,bVoiced=false,bStepped[2]={false,false},bSwept=false,bToldWindow=false;
  // MISSION-LOAD-20261116: the report is filed when the player comes back into SARO's room, not where a load or a start puts them: armed
  // once the player has been outside the room since Begin (a save made at the barn loads at SARO, and must not file the report by itself).
@@ -138,6 +183,9 @@ private:
  TUniquePtr<FS47FarmScares> Scares;
  TUniquePtr<FS47MissionMine> Esperanza; // MISSION-ESPERANZA-20261116
  TUniquePtr<FS47MissionRock> Saucer; // MISSION-SAUCER-20261116
+ TUniquePtr<FS47MissionTank> WaterTank; // SCEN-WATERTANK-20261121
+ TUniquePtr<FS47MissionFeed> FeedStore; // SCEN-FEEDSTORE-20261121
+ TUniquePtr<class FS47MissionArroyo> Arroyo; // SCEN-ARROYO-20261121 (S47Arroyo.h)
  TUniquePtr<FS47FirstOut> Before; // LOOP-R6B-20261116
  void CloseAsProvisional(int32 Night); // LOOP-R6B-20261116
  // FARM-HORROR-20261116: the barn's series also from close by, any side (within NearBarnM with a clear line to one of its lights,

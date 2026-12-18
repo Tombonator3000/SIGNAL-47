@@ -3,11 +3,17 @@
 // has REST UNTIL MORNING as its next step. And the OPS PC's "Wait until <source> is up" from the notebook and from the parked truck,
 // with the same wake (WaitUntil's WakeBefore) and the same refusals (a danger, a hunt, something under way). Nothing here is saved.
 #include "S47Freeform.h"
+#include "S47Attention.h"
 #include "S47FieldRadio.h"
 #include "S47Flow.h"
 #include "S47FreeformCases.h"
 #include "S47FreeformDirector.h"
 #include "S47Kit.h"
+#include "S47NightTally.h"
+#include "S47Happenings.h"
+#include "S47Tension.h"
+#include "S47WeekCase.h"
+#include "S47SpineWeek1.h"
 #include "S47Main.h"
 #include "S47Observing.h"
 #include "S47UI.h"
@@ -18,23 +24,85 @@ namespace
 {
  // LOOP-R7B fix 17 Nov: the end of the shift day the clock is in (the next 08:00)
  double NextShiftMorning(double Clock){return FMath::FloorToDouble((Clock-8*3600.)/86400.)*86400.+86400.+8*3600.;}
+ bool WouldMissFirstTurn(double Now,double Target,bool bPending)
+ {
+  return bPending&&Now<FS47Happenings::FirstTurnLive*3600.&&Target>=FS47Happenings::FirstTurnHour*3600.;
+ }
+ // Before the lead opens, keep the travel margin. Inside the window, only refuse a wait that skips its end.
+ double StoryWakeFor(double WakeAt,double OpensAt,double ClosesAt,double Now,double Target)
+ {
+  if(Now>=ClosesAt||Target<=WakeAt)return -1.;
+  if(WakeAt>Now)return WakeAt;
+  return Target>=(Now<OpensAt?OpensAt:ClosesAt)?Now:-1.;
+ }
 }
-bool FS47FreeformSession::FirstNightRestAt(double AtClock,bool bTutorial,bool bLive,bool bStoryNight)
+FS47FreeformSession::FStoryRest FS47FreeformSession::StoryRest(double Target,ERest Where) const
 {
- // night 1 is 08:00 on day 1 to 08:00 on day 2 (hours 8 to 32 of the clock); its small hours from 02:00. Not on a Story night (Reyes'
- // night is not over at two).
+ FStoryRest Out;
+ if(!S47Tension::NightSpineOn()||!RulesLive()||!Happenings)return Out;
+ const int32 Night=NightOf(WorldClock);
+ if(Night==1&&Where!=ERest::Motel)
+ {
+  const bool bPending=FS47Happenings::Night1On()&&!HasFinding(FS47Happenings::FirstTurnKey)&&!Happenings->BigOwns(1);
+  if(WouldMissFirstTurn(WorldClock,Target,bPending))
+   Out.Refusal=WorldClock<FS47Happenings::FirstTurnHour*3600.
+     ?TEXT("Dale: Not yet. Twenty to one."):TEXT("Dale: Check the dishes first.");
+  return Out;
+ }
+ if(Where!=ERest::Station||InTutorial())return Out;
+ const double NightBase=(Night-1)*86400.;
+ const auto Take=[&](double WakeAt,double OpensAt,double ClosesAt)
+ {
+  const double At=StoryWakeFor(WakeAt,OpensAt,ClosesAt,WorldClock,Target);
+  if(At>=0&&(Out.WakeAt<0||At<Out.WakeAt))Out.WakeAt=At;
+ };
+ // INTEG-FIX-20261201 (s47.spine.Weeks24): night 16's certain sabotage waits for the player at SARO from 23:30; a rest here wakes at it
+ // (the rest past it elsewhere is FS47Attention::SpineSabSkipped, on waking); from 23:30 on the rest is allowed, no trap (small fix)
+ if(Night>14)
+ {
+  if(WorldClock<S47SpineWeek1::SabOpensAt()&&Attention.IsValid()&&Attention->SpineSabPending(Night))Take(S47SpineWeek1::SabOpensAt(),S47SpineWeek1::SabOpensAt(),S47SpineWeek1::SabClosesAt());
+  if(Out.WakeAt>=0&&Out.WakeAt==WorldClock)Out.Refusal=TEXT("Dale: Stay up. Check your next lead.");
+  return Out;
+ }
+ if(Happenings->BigLatest()==0&&!Happenings->BigLive()&&Happenings->BigWakes(Night))
+ {
+  const double BigAt=NightBase+Happenings->BigPlan().Hour*3600.;
+  Take(BigAt-15*60.,BigAt,NightBase+FS47Happenings::BigCloseHour*3600.);
+ }
+ // (TOM-1127-22: only for a lead scheduled tonight and short enough to wake for: 6, 7 and night 2's windmill, SpineLeadWakes)
+ if(const double From=FS47Happenings::SpineLeadFrom(Night);From>=0&&Happenings->SpineLeadWakes(Night))
+ {
+  const double OpensAt=NightBase+From*3600.;
+  Take(OpensAt-15*60.,OpensAt,NightBase+FS47Happenings::SpineLeadUntil(Night)*3600.);
+ }
+ if(WeekCase)
+ {
+  double OpensAt,ClosesAt;
+  if(WeekCase->RestWindow(OpensAt,ClosesAt))Take(OpensAt-35*60.,OpensAt,ClosesAt);
+  // TOM-1127-22 (s47.spine.Week1b): night 4, the rest at SARO ends at 01:55 for the 02:14 line at the desk
+  double LogOpens=0,LogCloses=0;
+  if(WeekCase->ArrayLogWindow(LogOpens,LogCloses))Take(LogOpens-(S47SpineWeek1::LogHour-S47SpineWeek1::LogWakeHour)*3600.,LogOpens,LogCloses);
+ }
+ if(Out.WakeAt==WorldClock)Out.Refusal=TEXT("Dale: Stay up. Check your next lead.");
+ return Out;
+}
+
+bool FS47FreeformSession::FirstNightRestAt(double AtClock,bool bTutorial,bool bLive)
+{
+ // night 1 is 08:00 on day 1 to 08:00 on day 2 (hours 8 to 32 of the clock); its small hours from 02:00.
  const double H=AtClock/3600.;
- return bLive&&!bTutorial&&!bStoryNight&&FMath::IsFinite(H)&&H>=FirstNightRestHour&&H<32.;
+ return bLive&&!bTutorial&&FMath::IsFinite(H)&&H>=FirstNightRestHour&&H<32.;
 }
 bool FS47FreeformSession::FirstNightRest() const
 {
- if(!FirstNightRestAt(Clock(),InTutorial(),RulesLive(),M&&M->Flow&&M->Flow->StoryNight()))return false;
+ if(!FirstNightRestAt(Clock(),InTutorial(),RulesLive()))return false;
  // LOOP-R7B fix 17 Nov: never beside a card that is up or one coming up before the morning (NOW does not say both)
  if(CardsUp()>0)return false;
  {double Up=0;if(NextEveningCard(Up)&&FMath::IsFinite(Up)&&Up<NextShiftMorning(WorldClock))return false;}
  // what stops a rest says so itself: not suggested while it would be refused
  if(Director&&!Director->RestBlock().IsEmpty())return false;
  if(M&&M->OneAtATime())return false;
+ if(S47NightTally::BusyNonLight())return false; // NIGHT-TALLY-20261203 (s47.night.OneTally; 0: never busy): a non-light loud act in progress
  return true;
 }
 
@@ -66,7 +134,8 @@ FString FS47FreeformSession::FieldWaitLabel(bool bTruck) const
 FString FS47FreeformSession::FieldWaitBlock() const
 {
  double At=0;FString Source;const bool bTarget=FieldWaitTarget(At,Source);
- return FieldWaitWhy(RulesLive(),InTutorial(),M&&M->World&&M->World->bDriving,M&&M->OneAtATime(),Director?Director->RestBlock():FString(),M&&M->FieldRadio&&M->FieldRadio->PresenceHunting(),bTarget);
+ // NIGHT-TALLY-20261203 (s47.night.OneTally; 0: as before): a non-light loud act in progress is "something going on", as the one-at-a-time is
+ return FieldWaitWhy(RulesLive(),InTutorial(),M&&M->World&&M->World->bDriving,(M&&M->OneAtATime())||S47NightTally::BusyNonLight(),Director?Director->RestBlock():FString(),M&&M->FieldRadio&&M->FieldRadio->PresenceHunting(),bTarget);
 }
 bool FS47FreeformSession::WaitFromField(double At,bool bTruck)
 {
@@ -85,8 +154,10 @@ void FS47FreeformSession::OpenFieldWait(bool bTruck)
  if(!Why.IsEmpty()){M->UI->Toast(Why,4);return;}
  double At=0;FString Source;if(!FieldWaitTarget(At,Source))return;
  TArray<S47Kit::FW> Rows;
- Rows.Add(S47Kit::Paper(WaitConsequences(At)));
- Rows.Add(S47Kit::Button(TEXT("Wait until the stated time"),[this,At,bTruck]{if(M&&M->UI)M->UI->Close(true);WaitFromField(At,bTruck);},true));
+ const bool bAtStation=!bTruck&&M->Web&&M->Web->Area()==TEXT("saro");
+ Rows.Add(S47Kit::Paper(WaitConsequences(At,bAtStation)));
+ if(!StoryRest(At,bAtStation?ERest::Station:ERest::Field).Refusal)
+  Rows.Add(S47Kit::Button(TEXT("Wait until the stated time"),[this,At,bTruck]{if(M&&M->UI)M->UI->Close(true);WaitFromField(At,bTruck);},true));
  Rows.Add(S47Kit::Button(TEXT("Keep going / do not advance time"),[this]{if(M&&M->UI)M->UI->Close();}));
  M->UI->Open(S47Kit::Shell(M->UI,FieldWaitLabel(bTruck).ToUpper(),S47Kit::Col(Rows),760));
 }
@@ -97,9 +168,32 @@ bool FS47FreeformSession::TempoSelfTest(TArray<FString>& Lines)
  const auto Check=[&](bool B,const TCHAR* Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s tempo: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
  // 1: from 02:00 of night 1 to the morning, and never on another night, in the first shift or outside the rules
  Check(!FirstNightRestAt(25.99*3600.,false,true)&&FirstNightRestAt(26.*3600.,false,true)&&FirstNightRestAt(31.9*3600.,false,true)&&!FirstNightRestAt(32.*3600.,false,true)
-  &&!FirstNightRestAt(50.*3600.,false,true)&&!FirstNightRestAt(27.*3600.,true,true)&&!FirstNightRestAt(27.*3600.,false,false)&&!FirstNightRestAt(27.*3600.,false,true,true),
-  TEXT("LOOP-R7B REST UNTIL MORNING on NOW from 02:00 of night 1 only (not 01:59, not night 2, not in the first shift, not on a Story night)"));
+  &&!FirstNightRestAt(50.*3600.,false,true)&&!FirstNightRestAt(27.*3600.,true,true)&&!FirstNightRestAt(27.*3600.,false,false),
+  TEXT("LOOP-R7B REST UNTIL MORNING on NOW from 02:00 of night 1 only (not 01:59, not night 2, not in the first shift)"));
  Check(FString(FirstNightRestRow()).StartsWith(TEXT("REST UNTIL MORNING"))&&FString(FirstNightRestRow()).Len()<100,TEXT("LOOP-R7B the night-1 rest row leads with REST UNTIL MORNING"));
+ const double Turn=FS47Happenings::FirstTurnHour*3600.;
+ Check(WouldMissFirstTurn(21*3600.,32*3600.,true)&&WouldMissFirstTurn(Turn,32*3600.,true)
+  &&!WouldMissFirstTurn(21*3600.,Turn-1,true)&&!WouldMissFirstTurn(Turn,32*3600.,false)
+  &&!WouldMissFirstTurn(FS47Happenings::FirstTurnLive*3600.,32*3600.,true),
+  TEXT("Night 1 refuses a rest across the unfinished turn and allows short waits, completed turns, and the missed window"));
+ const double Lead=26*3600.,Wake=Lead-35*60.,Close=28*3600.;
+ Check(StoryWakeFor(Wake,Lead,Close,21*3600.,32*3600.)==Wake&&StoryWakeFor(Wake,Lead,Close,Wake,Lead)==Wake
+  &&StoryWakeFor(Wake,Lead,Close,Wake,Lead-1)<0&&StoryWakeFor(Wake,Lead,Close,Lead,Close-1)<0
+  &&StoryWakeFor(Wake,Lead,Close,Lead,Close)==Lead&&StoryWakeFor(Wake,Lead,Close,Close,32*3600.)<0
+  &&StoryWakeFor(Wake,Lead,Lead,Wake,Lead)==Wake&&StoryWakeFor(Wake,Lead,Lead,Lead,32*3600.)<0,
+  TEXT("Station rest stops at the travel margin, protects a pending lead through closing, and allows short waits within its window or after it"));
+ if(S47Tension::NightSpineOn()&&FS47Happenings::Night1On())
+ {
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
+  S.WorldClock=21*3600.;
+  Check(S.WaitConsequences(32*3600.).Contains(TEXT("Not yet"))&&S.WaitConsequences(32*3600.,false).Contains(TEXT("Not yet"))
+   &&!S.StoryRest(32*3600.,ERest::Motel).Refusal&&S.Clock()==21*3600.,
+   TEXT("OPS and field previews explain why rest is blocked without moving the clock; motel rest follows its own schedule"));
+  S.WorldClock=26*3600.;
+  Check(!S.StoryRest(32*3600.,ERest::Station).Refusal&&!S.StoryRest(32*3600.,ERest::Field).Refusal,
+   TEXT("The missed first turn does not prevent station or field rest after 01:30"));
+  S.Stop();
+ }
  // 3: the notebook's and the truck's wait: refused as OPS's is, and only with something to wait for
  Check(FieldWaitWhy(true,false,false,false,FString(),false,true).IsEmpty()
   &&!FieldWaitWhy(true,false,false,false,TEXT("Something is moving along the service yard fence."),false,true).IsEmpty()

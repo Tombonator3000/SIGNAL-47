@@ -150,7 +150,7 @@ FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O,bool bOldLett
 void FS47SaroKnows::Begin(const S47J::FObj& Saved)
 {
  S=LoadState(Saved,M&&M->Freeform&&M->Freeform->Mail&&M->Freeform->Mail->OldCheckPaid());bLive=true; // LOOP-R3C-20261116 (FS47Mail begins first)
- bSynced=false;Look=0;PlotDial=180;
+ bSynced=false;Look=0;PlotDial=180;DropCall(); // NUMBER-CALL-20261117: a call on the line ends with the night it was rung in
  UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: %d of %d traces out, %d met"),S.Fired.Num(),S47SaroKnowsLocal::NClue,S.Met.Num());
 }
 int32 FS47SaroKnows::Today() const{return M&&M->Freeform?FMath::Max(1,M->Freeform->Day()):1;}
@@ -390,18 +390,21 @@ void FS47SaroKnows::NoteExtra(const TCHAR* Id,const TCHAR* Title,const FString& 
 }
 void FS47SaroKnows::CallNumber()
 {
- if(!NumberKnown()||!M||!M->UI||!M->Freeform)return;
+ if(!NumberKnown()||!M||!M->UI||!M->Freeform||CallRun)return;
  const double H=FMath::Fmod(FMath::Max(0.,M->Freeform->Clock()),86400.)/3600.;
  const bool bNight=H>=20.||H<6.;const int32 Day=Today();
  // LOOP-R5A-20261117: three answers over several nights (the voice about April; breathing; after the check, another voice), then dead
  const ECall C=CallOutcome(bNight,S.Calls,S.CallDay,Day,S.Check);
+ // NUMBER-CALL-20261117: heard first, on the handset (S47NumberCall.cpp); it counts at its Commit beat (CommitCall), the paper after
+ BeginCall(C,Day);
+}
+void FS47SaroKnows::CommitCall(ECall C,int32 Day,int32 Check)
+{
  if(C==ECall::April||C==ECall::Breath||C==ECall::Second){++S.Calls;S.CallDay=Day;}
- FS47Doc D;D.Id=TEXT("saro-call");D.Title=TEXT("The number on the back of the contract");D.Kind=TEXT("hand");D.Page=CallWords(C,S.Check);D.Transcript=D.Page;
  if(!NumberCalled()){S.Fired.Add(IdOf(EClue::Number),Day);Meet(EClue::Number,Day);}
  else if(C==ECall::April||C==ECall::Breath||C==ECall::Second)Note(EClue::Number);
- UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: the number rung, answer %d, calls %d, day %d"),int32(C),S.Calls,Day);
- M->RequestAutosave();
- M->UI->Document(D);
+ UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: the number rung, answer %d, calls %d, day %d (check %d)"),int32(C),S.Calls,Day,Check);
+ if(M)M->RequestAutosave();
 }
 FS47SaroKnows::ECall FS47SaroKnows::CallOutcome(bool bNight,int32 Calls,int32 CallDay,int32 Today,int32 Check)
 {
@@ -610,7 +613,7 @@ const TCHAR* FS47SaroKnows::ThreadTitle(EClue C)
   case EClue::Meridian:return TEXT("Loose thread: MERIDIAN / ROUTING 7");
   case EClue::Contract:return TEXT("Loose thread: a contract with no address");
   case EClue::Number:return TEXT("Loose thread: the number on the back");
-  case EClue::WardAhead:return TEXT("Loose thread: Ward already knew");
+  case EClue::WardAhead:return S47Manus1(TEXT("Loose thread: \"Noted here already\""),TEXT("Loose thread: Ward already knew")); // MANUS-20261129: the telex's words, not the conclusion
   case EClue::Redacted:return TEXT("Loose thread: April's file, blacked out");
   case EClue::NoCar:return TEXT("Loose thread: a car at the gate");
   case EClue::Payment:return TEXT("Loose thread: forty dollars from Account 7");
@@ -627,7 +630,7 @@ FString FS47SaroKnows::ThreadText(EClue C,bool bNight)
   case EClue::Contract:return TEXT("Carbon of a services agreement, in the post, no sender. Contractor: MERIDIAN SYSTEMS GROUP, no address. Access to our records, tapes and originals at any hour, without notice to me. Schedule B: CANDLEWOOD. On the back: OFFICE 505 835-2260, crossed through in pen.");
   case EClue::Number:return NumberThread(bNight?1:0,0);
   case EClue::WardAhead:return TEXT("Telex from Ward's office about a night I have not sent her. Not in a night file, not in a report. \"Noted here already.\"");
-  case EClue::Redacted:return TEXT("April's night file in records, copy 2. Copy 2 goes to ROUTING 7. The operator's name blacked out. CANDLEWOOD on the 7th. Originals collected on the 15th, signed for by somebody blacked out too.");
+  case EClue::Redacted:return S47Manus1On()?TEXT("April's night file in records, copy 2, the copy for ROUTING 7. The operator's name blacked out. CANDLEWOOD on the 7th. Originals collected on the 15th, signed for by somebody blacked out too."):TEXT("April's night file in records, copy 2. Copy 2 goes to ROUTING 7. The operator's name blacked out. CANDLEWOOD on the 7th. Originals collected on the 15th, signed for by somebody blacked out too.");
   case EClue::NoCar:return TEXT("A car at the gate in the middle of the night, lights off, engine running. No plate that I could see. Gone down the service road, still dark. A soft thud by the road after it.");
   case EClue::Payment:return TEXT("Cashier's check No. 0002, Loma Trust Company, forty dollars to the night operator. Remitter: Account 7 (Routing). Memo: services, night file. Clipped slip: No. 0001 to this payee, dated April 11, never presented, voided.");
   case EClue::Codeword:return TEXT("Ledger classifieds, PERSONAL: CANDLEWOOD. \"All accounts closed as of the first of the month. Nothing further to Caliche.\" Signed R.7.");
@@ -642,6 +645,7 @@ TArray<FString> FS47SaroKnows::AllText()
  for(int32 I=0;I<S47SaroKnowsLocal::NClue;++I){Out.Add(ThreadTitle(EClue(I)));Out.Add(ThreadText(EClue(I),true));Out.Add(ThreadText(EClue(I),false));}
  for(const ECall C:{ECall::Tone,ECall::April,ECall::Breath,ECall::Second,ECall::NoAnswer,ECall::Dead})for(const int32 Ch:{1,2})Out.Add(CallWords(C,Ch));
  for(int32 Calls=0;Calls<=3;++Calls)for(const int32 Ch:{1,2})Out.Add(NumberThread(Calls,Ch));
+ Out.Append(CallPlanText()); // NUMBER-CALL-20261117: the call's captions and the papers of a call hung up early
  return Out;
 }
 
@@ -863,5 +867,6 @@ bool FS47SaroKnows::SelfTest(TArray<FString>& Lines)
   Check(bHeld&&bGoes,TEXT("LOOP-R11A: with the telex full the note waits and marks nothing; with room it goes once (as the first note, when that never came)"));
   Full.Stop();Room.Stop();
  }
+ bAll&=CallPlanSelfTest(Lines); // NUMBER-CALL-20261117: the call's beats in order, its length, a hang-up's paper
  return bAll;
 }

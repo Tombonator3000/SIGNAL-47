@@ -5,16 +5,14 @@ static const TCHAR* const S47EventScriptBuiltIn[][2]={
   "version": 1,
   "id": "array_burst",
   "name": "The array catches a burst off the main beam",
-  "notes": "Played by S47Happenings when the burst starts. The code picks the place and the bearing; this file says what the player hears, sees and keeps. Words: {az} {spread} {target} {target_title} {burst_night} {map_key} {clock} {day} {night}.",
+  "notes": "Played by S47Happenings when the burst starts. The code picks the place and the bearing; this file says what the player hears and keeps. PHOTO-OWN-20261120: nothing on the screen and no thought; the bearing is in the finding and on the map for the one who looks (the old line and thought are array_burst_told, played with it only when s47.photo.QuietBurst is 0). Words: {az} {spread} {target} {target_title} {burst_night} {map_key} {clock} {day} {night}.",
   "enabled": true,
   "gates": {},
   "beats": [
     { "at": 0, "do": "map", "place": "{target}" },
     { "at": 0, "do": "tone", "hz": 1400, "secs": 0.05, "gain": 0.06, "wave": "square", "repeat": 6, "every": 0.12 },
     { "at": 0, "do": "printer", "gain": 0.3, "delay": 1, "stop": 3 },
-    { "at": 0, "do": "evidence", "key": "array_burst_d{burst_night}", "text": "At {clock} the array caught a short burst off the main beam, about {az} degrees from SARO, give or take {spread}. The printer ran a line by itself." },
-    { "at": 0.8, "do": "toast", "text": "ARRAY / Off the main beam: about {az} degrees. On your map ({map_key}).", "secs": 5 },
-    { "at": 4.5, "do": "thought", "text": "It's on my map. {target_title}.", "secs": 5 }
+    { "at": 0, "do": "evidence", "key": "array_burst_d{burst_night}", "text": "At {clock} the array caught a short burst off the main beam, about {az} degrees from SARO, give or take {spread}. The printer ran a line by itself." }
   ]
 })S47JSON")},
  {TEXT("town_blackout"),TEXT(R"S47JSON({
@@ -59,20 +57,42 @@ static const TCHAR* const S47EventScriptBuiltIn[][2]={
     { "at": 5.6, "do": "evidence", "key": "eyes_window_d{day}", "text": "At {clock} something looked in through the control room window. Two big dark eyes, wet in the light, a hand's width from the glass. Then nothing out there but the night." }
   ]
 })S47JSON")},
+ {TEXT("array_burst_told"),TEXT(R"S47JSON({
+  "version": 1,
+  "id": "array_burst_told",
+  "name": "The array's burst, said out loud (the old way)",
+  "notes": "PHOTO-OWN-20261120. Played by S47Happenings together with array_burst only when s47.photo.QuietBurst is 0: the line on the screen with the bearing and the thought that names the place, as they were before the burst stopped giving the answer. Words: {az} {spread} {target} {target_title} {burst_night} {map_key} {clock} {day} {night}.",
+  "enabled": true,
+  "gates": {},
+  "beats": [
+    { "at": 0.8, "do": "toast", "text": "ARRAY / Off the main beam: about {az} degrees. On your map ({map_key}).", "secs": 5 },
+    { "at": 4.5, "do": "thought", "text": "It's on my map. {target_title}.", "secs": 5 }
+  ]
+})S47JSON")},
+ {TEXT("beam_figure_gone"),TEXT(R"S47JSON({
+  "version": 1,
+  "id": "beam_figure_gone",
+  "name": "The figure in the beam is gone",
+  "notes": "PHOTO-OWN-20261120. Played by S47Happenings when the figure at the end of the flashlight beam is gone: with s47.photo.OwnFind 1 only if the player had it in view, a little after it went; with 0 at 5.4 s as before. The thought and the finding that were beam_figure's own. Words: {clock} {day} {night}.",
+  "enabled": true,
+  "gates": {},
+  "beats": [
+    { "at": 0, "do": "thought", "text": "There was somebody standing out there.", "secs": 4 },
+    { "at": 0, "do": "evidence", "key": "beam_figure_d{day}", "text": "At {clock}, out on foot, the flashlight picked out somebody standing dead still at the far end of the beam, twenty-some yards off. When I got the light back on the spot there was nobody." }
+  ]
+})S47JSON")},
  {TEXT("beam_figure"),TEXT(R"S47JSON({
   "version": 1,
   "id": "beam_figure",
   "name": "A figure at the end of the flashlight beam",
-  "notes": "N1110. Played by S47Happenings out on foot with the flashlight on, from dark out in the county and after midnight at SARO (DARK-OUT-20261117, round 12d): at the far end of the beam somebody stands on the land, the view snaps to it, and it is gone. The night goes quiet first (silence), and the code draws the body 3 s later (S47Hap::SilenceLead) and takes it away 1.7 s after that; this file says what the camera, the lamp and the notebook do. Point: figure (its chest). The camera_snap plays only after 02:00 (the code leaves it out earlier: silence and the figure alone). It stands 24 m out. Words: {clock} {day} {night}.",
+  "notes": "N1110. Played by S47Happenings out on foot with the flashlight on, from dark out in the county and after midnight at SARO (DARK-OUT-20261117, round 12d): at the far end of the beam somebody stands on the land, the view snaps to it, and it is gone. The night goes quiet first (silence), and the code draws the body 3 s later (S47Hap::SilenceLead) and takes it away again; this file says what the sting and the lamp do. PHOTO-OWN-20261120: with s47.photo.OwnFind 1 the camera_snap is its sting only (the view is the player's) and the figure stands up to 6.5 s, gone sooner when the player closes in or fires the flash; with 0 the view snaps to it and it is gone after 1.7 s. The thought and the finding are beam_figure_gone, played by the code once it is gone. Point: figure (its chest). The camera_snap plays only after 02:00 (the code leaves it out earlier: silence and the figure alone). It stands 24 m out. Words: {clock} {day} {night}.",
   "enabled": true,
   "gates": { "tier": "glimpse", "hours": [20, 4.5], "if": ["outdoors", "on_foot"] },
   "beats": [
     { "at": 0, "do": "silence", "secs": 6, "level": 0.03 },
     { "at": 3.3, "do": "camera_snap", "point": "figure", "fov": 42, "in": 0.3, "hold": 1.0, "out": 0.8, "shake": 0.15, "scare": "soft" },
     { "at": 3.4, "do": "light", "kind": "lamp", "strength": 0.5, "secs": 1.6 },
-    { "at": 3.4, "do": "light", "kind": "gear", "strength": 0.3, "secs": 2.5 },
-    { "at": 5.4, "do": "thought", "text": "There was somebody standing out there.", "secs": 4 },
-    { "at": 5.4, "do": "evidence", "key": "beam_figure_d{day}", "text": "At {clock}, out on foot, the flashlight picked out somebody standing dead still at the far end of the beam, twenty-some yards off. When I got the light back on the spot there was nobody." }
+    { "at": 3.4, "do": "light", "kind": "gear", "strength": 0.3, "secs": 2.5 }
   ]
 })S47JSON")},
  {TEXT("dish_lights"),TEXT(R"S47JSON({

@@ -16,6 +16,7 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47Rhythm.h"
+#include "S47SaroLocks.h"
 #include "S47Sneak.h"
 #include "S47Taken.h"
 #include "S47Three.h"
@@ -484,7 +485,13 @@ void FS47DoorVisit::StepVisit(double Dt)
   if(T>=WaitSeconds)
   {
    const double HideRoll=TestHideRoll>=0?double(TestHideRoll):double(FMath::FRand());TestHideRoll=-1;
-   if(S47Sneak::DoorGoesAway(StillFor,HideRoll))
+   // TOM-LOCKS-20261117 (S47SaroLocks): a locked door it does not open; it tries harder, as when held, and goes
+   if(!S47SaroLocks::VisitorMayOpen(S47SaroLocks::LockedNow(M,Target.Key)))
+   {
+    Now=EStage::Holding;T=0;Beat=0;SoundIn=0;PoseDoor(0);
+    UE_LOG(LogTemp,Display,TEXT("S47: door visit: %s is locked; the handle is tried and it goes"),*Target.Key);
+   }
+   else if(S47Sneak::DoorGoesAway(StillFor,HideRoll))
    {
     bHid=true;Now=EStage::Holding;T=1.6;Beat=0;SoundIn=0;PoseDoor(0);
     UE_LOG(LogTemp,Display,TEXT("S47: door visit: nobody moved in there for %.1f s, low and dark; it goes away"),StillFor);

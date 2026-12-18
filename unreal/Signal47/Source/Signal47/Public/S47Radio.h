@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "S47WebAudio.h"
 #include "S47RadioVoice.h"
+#include "S47RadioShows.h"
 #include <limits>
 
 class US47Audio;
@@ -28,6 +29,7 @@ struct FS47RadioSeg
 	double Len = 0;
 	TOptional<double> Duration;
 	bool bSlotted = false;
+	FString Show; // RADIO-SHOWS-20261124: the programme it belongs to (S47RadioShows); empty for the stations' own items
 };
 #ifndef S47_ARCHIVE_PROGRESS
 #define S47_ARCHIVE_PROGRESS
@@ -43,6 +45,9 @@ namespace S47Radio
 	SIGNAL47_API int32 Freq(const FString& Id);
 	SIGNAL47_API FString SayTime(double Clock);
 	SIGNAL47_API double SecsOf(const FString& Text);
+	// REAL-1986-20261108: a line as it may be said on this date (month*100+day; 0 no date: as written). A line naming a real event of
+	// 1986 outside its days (S47LedgerText::RealSayable, the paper's gate) gives its written stand-in.
+	SIGNAL47_API FString OnDate(const FString& Text, int32 MonthDay);
 	SIGNAL47_API TArray<FS47RadioSyllable> Syllables(const FString& Text, double Secs);
 	SIGNAL47_API double DialX(double Freq);
 	SIGNAL47_API TArray<FS47BoyCallTime> BoyCallTimes(FS47Radio& Radio);
@@ -103,6 +108,11 @@ private:
 	int32 LoopAt = 0, Said = -1, SegNo = 0, TrackSkip = -1;
 	// NIGHT-RADIO-20261109: which night and hour of Freeform's Night Line Cfg.Loop holds (Night x 100 + hour), and the hour last seen.
 	int32 BlockKey = -1, BlockHour = -1;
+	// RADIO-CONTENT-20261118: tonight's first call about tonight's own thing, once it was really on the air (its segment came up), so
+	// that the night's second call about it follows only a first (S47NightLine, FS47NightLineIn::TonightFirst).
+	// RADIO-SHOWS-20261124: what this station's programmes were on (S47RadioShows::Pick), and its records since the last one (1230, 1090).
+	S47RadioShows::FRotation ShowsRot; int32 ShowGap = 0;
+	TSharedPtr<FS47RadioSeg> TonightSeg; FString TonightSegKind, TonightAired; int32 TonightSegNight = 0, TonightAiredNight = 0;
 	// STORY-DRIVE-OWN-CAR-20261113: BlockKey while Cfg.Loop is the Story night's evening programme (never a Night Line key: night x 100 + hour).
 	static constexpr int32 StoryEveningKey = 2000000000;
 	void FreeformFixed(double Clock);
@@ -214,7 +224,6 @@ public:
 	double Clock = 0, Time = 0;
 	TFunction<void(const FString&, const FString&, const FString&, TOptional<double>)> OnLine;
 	bool bBoyCalled = false;
-	bool bEveningTimeline = false;
 	// NIGHT-RADIO-20261109: set in Freeform (US47Main::RadioStep), it fills tonight's facts (S47NightLine::Fill), and 1420 is then
 	// Earl's Night Line from eight in the evening to four, made for the night by S47NightLine. Unset: Story's programme as it was.
 	TFunction<bool(FS47NightLineIn&)> NightLineIn;

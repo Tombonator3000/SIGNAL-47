@@ -2,6 +2,7 @@
 #include "Containers/Ticker.h"
 #include "S47PlayLog.h"
 #include "S47Keys.h"
+#include "S47DevWaves.h"
 
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Widgets/Input/SButton.h"
@@ -258,6 +259,11 @@ void US47UI::Filed(const FString& Line)
 	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Filed(Line);
 }
 
+void US47UI::LogTextAuditSummary(const TCHAR* Reason) const
+{
+	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->LogTextAuditSummary(Reason);
+}
+
 void US47UI::ClearExamineTimer()
 {
 	if (ExamineTimer.IsValid()) FTSTicker::RemoveTicker(ExamineTimer);
@@ -312,7 +318,6 @@ void US47UI::HoldToasts(double Secs)
 		return Self.IsValid() && !IsEngineExitRequested() && Self->StepToastHold(Dt);
 	}));
 }
-double US47UI::ToastHeldFor() const { return FMath::Max(0., ToastHoldLeft); }
 bool US47UI::StepToastHold(float Dt)
 {
 	// LOOP-R7A-20261117: the hold runs on the card's clock (SS47Hud ticks the card only while playing with no modal open)
@@ -323,29 +328,43 @@ bool US47UI::StepToastHold(float Dt)
 	HoldTimer.Reset(); // (returning false removes the ticker)
 	TArray<FHeldToast> Due = MoveTemp(HeldToasts);
 	HeldToasts.Reset();
-	for (FHeldToast& T : Due) Toast(T.Text, T.Secs, MoveTemp(T.Clock));
+	for (FHeldToast& T : Due) ToastTagged(T.Text, T.Secs, T.EventId, T.Purpose, MoveTemp(T.Clock));
 	return false;
 }
 
 void US47UI::Toast(const FString& Text, float Secs, TFunction<double()> Clock)
 {
+	ToastTagged(Text, Secs, NAME_None, FS47MessageQueue::EPurpose::Auto, MoveTemp(Clock));
+}
+
+void US47UI::ToastTagged(const FString& Text, float Secs, FName EventId, FS47MessageQueue::EPurpose Purpose, TFunction<double()> Clock)
+{
 	// FEEL-TIERS-20261117: behind a milestone's card a plain line waits its turn (then the queue has it as before)
-	if (ToastHoldLeft > 0. && HoldTimer.IsValid()) { HeldToasts.Add({ Text, Secs, MoveTemp(Clock) }); return; }
+	if (ToastHoldLeft > 0. && HoldTimer.IsValid()) { HeldToasts.Add({ Text, Secs, MoveTemp(Clock), EventId, Purpose }); return; }
+	// INVASION-TOAST-20261124 (Tom 24 Nov: «PHOTO LAB: Collect the field camera…» in INVASION): Freeform's own lines (its tasks, its
+	// guidance, its gear) are not put up while INVASION runs; its own are (FS47DevWaves::FSpeaks). Kept in the play log, marked.
+	if (FS47DevWaves::HoldsToast(US47Main::Get(this))) { S47PlayLog::Note(US47Main::Get(this), TEXT("TOAST (not shown in INVASION)"), Text); return; }
 	S47PlayLog::Note(US47Main::Get(this), TEXT("TOAST"), Text); // PLAYLOG-20261115
-	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, MoveTemp(Clock));
+	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, MoveTemp(Clock), -1, false, EventId, Purpose);
+}
+
+bool US47UI::ToastsQuiet() const
+{
+	const SS47Hud* H = Hud ? Hud->HudWidget() : nullptr;
+	return H && ToastHoldLeft <= 0. && H->ToastsQuiet();
 }
 
 void US47UI::Alert(const FString& Text, float Secs)
 {
 	S47PlayLog::Note(US47Main::Get(this), TEXT("ALERT"), Text); // PLAYLOG-20261115
-	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, {}, int32(FS47MessageQueue::EPri::Danger));
+	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, {}, int32(FS47MessageQueue::EPri::Danger), false, TEXT("alert"), FS47MessageQueue::EPurpose::Danger);
 }
 
-void US47UI::Thought(const FString& Text, float Secs)
+void US47UI::Thought(const FString& Text, float Secs, bool bOnce)
 {
 	if (Text.TrimStartAndEnd().IsEmpty()) return;
 	S47PlayLog::Note(US47Main::Get(this), TEXT("THOUGHT"), Text); // PLAYLOG-20261115
-	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(S47Thought::Line(Text), Secs, {}, int32(FS47MessageQueue::EPri::Thought));
+	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(S47Thought::Line(Text), Secs, {}, int32(FS47MessageQueue::EPri::Thought), bOnce, TEXT("thought"), FS47MessageQueue::EPurpose::Advice);
 }
 
 bool US47UI::LocationCard(const FString& Line1, const FString& Line2, const FString& Line3)
@@ -422,22 +441,18 @@ void US47UI::ClockSeconds(const FString& Text)
 
 void US47UI::Document(const FS47Doc& Doc, TFunction<void()> OnClose)
 {
-	// (open() closes first: the examine timer, stopSpeech, the chapter card; the page's Read document and
-	// Read description boxes are made by the view itself, AS47HUD::ShowDocument, which the prologue's
-	// papers go through too)
+	// (open() closes first: the examine timer and stopSpeech; the page's Read document and Read description
+	// boxes are made by the view itself, AS47HUD::ShowDocument, which the prologue's papers go through too)
 	ClearExamineTimer();
 	StopSpeech();
-	ChapterCard(nullptr);
 	if (Hud) Hud->ShowDocument(Doc, MoveTemp(OnClose));
 }
 
 void US47UI::Open(TSharedRef<SWidget> Widget, TFunction<void()> OnClose)
 {
-	// open() closes what was open first: close(true) clears the examine timer, stops the speech and takes
-	// the chapter card away
+	// open() closes what was open first: close(true) clears the examine timer and stops the speech
 	ClearExamineTimer();
 	StopSpeech();
-	ChapterCard(nullptr);
 	if (Hud) Hud->OpenModal(Widget, MoveTemp(OnClose));
 }
 
@@ -446,7 +461,6 @@ void US47UI::Close(bool bSilent)
 	(void)bSilent;
 	ClearExamineTimer();
 	StopSpeech();
-	ChapterCard(nullptr);
 	if (Hud) Hud->CloseModal();
 	UpdateDescriptionButton();
 }
@@ -467,14 +481,15 @@ void US47UI::Viewfinder(bool bOn, const FS47Viewfinder& V)
 		F.bOk = V.bOk;
 		F.Free = V.bHasFree ? V.FreeText : FString();
 		F.bFreeOk = V.bHasFree && V.bFreeOk;
+		F.Live = V.Live; // FELT-0212
 		F.Hint = V.bTouch ? TEXT("CAMERA: LOWER   SHUTTER: EXPOSE") : S47Keys::Label(TEXT("camera")) + TEXT("  LOWER     ") + S47Keys::Label(TEXT("shutter")) + TEXT("  SHUTTER");
 	}
 	H->Viewfinder(F);
 }
 
-void US47UI::ShutterFlash()
+void US47UI::ShutterFlash(int32 Kind)
 {
-	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->ShutterFlash();
+	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->ShutterFlash(Kind);
 }
 
 void US47UI::Prompt(const FString& Label, const FString& Alt)

@@ -69,7 +69,8 @@ struct SIGNAL47_API FS47Bodycam
 	// MPC_Body, made by import_web.py build_picture with the new M_WebTone; null with older content.
 	static UMaterialParameterCollection* Collection();
 	static bool HasShader();
-	// The three vectors into MPC_Body; nothing is written while they stay as they were.
+	// The three vectors into MPC_Body; nothing is written while they stay as they were. BodyGlow.y is not the caller's: it is
+	// FS47Photo86::EdgeAlign() in every picture mode (NOEDGEHALO-20261123, S47Photo86.h).
 	static void Write(UWorld* World, const FLinearColor& Lens, const FLinearColor& Cam, const FLinearColor& StampV, const FLinearColor& Glow = FLinearColor(0, 0, 0, 0));
 	// MPC_Body has BodyGlow: M_WebTone was rebuilt (S47_ONLY=picture) and draws the bloom and lens flare input.
 	static bool HasGlow();

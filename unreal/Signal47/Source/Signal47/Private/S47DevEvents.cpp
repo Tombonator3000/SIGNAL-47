@@ -9,8 +9,8 @@
 #include "S47HighwayUfo.h"
 #include "S47FreeformDirector.h"
 #include "S47Main.h"
+#include "S47TextFix.h"
 #include "S47Story.h"
-#include "S47StoryDirector.h"
 #include "S47UI.h"
 #include "S47Audio.h"
 #include "S47Web.h"
@@ -26,7 +26,8 @@
 #include "S47Flow.h"
 #include "S47WorldLife.h"
 #include "S47Three.h"
-#include "SS47Dev.h"
+#include "SS47DevMenu.h"
+#include "S47Startup.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/CommandLine.h"
 #include "UnrealClient.h"
@@ -53,14 +54,14 @@ void FS47DevEvents::Add(const FString& Group, const FString& Label, const FStrin
  List.Add({ Group, Label, Note, MoveTemp(Fn) });
 }
 
+void FS47DevEvents::NeedsDevRun(const FString& Label)
+{
+ for (FEvent& Ev : List) if (Ev.Label == Label) Ev.bNeedsDev = true;
+}
+
 void FS47DevEvents::AddFreeform(const FString& Group, const FString& Label, const FString& Note, TFunction<void()> Fn)
 {
  List.Add({ Group, Label, Note, MoveTemp(Fn), true });
-}
-
-void FS47DevEvents::AddStory(const FString& Group, const FString& Label, const FString& Note, TFunction<void()> Fn)
-{
- List.Add({ Group, Label, Note, MoveTemp(Fn), true, true });
 }
 
 void FS47DevEvents::Relabel(const FString& OldLabel, const FString& NewLabel)
@@ -73,7 +74,7 @@ void FS47DevEvents::AddBuiltIn()
  // Freeform's first: in a Freeform night those are the lines asked for, in the order the night has them.
  FreeformLines = MakeShared<FS47DevFreeform>(M);
  FreeformLines->AddEntries(*this);
- const auto Say = [this](const FString& What) { if (M && M->UI) M->UI->Toast(TEXT("Developer event: ") + What, 3); UE_LOG(LogS47DevEvents, Display, TEXT("S47: developer event %s"), *What); };
+ const auto Say = [this](const FString& What) { if (M && M->UI && (!S47TextFixOn() || (M->Flow && M->Flow->bDevRun))) M->UI->Toast(TEXT("Developer event: ") + What, 3); UE_LOG(LogS47DevEvents, Display, TEXT("S47: developer event %s"), *What); };
  Add(TEXT("Station"), TEXT("SARO wall check"), TEXT("WORLD-04 (N1110): are the office walls drawing? Logs the room pieces; the same is logged around every Rest"), [this, Say] { Say(S47SaroWallWatch::Check(M)); });
  // ---- aliens ----
  // Pale: the label reads as it did so far (and Label.StartsWith "Pale" keeps its picture in the contract below).
@@ -97,6 +98,13 @@ void FS47DevEvents::AddBuiltIn()
  {
   const bool bStarted=M&&M->Freeform&&M->Freeform->IndoorDread&&M->Freeform->IndoorDread->DevPeek();
   Say(bStarted?TEXT("looking for a window"):TEXT("no indoors Freeform night here"));
+ });
+ // SCREEN-TALL-20261117: armed for the next sitting at a SARO screen (the menu cannot be open over the glass).
+ Add(TEXT("Aliens"),TEXT("At the screen: tall one"),TEXT("sit at a SARO screen: after 3 s it stands at the left edge of the view; step back and it is gone"),[this,Say]
+ {
+  const bool bArmed=M&&M->Freeform&&M->Freeform->IndoorDread;
+  if(bArmed)M->Freeform->IndoorDread->DevScreenTall();
+  Say(bArmed?TEXT("armed: sit at a SARO screen"):TEXT("Freeform only"));
  });
  Add(TEXT("Roswell aliens"),TEXT("Number: 1"),TEXT("cycle 1, 2, 3 or 6 individuals"),[this]
  {
@@ -188,14 +196,21 @@ void FS47DevEvents::Open()
  for (const FEvent& Ev : List)
  {
   if (Ev.bFreeform && !bFree) continue;
-  if (Ev.bStory && !FS47StoryDirector::Of(M)) continue; // STORY-ON-FREEFORM-01 (step 4): a Story night's lines only
   const TFunction<void()> Fn = Ev.Fn;
   const FString Group = Ev.Group;
   // A line that opens this menu again (a setting being cycled) comes back to its own group, not the front page.
+  // TOM-1127-20: a line that needs a developer run is locked in a normal game; choosing it says why and moves nothing
+  const bool bLocked = Ev.bNeedsDev && S47TextFixOn() && !(M->Flow && M->Flow->bDevRun);
+  if (bLocked)
+  {
+   E.Add({ Ev.Group, Ev.Label, Ev.Note, [this] { if (M && M->UI) M->UI->Toast(TEXT("Locked: this needs a developer run, where nothing is saved. F10, Run the night, Go to a test run."), 4); }, true });
+   continue;
+  }
   E.Add({ Ev.Group, Ev.Label, Ev.Note, [this, Fn, Group] { if (M && M->UI) M->UI->Close(true); ReopenGroup = Group; if (Fn) Fn(); ReopenGroup.Empty(); } });
  }
  const FString Line = FreeformLines && bFree ? FreeformLines->MenuNote() : FString(TEXT("Developer previews and live encounter controls. Check each entry before starting."));
- TSharedRef<SS47Dev> El = SNew(SS47Dev).Entries(E).Title(TEXT("DEVELOPER / EVENTS")).bCategories(true).InitialGroup(ReopenGroup)
+ // DEV-MENU-20261203: a compact panel at the right edge, categories, groups and lines (SS47DevMenu.h); the night stays in view.
+ TSharedRef<SS47DevMenu> El = SNew(SS47DevMenu).Entries(E).InitialGroup(ReopenGroup)
   .Note(Line)
   .OnBack([this] { if (M && M->UI) M->UI->Close(true); });
  M->UI->Open(El);MenuEl=El;
@@ -384,6 +399,7 @@ void FS47DevEvents::Step(double Dt)
 // picture of the body and of each fog, then exit. Not a judgement of how they look.
 void FS47DevEvents::ControlTest(double Dt)
 {
+ if (MenuShot(Dt)) return;
  if (ProofTest(Dt)) return;
  // DIRECTOR-MODE-01 stills: -S47ShotStills=<dir>, a run of its own (S47ShotStills.h).
  if (S47ShotStills::Wanted()) { if (!bTestDone && M && S47ShotStills::Step(M, Dt)) bTestDone = true; return; }
@@ -396,125 +412,7 @@ void FS47DevEvents::ControlTest(double Dt)
  if (OnlyGroup == TEXT("Director volume")) { if (S47ScriptVolumeDev::Contract(M, Dt)) bTestDone = true; return; }
  // DIRECTOR-MODE-01: the director's free camera (S47DirectorCam::Contract).
  if (OnlyGroup == TEXT("Director mode")) { if (S47DirectorCam::Contract(M, Dt)) bTestDone = true; return; }
- // Opt-in extension of this contract: real menu actions and registered billboard
- // readback across ordinary world ticks, independent of the natural Data() getter.
- if (OnlyGroup == TEXT("Sky preview"))
- {
-  if (!M->SkyVisitors || !M->World || !M->Player || !M->Story || !M->Web || !M->Flow) return;
-  static S47J::FObj Original;
-  static FString Natural;
-  static TArray<FString> Notes;
-  static TArray<FVector> HeldPositions;
-  static bool OldPaused = false, OldStoryPaused = false;
-  auto Finish = [&](bool Good)
-  {
-   if (Original)
-   {
-    M->SkyVisitors->Begin(Original, false);
-    M->bPausedByMenu = OldPaused; M->Story->SetPaused(OldStoryPaused);
-    Original.Reset();
-   }
-   bTestDone = true;
-   UE_LOG(LogS47DevEvents, Display, TEXT("S47: sky preview contract %s COMPLETE"), Good ? TEXT("PASS") : TEXT("FAIL"));
-   FPlatformMisc::RequestExitWithStatus(false, Good ? 0 : 1);
-  };
-  auto Check = [&](bool Good, const TCHAR* What)
-  {
-   UE_LOG(LogS47DevEvents, Display, TEXT("S47: sky preview contract %s: %s"), Good ? TEXT("PASS") : TEXT("FAIL"), What);
-   if (!Good) Finish(false);
-   return Good;
-  };
-  auto Select = [&](int32 Stage)
-  {
-   const FString Label = FString::Printf(TEXT("Preview sky lights, stage %d"), Stage);
-   const FEvent* Event = List.FindByPredicate([&](const FEvent& E) { return E.Label == Label; });
-   if (!Event || !Event->Fn) return false;
-   Event->Fn();
-   return true;
-  };
-  auto Rendered = [&](int32 Stage, TArray<FVector>* Positions = nullptr)
-  {
-   TArray<UMaterialBillboardComponent*> All; M->Web->GetComponents(All);
-   int32 Visible = 0;
-   for (int32 I = 0; I < 9; ++I)
-   {
-    const FString Name = FString::Printf(TEXT("SkyVisitor%d"), I);
-    const auto* Found = All.FindByPredicate([&](const auto* B) { return B->GetName() == Name; });
-    if (!Found || !(*Found)->IsRegistered()) return false;
-    const auto* B = *Found;
-    const bool Expected = I < FS47SkyVisitorState::Count(Stage);
-    if (B->IsVisible() != Expected) return false;
-    if (!Expected) continue;
-    ++Visible;
-    if (B->Elements.IsEmpty() || B->Elements[0].BaseSizeX <= 0 || !B->Elements[0].Material) return false;
-    FLinearColor Color;
-    if (!B->Elements[0].Material->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Color")), Color) || FMath::Max3(Color.R, Color.G, Color.B) <= 0) return false;
-    const FVector At = S47Three::ToThree(B->GetComponentLocation());
-    // These tested stages have straight tracks. Actual components must be on
-    // the selected stage's first six seconds, not the natural completed SKY04.
-    const FVector A = FS47SkyVisitors::WorldPosition(FS47SkyVisitorState::MapPosition(Stage, I, 0), M->World->Area);
-    const FVector Z = FS47SkyVisitors::WorldPosition(FS47SkyVisitorState::MapPosition(Stage, I, 6), M->World->Area);
-    if (FMath::PointDistToSegment(At, A, Z) > .01) return false;
-    if (Positions) Positions->Add(B->GetComponentLocation());
-   }
-   return Visible == FS47SkyVisitorState::Count(Stage);
-  };
-  TestT += Dt;
-  if (TestT < 4 + TestStep * 2.5) return;
-  if (TestStep == 0)
-  {
-   FString User; int32 Override = 0;
-   FParse::Value(FCommandLine::Get(), TEXT("UserDir="), User);
-   if (!Check(TestDir.StartsWith(TEXT("/tmp/")) && User.StartsWith(TEXT("/tmp/")) && M->Flow->CaseId == 0 && !M->IsFreeform() && M->Story->ChapterKey == TEXT("ch1")
-    && !FParse::Value(FCommandLine::Get(), TEXT("S47SkyVisit="), Override)
-    && !FParse::Param(FCommandLine::Get(), TEXT("S47SkyVisitContract")), TEXT("isolated chapter-one Story case zero without conflicting sky contract"))) return;
-   Original = S47J::Clone(M->SkyVisitors->Save()); Notes = M->Story->Notes();
-   OldPaused = M->bPausedByMenu; OldStoryPaused = M->Story->IsPaused();
-   M->bPausedByMenu = false; M->Story->SetPaused(true);
-   FS47SkyVisitorState Fixture; Fixture.Begin(nullptr, true);
-   Fixture.Advance(4, 2, false); Fixture.Observe(3, 1); Fixture.Advance(4, FS47SkyVisitorState::Duration(4), false);
-   M->SkyVisitors->Begin(Fixture.Save(), false); Natural = S47J::Write(M->SkyVisitors->Save());
-   if (!Check(Select(2), TEXT("actual F10 stage-two preview action exists"))) return;
-  }
-  else
-  {
-   if (!Check(S47J::Write(M->SkyVisitors->Save()) == Natural && M->Story->Notes() == Notes,
-    TEXT("preview preserves completed natural stage, observation flags and existing notes"))) return;
-   if (TestStep == 1)
-   {
-    HeldPositions.Reset();
-    if (!Check(Rendered(2, &HeldPositions) && M->SkyVisitors->Data().Stage == 4,
-     TEXT("two registered luminous billboards use preview tracks while natural Data remains SKY04"))) return;
-    M->bPausedByMenu = true;
-   }
-   else if (TestStep == 2)
-   {
-    TArray<FVector> Actual;
-    if (!Check(Rendered(2, &Actual) && Actual == HeldPositions, TEXT("menu hold freezes actual preview positions and saved natural time"))) return;
-    if (!Check(Select(2), TEXT("same F10 stage can be selected again"))) return;
-    M->SkyVisitors->Step(0);
-    if (!Check(Rendered(0), TEXT("repeated stage restarts its own zero-time fade rather than continuing the old pass"))) return;
-    M->bPausedByMenu = false;
-   }
-   else if (TestStep == 3)
-   {
-    if (!Check(Rendered(2) && Select(5), TEXT("repeated stage two renders before switching to stage five"))) return;
-   }
-   else if (TestStep == 4)
-   {
-    if (!Check(Rendered(5) && Select(2), TEXT("nine actual stage-five billboards can be replaced by lower-stage preview"))) return;
-   }
-   else if (TestStep == 5)
-   {
-    if (!Check(Rendered(2), TEXT("five-to-two selection renders only the two correct preview tracks"))) return;
-    Stop(); M->SkyVisitors->Step(0);
-    if (!Check(Rendered(0) && S47J::Write(M->SkyVisitors->Save()) == Natural,
-     TEXT("Stop removes preview components from view without replaying or regressing completed natural sky"))) return;
-    Finish(true); return;
-   }
-  }
-  ++TestStep; return;
- }
+ // (STORY-OUT-20261123: the "Sky preview" group's own contract needed an isolated chapter-one Story case, which nothing starts now)
  TArray<const FEvent*> Events;
  for (const FEvent& Event:List) if (OnlyGroup.IsEmpty() ? !Event.bFreeform : Event.Group==OnlyGroup) Events.Add(&Event);
  TestT += Dt;
@@ -572,6 +470,68 @@ void FS47DevEvents::ControlTest(double Dt)
  const bool bPale = Pale.bBuilt,bPassed=OnlyGroup.IsEmpty()?bPale:Events.Num()>0;
  UE_LOG(LogS47DevEvents, Display, TEXT("S47: developer events contract %s COMPLETE: %d events run, pale body %s, fog %.3f"), bPassed ? TEXT("PASS") : TEXT("FAIL"), TestStep, bPale ? TEXT("built") : TEXT("missing"), GS47DevFogDensity);
  FPlatformMisc::RequestExit(false);
+}
+
+bool FS47DevEvents::MenuShot(double Dt)
+{
+ if (!bMenuShotInit) { bMenuShotInit = true; FParse::Value(FCommandLine::Get(), TEXT("S47DevMenuShot="), MenuShotDir); }
+ if (MenuShotDir.IsEmpty() || !M) return false;
+ if (MenuShotStage >= 5) return true;
+ // a run that never gets there (no night, a menu that will not open) still ends: what is on screen, FAIL, out
+ const double Wall = FPlatformTime::Seconds();
+ if (MenuShotStart <= 0) MenuShotStart = Wall;
+ if (MenuShotStage < 4 && Wall - MenuShotStart > 120)
+ {
+  if (MenuShotTimeout <= 0)
+  {
+   UE_LOG(LogS47DevEvents, Error, TEXT("S47: dev menu shot FAIL: timed out at stage %d after 120 s; devmenu_timeout.png is what was on screen"), MenuShotStage);
+   FScreenshotRequest::RequestScreenshot(MenuShotDir / TEXT("devmenu_timeout.png"), true, false);
+   MenuShotTimeout = Wall + 1.5;
+  }
+  else if (Wall >= MenuShotTimeout) { MenuShotStage = 5; FPlatformMisc::RequestExitWithStatus(false, 1); }
+  return true;
+ }
+ if (M->Mode != US47Main::EMode::Play || !M->UI || (M->Flow && M->Flow->bStarting) || S47Startup::Blocking() || !M->Web || !M->Web->IsLoaded()) return true;
+ MenuShotT += FMath::Min(Dt, .2);
+ if (MenuShotT < MenuShotAt) return true;
+ const TSharedPtr<SS47DevMenu> Panel = Menu();
+ if (MenuShotStage == 0)
+ {
+  // a few seconds of the night first, so the picture has the game behind the panel
+  if (MenuShotT < 6) return true;
+  M->UI->Close(true); Open();
+  if (const TSharedPtr<SS47DevMenu> P = Menu()) P->ToMain();
+  MenuShotStage = 1; MenuShotAt = MenuShotT + 1.2; return true;
+ }
+ if (MenuShotStage == 1)
+ {
+  if (!Panel.IsValid()) { UE_LOG(LogS47DevEvents, Error, TEXT("S47: dev menu shot FAIL: F10 did not open")); MenuShotStage = 5; FPlatformMisc::RequestExitWithStatus(false, 1); return true; }
+  UE_LOG(LogS47DevEvents, Display, TEXT("S47: dev menu shot main: %s"), *Panel->State());
+  FScreenshotRequest::RequestScreenshot(MenuShotDir / TEXT("devmenu_main.png"), true, false);
+  MenuShotStage = 2; MenuShotAt = MenuShotT + 1.0; return true;
+ }
+ if (MenuShotStage == 2)
+ {
+  // the first category, then its first group: a page of lines, settings with their values among them
+  if (Panel.IsValid())
+  {
+   Panel->ToMain();
+   if (Panel->State().Contains(TEXT("first 'Used last'"))) Panel->TestKey(EKeys::Down);
+   Panel->TestKey(EKeys::Enter); Panel->TestKey(EKeys::Enter);
+  }
+  MenuShotStage = 3; MenuShotAt = MenuShotT + 1.2; return true;
+ }
+ if (MenuShotStage == 3)
+ {
+  if (Panel.IsValid()) UE_LOG(LogS47DevEvents, Display, TEXT("S47: dev menu shot sub: %s"), *Panel->State());
+  FScreenshotRequest::RequestScreenshot(MenuShotDir / TEXT("devmenu_sub.png"), true, false);
+  MenuShotStage = 4; MenuShotAt = MenuShotT + 1.5; return true;
+ }
+ UE_LOG(LogS47DevEvents, Display, TEXT("S47: dev menu shot COMPLETE: devmenu_main.png and devmenu_sub.png in %s"), *MenuShotDir);
+ MenuShotStage = 5;
+ if (M->UI->Modal()) M->UI->Close(true);
+ FPlatformMisc::RequestExit(false);
+ return true;
 }
 
 void FS47DevEvents::Stop()

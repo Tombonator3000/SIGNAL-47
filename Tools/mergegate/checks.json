@@ -8,28 +8,28 @@
   "self": {
     "kind": "game", "timeout_min": 25,
     "args": "-S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room",
-    "require": ["S47: self test OK \\((\\d+) checks\\)"],
+    "require": ["^(?:\\[[0-9.:-]+\\]\\[ *[0-9]+\\])?LogS47HUD: Display: S47: self test OK \\((\\d+) checks\\)"],
     "fail": ["S47.*\\bFAIL(ED)?\\b", "Fatal error", "Assertion failed"],
     "min_matches": 1
   },
   "rx": {
     "kind": "game", "timeout_min": 25,
     "args": "-S47FreeformTest -S47InternalControlTest",
-    "require": ["S47 Freeform PASS stage"],
+    "require": ["^(?:\\[[0-9.:-]+\\]\\[ *[0-9]+\\])?LogTemp: Display: S47 Freeform PASS stage"],
     "fail": ["S47.*\\bFAIL(ED)?\\b", "Fatal error", "Assertion failed"],
     "min_matches": 20
   },
   "evidence": {
     "kind": "game", "timeout_min": 25,
     "args": "-S47Freeform -S47FreeformEvidenceTest",
-    "require": ["S47 Evidence PASS stage78 checks(\\d+)"],
+    "require": ["^(?:\\[[0-9.:-]+\\]\\[ *[0-9]+\\])?LogTemp: Display: S47 Evidence PASS stage78 checks(\\d+)"],
     "fail": ["S47.*\\bFAIL(ED)?\\b", "Fatal error", "Assertion failed"],
     "min_matches": 1
   },
   "regress": {
     "kind": "game", "timeout_min": 25,
     "args": "-S47Freeform -S47FreeformTest",
-    "require": ["S47 Freeform PASS stage"],
+    "require": ["^(?:\\[[0-9.:-]+\\]\\[ *[0-9]+\\])?LogTemp: Display: S47 Freeform PASS stage"],
     "fail": ["S47.*\\bFAIL(ED)?\\b", "Fatal error", "Assertion failed"],
     "min_matches": 50
   }

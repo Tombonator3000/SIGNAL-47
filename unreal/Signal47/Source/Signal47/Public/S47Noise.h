@@ -17,11 +17,16 @@ namespace S47Noise
 		double Time = 0;   // FPlatformTime::Seconds when it was made
 		uint32 Serial = 0; // counted up for each one, so a reader can take each once
 		FString What;      // "stone on dirt", "crate on concrete": for the log and F10
+		// ALIEN-AI-RISK-20261120: made at the player by the player (a camera's flash, a thing set down by hand, the starter with the
+		// player in the cab): it tells where the player is and is no lure (FS47RoswellBrain::FNoise::bOwn).
+		bool bOwn = false;
 	};
 	/** A sound at At, as loud as this (0 to 2). Quieter than 0.05 is nothing anyone hears. */
-	SIGNAL47_API void Make(const FVector& At, double Loudness, const FString& What);
+	SIGNAL47_API void Make(const FVector& At, double Loudness, const FString& What, bool bOwn = false);
 	/** The loudest one made in the last Within seconds, if any. */
 	SIGNAL47_API TOptional<FNoise> Latest(double Within = 0.5);
+	/** ALIEN-AI-RISK-20261120: every one made in the last Within seconds, oldest first, for a listener whose own ears choose. */
+	SIGNAL47_API TArray<FNoise> Fresh(double Within = 0.5);
 	/** The one with the highest serial (the last made), fresh or not. */
 	SIGNAL47_API TOptional<FNoise> Last();
 	SIGNAL47_API int32 Count();

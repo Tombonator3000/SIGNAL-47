@@ -28,13 +28,12 @@ class FS47SaroSite;
 class FS47FleetParked;
 class FS47TownBuildings;
 class FS47CalicheHomes;
-class FS47CinemaPosters;
 class FJsonObject;
 class FS47MotelV2;
 class FS47RouteNature;
 struct FS47HighwayRanch;
 struct FS47FreeformTerrainState;
-class FS47RadioWoman;
+// (METAHUMAN-OUT-20261124: FS47RadioWoman, the radio woman's MetaHuman bake prototype, is gone)
 
 // A walkable rectangle or a collider, in the web version's terms (metres, x and z).
 struct FS47Rect { double MinX = 0, MaxX = 0, MinZ = 0, MaxZ = 0; FString Id; bool bEnabled = true; double MinY = -1e9, MaxY = 1e9; }; // MinY, MaxY (SCHOOL-V2, 12 November): the heights of the walker's feet a collider holds at (a rail on the floor above, not on the flight under it); every height by default
@@ -64,6 +63,8 @@ struct FS47WebItem { FString Id; int32 Node = -1; double Range = 2.4; bool bLook
 // material, texture, light, floodlight, glow point, door, antenna, interactable thing and walk
 // zone, in the same places. AS47Story drives the moving parts through the setters below, which
 // do what the web version's ControlRoom, Exterior and Doors do.
+namespace S47Web { bool SharedManifestOn(); void StartEarlyManifest(); void EndEarlyManifest(); } struct FS47NightLightsState; // LAG-STARTUP-20261126 (s47.startup.SharedManifest); LIGHT-ROOMS-20261203 (S47NightLights.cpp)
+
 UCLASS()
 class SIGNAL47_API AS47Web : public AActor
 {
@@ -77,6 +78,11 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	bool IsLoaded() const { return bLoaded; }
+	// LAG-STARTUP-20261126 (s47.startup.SharedManifest 1): the web manifest (Content/WebData/manifest.json, 9.5 MB) as Load parsed it, for
+	// the startup's other readers (the KELVORA sets, the SARO door detail) instead of their own read and parse of the same file; read only.
+	// Null with the switch at 0 (each reads and parses it as before) and after ReleaseManifest (S47Startup::Prepare, the end of the first frame).
+	TSharedPtr<class FJsonObject> SharedManifest() const { return WebManifest; }
+	void ReleaseManifest() { WebManifest.Reset(); }
 	void SetLightingQuality(const FString& Quality);
 	void ApplyGraphicsSettings(const FS47GraphicsSettings& Settings);
 	const FS47GraphicsSettings& GetGraphicsSettings() const { return Graphics; }
@@ -88,8 +94,6 @@ public:
 	float MoonLightNow() const { return SkyMoon; }
 	/** Rendering only: where the sun is under the horizon at dusk (west) or dawn (east), in degrees, for the colour and direction of the twilight. */
 	void SetTwilightSun(bool bWest, float DepthDeg) { bTwilightWest = bWest; TwilightDepth = DepthDeg; }
-	// View-based finale negative fill, not a physical cloud-shadow footprint. Native ground lights only.
-	void SetFinaleGroundShade(float Shade);
 	/** SKY.md: the volumetric cloud layer. Cover/cirrus 0..1 from the clock; clear directions (three's
 	 *  world terms, w = strength) keep story beats in open sky; Flash/FlashDir light them from inside. */
 	void SetClouds(float Cover, float Cirrus, const FVector4& Clear0, const FVector4& Clear1, float Flash, const FVector& FlashDir, double Time, float PureSkyWeight = 0.f, float FinaleWeatherWeight = 1.f);
@@ -111,9 +115,11 @@ public:
 	FVector Vec(const FString& Path, const FVector& Default = FVector::ZeroVector) const; // a Vector3 the code holds
 	FS47Area Rect(const FString& Path) const;         // a {minX, maxX, minZ, maxZ} the code holds
 	FS47Pose Pose(const FString& Path) const;         // an {x, z, yaw} the code holds (an anchor)
+	// MESA-DINER-V2-20261119: moves an anchor the export has (false when it has none); for a rebuilt place whose old spot is furniture now
+	bool SetPose(const FString& Path, const FS47Pose& P) { FS47Pose* Q = HandlePoses.Find(Path); if (!Q || !P.bValid) return false; *Q = P; return true; }
 	bool HasPath(const FString& Path) const;
 	bool MesaDinerReady() const { return bMesaDinerReady; }
-	// MESA-DINER-V2-20261115: V2 is in this world (only with -S47DinerV2 or s47.DinerV2 1, and every part imported).
+	// MESA-DINER-V2: V2 is in this world (the only diner since REFACTOR-C-20261119; not when a part is missing or with -S47LegacyMesaDiner).
 	bool MesaDinerV2() const { return bMesaDinerV2; }
 	bool HighwayLandscapeReady() const { return HighwayLandscapeRoot.IsValid(); }
 	bool IsHighwayShared(int32 InNode) const { return HighwaySharedNodes.Contains(InNode); }
@@ -123,33 +129,64 @@ public:
 	bool AuditHighwayRanch(TArray<FString>& Lines) const;
 	void ReconcileFarmRanch(bool bFreeform);
 	bool AuditSaroArrival(TArray<FString>& Lines) const;
+	bool HasBakedSublevel(const TCHAR*) const { return false; }
+	bool HasBakedTerrainRoads() const { return false; }
+	bool HasBakedOutposts() const { return false; }
+	const FString& AreaName() const { return CurrentArea; }
+	bool IsDetachedBakedTerrainNode(int32 InNode) const { return DetachedBakedTerrainNodes.Contains(InNode); }
+	bool IsDetachedBakedOutpostsNode(int32) const { return false; }
+	void CollectLoadedTerrainRoadsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const { (void)bVisibleOnly; OutLevels.Reset(); }
+	void CollectLoadedOutpostsLevels(TArray<class ULevel*>& OutLevels, bool bVisibleOnly = false) const { (void)bVisibleOnly; OutLevels.Reset(); }
+	TSharedPtr<struct FS47TownLevel> TownLevel;
+	TSharedPtr<FS47TownLevel> CountyRadio, CountyFuel; // Lights only. Never apply the legacy area mask to E.
+	TSharedPtr<struct FS47WorldLayer> SaroLayer;
+	class ULevel* BakedOutpostsMainLevel() const { return nullptr; }
+	class ULevel* BakedOutpostsFarmSaroLevel() const { return nullptr; }
+	TArray<ULightComponent*> FindBakedLightsByRole(FName, bool = false) const { return {}; }
+	void MarkBakedUsable(class UPrimitiveComponent* Comp, const FString& Id);
+	void RefreshOutpostsVisibility() {}
+	UPrimitiveComponent* BakedTerrainGroundForArea(const FString&, bool = false) const { return nullptr; }
+	void DetachBakedTerrainRoadsDuplicates() {}
+	void DetachBakedOutpostsDuplicates() {}
 	bool AuditCalicheHomes(TArray<FString>& Lines) const;
+	// Editor-authored translation shared by the house, door, fixtures and lights.
+	bool CalicheHomeOffset(const FString& Id,FVector& OutThreeMetres) const;
 	// D37-SARO-EMPTY-20261109: SARO's staff corner is empty (no parked staff cars), false with a SKIP line when it was not built.
 	bool AuditStaffFleet(TArray<FString>& Lines) const;
-	void RadioWomanAfterTownStep();
-	bool AuditRadioWoman(TArray<FString>& Lines) const;
-	TSharedPtr<FJsonObject> RadioWomanReadback() const;
-	bool AuditCinemaPosters(TArray<FString>& Lines) const;
-	TSharedPtr<FJsonObject> CinemaPostersReadback() const;
+	bool AuditDoorReach(TArray<FString>& Lines) const; // PLAY2-DOORLEAF-20261124: each SARO door usable from 1.5 m in front of its leaf, both sides
 	TArray<FString> PathsUnder(const FString& Prefix) const;
 	// what FS47Obj and FS47Mat use
 	TArray<class UMaterialInstanceDynamic*> NodeMids(int32 Node);
 	class UMaterialInstanceDynamic* SharedMid(int32 MatId);
+	// ENTRANCE-USABLE-20261204: a dynamic instance made elsewhere of a web material (its asset as parent, its values copied over) is
+	// kept with the web and takes that material's fake floodlight as the web's own instances do.
+	void AdoptFloodMid(class UMaterialInstanceDynamic* Mid, int32 MatId);
+	// ENTRANCE-USABLE-20261204 (s47.saro.EntranceInward): an open leaf's walk rect mirrored over its hinge's plane (x = HingeX), and
+	// a door's open turn the other way about the same axis. Pure.
+	static FS47Rect MirrorLeafX(const FS47Rect& R, double HingeX);
+	static FQuat SwingTurned(const FQuat& Shut, const FQuat& Open);
 	ULightComponent* LightByUuid(const FString& Uuid) const;
 	FTransform NodeWorldThree(int32 Node) const;        // three.js world matrix of a node, as a transform in metres
 	// A thing the player can use: its node and everything under it answer the use trace.
 	void MarkUsable(int32 Node, const FString& Id);
 	FString UsableAt(const UPrimitiveComponent* C) const; // the id of what a trace hit, or empty
 	int32 NodeOf(const UPrimitiveComponent* C) const { const int32* N = CompNode.Find(C); return N ? *N : -1; }
+	// SCEN-K-FIX3-20261122: a part of an area that is not shown now (Enter hid it with its area root; the highway's shared parts
+	// in an exterior area excepted). It is not in the world the player is in, though its collision stays: no line of sight stops on it.
+	bool OutOfArea(const UPrimitiveComponent* C) const;
 	// (Unreal only) A part built here and not in the export (S47ConsoleKit.h: the page under the reel)
 	// taken in as a node under Parent, so the things to use can name it (FS47Obj, MarkUsable). Its
 	// transform stays the component's own: only its visibility follows the node's. Returns its index.
 	int32 AdoptNode(UPrimitiveComponent* C, int32 Parent, const FString& Name);
+	// The caller has verified the component pose. Record its local rotation without writing to the level.
+	int32 AdoptOrientedNode(UPrimitiveComponent* C, int32 Parent, const FString& Name, const FQuat& LocalRotation);
 
 	void SetFogDensity(float Density); // the scene's FogExp2 density (World.enter)
 
 	// ---------- story lamp state (kit.ts floodSet / setFlood) ----------
 	int32 FloodSet(const FString& Key) const;         // 'site', 'annex', ...; -1 when unknown
+	// FELT-EVENTS-20261204 (S47FeltEvents): SARO's lit yard lamps (the site's and the field station's), where they stand (three-space)
+	void LitSaroLamps(TArray<FVector>& Out) const;
 	void SetFlood(int32 Set, int32 Index, float Width); // setFlood(i, intensity, set)
 	void SetFloodColor(int32 Set, int32 Index, const FLinearColor& C);
 	void SetFloodScale(int32 Set, float Scale);
@@ -248,6 +285,7 @@ public:
 
 	// ---------- interactable things ----------
 	const TArray<FS47WebItem>& Items() const { return ItemList; }
+	const TMap<int32, FString>& UsableNodes() const { return Usable; } // PERF-N37: node -> id of what MarkUsable marked
 	const FS47WebItem* Item(const FString& Id) const;
 	// The item a component belongs to (it, or a node above it), or null.
 	const FS47WebItem* ItemOf(const UPrimitiveComponent* C) const;
@@ -308,6 +346,9 @@ public:
 	void SetWorkMotionPaused(bool bPause) { bWorkMotionPaused = bPause; }
 	void SnapDishes(double Az, double El);
 	bool DishesMoving() const;
+	// DISH-SIGHT-20261203: the array's own drawn parts (each dish level's instanced mesh: pedestal, yoke, bowl), for a sight line that
+	// counts the whole array as the thing looked at (S47SaroAnchors: a dish in the front rows is not a wall to the one behind it)
+	void DishComponents(TArray<class UPrimitiveComponent*>& Out) const;
 	int32 DishCount() const { return Dishes.Num(); }
 	double DishAz(int32 I) const { return Dishes.IsValidIndex(I) ? Dishes[I].CurAz : 0; }
 	double DishEl(int32 I) const { return Dishes.IsValidIndex(I) ? Dishes[I].CurEl : 0; }
@@ -317,6 +358,16 @@ public:
 	double DishX(int32 I) const { return Dishes.IsValidIndex(I) ? Dishes[I].X : 0; }
 	double DishZ(int32 I) const { return Dishes.IsValidIndex(I) ? Dishes[I].Z : 0; }
 	double DishScale(int32 I) const { return Dishes.IsValidIndex(I) ? Dishes[I].Scale : 1; }
+	// ANYMACHINE-20261120: the dishes' pivots and feed in root units (times each dish's scale): the
+	// azimuth bearing (AzY), the elevation axle over it (ElRise), the red lamp and the bowl's centre
+	// along the boresight from the axle, the reflector's radius, the point the album frames a dish by,
+	// and the meshes' own scale. The authored VLA-style array's by default; s47.look.AnyDish 1 sets
+	// the AnyMachine dish's once its meshes are imported (S47AuthoredArray.cpp).
+	// (DISH-LADDER-20261124: bHuman, the AnyDish15 set with human-size ladders on a low pad; S47AuthoredArray.cpp)
+	struct FDishRig { double AzY = 7.8, ElRise = 4.6, Beacon = 1.1 + 7.2 + 0.9, Bowl = 1.1 + 81.0 / 28.8, Radius = 9, Subject = 9, MeshScale = 1; bool bHuman = false; };
+	const FDishRig& DishRig() const { return DishRigNow; }
+	/** A dish's elevation axle over the ground, in metres. */
+	double DishAxle(int32 I) const { return (DishRigNow.AzY + DishRigNow.ElRise) * DishScale(I); }
 	// one dish (Dish.snap: story/arrayBack.ts and story/dishesFollow.ts turn them one by one); drawn
 	// with the next frame's
 	void SnapDish(int32 I, double Az, double El);
@@ -330,9 +381,13 @@ public:
 	// instant: no swing and no sound (restoring a save)
 	void SetDoorOpen(const FString& DoorOrItemId, bool bOpen, bool bInstant = true);
 	bool IsDoorOpen(const FString& ItemId) const;
-	bool IsDoorLeafSwinging(const UPrimitiveComponent* Part) const; // part of a door leaf still animating
-	bool IsDoorPickProxy(const UPrimitiveComponent* Part) const; // a door's invisible, unmoving pick mesh, not its leaf
+	// TOM-LOCKS-20261117 (S47SaroLocks): the node that swings with the leaf (its hinge), and whether it is swinging now
+	int32 DoorHingeNode(const FString& ItemId) const { const FDoor* D = DoorByItem(ItemId); return D && D->MovedNodes.Num() ? D->MovedNodes[0] : -1; }
+	bool IsDoorSwinging(const FString& ItemId) const { const FDoor* D = DoorByItem(ItemId); return D && D->T0 >= 0; }
 	void CloseAllDoors();
+	// PATH-TEST2-20261125: R is the leaf of a door of the current area that stands open (SetDoor puts the leaf's rect among the walk's
+	// colliders while it is open, with no id); the alien path grid takes no door leaf as a wall (S47AlienPathWorld, s47.alien.PathOpenLeaves)
+	bool IsOpenDoorLeaf(const FS47Rect& R) const;
 	TFunction<void(const FString&, bool, const FVector&, bool)> OnDoor; // id, open, where (UE), heavy
 	// Doors.states / restore / set by the door's own id ('east', 'south', 'lab', 'exit', 'records'),
 	// and Doors.onChange: whenever a door changes, however it was moved
@@ -340,6 +395,14 @@ public:
 	// D81-DOORS-20261116: each door's own doorway in an area (its thing's box, three metres), for dressing that must keep out of it
 	TArray<FBox> DoorwayBoxes(const FString& Area) const;
 	void SetDoorById(const FString& Id, bool bOpen, bool bInstant);
+	// PLAY-31-19 (s47.alien.DoorPass2, -S47AlienDoorTest): the walk zones a door's state turns on and off (its doorway, Three metres), by the
+	// door's own id ('exit', 'south' ...), on or off as they stand; and its thing's id ('exitDoor'), empty when there is no such door.
+	TArray<FS47Rect> DoorZoneRects(const FString& Id) const;
+	FString DoorItemOf(const FString& Id) const;
+	FString DoorAreaOf(const FString& Id) const; // (the area the door stands in; empty: no such door)
+	// PLAY-31-19 (s47.alien.DoorPass3): the undrawn use boxes of the doors of Area (a hidden part under a door's own item that does not
+	// swing: never a leaf nor anything under a moved node), which block a Visibility sweep where no wall is (the visitor entrance's, exitDoor node 601, in its doorway)
+	void DoorPickBoxes(const FString& Area, TArray<UPrimitiveComponent*>& Out) const;
 	TFunction<void(const FString&, bool)> OnDoorChanged;
 
 	// ---------- the sky, lights and floods ----------
@@ -348,6 +411,10 @@ public:
 	double ToneMappingExposure = 1.05;
 	float ExposureOffset = 0.f; // Unreal against three.js, set by -S47Exposure= for calibration
 	float SceneScale = 1.f;     // and -S47Scene=, a factor on the light going into the tone curve
+	float BrightnessEV = 0.f;   // User brightness slider offset in EV
+	float BaseACESExposureEV() const { return FMath::Log2(FMath::Max(0.1f, float(ToneMappingExposure / 0.6) * SceneScale)) - 0.28f; }
+	float CurrentAutoExposureEV() const { return ExposureOffset + LookdevEnvironmentNow().ExposureEV + BaseACESExposureEV() + BrightnessEV; }
+	void RefreshExposure();
 	FLinearColor FogColor = FLinearColor(0.0155f, 0.0212f, 0.0353f);
 	float FogDensity = 0.0021f;
 
@@ -355,7 +422,7 @@ private:
 	friend struct FS47Obj;
 	friend struct FS47Light;
 	friend struct FS47Mat;
-	friend class FS47CinemaPosters;
+	friend struct FS47WorldSnapshotAccess;
 	static FQuat S47ThreeEuler(double X, double Y, double Z);
 	bool bLoaded = false;
 	void BuildRetroProps();
@@ -370,6 +437,8 @@ private:
 	bool bMesaDinerReady = false;
 	bool bMesaDinerV2 = false;
 	void BuildCalicheNature();
+	void BuildCalichePilotNature();
+	TWeakObjectPtr<AActor> CalichePilotNatureActor;
 	void BuildHighwayPower();
 	void BuildHighwayRanch();
 	void BuildHighwayLandscape();
@@ -380,15 +449,9 @@ private:
 	TSharedPtr<FS47FleetParked> FleetParked;
 	TSharedPtr<FS47TownBuildings> TownBuildings;
 	TSharedPtr<FS47CalicheHomes> CalicheHomes;
-	TSharedPtr<FS47CinemaPosters> CinemaPosters;
-	void StartCinemaPostersContract();
 	TSharedPtr<FS47MotelV2> MotelV2;
 	TSharedPtr<FS47RouteNature> RouteNature;
-	TSharedPtr<FS47RadioWoman> RadioWoman;
 	void BeginProductionViews();
-	void BeginMotelV2Route();
-	void BeginCalicheHomesContract();
-	void StartFarmAccessContract();
 	void UpdateHighwayLandscape();
 	TSharedPtr<FS47HighwayRanch> HighwayRanch;
 	TWeakObjectPtr<USceneComponent> HighwayLandscapeRoot;
@@ -396,7 +459,7 @@ private:
 	TSet<int32> HighwaySharedNodes;
 	FVector HighwayOffset = FVector::ZeroVector;
 	int32 HighwayBridgeInstances = 0;
-	void BuildAuthoredArray();
+	void BuildAuthoredArray(TFunctionRef<void(bool)> BeforeInstances);
 	void UpdateRetroProps();
 	struct FRetroTv { TWeakObjectPtr<UMaterialInstanceDynamic> Screen, Pilot; };
 	TArray<FRetroTv> RetroTvs;
@@ -421,6 +484,7 @@ private:
 	TMap<int32, TSharedPtr<FS47GlowPoints>> Glows;
 	TMap<int32, TArray<float>> PointsRaw, PointsPh;
 	TMap<FString, TArray<int32>> AreaRoots;
+	TSet<int32> HiddenAreaRoots; // the area roots the last Enter left hidden (OutOfArea)
 	TMap<int32, FString> RootArea;
 	TMap<FString, TPair<TArray<FS47Rect>, TArray<FS47Rect>>> Walks;
 	FString CurrentArea = TEXT("saro");
@@ -433,6 +497,12 @@ private:
 
 	// Exported lamp state feeds native lights; shared material pools never add light twice.
 	UPROPERTY() TObjectPtr<class APostProcessVolume> LightingPost;
+	UPROPERTY() TArray<TObjectPtr<class UPostProcessComponent>> ZonePostVolumes;
+	TSharedPtr<FS47WorldLayer> ArtLayer;
+	TSet<int32> DetachedBakedTerrainNodes;
+	TMap<TWeakObjectPtr<const class UPrimitiveComponent>, FString> BakedUsable;
+	void BuildZonePostVolumes();
+	void BuildArtSublevel();
 	UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> LightingFog;
 	UPROPERTY() TObjectPtr<USkyLightComponent> NightSky;
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> DawnSun;
@@ -481,6 +551,13 @@ private:
 		// the first update only notes the state, so a load or a change of area shows broken tubes already dark.
 		bool bBreakSeen = false, bBroken = false, bWorn = false; double BrokeAt = -100.0; // bWorn: PLAY-31-34 (14 Nov), burned out of age: one spark
 		FLinearColor Color = FLinearColor::White;
+		// SARO-INSIDE-20261201: the gain and colour s47.look.SaroInside last gave this tube (-1: none yet; set again on a change)
+		float LastGain = -1.f; FLinearColor LastColor = FLinearColor(-1, -1, -1);
+		// LIGHT-ROOMS-20261203 (S47NightLights.h): the reach and barn door as built (s47.look.NightPools narrows them at night; -1 not
+		// read yet), a ceiling light (not a desk shade), and the room's one tired tube (s47.look.TiredTubes)
+		float BaseReach = -1.f, BaseBarn = -1.f;
+		bool bCeiling = true, bTired = false;
+		S47NightLights::FTiredTube Tired;
 		TWeakObjectPtr<URectLightComponent> Light;
 		TWeakObjectPtr<UMaterialInstanceDynamic> Diffuser;
 		TWeakObjectPtr<UMaterialInstanceDynamic> NativeDiffuser;
@@ -491,6 +568,13 @@ private:
 	float CrtFlicker[4] = { 1, 1, 1, 1 };
 	void BuildFixtureLighting();
 	void UpdateFixtureLighting();
+	// LIGHT-ROOMS-20261203 (S47NightLights.h, S47NightLights.cpp): the line under shut doors and the yard lamps dying toward the player
+	TSharedPtr<FS47NightLightsState> NightLightsState;
+	void UpdateNightLights();
+	void UpdateDoorLeak(FS47NightLightsState& S, double Now);
+	void UpdateLampsDie(FS47NightLightsState& S, double Now);
+	float NightLampK(int32 ExteriorIndex) const;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override; // (gives a broken-off lamps beat's ledger slot back)
 	void BuildScreenLighting();
 	void UpdateScreenLighting();
 	// Indicator state stays separate from station dimming and from the generated material slots.
@@ -556,6 +640,7 @@ private:
 	float CloudCover = 0, CloudCirrus = 0;
 	float CloudFinaleWeatherWeight = 1; // Visual extinction/visibility only; CloudsActive remains capability.
 	double CloudTime = -1;
+	float CloudFlash = 0.f;
 	FVector CloudWind = FVector::ZeroVector;
 	void BuildClouds();
 	void ApplyCloudQuality();
@@ -616,6 +701,7 @@ private:
 	bool bWorkMotionPaused = false;
 	struct FDishPart { int32 Node = -1; int32 Level = 0; TArray<int32> DishIdx; };
 	TArray<FDishPart> DishParts;
+	FDishRig DishRigNow;
 	void DrawDishes();
 	bool bDishesDirty = false;
 	float HemiK = 1.f;
@@ -626,6 +712,7 @@ private:
 	TArray<FDoor> Doors;
 	double DoorT = 0;
 	void ApplyDoor(FDoor& D, double K);
+	static bool InwardDoor(const FDoor& D); // ENTRANCE-USABLE-20261204: SARO's visitor entrance with s47.saro.EntranceInward on
 	void SetDoor(FDoor& D, bool bOpen, bool bInstant);
 	void DoorwayPick(FDoor& D);
 	FDoor* DoorByItem(const FString& ItemId);
@@ -634,6 +721,7 @@ private:
 	FVector Spawn = FVector::ZeroVector;
 
 	bool Load();
+	TSharedPtr<class FJsonObject> WebManifest; // LAG-STARTUP-20261126 (SharedManifest)
 	void Build();
 	void BuildLights(const TArray<TSharedPtr<class FJsonValue>>& Json);
 	void BuildFloods(const TArray<TSharedPtr<class FJsonValue>>& Json);

@@ -14,6 +14,10 @@
 #include "S47MotelTv.h"
 #include "S47Room6.h"
 #include "S47Story.h"
+#include "S47Three.h"
+#include "S47TvSnow.h"
+#include "S47UfoTropes.h"
+#include "Misc/App.h"
 #include "S47UiSound.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -60,6 +64,8 @@ namespace
 	// TV-CHANNEL-20261110: the tube coming up from a line and going down to a dot (seconds); the sliding tone and the hiss of
 	// something on the air (levels beside the card's own)
 	const double WARM_S = 0.45, FADE_S = 0.5, ODD = 0.05, JAM_HISS = 0.12;
+	// TV-SNOW-20261127: the made snow's level for a full screen of it (as loud as the old band of noise: about .05 RMS)
+	const double SNOW_BASE = 0.14;
 }
 
 FS47OfficeTv::FS47OfficeTv(US47Main* InM, UStaticMeshComponent* InSet, const FS47Obj& InObj, TFunction<bool()> InInside, bool* InOff)
@@ -294,6 +300,20 @@ void FS47OfficeTv::Paint()
 		Lum = Mean(Px);
 	}
 	if (Lost > 0.02) Disturb(Px);
+	// UFO-TROPES-20261203 (s47.ufo.DevicesPoint): on a night whose act has a bearing, a paler patch gathers in the picture on the side the
+	// act lies, as seen from in front of the set; it breathes and will not settle in the middle. Plain in the snow, faint over a picture.
+	if (FVector Act; Set.IsValid() && M && M->Player && S47UfoTropes::DevicesPointThree(M, Act))
+	{
+		const FVector At = S47Three::ToThree(Set->GetComponentLocation());
+		const double Cx = PatchX(FVector2D(M->Player->Pos.X, M->Player->Pos.Z), FVector2D(At.X, At.Z), FVector2D(Act.X, Act.Z)) * TW;
+		const double T = M->T, Cy = TH * (.5 + .08 * FMath::Sin(T * .37)), R = TH * (.2 + .03 * FMath::Sin(T * 1.1));
+		const double Ink = (Show == EShow::Snow ? .42 : .16) * (.8 + .2 * FMath::Sin(T * 2.3));
+		for (int32 Y = 0; Y < TH; ++Y) for (int32 X = 0; X < TW; ++X)
+		{
+			const double D = FMath::Sqrt(FMath::Square((X + .5 - Cx) * .8) + FMath::Square(Y + .5 - Cy)) / R;
+			if (D < 1) Blend(Px[Y * TW + X], FColor(226, 230, 240), Ink * (1 - D * D));
+		}
+	}
 	if (Warm < 1)
 	{
 		// switched on: the picture opens from a bright line across the middle of the glass
@@ -408,8 +428,11 @@ void FS47OfficeTv::Sound(double Dist, bool bThrough)
 		N->Connect(Hp); Hp->Connect(Bh); Bh->Connect(Hiss);
 		const auto Whine = Gain(); const auto WOsc = Ctx->CreateOscillator(); WOsc->Frequency.SetValue(15734); WOsc->Connect(Whine);
 		TOsc->Start(); N->Start(0, Bed ? FMath::FRand() * Bed->Duration() : 0.0); WOsc->Start();
-		Snd = FSnd{ Tone, Hiss, Whine, Wall, TOsc, [TOsc, N, WOsc, Spk] { TOsc->Stop(); N->Stop(); WOsc->Stop(); Spk->Disconnect(); },
-			Bed ? S47UiSound::TvBedLift(S47UiSound::EChain::Office) : 1.0 };
+		// TV-SNOW-20261127: the snow made in the graph, into the same wall
+		TSharedPtr<FS47TvSnow> Snow;
+		if (FS47TvSnow::On()) { Snow = MakeShared<FS47TvSnow>(); if (!Snow->Build(A, Wall)) Snow.Reset(); }
+		Snd = FSnd{ Tone, Hiss, Whine, Wall, TOsc, [TOsc, N, WOsc, Spk, Snow] { TOsc->Stop(); N->Stop(); WOsc->Stop(); if (Snow) Snow->Stop(0); Spk->Disconnect(); },
+			Bed ? S47UiSound::TvBedLift(S47UiSound::EChain::Office) : 1.0, Snow };
 		bOdd = false;
 	}
 	const double Now = Ctx->CurrentTime(), K = bThrough ? THROUGH : 1.0;
@@ -417,7 +440,9 @@ void FS47OfficeTv::Sound(double Dist, bool bThrough)
 	// Something on the air: now and then the tone leaves its thousand cycles and slides somewhere else and back, a second or so
 	// of it, sooner again the stronger it is; the hiss comes up with every gust.
 	const double T = M->T;
-	if (Jam > 0.15 && !bOdd && T >= OddNext)
+	const bool bSnowSnd = Snd->Snow.IsValid(); // TV-SNOW-20261127: no sliding tone, the snow instead
+	if (bSnowSnd && bOdd) { Snd->Osc->Frequency.CancelScheduledValues(Now); Snd->Osc->Frequency.SetValueAtTime(1000, Now); bOdd = false; }
+	if (!bSnowSnd && Jam > 0.15 && !bOdd && T >= OddNext)
 	{
 		const double Len = 0.5 + 1.1 * FMath::FRand(), F0 = 180 * FMath::Pow(2.0, 3.6 * FMath::FRand()), F1 = 180 * FMath::Pow(2.0, 3.6 * FMath::FRand());
 		Snd->Osc->Frequency.CancelScheduledValues(Now);
@@ -429,8 +454,17 @@ void FS47OfficeTv::Sound(double Dist, bool bThrough)
 		Snd->Osc->Frequency.CancelScheduledValues(Now); Snd->Osc->Frequency.SetValueAtTime(1000, Now + 0.12);
 		bOdd = false;
 	}
-	Ramp(Snd->Tone, ((Show == EShow::Card ? TONE : 0) + (bOdd ? ODD * FMath::Min(1.0, 0.4 + Jam) : 0)) * K);
-	Ramp(Snd->Hiss, ((Show == EShow::Snow ? SNOW_HISS : Show == EShow::Card ? CARD_HISS : 0) + JAM_HISS * Lost) * K * Snd->HissK);
+	if (bSnowSnd)
+	{ // the snow as much as the picture's (its own snow, or the breaking up), the card's tone under it, its faint hiss as before
+		Ramp(Snd->Tone, (Show == EShow::Card ? TONE * (1 - Lost) : 0) * K);
+		Ramp(Snd->Hiss, (Show == EShow::Card ? CARD_HISS : 0) * K * Snd->HissK);
+		Snd->Snow->Frame(Show == EShow::Snow ? 1.0 : Lost, SNOW_BASE * K, FApp::GetDeltaTime());
+	}
+	else
+	{
+		Ramp(Snd->Tone, ((Show == EShow::Card ? TONE : 0) + (bOdd ? ODD * FMath::Min(1.0, 0.4 + Jam) : 0)) * K);
+		Ramp(Snd->Hiss, ((Show == EShow::Snow ? SNOW_HISS : Show == EShow::Card ? CARD_HISS : 0) + JAM_HISS * Lost) * K * Snd->HissK);
+	}
 	Ramp(Snd->Whine, WHINE * K);
 	Snd->Wall->Frequency.SetTargetAtTime(bThrough ? WALL_LP : OPEN_LP, Now, 0.12);
 }
@@ -445,6 +479,7 @@ void FS47OfficeTv::Hush()
 {
 	if (!Snd) return;
 	const FSnd S = *Snd; Snd.Reset();
+	if (S.Snow) S.Snow->Stop(.03);
 	const auto Ctx = M && M->Audio ? M->Audio->Ctx : nullptr;
 	if (Ctx)
 	{
@@ -460,10 +495,22 @@ FString FS47OfficeTv::State() const
 	return FString::Printf(TEXT("%s%s%s"), Name(Show), Show == EShow::Programme || Show == EShow::SignOff ? *(TEXT(", ") + Programme.Describe()) : TEXT(""), Lost > 0.02 ? TEXT(", breaking up") : TEXT(""));
 }
 
+double FS47OfficeTv::PatchX(const FVector2D& Eye, const FVector2D& SetAt, const FVector2D& Act)
+{
+	const FVector2D V = (SetAt - Eye).GetSafeNormal(), U = (Act - SetAt).GetSafeNormal();
+	if (V.IsNearlyZero() || U.IsNearlyZero()) return .5;
+	// the viewer's right (x east, y south: facing north, the right is east)
+	const FVector2D Right(-V.Y, V.X);
+	return FMath::Clamp(.5 + .42 * FVector2D::DotProduct(U, Right), .08, .92);
+}
+
 bool FS47OfficeTv::SelfTest(TArray<FString>& Lines)
 {
 	bool bOk = true;
 	auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s officeTv: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bCond; };
+	// UFO-TROPES-20261203: the patch lies on the act's side of the glass as the viewer sees it
+	Check(PatchX(FVector2D(0, 0), FVector2D(0, -3), FVector2D(500, -3)) > .85 && PatchX(FVector2D(0, 0), FVector2D(0, -3), FVector2D(-500, -3)) < .15
+		&& FMath::IsNearlyEqual(PatchX(FVector2D(0, 0), FVector2D(0, -3), FVector2D(0, -900)), .5, 1e-6), TEXT("the patch in the snow gathers on the side the act lies, the middle straight on"));
 	Check(ShowAt(1 * 3600, true, true, false) == EShow::Programme && ShowAt(23.75 * 3600, true, true, false) == EShow::Programme, TEXT("the late programme in the station's hours"));
 	Check(ShowAt(1 * 3600, true, false, false) == EShow::Card && ShowAt(12 * 3600, true, false, true) == EShow::Card, TEXT("without the local clip: the test card in its place"));
 	Check(ShowAt(12 * 3600, true, true, false) == EShow::Snow && ShowAt(4 * 3600, true, true, false) == EShow::Snow, TEXT("snow the rest of the day"));
@@ -484,5 +531,6 @@ bool FS47OfficeTv::SelfTest(TArray<FString>& Lines)
 	}
 	Check(Break(0, 3) == 0 && Break(0.05, 3) == 0 && Worst > 0.95 && Least > 0.1 && Mild < 0.45 && Mild > 0.1 && bGrows,
 		FString::Printf(TEXT("something on the air: nothing under a trace, gusts that take the whole picture at the worst (%.2f), a little of it at a little (%.2f)"), Worst, Mild));
+	bOk &= FS47TvSnow::SelfTest(Lines); // TV-SNOW-20261127
 	return bOk;
 }

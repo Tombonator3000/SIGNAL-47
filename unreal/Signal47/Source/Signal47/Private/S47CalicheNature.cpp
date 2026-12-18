@@ -1,11 +1,21 @@
 // Unreal-only authored desert dressing. Original road/walker/story surfaces remain authoritative.
 #include "S47Web.h"
+#include "S47CountyMap.h"
 #include "S47RoadTerrain.h"
+#include "S47SaroSurfaces.h"
 #include "S47Three.h"
 #include "S47GrassWind.h"
+#include "CollisionQueryParams.h"
+#include "Components/DecalComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
+#include "Engine/HitResult.h"
+#include "Engine/Level.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture.h"
+#include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -227,4 +237,843 @@ void AS47Web::BuildCalicheNature()
 	UE_LOG(LogS47CalicheNature, Display, TEXT("S47: small-object shadow policy: mode=%s threshold_cm=%.1f tiny_shadowless=%d"),
 		bLegacyShadows ? TEXT("legacy") : TEXT("contact-gravel"), TinyHeightCm, TinyShadowless);
 	UE_LOG(LogS47CalicheNature, Display, TEXT("S47: Caliche nature ready: %d authored instances in %d prototypes, %d HISM components, 3 LODs, no collision; road/story/photo exclusions preserved"), Total, Ready.Num(), Components);
+}
+
+void AS47Web::BuildCalichePilotNature()
+{
+	const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("S47CalicheNatureOff")) ||
+		FParse::Param(FCommandLine::Get(), TEXT("S47LegacyCalicheStreet")) ||
+		FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"));
+	UWorld* World = GetWorld();
+	if (bOff || !IsValid(World) || !S47CountyMap::IsCountyE(World)) return;
+
+	FTransform FuelFrame;
+	if (!S47CountyMap::FindLayerTransform(World, S47CountyMap::Fuel, FuelFrame)) return;
+
+	if (AActor* Existing = CalichePilotNatureActor.Get(); IsValid(Existing))
+	{
+		Existing->Destroy();
+		CalichePilotNatureActor.Reset();
+	}
+	if (ULevel* Persist = World->PersistentLevel)
+	{
+		TArray<AActor*> OldSaroHosts;
+		for (AActor* Actor : Persist->Actors)
+		{
+			if (IsValid(Actor) && Actor->ActorHasTag(TEXT("S47SaroPilotNature"))) OldSaroHosts.Add(Actor);
+		}
+		for (AActor* OldHost : OldSaroHosts) OldHost->Destroy();
+	}
+
+	// Collect highway asphalt, gravel shoulders, and County building/plot footprints so desert
+	// flora never protrudes into roads, curbs, canopies, or neighboring town plots.
+	TArray<const UHierarchicalInstancedStaticMeshComponent*> RoadBands;
+	TArray<const UHierarchicalInstancedStaticMeshComponent*> HighwayPavementBands;
+	TArray<FBox> SiteBoxes;
+	auto CollectSiteBox = [&SiteBoxes](const AActor* A, double PadCm)
+	{
+		if (!IsValid(A)) return;
+		const FBox Box = A->GetComponentsBoundingBox(true);
+		if (Box.IsValid) SiteBoxes.Add(Box.ExpandBy(FVector(PadCm, PadCm, 400.0)));
+	};
+	if (ULevel* Persist = World->PersistentLevel)
+	{
+		for (AActor* Actor : Persist->Actors)
+		{
+			if (!IsValid(Actor)) continue;
+			const bool bGarage = Actor->ActorHasTag(TEXT("Caliche6B.SARO_GarageApproach"));
+			const bool bTownCross = Actor->ActorHasTag(TEXT("Caliche6B.Road_TownCross"));
+			const bool bRoad = bGarage ||
+				Actor->Tags.ContainsByPredicate([](FName Tag) { return Tag.ToString().StartsWith(TEXT("Caliche6B.Road_")); });
+			if (bRoad)
+			{
+				TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Parts(Actor);
+				for (const auto* Part : Parts)
+				{
+					if (!IsValid(Part)) continue;
+					if (Part->GetFName() == TEXT("PilotPavement") || Part->GetFName() == TEXT("CountyBandShoulder") || (bGarage && Part->GetFName() == TEXT("GarageGravel")))
+					{
+						RoadBands.Add(Part);
+						if (!bGarage && !bTownCross && Part->GetFName() == TEXT("PilotPavement"))
+						{
+							HighwayPavementBands.Add(Part);
+						}
+					}
+				}
+			}
+			const bool bSite = Actor->Tags.ContainsByPredicate([](FName Tag)
+			{
+				const FString TagStr = Tag.ToString();
+				return TagStr.StartsWith(TEXT("S47County.")) || TagStr.StartsWith(TEXT("Caliche6B.Plot_")) || TagStr == TEXT("E7.Authored");
+			});
+#if WITH_EDITOR
+			const FString Label = Actor->GetActorLabel();
+			const bool bE7Authored = Label.StartsWith(TEXT("E7_")) && !Label.Contains(TEXT("Light_")) && !Label.Contains(TEXT("Mesa_"));
+#else
+			constexpr bool bE7Authored = false;
+#endif
+			if (bSite) CollectSiteBox(Actor, 340.0);
+			else if (bE7Authored) CollectSiteBox(Actor, 250.0);
+		}
+	}
+	if (ULevel* FuelLevel = S47CountyMap::FindLayer(World, S47CountyMap::Fuel))
+	{
+		UMaterialInterface* MaskedBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Masked.M_Web_Lit_Masked"));
+		int32 MaskedFuelOilSlots = 0;
+		for (AActor* Actor : FuelLevel->Actors)
+		{
+			if (!IsValid(Actor)) continue;
+			if (Actor->Tags.ContainsByPredicate([](FName Tag) { return Tag.ToString().StartsWith(TEXT("S47TownPart.")); }))
+			{
+				CollectSiteBox(Actor, 280.0);
+			}
+			if (IsValid(MaskedBase))
+			{
+				TInlineComponentArray<UStaticMeshComponent*> Meshes(Actor);
+				for (UStaticMeshComponent* MeshComp : Meshes)
+				{
+					if (!IsValid(MeshComp)) continue;
+					const TArray<FName> SlotNames = MeshComp->GetMaterialSlotNames();
+					for (int32 SlotIdx = 0; SlotIdx < MeshComp->GetNumMaterials(); ++SlotIdx)
+					{
+						const FString SlotStr = SlotNames.IsValidIndex(SlotIdx) ? SlotNames[SlotIdx].ToString() : FString();
+						UMaterialInterface* CurMat = MeshComp->GetMaterial(SlotIdx);
+						UMaterialInstanceDynamic* CurMid = Cast<UMaterialInstanceDynamic>(CurMat);
+						const bool bIsMasked = (CurMid && CurMid->Parent == MaskedBase);
+						if (!bIsMasked && (SlotStr.Contains(TEXT("OilStain")) || (CurMat && CurMat->GetName().Contains(TEXT("OilStain")))))
+						{
+							UMaterialInstanceDynamic* Gone = UMaterialInstanceDynamic::Create(MaskedBase, MeshComp);
+							Gone->SetScalarParameterValue(TEXT("Opacity"), 0.f);
+							MeshComp->SetMaterial(SlotIdx, Gone);
+							++MaskedFuelOilSlots;
+						}
+					}
+				}
+			}
+		}
+		if (MaskedFuelOilSlots > 0)
+		{
+			UE_LOG(LogS47CalicheNature, Display, TEXT("S47: masked %d baked Fuel M_OilStain static mesh slots"), MaskedFuelOilSlots);
+		}
+	}
+
+	struct FPilotFamilySpec
+	{
+		const TCHAR* Id;
+		int32 Weight;
+		int32 CullMetres;
+		bool bShadow;
+		double MinScale;
+		double MaxScale;
+		double EmbedCm;
+		bool bFarOnly;
+		double RoadMarginCm;
+	};
+	static const FPilotFamilySpec Specs[] = {
+		{ TEXT("Grass_A"),     44,  140, false, 0.82, 1.52, 3.0, false, 185.0 },
+		{ TEXT("Grass_B"),     44,  140, false, 0.82, 1.52, 3.0, false, 185.0 },
+		{ TEXT("Sage_A"),      18,  240, true,  0.72, 1.38, 4.5, false, 310.0 },
+		{ TEXT("Sage_B"),      18,  240, true,  0.72, 1.38, 4.5, false, 310.0 },
+		{ TEXT("Sage_C"),      16,  240, true,  0.72, 1.38, 4.5, false, 310.0 },
+		{ TEXT("Caliche_A"),   18,  110, false, 0.55, 1.25, 2.5, false, 185.0 },
+		{ TEXT("Caliche_B"),   18,  110, false, 0.55, 1.25, 2.5, false, 185.0 },
+		{ TEXT("Sandstone_A"), 12,  140, true,  0.42, 1.20, 6.0, false, 185.0 },
+		{ TEXT("Yucca_A"),      8,  260, true,  0.70, 1.28, 5.0, false, 330.0 },
+		{ TEXT("Yucca_B"),      8,  260, true,  0.70, 1.28, 5.0, false, 330.0 },
+		{ TEXT("Juniper_A"),    5, 1200, true,  0.68, 1.22, 6.0, true,  1150.0 },
+		{ TEXT("Juniper_B"),    5, 1200, true,  0.68, 1.22, 6.0, true,  1150.0 },
+	};
+	struct FPilotBatch
+	{
+		const FPilotFamilySpec* Spec = nullptr;
+		UStaticMesh* Mesh = nullptr;
+		TArray<FTransform> Normal;
+		TArray<FTransform> Tiny;
+	};
+	TArray<FPilotBatch> Batches;
+	TArray<int32> WeightedPool;
+	for (const FPilotFamilySpec& Spec : Specs)
+	{
+		const FString AssetPath = FString::Printf(TEXT("/Game/CalicheStreet/NatureVegetation/SM_CN_%s.SM_CN_%s"), Spec.Id, Spec.Id);
+		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *AssetPath);
+		if (!IsValid(Mesh) || !Mesh->GetRenderData() || Mesh->GetRenderData()->LODResources.Num() < 1) continue;
+		bool bHISM = true;
+		for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
+		{
+			UMaterialInterface* Mat = Slot.MaterialInterface;
+			bHISM &= Mat && Mat->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes) &&
+				Mat->CheckMaterialUsage_Concurrent(MATUSAGE_InstancedStaticMeshes);
+		}
+		if (!bHISM)
+		{
+			UE_LOG(LogS47CalicheNature, Warning, TEXT("S47: pilot nature skipped %s (missing HISM material usage)"), Spec.Id);
+			continue;
+		}
+		const int32 BatchIdx = Batches.Num();
+		Batches.Add(FPilotBatch{ &Spec, Mesh, {}, {} });
+		for (int32 K = 0; K < Spec.Weight; ++K) WeightedPool.Add(BatchIdx);
+	}
+	if (Batches.IsEmpty() || WeightedPool.IsEmpty()) return;
+
+	const double BaseWorldZ = FuelFrame.GetLocation().Z;
+	auto TraceLandOnly = [World, BaseWorldZ](const FVector2D& WorldXY, FVector& OutPoint, FVector& OutNormal) -> bool
+	{
+		TArray<FHitResult> Hits;
+		const FVector Start(WorldXY.X, WorldXY.Y, BaseWorldZ + 8000.0);
+		const FVector End(WorldXY.X, WorldXY.Y, BaseWorldZ - 8000.0);
+		World->LineTraceMultiByObjectType(Hits, Start, End,
+			FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(S47CalichePilotNature), true));
+		const FHitResult* Land = nullptr;
+		double HighestNonLandZ = -TNumericLimits<double>::Max();
+		for (const FHitResult& Hit : Hits)
+		{
+			const AActor* Owner = Hit.GetActor();
+			if (!Owner || Hit.bStartPenetrating) continue;
+			const FName Cls = Owner->GetClass()->GetFName();
+			if (Cls == TEXT("Landscape") || Cls == TEXT("LandscapeStreamingProxy"))
+			{
+				if (!Land || Hit.ImpactPoint.Z > Land->ImpactPoint.Z) Land = &Hit;
+			}
+			else
+			{
+				HighestNonLandZ = FMath::Max(HighestNonLandZ, Hit.ImpactPoint.Z);
+			}
+		}
+		if (!Land || Land->ImpactNormal.Z < 0.88) return false;
+		if (HighestNonLandZ > Land->ImpactPoint.Z - 120.0 && HighestNonLandZ < Land->ImpactPoint.Z + 900.0) return false;
+		OutPoint = Land->ImpactPoint;
+		OutNormal = Land->ImpactNormal.GetSafeNormal();
+		return true;
+	};
+	auto NearRoadBand = [&RoadBands](const FVector& At, double MarginCm) -> bool
+	{
+		const FBox Query(At - FVector(MarginCm, MarginCm, 180.0), At + FVector(MarginCm, MarginCm, 180.0));
+		for (const UHierarchicalInstancedStaticMeshComponent* Band : RoadBands)
+		{
+			if (!Band || !Band->IsRegistered() || !Band->IsVisible() || !Band->GetStaticMesh()) continue;
+			if (!Band->Bounds.GetBox().Intersect(Query)) continue;
+			const FBox MeshBox = Band->GetStaticMesh()->GetBoundingBox();
+			for (const int32 Index : Band->GetInstancesOverlappingBox(Query, true))
+			{
+				FTransform InstT;
+				if (!Band->GetInstanceTransform(Index, InstT, true) || !InstT.IsValid() || InstT.GetScale3D().GetMin() <= 0.0) continue;
+				const FVector Local = InstT.InverseTransformPosition(At);
+				const FVector S = InstT.GetScale3D();
+				const double PadX = MarginCm / FMath::Max(0.1, FMath::Abs(S.X));
+				const double PadY = MarginCm / FMath::Max(0.1, FMath::Abs(S.Y));
+				if (Local.X >= MeshBox.Min.X - PadX && Local.X <= MeshBox.Max.X + PadX &&
+					Local.Y >= MeshBox.Min.Y - PadY && Local.Y <= MeshBox.Max.Y + PadY &&
+					Local.Z >= MeshBox.Min.Z - 220.0 && Local.Z <= MeshBox.Max.Z + 220.0)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	};
+	auto CanPlaceAt = [&](double FuelX, double FuelZ, FVector& OutPoint, FVector& OutNormal) -> bool
+	{
+		// Single source of truth: keep Caliche Motor Service forecourt, canopy, shop, driveway, and roadside plaza
+		// strictly authored by Caliche_E.umap (prevents procedural scrub/fences spawning over Fuel dressing).
+		if (FuelX >= 7945.0 && FuelX <= 8025.0 && FuelZ >= 2028.0 && FuelZ <= 2106.0) return false;
+		const FVector ProbeWorld = FuelFrame.TransformPosition(S47Three::ToUE(FuelX, 0.0, FuelZ));
+		for (const FBox& B : SiteBoxes)
+		{
+			if (ProbeWorld.X >= B.Min.X && ProbeWorld.X <= B.Max.X &&
+				ProbeWorld.Y >= B.Min.Y && ProbeWorld.Y <= B.Max.Y) return false;
+		}
+		FVector LandPt, LandNorm;
+		if (!TraceLandOnly(FVector2D(ProbeWorld.X, ProbeWorld.Y), LandPt, LandNorm)) return false;
+		if (NearRoadBand(LandPt, 185.0)) return false;
+		// Verify continuous surrounding Landscape (no sharp road-cut cliffs or mesh aprons).
+		static const FVector2D Offsets[4] = { {200.0, 0.0}, {-200.0, 0.0}, {0.0, 200.0}, {0.0, -200.0} };
+		for (const FVector2D& Off : Offsets)
+		{
+			FVector SubPt, SubNorm;
+			if (!TraceLandOnly(FVector2D(LandPt.X + Off.X, LandPt.Y + Off.Y), SubPt, SubNorm) ||
+				FMath::Abs(SubPt.Z - LandPt.Z) > 65.0) return false;
+		}
+		OutPoint = LandPt;
+		OutNormal = LandNorm;
+		return true;
+	};
+
+	FRandomStream Rng(471986);
+	struct FClusterHub { double X; double Z; double R; double Density; };
+	TArray<FClusterHub> Hubs;
+	Hubs.Reserve(320);
+	for (int32 K = 0; K < 180; ++K)
+	{
+		const double X = 7985.0 + Rng.FRandRange(-210.0, 240.0);
+		const double Z = 2050.0 + Rng.FRandRange(-240.0, 230.0);
+		const double Dist = FMath::Sqrt(FMath::Square(X - 7985.0) + FMath::Square(Z - 2050.0));
+		if (Dist > 290.0) continue;
+		Hubs.Add({ X, Z, Rng.FRandRange(3.5, 14.0), Rng.FRandRange(0.55, 1.0) });
+	}
+	// Guarantee sculpted scrub/grass framing along the extended ~300 m roadside & C1/C2/C3/C5 plains without overcrowding.
+	for (double Z = 1820.0; Z <= 2260.0; Z += 8.0)
+	{
+		Hubs.Add({ 8014.0 + Rng.FRandRange(-3.5, 9.0), Z + Rng.FRandRange(-2.5, 2.5), Rng.FRandRange(3.0, 6.8), 0.90 });
+		Hubs.Add({ 8038.0 + Rng.FRandRange(-6.0, 18.0), Z + Rng.FRandRange(-3.5, 3.5), Rng.FRandRange(4.0, 9.5), 0.85 });
+		if (Z < 2028.0 || Z > 2102.0)
+			Hubs.Add({ 7962.0 + Rng.FRandRange(-12.0, 12.0), Z + Rng.FRandRange(-2.5, 2.5), Rng.FRandRange(3.5, 7.5), 0.86 });
+	}
+	// Enrich foreground/midground scrub hubs visible across C1-C5.
+	for (int32 K = 0; K < 65; ++K)
+	{
+		const double X = Rng.FRandRange(7885.0, 8120.0);
+		const double Z = Rng.FRandRange(1860.0, 2240.0);
+		Hubs.Add({ X, Z, Rng.FRandRange(3.0, 8.5), Rng.FRandRange(0.65, 1.0) });
+	}
+	// Macro scrub carpet on the plain directly behind the station/canopy/MESA sign & along C3 east shoulder.
+	for (int32 K = 0; K < 45; ++K)
+	{
+		Hubs.Add({ Rng.FRandRange(7960.0, 8055.0), Rng.FRandRange(1945.0, 2044.0), Rng.FRandRange(3.5, 9.0), 0.95 });
+	}
+	for (int32 K = 0; K < 24; ++K)
+	{
+		Hubs.Add({ Rng.FRandRange(8000.0, 8042.0), Rng.FRandRange(2044.0, 2104.0), Rng.FRandRange(2.8, 6.5), 0.92 });
+	}
+
+	int32 Total = 0;
+	constexpr int32 TargetMax = 15000;
+	auto TryAddSample = [&](double FuelX, double FuelZ, bool bLowOnly)
+	{
+		if (Total >= TargetMax) return;
+		FVector LandPt, LandNorm;
+		if (!CanPlaceAt(FuelX, FuelZ, LandPt, LandNorm)) return;
+		const double DistStation = FMath::Sqrt(FMath::Square(FuelX - 7985.0) + FMath::Square(FuelZ - 2060.0));
+		int32 PoolIdx = WeightedPool[Rng.RandRange(0, WeightedPool.Num() - 1)];
+		FPilotBatch& Batch = Batches[PoolIdx];
+		if (Batch.Spec->bFarOnly && (bLowOnly || DistStation < 28.0)) return;
+		if (Batch.Spec->RoadMarginCm > 185.0 && NearRoadBand(LandPt, Batch.Spec->RoadMarginCm)) return;
+		if (bLowOnly && (FString(Batch.Spec->Id).StartsWith(TEXT("Yucca")) && DistStation < 22.0)) return;
+		const double ScaleXY = Rng.FRandRange(Batch.Spec->MinScale, Batch.Spec->MaxScale);
+		const double ScaleZ = ScaleXY * Rng.FRandRange(0.90, 1.12);
+		const FVector UpTarget = FMath::Lerp(FVector::UpVector, LandNorm, 0.35).GetSafeNormal();
+		const FQuat SlopeQ = FQuat::FindBetweenNormals(FVector::UpVector, UpTarget);
+		const FQuat YawQ(FVector::UpVector, FMath::DegreesToRadians(Rng.FRandRange(0.0, 360.0)));
+		const FVector PlaceLoc = LandPt - FVector(0.0, 0.0, Batch.Spec->EmbedCm);
+		const FTransform InstanceT(SlopeQ * YawQ, PlaceLoc, FVector(ScaleXY, ScaleXY, ScaleZ));
+		const double HeightCm = Batch.Mesh->GetBoundingBox().GetSize().Z * ScaleZ;
+		if (!Batch.Spec->bShadow || HeightCm < 12.0) Batch.Tiny.Add(InstanceT);
+		else Batch.Normal.Add(InstanceT);
+		++Total;
+	};
+
+	for (const FClusterHub& H : Hubs)
+	{
+		const int32 Count = FMath::RoundToInt((8.0 + H.R * 2.1) * H.Density);
+		const bool bCloseRoadside = FMath::Abs(H.X - 8012.0) < 12.0;
+		for (int32 K = 0; K < Count && Total < TargetMax; ++K)
+		{
+			const double Angle = Rng.FRandRange(0.0, UE_DOUBLE_TWO_PI);
+			const double Rad = H.R * FMath::Sqrt(Rng.FRand());
+			TryAddSample(H.X + FMath::Cos(Angle) * Rad, H.Z + FMath::Sin(Angle) * Rad, bCloseRoadside);
+		}
+	}
+	// Sparse background texture (grass tufts + caliche pebbles) across extended corridor.
+	for (int32 K = 0; K < 2200 && Total < TargetMax; ++K)
+	{
+		const double FuelX = 7985.0 + Rng.FRandRange(-210.0, 230.0);
+		const double FuelZ = 2050.0 + Rng.FRandRange(-230.0, 220.0);
+		TryAddSample(FuelX, FuelZ, true);
+	}
+
+	// Single source of truth: NM rocks, cacti, mounds, service-bay props, forecourt/driveway decals,
+	// and sandstone mesas around Caliche are authored directly in Caliche_E.umap (no duplicate C++ runtime spawning).
+	auto VerifyNmMeshMaterials = [](UStaticMesh* MeshPtr, bool& OutSupportsHism, bool& OutDisableNanite) -> bool
+	{
+		if (!IsValid(MeshPtr) || !MeshPtr->GetRenderData() || MeshPtr->GetRenderData()->LODResources.Num() < 1) return false;
+		const TArray<FStaticMaterial>& Mats = MeshPtr->GetStaticMaterials();
+		if (Mats.IsEmpty()) return false;
+		OutSupportsHism = true;
+		OutDisableNanite = false;
+		const bool bHasNanite = MeshPtr->GetRenderData()->HasValidNaniteData();
+		for (const FStaticMaterial& Slot : Mats)
+		{
+			UMaterialInterface* Mat = Slot.MaterialInterface;
+			if (!IsValid(Mat)) return false;
+			OutSupportsHism &= Mat->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes) &&
+				Mat->CheckMaterialUsage_Concurrent(MATUSAGE_InstancedStaticMeshes);
+			if (bHasNanite && (!Mat->GetUsageByFlag(MATUSAGE_Nanite) || !Mat->CheckMaterialUsage_Concurrent(MATUSAGE_Nanite)))
+			{
+				OutDisableNanite = true;
+			}
+		}
+		return true;
+	};
+
+	if (Total == 0)
+	{
+		UE_LOG(LogS47CalicheNature, Warning, TEXT("S47: pilot nature placed 0 grounded instances (no Landscape hits around FuelFrame)"));
+		return;
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	AActor* Host = World->SpawnActor<AActor>(AActor::StaticClass(), SpawnParams);
+	if (!IsValid(Host)) return;
+	Host->Tags.Add(TEXT("S47CalichePilotNature"));
+	USceneComponent* HostRoot = NewObject<USceneComponent>(Host, TEXT("PilotNatureRoot"));
+	HostRoot->SetMobility(EComponentMobility::Movable);
+	Host->SetRootComponent(HostRoot);
+	HostRoot->RegisterComponent();
+	const FTransform HostT(FuelFrame.TransformPosition(S47Three::ToUE(7985.0, 0.0, 2060.0)));
+	Host->SetActorTransform(HostT);
+	CalichePilotNatureActor = Host;
+
+	int32 Components = 0;
+	for (const FPilotBatch& Batch : Batches)
+	{
+		auto EmitHism = [&](const TArray<FTransform>& Instances, bool bTiny, bool bCastShadow)
+		{
+			if (Instances.IsEmpty()) return;
+			UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(Host,
+				*FString::Printf(TEXT("PilotNature_%s%s"), Batch.Spec->Id, bTiny ? TEXT("_Tiny") : TEXT("")));
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetStaticMesh(Batch.Mesh);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(bCastShadow);
+			S47GrassWind::Apply(C, Batch.Spec->Id);
+			const int32 CullCm = Batch.Spec->CullMetres * 100;
+			C->SetCullDistances(FMath::RoundToInt(CullCm * 0.82), CullCm);
+			C->bAutoRebuildTreeOnInstanceChanges = false;
+			C->SetupAttachment(HostRoot);
+			C->RegisterComponent();
+			for (const FTransform& InstXform : Instances) C->AddInstance(InstXform, true);
+			C->BuildTreeIfOutdated(false, true);
+			++Components;
+		};
+		EmitHism(Batch.Normal, false, Batch.Spec->bShadow);
+		EmitHism(Batch.Tiny, true, false);
+	}
+
+	int32 FallbackStaticBudget = 72;
+
+	// Shared 0.25 m pavement-band scanner for both highway centerlines and station driveway edges.
+	auto ScanPavementBounds = [&](double FuelZ, double MinTestX, double MaxTestX, double& OutMinX, double& OutMaxX) -> bool
+	{
+		OutMinX = 1e9;
+		OutMaxX = -1e9;
+		for (double TestX = MinTestX; TestX <= MaxTestX; TestX += 0.25)
+		{
+			const FVector ProbePt = FuelFrame.TransformPosition(S47Three::ToUE(TestX, 0.0, FuelZ));
+			const FBox QueryBox(FVector(ProbePt.X - 60.0, ProbePt.Y - 60.0, BaseWorldZ - 4000.0),
+				FVector(ProbePt.X + 60.0, ProbePt.Y + 60.0, BaseWorldZ + 4000.0));
+			bool bHit = false;
+			for (const UHierarchicalInstancedStaticMeshComponent* Band : HighwayPavementBands)
+			{
+				if (!Band || !Band->IsRegistered() || !Band->IsVisible() || !Band->GetStaticMesh()) continue;
+				if (!Band->Bounds.GetBox().Intersect(QueryBox)) continue;
+				const FBox MeshBox = Band->GetStaticMesh()->GetBoundingBox();
+				for (const int32 Index : Band->GetInstancesOverlappingBox(QueryBox, true))
+				{
+					FTransform InstT;
+					if (!Band->GetInstanceTransform(Index, InstT, true) || !InstT.IsValid() || InstT.GetScale3D().GetMin() <= 0.0) continue;
+					const FVector Inv = InstT.InverseTransformPosition(FVector(ProbePt.X, ProbePt.Y, InstT.GetLocation().Z));
+					if (Inv.X >= MeshBox.Min.X - 25.0 && Inv.X <= MeshBox.Max.X + 25.0 &&
+						Inv.Y >= MeshBox.Min.Y - 25.0 && Inv.Y <= MeshBox.Max.Y + 25.0)
+					{
+						bHit = true;
+						break;
+					}
+				}
+				if (bHit) break;
+			}
+			if (bHit)
+			{
+				OutMinX = FMath::Min(OutMinX, TestX);
+				OutMaxX = FMath::Max(OutMaxX, TestX);
+			}
+		}
+		return OutMaxX >= OutMinX;
+	};
+
+	// Bolke 5B (7B): 1986 New Mexico ranch barbed-wire fencing outside road corridor + weathered shoulder delineator posts.
+	auto FindHighwayCenterX = [&](double FuelZ) -> double
+	{
+		double MinHitX = 0.0, MaxHitX = 0.0;
+		return ScanPavementBounds(FuelZ, 8005.0, 8055.0, MinHitX, MaxHitX) ? 0.5 * (MinHitX + MaxHitX) : 8028.3;
+	};
+
+	auto EmitRoadsideBatch = [&](UStaticMesh* MeshPtr, bool bUseHism, bool bDisableNanite, const TCHAR* CompName,
+		const TCHAR* FallbackPrefix, int32 CullMetres, const TArray<FTransform>& Transforms) -> int32
+	{
+		if (!IsValid(MeshPtr) || Transforms.IsEmpty()) return 0;
+		if (bUseHism)
+		{
+			UHierarchicalInstancedStaticMeshComponent* HismComp = NewObject<UHierarchicalInstancedStaticMeshComponent>(Host, CompName);
+			HismComp->SetMobility(EComponentMobility::Movable);
+			HismComp->SetStaticMesh(MeshPtr);
+			HismComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			HismComp->SetCastShadow(true);
+			if (bDisableNanite) HismComp->SetForceDisableNanite(true);
+			const int32 CullCm = CullMetres * 100;
+			HismComp->SetCullDistances(FMath::RoundToInt(CullCm * 0.82), CullCm);
+			HismComp->bAutoRebuildTreeOnInstanceChanges = false;
+			HismComp->SetupAttachment(HostRoot);
+			HismComp->RegisterComponent();
+			for (const FTransform& InstXform : Transforms) HismComp->AddInstance(InstXform, true);
+			HismComp->BuildTreeIfOutdated(false, true);
+			++Components;
+			return Transforms.Num();
+		}
+		int32 Placed = 0;
+		for (int32 Idx = 0; Idx < Transforms.Num() && FallbackStaticBudget > 0; ++Idx)
+		{
+			UStaticMeshComponent* MeshComp = NewObject<UStaticMeshComponent>(Host, *FString::Printf(TEXT("%s_%d"), FallbackPrefix, Idx));
+			MeshComp->SetMobility(EComponentMobility::Movable);
+			MeshComp->SetStaticMesh(MeshPtr);
+			MeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			MeshComp->SetCastShadow(true);
+			if (bDisableNanite) MeshComp->SetForceDisableNanite(true);
+			MeshComp->SetCachedMaxDrawDistance(float(CullMetres * 100));
+			MeshComp->SetupAttachment(HostRoot);
+			MeshComp->RegisterComponent();
+			MeshComp->SetWorldTransform(Transforms[Idx]);
+			--FallbackStaticBudget;
+			++Placed;
+		}
+		return Placed;
+	};
+
+	int32 FenceSpanCount = 0;
+	int32 RoadsidePostCount = 0;
+	UStaticMesh* SpanMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Lived/Farmyard/SM_Yard_BarbedSpan.SM_Yard_BarbedSpan"));
+	UStaticMesh* PostMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Lived/Farmyard/SM_Yard_FencePost.SM_Yard_FencePost"));
+	bool bSpanHism = false, bSpanNoNanite = false;
+	bool bPostHism = false, bPostNoNanite = false;
+	const bool bSpanOk = VerifyNmMeshMaterials(SpanMesh, bSpanHism, bSpanNoNanite);
+	const bool bPostOk = VerifyNmMeshMaterials(PostMesh, bPostHism, bPostNoNanite);
+	FRandomStream FenceRng(19860702);
+
+	TArray<FTransform> SpanTransforms;
+	TArray<FTransform> PostTransforms;
+	const FBox PostBBox = bPostOk ? PostMesh->GetBoundingBox() : FBox(ForceInit);
+	const double PostMinZ = bPostOk ? PostBBox.Min.Z : 0.0;
+	const double PostGroundZ = (PostMinZ < -15.0) ? 0.0 : PostMinZ;
+	const double PostVisibleHeightCm = bPostOk ? FMath::Max(40.0, PostBBox.Max.Z - PostGroundZ) : 120.0;
+	const FVector2D PostCenterXY = bPostOk ? FVector2D(PostBBox.GetCenter().X, PostBBox.GetCenter().Y) : FVector2D::ZeroVector;
+	const double FencePostScale = FMath::Clamp(115.0 / PostVisibleHeightCm, 0.55, 1.45);
+	const double DelineatorScale = FMath::Clamp(105.0 / PostVisibleHeightCm, 0.50, 1.35);
+
+	auto MakePostTransform = [&](const FVector& GroundPt, const FRotator& Rot, double ScaleXY, double ScaleZ, double EmbedCm) -> FTransform
+	{
+		const FVector LocalPivot(PostCenterXY.X * ScaleXY, PostCenterXY.Y * ScaleXY, PostGroundZ * ScaleZ);
+		const FVector WorldLoc = GroundPt - Rot.RotateVector(LocalPivot) - FVector(0.0, 0.0, EmbedCm);
+		return FTransform(Rot, WorldLoc, FVector(ScaleXY, ScaleXY, ScaleZ));
+	};
+
+	if (bSpanOk)
+	{
+		const FBox SpanBBox = SpanMesh->GetBoundingBox();
+		const FVector SpanSz = SpanBBox.GetSize();
+		const bool bXLong = SpanSz.X >= SpanSz.Y;
+		const double SpanMinLong = bXLong ? SpanBBox.Min.X : SpanBBox.Min.Y;
+		const double SpanMaxLong = bXLong ? SpanBBox.Max.X : SpanBBox.Max.Y;
+		const double SpanLenCm = (SpanMinLong > -15.0 && SpanMaxLong > 180.0) ? SpanMaxLong : FMath::Max(180.0, bXLong ? SpanSz.X : SpanSz.Y);
+		const double SpanMinZ = SpanBBox.Min.Z;
+		const double SpanGroundZ = (SpanMinZ < -15.0) ? 0.0 : SpanMinZ;
+		const double SpanVisibleHeightCm = FMath::Max(40.0, SpanBBox.Max.Z - SpanGroundZ);
+		const double SpanVertScale = FMath::Clamp(115.0 / SpanVisibleHeightCm, 0.65, 1.35);
+		const double SpanStepM = SpanLenCm / 100.0;
+		const FVector SpanCenter = SpanBBox.GetCenter();
+		const double SpanCenterX = bXLong ? ((SpanMinLong > -15.0) ? 0.5 * SpanLenCm : SpanCenter.X) : SpanCenter.X;
+		const double SpanCenterY = !bXLong ? ((SpanMinLong > -15.0) ? 0.5 * SpanLenCm : SpanCenter.Y) : SpanCenter.Y;
+
+		for (const int32 SideSign : { 1, -1 })
+		{
+			const double OffsetM = SideSign > 0 ? 13.2 : -13.8;
+			bool bHadPrevSpan = false;
+			FVector PrevEndPt = FVector::ZeroVector;
+			for (double FZ = 1860.0; FZ + SpanStepM <= 2220.0; FZ += SpanStepM)
+			{
+				const double Z1 = FZ + SpanStepM;
+				if (SideSign < 0 && Z1 >= 2012.0 && FZ <= 2116.0)
+				{
+					if (bHadPrevSpan && bPostOk)
+					{
+						PostTransforms.Add(MakePostTransform(PrevEndPt,
+							FRotator(0.f, float(FenceRng.FRandRange(0.0, 360.0)), float(FenceRng.FRandRange(-2.0, 2.0))),
+							FencePostScale, FencePostScale, 8.0));
+					}
+					bHadPrevSpan = false;
+					continue;
+				}
+				const double X0 = FindHighwayCenterX(FZ) + OffsetM;
+				const double X1 = FindHighwayCenterX(Z1) + OffsetM;
+				FVector PtA, PtB, PtMid, NormA, NormB, NormMid;
+				const bool bValidPoints = CanPlaceAt(X0, FZ, PtA, NormA) && CanPlaceAt(X1, Z1, PtB, NormB) &&
+					CanPlaceAt(0.5 * (X0 + X1), 0.5 * (FZ + Z1), PtMid, NormMid) &&
+					!NearRoadBand(PtA, 620.0) && !NearRoadBand(PtB, 620.0) && !NearRoadBand(PtMid, 620.0) &&
+					FMath::Abs(PtB.Z - PtA.Z) <= 55.0;
+				const bool bWeatheredGap = FenceRng.FRand() < 0.08;
+				if (!bValidPoints || bWeatheredGap)
+				{
+					if (bHadPrevSpan && bPostOk)
+					{
+						PostTransforms.Add(MakePostTransform(PrevEndPt,
+							FRotator(0.f, float(FenceRng.FRandRange(0.0, 360.0)), float(FenceRng.FRandRange(-2.0, 2.0))),
+							FencePostScale, FencePostScale, 8.0));
+					}
+					bHadPrevSpan = false;
+					continue;
+				}
+
+				const FVector Delta = PtB - PtA;
+				const double DistCm = Delta.Size();
+				const double HorizCm = FVector2D(Delta.X, Delta.Y).Size();
+				if (HorizCm < 50.0 || DistCm < 50.0) { bHadPrevSpan = false; continue; }
+				const FVector DirUnit = Delta / DistCm;
+				const FQuat BaseQuat = bXLong
+					? FRotationMatrix::MakeFromXZ(DirUnit, FVector::UpVector).ToQuat()
+					: FRotationMatrix::MakeFromYZ(DirUnit, FVector::UpVector).ToQuat();
+				const double RollRad = FMath::DegreesToRadians(FenceRng.FRandRange(-2.0, 2.0));
+				const FQuat SpanQuat = BaseQuat * FQuat(bXLong ? FVector::ForwardVector : FVector::RightVector, RollRad);
+				const double LongScale = DistCm / SpanLenCm;
+				const FVector SpanScale = bXLong ? FVector(LongScale, SpanVertScale, SpanVertScale) : FVector(SpanVertScale, LongScale, SpanVertScale);
+				const FVector SpanPivot(SpanCenterX * SpanScale.X, SpanCenterY * SpanScale.Y, SpanGroundZ * SpanScale.Z);
+				const FVector SpanLoc = 0.5 * (PtA + PtB) - SpanQuat.RotateVector(SpanPivot) - FVector(0.0, 0.0, 3.0);
+				SpanTransforms.Add(FTransform(SpanQuat, SpanLoc, SpanScale));
+				bHadPrevSpan = true;
+				PrevEndPt = PtB;
+			}
+			if (bHadPrevSpan && bPostOk)
+			{
+				PostTransforms.Add(MakePostTransform(PrevEndPt,
+					FRotator(0.f, float(FenceRng.FRandRange(0.0, 360.0)), float(FenceRng.FRandRange(-2.0, 2.0))),
+					FencePostScale, FencePostScale, 8.0));
+			}
+		}
+	}
+
+	if (bPostOk)
+	{
+		for (double FZ = 1865.0; FZ <= 2215.0; FZ += 22.0)
+		{
+			const double CenterX = FindHighwayCenterX(FZ);
+			for (const int32 SideSign : { 1, -1 })
+			{
+				if (SideSign < 0 && FZ >= 2025.0 && FZ <= 2106.0) continue;
+				for (double DistM = 6.2; DistM <= 9.5; DistM += 0.5)
+				{
+					FVector PostPt, PostNorm;
+					if (!CanPlaceAt(CenterX + SideSign * DistM, FZ, PostPt, PostNorm)) continue;
+					if (NearRoadBand(PostPt, 210.0) || !NearRoadBand(PostPt, 460.0)) continue;
+					const double LeanPitch = FenceRng.FRandRange(-2.2, 2.2);
+					const double LeanRoll = FenceRng.FRandRange(-2.2, 2.2);
+					const double PostYaw = FenceRng.FRandRange(0.0, 360.0);
+					PostTransforms.Add(MakePostTransform(PostPt,
+						FRotator(float(LeanPitch), float(PostYaw), float(LeanRoll)),
+						DelineatorScale * 0.85, DelineatorScale, 12.0));
+					break;
+				}
+			}
+		}
+	}
+
+	FenceSpanCount = EmitRoadsideBatch(SpanMesh, bSpanHism, bSpanNoNanite, TEXT("PilotRanchFenceSpans"), TEXT("PilotRanchFenceSpan"), 260, SpanTransforms);
+	RoadsidePostCount = EmitRoadsideBatch(PostMesh, bPostHism, bPostNoNanite, TEXT("PilotRoadsidePosts"), TEXT("PilotRoadsidePost"), 260, PostTransforms);
+
+	UE_LOG(LogS47CalicheNature, Display, TEXT("S47: pilot nature ready in Caliche_E: %d desert scrub HISM + %d fence spans + %d posts (%d HISM comps; NM/props/decals/mesas owned by Caliche_E.umap) around FuelFrame=(%.0f,%.0f,%.0f)"),
+		Total, FenceSpanCount, RoadsidePostCount, Components, FuelFrame.GetLocation().X, FuelFrame.GetLocation().Y, FuelFrame.GetLocation().Z);
+
+	// Bolke 5A: SARO yard & north-window desert view (a01, a02, d08, l15, l16) in Caliche_E.
+	// Spawns a separate SARO-local host actor so RebaseOrigin shifts it accurately with Landscape.
+	FTransform SaroFrame;
+	if (!S47CountyMap::FindLayerTransform(World, S47CountyMap::Saro, SaroFrame)) return;
+
+	// Collect SARO field gravel zones (fSpine, fRow*, fSpur:*) and driveway spurs so no desert plants block array tracks.
+	TArray<FS47Rect> SaroFieldZones;
+	if (const TPair<TArray<FS47Rect>, TArray<FS47Rect>>* SaroWalkPair = Walks.Find(TEXT("saro")))
+	{
+		for (const FS47Rect& Zone : SaroWalkPair->Key)
+		{
+			if (Zone.Id == TEXT("fSpine") || Zone.Id.StartsWith(TEXT("fRow")) || Zone.Id.StartsWith(TEXT("fSpur:")) || Zone.Id.StartsWith(TEXT("fApron:")))
+			{
+				SaroFieldZones.Add(Zone);
+			}
+		}
+	}
+
+	const double SaroBaseZ = SaroFrame.GetLocation().Z;
+	auto TraceSaroLandOnly = [World, SaroBaseZ](const FVector2D& WorldXY, FVector& OutPoint, FVector& OutNormal) -> bool
+	{
+		TArray<FHitResult> Hits;
+		const FVector Start(WorldXY.X, WorldXY.Y, SaroBaseZ + 8000.0);
+		const FVector End(WorldXY.X, WorldXY.Y, SaroBaseZ - 8000.0);
+		World->LineTraceMultiByObjectType(Hits, Start, End,
+			FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(S47SaroPilotNature), true));
+		const FHitResult* Land = nullptr;
+		double HighestNonLandZ = -TNumericLimits<double>::Max();
+		for (const FHitResult& Hit : Hits)
+		{
+			const AActor* Owner = Hit.GetActor();
+			if (!Owner || Hit.bStartPenetrating) continue;
+			const FName Cls = Owner->GetClass()->GetFName();
+			if (Cls == TEXT("Landscape") || Cls == TEXT("LandscapeStreamingProxy"))
+			{
+				if (!Land || Hit.ImpactPoint.Z > Land->ImpactPoint.Z) Land = &Hit;
+			}
+			else
+			{
+				HighestNonLandZ = FMath::Max(HighestNonLandZ, Hit.ImpactPoint.Z);
+			}
+		}
+		if (!Land || Land->ImpactNormal.Z < 0.88) return false;
+		if (HighestNonLandZ > Land->ImpactPoint.Z - 120.0 && HighestNonLandZ < Land->ImpactPoint.Z + 900.0) return false;
+		OutPoint = Land->ImpactPoint;
+		OutNormal = Land->ImpactNormal.GetSafeNormal();
+		return true;
+	};
+
+	auto CanPlaceAtSaro = [&](double SaroX, double SaroZ, double RoadMarginCm, double DishPadCm, bool bClearFence, FVector& OutPoint, FVector& OutNormal) -> bool
+	{
+		// Keep SARO operations building, north concrete apron/walks (Z>=-11.2), south courtyard/walks, asphalt lot, and driveway approaches clear.
+		if (SaroX >= -22.5 && SaroX <= 44.5 && SaroZ >= -7.4 && SaroZ <= 28.5) return false;
+		if (SaroX >= -18.0 && SaroX <= 16.0 && SaroZ >= -11.2 && SaroZ <= -7.4) return false;
+		if (S47SaroSurfaces::OnAsphalt(SaroX, SaroZ)) return false;
+		// Keep north array gate paved path (X=-3.2..1.2) and north service walkway/steps (X=5.0..13.8) completely clear.
+		if (SaroZ >= -21.5 && SaroZ <= -7.4 && ((SaroX >= -3.2 && SaroX <= 1.2) || (SaroX >= 5.0 && SaroX <= 13.8))) return false;
+		// Keep north (Z=-20), east (X=46.5), and south (Z=34.5) fences clear with generous post clearance.
+		const double FencePadM = bClearFence ? 1.85 : 0.90;
+		if (FMath::Abs(SaroZ - (-20.0)) < FencePadM) return false;
+		if (SaroZ >= -20.5 && SaroZ <= 35.0 && FMath::Abs(SaroX - 46.5) < FencePadM) return false;
+		if (SaroX >= -19.0 && SaroX <= 47.0 && FMath::Abs(SaroZ - 34.5) < FencePadM) return false;
+		// Keep array gravel tracks (fSpine, fRow*, fSpur:*) clear with margin.
+		const double TrackPadM = bClearFence ? 0.90 : 0.35;
+		for (const FS47Rect& Zone : SaroFieldZones)
+		{
+			if (SaroX >= Zone.MinX - TrackPadM && SaroX <= Zone.MaxX + TrackPadM &&
+				SaroZ >= Zone.MinZ - TrackPadM && SaroZ <= Zone.MaxZ + TrackPadM) return false;
+		}
+		if (SaroZ < -20.0 && FMath::Abs(SaroX + 1.0) < 1.8 + TrackPadM) return false;
+
+		for (int32 DI = 0; DI < Dishes.Num(); ++DI)
+		{
+			const double DistM = FMath::Sqrt(FMath::Square(SaroX - Dishes[DI].X) + FMath::Square(SaroZ - Dishes[DI].Z));
+			const double ClearM = FMath::Max(9.0, Dishes[DI].Scale * 9.0) + DishPadCm / 100.0;
+			if (DistM < ClearM) return false;
+		}
+
+		const FVector ProbeWorld = SaroFrame.TransformPosition(S47Three::ToUE(SaroX, 0.0, SaroZ));
+		FVector LandPt, LandNorm;
+		if (!TraceSaroLandOnly(FVector2D(ProbeWorld.X, ProbeWorld.Y), LandPt, LandNorm)) return false;
+		if (NearRoadBand(LandPt, RoadMarginCm)) return false;
+
+		static const FVector2D Offsets[4] = { {150.0, 0.0}, {-150.0, 0.0}, {0.0, 150.0}, {0.0, -150.0} };
+		for (const FVector2D& Off : Offsets)
+		{
+			FVector SubPt, SubNorm;
+			if (!TraceSaroLandOnly(FVector2D(LandPt.X + Off.X, LandPt.Y + Off.Y), SubPt, SubNorm) ||
+				FMath::Abs(SubPt.Z - LandPt.Z) > 55.0) return false;
+		}
+		OutPoint = LandPt;
+		OutNormal = LandNorm;
+		return true;
+	};
+
+	TArray<FPilotBatch> SaroBatches;
+	for (const FPilotBatch& SrcBatch : Batches)
+	{
+		SaroBatches.Add(FPilotBatch{ SrcBatch.Spec, SrcBatch.Mesh, {}, {} });
+	}
+	int32 SaroTotal = 0;
+	constexpr int32 SaroTargetMax = 1450;
+	FRandomStream SaroRng(19860429);
+
+	auto TryAddSaroScrub = [&](double SaroX, double SaroZ, bool bLowOnly)
+	{
+		if (SaroTotal >= SaroTargetMax) return;
+		const int32 BatchIdx = WeightedPool[SaroRng.RandRange(0, WeightedPool.Num() - 1)];
+		FPilotBatch& Batch = SaroBatches[BatchIdx];
+		if (Batch.Spec->bFarOnly) return;
+		const FString IdStr(Batch.Spec->Id);
+		if (bLowOnly && !IdStr.StartsWith(TEXT("Grass_")) && !IdStr.StartsWith(TEXT("Caliche_")) && !IdStr.StartsWith(TEXT("Sandstone_"))) return;
+
+		FVector GroundPt, GroundNorm;
+		if (!CanPlaceAtSaro(SaroX, SaroZ, FMath::Max(200.0, Batch.Spec->RoadMarginCm), 0.0, !bLowOnly, GroundPt, GroundNorm)) return;
+
+		const double Scale = SaroRng.FRandRange(Batch.Spec->MinScale, Batch.Spec->MaxScale) * (bLowOnly ? 0.85 : 0.95);
+		const double ZScale = Scale * SaroRng.FRandRange(0.88, 1.12);
+		const FVector TiltedUp = FMath::Lerp(FVector::UpVector, GroundNorm, 0.45).GetSafeNormal();
+		const FQuat SlopeQuat = FQuat::FindBetweenNormals(FVector::UpVector, TiltedUp);
+		const FQuat YawQuat(FVector::UpVector, FMath::DegreesToRadians(SaroRng.FRandRange(0.0, 360.0)));
+		const FVector PlacedLoc = GroundPt - FVector(0.0, 0.0, Batch.Spec->EmbedCm);
+		const FTransform Xform(SlopeQuat * YawQuat, PlacedLoc, FVector(Scale, Scale, ZScale));
+		if (IdStr == TEXT("Caliche_B") || IdStr == TEXT("Sandstone_A")) Batch.Tiny.Add(Xform);
+		else Batch.Normal.Add(Xform);
+		++SaroTotal;
+	};
+
+	// 1) North window foreground strip (between north concrete apron Z=-11.2 and array fence Z=-20).
+	for (int32 K = 0; K < 520 && SaroTotal < SaroTargetMax; ++K)
+	{
+		const double SX = SaroRng.FRandRange(-18.5, 36.0);
+		const double SZ = SaroRng.FRandRange(-18.0, -11.4);
+		TryAddSaroScrub(SX, SZ, K % 4 != 0);
+	}
+	// 2) Array field desert scrub beyond fence (Z=-140..-21.5, preserving 9 m+ dish clearance).
+	for (int32 K = 0; K < 1800 && SaroTotal < SaroTargetMax; ++K)
+	{
+		const double SX = SaroRng.FRandRange(-78.0, 78.0);
+		const double SZ = SaroRng.FRandRange(-145.0, -21.5);
+		TryAddSaroScrub(SX, SZ, false);
+	}
+	// 3) East/west yard perimeter flanks.
+	for (int32 K = 0; K < 380 && SaroTotal < SaroTargetMax; ++K)
+	{
+		const bool bEast = (K % 2) == 0;
+		const double SX = bEast ? SaroRng.FRandRange(43.5, 68.0) : SaroRng.FRandRange(-52.0, -31.0);
+		const double SZ = SaroRng.FRandRange(-18.0, 36.0);
+		TryAddSaroScrub(SX, SZ, false);
+	}
+
+	// Single source of truth: close SARO yard NM rocks/cacti and debris decals are authored directly in Caliche_E.umap.
+	if (SaroTotal > 0)
+	{
+		FActorSpawnParameters SaroSpawn;
+		SaroSpawn.Owner = this;
+		SaroSpawn.OverrideLevel = World->PersistentLevel;
+		AActor* SaroHost = World->SpawnActor<AActor>(AActor::StaticClass(), SaroSpawn);
+		if (IsValid(SaroHost))
+		{
+			SaroHost->Tags.Add(TEXT("S47SaroPilotNature"));
+			USceneComponent* SaroRoot = NewObject<USceneComponent>(SaroHost, TEXT("SaroPilotNatureRoot"));
+			SaroRoot->SetMobility(EComponentMobility::Movable);
+			SaroHost->SetRootComponent(SaroRoot);
+			SaroRoot->RegisterComponent();
+			SaroHost->SetActorTransform(FTransform(SaroFrame.TransformPosition(S47Three::ToUE(0.0, 0.0, -35.0))));
+
+			int32 SaroComps = 0;
+			for (const FPilotBatch& Batch : SaroBatches)
+			{
+				auto EmitSaroHism = [&](const TArray<FTransform>& Instances, bool bTiny, bool bCastShadow)
+				{
+					if (Instances.IsEmpty()) return;
+					UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(SaroHost,
+						*FString::Printf(TEXT("SaroNature_%s%s"), Batch.Spec->Id, bTiny ? TEXT("_Tiny") : TEXT("")));
+					C->SetMobility(EComponentMobility::Movable);
+					C->SetStaticMesh(Batch.Mesh);
+					C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					C->SetCastShadow(bCastShadow);
+					S47GrassWind::Apply(C, Batch.Spec->Id);
+					const int32 CullCm = Batch.Spec->CullMetres * 100;
+					C->SetCullDistances(FMath::RoundToInt(CullCm * 0.82), CullCm);
+					C->bAutoRebuildTreeOnInstanceChanges = false;
+					C->SetupAttachment(SaroRoot);
+					C->RegisterComponent();
+					for (const FTransform& InstXform : Instances) C->AddInstance(InstXform, true);
+					C->BuildTreeIfOutdated(false, true);
+					++SaroComps;
+				};
+				EmitSaroHism(Batch.Normal, false, Batch.Spec->bShadow);
+				EmitSaroHism(Batch.Tiny, true, false);
+			}
+
+			UE_LOG(LogS47CalicheNature, Display, TEXT("S47: SARO pilot yard nature ready in Caliche_E: %d desert scrub HISM (%d HISM comps; NM/debris owned by Caliche_E.umap)"),
+				SaroTotal, SaroComps);
+		}
+	}
 }

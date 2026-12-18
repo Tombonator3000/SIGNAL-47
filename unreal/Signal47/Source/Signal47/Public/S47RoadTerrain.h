@@ -66,6 +66,21 @@ namespace S47RoadTerrain
 	/** The same without the sites' pads, banks and cuts (S47GroundEdits): what a site measures to decide where its pad goes. */
 	SIGNAL47_API double NaturalY(double X, double Z);
 
+	// ---------- living highway spline & rolling terrain profile (Etappe 2, Freeform relief only) ----------
+	struct FHighwaySample
+	{
+		double CenterX = 0.0;
+		double TangentX = 0.0, TangentZ = 1.0;
+		double NormalX = 1.0, NormalZ = 0.0;
+		double YawDeg = 0.0;
+	};
+	SIGNAL47_API void SetLivingRoads(bool bOn);
+	SIGNAL47_API bool LivingRoadsEnabled();
+	SIGNAL47_API FHighwaySample HighwayAt(double Z);
+	SIGNAL47_API double HighwayCenterX(double Z);
+	SIGNAL47_API double HighwaySignedOffset(double X, double Z);
+	SIGNAL47_API double RoadProfileDeltaY(double X, double Z);
+
 	// ---------- the ranch's road ----------
 	SIGNAL47_API double RanchZ(double X);
 	inline constexpr double RANCH_TO = 405;

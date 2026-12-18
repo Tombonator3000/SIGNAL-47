@@ -6,6 +6,7 @@
 #include "S47Mirrors.h"
 #include "S47Bobblehead.h"
 
+namespace S47Drive { SIGNAL47_API bool SelfTest(TArray<FString>& Lines); }
 class US47Main;
 class AS47Web;
 class SS47Dash;
@@ -60,7 +61,6 @@ struct SIGNAL47_API FS47Truck
 	struct FPull { double Deg = 0, K = 0; };
 	TOptional<FPull> CompassPull;
 	/** The heading the compass on the dash shows now, under its lubber line (0 to 360). */
-	int32 CompassReads() const;
 	/** Where the compass ball is, in the world. */
 	FVector CompassAt() const;
 	/** The truck's heading on the map, degrees from north, clockwise. */
@@ -74,10 +74,13 @@ struct SIGNAL47_API FS47Truck
 	bool ProductionArtReady() const { return Fleet && Fleet->Ready(); }
 	bool TripoJeep()const{return Fleet&&Fleet->IsTripoJeep();}
 	/** Fit the authored Jeep dials to the original live needle/clock/radio signals. */
-	void FitJeepCab();
+	void FitJeepCab(bool bNewJeep=false);
+	/** JEEP2-20261117: the cab modelled to Tom's dashboard reference (Tools/tripofleet/jeep2_cab.py) is the one installed. */
+	bool Jeep2Cab()const{return bJeep2;}
 	bool JeepCabReady()const{return bJeepCab;}
 	double HalfWidth()const{return TripoJeep()?1.02:1.05;}
-	double HalfLength()const{return TripoJeep()?2.12:2.75;}
+	/** JEEP2-ROUND2: 2.12 for the Jeep; under s47.jeep.SpareFit (default 1) Jeep 2 reaches as far as its own mesh does when that is past 2.12 (r14's spare, 2.23), so nothing sticks out of the footprint. 0: 2.12 as before. */
+	double HalfLength()const;
 	bool AuditProductionArt(TArray<FString>& Lines)const;
 	/** The camera has left the driver's seat (a cut): the whole truck again. */
 	void ViewFrom(const FVector& CamThree);
@@ -104,10 +107,40 @@ struct SIGNAL47_API FS47Truck
 	/** -1 (full left) to 1 (full right). Turns the steering wheel. */
 	void SetSteer(double V);
 	void SetHeadlights(bool bOn);
+	/** JEEP2-LAMPS-20261118 (Tom, 18 November): Jeep 2's roof bar and driving lamps are modelled parts fitted only when bought. This is
+	 *  the hook, one set at a time (FS47Fleet::AuxRoofBar, AuxDriving): owned shows the set and it then burns with the headlights
+	 *  (its lens slot and one beam: the driving lamps low and wide just ahead, the roof bar about twice the headlights' reach).
+	 *  Bought at OPS as "truck_lamps" and "truck_lightbar" (FS47Outfit::LampsFor); -S47Jeep2Lamps fits both for a picture run. */
+	void SetAuxLamps(int32 Set, bool bOwned);
+	bool AuxLamps(int32 Set) const { return Set >= 0 && Set < 2 && bAuxLamps[Set]; }
+	/** ECON-FOLLOW-20261122 (S47EconFollow.h): the four work lamps on the roll bar, switched in the cab once bought ("truck_worklights").
+	 *  Lit, they throw the ground all round the truck into light, about nine metres out on each side, parked or driven, at the truck's
+	 *  light level (its electrics). Made the first time they are lit; asked every frame (FS47WorkLights), cheap while nothing changes. */
+	void SetWorkLamps(bool bOn);
+	bool WorkLamps() const { return bWorkLamps; }
+	/** Switched on and actually burning: the truck shown and its electrics up (PlaceWorkLamps' own test; a flat battery or a hidden copy is dark). */
+	bool WorkLampsBurning() const { return bWorkLamps && Group.IsValid() && Group.Shown() && LightLevel > 0.01; }
 	/** 0..1: headlights, tail lights and dash light together (0 is dark). */
 	void SetLightLevel(double Level);
-	/** How bright the headlights are now, 0..1. */
-	double Beam() const { return bHeadOn ? LightLevel : 0; }
+	/** How bright the headlights are now, 0..1 (dark through a blink). */
+	double Beam() const { return HeadsLit() ? LightLevel : 0; }
+	/** HEADLIGHT-BLINK-20261122 (Tom's question 18: a blink is the lamps out for a moment; s47.truck.Blink, 1 by default, 0 as before):
+	 *  F in the cab without the bought spotlight flashes the headlights, dark for BlinkDark seconds and lit again. It is the CE-5 light
+	 *  signal from the cab: S47CloseEncounter::SignalStep counts each blink once (Blinks), when the truck points at their lights (AimsAt).
+	 *  Only a lit pair blinks: switched off, dimmed below half (a dying engine's flicker), the engine not running (bEngine), or the time
+	 *  away holding the truck (bHeld) refuses, changing nothing. A blink only masks the lamps: the switch, the light level and whatever
+	 *  the stall, the abduction or a scene set stay theirs, and come back as they are when it ends. Nothing of it is saved. */
+	static constexpr double BlinkDark = 0.3;
+	static bool BlinkEnabled();
+	static bool BlinkMay(bool bEnabled, bool bHeadOn, double Level, bool bShown, bool bEngine, bool bHeld, bool bDark);
+	bool Blink(bool bEngine, bool bHeld);
+	bool Blinking() const { return bBlinkDark; }
+	int32 Blinks() const { return BlinkCount; }
+	/** Its heading points within S47CloseEncounter::SpotAimDeg of At across the ground (the spotlight's own test), At in the Three world. */
+	bool AimsAt(const FVector& At) const;
+	/** JEEP2-ROUND2-20261122: the round-15 body is the one installed (its own size says so: FS47Fleet::IsJeep2R15): its bonnet 1.385 m at
+	 *  the screen and 1.285 at the nose, the tail 0.1 m shorter. The haul road's figure stands on that bonnet (S47HaulroadPlay HoodTop). */
+	bool Jeep2R15() const { return Fleet && Fleet->IsJeep2R15(); }
 	void SetBrake(bool bOn);
 	/** The headlights' colour (white when unset): the lamps, their glow and the pools on the ground. */
 	void SetHeadColor(TOptional<FLinearColor> C);
@@ -129,9 +162,15 @@ struct SIGNAL47_API FS47Truck
 	bool RadioHit(const FVector& From, const FVector& Dir, double Far = 1.6) const;
 	/** CAB-CLICK-20261117 (Tom, d98): the same for the key in the ignition, so a click on it turns it. */
 	bool IgnitionHit(const FVector& From, const FVector& Dir, double Far = 1.6) const;
-	/** CB-IN-CAB-20261117 (Tom, d98): the same for the CB set hung under the Jeep's dash (false without it). */
+	/** CB-IN-CAB-20261117 (Tom, d98): the same for the CB set hung under the Jeep's dash (false without it).
+	 *  JEEP2-20261117: Jeep 2's cab has its CB modelled under the radio; that set is the one hit. */
 	bool CbHit(const FVector& From, const FVector& Dir, double Far = 1.6) const;
-	bool HasCbSet() const { return CbSet.IsValid(); }
+	bool HasCbSet() const { return bJeep2 || CbSet.IsValid(); }
+	/** TRUCK-SWITCHES-20261118: the CB's S-meter and red channel readout lit (on) or dark (off): a matte black card laid over them,
+	 *  made the first time the set is switched off (Jeep 2: over the baked "19" and the meter; the old Jeep: over the Cobra's face).
+	 *  CbDark: the card is up. (The radio's dial already goes dark with it off: SetRadio.) */
+	void SetCbLit(bool bOn);
+	bool CbDark() const { return bCbDark; }
 	/** The render target its dash is drawn into (US47World keeps it). */
 	UTextureRenderTarget2D* DashTarget() const { return DashRT.Get(); }
 	/** The Jeep's live mirrors (S47Mirrors), null on any other vehicle; US47World::Frame steps them. */
@@ -140,6 +179,10 @@ struct SIGNAL47_API FS47Truck
 	FS47Bobblehead* Bobblehead() const { return Bobble.Get(); }
 
 private:
+#if WITH_EDITOR
+	friend struct FS47StationBodyPair;
+#endif
+	friend bool S47Drive::SelfTest(TArray<FString>& Lines);
 	US47Main* M = nullptr;
 	AS47Web* Web = nullptr;
 	FS47Obj Wheels, Needles, Keys, WheelSpin, CompassCard, GlowPoints;
@@ -158,12 +201,25 @@ private:
 	TArray<int32> GiHead, GiPark, GiTail;
 	double LightLevel = 1;
 	bool bHeadOn = false, bBrakeOn = false;
+	// HEADLIGHT-BLINK-20261122: dark until BlinkUntil (Now(), ms), the blinks so far (CopyCab carries it to the next copy)
+	bool bBlinkDark = false;
+	double BlinkUntil = 0;
+	int32 BlinkCount = 0;
+	bool HeadsLit() const { return bHeadOn && !bBlinkDark; }
+	void StepBlink();
 	bool bPersonalVehicle = false;
 	bool bJeepCab = false;
+	bool bJeep2 = false;
 	FVector ServiceDriverEye;
 	FLinearColor HeadColor;
 	TOptional<double> DashLevel;
 	TWeakObjectPtr<USpotLightComponent> Headlights[2];
+	TWeakObjectPtr<USpotLightComponent> AuxLights[2]; // JEEP2-LAMPS-20261118: one beam per bought set, made when first lit
+	bool bAuxLamps[2] = { false, false };
+	bool bAuxForced = false; // -S47Jeep2Lamps
+	TWeakObjectPtr<USpotLightComponent> WorkLights[4]; // ECON-FOLLOW-20261122: forward, back, left, right
+	bool bWorkLamps = false;
+	void PlaceWorkLamps();
 	FDelegateHandle HeadlightTick;
 	double Spin = 0, WheelAngle = 0;
 	double Drops[4] = { 0, 0, 0, 0 };
@@ -182,6 +238,8 @@ private:
 	bool bFrostHand = false;
 	/** The frost's decal on the windshield, made the first time it is wanted (story/truckTaken.ts). */
 	TSharedPtr<class FS47Group> FrostDecal;
+	TSharedPtr<class FS47Group> CbCover; // TRUCK-SWITCHES-20261118 (SetCbLit)
+	bool bCbDark = false;
 	class UMaterialInstanceDynamic* FrostMat = nullptr;
 	FWarn WarnOn;
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MUSIC-20261113 (Tom, 13 November 2026): the score's and the radio's pieces that are not in web/public.
+"""MUSIC-20261113 (Tom, 13 November 2026): the score's and the radio's pieces that are not in unreal/AudioSource/music or radio (web/public until WEB-OUT-20261118).
 
   build_music.py free  [--inbox DIR]    the free downloads (CC BY 4.0 and public domain): trimmed, levelled, the radio's narrowed to AM
   build_music.py own   [--own FILE]     Tom's own "Signal 47 - Track 1 - Intro Drive" (id signal47_intro_drive)
@@ -56,7 +56,7 @@ redistribution of the sounds as sound files: Docs/Research/Assets/LYD_ULTIMATE_S
 earlier summary, not a licence file: Tom confirms them against the vendor's EULA before a public release.
 
 Levels follow what is already there, measured with ffmpeg ebur128 on 13 November 2026: the score's 17 pieces are -19.6 to
--25.4 LUFS (median -21.5), the radio's four records -21.9 to -22.9 (mono, 22.05 kHz, 90 to 5500 Hz: web/THIRD_PARTY_NOTICES.md).
+-25.4 LUFS (median -21.5), the radio's four records -21.9 to -22.9 (mono, 22.05 kHz, 90 to 5500 Hz: unreal/THIRD_PARTY_NOTICES.md).
 The downloads are data: only ffmpeg ever decodes them. free/own/index need python3 and ffmpeg; mixes also numpy and scipy
 (on this machine: /home/tom/stable-diffusion-webui-forge/venv/bin/python3 -I Tools/music/build_music.py mixes).
 """

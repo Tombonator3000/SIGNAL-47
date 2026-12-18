@@ -4,6 +4,9 @@
 #include "S47Keys.h"
 #include "S47Kit.h"
 #include "S47Theme.h"
+#include "S47SignalBasis.h"
+#include "S47SignalKept.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Math/RandomStream.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
@@ -41,6 +44,18 @@ namespace
  float TraceHeight(float SizeY){return SizeY<StripBelow?FMath::Max(10.f,SizeY-46):FMath::Max(10.f,SizeY-64);}
  // D45-20261110: on the deck the band display stands beside the trace, as on the decks of the time; the strip has the width to itself.
  float TraceRightAt(const FVector2f& Size){return Size.Y<StripBelow?Size.X-14:Size.X*.74f-22;}
+ bool IsAccept(const FKeyEvent& E)
+ {
+  const FKey K=E.GetKey();
+  return K==EKeys::Enter||K==EKeys::SpaceBar||K==EKeys::Gamepad_FaceButton_Bottom
+   ||(FSlateApplication::IsInitialized()&&FSlateApplication::Get().GetNavigationActionFromKey(E)==EUINavigationAction::Accept);
+ }
+ bool IsBack(const FKeyEvent& E)
+ {
+  const FKey K=E.GetKey();
+  return K==EKeys::Escape||K==EKeys::Gamepad_FaceButton_Right
+   ||(FSlateApplication::IsInitialized()&&FSlateApplication::Get().GetNavigationActionFromKey(E)==EUINavigationAction::Back);
+ }
 }
 SS47TapeScope::FTakeLook SS47TapeScope::MakeLook(uint32 InSeed,int32 TickCount)
 {
@@ -64,12 +79,41 @@ bool SS47TapeScope::SelfTest(TArray<FString>& Lines)
  bool Clear=true;
  for(uint32 K=0;K<64;++K){const FTakeLook Each=MakeLook(K*2654435761u,11);for(const float H:Each.TickH)Clear&=H>=.48f&&H<=.74f&&H>Each.PulseH+.15f;Clear&=Each.Noise<=.12f&&Each.PulseH<=.30f&&Each.Drops.Num()<=2;}
  Check(Clear,TEXT("D45 reel: an extra tick always stands well above the pulsar's own pulse and the hiss"));
+ { // ALDERETE-GAMEPAD-20261129: the reel deck panel must hand focus and navigation to its child keys, never trap them on the outer shell
+  int32 Left=0,FirstHit=0,PlayHit=0;
+  const S47Kit::FW First=S47Kit::Button(TEXT("ORIGINAL 18 s"),[&FirstHit]{++FirstHit;});
+  const S47Kit::FW Play=S47Kit::Button(TEXT("PLAY"),[&PlayHit]{++PlayHit;},true);
+  const TSharedRef<SS47TapePanel> Panel=SNew(SS47TapePanel).OnLeave([&Left]{++Left;})[S47Kit::Col({First,Play})];
+  const auto Key=[](const FKey& K,bool bRepeat=false){return FKeyEvent(K,FModifierKeysState(),0,bRepeat,0,0);};
+  const FReply FocusReply=Panel->OnFocusReceived(FGeometry(),FFocusEvent());
+  const FNavigationReply NavReply=Panel->OnNavigation(FGeometry(),FNavigationEvent());
+  Check(Panel->SupportsKeyboardFocus()&&S47Kit::FocusTargetIn(Panel)==Panel,TEXT("ALDERETE-GAMEPAD: tape panel takes initial focus while no child key has it"));
+  Check(FocusReply.IsEventHandled()&&FocusReply.GetUserFocusRecepient()==Play&&NavReply.GetBoundaryRule()==EUINavigationRule::Explicit&&NavReply.GetFocusRecipient()==Play,
+   TEXT("ALDERETE-GAMEPAD: tape panel delegates initial focus and navigation to its default child key, not itself"));
+  Check(Panel->OnPreviewKeyDown(FGeometry(),Key(EKeys::Gamepad_FaceButton_Bottom,true)).IsEventHandled()&&!Panel->OnPreviewKeyDown(FGeometry(),Key(EKeys::Gamepad_FaceButton_Bottom)).IsEventHandled(),
+   TEXT("ALDERETE-GAMEPAD: held A repeat on tape panel is swallowed before reaching a button"));
+  const FKey UseKey=S47Keys::Key(TEXT("use"),0);
+  const bool bCheckUse=UseKey.IsValid()&&!UseKey.IsGamepadKey()&&UseKey!=EKeys::Enter&&UseKey!=EKeys::SpaceBar;
+  const bool bBackOk=Panel->OnKeyDown(FGeometry(),Key(EKeys::Gamepad_FaceButton_Right)).IsEventHandled()&&Left==1
+   &&Panel->OnKeyDown(FGeometry(),Key(EKeys::Escape)).IsEventHandled()&&Left==2
+   &&Panel->OnKeyDown(FGeometry(),Key(EKeys::Escape,true)).IsEventHandled()&&Left==2
+   &&(!bCheckUse||(Panel->OnKeyDown(FGeometry(),Key(UseKey)).IsEventHandled()&&Left==3&&!Panel->OnKeyDown(FGeometry(),Key(UseKey,true)).IsEventHandled()&&Left==3));
+  Check(bBackOk,TEXT("ALDERETE-GAMEPAD: B, Esc (once while held) and fresh non-gamepad use close the tape panel"));
+  const TSharedRef<SS47TapePanel> Bare=SNew(SS47TapePanel)[SNullWidget::NullWidget];
+  Check(Bare->OnNavigation(FGeometry(),FNavigationEvent()).GetBoundaryRule()==EUINavigationRule::Stop&&Bare->OnFocusReceived(FGeometry(),FFocusEvent()).IsEventHandled()&&!Bare->OnFocusReceived(FGeometry(),FFocusEvent()).GetUserFocusRecepient().IsValid(),
+   TEXT("ALDERETE-GAMEPAD: tape panel stops navigation at its boundary when no child key exists"));
+  if(FSlateApplication::IsInitialized())
+  {
+   Check(Panel->OnKeyDown(FGeometry(),Key(EKeys::Gamepad_FaceButton_Bottom)).IsEventHandled()&&PlayHit==1&&FirstHit==0,
+    TEXT("ALDERETE-GAMEPAD: A on unfocused tape panel presses its default child key once"));
+  }
+ }
  return OK;
 }
 void SS47TapeScope::Construct(const FArguments& A)
 {
  Cursor=A._Cursor;Length=A._Length;MarkIn=A._MarkIn;MarkOut=A._MarkOut;Control=A._Control;Playing=A._Playing;Ticks=A._Ticks;CanMark=A._CanMark;OnMark=A._OnMark;
- Seed=A._Seed;Recording=A._Recording;Retained=A._Retained;Period=A._Period;Caption=A._Caption;bPhosphor=A._Phosphor;
+ Seed=A._Seed;Recording=A._Recording;Retained=A._Retained;Period=A._Period;Caption=A._Caption;bPhosphor=A._Phosphor;Source=A._Source;Clarity=A._Clarity;AsHeard=A._AsHeard;
  // D45-20261110: each display starts its live parts somewhere of its own, so two playbacks never breathe alike
  Pass=FPlatformTime::Cycles();
  SetCanTick(false);ForceVolatile(true);
@@ -85,6 +129,10 @@ int32 SS47TapeScope::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRe
  const double L=FMath::Max(1.,Length.Get(18.)),At=FMath::Clamp(Cursor.Get(0.),0.,L);const TArray<double> Marks=Ticks.Get(TArray<double>());const bool Run=Playing.Get(false);
  // D45-20261110: the take's own look (made again only when the tape changes); a new playback is a new pass for what is live.
  const bool Rec=Recording.Get(false),Strip=S.Y<StripBelow;const double Every=Period.Get(0.);
+ // SIGNAL-EXT-02: the card source's own rhythm and extra ticks (S47SignalBasis), as clear as the take reads; else the old pulse
+ const int32 Src=Source.Get(-1);const bool bBasis=S47SignalBasis::On()&&S47SignalBasis::Known(Src);const float Clear=FMath::Clamp(Clarity.Get(1.f),0.f,1.f);
+ // SIGNAL-EXT-04 (S47SignalKept.h): a take kept as it was heard draws each stretch so; nullptr: as before
+ const S47SignalKept::FTake* const KeptTake=bBasis?AsHeard.Get(nullptr):nullptr;
  const uint32 Want=Seed.Get(0u);if(!bLook||Look.Key!=Want||Look.TickH.Num()!=FMath::Max(1,Marks.Num())){Look=MakeLook(Want,Marks.Num());bLook=true;}
  const double Now=FPlatformTime::Seconds(),Dt=FMath::Clamp(Now-LastPaint,0.,.1);LastPaint=Now;
  if(Run&&!bWasRun)++Pass;bWasRun=Run;
@@ -118,8 +166,23 @@ int32 SS47TapeScope::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRe
   // is heard, and the extra ticks standing above it.
   double Rise=(Hash(FMath::FloorToDouble(T*55)+SF*.37)-.5)*TraceH*Look.Noise*2+(Hash(T*Look.Grain*31+SF*.13)-.5)*TraceH*.04+FMath::Sin(2*UE_DOUBLE_PI*Look.HumHz*T+Look.HumPhase)*TraceH*Look.HumAmp;
   for(const FVector2f& Dr:Look.Drops)if(T>=Dr.X&&T<=Dr.Y)Rise*=.15;
+  if(KeptTake)
+  {
+   Rise*=S47SignalKept::NoiseLift(*KeptTake,T,Clear);
+   Rise+=TraceH*Look.PulseH*S47SignalKept::Trace(*KeptTake,T,L,Clear);
+   for(int32 K=0;K<Marks.Num();++K){const double D=T-Marks[K];if(D>-.15&&D<.5)Rise+=TraceH*Look.TickH[K%Look.TickH.Num()]*S47SignalKept::TickTrace(*KeptTake,Marks[K],D,Clear);}
+  }
+  else if(bBasis)
+  {
+   Rise*=S47SignalBasis::NoiseLift(Clear);
+   Rise+=TraceH*Look.PulseH*S47SignalBasis::Trace(Src,T,L,Clear);
+   for(int32 K=0;K<Marks.Num();++K){const double D=T-Marks[K];if(D>-.15&&D<.5)Rise+=TraceH*Look.TickH[K%Look.TickH.Num()]*S47SignalBasis::TickTrace(Src,D,Clear);}
+  }
+  else
+  {
   if(Every>.2)for(double P=Every;P<L;P+=Every){const double D=FMath::Abs(T-P);if(D<Look.PulseW)Rise+=TraceH*Look.PulseH*(1-D/Look.PulseW);}
   for(int32 K=0;K<Marks.Num();++K){const double D=FMath::Abs(T-Marks[K]);if(D<.09)Rise+=TraceH*Look.TickH[K%Look.TickH.Num()]*(1-D/.09);}
+  }
   (T<=At?Heard:Ahead).Add(FVector2f(Left+W*I/N,Base-float(Rise)));
  }
  // Recording: the pen has written up to the cursor and nothing lies ahead of it yet.
@@ -143,7 +206,7 @@ int32 SS47TapeScope::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRe
  DrawWindow(Out,Layer,G,Pc,AX,Top-12,AW,S.Y-Top+10);
  const float BarTop=Top,BarBottom=S.Y-24,SegH=(BarBottom-BarTop)/Segments,Slot=(AW-12)/Count;
  double Hit=0;if(Run)for(double Tick:Marks){const double D=At-Tick;if(D>=0&&D<.35)Hit=FMath::Max(Hit,1-D/.35);}
- double Beat=0;if(Run&&Every>.2&&At>=Every){const double Since=At-FMath::FloorToDouble(At/Every)*Every;if(Since<.3)Beat=1-Since/.3;}
+ double Beat=0;if(Run&&KeptTake)Beat=S47SignalKept::Level(*KeptTake,At,Clear);else if(Run&&bBasis)Beat=S47SignalBasis::Level(Src,At,Clear);else if(Run&&Every>.2&&At>=Every){const double Since=At-FMath::FloorToDouble(At/Every)*Every;if(Since<.3)Beat=1-Since/.3;}
  const int32 Step=FMath::FloorToInt32(At*14);const double Sweep=Now-RetainAt;const uint32 Order=Look.Key%3u;
  for(int32 B=0;B<Count;++B)
  {
@@ -198,7 +261,7 @@ FCursorReply SS47TapeScope::OnCursorQuery(const FGeometry& G,const FPointerEvent
 void SS47TapeReels::Construct(const FArguments& A)
 {
  Cursor=A._Cursor;Length=A._Length;Playing=A._Playing;Loading=A._Loading;Control=A._Control;Ticks=A._Ticks;
- Seed=A._Seed;Recording=A._Recording;Retained=A._Retained;Period=A._Period;Caption=A._Caption;MarkIn=A._MarkIn;MarkOut=A._MarkOut;bPhosphor=A._Phosphor;
+ Seed=A._Seed;Recording=A._Recording;Retained=A._Retained;Period=A._Period;Caption=A._Caption;MarkIn=A._MarkIn;MarkOut=A._MarkOut;bPhosphor=A._Phosphor;Source=A._Source;Clarity=A._Clarity;AsHeard=A._AsHeard;
  SetCanTick(false);ForceVolatile(true);SetVisibility(EVisibility::HitTestInvisible);
 }
 int32 SS47TapeReels::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle&,bool) const
@@ -269,7 +332,13 @@ int32 SS47TapeReels::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRe
  {
   Level=.30+.16*Hash(FMath::FloorToDouble(Now*17)+double(Key%977u))+.07*FMath::Sin(Now*9.)+.02*FMath::Sin(Now*Wow);
   for(double Tick:Ticks.Get(TArray<double>())){const double D=At-Tick;if(D>=0&&D<.3)Level=FMath::Max(Level,.96-D*1.5);}
-  if(Every>.2&&At>=Every){const double Since=At-FMath::FloorToDouble(At/Every)*Every;if(Since<.25)Level=FMath::Max(Level,.62-Since*1.5);}
+  if(const int32 Src=Source.Get(-1);S47SignalBasis::On()&&S47SignalBasis::Known(Src))
+  {
+   // SIGNAL-EXT-02; SIGNAL-EXT-04: a take kept as heard, its needles as it was heard (S47SignalKept)
+   const float C=FMath::Clamp(Clarity.Get(1.f),0.f,1.f);const S47SignalKept::FTake* const KeptTake=AsHeard.Get(nullptr);
+   Level=FMath::Max(Level,.62*double(KeptTake?S47SignalKept::Level(*KeptTake,At,C):S47SignalBasis::Level(Src,At,C)));
+  }
+  else if(Every>.2&&At>=Every){const double Since=At-FMath::FloorToDouble(At/Every)*Every;if(Since<.25)Level=FMath::Max(Level,.62-Since*1.5);}
   if(Ctl)Level*=.62;
  }
  else if(Wind)Level=.12+.08*Hash(FMath::FloorToDouble(Now*30));
@@ -322,17 +391,54 @@ void SS47TapePanel::Construct(const FArguments& A)
  OnLeave=A._OnLeave;
  ChildSlot[A._Content.Widget];
 }
+bool SS47TapePanel::SupportsKeyboardFocus() const
+{
+ // Focusable only while none of its buttons holds focus, so gamepad/keyboard navigation never lands back on the outer panel.
+ return !FSlateApplication::IsInitialized()||!HasFocusedDescendants();
+}
+FReply SS47TapePanel::OnFocusReceived(const FGeometry&,const FFocusEvent&)
+{
+ if(const TSharedPtr<SWidget> Key=S47Kit::DefaultFocus(ChildSlot.GetWidget()))
+  return FReply::Handled().SetUserFocus(Key.ToSharedRef(),EFocusCause::Navigation);
+ return FReply::Handled();
+}
+FReply SS47TapePanel::OnPreviewKeyDown(const FGeometry&,const FKeyEvent& E)
+{
+ // A held Enter, Space or A: its repeats press nothing so one press never fires across focus changes.
+ if(E.IsRepeat()&&IsAccept(E))return FReply::Handled();
+ return FReply::Unhandled();
+}
 void SS47TapePanel::Tick(const FGeometry& G,const double Time,const float Dt)
 {
  SCompoundWidget::Tick(G,Time,Dt);
  S47Theme::KeepFocus(SharedThis(this));
 }
-FReply SS47TapePanel::OnKeyDown(const FGeometry&,const FKeyEvent& E)
+FReply SS47TapePanel::OnKeyDown(const FGeometry& G,const FKeyEvent& E)
 {
  const FKey K=E.GetKey();
  // A held use key is what opened the panel: only a fresh press closes it.
  const bool Use=!E.IsRepeat()&&!K.IsGamepadKey()&&S47Keys::Is(TEXT("use"),K)&&K!=EKeys::Enter&&K!=EKeys::SpaceBar;
- if(K!=EKeys::Escape&&K!=EKeys::Gamepad_FaceButton_Right&&!Use)return FReply::Unhandled();
- if(OnLeave)OnLeave();
- return FReply::Handled();
+ if(IsBack(E)||Use)
+ {
+  if(!E.IsRepeat()){const TFunction<void()> Fn=OnLeave;if(Fn)Fn();}
+  return FReply::Handled();
+ }
+ // If the panel itself still holds focus (before a child takes it), Enter, Space or A activates its default child key.
+ if(IsAccept(E)&&!E.IsRepeat()&&FSlateApplication::IsInitialized()&&!HasFocusedDescendants())
+ {
+  if(const TSharedPtr<SWidget> Key=S47Kit::DefaultFocus(ChildSlot.GetWidget()))
+  {
+   Key->OnKeyDown(G,E);
+   Key->OnKeyUp(G,E);
+   return FReply::Handled();
+  }
+ }
+ return FReply::Unhandled();
+}
+FNavigationReply SS47TapePanel::OnNavigation(const FGeometry&,const FNavigationEvent&)
+{
+ if(!FSlateApplication::IsInitialized()||!HasFocusedDescendants())
+  if(const TSharedPtr<SWidget> Key=S47Kit::DefaultFocus(ChildSlot.GetWidget()))
+   return FNavigationReply::Explicit(Key);
+ return FNavigationReply::Stop();
 }

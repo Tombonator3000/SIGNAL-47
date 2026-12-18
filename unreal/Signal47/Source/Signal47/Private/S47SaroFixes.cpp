@@ -1,8 +1,10 @@
 #include "S47SaroFixes.h"
 
 #include "S47Fab1116.h"
+#include "S47Flow.h"
 #include "S47FreeformTerrain.h"
 #include "S47Main.h"
+#include "S47SaroInside.h"
 #include "S47SaroLegacyCleanup.h"
 #include "S47SaroSurfaces.h"
 #include "S47Three.h"
@@ -657,7 +659,9 @@ namespace
   // The outdoor parts stand in for export parts that stay hidden for good (the old ramp 627), so they show in every mode at SARO:
   // the title and end cameras look at its front (US47Flow::TitleCam). Only the indoor parts wait for Play and the annex interior.
   const bool bOutdoor = W->Area() == TEXT("saro");
-  const bool bInside = M->Mode == US47Main::EMode::Play && bOutdoor && W->Obj(TEXT("annex.interior")).Shown();
+  // MENU-SHOTS-20261202: and on the title while its camera stands in the control room (s47.ui.MenuShots), so the room is furnished
+  const bool bInside = (M->Mode == US47Main::EMode::Play && bOutdoor && W->Obj(TEXT("annex.interior")).Shown())
+   || (M->Mode == US47Main::EMode::Title && bOutdoor && S47MenuShots::Inside());
   for (const auto& Weak : S.Outdoor) if (UPrimitiveComponent* C = Weak.Get()) C->SetVisibility(bOutdoor);
   for (const auto& Weak : S.Indoor) if (UPrimitiveComponent* C = Weak.Get()) C->SetVisibility(bInside);
   for (const int32 Node : S.Hidden) if (const FS47WebNode* N = W->Node(Node)) if (auto* C = Cast<UPrimitiveComponent>(N->Comp.Get())) if (C->IsVisible()) C->SetVisibility(false);
@@ -666,7 +670,9 @@ namespace
    const URectLightComponent* L = S.OfficeLight.Get();
    // The office light runs 32 lm by day to 46 lm at night (S47Office); the corridor's tubes glow 1.4 at full.
    const float K = L && L->IsVisible() ? FMath::Clamp(L->Intensity / 32.f, 0.f, 1.5f) : 0.f;
-   G->SetVectorParameterValue(TEXT("EmissiveFactor"), FLinearColor(1.f, .95f, .86f) * (1.4f * K));
+   // (integration review 1 Dec, s47.look.SaroInsideLensTint: the strips the tube's colour, as the office light has it; own when the look is off)
+   const FLinearColor Warm(1.f, .95f, .86f);
+   G->SetVectorParameterValue(TEXT("EmissiveFactor"), (FS47SaroInside::LensTintOn() ? FS47SaroInside::TubeColor(Warm) : Warm) * (1.4f * K));
   }
   if (UMaterialInstanceDynamic* Edge = S.Edge.Get())
    if (const UMaterialInstanceDynamic* GroundMid = S47FreeformTerrain::GroundMid(W))

@@ -1,0 +1,328 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SIGNAL 47 • Wake / Cloud tank 02</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090f15;color:#f3f0e5;font:13px system-ui;--a:#ffb075;--l:#b4c4ca}main{height:100svh;min-height:640px;display:flex;flex-direction:column}header,footer,nav,.line,.tools{display:flex;align-items:center;gap:16px}header,footer{padding:0 4vw}header{height:65px;border-bottom:1px solid #ffffff24}b{font-size:19px;letter-spacing:3px}i,output,.lit{color:var(--a)}small,button,label,output,.mono{font:11px monospace;letter-spacing:1.4px;text-transform:uppercase}small,label{color:var(--l)}.right{margin-left:auto}button,select{background:#111b23;color:inherit;border:1px solid #ffffff31;border-radius:5px;padding:10px;cursor:pointer}button:hover,button:focus-visible,button.on{color:var(--a);border-color:var(--a)}#view{position:relative;isolation:isolate;overflow:hidden;flex:1;min-height:300px;background:linear-gradient(#111c30,#bd7456)}canvas,svg,.film{position:absolute;inset:0;width:100%;height:100%;z-index:-1}.film{background:linear-gradient(#02091355,transparent 22%,transparent 55%,#040911dd),radial-gradient(ellipse,transparent 50%,#03081566)}nav{margin:22px 4vw;justify-content:space-between}article{position:absolute;bottom:7%;left:4vw;max-width:min(530px,80%);text-shadow:0 2px 8px black}h1{font:normal clamp(30px,4vw,62px) Georgia;margin:8px 0}p{margin:0;color:#dcdedb;line-height:1.5;font-size:15px}section{padding:20px 4vw 15px;border-top:1px solid #ffffff30}.line{gap:13px}input{width:100%;accent-color:var(--a);cursor:pointer;margin:0;min-width:0}#day{flex:1}#number{font:22px monospace;min-width:83px}.tools{margin-top:19px;gap:3vw}label{flex:1;min-width:0}label output{float:right}label input{display:block;margin-top:10px}footer{height:36px;color:#8295a2;border-top:1px solid #ffffff16}footer small{font-size:10px}.clean header,.clean article,.clean section,.clean footer,.clean nav{display:none}.clean #view{cursor:pointer}#reveal{background:#ffc18d;color:#23170c;font-weight:bold}#error{position:absolute;top:27%;padding:4vw} @media(max-width:760px){.wide{display:none}header{height:50px}b{font-size:15px}.tools{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px}footer small,small,label,output,button{font-size:10px;letter-spacing:1px}#number{font-size:17px;min-width:64px}.line{gap:7px}section{padding-top:13px}article{max-width:93%;bottom:5%}p{font-size:13px}nav{margin-top:14px}#reveal{padding:10px 7px}h1{font-size:30px}header{gap:9px}}
+
+body{font-size:16px}p{font-size:16px}button,label,output{font-size:14px;letter-spacing:.6px}button{min-height:42px}small,.mono,footer small{font-size:12px}input{min-height:24px}#view{background:url(sky.jpg) center/cover}video{display:none;width:100%;min-height:0;flex:1;background:#05090e}body.movie video{display:block}body.movie #view,body.movie section,body.movie #hide{display:none}
+@media(max-width:760px){p{font-size:15px}nav span.mono{font-size:11px;letter-spacing:.4px}header small{display:none}header{height:56px}#hide{margin-left:auto}header button{padding:7px;font-size:12px}b{letter-spacing:1px}#number{font-size:15px;min-width:55px}.line button{font-size:12px}.tools{margin-top:12px;gap:9px 20px}label input{margin-top:2px}footer small{font-size:11px;letter-spacing:.2px}footer{height:29px}main{min-height:660px}article{bottom:4%}h1{font-size:27px}#reveal{min-width:76px}}
+@media(max-height:550px){main.clean{min-height:0}.movie main{min-height:0}}
+
+#view{background:#111e30}button[hidden]{display:none!important}a{color:var(--a)}nav{pointer-events:none}
+#view svg{pointer-events:none}#view article{bottom:4%;pointer-events:none}
+h1{font-size:clamp(25px,3vw,42px);font-style:italic}#number{min-width:105px}
+#view canvas{object-fit:fill}#view{cursor:zoom-in}#perf{letter-spacing:.4px}
+#compare{margin-left:auto}#play{min-width:72px}#reveal{min-width:81px}
+#time{flex:1}.film{pointer-events:none}#error{background:#101924e8;z-index:3}#error:empty{display:none}
+@media(max-width:760px){#hide{margin:0}#compare{margin-left:auto}header{gap:6px}header button{font-size:11px}#number{font-size:13px;min-width:74px}#play,#reveal{min-width:54px}#view article{bottom:4%}footer small{font-size:10px}}
+@media(max-height:520px){main{min-height:615px}main.clean #view{min-height:0}}
+</style>
+<main><header><b>SIGNAL <i>/</i> 47</b><small class="wide">SARO &nbsp; / &nbsp; Atmospheric studies &nbsp; 02</small>
+<button id="compare" aria-pressed="false">Show V1</button><button id="hide">Cinema</button><button id="movie">Video</button></header>
+<video playsinline controls preload="none" muted><source src="reveal.mp4" type="video/mp4"><source src="reveal.webm" type="video/webm"></video>
+<div id="view" title="Tap to toggle cinema"><canvas></canvas><svg viewBox="0 0 1200 540" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><defs><g id="dish" stroke="#090f16" fill="none"><path d="M-43 2 L0 -112 43 2 M-30 -35H30 M-18 -60H18 M-30 -35L32 0M30 -35L-32 0" stroke-width="5"/><path d="M-9 0V-107H9V0" fill="#090f16"/><g transform="translate(0 -104) rotate(24)"><path d="M-99 -50 Q0 60 99 -50 Q0 45 -99 -50" fill="#090f16" stroke-width="4"/><path d="M-99 -50L0 15 99 -50M-76 -31L0 -118 76 -31M-24 -4L0 -118 24 -4" stroke-width="3"/><ellipse cy="-50" rx="100" ry="9" stroke-width="3"/><circle r="5" cy="-118" fill="#ff7742"/></g></g></defs><use href="#dish" transform="translate(975 514) scale(.84)"/><use href="#dish" transform="translate(759 500) scale(.42)"/><use href="#dish" transform="translate(643 484) scale(.24)"/><path fill="#080e15" d="M0 470L172 469 440 483 651 467 720 480 837 479 931 485 1100 472 1200 466V540H0Z"/><path fill="#10151b" d="M1030 487v-33h84v30z"/><path stroke="#ed925c" stroke-width="5" stroke-dasharray="7 7" d="M1036 463h72"/></svg><div class="film"></div><nav><span class="mono">+ &nbsp; CALICHE / NM</span><span class="mono lit" id="wind"></span></nav>
+<div id="error"></div><article><small class="lit">NIGHT 30 &nbsp; / &nbsp; SARO</small><h1>The wake</h1></article></div>
+<section><div class="line"><button id="play">Pause</button><output id="number"></output><input aria-label="Time in seconds" id="time" type="range" min="0" max="47" step=".01"><button id="reveal">Replay</button></div>
+<div class="tools"></div></section><footer><small>April 1986 &nbsp; / &nbsp; <a href="../index.html">Day study</a></small><small class="right" id="perf"></small></footer></main>
+<script>
+
+const $=id=>document.getElementById(id), cv=document.querySelector('canvas'),gl=cv.getContext('webgl2',{alpha:false,antialias:false});
+
+const vid=document.querySelector('video'),main=document.querySelector('main');
+let blocked=false;let t=39,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,old=false,dirty=true,prev=0,movie=false,scale=.75;
+const sliders=['Sun','Density','Vortex','Advance'].map((name,i)=>{
+ let label=document.createElement('label');
+ label.innerHTML=name+' <output></output><input aria-label="'+name+'" type="range" min="0" max="100" value="'+[35,86,72,0][i]+'">';
+ document.querySelector('.tools').append(label);
+ let input=label.querySelector('input');
+ input.oninput=()=>{if(i===3){playing=false;t=30+17*Math.acos(1-input.value/50)/Math.PI}dirty=true;sync()};
+ return input
+});
+function sync(){
+ $('time').value=t;$('number').textContent=t.toFixed(1).padStart(4,'0')+' / 47';
+ $('play').textContent=playing?'Pause':'Play';
+ $('wind').textContent=old?'01 / Split':'02 / Wake';
+ $('compare').textContent=old?'Show V2':'Show V1';
+ $('compare').setAttribute('aria-pressed',String(old));
+ sliders[3].value=100*opening();
+ for(let el of sliders)el.previousElementSibling.textContent=el.value+'%';
+}
+function opening(){return .5-.5*Math.cos(Math.PI*Math.max(0,(t-30)/17))}
+$('time').oninput=e=>{t=+e.target.value;playing=false;dirty=true;sync()};
+$('play').onclick=()=>{if(t>=47)t=0;playing=!playing;sync()};
+$('reveal').onclick=()=>{t=0;playing=true;sync()};
+$('compare').onclick=()=>{old=!old;dirty=true;sync()};
+$('view').onclick=$('hide').onclick=()=>main.classList.toggle('clean');
+document.onkeydown=e=>{if(e.key==='Escape')main.classList.remove('clean')};
+$('movie').onclick=()=>{
+ movie=!movie;document.body.classList.toggle('movie',movie);
+ $('movie').textContent=movie?'Return':'Video';$('compare').hidden=movie;
+ if(movie){$('perf').textContent='V2 / default shot';vid.play().catch(()=>{})}
+ else{vid.pause();dirty=true;prev=0}
+};
+vid.onerror=()=>{if(movie)document.body.classList.remove('movie');if(blocked)$('compare').hidden=true;$('movie').hidden=true;$('perf').textContent='Run render.py for video'};
+sync();
+function start(){
+function program(old){
+ const prog=gl.createProgram();
+ function shader(type,src){
+ const s=gl.createShader(type);gl.shaderSource(s,'#version 300 es\n'+src);gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(prog,s)}
+ shader(gl.VERTEX_SHADER,'void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}');
+ if(!old)shader(gl.FRAGMENT_SHADER,`precision highp float;
+uniform highp sampler3D tex;
+uniform vec2 res;
+uniform float T,D,L,F,R,A,B;
+out vec4 color;
+float n(vec3 p){return textureLod(tex,(p+.5)/64.,0.).r;}
+float fb(vec3 p){return .52*n(p)+.27*n(p*2.08)+.14*n(p*4.24)+.07*n(p*8.6);}
+float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+vec3 center=vec3(0.);
+float lift=0.;
+vec3 local(vec3 p){p-=center;p.xy=rot(.047)*p.xy;p.yz=rot(.136)*p.yz;return p;}
+vec3 axes=vec3(.655,.113,.529);
+float gap(vec3 p){vec3 q=local(p);return (length(q/axes)-1.)*.14;}
+float dens(vec3 p){
+ vec3 q=local(p);
+ float sd=gap(p);
+ float az=atan(q.x,q.z+.00001);
+ float rad=length(q.xz);
+ float side=sin(az*3.+T*.09)+.55*cos(az*7.-T*.14);
+ float wave=rad-.59-.052*side-.12*lift;
+ vec2 v=vec2(wave,q.y+.025);
+ float curl=exp(-19.*dot(v,v));
+ v=rot(-R*curl*(1.3+3.7*lift+.34*sin(az*4.+T*.23)))*v;
+ vec3 u=p;
+ u.xz+=q.xz/max(.04,rad)*(v.x-wave);
+ u.y+=v.y-q.y-.025;
+ u.xz=rot(.38*R*curl*sin(T*.13+az))*u.xz;
+ u.x-=T*.018;u.y-=T*.008;
+ u*=vec3(6.8,8.,6.8);
+ float b=n(u*.53+7.);
+ u+=1.8*vec3(b,n(u*.6+4.),n(u*.48+12.));
+ float h=fb(u)*.80+.20*fb(u*3.7);
+ float shelf=p.y+.16+.024*(b-.5);
+ float top=.19+.54*(fb(u*.31+17.)-.44)-p.y;
+ float d=min(shelf*1.65,top)+.48*(h-.49);
+ d+=.085*curl+.06*(b-.55);
+ float pressure=lift*(.68+.155*side)*exp(-1.5*rad*rad-15.*q.y*q.y);
+ d-=pressure+.08*exp(-7.*rad*rad);
+ float veil=smoothstep(-.012,.065,sd);
+ return smoothstep(-.052,.119,d)*veil*F*1.32;
+}
+vec3 sunDir=normalize(vec3(-.73,.51,.39));
+vec3 gold=vec3(1.,.39,.095);
+vec3 ice=vec3(.41,.74,1.);
+float hit=1.5;
+vec3 surface,normal,axis;
+float layer;
+void hull(vec3 origin,vec3 r,float height,float id){
+ vec3 o=local(origin)-vec3(0.,height,0.),d=local(center+vec3(0,0,1));
+ vec3 v=d/r,w=o/r;
+ float a=dot(v,v),b=dot(v,w),c=dot(w,w)-1.,disc=b*b-a*c;
+ if(disc<=0.)return;
+ float z=(-b-sqrt(disc))/a;
+ if(z>=hit)return;
+ hit=z;surface=o+d*z;normal=normalize(surface/(r*r));axis=r;layer=id;
+}
+vec3 metal(){
+ vec3 q=surface/axis;
+ float a=atan(q.x,-q.z)+.003*T;
+ float y=asin(clamp(q.y,-1.,1.));
+ float ring=floor(y*9.);
+ vec2 grid=vec2(a*15.+hash(vec2(ring,layer)),y*9.);
+ vec2 cell=floor(grid),f=fract(grid);
+ float seed=hash(cell+layer);
+ vec2 edge=min(f,1.-f);
+ float seam=smoothstep(.01,.07,min(edge.x,edge.y));
+ float fine=n(vec3(grid*vec2(5.,3.),layer));
+ vec3 N=normalize(normal+.06*(seed-.5)+.04*(fine-.5)+vec3(0.,.12*(1.-seam),0.));
+ float key=max(dot(N,sunDir),0.);
+ float spec=pow(max(dot(N,normalize(sunDir+vec3(.25,-.11,-1.))),0.),24.);
+ float fres=pow(1.-abs(dot(N,normalize(local(center+vec3(0,0,1))))),3.);
+ vec3 m=vec3(.038,.062,.092)*(.76+.31*seed+.16*fine)*(.71+.29*seam);
+ m+=vec3(1.,.56,.29)*(.21*key+.57*spec+.24*fres)*(.46+.52*seed)*seam;
+ m+=ice*.077*max(0.,-N.y)*fine;
+ if(layer==1.)m*=.24; m+=vec3(.08,.14,.18)*exp(-abs(y+.54)*44.);
+ float strip=exp(-abs(y+.18)*65.);
+ float windows=step(.87,seed)*step(.41,f.x)*step(.73,f.y);
+ m+=gold*(strip*(.13+step(.76,hash(vec2(cell.x,layer)))*1.7)*seam+windows*.25*smoothstep(.1,.55,abs(q.z)));
+ if(layer==3.)m+=ice*.58*exp(-abs(y+.47)*28.);
+ return m;
+}
+void main(){
+ vec2 uv=gl_FragCoord.xy/res;
+ vec2 u=(uv-.5)*vec2(res.x/res.y,1.);
+ u.x/=min(1.,res.x/res.y*.77);
+ u.y-=.055;
+ float x=u.x,y=u.y;
+ lift=A;
+ center=vec3(.12-.18*lift,.039+.012*lift,.22-.37*lift);
+ vec3 horizon=vec3(1.,.48,.224)*(.29+L);
+ vec3 sky=mix(horizon,vec3(.024,.064,.144),smoothstep(-.34,.34,y));
+ float sun=length(u-vec2(-.56,.048));
+ sky+=vec3(1.,.63,.26)*.052/(.048+sun)*(.41+L);
+ sky+=step(.998,hash(floor(u*660.)))*.5*smoothstep(.15,.34,y);
+ vec3 o=vec3(x,y,-.84);
+ hull(o,axes,0.,0.);
+ hull(o,vec3(.685,.034,.554),-.009,1.);
+ hull(o,vec3(.355,.093,.275),.078,2.);
+ hull(o,vec3(.294,.06,.235),-.086,3.);
+ if(hit<1.5)sky=metal();
+ vec3 lights[4];
+ for(int k=0;k<4;k++){
+  float a=(float(k)-1.5)*.39+.055*sin(T*.12);
+  lights[k]=center+vec3(.675*sin(a),.078-.031*sin(a)-.011*float(k%2),-.57*cos(a));
+  if(k==2)lights[k]=mix(vec3(.14,-.28,-.51),lights[k],smoothstep(12.,30.,B));
+ }
+ float tr=1.;vec3 sum=vec3(0.);
+ float j=hash(gl_FragCoord.xy);
+ for(int i=0;i<56;i++){
+  float z=(float(i)+j)*.027;
+  if(z>=hit||tr<.009)break;
+  vec3 p=o+vec3(0.,0.,z);
+  float d=dens(p);
+  float tau=.265*d;
+  vec3 glow=vec3(0.);
+  for(int k=0;k<4;k++){
+   vec3 r=p-lights[k];float dist=length(r);
+   float power=k==2?smoothstep(12.,13.,B):1.;
+   glow+=(k==2?ice:gold)*power*(1.2+.38*sin(T*1.22+float(k)))*exp(-16.*dist);
+  }
+  if(d<.002)continue;
+  float shade=dens(p+sunDir*.058)+.65*dens(p+sunDir*.16);
+  float shadow=smoothstep(-.01,.055,min(gap(p+sunDir*.13),gap(p+sunDir*.31)));
+  vec3 c=vec3(.026,.049,.086)*(.63+L)+vec3(1.,.63,.37)*(.51+L)*exp(-2.18*shade)*(.19+.81*shadow);
+  c+=ice*.093*smoothstep(-.16,.24,y)+glow*2.7;
+  c+=gold*(.16+1.45*pow(.5+.5*cos(.86*T),4.))*exp(-9.*length(p-vec3(.38*sin(.148*T),-.073,-.46)))*(1.-lift);
+  float alpha=1.-exp(-tau);sum+=tr*alpha*c;tr*=1.-alpha;
+ }
+ for(int k=0;k<4;k++){
+  vec3 l=lights[k];float r=length(u-l.xy);
+  if(l.z-o.z>hit+.015)continue;
+  float depth=0.;
+  for(int i=0;i<12;i++)depth+=dens(mix(o,l,(float(i)+.5)/12.));
+  float power=(k==2?smoothstep(12.,13.,B):1.)*exp(-depth*length(l-o)*1.28);
+  sum+=(k==2?ice:gold)*power*(3.*exp(-r*249.)+.34*exp(-r*33.));
+ }
+ sky=sum+tr*sky;
+ for(int i=0;i<4;i++){
+  float k=float(i),h=-.31-k*.046+.19*(fb(vec3(x*4.+k,9.*k,7.))-.5)+.045*sin(8.*x+k);
+  if(y<h)sky=mix(horizon*.35,vec3(.009,.017,.032),.31+k*.23);
+ }
+ sky*=1.-.61*dot(uv-.5,uv-.5);
+ color=vec4(pow(max(sky,vec3(0.)),vec3(.81))+(hash(gl_FragCoord.xy+T)-.5)*.024,1.);
+}
+`);
+ else shader(gl.FRAGMENT_SHADER,`
+precision highp float;
+uniform highp sampler3D tex;
+uniform vec2 res;
+uniform float T,D,L,F,R,A,B;
+out vec4 color;
+float n(vec3 p){return textureLod(tex,(p+.5)/64.,0.).r;}
+float fb(vec3 p){return .52*n(p)+.27*n(p*2.08)+.14*n(p*4.24)+.07*n(p*8.6);}
+float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
+float dens(vec3 p){
+float w=T*(D<8.?-1.:1.)*.12;
+vec3 q=p*vec3(7.,8.,6.);q.x+=w;q.y-=T*.065*R;
+float b=n(q*.52+7.);
+q+=R*1.7*vec3(b,n(q*.57+2.),n(q*.48+12.));
+float h=.77*fb(q)+.23*fb(3.8*q),base=-.15+.05*(b-.5);
+float cut=A*1.04-.16+(.3-b)*.36;
+float edge=abs(p.x+.10*p.y)-cut; if(D<30.)edge=min(edge,.12+.15*sin(7.*p.x+w*1.5)+.1*b);
+float cap=.012+.23*F+.52*(fb(q*.34+17.)-.5);
+float mask=min(min((p.y-base)*2.5,cap-p.y),min(edge,.56-abs(p.z)));
+return smoothstep(-.04,.14,mask+(h-.5)*.53)*F*1.6;
+}
+void main(){
+vec2 uv=gl_FragCoord.xy/res, u=(uv-.5)*vec2(res.x/res.y,1.);
+float fit=min(1.,res.x/res.y*.83);u.x/=fit;
+float x=u.x,y=u.y-.055;
+vec3 light=mix(vec3(.34,.48,.78),vec3(1.,.64,.37),smoothstep(.1,.52,L));
+vec3 horizon=mix(vec3(.13,.21,.34),vec3(1.12,.54,.27),L);
+vec3 sky=mix(horizon,mix(vec3(.014,.034,.09),vec3(.12,.34,.52),L),smoothstep(-.36,.39,y));
+float sun=length(vec2(x+.39,y-.11));
+sky+=light*(.17/(.12+sun)+1.8*(1.-smoothstep(.034,.037,sun)))*(.27+L);
+sky+=step(.998,hash(floor(u*560.)))*(1.-L)*.7*smoothstep(-.1,.3,y);
+sky+=.21*smoothstep(.47,.75,fb(vec3(x*3.-T*.045,y*28.,5.)))*light;
+float s=x*1.33;
+float rim=.037-.078*s*s,low=-.052+.049*s*s;
+float ship=0.;
+if(D>=30.&&abs(s)<.92&&y<rim+.087*exp(-s*s*13.)&&y>low){
+ship=1.;float a=abs(y-rim);
+sky=vec3(.012,.021,.038)+vec3(.14,.085,.05)*smoothstep(.04,.12,y)+light*(.05*n(vec3(s*100.,y*390.,2.))+.21*exp(-a*180.));
+sky+=vec3(1.,.37,.1)*exp(-a*420.)*(.21+step(.7,cos(95.*s)));
+sky+=vec3(.9,.3,.07)*exp(-abs(y-low)*135.)*.42;
+}
+float trans=1.;vec3 cloud=vec3(0.);
+float pulse=D<4.?0.:pow(.5+.5*cos(T*1.26),3.);
+if(y>-.255&&y<.49){
+float j=hash(gl_FragCoord.xy);
+for(int i=0;i<44;i++){
+vec3 p=vec3(x,y,(float(i)+j)*.028-.61);
+if(ship>.5&&p.z>.22)break;
+float d=dens(p);if(d<.002)continue;
+float shade=dens(p+vec3(-.049,.062,.032))+.55*dens(p+vec3(-.14,.15,.1));
+vec3 c=vec3(.055,.082,.13)*(.48+L)+light*(.18+L)*exp(-2.4*shade)*(.5+.65*smoothstep(-.18,.29,y));
+float flash=exp(-4.*length(vec3(x+.18,y-.03,p.z-.15)));
+c+=vec3(1.,.27,.045)*flash*(pulse*1.7+(D>=28.?.92:0.));
+if(D>=22.)c+=vec3(.6,.68,1.)*exp(-6.*length(p-vec3(.45,.08,.1)))*pow(.5+.5*sin(T*1.26),6.);
+float a=1.-exp(-d*.38);cloud+=trans*a*c;trans*=1.-a;if(trans<.009)break;
+}}
+sky=cloud+trans*sky;
+if(D>=30.){
+for(int i=0;i<4;i++){
+float xc=(float(i)-1.5)*.18;
+float yc=.054-.10*xc*xc;
+if(i==2) yc=mix(-.31,yc,smoothstep(12.,30.,B));
+float r=length(vec2(x-xc,y-yc));
+float bright=(i==2?smoothstep(12.,13.,B):1.);
+sky+=bright*vec3(1.,.75,.42)*(2.*exp(-r*230.)+.42*exp(-r*32.));
+}}
+for(int i=0;i<4;i++){
+float k=float(i),h=-.31-k*.046+.19*(fb(vec3(x*4.+k,9.*k,7.))-.5)+.045*sin(8.*x+k);
+if(y<h){sky=mix(horizon*.44,vec3(.012,.024,.038),.3+k*.23);if(D>=15.)sky*=.4+.6*smoothstep(.1,.55,abs(x+.8*sin(T*.28)));}}
+color=vec4(pow(max(sky,vec3(0.)),vec3(.86))+(hash(gl_FragCoord.xy+T)-.5)*.018,1.);
+}`);
+ gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
+ return prog
+}
+const shots=[program(false),program(true)];
+
+let noise=new Uint8Array(64**3),seed=47;for(let i=0;i<noise.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;noise[i]=seed>>>24}
+let m=gl.TEXTURE_3D;gl.bindTexture(m,gl.createTexture());gl.texImage3D(m,0,gl.R8,64,64,64,0,gl.RED,gl.UNSIGNED_BYTE,noise);gl.texParameteri(m,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(m,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+
+function resize(){
+ const f=Math.min(1.6,Math.sqrt(580000/Math.max(1,cv.clientWidth*cv.clientHeight)))*scale;
+ if(!cv.clientWidth)return;
+ cv.width=Math.round(cv.clientWidth*f);cv.height=Math.round(cv.clientHeight*f);
+ gl.viewport(0,0,cv.width,cv.height);dirty=true
+}
+new ResizeObserver(resize).observe(cv);resize();
+let stamp=0,count=0;
+function frame(ms){
+ requestAnimationFrame(frame);
+ const dt=prev?Math.min(.5,(ms-prev)/1000):0;prev=ms;
+ if(blocked||movie||(!playing&&!dirty)){stamp=ms;count=0;return}
+ if(playing){t=Math.min(47,t+dt);if(t===47)playing=false}
+ sync();dirty=false;
+ const prog=shots[+old],loc=name=>gl.getUniformLocation(prog,name);
+ gl.useProgram(prog);gl.uniform2f(loc('res'),cv.width,cv.height);
+ [t+6,30,...sliders.slice(0,3).map(el=>el.value/100),opening(),t].forEach((v,i)=>gl.uniform1f(loc('TDLFRAB'[i]),v));
+ gl.drawArrays(gl.TRIANGLES,0,3);
+ count++;
+ if(ms-stamp>1800){let fps=Math.round(count*1000/(ms-stamp));
+ if(fps<19&&scale>.42){scale*=.8;resize()}
+ count=0;stamp=ms}
+ $('perf').textContent='WEBGL 2 / '+cv.width+' × '+cv.height
+}
+requestAnimationFrame(frame)}
+function fallback(e){
+ if(e)console.warn(e);blocked=true;
+ main.classList.remove('clean');$('error').textContent='WebGL 2 unavailable. Play reveal.mp4 or open in a WebGL 2 browser.';
+ document.querySelector('section').hidden=true;$('hide').hidden=true;$('compare').hidden=true;
+ if(!movie&&!vid.error)$('movie').click();$('movie').hidden=true;$('perf').textContent='V2 / Video · WebGL 2 unavailable'
+}
+cv.addEventListener('webglcontextlost',fallback);
+try{if(gl)start();else fallback()}catch(e){fallback(e)}
+</script></html>

@@ -65,6 +65,10 @@ public:
 	FS47Box2 EndZone;
 	/** true where the truck's centre may not go (a curved right of way; the old road). */
 	virtual bool Blocked(double X, double Z) { (void)X; (void)Z; return false; }
+	/** SLOPE-STOP-20261123: true where the truck's centre may not go because a bank is too steep or too high to climb (Freeform's
+	 *  hills: the part of Blocked that is S47Relief::HillStops). The controller feels ahead for it (bSlopeFeel) so the truck bogs
+	 *  down on the bank instead of meeting Blocked there as a wall; Blocked stays the limit. */
+	virtual bool TooSteep(double X, double Z) const { (void)X; (void)Z; return false; }
 	/** Flood slots for the headlight pools; the controller hands them to the truck. */
 	struct FHeadlights { int32 Set = -1; TArray<int32> Slots; };
 	TOptional<FHeadlights> Headlights;
@@ -134,6 +138,19 @@ public:
 	bool bHandling = false;
 	/** 0..1, how far the truck slides sideways now (0 with bHandling false); for the tyres. */
 	double Slip() const;
+	/** SLOPE-STOP-20261123 (US47World sets it with bHandling, s47.drive.SlopeFeel): a bank the area says is too steep to climb
+	 *  (TooSteep) is felt ahead. Over its last metres the pull goes into spinning wheels and the engine labours, the truck slows over a
+	 *  second or two to rest just short of the limit, slides back a little, and sits dug in with its wheels spinning for as long as it is
+	 *  pushed at the bank (reverse, or turn the wheel, to get off it). false: Blocked stops it there as before. */
+	bool bSlopeFeel = false;
+	/** 0..1, how hard the wheels spin on a bank they cannot climb (0 without bSlopeFeel); for the tyres, the dust and the drawn wheels. */
+	double Spin() const { return BankSpin; }
+	/** m/s at the tyres' tread: the truck's speed and the spin; |Speed| when nothing spins. For the drawn wheels, tyres and dust. */
+	double WheelSpeed() const;
+	/** How many times the truck has slid back off a bank since it was placed. */
+	int32 BankSlides = 0;
+	/** m/s^2 along the heading the last Update drove with (pull, brake, drag, slope, a bank), forward positive. */
+	double LongAccel() const { return Accel; }
 
 	FS47Truck* Truck = nullptr;
 	IS47DriveArea* Area = nullptr;
@@ -152,6 +169,9 @@ public:
 	static constexpr double IDLE = 650;
 
 private:
+#if WITH_EDITOR
+	friend struct FS47StationBodyPair;
+#endif
 	double Steer = 0;
 	bool bReverse = false;
 	double ShiftHold = 0;
@@ -168,10 +188,19 @@ private:
 	int64 KnockCell = 0;
 	double ScrapeT = 1;
 	double HeadX = 0, HeadZ = 0, TurnLook = 0;
+	// SLOPE-STOP-20261123 (bSlopeFeel): free, bogging down, sliding back, dug in; where the bog-down began (m before the line), its
+	// deceleration now (m/s^2), the slide's clock, the way the bank lies (1 ahead, -1 behind) and how hard the wheels spin
+	enum class EBank : uint8 { Free, Bogging, Sliding, Dug };
+	EBank BankState = EBank::Free;
+	double BankFrom = 0, BankA = 0, BankT = 0, BankSpin = 0;
+	int32 BankDir = 0;
+	/** Metres from the centre straight ahead (Toward 1) or back (-1) to where the area's TooSteep begins, looking as far as Reach; a
+	 *  large number when there is none (or the centre is in it already: one parked there drives out, as Blocked lets it). */
+	double BankAhead(double Toward, double Reach) const;
 	double WheelLock(double InSpeed, double Grip) const;
 	struct FBody { double Y = 0, VY = 0, Pitch = 0, VP = 0, Roll = 0, VR = 0; } Body;
 	struct FGround { double Y = 0, Pitch = 0, Roll = 0; double At[4] = { 0, 0, 0, 0 }; };
-	FGround Ground() const;
+	FGround Ground(bool bForSuspension = true) const;
 	bool Hit() const;
 	/** HWY-WALL-20261113: what Hit() meets, in words (Blocked, or the obstacle's index and shape), for the log when a head-on knock stops the truck. */
 	FString HitWhy() const;
@@ -186,4 +215,29 @@ namespace S47Drive
 	/** The console variable s47.Handling (1, the default: the fuller handling for the player's
 	 *  own driving; 0: as Drive.ts, for comparing the two). */
 	SIGNAL47_API bool HandlingOn();
+	/** SLOPE-STOP-20261123, the console variable s47.drive.SlopeFeel: 3 (the default) the truck bogs down and the walk slips on a bank
+	 *  too steep to climb, 1 only the truck, 2 only on foot, 0 both stop against its foot as before. */
+	SIGNAL47_API bool SlopeFeelTruck();
+	SIGNAL47_API bool SlopeFeelOnFoot();
+	/** The bog-down's curve: the deceleration (m/s^2) a truck at this speed (m/s) is brought to rest with on a bank, and how far
+	 *  before the place it rests at the bog-down begins (m). For the self-test and F10. */
+	SIGNAL47_API double BankDecel(double Speed);
+	SIGNAL47_API double BankLook(double Speed);
+	/** The first distance along a line (0 < s <= Reach) at which Hits says yes, probed every Step metres and then narrowed to a few
+	 *  centimetres; a large number (1e9) when none, or when the start itself already hits. */
+	SIGNAL47_API double FirstAlong(TFunctionRef<bool(double)> Hits, double Reach, double Step);
 }
+
+/** SLOPE-STOP-20261123 on foot (AS47Walker, s47.drive.SlopeFeel): over the last couple of metres before a bank too steep to climb
+ *  the walk slows, and where it cannot go on it slips back a little, with a dip of the eye and a scuffed step, and tries again. */
+struct SIGNAL47_API FS47WalkBank
+{
+	/** The pace (0..1) for a step whose way is Dist metres clear before the bank stops it (large: none, exactly 1); 0 while slipping. */
+	double Pace(double Dist) const;
+	/** After the step: it asked for Asked metres, went Moved, the bank Dist away before it. True when a slip starts (once in a while). */
+	bool Stepped(double Dist, double Asked, double Moved);
+	/** Metres to slide back this frame (back the way the walk came), 0 when not slipping. */
+	double Slip(double Dt);
+	bool Slipping() const { return T >= 0; }
+	double T = -1, Cool = 0;
+};

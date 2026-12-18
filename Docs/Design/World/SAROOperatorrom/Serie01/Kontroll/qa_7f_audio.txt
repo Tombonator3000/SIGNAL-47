@@ -1,0 +1,42 @@
+# 7F Lydprøve og automatisert lydsjekk i pakket kandidat (UE 5.9.0)
+
+- **Dato / tidspunkt:** 2026-12-17 15:54 CET (logg `14.54` UTC)
+- **Kandidat:** `/home/tom/scratch-bm/Signal47-day-20261106/e7-ue59-candidate/Linux/Signal47.sh` (`d64d6a4d0`, milepæl `v7`)
+- **Logg:** `/tmp/s47-e7-pkg-smoke-v7/Saved/Logs/Signal47.log`
+- **Kommando:**
+  `python3 ~/.claude/skills/signal47-nattskift/scripts/q.py /home/tom/scratch-bm/Signal47-day-20261106/e7-ue59-candidate/Linux/Signal47.sh -S47DevRun -S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room -windowed -ResX=1600 -ResY=900 -UserDir=/tmp/s47-e7-pkg-smoke-v7 -unattended -nop4 -nosplash`
+
+## Hva som ble testet automatisk i pakket bygg (`v7`)
+- Lydkontekst og oppskrifter: `48000 Hz`, `195 recordings`, `8 recipes, staged recordings`.
+- `7F`-funksjon i `S47IndoorAudio.cpp`: SARO ytterdør-demping (`SaroDoorInterior`) som bevarer `interior 1.00` når `exitDoor` og `doorEast` er lukket (eller når `exitDoor` står åpen bak lukket `doorSouth` fra operatørrommet), og lekker nattsus proporsjonalt (`1 - DoorLeak(Dist)`) når relevant ytterdør åpnes.
+- Automatiske SelfTest-steg:
+  - `US47Audio::SelfTest`
+  - `FS47Radio::SelfTest` & `FS47TripRadio::SelfTest` & `FS47Score::SelfTest` & `FS47MediaSource::SelfTest` & `FS47RadioVoice::SelfTest`
+  - `SS47Ending::SelfTest` & `FS47EngineSound::SelfTest`
+  - `S47SaroNoRadio::SelfTest`
+  - `FS47FieldRadio::SelfTest`
+  - `FS47RadioTips::SelfTest`, `FS47FreeformAudioDesk::SelfTest`
+  - `S47IndoorAudio::SelfTest` (inkl. enhetssjekk for `SaroDoorInterior` lukket vs. åpen `doorEast` / `exitDoor` / `doorSouth`)
+- Samlet SelfTest-resultat: `11396 checks` fullført uten feil (`Default Material`-feil i loggen: `0`, `FAIL`: `0`).
+- Romlig inne/ute-lydbalanse i SARO Operatørrom (`-S47Face=room`, ytterdører lukket): `interior 1.00, outdoor 0.000` (`area saro, x 1.6 z 3.7`).
+
+## Råutskrift fra pakket logg (`v7`)
+```text
+[2026.12.17-14.53.25:263][  1]LogS47Audio: Display: S47: audio context 48000 Hz, 195 recordings
+[2026.12.17-14.53.25:294][  1]LogS47Audio: Display: S47: runtime sound design loaded: 8 recipes, staged recordings
+[2026.12.17-14.53.26:441][  1]LogS47HUD: Display: S47: self test step: US47Audio::SelfTest
+[2026.12.17-14.53.32:907][  1]LogS47HUD: Display: S47: self test step: FS47Radio::SelfTest & FS47TripRadio::SelfTest & FS47Score::SelfTest & FS47MediaSource::SelfTest & FS47RadioVoice::SelfTest
+[2026.12.17-14.53.39:600][  1]LogS47HUD: Display: S47: self test step: SS47Ending::SelfTest & FS47EngineSound::SelfTest
+[2026.12.17-14.53.41:763][  1]LogS47HUD: Display: S47: self test step: S47SaroNoRadio::SelfTest
+[2026.12.17-14.53.47:104][  1]LogS47HUD: Display: S47: self test step: FS47FieldRadio::SelfTest
+[2026.12.17-14.53.51:292][  1]LogS47HUD: Display: S47: self test step: FS47RadioTips::SelfTest
+[2026.12.17-14.53.54:790][  1]LogS47HUD: Display: S47: self test step: FS47FreeformAudioDesk::SelfTest
+[2026.12.17-14.53.54:796][  1]LogS47HUD: Display: S47: self test step: S47IndoorAudio::SelfTest
+[2026.12.17-14.53.55:451][  1]LogS47HUD: Display: S47: self test OK (11396 checks)
+[2026.12.17-14.53.56:654][  1]LogS47IndoorAudio: Display: S47: indoor quiet: SARO/Story room (space room), interior 1.00, outdoor 0.000 (area saro, x 1.6 z 3.7)
+[2026.12.17-14.54.01:788][197]LogS47HUD: Display: S47: smoke test OK, RHI Vulkan, frame 197, viewport 1600x872, parts 3988, phase 1, modal none
+```
+
+## Status
+- **7F Automatisert lyd- og romdempingskontroll (`US47Audio` + radio/felt/SARO-ytterdør + 11396 SelfTests):** PASS
+- **7F Subjektiv lytting i hodetelefon/stereo (ekko, frekvensbalanse, reel-to-reel/konsoll-tilbakemelding og live ytterdøråpning ved manuell spilling):** UNVERIFIED (venter på Tom)

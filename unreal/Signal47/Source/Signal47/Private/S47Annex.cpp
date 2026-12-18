@@ -220,12 +220,15 @@ void US47Annex::Sift(double X, double Z, int32 N, double Spread, double Delay)
 	DrawDust();
 }
 
-int32 US47Annex::DustLive() const
+void US47Annex::SiftOpen(double X, double Y, double Z, int32 N, double Spread, double Delay)
 {
-	if (!Dust || !Dust->bVisible) return 0;
-	int32 N = 0;
-	for (uint8 L : Dust->Live) N += L;
-	return N;
+	const int32 From = Dust ? Dust->Next : 0;
+	Sift(X, Z, N, Spread, Delay);
+	if (!Dust) return;
+	FDust& D = *Dust;
+	for (int32 k = 0; k < FMath::Min(N, DustN); ++k) D.Pos[(From + k) % DustN].Y = Y;
+	D.bOpen = true;
+	DrawDust();
 }
 
 void US47Annex::DustStep(double Dt)
@@ -243,7 +246,7 @@ void US47Annex::DustStep(double Dt)
 		D.Pos[i].X += FMath::Sin((D.T + i) * 2.3) * 0.03 * Dt;
 		if (D.Pos[i].Y < 0.02) { D.Live[i] = 0; D.Pos[i].Y = -50; }
 	}
-	if (!bAny) D.bVisible = false;
+	if (!bAny) { D.bVisible = false; D.bOpen = false; }
 	DrawDust();
 }
 
@@ -251,7 +254,7 @@ void US47Annex::DrawDust()
 {
 	// three's Points (size 0.014, attenuated with distance): a small square facing the eye per mote
 	if (!Dust || !DustMesh) return;
-	const bool bShow = Dust->bVisible && Interior().Shown();
+	const bool bShow = Dust->bVisible && (Interior().Shown() || Dust->bOpen); // (FELT-EVENTS-20261204: SiftOpen's anywhere)
 	DustMesh->SetVisibility(bShow);
 	if (!bShow) return;
 	const FVector Eye = M && M->Player ? M->Player->EyeUE() : FVector::ZeroVector;
@@ -260,7 +263,7 @@ void US47Annex::DrawDust()
 	for (int32 i = 0; i < DustN; ++i)
 	{
 		const FVector P = S47Three::ToUE(Dust->Pos[i]);
-		T.Add(FTransform(FRotationMatrix::MakeFromZ((Eye - P).GetSafeNormal()).ToQuat(), P, FVector(0.014)));
+		T.Add(FTransform(FRotationMatrix::MakeFromZ((Eye - P).GetSafeNormal()).ToQuat(), P, FVector(Dust->bOpen ? 0.04 : 0.014)));
 	}
 	DustMesh->BatchUpdateInstancesTransforms(0, T, true, true, true);
 }

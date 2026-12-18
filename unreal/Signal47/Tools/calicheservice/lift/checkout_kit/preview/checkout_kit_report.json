@@ -1,0 +1,232 @@
+{
+ "texel_density_px_per_m": 1024,
+ "atlas": 2048,
+ "seed": 47,
+ "meshes": {
+  "SM_CalicheLift_CheckoutPad": {
+   "size_cm": [
+    93.0,
+    47.0,
+    0.5
+   ],
+   "expected_cm": [
+    93,
+    47,
+    0.5
+   ],
+   "tris": 914,
+   "pivot_bottom_centre": true,
+   "surface_m2": 0.4536,
+   "px_per_m": 1024.0
+  },
+  "SM_CalicheLift_CardReader": {
+   "size_cm": [
+    23.0,
+    16.0,
+    4.0
+   ],
+   "expected_cm": [
+    23,
+    16,
+    4
+   ],
+   "tris": 1104,
+   "pivot_bottom_centre": true,
+   "surface_m2": 0.1007,
+   "px_per_m": 1024.0
+  },
+  "SM_CalicheLift_CashierDisplay": {
+   "size_cm": [
+    23.0,
+    8.0,
+    16.5
+   ],
+   "expected_cm": [
+    23,
+    8,
+    16.5
+   ],
+   "tris": 1000,
+   "pivot_bottom_centre": true,
+   "surface_m2": 0.0769,
+   "px_per_m": 1024.0
+  },
+  "SM_CalicheLift_SidearmTray": {
+   "size_cm": [
+    36.0,
+    24.0,
+    3.0
+   ],
+   "expected_cm": [
+    36,
+    24,
+    3
+   ],
+   "tris": 1242,
+   "pivot_bottom_centre": true,
+   "surface_m2": 0.158,
+   "px_per_m": 1024.0
+  },
+  "SM_CalicheLift_ScannerBeam": {
+   "size_cm": [
+    10.8,
+    0.8,
+    0.25
+   ],
+   "expected_cm": [
+    10.8,
+    0.8,
+    0.25
+   ],
+   "tris": 886,
+   "pivot_bottom_centre": true
+  }
+ },
+ "tris_total": 5146,
+ "uv_islands": 591,
+ "uv_overlap_fraction": 0.0,
+ "atlas_coverage": 0.193,
+ "atlas_rows_used": 0.557,
+ "textures": {
+  "BC": "T_CalicheLift_Checkout_BC.png",
+  "N": "T_CalicheLift_Checkout_N.png",
+  "N_DX": "T_CalicheLift_Checkout_N_DX.png",
+  "R": "T_CalicheLift_Checkout_R.png",
+  "M": "T_CalicheLift_Checkout_M.png"
+ },
+ "fbx": {
+  "SM_CalicheLift_CheckoutPad.fbx": {
+   "name": "SM_CalicheLift_CheckoutPad.001",
+   "size_cm": [
+    93.0,
+    47.0,
+    0.5
+   ],
+   "min_cm": [
+    -46.5,
+    -23.5,
+    0.0
+   ],
+   "max_cm": [
+    46.5,
+    23.5,
+    0.5
+   ],
+   "tris": 914,
+   "slots": [
+    "M_CalicheLift_Checkout.001"
+   ],
+   "uv_layers": [
+    "UVMap"
+   ],
+   "fbx_has_suffix_names": false
+  },
+  "SM_CalicheLift_CardReader.fbx": {
+   "name": "SM_CalicheLift_CardReader.001",
+   "size_cm": [
+    23.0,
+    16.0,
+    4.0
+   ],
+   "min_cm": [
+    -11.5,
+    -8.0,
+    0.0
+   ],
+   "max_cm": [
+    11.5,
+    8.0,
+    4.0
+   ],
+   "tris": 1104,
+   "slots": [
+    "M_CalicheLift_Checkout.002"
+   ],
+   "uv_layers": [
+    "UVMap"
+   ],
+   "fbx_has_suffix_names": false
+  },
+  "SM_CalicheLift_CashierDisplay.fbx": {
+   "name": "SM_CalicheLift_CashierDisplay.001",
+   "size_cm": [
+    23.0,
+    8.0,
+    16.5
+   ],
+   "min_cm": [
+    -11.5,
+    -4.0,
+    0.0
+   ],
+   "max_cm": [
+    11.5,
+    4.0,
+    16.5
+   ],
+   "tris": 1000,
+   "slots": [
+    "M_CalicheLift_Checkout.003"
+   ],
+   "uv_layers": [
+    "UVMap"
+   ],
+   "fbx_has_suffix_names": false
+  },
+  "SM_CalicheLift_SidearmTray.fbx": {
+   "name": "SM_CalicheLift_SidearmTray.001",
+   "size_cm": [
+    36.0,
+    24.0,
+    3.0
+   ],
+   "min_cm": [
+    -18.0,
+    -12.0,
+    0.0
+   ],
+   "max_cm": [
+    18.0,
+    12.0,
+    3.0
+   ],
+   "tris": 1242,
+   "slots": [
+    "M_CalicheLift_Checkout.004"
+   ],
+   "uv_layers": [
+    "UVMap"
+   ],
+   "fbx_has_suffix_names": false
+  },
+  "SM_CalicheLift_ScannerBeam.fbx": {
+   "name": "SM_CalicheLift_ScannerBeam.001",
+   "size_cm": [
+    10.8,
+    0.8,
+    0.25
+   ],
+   "min_cm": [
+    -5.4,
+    -0.4,
+    0.0
+   ],
+   "max_cm": [
+    5.4,
+    0.4,
+    0.25
+   ],
+   "tris": 886,
+   "slots": [
+    "M_SodaRedLit.001"
+   ],
+   "uv_layers": [
+    "UVMap"
+   ],
+   "fbx_has_suffix_names": false
+  }
+ },
+ "reader_slope_deg": 8.79,
+ "tray_felt_top_cm": 0.46,
+ "problems": []
+}

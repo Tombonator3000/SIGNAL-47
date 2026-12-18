@@ -1,9 +1,14 @@
 #include "S47Fatigue.h"
+#include "S47DevWaves.h"
+#include "S47MessageQueue.h"
+#include "S47Aftermath.h"
+#include "S47Body.h"
+#include "HAL/IConsoleManager.h"
+#include "S47Breath.h"
 #include <limits>
 
 #include "Dom/JsonObject.h"
 #include "S47Audio.h"
-#include "S47Evening.h"
 #include "S47Freeform.h"
 #include "S47Json.h"
 #include "S47Main.h"
@@ -25,6 +30,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Fatigue, Log, All);
 
 namespace S47FatigueLocal
 {
+	// N-84 THIN-SLEEP-20261205: the sleep at SARO (the chair, the field cot) is thin for three nights after a taking and until the first sleep after a near meeting.
 	// A rest shorter than this is a sit-down, not a sleep: it counts as awake.
 	constexpr double NapSeconds = 30 * 60;
 	// A jump of the clock longer than this that is no rest and no time taken is no time anyone lived through (a developer's test).
@@ -53,7 +59,22 @@ double FS47Fatigue::LevelOf(double AwakeHours, double Caffeine, double ClockOfDa
 	return FMath::Clamp(Base + Dip - 0.45 * FMath::Clamp(Caffeine, 0.0, 1.0), 0.0, 1.0);
 }
 
-double FS47Fatigue::AfterSleep(double AwakeHours, double SleptHours, EBed Where, double CaffeineAtBed)
+double FS47Fatigue::ScarFor(int32 TakenOn, int32 Night, bool bNear)
+{
+	double S = bNear ? 0.6 : 0.0;
+	const int32 D = Night - TakenOn;
+	if (TakenOn > 0 && D >= 0) S = FMath::Max(S, D == 0 ? 1.0 : D == 1 ? 0.6 : D == 2 ? 0.3 : 0.0);
+	return S;
+}
+
+double FS47Fatigue::ScarAt(double AtClock, EBed Where) const
+{
+	if (Where == EBed::Motel || !M || !M->Freeform || !M->Freeform->Aftermath.IsValid() || !FMath::IsFinite(AtClock)) return 0.0;
+	const FS47Aftermath& A = *M->Freeform->Aftermath;
+	return ScarFor(A.TakenOn(), FS47FreeformSession::NightOf(AtClock), A.BodyFloor() >= S47Body::NearLevel * 0.5);
+}
+
+double FS47Fatigue::AfterSleep(double AwakeHours, double SleptHours, EBed Where, double CaffeineAtBed, double Scar)
 {
 	using namespace S47FatigueLocal;
 	const double Was = FMath::Max(0.0, FMath::IsFinite(AwakeHours) ? AwakeHours : 0.0);
@@ -64,7 +85,8 @@ double FS47Fatigue::AfterSleep(double AwakeHours, double SleptHours, EBed Where,
 	const double Deep = (SleptHours - 0.5) * Quality;
 	// M7 (C): wired (more than WiredCaffeine at lying down, the cap 1.5 at most), the sleep is up to half as thin again
 	const double Wired = 1.0 + FMath::Clamp((FMath::IsFinite(CaffeineAtBed) ? CaffeineAtBed : 0.0) - WiredCaffeine, 0.0, MostCaffeine - WiredCaffeine);
-	const double Tau = (Where == EBed::Motel ? TauMotel : Where == EBed::Cot ? TauCot : TauStation) * Wired;
+	const double Thin = Where == EBed::Motel ? 1.0 : 1.0 + ThinK * FMath::Clamp(FMath::IsFinite(Scar) ? Scar : 0.0, 0.0, 1.0); // N-84
+	const double Tau = (Where == EBed::Motel ? TauMotel : Where == EBed::Cot ? TauCot : TauStation) * Wired * Thin;
 	return Was * FMath::Exp(-Deep / Tau);
 }
 
@@ -83,8 +105,6 @@ FString FS47Fatigue::KitLineOf(double Tired, double CupsToday, double Caffeine)
 	if (N >= 1 && Caffeine > 0.25) return FString::Printf(TEXT("Wide awake, coffee %d cup%s"), N, N == 1 ? TEXT("") : TEXT("s"));
 	return FString();
 }
-
-FString FS47Fatigue::KitLine() const { return Live() ? KitLineOf(Level(), Cups, Caf) : FString(); }
 
 void FS47Fatigue::RollDay()
 {
@@ -191,6 +211,7 @@ void FS47Fatigue::Begin(const TSharedPtr<FJsonObject>& Saved)
 	LastClock = -1; Droop = 0; DroopAge = -1; T = 0; bDev = false;
 	SpellIn = 30; SpellAge = -1; Spell = 0; bSpellDroop = false; bWarnSpell = false; WakeAge = -1; YawnIn = -1; SinceWarn = -1; bWarnYawn = false; bWarnDue = false;
 	Wind = 1; BreathIn = 0; HeardFor = 0; SinceRun = 1e9; bHaveFeet = false; DinerAt = -1e9;
+	bCabThermosShown = false; CabThermosShownAt = -1.0;
 	ShowMug();
 }
 
@@ -342,7 +363,7 @@ void FS47Fatigue::Step(double Dt)
 	SinceRun = bRunning ? 0.0 : SinceRun + Dt;
 	if (bRunning) Wind = FMath::Max(0.0, Wind - Dt * WindDrainOf(Tired));
 	else Wind = FMath::Min(1.0, Wind + Dt / WindBackSeconds);
-	if (bPlay && Wind < 0.5 && SinceRun < 2.5 && (BreathIn -= Dt) <= 0)
+	if (bPlay && Wind < 0.5 && SinceRun < 2.5 && S47Breath::On() && !S47Breath::Holding() && (BreathIn -= Dt) <= 0) // quiet by default unless PlayerBreath is explicitly enabled
 	{
 		const double Out = 1.0 - Wind / 0.5;
 		BreathIn = FMath::Lerp(1.7, 1.05, Out) * Rng.FRandRange(0.9f, 1.1f);
@@ -352,7 +373,7 @@ void FS47Fatigue::Step(double Dt)
 	if (M->Player) { M->Player->RunScale = RunScaleOf(Tired, Wind); M->Player->TiredWalk = Live() ? WalkScaleOf(Tired) : 1.0; }
 }
 
-void FS47Fatigue::Slept(double Seconds, EBed Where)
+void FS47Fatigue::Slept(double Seconds, EBed Where, bool bQuietWake)
 {
 	using namespace S47FatigueLocal;
 	if (!FMath::IsFinite(Seconds) || Seconds <= 0) return;
@@ -362,17 +383,24 @@ void FS47Fatigue::Slept(double Seconds, EBed Where)
 	Caf *= FMath::Pow(0.5, Seconds / CaffeineHalfLife);
 	if (Seconds < NapSeconds) { Awake += Seconds / 3600.0; return; }
 	const double Was = Awake;
-	Awake = AfterSleep(Awake, Seconds / 3600.0, Where, CafAtBed);
+	const double Scar = ScarAt(M && M->Freeform ? M->Freeform->Clock() - Seconds : 0.0, Where); // N-84: at lying down
+	Awake = AfterSleep(Awake, Seconds / 3600.0, Where, CafAtBed, Scar);
 	Cups = 0; // D46-20261110: a real sleep starts the day's cups over
 	const bool bWired = CafAtBed > WiredCaffeine;
 	Droop = 0; DroopAge = -1; Spell = 0; SpellAge = -1; SpellIn = 40; Wind = 1; SinceWarn = -1; bWarnSpell = false; bWarnDue = false; // (warned again if needed)
-	UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: slept %.1f h (%d), awake %.1f h -> %.1f h"), Seconds / 3600.0, int32(Where), Was, Awake);
+	UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: slept %.1f h (%d), awake %.1f h -> %.1f h%s"), Seconds / 3600.0, int32(Where), Was, Awake,
+		Scar > 0 ? *FString::Printf(TEXT(" (thin: %.1f)"), Scar) : TEXT(""));
 	// waking from a short sleep: heavy-eyed for a while and a yawn, and a line that says why; no number
 	if (Awake > 3.0)
 	{
 		WakeAge = 0; YawnIn = 2.5;
-		if (Live() && M->UI)
+		// N-91 (s47.body.Budget): the thin sleep's words only with room tonight (and never in a waking that already speaks)
+		bool bThin = Scar > 0;
+		if (bThin && !bWired && !bQuietWake && S47Body::BudgetOn() && Live() && M->UI && M->Freeform && M->Freeform->Aftermath)
+			bThin = M->Freeform->Aftermath->BodyTell(S47Body::EBeat::Sleep, M->Freeform->Clock(), true, TEXT("told without words (the plain wake line instead)"));
+		if (Live() && M->UI && !bQuietWake)
 			M->UI->Toast(bWired ? TEXT("You lay a long time with the coffee loud in you. Your eyes still sting.")
+				: bThin ? (Where == EBed::Cot ? TEXT("You woke at every sound in the dark. Your eyes still sting.") : TEXT("You woke at every sound in the building. Your eyes still sting."))
 				: Where == EBed::Cot ? TEXT("The cot's frame dug into your back. Your eyes still sting.")
 				: Awake > 6.5 ? TEXT("Not enough sleep. Your eyes still sting, and the night will be long.")
 				: TEXT("A short sleep. Your eyelids are heavy. Enough for the evening, but the small hours will drag."), 5);
@@ -394,13 +422,16 @@ void FS47Fatigue::Desk(double Hours)
 	UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: desk work %.2f h, awake %.1f h"), Hours, Awake);
 }
 
-FString FS47Fatigue::BedLine(double Seconds, EBed Where) const
+FString FS47Fatigue::BedLine(double Seconds, EBed Where, const FString& InBed) const
 {
 	const double Hours = FMath::Max(0.0, FMath::IsFinite(Seconds) ? Seconds : 0.0) / 3600.0;
-	const TCHAR* Bed = Where == EBed::Motel ? TEXT("In the motel bed") : Where == EBed::Cot ? TEXT("On the cot in the truck bed") : TEXT("In the chair in the control room, the receiver ticking");
+	// PT160 (playtest d160, 424): the SARO field cot rests as the station but is not the control room's chair: it names itself
+	const TCHAR* Bed = !InBed.IsEmpty() ? *InBed : Where == EBed::Motel ? TEXT("In the motel bed") : Where == EBed::Cot ? TEXT("On the cot in the truck bed") : TEXT("In the chair in the control room, the receiver ticking");
 	if (Hours < S47FatigueLocal::NapSeconds / 3600.0) return TEXT("SLEEP / None. You sit with your eyes open.");
-	const double Left = AfterSleep(Awake, Hours, Where, Caf);
+	const double Scar = ScarAt(M && M->Freeform ? M->Freeform->Clock() : 0.0, Where); // N-84
+	const double Left = AfterSleep(Awake, Hours, Where, Caf, Scar);
 	if (Caf > WiredCaffeine && Hours >= 2.0) return FString::Printf(TEXT("SLEEP / %s: the coffee is still loud in you. It will be a thin sleep."), Bed);
+	if (Scar > 0 && Hours >= 2.0) return FString::Printf(TEXT("SLEEP / %s: you will lie listening. It will be a thin sleep."), Bed);
 	if (Hours < 2.0) return FString::Printf(TEXT("SLEEP / %s: a doze, not a sleep. It takes the edge off."), Bed);
 	if (Left <= 3.0) return FString::Printf(TEXT("SLEEP / %s: a real sleep. Enough for the evening and the night after."), Bed);
 	if (Left <= 6.5) return FString::Printf(TEXT("SLEEP / %s: a short sleep. Enough for the evening; the small hours will drag."), Bed);
@@ -416,10 +447,37 @@ int32 FS47Fatigue::DinerDollarsOf(int32 ChangeCents, int32& OutChangeAfter)
 	return Dollars;
 }
 
+int32 FS47Fatigue::TipOf(int32 Want, int32 ChangeCents, int32 BudgetDollars, int32& OutDollars, int32& OutChangeAfter)
+{
+	const int32 C = FMath::Clamp(ChangeCents, 0, 99), W = FMath::Max(0, Want);
+	OutDollars = 0; OutChangeAfter = C;
+	if (C >= W) { OutChangeAfter = C - W; return W; }
+	if (BudgetDollars >= 1) { OutDollars = 1; OutChangeAfter = C + 100 - W; return W; }
+	OutChangeAfter = 0; return C;
+}
+
+int32 FS47Fatigue::TipNow(int32 Want) const
+{
+	if (!M || !M->IsFreeform() || !M->Freeform || !M->Freeform->RulesLive()) return 0;
+	int32 Dollars = 0, After = 0;
+	return TipOf(Want, Change, M->Freeform->Budget(), Dollars, After);
+}
+
+int32 FS47Fatigue::LeaveTip(int32 Want)
+{
+	if (TipNow(Want) <= 0) return 0;
+	int32 Dollars = 0, After = 0;
+	const int32 Paid = TipOf(Want, Change, M->Freeform->Budget(), Dollars, After);
+	if (Dollars > 0 && !M->Freeform->Spend(Dollars)) return 0;
+	Change = After;
+	UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: a tip at the Mesa, %d cents (%d dollar broken, %d cents left)"), Paid, Dollars, Change);
+	return Paid;
+}
+
 void FS47Fatigue::AtDiner(bool bCharge)
 {
 	if (!M || !M->IsFreeform() || !M->Freeform) return;
-	if (M->Evening && M->Evening->Commute()) return; // the evening's own supper scene
+	// (STORY-OUT-20261123, slice 5: the Story evening's supper scene was asked here; that host is never on in a Freeform game)
 	if (M->Freeform->Townsfolk && M->Freeform->Townsfolk->Away(TEXT("waitress"))) return; // nobody pours it
 	if (S47TownDay::Counter().IsEmpty()) return; // NPC-DAY-FOLLOW-20261109: before the kitchen opens, or the cook's break: the machine is cold
 	const double Clock = M->Freeform->Clock();
@@ -445,20 +503,34 @@ void FS47Fatigue::AtDiner(bool bCharge)
 	UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: the Mesa's coffee, caffeine %.2f%s"), Caf, *Paid);
 }
 
-FString FS47Fatigue::CabLabel() const
+bool FS47Fatigue::CanCabPour() const
 {
 	// FATIGUE-COFFEE-20261114: the thermos in the cab, when the truck stands and the night has no hold on the cab
-	if (Thermos <= 0 || !M || !M->IsFreeform() || !M->Freeform || !M->Freeform->Active() || M->Mode != US47Main::EMode::Play || M->ModalOpen() || M->bPausedByMenu) return FString();
+	if (Thermos <= 0 || !M || !M->IsFreeform() || !M->Freeform || !M->Freeform->Active() || M->Mode != US47Main::EMode::Play || M->ModalOpen() || M->bPausedByMenu) return false;
 	const US47World* W = M->World;
-	if (!W || !W->bDriving || W->bBusy || FMath::Abs(W->DrivingSpeed()) > 0.6) return FString();
-	if ((W->CabHeld && W->CabHeld()) || (W->CabRunOffered && W->CabRunOffered()) || (W->CabStay && W->CabStay())) return FString();
-	if (M->Story && M->Story->IsCinematic()) return FString();
+	if (!W || !W->bDriving || W->bBusy || FMath::Abs(W->DrivingSpeed()) > 0.6) return false;
+	if ((W->CabHeld && W->CabHeld()) || (W->CabRunOffered && W->CabRunOffered()) || (W->CabStay && W->CabStay())) return false;
+	if (M->Story && M->Story->IsCinematic()) return false;
+	return true;
+}
+
+FString FS47Fatigue::CabLabel() const
+{
+	if (!CanCabPour()) return FString();
+	// ATMOS-01: under QuietRoute teach the cab thermos prompt once on safe stop (6 s window or until used); pouring still always works via CanCabPour
+	if (S47UiQuiet::Enabled() && !(M && M->Midnight) && !FS47DevWaves::On(M))
+	{
+		if (bCabThermosShown && CabThermosShownAt >= 0.0 && T - CabThermosShownAt > 6.0) return FString();
+		if (!bCabThermosShown) { bCabThermosShown = true; CabThermosShownAt = T; }
+	}
 	return Thermos == 1 ? TEXT("The last of the thermos") : TEXT("Coffee from the thermos");
 }
 
 bool FS47Fatigue::CabPour()
 {
-	if (CabLabel().IsEmpty()) return false;
+	if (!CanCabPour()) return false;
+	bCabThermosShown = true;
+	CabThermosShownAt = T - 10.0;
 	Drink(1); // as the SARO mug's full cup
 	--Thermos;
 	if (M->Audio) M->Audio->Pour(FVector::ZeroVector);
@@ -535,6 +607,13 @@ void FS47Fatigue::DevSet(double Hours)
 	if (Hours < 0) { bDev = false; return; }
 	Awake = Hours; Caf = 0; bDev = true; SpellIn = 3; SinceWarn = -1; // (the warning comes first, as in play)
 	if (M && M->Freeform) LastClock = M->Freeform->Clock();
+}
+
+FString FS47Fatigue::ThinReadout() const
+{
+	const double Now = M && M->Freeform ? M->Freeform->Clock() : 0.0, A = Awake, Sc = ScarAt(Now, EBed::Station);
+	return FString::Printf(TEXT("scar %.1f; a 6 h sleep from %.1f h awake leaves %.1f h at SARO, %.1f h on the cot, %.1f h at the motel"), Sc, A,
+		AfterSleep(A, 6, EBed::Station, 0, Sc), AfterSleep(A, 6, EBed::Cot, 0, Sc), AfterSleep(A, 6, EBed::Motel, 0, Sc));
 }
 
 FString FS47Fatigue::Describe() const
@@ -710,6 +789,17 @@ bool FS47Fatigue::SelfTest(TArray<FString>& Lines)
 		FS47Fatigue Bed(nullptr); Bed.Begin(nullptr); Bed.Awake = 21.5;
 		Check(Bed.BedLine(4.5 * 3600, EBed::Station).Contains(TEXT("real sleep")) && Bed.BedLine(3 * 3600, EBed::Station).Contains(TEXT("short sleep")) && Bed.BedLine(3600, EBed::Station).Contains(TEXT("doze"))
 			&& !Bed.BedLine(4.5 * 3600, EBed::Station).Contains(TEXT("4")), TEXT("the bed says what kind of sleep it will be, in words"));
+		// N-84: the thin sleep. ScarFor 1, .6, .3, 0 over the nights after a taking; a near meeting .6; none for nothing
+		const bool bScar = ScarFor(17, 17, false) == 1.0 && FMath::IsNearlyEqual(ScarFor(17, 18, false), 0.6) && FMath::IsNearlyEqual(ScarFor(17, 19, false), 0.3) && ScarFor(17, 20, false) == 0.0
+			&& ScarFor(17, 16, false) == 0.0 && ScarFor(0, 5, false) == 0.0 && FMath::IsNearlyEqual(ScarFor(0, 5, true), 0.6) && ScarFor(17, 17, true) == 1.0;
+		Check(bScar, TEXT("N-84: the scar is 1, .6, .3 and then 0 over the nights after a taking, .6 for a near meeting, 0 for nothing"));
+		const bool bPays = AfterSleep(21.5, 6, EBed::Station, 0, 1) > AfterSleep(21.5, 6, EBed::Station, 0, 0) + 1 && AfterSleep(21.5, 6, EBed::Cot, 0, 1) > AfterSleep(21.5, 6, EBed::Cot, 0, 0) + 1;
+		const bool bMotel = AfterSleep(21.5, 6, EBed::Motel, 0, 1) == AfterSleep(21.5, 6, EBed::Motel, 0, 0);
+		const bool bOld = AfterSleep(21.5, 6, EBed::Station, 0.4, 0) == AfterSleep(21.5, 6, EBed::Station, 0.4);
+		Check(bPays && bMotel && bOld, TEXT("N-84: with a scar the chair and the cot leave more hours awake, the motel exactly as before, and scar 0 is the old value"));
+		FS47Fatigue NoWorldThin(nullptr); NoWorldThin.Begin(nullptr); NoWorldThin.Awake = 21.5;
+		Check(NoWorldThin.ScarAt(1e6, EBed::Station) == 0.0 && NoWorldThin.BedLine(6 * 3600.0, EBed::Station).Contains(TEXT("chair in the control room")) && !NoWorldThin.BedLine(6 * 3600.0, EBed::Station).Contains(TEXT("listening")),
+			TEXT("N-84: with no scar the bed line is the old one (and still names the chair in the control room)"));
 		const TSharedRef<FJsonObject> Saved = Body.Save();
 		FS47Fatigue Again(nullptr); Again.Begin(Saved);
 		Check(FMath::IsNearlyEqual(Again.Awake, Body.Awake, 0.01), TEXT("the hours awake are saved"));

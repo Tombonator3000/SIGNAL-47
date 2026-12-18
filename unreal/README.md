@@ -14,11 +14,21 @@ Prosjektet er `Signal47/Signal47.uproject`. Bruk de eksisterende skriptene under
 Den tidligere lange [README-en er bevart](../Docs/Archive/Superseded/Unreal/README.md). Den er historikk, ikke en konkurrerende statuskilde.
 
 
+## Rediger verdenen i Unreal Editor
+
+Åpne `Signal47/Signal47.uproject` i UE 5.8.4 når ingen spilløkt eller motorjobb kjører. Startkartet `CalicheCounty_Editor` viser områdene i felles veikoordinater. Bruk **Tools → SIGNAL 47 - County Views**.
+
+- Velg **SARO Observatory**, **Antenna Field**, **Gas Station** eller **Highway** for å flytte kameraet. Aktører i **Editor Preview** viser dagslys, antenner og utvalgte modeller. Endringer i disse kopiene følger ikke med til spillet. De fem delte kartlagene låses når oversikten åpnes. La dem være låst. Kameravalgene kontrollerer blant annet at antennene stemmer med kildene. Etter at du har lagret en ny S-03-plassering, åpne **Open County Overview**. Hvis det varsles om avvik for S-03, velg **Align Four S-03 Preview Parts to Saved SARO** i samme meny. Den flytter de fire visningsdelene som én angrebar handling. Kontroller resultatet med **Antenna Field**. Lagre bare `CalicheCounty_Editor` dersom du vil beholde den oppdaterte visningen. Andre avvik må undersøkes separat.
+- Stopp Play før du bytter kart. **Edit SARO Source Level** velger byggets utvendige skall. **Edit Caliche Source Level** kontrollerer og velger de fire bensinstasjonsdelene. Bruk **Alt+3** (Unlit) hvis kildekartet mangler lys, og **Alt+4** (Lit) i oversikten. Trykk **F** for å fokusere på valget.
+- I **Edit SARO Source Level** lar du det opprinnelige skallet være valgt. **Add or Check S-03 Mount on Selected SARO Owner** legger til festet hvis det mangler. Velg deretter `S03Assembly` i Details. Bare relativ Y fra −4200 til −4190 cm er støttet. Ikke flytt selve skallet.
+- Bruk **Check S-03 or Gas Station Before Saving** i kildekartet mens endringene fortsatt er ulagret. I Caliche kontrollerer og velger den alle fire delene. Behold modell og plassering, se materialbegrensningene nedenfor. Ingen av menyvalgene lagrer.
+- Lagre bare tilsiktede endringer. Velg **Open Gameplay Map for Play** for å åpne `CalicheCounty_Main` og bruk den grønne Play-knappen der. **Open County Overview** tar deg tilbake etter stopp. Kartbytte fra menyen krever at ingen pakker har ulagrede endringer.
+
 ### Små Roswell-aliens i F10-menyen
 
 Under **Roswell aliens** velges 1, 2, 3 eller 6 individer. Ståprøven varer åtte aktive sekunder. **Curious: stalk and hide** gir lytting, lusking, vindus-/hjørnetitting og flukt ved oppdagelse. **Hunt** er en eksplisitt utviklerprøve uten historieskade. Gruppen kan bytte atferd på stedet eller fjernes samlet; egne valg prøver fysisk takvandring. Plasseringen avviser manglende gulv og opptatte steder og viser faktisk antall opprettet. Individene deler modellressurs, men har hver sin riggpose, navigasjon, oppfatningsminne og fotlyd. Den store Pale-jakten er separat.
 
-Den avgrensede utviklerprøven kjøres med `-S47Case=0 -S47Evening=parking -UserDir=/tmp/<egen-profil> -S47RoswellAIContract=/absolutt/bildemappe`. Den bruker de vanlige menyhandlingene og kontrollerer flere kropper, ståtid, pause, lusking/fotkontakt, eksplisitt jakt, tak og nullstilling. Lydprøven lagres i bildemappen. Dette er en isolert test, ikke en hel natt eller menneskelig spillaksept.
+Den avgrensede utviklerprøven kjøres med `-S47Freeform -UserDir=/tmp/<egen-profil> -S47RoswellAIContract=/absolutt/bildemappe`: et Freeform-utviklerspill i sak 0 som aldri lagres, og prøven setter selv spilleren på sitt punkt i SARO (til 23. november sto Story-kvelden `-S47Case=0 -S47Evening=parking` her). Den bruker de vanlige menyhandlingene og kontrollerer flere kropper, ståtid, pause, lusking/fotkontakt, eksplisitt jakt, tak og nullstilling. Lydprøven lagres i bildemappen. Dette er en isolert test, ikke en hel natt eller menneskelig spillaksept.
 
 
 ### Freeform

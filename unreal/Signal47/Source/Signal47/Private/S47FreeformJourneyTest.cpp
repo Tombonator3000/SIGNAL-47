@@ -1,4 +1,5 @@
 #include "S47FreeformJourneyTest.h"
+#include "S47OneStation.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47FreeformWorld.h"
@@ -9,6 +10,7 @@
 #include "S47Web.h"
 #include "S47Inter.h"
 #include "S47World.h"
+#include "S47CasesWard.h"
 #include "S47Walker.h"
 #include "S47UI.h"
 #include "S47Three.h"
@@ -19,6 +21,7 @@
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 #include "UnrealClient.h"
+#include "HAL/IConsoleManager.h"
 
 bool FS47FreeformJourneyTest::Check(bool Good,const FString& Text)
 {
@@ -33,7 +36,8 @@ void FS47FreeformJourneyTest::PlaceAt(const FString& Id,double Offset)
  if(Id==TEXT("ff:shop")||(Id==TEXT("ff:parcel")&&M->Freeform->Field->ParcelStage()==1))
  {
   // Explicit workstation approach fixture: customer side of the real indoor counter.
-  M->Player->Place(7981.8,2068.8,0);return;
+  // (ONE-STATION: the parcel on the counter's long run is 2.9 m from here; 7981.0 is the till's customer spot, within reach of both)
+  M->Player->Place(Id==TEXT("ff:parcel")&&S47OneStation::Wants(S47OneStation::EPart::Fixtures)?7981.0:7981.8,2068.8,0);return;
  }
  if(Id==TEXT("ff:bench")||Id==TEXT("ff:sample")){const FVector S=M->Freeform->Field->StandPoint(Id);M->Player->Place(S.X,S.Z,0);return;}
  const bool RoadFront=Id==TEXT("ff:shop")||(Id==TEXT("ff:parcel")&&M->Web->Area()!=TEXT("saro"));
@@ -69,6 +73,10 @@ void FS47FreeformJourneyTest::Step(double Dt)
  if(!bInit)
  {
   bInit=true;if(!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformJourneyTest"))){bDone=true;return;}
+  S47LoopTest::SetQuickRepair(false); // QUICK-REPAIR-20261124: this walks the stepwise cabinet (E opens, E fits, E tests); the one-go repair is tested in S47ServiceArrayTest and the array wear journey
+  FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
+  S47LoopTest::SetPartsAtHand(false); // PARTS-AT-HAND-20261124: this and its parcel checks walk the old supply steps (the parcel collected, carried, loaded, unpacked at GARAGE RECEIVING; parts from the pouch only); the new rule is in FS47FreeformWorld::PartsSelfTest
+  S47LoopTest::SetShopClear(false); // SHOP-CLEAR-20261125: these journeys press the old counter's keys by their labels ("drive relay / $25"); the plain list is checked by S47ShopClear::SelfTest
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   if(!User.StartsWith(TEXT("/tmp/"))){Finish(false,TEXT("explicit temporary profile required"));return;}
   Root=FPaths::ProjectSavedDir()/TEXT("FreeformJourneyTest");IFileManager::Get().MakeDirectory(*Root,true);
@@ -106,7 +114,11 @@ void FS47FreeformJourneyTest::Step(double Dt)
  if(Stage==2)
  {
   if(M->World->bBusy||Age-At<.5)return;
+  const FVector Shelf=W.InteractionPoint(TEXT("ff:shelf:donor"));
+  M->Player->Place(Shelf.X,Shelf.Z-1,0);W.Use(TEXT("ff:shelf:donor"));PlaceAt(TEXT("ff:shop"));
   if(!Check(W.Purchase(TEXT("donor"))&&W.ParcelStage()==1&&F.Budget()==FS47FreeformSession::StartCash-15,TEXT("real donor purchase charges once and leaves a physical parcel")))return;
+  // Use the customer position for the paid parcel, as in the basket route.
+  PlaceAt(TEXT("ff:parcel"));
   const FVector P=W.InteractionPoint(TEXT("ff:parcel"));
   const FVector D=P-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
   M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());Go(200);return;
@@ -114,15 +126,17 @@ void FS47FreeformJourneyTest::Step(double Dt)
  if(Stage==200)
  {
   if(Age-At<.5)return;
-  if(!Check(M->Inter&&M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())==TEXT("ff:parcel"),TEXT("actual camera ray selects the visible supply parcel from the outdoor approach")))return;
+  if(!Check(M->Inter&&M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE())==TEXT("ff:parcel"),TEXT("actual camera ray selects the visible supply parcel from the customer side of the counter")))return;
   if(M->Player->OnUse)M->Player->OnUse(TEXT("ff:parcel"));
   if(!Check(W.ParcelStage()==2,TEXT("production pickup collects the visible parcel before transport")))return;
+  // Turn from the till into the entrance aisle, matching the basket walk.
+  M->Player->Yaw=0.;M->Player->Pitch=-.08;
   Before=M->Player->Pos;M->Player->TestMove=FVector2D(0,-1);Go(3);return;
  }
  if(Stage==3)
  {
   if(Age-At<.6)return;M->Player->TestMove.Reset();
-  if(!Check(FVector2D(M->Player->Pos.X-Before.X,M->Player->Pos.Z-Before.Z).Size()>.15,TEXT("actual Walker advances while carrying parcel")))return;
+  if(!Check(FVector2D(M->Player->Pos.X-Before.X,M->Player->Pos.Z-Before.Z).Size()>.15&&M->Player->Pos.Z<Before.Z-.15,TEXT("actual Walker advances into the aisle while carrying parcel")))return;
   if(!Check(W.DropParcel(true)&&W.ParcelStage()==4,TEXT("drop transfers carried parcel to physical world")))return;Go(4);return;
  }
  if(Stage==4)

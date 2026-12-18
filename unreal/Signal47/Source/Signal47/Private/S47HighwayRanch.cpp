@@ -510,3 +510,13 @@ namespace S47FarmWorld
   return true;
  }
 }
+
+namespace S47PieCleanup
+{
+void ReleaseGates(AS47Web* Web)
+{
+ if (FarmGateWorld.Get(true) != Web) return;
+ FarmGates.Reset();
+ FarmGateWorld.Reset();
+}
+}

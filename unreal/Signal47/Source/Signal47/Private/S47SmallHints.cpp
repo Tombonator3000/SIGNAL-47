@@ -10,6 +10,9 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47SaroLocks.h"
+#include "S47SaroAnchors.h"
+#include "S47FeltEvents.h"
 
 namespace
 {
@@ -62,6 +65,8 @@ bool S47SmallHints::Fits(US47Main* M,const FString& Id,const FVector& PlayerAt,T
 {
  if(!M||!M->Web)return false;
  const FVector A=AnchorOf(M,Id);
+ // FELT-OUT-20261204 (s47.events.FeltOut): the service door and the crickets wait for where they are noticed (unset: the rules below)
+ {const TOptional<bool> Out=S47FeltEvents::FitsOut(M,Id,PlayerAt,A,InView);if(Out.IsSet())return Out.GetValue();}
  if(Id==TEXT("phone_one_ring"))return Near(PlayerAt,A,45);
  if(Id==TEXT("printer_line")||Id==TEXT("rack_click"))return Near(PlayerAt,A,22);
  if(Id==TEXT("radio_crackle"))return Near(PlayerAt,A,22)||(M->FieldRadio&&M->FieldRadio->Owned());
@@ -103,12 +108,14 @@ void S47SmallHints::Play(US47Main* M,const FString& Id,const FVector& Anchor)
 {
  if(!M||!M->Audio)return;
  US47Audio& A=*M->Audio;
+ // FELT-OUT-20261204 (s47.events.FeltOut): the carried set's crackle and the crickets played noticeably there (true); the door's creak added
+ if(S47FeltEvents::PlayOut(M,Id,Anchor))return;
  if(Id==TEXT("phone_one_ring"))
  {
   // As Story's own (FS47NightEvents): one ring, cut off.
   PhoneScareUntil=FPlatformTime::Seconds()+PhoneScareWindow;
   // Out of reach (outdoors, another room): not a fault, the player's own line, said once.
-  if(!bPhoneFarSaid&&M->Player&&M->UI&&(M->Player->Pos-Anchor).Size()>PhoneFar){bPhoneFarSaid=true;M->UI->Thought(PhoneFarLine(),4.f);}
+  if(!bPhoneFarSaid&&M->Player&&M->UI&&(M->Player->Pos-Anchor).Size()>PhoneFar){bPhoneFarSaid=true;M->UI->Thought(PhoneFarLine(),4.f,true);}
   FS47Sound O;O.At=Anchor;
   const FS47Play H=A.Sfx(TEXT("phoneRing"),O);
   if(H&&A.Ctx.IsValid()){const double T=A.Ctx->CurrentTime();H.Gain->Gain.SetValueAtTime(1,T+1.7);H.Gain->Gain.LinearRampToValueAtTime(0,T+1.85);H.Src->Stop(T+1.9);}
@@ -131,7 +138,15 @@ void S47SmallHints::Play(US47Main* M,const FString& Id,const FVector& Anchor)
  }
  else if(Id==TEXT("service_door_open"))
  {
-  if(M->Web)M->Web->SetDoorById(ServiceDoor,true,false);
+  // TOM-LOCKS-20261117 (S47SaroLocks): locked, it does not come open; its handle is tried from the landing, twice, and that is all
+  if(!S47SaroLocks::VisitorMayOpen(S47SaroLocks::LockedNow(M,ServiceDoor)))
+  {
+   FS47Sound O;O.At=Anchor;O.Gain=.4f;O.Rate=.85f;const FString Latch=A.Or(TEXT("door_latch"),TEXT("switch"));
+   A.Sfx(Latch,O);O.When=.4f;O.Rate=.92f;A.Sfx(Latch,O);
+   UE_LOG(LogTemp,Display,TEXT("S47: small hint service_door_open: the service door is locked; its handle is tried"));
+  }
+  // TOM-LOCKS-20261117: by its item id (SetDoorById takes the door's own id, "east", and so never opened it)
+  else if(M->Web){M->Web->SetDoorOpen(ServiceDoor,true,false);S47SaroAnchors::ServiceDoorOpened(M);} // ANCHOR-SARO-MORE-20261203: saro:hall_service_door watches it from the corridor
  }
  else if(Id==TEXT("antenna_creak"))
  {

@@ -169,7 +169,7 @@ TArray<FRow> FModel::Rows(int32 Section,const FString& PickId) const
   for(const int32 At:Dividers[SecUnknowns].Entries)
   {
    const FEntry& E=Entries[At];Out.Add(LineOf(At));
-   if(!bAtBinder||E.Unknown<1||(PickId!=E.Key&&!PickId.StartsWith(E.Key+TEXT(">"))))continue;
+   if(!bAtBinder||!bNaming||E.Unknown<1||(PickId!=E.Key&&!PickId.StartsWith(E.Key+TEXT(">"))))continue; // DOSSIER-23: naming off, read only
    const auto Child=[&Out,&E,At](const FString& Do,const FString& Words)
    {
     FRow R;R.Entry=At;R.Id=E.Key+TEXT(">")+Do;R.Indent=1;R.Mid=Words;R.Do=Do;R.Act=Words;Out.Add(R);
@@ -209,7 +209,7 @@ TArray<FRow> FModel::Rows(int32 Section,const FString& PickId) const
 FModel Build(const FSource& In)
 {
  using namespace S47BinderLocal;
- FModel Out;Out.bAtBinder=In.bAtBinder;Out.Date=DateOf(In,In.Today);Out.Older=In.Older;
+ FModel Out;Out.bAtBinder=In.bAtBinder;Out.bNaming=In.bNaming;Out.Date=DateOf(In,In.Today);Out.Older=In.Older;
  for(int32 S=0;S<SecCount;++S){Out.Dividers[S].Tab=Tabs[S];Out.Dividers[S].Title=Titles[S];Out.Dividers[S].Empty=Empties[S];}
  TMap<int32,const FCaseIn*> ByLine;for(const FCaseIn& K:In.Cases)ByLine.Add(K.Line,&K);
  TMap<int32,TArray<FString>> Kids;
@@ -285,7 +285,7 @@ FModel Build(const FSource& In)
   E.StatusLine=E.Status;
   E.TodayGroup=K.OpenDay==In.Today||(K.bConcluded&&K.ConcludeDay==In.Today)?2:-1;
   if(const TArray<FString>* Mine=Kids.Find(K.Line))E.Children=*Mine;
-  FString Body=K.Kind+TEXT("\n")+(K.bConcluded?K.Next:FString(OpenCaseWords));
+  FString Body=K.Kind+TEXT("\n")+(K.Next.IsEmpty()&&!K.bConcluded?FString(OpenCaseWords):K.Next);
   if(!K.Head.IsEmpty())Body+=FString(TEXT("\n\n"))+K.Head;
   Body+=FString(TEXT("\n\n"))+(K.Tests.IsEmpty()?TEXT("NO TEST REGISTERED."):TEXT("TESTS REGISTERED"));
   for(const FString& T:K.Tests)Body+=FString(TEXT("\n"))+T;
@@ -314,8 +314,9 @@ FModel Build(const FSource& In)
   // slice 3: by the player's name beside its number, once it has one
   E.Kind=UnknownKind;E.What=U.Name.IsEmpty()?U.Title:S47Dossier::Titled(U.Number,U.Name);E.Showed=E.What;E.DayLine=DateOf(In,U.Opened);
   E.When=FString(TEXT("OPENED "))+E.DayLine+(U.Latest>U.Opened?FString(TEXT(" / LAST ENTRY "))+DateOf(In,U.Latest):FString());
-  E.Status=U.Stage;E.StatusLine=U.Stage+(U.bFiled?TEXT(" / FILED UNDER ITS NAME"):TEXT(""))+(In.bAtBinder?TEXT(""):TEXT(" / READ ONLY"));
+  E.Status=U.Stage;E.StatusLine=U.Stage+(U.bFiled?TEXT(" / FILED UNDER ITS NAME"):TEXT(""))+(In.bAtBinder&&In.bNaming?TEXT(""):TEXT(" / READ ONLY")); // DOSSIER-23: naming off, as slice 2
   E.Tone=U.bAtMarks||U.bFiled?1:0;E.TodayGroup=U.Latest>0&&U.Latest==In.Today?2:-1;
+  if(U.Number<1){E.StatusLine=U.Stage+TEXT(" / READ ONLY");E.Tone=U.bNew?-1:E.Tone;E.TodayGroup=-1;E.bNew=U.bNew;Out.Dividers[SecUnknowns].New+=U.bNew?1:0;} // STUDY-20261205 (N-74b): UNKNOWN 0
   E.Unknown=U.Number;E.NameNow=U.Name;E.NameSuggest=U.Suggest;E.Others=U.Others;E.OthersBeside=U.OthersBeside;E.TakeOut=U.TakeOut;
   E.Pages=Paginate(U.Body,SheetWide,SheetLines);
   Out.Entries.Add(MoveTemp(E));
@@ -345,7 +346,8 @@ FModel Build(const FSource& In)
  Out.Dividers[SecCases].Summary=FString::Printf(TEXT("%d OPEN / %d CLOSED"),OpenCases,In.Cases.Num()-OpenCases);
  Out.Dividers[SecDaily].Summary=FString::Printf(TEXT("%d FILED / %d NOT IN THE BINDER"),Filed,NotFiled);
  Out.Dividers[SecField].Summary=FString::Printf(TEXT("%d FIELD / %d BENCH"),FieldCount,BenchCount);
- Out.Dividers[SecUnknowns].Summary=In.Unknowns.IsEmpty()?FString(TEXT("NO FILE OPENED")):FString::Printf(TEXT("%d %s KEPT APART"),In.Unknowns.Num(),In.Unknowns.Num()==1?TEXT("FILE"):TEXT("FILES"));
+ const int32 OwnFiles=In.Unknowns.FilterByPredicate([](const FUnknownIn& U){return U.Number>=1;}).Num(); // STUDY-20261205: UNKNOWN 0 is not one the operator keeps apart
+ Out.Dividers[SecUnknowns].Summary=OwnFiles==0?FString(TEXT("NO FILE OPENED")):FString::Printf(TEXT("%d %s KEPT APART"),OwnFiles,OwnFiles==1?TEXT("FILE"):TEXT("FILES"));
  Out.Dividers[SecStation].Summary=FString::Printf(TEXT("%d RELEASED / %d NOT READ"),In.Files.Num(),Unread);
  Out.Dividers[SecStation].New=Unread;
  Out.Held=In.FilesHeld>0?FString::Printf(TEXT("%d MORE WITH THE DUTY OFFICER / RELEASED AT 08:00, NOT EVERY MORNING"),In.FilesHeld):FString(TEXT("ALL FILES RELEASED / READ ONLY"));
@@ -475,6 +477,21 @@ bool SelfTest(TArray<FString>& Lines)
   Check(Shut.Num()==2&&Shut[0].Mid==TEXT("UNKNOWN 1 (Bare feet)")&&Open.Num()==4&&Open[1].Do==TEXT("name:1")&&Open[1].Indent==1&&Open[2].Do==TEXT("merge:1:2")&&Open[2].Mid.Contains(TEXT("KEPT BESIDE"))
    &&Open[3].Mid==TEXT("UNKNOWN 2")&&Inside.Num()==4&&Second.Num()==4&&Second[2].Do==TEXT("name:2")&&Second[3].Do==TEXT("out:2:3")&&Far.Num()==2&&Far[0].Do.IsEmpty()&&At.Entries[Open[1].Entry].NameSuggest==TEXT("Big head, bare feet"),
    TEXT("slice 3: at the binder a file chosen shows its name and what it can be filed as one with, and what can come out again; away from it nothing can be done"));
+
+  // STUDY-20261205 (N-74b): UNKNOWN 0 comes first, read only even at the binder (never named or filed as one), new in INDEX until read
+  FSource Zero=Named;
+  S47Binder::FUnknownIn YouIn;YouIn.Number=0;YouIn.Title=TEXT("UNKNOWN 0");YouIn.Stage=TEXT("MARKS");YouIn.Body=TEXT("STAGE     MARKS");YouIn.Opened=1;YouIn.Latest=2;YouIn.bAtMarks=true;YouIn.bNew=true;
+  Zero.Unknowns.Insert(YouIn,0);
+  const FModel Z=Build(Zero);
+  const TArray<FRow> ZRows=Z.Rows(SecUnknowns,UnknownKey(0)),ZIndex=Z.Rows(SecIndex,FString());
+  const FRow* ZTab=ZIndex.FindByPredicate([](const FRow& R){return R.Goto==SecUnknowns;});
+  FSource Read=Zero;Read.Unknowns[0].bNew=false;
+  const TArray<FRow> RIndex=Build(Read).Rows(SecIndex,FString());
+  const FRow* RTab=RIndex.FindByPredicate([](const FRow& R){return R.Goto==SecUnknowns;});
+  Check(ZRows.Num()==3&&ZRows[0].Mid==TEXT("UNKNOWN 0")&&ZRows[0].bNew&&ZRows[1].Mid==TEXT("UNKNOWN 1 (Bare feet)")&&Z.Entries[ZRows[0].Entry].StatusLine==TEXT("MARKS / READ ONLY")&&Z.Entries[ZRows[0].Entry].Unknown==0
+   &&ZTab&&ZTab->bNew&&RTab&&!RTab->bNew&&Z.Dividers[SecUnknowns].New==1&&Z.Dividers[SecUnknowns].Summary==TEXT("2 FILES KEPT APART")
+   &&!Z.Rows(SecToday,FString()).ContainsByPredicate([](const FRow& R){return R.Id==TEXT("today:unk:0");}),
+   TEXT("N-74 UNKNOWN 0 is first behind UNKNOWNS, read only at the binder too (nothing to name or file as one), new in INDEX until its page is read, never counted as kept apart, never under TODAY"));
  }
  Check(PageAfterDo(TEXT("merge:3:1"),true)==1&&PageAfterDo(TEXT("merge:1:3"),true)==1&&PageAfterDo(TEXT("merge:3:1"),false)==3&&PageAfterDo(TEXT("name:2"),true)==2&&PageAfterDo(TEXT("out:1:3"),true)==1
   &&PageAfterDo(TEXT("nothing"),true)==0,TEXT("slice 3: the slip of a filing as one goes on the page of the file that stands (the lower number), from either page; a name's on its own"));

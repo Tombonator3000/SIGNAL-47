@@ -1,4 +1,5 @@
 #include "S47OfficeWindow.h"
+#include "S47OfficeAudit.h"
 
 #include "S47Three.h"
 #include "S47Web.h"
@@ -24,14 +25,17 @@ namespace
  {
   UStaticMeshComponent* Component=nullptr; UStaticMesh* Source=nullptr; UStaticMesh* Cut=nullptr;
   TArray<FVertex> Added; TArray<uint32> Indices; TArray<FStaticMeshSection> Sections;
-  int32 Counts[3]={0,0,0}; int32 BeforeTriangles=0;
+  int32 Geo=0; int32 Counts[3]={0,0,0}; int32 BeforeTriangles=0;
  };
  struct FPart
  {
   TWeakObjectPtr<UStaticMeshComponent> Component; TWeakObjectPtr<UStaticMesh> Cut;
   TWeakObjectPtr<USceneComponent> Parent; FTransform Transform;
   TArray<TWeakObjectPtr<UMaterialInterface>> Materials;
-  uint32 IndexCount=0, VertexCount=0;
+  int32 Geo=0;
+  TArray<uint32> Indices;
+  uint32 VertexCount=0;
+  bool bRestroom=false;
  };
  struct FInstalled
  {
@@ -111,7 +115,7 @@ namespace
     Src.IndexBuffer.GetIndexDataSize()));
   TArray<uint32> Old; Src.IndexBuffer.GetCopy(Old);
   if (Old.Num()%3) return Fail(Why,TEXT("rear-wall source has an incomplete triangle"));
-  Plan.Component=Comp; Plan.Source=Source; Plan.BeforeTriangles=Old.Num()/3;
+  Plan.Geo=Geo; Plan.Component=Comp; Plan.Source=Source; Plan.BeforeTriangles=Old.Num()/3;
   auto Vertex=[&](uint32 Id)
   {
    FVertex V; V.Position=B.PositionVertexBuffer.VertexPosition(Id);
@@ -202,7 +206,8 @@ namespace
 #if !WITH_EDITOR
   RT=IsRayTracingAllowed();
 #endif
-  if (RT) Data->InitializeRayTracingRepresentationFromRenderingLODs();
+  if (RT && !Plan.Indices.IsEmpty()) Data->InitializeRayTracingRepresentationFromRenderingLODs();
+  Cut->bSupportRayTracing=RT && !Plan.Indices.IsEmpty() && Data->RayTracingProxy!=nullptr;
   Cut->SetRenderData(MoveTemp(Data)); Cut->SetExtendedBounds(Plan.Source->GetBounds()); return Cut;
  }
 }
@@ -243,7 +248,7 @@ bool Build(AS47Web* W)
  {
   FPart Part; Part.Component=Plan.Component; Part.Cut=Plan.Cut; Part.Parent=Plan.Component->GetAttachParent(); Part.Transform=Plan.Component->GetComponentTransform();
   for (auto* Material:Plan.Component->GetMaterials()) Part.Materials.Add(Material);
-  Part.IndexCount=Plan.Indices.Num(); Part.VertexCount=Plan.Cut->GetRenderData()->LODResources[0].VertexBuffers.PositionVertexBuffer.GetNumVertices();
+  Part.Geo=Plan.Geo; Part.Indices=Plan.Indices; Part.VertexCount=Plan.Cut->GetRenderData()->LODResources[0].VertexBuffers.PositionVertexBuffer.GetNumVertices();
   Plan.Cut->InitResources(); Plan.Component->SetStaticMesh(Plan.Cut);
   for (int32 I=0;I<Part.Materials.Num();++I) if (Part.Materials[I].IsValid()) Plan.Component->SetMaterial(I,Part.Materials[I].Get());
   Result.Parts.Add(Part);
@@ -262,6 +267,39 @@ bool Build(AS47Web* W)
  TArray<FString> Lines; const bool Good=Audit(W,Lines); for (const auto& Line:Lines) UE_LOG(LogTemp,Display,TEXT("S47: %s"),*Line); return Good;
 }
 
+void RestroomCut(AS47Web* W,UStaticMeshComponent* C,UStaticMesh* Before,UStaticMesh* After)
+{
+ auto* State=Installed.Find(W);
+ if (!State) return;
+ for (auto& Part:State->Parts) if (Part.Geo==313)
+ {
+  // g313 also spans the perpendicular restroom wall. Validate the exact ordered
+  // remainder of the original office cut, never adopt an arbitrary replacement.
+  if (Part.bRestroom || !Before || !After || Before==After || Part.Component.Get()!=C || Part.Cut.Get()!=Before ||
+      !Before->GetRenderData() || Before->GetRenderData()->LODResources.Num()!=1)
+  { Part.Cut.Reset(); return; }
+  const auto& Positions=Before->GetRenderData()->LODResources[0].VertexBuffers.PositionVertexBuffer;
+  if (Positions.GetNumVertices()!=Part.VertexCount || !Positions.GetVertexData()) { Part.Cut.Reset(); return; }
+  const FBox East(FVector(1.99,-.01,4.79),FVector(2.31,2.81,10.81));
+  TArray<uint32> Kept;
+  for (int32 I=0;I+2<Part.Indices.Num();I+=3)
+  {
+   bool Inside=true;
+   for (int32 J=I;J<I+3;++J)
+   {
+    const uint32 Id=Part.Indices[J];
+    if (Id>=Part.VertexCount) { Part.Cut.Reset(); return; }
+    Inside &= East.IsInsideOrOn(S47Three::ToThree(Part.Transform.TransformPosition(FVector(Positions.VertexPosition(Id)))));
+   }
+   if (!Inside) Kept.Append(Part.Indices.GetData()+I,3);
+  }
+  if (Part.Indices.Num()-Kept.Num()!=14*3) { Part.Cut.Reset(); return; }
+  Part.Indices=MoveTemp(Kept);
+  Part.Cut=After;
+  Part.bRestroom=true;
+ }
+}
+
 bool Audit(AS47Web* W,TArray<FString>& Lines)
 {
  const FInstalled* Found=Installed.Find(W);
@@ -274,21 +312,32 @@ bool Audit(AS47Web* W,TArray<FString>& Lines)
    M->bSupportRayTracing && M->bAllowCPUAccess && M->GetRenderData() && M->GetRenderData()->LODResources.Num()==1;
   if (On)
   {
-   const auto& L=M->GetRenderData()->LODResources[0]; TArray<uint32> Indices; L.IndexBuffer.GetCopy(Indices);
-   On=uint32(Indices.Num())==Part.IndexCount && L.VertexBuffers.PositionVertexBuffer.GetNumVertices()==Part.VertexCount && C->GetNumMaterials()==Part.Materials.Num();
-   for (int32 I=0;I<Part.Materials.Num();++I) On &= C->GetMaterial(I)==Part.Materials[I].Get();
-   for (int32 I=0;I+2<Indices.Num();I+=3)
+   const auto& L=M->GetRenderData()->LODResources[0]; TArray<uint32> Indices;
+   const auto& Positions=L.VertexBuffers.PositionVertexBuffer;
+   On=Positions.GetVertexData() && Positions.GetNumVertices()==Part.VertexCount && L.IndexBuffer.GetIndexDataSize()>0 &&
+      C->GetNumMaterials()==Part.Materials.Num();
+   if (On) { L.IndexBuffer.GetCopy(Indices); On=Indices==Part.Indices && !Indices.IsEmpty() && Indices.Num()%3==0; }
+   UMaterialInterface* Block=nullptr;
+   const bool Records=Part.Geo==342 && S47RecordsRoom::WallBinding(W,C,Block);
+   for (int32 I=0;On && I<Part.Materials.Num();++I)
+   {
+    const auto* Expected=Records?Block:Part.Materials[I].Get();
+    On &= Expected && C->GetMaterial(I)==Expected;
+   }
+   Lines.Add(FString::Printf(TEXT("Office rear g%d binding %s triangles=%d restroom=%d records=%d"),Part.Geo,On?TEXT("PASS"):TEXT("FAIL"),Indices.Num()/3,Part.bRestroom,Records));
+   for (int32 I=0;On && I+2<Indices.Num();I+=3)
    {
     TArray<FVertex> P;
     for (int32 K=0;K<3;++K)
     {
-     if (Indices[I+K]>=Part.VertexCount) { On=false; break; }
+     if (Indices[I+K]>=Positions.GetNumVertices()) { On=false; break; }
      FVertex V; V.World=S47Three::ToThree(C->GetComponentTransform().TransformPosition(FVector(L.VertexBuffers.PositionVertexBuffer.VertexPosition(Indices[I+K])))); P.Add(V);
     }
     if (P.Num()!=3) break;
     for (double Z:Planes) if (Near(P[0].World.Z,Z)&&Near(P[1].World.Z,Z)&&Near(P[2].World.Z,Z) && Area(Hole(P))>1.e-7) ++OpenFaces;
    }
   }
+  if (!On) Lines.Add(FString::Printf(TEXT("Office rear g%d failed mesh, transform, indices or material check"),Part.Geo));
   Good &= On;
  }
  const auto* Glass=Found->Glass.Get(); const auto* Material=Found->GlassMaterial.Get(); float Opacity=0,Emissive=1;

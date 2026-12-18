@@ -47,6 +47,11 @@ public:
 	/** Switch the television on (snow, a flickering blue light on the room) or off. */
 	void SetTv(bool bOn);
 	void Update(double Dt, double T);
+	// N-55: something passes outside the window: the neon dims along a sweep of this many seconds, the television's snow jumps.
+	void WallSweep(double Seconds) { SweepLen = SweepLeft = FMath::Max(0.0, Seconds); }
+	bool Sweeping() const { return SweepLeft > 0; }
+	// Pure: the neon's share of its light at Phase 0..1 of the sweep (down to a fifth at the middle, and back).
+	static double SweepNeon(double Phase) { return 1.0 - 0.8 * FMath::Sin(UE_DOUBLE_PI * FMath::Clamp(Phase, 0.0, 1.0)); }
 
 	// FTickableGameObject
 	virtual void Tick(float DeltaTime) override;
@@ -67,7 +72,7 @@ private:
 	bool bInit = false;
 	// the room's flood set ('motel', six slots) and its slots: the table lamp, the neon, the television
 	int32 Flood = -1, LampSlot = 0, NeonSlot = 2, TvSlot = 4;
-	double TvAcc = 0, TvGlow = 0;
+	double TvAcc = 0, TvGlow = 0, SweepLen = 0, SweepLeft = 0;
 	TArray<FColor> TvPx;
 	FS47TvProgramme Programme;
 	double ProgrammeT = -1;   // main.ts t when the programme's clock last went on

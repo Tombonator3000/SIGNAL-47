@@ -44,6 +44,17 @@ public:
 	/** Pure Sky is visual only: 06:00-07:00 in, 18:00-18:53 out; original night and dawn stay exact. */
 	double PureSkyWeight = 0;
 	static double PureSkyWeightAt(double Clock);
+	/** ATMOS-20261119, rendering only: minutes the light runs ahead of the game's clock at 17:45 (0: none). FS47WorldLife sets it from
+	 *  s47.dusk.Stretch; a sky made anywhere else (the tests) keeps the light as before. */
+	double DuskStretchMin = 0;
+	/** The evening curve the stars' fade reads (the light's, as Tom wants the fade-in to follow the stretched dusk). */
+	double EveningStars = 0;
+	/** Daylight() on the game's clock (the light's may lag at dusk): for the rules that ask whether it is dark (under .1), so the dusk
+	 *  stretch never moves a game rule. The same as Daylight() whenever the stretch is off. */
+	double DaylightGame = 0;
+	/** The light's clock for a game clock (seconds after midnight): the same outside 18:20-19:20; inside it lags, slowing through
+	 *  sunset and the rose and catching up through the deep blue (LightClock(19:20) is 19:20). Monotonic; StretchMin 0 is the clock. */
+	static double LightClock(double Clock, double StretchMin);
 	/** Rendering only: how much the land is still lit from the open sky with the sun down, 0 to 1. Never a story gate, never the dome's Daylight(). */
 	double Twilight = 0;
 	static double TwilightAt(double Clock);
@@ -64,7 +75,7 @@ public:
 	/** Stars follow the sun's height (gone by -3 degrees, none in daylight, faint ones gone near -12); the clock's old morning/evening fade only adds to it. */
 	double StarDimming() const
 	{
-		const double Base = Evening > 0 ? FMath::Min(1.0, Evening / 0.05) : Dawn;
+		const double Base = EveningStars > 0 ? FMath::Min(1.0, EveningStars / 0.05) : Dawn;
 		double Elev = StarDimAtSunElev(SunElevNow);
 		// Tom 15 November: the evening sky is full of stars by 20:00 (the sun's own fade still rules the morning).
 		if (ClockOfDay >= 12 * 3600.0) Elev = FMath::Min(Elev, FMath::Clamp((20 * 3600.0 - ClockOfDay) / (60 * 60.0), 0.0, 1.0));
@@ -76,6 +87,9 @@ public:
 	double FinaleStarScale = 1;
 	/** Local display-only dimming floor on StarsMid; never changes Dawn or StarDimming(). */
 	double FinaleStarDim = 0;
+	/** MENU-V2-20261127 (Tom 27 Nov: «Demp stjernene litt» in the main menu only): the same display-only floor, set by the title camera
+	 *  (US47Flow::TitleCam) while the title is up and 0 the moment it is not; never in play, never the star field or its look. */
+	double MenuStarDim = 0;
 	/** Rendering only: 1 keeps ordinary weather; ready finale can fade it without changing its clock curves. */
 	double FinaleWeatherWeight = 1;
 	FVector SunDir = FVector(0.98, -0.02, -0.19).GetSafeNormal();
@@ -127,7 +141,20 @@ public:
 	 *  the moon's light the game rules read (sight, thoughts) is not touched. */
 	static double FreeformLift;
 	static constexpr double FreeNightFloor = 1.8, FreeMostLift = 9.;
-	static double FreeformNightLift(double MoonK, double Floor) { return FMath::Clamp(FMath::Max(0.0, Floor) / FMath::Max(.05, MoonK), 1.0, FreeMostLift); }
+	static double FreeformNightLift(double MoonK, double Floor) { return FMath::Clamp(DippedFloor(FMath::Max(0.0, Floor), FloorDipNow, FloorDipTo) / FMath::Max(.05, MoonK), 1.0, FreeMostLift); }
+	/** LIGHT-EYE-20261203 s47.night.FloorDip (Tom 2 Dec 22:30: «Ja senk mørket ved fiender»; light/shadow audit item 9): while something
+	 *  real is near (FS47Omen::LevelReal, never the felt ladders' "script:" cues) the floor above sinks toward FloorDipTo, by how near,
+	 *  so the moonlight out in the land fades as the danger comes and the night is nearly as before 16 November; it comes back slowly
+	 *  after. The moon's lights in the land only: the star sky, the sky fill and the fog are not touched. FloorDipNow (0 to 1, eased) is
+	 *  written each frame by S47NightLook::Step (0 with the switch off, outside Freeform, by day): at 0 the floor is exactly Floor. */
+	static double FloorDipNow, FloorDipTo;
+	/** The floor with the dip (pure): Floor at Dip 0, FloorDipTo (never above Floor) at Dip 1. */
+	static double DippedFloor(double Floor, double Dip, double To)
+	{
+		const double K = FMath::Clamp(FMath::IsFinite(Dip) ? Dip : 0.0, 0.0, 1.0);
+		if (K <= 0) return Floor;
+		return FMath::Lerp(Floor, FMath::Min(Floor, FMath::Max(0.0, To)), K);
+	}
 	static FVector InvasionFlashDir;
 	/** The moon's plane uses M_S47_Moon (NASA's near side, its phase shaded, hidden by clouds); false: the painted fallback. */
 	bool MoonTextured() const { return bMoonTex; }
@@ -138,6 +165,8 @@ public:
 	bool MoonDrawsTexture() const;
 	/** Where the moon's disc is drawn (Unreal, world), if it is drawn now. */
 	bool MoonWorld(FVector& Out) const;
+	/** N92-NIGHT-CLOUD-LIGHT-20261205: the way to the moon's disc from the eye (Unreal, world, unit), if it is drawn now (the sky group's turn included). */
+	bool MoonWorldDir(FVector& Out) const;
 	/** meteorNow(): a shooting star now, unless one is crossing already. */
 	void MeteorNow();
 	/** Tests (-S47Meteor with -S47MeteorAim): the shooting star now starts where Dir points (the sky's terms). */
@@ -149,6 +178,8 @@ public:
 	void Update(double Dt, double T);
 	static double LightningRate();
 	static constexpr double QuietRate = .3, StormRate = 1.5;
+	static void SetNightSunFixForTest(bool bOn);
+	static bool NightSunFixForTest();
 
 	// ---------- Unreal ----------
 	/** The sky group's parts from the export (AS47Web, its life data): false when there is no live sky. */
@@ -212,11 +243,6 @@ public:
 	/** A new night or a load: spent or not, and nothing of a previous playback counted. */
 	void PassageReset(bool bDone);
 	int32 PassageSlotsBuilt() const { return PassComps.Num(); }
-	int32 PassageSlotsVisible() const;
-	/** Tests: the first drawn strip's bounds and whether the renderer drew it lately. */
-	FString PassageDebug() const;
-	/** Tests: how far along the most advanced crossing streak is (0..1, its head; -1 none). */
-	double PassageLongest() const;
 	/** Tests: draw the passage's strips this frame or not (an A/B pair of the same frozen moment). */
 	bool bPassageHiddenForTest = false;
 	/** The passage's streaks against the rare shooting star (same strip and shader; brighter, being several at once in one sector). */

@@ -8,12 +8,14 @@
 #include "S47EventScript.h"
 #include "S47FarmWorld.h"
 #include "S47FieldRadio.h"
+#include "S47Flashlight.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
 #include "S47HighwayUfo.h"
 #include "S47Main.h"
+#include "S47Night.h"
 #include "S47Omen.h"
 #include "S47OpenLand.h"
 #include "S47PaleBody.h"
@@ -22,7 +24,6 @@
 #include "S47ScriptVolumeDev.h"
 #include "S47Sky.h"
 #include "S47SkyVisitors.h"
-#include "S47StoryDirector.h"
 #include "S47Taken.h"
 #include "S47Three.h"
 #include "S47TripoCreature.h"
@@ -31,8 +32,11 @@
 #include "S47Weather.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "CoreGlobals.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
+#include "InputCoreTypes.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -63,6 +67,10 @@ namespace S47ScriptPlayerLocal
   if(Name==TEXT("scatter"))return ES47SkyForm::Scatter;
   return ES47SkyForm::V;
  }
+ // DIRECTOR-MODE-01, step 5 (S47ScriptPlayer.h: PreviewFrom, SetPaused, Back).
+ // The transport's held line on the screen (paused) is there while this stands where it was when the line went up.
+ int32& LineGen(){static int32 G=0;return G;}
+ FString SecsText(double V){FString S=FString::SanitizeFloat(FMath::RoundToDouble(V*10)/10);if(S.EndsWith(TEXT(".0")))S.LeftChopInline(2);return S;}
 }
 
 FS47ScriptPlayer::FS47ScriptPlayer(US47Main* Main):M(Main),Bodies(MakeUnique<FBodies>())
@@ -239,8 +247,9 @@ FS47ScriptNow FS47ScriptPlayer::Now() const
  if(HereRoad(Here)){N.bHasRoad=true;N.Road=Here.Road();}
  // DIRECTOR-MODE-01 (slice 3): the feet's height over the ground there, as a point's Up (WorldOf) reads it.
  if(N.bHasRoad&&M->Player)N.FloorUp=M->Player->FloorY-S47FarmWorld::FloorRoad(Here.X,Here.Z);
- if(M->Player&&M->World)N.bIndoors=M->World->Indoors(M->Player->Pos);
+ if(M->Player&&M->World)N.bIndoors=IndoorsOf(M->World->Indoors(M->Player->Pos),M->Space,M->World->bDriving,M->World->Area); // CALMGATE-20261117
  N.bInTruck=M->World&&M->World->bDriving;
+ N.Room=RoomOf(M); // DIRECTOR-MODE-01, step 3: only a script whose shots are in a room reads it
  N.bAwayOutdoors=F->AwayOutdoorsNow(); // DARK-OUT-20261117
  // The weather and the moon as the world shows them now (SkyNow): the calendar day's, not the shift day's.
  SkyNow(F->Seed(),N.Clock,N.Day,F->DateOfDay(CalendarDayOf(N.Clock)),N);
@@ -263,21 +272,22 @@ FS47ScriptNow FS47ScriptPlayer::Now() const
   At=FVector2D(P->X,P->Z);R=P->Radius;return true;
  };
  N.bBigEvent=BigEvent(M,N.BigWhy);
- // DIRECTOR-MODE-01: story_flag and no_story_flag read the Story night's director when there is one (asked again at each test).
- if(FS47StoryDirector::Of(M))
- {
-  const US47Main* Main=M;
-  N.HasStoryFlag=[Main](const FString& Flag){const FS47StoryDirector* D=FS47StoryDirector::Of(Main);return D&&D->HasFlag(Flag);};
- }
+ // TRIGGERS-20261201 (slice 5, s47.tension.Triggers): the lamp, the truck's engine, how long the player has stood still, the doors
+ N.bTriggers=S47Tension::TriggersOn();
+ N.bLampOn=M->Night&&M->Night->Flashlight.IsValid()&&M->Night->Flashlight->bHave&&M->Night->Flashlight->bOn;
+ N.bEngineOn=M->World&&M->World->EngineOn();
+ N.StillFor=Still.For;
+ N.DoorShut=[Main=M](const FString& Door){const AS47Web* W=Main?Main->Web.Get():nullptr;return W&&W->IsDoor(Door)&&!W->IsDoorOpen(Door);};
+ // DIRECTOR-MODE-01: story_flag and no_story_flag read the Story night's director; with Story gone (G2-20261119) no story flag is set.
  return N;
 }
 
 FS47ScriptNow FS47ScriptPlayer::NowFor(const FS47Script& S,const FS47ScriptNow& Base) const
 {
  const FS47ScriptTrigger& T=S.Trigger;
- if(!T.HasVolume())return Base;
+ if(!T.Watches())return Base; // TRIGGERS-20261201: a looked_away is watched too
  FS47ScriptNow N=Base;
- if(const FVolumeWatch* W=Watch.Find(S.Id)){N.Held=W->Held;N.bWasInside=W->bWasInside;}
+ if(const FVolumeWatch* W=Watch.Find(S.Id)){N.Held=W->Held;N.bWasInside=W->bWasInside;N.LookAway=W->Gaze;}
  // The look test: the volume's middle (half way up its height band) within its Degrees of the middle of the view. Not through walls:
  // what stands in between is not asked.
  if(T.Mode==ES47ScriptMode::Look&&T.Point.bSet&&N.bHasRoad)
@@ -300,7 +310,35 @@ FS47ScriptNow FS47ScriptPlayer::Watched(const FS47Script& S,const FS47ScriptNow&
  W.bHolding=bHolds;
  N.Held=W.Held;
  W.bWasInside|=S47Script::InVolume(S.Trigger,N);
+ // TRIGGERS-20261201: looked_away's look, stepped by the time since the last ask
+ if(S.Trigger.LooksAway()){W.Gaze.Step(LooksAtFor(S,N),FMath::Max(0.,Gap));N.LookAway=W.Gaze;}
  return N;
+}
+
+bool FS47ScriptPlayer::LooksAtFor(const FS47Script& S,const FS47ScriptNow& Base) const
+{
+ // TRIGGERS-20261201: the thing looked_away watches: its Arg place's middle, or the trigger's own middle (its point, or its place's);
+ // in view within LookDegrees of the middle of the view and within the trigger's LookRange (or its Radius, if that is larger). Not
+ // through walls: what stands in between is not asked, as the look mode.
+ if(!Base.bHasRoad)return false;
+ const FS47ScriptTrigger& T=S.Trigger;
+ FString PlaceId;
+ for(const FS47ScriptCond& C:T.Conds)if(C.If==TEXT("looked_away")&&!C.Arg.IsEmpty()){PlaceId=C.Arg;break;}
+ if(PlaceId.IsEmpty()&&!T.Point.bSet)PlaceId=T.Place;
+ FS47ScriptPoint Mid;
+ if(!PlaceId.IsEmpty())
+ {
+  FVector2D At;double R=0;
+  if(!Base.PlaceAt||!Base.PlaceAt(PlaceId,At,R))return false;
+  Mid.X=At.X;Mid.Z=At.Y;Mid.Up=1;Mid.bSet=true;
+ }
+ else
+ {
+  Mid=T.Point;
+  if(T.Height>0)Mid.Up+=T.Height*.5;
+ }
+ if(FVector2D::Distance(Mid.Road(),Base.Road)>FMath::Max(T.LookRange,T.Radius))return false;
+ return LookingAt(WorldOf(Mid),S47ScriptPlayerLocal::LookDegrees);
 }
 
 void FS47ScriptPlayer::SkyNow(int32 Seed,double Clock,int32 ShiftDay,const FDateTime& CalendarDate,FS47ScriptNow& N)
@@ -405,6 +443,96 @@ FVector FS47ScriptPlayer::WorldOfRoad(US47Main* InM,const FS47ScriptPoint& P)
  return At;
 }
 
+// ---- DIRECTOR-MODE-01, step 3: where one stands and looks, as a shot keeps it ----
+
+FString FS47ScriptPlayer::RoomOf(const US47Main* InM)
+{
+ if(!InM||!InM->Web)return FString();
+ // the world's own area (US47World::Area, as IndoorsOf reads it): read, not copied; a copy only when it is a room of its own
+ if(InM->World){for(const FString& R:S47Script::Rooms())if(InM->World->Area==R)return R;return FString();}
+ const FString Area=InM->Web->Area();
+ return S47Script::Rooms().Contains(Area)?Area:FString();
+}
+
+bool FS47ScriptPlayer::PointOfWorld(US47Main* InM,const FVector& Three,FS47ScriptPoint& Out,FString& OutRoom)
+{
+ OutRoom=RoomOf(InM);
+ if(!OutRoom.IsEmpty())
+ {
+  // a room of its own: its own scene metres, its floor at 0 (Config/Props/room6.json stands the bed there)
+  Out=FS47ScriptPoint();Out.X=Three.X;Out.Z=Three.Z;Out.Up=Three.Y;Out.bSet=FMath::IsFinite(Three.X)&&FMath::IsFinite(Three.Y)&&FMath::IsFinite(Three.Z);
+  return Out.bSet;
+ }
+ // on the land: as RoadOfWorld, Up as it is (WorldOfRoad gives the same scene point back)
+ return RoadOfWorld(InM,Three,Out);
+}
+
+bool FS47ScriptPlayer::WorldOfPoint(US47Main* InM,const FS47ScriptPoint& P,const FString& Room,FVector& Out)
+{
+ if(!InM||!InM->Web||!P.bSet)return false;
+ if(RoomOf(InM)!=Room)return false;
+ if(!Room.IsEmpty()){Out=FVector(P.X,P.Up,P.Z);return true;}
+ // on the land only where the area is one of its legs (S47OpenLand::RoadOf knows it)
+ double X=0,Z=0;
+ if(!S47OpenLand::RoadOf(InM->Web->Area(),0,0,X,Z))return false;
+ Out=WorldOfRoad(InM,P);
+ return true;
+}
+
+bool FS47ScriptPlayer::RayHit(US47Main* InM,const FVector& Eye,double Yaw,double Pitch,FVector& Hit)
+{
+ if(!InM||!InM->Web||!InM->Web->GetWorld())return false;
+ const FVector Dir(-FMath::Sin(Yaw)*FMath::Cos(Pitch),FMath::Sin(Pitch),-FMath::Cos(Yaw)*FMath::Cos(Pitch));
+ FHitResult R;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47ScriptStand),true);
+ if(InM->Player)Q.AddIgnoredActor(InM->Player.Get());
+ if(!InM->Web->GetWorld()->LineTraceSingleByChannel(R,S47Three::ToUE(Eye),S47Three::ToUE(Eye+Dir*400.),ECC_Visibility,Q))return false;
+ Hit=S47Three::ToThree(R.ImpactPoint);
+ return true;
+}
+
+bool FS47ScriptPlayer::Stand(FStand& Out,FString& Why) const
+{
+ Out=FStand();
+ const AS47Walker* W=M?M->Player.Get():nullptr;
+ if(!W||!M->Web){Why=TEXT("no player here");return false;}
+ if(M->World&&M->World->bDriving){Why=TEXT("at the wheel: step out first");return false;}
+ // The eye as it is drawn now (the walker is its own eye on foot: crouched, hiding, on a stair); while something else holds the
+ // camera, the standing eye over the floor.
+ const FVector Eye=W->bCameraHeld?EyeNow():S47Three::ToThree(W->GetActorLocation());
+ const FVector Feet(W->Pos.X,W->FloorY,W->Pos.Z);
+ const double Yaw=W->Yaw,Pitch=W->Pitch;
+ const FVector Dir(-FMath::Sin(Yaw)*FMath::Cos(Pitch),FMath::Sin(Pitch),-FMath::Cos(Yaw)*FMath::Cos(Pitch));
+ FVector Hit=Eye+Dir*NoHitAhead;
+ Out.bHit=RayHit(M,Eye,Yaw,Pitch,Hit);
+ FString Room;
+ const auto NotHere=[this,&Why]{Why=FString::Printf(TEXT("the area here (%s) is neither on the land nor a room of its own"),*M->Web->Area());return false;};
+ if(!PointOfWorld(M,Eye,Out.Eye,Out.Room)||!PointOfWorld(M,Feet,Out.Feet,Room))return NotHere();
+ // Review of step 3: with nothing hit within 400 m (the sky, land past what has collision) as the free camera's crosshair (AimHere)
+ // and RayRoad have it, where the view meets the ground's height or 20 m along it, and never under the land's line: a point 20 m
+ // along a view that looks down was left metres under the ground, and one past ShotLeastUp refused the shot.
+ if(!Out.bHit)Hit=NoHitLook(Eye,Out.Eye.Up,Dir,!Out.Room.IsEmpty(),Out.bGround);
+ if(!PointOfWorld(M,Hit,Out.Look,Room))return NotHere();
+ if(!Out.bHit)
+ {
+  const double Was=Out.Look.Up;
+  Out.Look.Up=NoHitUp(Was);
+  Hit.Y+=Out.Look.Up-Was; // the scene point the same height up (Up is the height over the line, or over the room's floor)
+ }
+ Out.LookDist=FVector::Dist(Hit,Eye);
+ // to the centimetre: what the file keeps (PointJson writes x and z to the decimetre)
+ const auto Cm=[](FS47ScriptPoint& P){P.Up=FMath::RoundToDouble(P.Up*100)/100;};
+ Cm(Out.Eye);Cm(Out.Feet);Cm(Out.Look);
+ Out.Fov=double(W->Fov*W->FovScale);
+ return true;
+}
+
+FVector FS47ScriptPlayer::NoHitLook(const FVector& Eye,double EyeUp,const FVector& Dir,bool bRoom,bool& bGround)
+{
+ // RayRoad's: looking down from over the land's line, where the view meets that height under the eye (within 400 m)
+ bGround=!bRoom&&Dir.Y<-.02&&EyeUp>0;
+ return bGround?Eye+Dir*FMath::Min(400.,EyeUp/-Dir.Y):Eye+Dir*NoHitAhead;
+}
+
 FVector FS47ScriptPlayer::WorldOf(const FS47ScriptPoint& P) const
 {
  if(!M||!M->Web)return FVector::ZeroVector;
@@ -430,6 +558,7 @@ bool FS47ScriptPlayer::Preview(const FS47Script& S,FString& Why)
  const FString Said=Why;
  if(!Start(S,true,Why))return false;
  Why=Said;
+ if(TransportOn())SayTransport(TEXT("from")); // DIRECTOR-MODE-01, step 5: the keys that pause it and take it back
  return true;
 }
 
@@ -441,6 +570,9 @@ bool FS47ScriptPlayer::Start(const FS47Script& S,bool bPreview,FString& Why)
  Run=FRun();Run.S=S;Run.bPreview=bPreview;bRun=true;
  // The timeline in order (the editor's draft may not be): the same start keeps the order it was given.
  Run.S.Actions.StableSort([](const FS47ScriptAction& X,const FS47ScriptAction& Y){return X.At<Y.At;});
+ // DIRECTOR-MODE-01, step 5: a preview's timeline as played (for its moments on the screen), and the frame it began in
+ Run.Began=GFrameCounter;
+ if(bPreview&&TransportOn()){FS47ScriptTimeline L;S47Script::Timeline(Run.S,L);Run.End=L.End;}
  if(!bPreview)Memory.Played(S.Id,FS47FreeformSession::NightOf(F->Clock()),F->Clock());
  UE_LOG(LogS47Script,Display,TEXT("S47: script %s starts%s (day %d, %s, %d actions)"),*S.Id,bPreview?TEXT(" as a preview"):TEXT(""),F->Day(),*S47Script::HourText(FMath::Fmod(F->Clock(),86400.)/3600.),S.Actions.Num());
  return true;
@@ -449,14 +581,15 @@ bool FS47ScriptPlayer::Start(const FS47Script& S,bool bPreview,FString& Why)
 void FS47ScriptPlayer::StopRun(const FString& Why)
 {
  if(bRun)UE_LOG(LogS47Script,Display,TEXT("S47: script %s stopped%s%s"),*Run.S.Id,Why.IsEmpty()?TEXT(""):TEXT(": "),*Why);
- bRun=false;
+ if(Run.bPaused)DropTransportLine(); // DIRECTOR-MODE-01, step 5: a paused preview's line goes with it, and the night is let go
+ bRun=false;Run.bPaused=false;
  ClearEffects();
 }
 
 void FS47ScriptPlayer::Finish(const FString& Why)
 {
  UE_LOG(LogS47Script,Display,TEXT("S47: script %s over (%s) after %.0f s"),*Run.S.Id,*Why,Run.Age);
- bRun=false;
+ bRun=false;Run.bPaused=false;
  ClearEffects();
 }
 
@@ -506,8 +639,10 @@ void FS47ScriptPlayer::Step(double Dt)
  if(Shot)Shot->Tick(); // SHOT-BEAT-01: a shot that is over gives the walker its camera back (outside the walker's frame)
  FS47FreeformSession* F=Session();
  if(!F){if(bRun)StopRun(TEXT("left Freeform"));if(Beats&&Beats->Live())Beats->Stop();return;}
+ StepTransport(); // DIRECTOR-MODE-01, step 5: before the hold, which a paused preview is itself
  if(F->Held()||Dt<=0)return; // a menu, a paper, a held scene: the timeline waits where it is
  SincePoll+=Dt; // DIRECTOR-MODE-01: a menu stops the volume watches' time too
+ if(M->Player)Still.Step(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),Dt); // TRIGGERS-20261201 (still_for)
  if(Beats)Beats->Step(Dt); // D46-20261110: the beats of the night's events (S47EventScript.h)
  if(bRun)
  {
@@ -536,7 +671,7 @@ void FS47ScriptPlayer::Step(double Dt)
  // a height band, a look or a leave is not missed between two asks (a plain circle crossed in under 2 s still can be: as before).
  // A longer gap than the slow ask (a script played, the tutorial) was not watched: every watch starts again.
  bool bVolumes=false;
- for(const FS47Script& S:Scripts)bVolumes|=S.bEnabled&&S.Trigger.HasVolume()&&!Bad.Contains(S.Id);
+ for(const FS47Script& S:Scripts)bVolumes|=S.bEnabled&&S.Trigger.Watches()&&!Bad.Contains(S.Id); // TRIGGERS-20261201: and a looked_away
  if(bVolumes)CheckIn=S47ScriptPlayerLocal::VolumeEvery;
  const double Gap=SincePoll;SincePoll=0;
  if(Gap>S47ScriptPlayerLocal::CheckEvery+.5||!bVolumes)Watch.Reset();
@@ -545,13 +680,20 @@ void FS47ScriptPlayer::Step(double Dt)
  {
   FString Why;
   if(!S.bEnabled||Bad.Contains(S.Id))continue;
-  if(S.Trigger.HasVolume())
+  if(S.Trigger.Watches())
   {
    if(!S47Script::Ready(S,Watched(S,N,Gap),Memory,Why))continue;
    Watch.Remove(S.Id);
   }
   else if(!S47Script::Ready(S,N,Memory,Why))continue;
-  if(Start(S,false,Why))break;
+  if(Start(S,false,Why))
+  {
+   // TRIGGERS-20261201: a script that waited for the player says so, for the night's tension log
+   TArray<FString> At;
+   for(const FS47ScriptCond& C:S.Trigger.Conds)if(S47Tension::TriggerCond(C.If))At.Add(C.If);
+   if(At.Num())UE_LOG(LogS47Script,Display,TEXT("S47: tension night %d: script %s started at the player (%s)"),N.Night,*S.Id,*FString::Join(At,TEXT(", ")));
+   break;
+  }
  }
 }
 
@@ -641,7 +783,7 @@ void FS47ScriptPlayer::Fire(const FS47ScriptAction& A)
  {
   if(A.Kind==TEXT("power"))
   {
-   if(bKeeps){F->SetPowerFault(true);Log(TEXT("the feeder"));}
+   if(bKeeps){Run.bCutFeeder|=!F->PowerFault();F->SetPowerFault(true);Log(TEXT("the feeder"));} // (Seek gives back a cut the run made)
    else Log(TEXT("preview in a real game: the feeder is left alone"));
   }
   else if(M->Omen)
@@ -694,23 +836,18 @@ void FS47ScriptPlayer::Fire(const FS47ScriptAction& A)
   Log(TEXT(""));
   break;
  case ES47ScriptAct::Wait:
+  // DIRECTOR-MODE-01, step 5: the moment it began and its seconds (Head reads the hold by them), every wait at its full seconds after
+  Run.HoldStart=Run.T+Run.Waited;Run.HoldSecs=FMath::Max(0.,A.Secs);Run.Waited+=Run.HoldSecs;
   Run.Hold=FMath::Max(0.,A.Secs);Run.bHoldLook=A.bFlag&&A.Point.bSet;Run.HoldAt=A.Point;
   Log(FString::Printf(TEXT("%.1f s%s"),A.Secs,Run.bHoldLook?TEXT(", or until looked at"):TEXT("")));
   break;
  case ES47ScriptAct::Shot:
  {
   // SHOT-BEAT-01: the eyes and the point in the area the player is in, each its Up over the ground there (as Look's point); the
-  // player is never moved. A refused shot is one line and the timeline goes on.
-  if(A.Path.IsEmpty()||!A.Point.bSet){UE_LOG(LogS47Script,Display,TEXT("S47: script shot skipped (no eye or no point)"));break;}
-  FS47ShotSpec Spec;
-  Spec.EyeA=WorldOf(A.Path[0]);Spec.EyeB=A.Path.Num()>1?WorldOf(A.Path[1]):Spec.EyeA;Spec.Target=WorldOf(A.Point);
-  Spec.FovA=A.Fov;Spec.FovB=A.Fov2>0?A.Fov2:A.Fov;
-  Spec.Secs=A.Secs;Spec.In=A.In;Spec.Out=A.Out;
-  Spec.bMove=A.Path.Num()>1||Spec.FovB!=Spec.FovA;
-  if(!Shot)Shot=MakeShared<FS47ShotCamera>(M);
-  FString Why;
-  if(Shot->Start(Spec,Why))Log(FString::Printf(TEXT("%d eye%s, %.0f to %.0f degrees, %.1f s"),A.Path.Num(),A.Path.Num()>1?TEXT("s"):TEXT(""),Spec.FovA,Spec.FovB,Spec.Secs));
-  else UE_LOG(LogS47Script,Display,TEXT("S47: script shot skipped (%s)"),*Why);
+  // player is never moved. A refused shot is one line and the timeline goes on. (DIRECTOR-MODE-01, step 5: StartShot, also joined.)
+  FString Said;
+  if(StartShot(A,0,false,Said))Log(Said);
+  else UE_LOG(LogS47Script,Display,TEXT("S47: script shot skipped (%s)"),*Said);
   break;
  }
  default:break;
@@ -781,4 +918,226 @@ void FS47ScriptPlayer::StepFigure(FFigure& Fig,double Dt)
  if(bCrab)B.ApplyCrab(bShow,At,Fig.Yaw,Face,Fig.Clock,FMath::Clamp(Fig.Clock/2.5,0.,1.),false);
  else B.Apply(bShow,At,Fig.Yaw,Face,Gait,Fig.Clock*3,Fig.Clock,Gait>0?FS47PaleBody::EPose::Walk:FS47PaleBody::EPose::Listen);
  if(!bShow){Fig.bLive=false;Bodies->bInUse[Fig.Body]=false;}
+}
+
+// ---- DIRECTOR-MODE-01, step 5 (Tom 11 November: "spill av fra valgt punkt, pause og tilbake"): from a moment, paused, back ----
+
+bool FS47ScriptPlayer::TransportOn(){return true;}
+bool FS47ScriptPlayer::Paused() const{return bRun&&Run.bPaused;}
+bool FS47ScriptPlayer::PausedIn(const US47Main* InM){const FS47ScriptPlayer* P=Of(InM);return P&&P->Paused();}
+void FS47ScriptPlayer::DropTransportLine(){++S47ScriptPlayerLocal::LineGen();}
+
+double FS47ScriptPlayer::Head() const
+{
+ if(!bRun)return 0;
+ // while a wait holds: the moment it began and what it has held; otherwise the player's clock and every wait taken at its full seconds
+ // (S47Script::CueAt the other way round), so that what comes after a wait cut short by a look reads where the timeline has it
+ return Run.Hold>0?Run.HoldStart+FMath::Max(0.,Run.HoldSecs-Run.Hold):Run.T+Run.Waited;
+}
+
+bool FS47ScriptPlayer::PreviewFrom(const FS47Script& S,double From,FString& Why)
+{
+ // s47.director.Transport 0: as before step 5 (S47DirectorCam::FromTime: what starts before From left out, the rest From earlier)
+ if(!TransportOn())return Preview(From>0?S47DirectorCam::FromTime(S,From):S,Why);
+ if(!Session()){Why=TEXT("not in Freeform");return false;}
+ if(bRun){Why=TEXT("another script is playing: ")+Run.S.Id;return false;}
+ if(!S47Script::Ready(S,Now(),Memory,Why,true))return false;
+ const FString Said=Why;
+ if(!Start(S,true,Why))return false;
+ Seek(From);
+ Run.From=Cue.At;
+ Why=Said;
+ UE_LOG(LogS47Script,Display,TEXT("S47: director transport %s: played from %.1f s of %.1f s as played"),*Run.S.Id,Run.From,Run.End);
+ SayTransport(TEXT("from"));
+ return true;
+}
+
+bool FS47ScriptPlayer::CutsFeeder(const FS47Script& S,const FS47ScriptCue& C)
+{
+ return C.Join.ContainsByPredicate([&S](const FS47ScriptCue::FJoin& J){return S.Actions.IsValidIndex(J.Action)&&S.Actions[J.Action].Do==ES47ScriptAct::Fault&&S.Actions[J.Action].Kind==TEXT("power");});
+}
+
+void FS47ScriptPlayer::Seek(double At)
+{
+ if(!bRun)return;
+ // Everything the run had started goes, as when it stops (the camera given back, the array back where it found it, the bodies put
+ // away), and the run is put as it stands At: its next step, its clock and waits, a wait holding, and what is under way joined.
+ ClearEffects();
+ S47Script::CueAt(Run.S,At,Cue); // (Run.S is in playing order: Start sorted it)
+ // Review of step 5: the feeder this run cut itself, given back when its cut lies after At (the station's lights return, and the
+ // feeder's own "restored" line says so), so that a Dish before it turns the array again; with the cut before At it stays as it is.
+ // A cut that was there before the run, or one the player has mended since, is left alone. (A stop or the end leaves it, as before:
+ // the feeder cut lasts, as the array turned for good does.)
+ if(Run.bCutFeeder&&!CutsFeeder(Run.S,Cue))
+ {
+  FS47FreeformSession* F=Session();
+  if(F&&F->PowerFault())
+  {
+   F->SetPowerFault(false);
+   UE_LOG(LogS47Script,Display,TEXT("S47: director transport %s: the feeder it cut is given back (its cut lies after %.1f s)"),*Run.S.Id,Cue.At);
+  }
+  Run.bCutFeeder=false;
+ }
+ Run.Next=Cue.Next;Run.T=Cue.T;Run.Waited=Cue.Waited;Run.Age=Cue.At;
+ Run.Hold=0;Run.bHoldLook=false;Run.HoldAt=FS47ScriptPoint();Run.HoldStart=0;Run.HoldSecs=0;
+ if(Run.S.Actions.IsValidIndex(Cue.Wait))
+ {
+  const FS47ScriptAction& Held=Run.S.Actions[Cue.Wait];
+  Run.Hold=Cue.HoldLeft;Run.HoldStart=Cue.HoldStart;Run.HoldSecs=FMath::Max(0.,Held.Secs);
+  Run.bHoldLook=Held.bFlag&&Held.Point.bSet;Run.HoldAt=Held.Point;
+ }
+ for(const FS47ScriptCue::FJoin& J:Cue.Join)if(Run.S.Actions.IsValidIndex(J.Action))Join(Run.S.Actions[J.Action],J.Into,J.bLasting);
+ // the figures stand where they are at once, also while paused (their step with no time: no walking, the ground found, shown)
+ for(FFigure& Fig:Figures)if(Fig.bLive)StepFigure(Fig,0);
+ if(Shot)Shot->Hold(Run.bPaused);
+ UE_LOG(LogS47Script,Display,TEXT("S47: director transport %s: at %.1f s as played, %d under way or lasting joined%s, next step %d of %d"),*Run.S.Id,Cue.At,Cue.Join.Num(),
+  Run.Hold>0?*FString::Printf(TEXT(", a wait holds %.1f s more"),Run.Hold):TEXT(""),FMath::Min(Run.Next+1,Run.S.Actions.Num()),Run.S.Actions.Num());
+}
+
+void FS47ScriptPlayer::Join(const FS47ScriptAction& A,double Into,bool bLasting)
+{
+ const auto Said=[this,&A,Into](const FString& What){UE_LOG(LogS47Script,Display,TEXT("S47: script %s joins its %s at %.1f s, %.1f s into it: %s"),*Run.S.Id,S47Script::ActName(A.Do),A.At,Into,*What);};
+ if(bLasting){Fire(A);Said(TEXT("it lasts once done, put as it is"));return;}
+ const double Left=FMath::Max(0.,S47Script::OnFor(A)-Into);
+ switch(A.Do)
+ {
+ case ES47ScriptAct::Figure:
+ {
+  // where it would be on its path by now, at its speed, or standing at its end for what it has left (S47Script::FigureAt)
+  const int32 Had=Figures.Num();
+  Fire(A);
+  if(Figures.Num()==Had)break; // refused (Fire said why)
+  FFigure& Fig=Figures.Last();
+  FS47ScriptPoint On;int32 Seg=1;double StandLeft=0;
+  S47Script::FigureAt(A,Into,On,Seg,StandLeft);
+  Fig.RoadX=On.X;Fig.RoadZ=On.Z;Fig.Y=WorldOf(On).Y;Fig.Seg=Seg;Fig.Stand=StandLeft;Fig.Clock=Into;
+  if(Seg>0&&Fig.Path.IsValidIndex(Seg)){const FVector P0=WorldOf(Fig.Path[Seg-1]),P1=WorldOf(Fig.Path[Seg]);Fig.Yaw=FMath::Atan2(P1.Z-P0.Z,P1.X-P0.X);}
+  Said(Seg<Fig.Path.Num()?FString::Printf(TEXT("on its way to point %d of %d"),Seg+1,Fig.Path.Num()):FString::Printf(TEXT("standing at its path's end, %.1f s left"),StandLeft));
+  break;
+ }
+ case ES47ScriptAct::Shot:
+ {
+  // on its way back onto the player's view already: left out (it would only come in to go out again)
+  if(Into>=A.In+A.Secs){Said(TEXT("left out, on its way back to the player's view"));break;}
+  FString What;
+  if(StartShot(A,Into,Run.bPaused,What))Said(What+(Run.bPaused?TEXT(", at once (paused)"):TEXT(", eased in from the live view")));
+  else Said(TEXT("shot skipped (")+What+TEXT(")"));
+  break;
+ }
+ case ES47ScriptAct::Sky:
+  // the sky's formation cannot be joined part way: it flies from its own beginning, its whole course
+  Fire(A);
+  Said(TEXT("the formation from its own beginning (it cannot be joined part way)"));
+  break;
+ case ES47ScriptAct::Dish:case ES47ScriptAct::Fault:case ES47ScriptAct::Look:case ES47ScriptAct::Toast:
+ {
+  // for the seconds it has left: the array turns from where it stands, a turn of the view from where the player looks
+  FS47ScriptAction Rest=A;
+  Rest.Secs=A.Do==ES47ScriptAct::Toast?FMath::Max(Left,.5):Left;
+  Fire(Rest);
+  Said(FString::Printf(TEXT("for the %.1f s it has left"),Rest.Secs));
+  break;
+ }
+ default: // (a sound, a line, a note, a finding are at once: never under way)
+  Fire(A);
+  break;
+ }
+}
+
+bool FS47ScriptPlayer::StartShot(const FS47ScriptAction& A,double Skip,bool bCut,FString& Said)
+{
+ if(A.Path.IsEmpty()||!A.Point.bSet){Said=TEXT("no eye or no point");return false;}
+ FS47ShotSpec Spec;
+ if(!A.Room.IsEmpty())
+ {
+  // DIRECTOR-MODE-01, step 3: a shot set in a room of its own (room 6) is that room's own scene metres, seen only from in there.
+  const FString Here=RoomOf(M);
+  if(Here!=A.Room){Said=FString::Printf(TEXT("it is in %s, the player is %s"),*A.Room,Here.IsEmpty()?TEXT("on the land"):*(TEXT("in ")+Here));return false;}
+  const auto In=[](const FS47ScriptPoint& P){return FVector(P.X,P.Up,P.Z);};
+  Spec.EyeA=In(A.Path[0]);Spec.EyeB=A.Path.Num()>1?In(A.Path[1]):Spec.EyeA;Spec.Target=In(A.Point);
+ }
+ else{Spec.EyeA=WorldOf(A.Path[0]);Spec.EyeB=A.Path.Num()>1?WorldOf(A.Path[1]):Spec.EyeA;Spec.Target=WorldOf(A.Point);}
+ Spec.FovA=A.Fov;Spec.FovB=A.Fov2>0?A.Fov2:A.Fov;
+ Spec.Secs=A.Secs;Spec.In=A.In;Spec.Out=A.Out;
+ Spec.bMove=A.Path.Num()>1||Spec.FovB!=Spec.FovA;
+ if(!Shot)Shot=MakeShared<FS47ShotCamera>(M);
+ if(!Shot->Start(Spec,Said,Skip,bCut))return false;
+ Said=FString::Printf(TEXT("%d eye%s, %.0f to %.0f degrees, %.1f s"),A.Path.Num(),A.Path.Num()>1?TEXT("s"):TEXT(""),Spec.FovA,Spec.FovB,Spec.Secs);
+ return true;
+}
+
+bool FS47ScriptPlayer::SetPaused(bool bOn,FString& Why)
+{
+ Why.Reset();
+ if(!bRun||!Run.bPreview){Why=TEXT("no preview is playing");return false;}
+ if(Run.bPaused==bOn)return true;
+ Run.bPaused=bOn;
+ if(Shot)Shot->Hold(bOn);
+ UE_LOG(LogS47Script,Display,TEXT("S47: director transport %s: %s at %.1f s of %.1f s as played"),*Run.S.Id,bOn?TEXT("paused"):TEXT("plays on"),Head(),Run.End);
+ // a tape deck's key, heard: down for the pause, up again to play on (the game's own click)
+ if(M&&M->Audio)M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.55f,.Rate=bOn?.72f:1.15f});
+ SayTransport(TEXT("plays on from"));
+ return true;
+}
+
+bool FS47ScriptPlayer::Back(double By,FString& Why)
+{
+ Why.Reset();
+ if(!bRun||!Run.bPreview){Why=TEXT("no preview is playing");return false;}
+ const double Was=Head();
+ Seek(FMath::Max(0.,Was-FMath::Max(0.,By)));
+ UE_LOG(LogS47Script,Display,TEXT("S47: director transport %s: back from %.1f s to %.1f s%s"),*Run.S.Id,Was,Head(),Run.bPaused?TEXT(", paused"):TEXT(""));
+ if(M&&M->Audio)M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.5f,.Rate=.9f});
+ SayTransport(TEXT("back to"));
+ return true;
+}
+
+bool FS47ScriptPlayer::BackToFrom(FString& Why)
+{
+ Why.Reset();
+ if(!bRun||!Run.bPreview){Why=TEXT("no preview is playing");return false;}
+ const double Was=Head();
+ Seek(Run.From);
+ UE_LOG(LogS47Script,Display,TEXT("S47: director transport %s: back from %.1f s to %.1f s, where it was played from%s"),*Run.S.Id,Was,Head(),Run.bPaused?TEXT(", paused"):TEXT(""));
+ if(M&&M->Audio)M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.5f,.Rate=.8f});
+ SayTransport(TEXT("back to"));
+ return true;
+}
+
+void FS47ScriptPlayer::StepTransport()
+{
+ if(!bRun||!Run.bPreview)return;
+ // (a key pressed in the frame the preview began started it: director mode's 4)
+ if(!M||!DevAllowed(M)||GFrameCounter==Run.Began)return;
+ // a panel has the keys (the script editor has buttons of its own), and so does the director's camera
+ if(M->ModalOpen()||M->bPausedByMenu||S47DirectorCam::On(M))return;
+ const AS47Walker* W=M->Player.Get();
+ const APlayerController* PC=W?Cast<APlayerController>(W->GetController()):nullptr;
+ if(!PC)return;
+ // 4, [ and Backspace, straight off the keyboard: no row in the key table has them (director mode reads 4 and [ the same way)
+ FString Why;
+ bool bAsked=true,bDone=false;
+ if(PC->WasInputKeyJustPressed(EKeys::Four))bDone=SetPaused(!Run.bPaused,Why);
+ else if(PC->WasInputKeyJustPressed(EKeys::LeftBracket))bDone=Back(BackSecs,Why);
+ else if(PC->WasInputKeyJustPressed(EKeys::BackSpace))bDone=BackToFrom(Why);
+ else bAsked=false;
+ if(bAsked&&!bDone)UE_LOG(LogS47Script,Display,TEXT("S47: director transport: nothing done: %s"),*Why);
+}
+
+void FS47ScriptPlayer::SayTransport(const TCHAR* What)
+{
+ using namespace S47ScriptPlayerLocal;
+ if(!bRun||!M||!M->UI)return;
+ DropTransportLine(); // the held line before goes
+ const FString Name=Run.S.Name.IsEmpty()?Run.S.Id:Run.S.Name;
+ const FString Keys=FString::Printf(TEXT("4 %s, [ back %s s, Backspace back to %s s"),Run.bPaused?TEXT("plays on"):TEXT("pauses"),*SecsText(BackSecs),*SecsText(Run.From));
+ if(Run.bPaused)
+ {
+  // held on the screen while it stands (in a caption's place, as director mode's: the night sends nothing meanwhile), gone once it
+  // plays on, is taken back or stops
+  const int32 Gen=LineGen();
+  M->UI->Toast(FString::Printf(TEXT("DIRECTOR PREVIEW PAUSED at %s s of %s s: %s. The night and the script wait; look about. %s. F10 > Director scripts > Script editor shows it on the timeline."),
+   *SecsText(Head()),*SecsText(Run.End),*Name,*Keys),3600.f,[Gen]{return S47ScriptPlayerLocal::LineGen()==Gen?0.:1e9;});
+ }
+ else M->UI->Toast(FString::Printf(TEXT("Director preview %s %s s of %s s: %s. %s."),What,*SecsText(Head()),*SecsText(Run.End),*Name,*Keys),5.f);
 }

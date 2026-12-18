@@ -1,0 +1,1023 @@
+{
+  "takes": {
+    "TW_first": {
+      "line_id": "TW_first",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "I've got a record on. Three minutes and forty seconds, so talk fast.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "I've got a record on. Three minutes and forty seconds, so talk fast."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "f0ebe29e",
+        "audio_path": "f0ebe29e.wav",
+        "duration": 3.78,
+        "gen_time": 2.24,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "5a65838b8c26e19bacb2e1ad0a35a6b0b33801aef80fe2fb22fdc801ed88d084",
+      "file": "TW_first.wav",
+      "audio": {
+        "duration_seconds": 3.66,
+        "peak_dbfs": -2.4101639649271704,
+        "rms_dbfs": -20.864511109395725,
+        "nonsilent_rms_dbfs": -20.001070960866308,
+        "nonsilent_seconds": 3.0,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 3.46,
+        "longest_internal_pause_seconds": 0.36,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          3.78
+        ],
+        "raw_duration_seconds": 3.78,
+        "constant_gain_db": -0.572,
+        "integrated_lufs": -20.4,
+        "bytes": 351404,
+        "sha256": "45db1091368d7de54271144193feca255029ea771e9524310e0c90b9565273ff",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "1564d46d404a31a9",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_again": {
+      "line_id": "TW_again",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "You again. Song and a half this time.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "You again. Song and a half this time."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "9604cfa1",
+        "audio_path": "9604cfa1.wav",
+        "duration": 2.1,
+        "gen_time": 1.46,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "f9aaedcccdeaf102d0ba49d3e4905223999d29c9b592fa34d0647db28a05b016",
+      "file": "TW_again.wav",
+      "audio": {
+        "duration_seconds": 1.97,
+        "peak_dbfs": -2.2452151210410296,
+        "rms_dbfs": -22.053494726206214,
+        "nonsilent_rms_dbfs": -21.36204609669781,
+        "nonsilent_seconds": 1.68,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.77,
+        "longest_internal_pause_seconds": 0.02,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          2.09
+        ],
+        "raw_duration_seconds": 2.1,
+        "constant_gain_db": -0.3148,
+        "integrated_lufs": -21.8,
+        "bytes": 189164,
+        "sha256": "595e16bc686d92e2d0d8709e6005ae2e696295422a6edfec296d85d208759516",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "7e44f4475e4c0612",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_calls_1": {
+      "line_id": "TW_calls_1",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "Lights, mostly. Cattle, some nights. Engines.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 44,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "Lights, mostly. Cattle, some nights. Engines."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "880845fd",
+        "audio_path": "880845fd.wav",
+        "duration": 2.63,
+        "gen_time": 1.55,
+        "seed": 44,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "fde1ce39d413349c50d5b86120c4a8e4eb6e04cf2ee72f06a09da7209282ed7f",
+      "file": "TW_calls_1.wav",
+      "audio": {
+        "duration_seconds": 2.51,
+        "peak_dbfs": -2.898366830332821,
+        "rms_dbfs": -20.734656889565258,
+        "nonsilent_rms_dbfs": -20.001409857804738,
+        "nonsilent_seconds": 2.12,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 2.31,
+        "longest_internal_pause_seconds": 0.09,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          2.63
+        ],
+        "raw_duration_seconds": 2.63,
+        "constant_gain_db": -0.6702,
+        "integrated_lufs": -20.3,
+        "bytes": 241004,
+        "sha256": "d8ef33fe691e723d171e1a938a51c88dc8b50baf263c51eb9d8ff18531f7ed58",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "0ed17052d2f3f6ed",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_calls_2": {
+      "line_id": "TW_calls_2",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "And missing time. You read that book? Everybody's read that book now.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "And missing time. You read that book? Everybody's read that book now."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "f67643c3",
+        "audio_path": "f67643c3.wav",
+        "duration": 3.79,
+        "gen_time": 1.53,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "bcb29a72d74e86b71d70f068b17ff3ab268f332f955af5199393549d711e38ce",
+      "file": "TW_calls_2.wav",
+      "audio": {
+        "duration_seconds": 3.66,
+        "peak_dbfs": -2.099865403248084,
+        "rms_dbfs": -22.585563760099756,
+        "nonsilent_rms_dbfs": -21.264499362774192,
+        "nonsilent_seconds": 2.7,
+        "speech_start_seconds": 0.09,
+        "speech_end_seconds": 3.46,
+        "longest_internal_pause_seconds": 0.41,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          3.78
+        ],
+        "raw_duration_seconds": 3.79,
+        "constant_gain_db": -0.573,
+        "integrated_lufs": -22.4,
+        "bytes": 351404,
+        "sha256": "56e0b01e5f0fb7d98ce54989bb81752d2c61f26469da18e3cc28380a3b2d71b4",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "a39b8dbfa746b6be",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_calls_3": {
+      "line_id": "TW_calls_3",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "Half of them, I think they read it first and then it happened to them.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "Half of them, I think they read it first and then it happened to them."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "b2e25924",
+        "audio_path": "b2e25924.wav",
+        "duration": 3.35,
+        "gen_time": 1.57,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "95078afb714303d5ecafee6eabf5da75451b596962eecb06d8a43009f6592333",
+      "file": "TW_calls_3.wav",
+      "audio": {
+        "duration_seconds": 3.23,
+        "peak_dbfs": -2.1615205729742786,
+        "rms_dbfs": -21.73668473149512,
+        "nonsilent_rms_dbfs": -21.14723473140269,
+        "nonsilent_seconds": 2.82,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 3.03,
+        "longest_internal_pause_seconds": 0.08,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          3.35
+        ],
+        "raw_duration_seconds": 3.35,
+        "constant_gain_db": -0.3421,
+        "integrated_lufs": -21.8,
+        "bytes": 310124,
+        "sha256": "3a6e1f0b83602baff24ce30363e2c5b9f3ca47955e047b6500763c539af220be",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "db1f289e42229bd5",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_calls_4": {
+      "line_id": "TW_calls_4",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "The other half never read anything in their lives.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "The other half never read anything in their lives."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "84eb9b1d",
+        "audio_path": "84eb9b1d.wav",
+        "duration": 3.03,
+        "gen_time": 1.44,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "01e798db78e8871198a36acad22e6b5fd0bc8e07a33672b6197199c8d7c672d4",
+      "file": "TW_calls_4.wav",
+      "audio": {
+        "duration_seconds": 2.67,
+        "peak_dbfs": -3.205333979000859,
+        "rms_dbfs": -20.64820484432353,
+        "nonsilent_rms_dbfs": -20.00039008639213,
+        "nonsilent_seconds": 2.3,
+        "speech_start_seconds": 0.09,
+        "speech_end_seconds": 2.46,
+        "longest_internal_pause_seconds": 0.11,
+        "first_2ms_peak": 0.000152587890625,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.36,
+          3.03
+        ],
+        "raw_duration_seconds": 3.03,
+        "constant_gain_db": -1.3951,
+        "integrated_lufs": -20.7,
+        "bytes": 256364,
+        "sha256": "7462fb11cfe626d8d4b7c28e018e98ade63e766160508f1bd4bd864920a0a03d",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "3a34e565983b44f1",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_visitors_1": {
+      "line_id": "TW_visitors_1",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "On the air I call them our visitors. It keeps it friendly.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "On the air I call them our visitors. It keeps it friendly."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "f4cd7425",
+        "audio_path": "f4cd7425.wav",
+        "duration": 2.9,
+        "gen_time": 1.57,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "3270afe90483e7e879a895eea3f5e8bf16c3882a77fc37422484ec0abbe301bd",
+      "file": "TW_visitors_1.wav",
+      "audio": {
+        "duration_seconds": 2.78,
+        "peak_dbfs": -4.548935498557115,
+        "rms_dbfs": -20.496363838962207,
+        "nonsilent_rms_dbfs": -19.894173403397616,
+        "nonsilent_seconds": 2.42,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 2.57,
+        "longest_internal_pause_seconds": 0.05,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          2.9
+        ],
+        "raw_duration_seconds": 2.9,
+        "constant_gain_db": -2.804,
+        "integrated_lufs": -20.5,
+        "bytes": 266924,
+        "sha256": "ecd719b6e6c6261de38afdb8ce1625dcd59886f1fff9be847e6953110d256412",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "f1cfe97945753404",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_visitors_2": {
+      "line_id": "TW_visitors_2",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "Off the air I don't call them anything.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "Off the air I don't call them anything."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "a4a53a77",
+        "audio_path": "a4a53a77.wav",
+        "duration": 1.92,
+        "gen_time": 1.41,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "8cf7699dd9c7154bd3e27f189bb59f060bd81e297fd2b7dd20960c7adabab37d",
+      "file": "TW_visitors_2.wav",
+      "audio": {
+        "duration_seconds": 1.8,
+        "peak_dbfs": -2.162540542401586,
+        "rms_dbfs": -20.621996367173722,
+        "nonsilent_rms_dbfs": -20.000560076871512,
+        "nonsilent_seconds": 1.56,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.6,
+        "longest_internal_pause_seconds": 0.02,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          1.92
+        ],
+        "raw_duration_seconds": 1.92,
+        "constant_gain_db": -0.4133,
+        "integrated_lufs": -20.5,
+        "bytes": 172844,
+        "sha256": "762796fbcea7841706e790c83a7c50833c61fb77a2923a7cf71b5b87e9899bad",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "0bbcfa9d84172026",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_tape_1": {
+      "line_id": "TW_tape_1",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "Every one, on reel. Twelve years of them.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 44,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "Every one, on reel. Twelve years of them."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "001e2fe1",
+        "audio_path": "001e2fe1.wav",
+        "duration": 2.29,
+        "gen_time": 1.44,
+        "seed": 44,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "aa7d6bc7f914135afb84498b195336f8e7f0d87e3f811e75e7186d77103e6b47",
+      "file": "TW_tape_1.wav",
+      "audio": {
+        "duration_seconds": 2.17,
+        "peak_dbfs": -4.1023559991489345,
+        "rms_dbfs": -20.62317056074274,
+        "nonsilent_rms_dbfs": -19.9537638922776,
+        "nonsilent_seconds": 1.86,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.97,
+        "longest_internal_pause_seconds": 0.05,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          2.29
+        ],
+        "raw_duration_seconds": 2.29,
+        "constant_gain_db": -2.0911,
+        "integrated_lufs": -20.9,
+        "bytes": 208364,
+        "sha256": "323f187ebafd2a17b7ca99b0a6360f7d97915e8a1efc2dbcac18ffa2cd810373",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "4d520d4d3009445c",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_tape_2": {
+      "line_id": "TW_tape_2",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "Except one. September of '81, a boy called in. I've never played it back.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "Except one. September of eighty-one, a boy called in. I've never played it back."
+      },
+      "pronunciation_override": true,
+      "response": {
+        "type": "done",
+        "id": "45ca0a63",
+        "audio_path": "45ca0a63.wav",
+        "duration": 4.53,
+        "gen_time": 1.93,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "7af43ae811608ce893c65adbf45a429fb57b879d0dd260b352c67ac48f968012",
+      "file": "TW_tape_2.wav",
+      "audio": {
+        "duration_seconds": 4.42,
+        "peak_dbfs": -3.544651367172469,
+        "rms_dbfs": -20.86736959142428,
+        "nonsilent_rms_dbfs": -19.976270773046238,
+        "nonsilent_seconds": 3.6,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 4.22,
+        "longest_internal_pause_seconds": 0.16,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.11,
+          4.53
+        ],
+        "raw_duration_seconds": 4.53,
+        "constant_gain_db": -1.5182,
+        "integrated_lufs": -21.1,
+        "bytes": 424364,
+        "sha256": "491f8d4945847dcd98b4a48f641137fe45d8e27158d914e11408bdfee27d2bc3",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "1d54e5c8d69ab8ae",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_tape_3": {
+      "line_id": "TW_tape_3",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "I wasn't on the air that night. The station was off.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "I wasn't on the air that night. The station was off."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "c9a00285",
+        "audio_path": "c9a00285.wav",
+        "duration": 2.83,
+        "gen_time": 1.49,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "b22c8d01895e16085ad041febdf2f028ab56e0624d27497f704de39ebe8d1866",
+      "file": "TW_tape_3.wav",
+      "audio": {
+        "duration_seconds": 2.71,
+        "peak_dbfs": -3.123295621324951,
+        "rms_dbfs": -20.946089375537575,
+        "nonsilent_rms_dbfs": -19.961000315119662,
+        "nonsilent_seconds": 2.16,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 2.51,
+        "longest_internal_pause_seconds": 0.25,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          2.83
+        ],
+        "raw_duration_seconds": 2.83,
+        "constant_gain_db": -1.1686,
+        "integrated_lufs": -20.7,
+        "bytes": 260204,
+        "sha256": "0a245da800f42a40ad7a5846434d1383dd255970e491dabb6b4f35128f407183",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "b09eee36164649dd",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_tape_4": {
+      "line_id": "TW_tape_4",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "Record's ending.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 44,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "Record's ending."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "24c1781c",
+        "audio_path": "24c1781c.wav",
+        "duration": 1.12,
+        "gen_time": 1.3,
+        "seed": 44,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "eb72324dcf8c5de545c080614beb27bc808b8c936bf0a4e55bfd0522a295c408",
+      "file": "TW_tape_4.wav",
+      "audio": {
+        "duration_seconds": 0.99,
+        "peak_dbfs": -2.253113726376299,
+        "rms_dbfs": -21.971117931347777,
+        "nonsilent_rms_dbfs": -20.340159500613943,
+        "nonsilent_seconds": 0.68,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 0.79,
+        "longest_internal_pause_seconds": 0.04,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          1.11
+        ],
+        "raw_duration_seconds": 1.12,
+        "constant_gain_db": -0.1429,
+        "integrated_lufs": -21.5,
+        "bytes": 95084,
+        "sha256": "ee36d9a4fc975fed869107b68f6224fa8ff220578a0d9ae701f47bf32171990e",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "21b1b828e49871c5",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_boy_1": {
+      "line_id": "TW_boy_1",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "You heard him too.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "You heard him too."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "5deb9782",
+        "audio_path": "5deb9782.wav",
+        "duration": 1.13,
+        "gen_time": 1.36,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "8e991ee5f6c506f0a7788a003817d04a6344233f93e010ee0046ef43d02346ff",
+      "file": "TW_boy_1.wav",
+      "audio": {
+        "duration_seconds": 1.01,
+        "peak_dbfs": -2.6079610657812884,
+        "rms_dbfs": -21.35095644350734,
+        "nonsilent_rms_dbfs": -20.00015240780213,
+        "nonsilent_seconds": 0.74,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 0.81,
+        "longest_internal_pause_seconds": 0.01,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          1.13
+        ],
+        "raw_duration_seconds": 1.13,
+        "constant_gain_db": -0.5484,
+        "integrated_lufs": -21.2,
+        "bytes": 97004,
+        "sha256": "f7bafb344024065ce58b348ecfa26ee80d4348acff74ede6fd5d1e46708b9412",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "b5cdccb47790a41f",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_boy_2": {
+      "line_id": "TW_boy_2",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "I put the receiver down and tried the line again. Dial tone. Just a phone.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "I put the receiver down and tried the line again. Dial tone. Just a phone."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "77d0d22b",
+        "audio_path": "77d0d22b.wav",
+        "duration": 3.97,
+        "gen_time": 1.86,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "35b8f91f4447d98fef6047e718be9569f9dc16be6d393adb057e669241147754",
+      "file": "TW_boy_2.wav",
+      "audio": {
+        "duration_seconds": 3.85,
+        "peak_dbfs": -2.099865403248084,
+        "rms_dbfs": -21.149565732006256,
+        "nonsilent_rms_dbfs": -20.373641521995403,
+        "nonsilent_seconds": 3.22,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 3.65,
+        "longest_internal_pause_seconds": 0.37,
+        "first_2ms_peak": 9.1552734375e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          3.97
+        ],
+        "raw_duration_seconds": 3.97,
+        "constant_gain_db": -0.6319,
+        "integrated_lufs": -20.7,
+        "bytes": 369644,
+        "sha256": "559ad3a0378b8f75e1a623465c027bf991f11c3582ed5eeb8b0ed097ce639923",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "45b45427e5d0738c",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_boy_3": {
+      "line_id": "TW_boy_3",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "I haven't played that one. I told you.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "I haven't played that one. I told you."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "e6e64d4d",
+        "audio_path": "e6e64d4d.wav",
+        "duration": 2.06,
+        "gen_time": 1.42,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "e6d894e0d1a5a4803409600de3d3aea535a392134323f6e66b03d58adaa281cb",
+      "file": "TW_boy_3.wav",
+      "audio": {
+        "duration_seconds": 1.94,
+        "peak_dbfs": -2.307568732244425,
+        "rms_dbfs": -23.507994346123642,
+        "nonsilent_rms_dbfs": -22.391114104267086,
+        "nonsilent_seconds": 1.5,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.74,
+        "longest_internal_pause_seconds": 0.16,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          2.06
+        ],
+        "raw_duration_seconds": 2.06,
+        "constant_gain_db": -0.3015,
+        "integrated_lufs": -23.4,
+        "bytes": 186284,
+        "sha256": "12445499e52f4e7ea6646d511a60baf58a81aa3c28238de94e566b9df065249a",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "24335336107e0a0e",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    },
+    "TW_boy_4": {
+      "line_id": "TW_boy_4",
+      "actor": "HOST",
+      "channel": "room",
+      "voice_profile": "radiohost",
+      "text": "I wrote this one down.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "bd768c8b",
+        "text": "I wrote this one down."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "3b48ffc8",
+        "audio_path": "3b48ffc8.wav",
+        "duration": 1.4,
+        "gen_time": 1.37,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "69ff4043da3391ff1ec91daec1603c150697228b9275f32cc2e84417ffa39ca7",
+      "file": "TW_boy_4.wav",
+      "audio": {
+        "duration_seconds": 1.28,
+        "peak_dbfs": -2.109998266784177,
+        "rms_dbfs": -21.632617274316548,
+        "nonsilent_rms_dbfs": -20.472917331809768,
+        "nonsilent_seconds": 0.98,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.08,
+        "longest_internal_pause_seconds": 0.06,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          1.4
+        ],
+        "raw_duration_seconds": 1.4,
+        "constant_gain_db": -0.1775,
+        "integrated_lufs": -21.3,
+        "bytes": 122924,
+        "sha256": "46d58d6491c943e569f4b4d7fa0a4c40ea7b9110034f798e0905c6834f10f92e",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "dd4a491862e4961c",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935"
+    }
+  },
+  "base_settings": {
+    "language": "en",
+    "engine": "omnivoice",
+    "num_step": 32,
+    "seed": 42,
+    "speed": 1,
+    "denoise": true,
+    "stream": true,
+    "effect_preset": "broadcast"
+  },
+  "profiles": {
+    "radiohost": {
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935",
+      "cache_identity": "625e72e60d554a82",
+      "profile_id": "bd768c8b"
+    }
+  },
+  "output_format": {
+    "sample_rate_hz": 48000,
+    "sample_format": "PCM16",
+    "channels": 1,
+    "container": "WAV"
+  },
+  "human_listened": false,
+  "speaker_similarity": "UNVERIFIED",
+  "emotional_delivery": "UNVERIFIED",
+  "updated_utc": "2026-11-18T06:42:46.326974+00:00"
+}

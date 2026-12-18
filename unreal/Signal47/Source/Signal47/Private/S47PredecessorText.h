@@ -36,6 +36,13 @@ namespace S47PredecessorText
  const TArray<FWalkieLine>& WalkieLines();
  // The line with that id; empty if there is none.
  FString WalkieLine(const TCHAR* Id);
+ // DALEHINT-20261117 (Tom: «la Dale komme med noe lurt / et hint» when the player calls him from the place he sent them to): his word
+ // at the place, by what he asked (Kind: FS47Predecessor::FDaleAsk) and, where it matters, the place's id or region ("farm",
+ // "caliche"). Where to look, what to listen for, what the gear does there: never what it is, never a mission's way through.
+ struct FAskLine{const TCHAR* Kind;const TCHAR* Place;const TCHAR* Line;};
+ const TArray<FAskLine>& AskLines();
+ // One of the lines for this ask (those for its place or region first, else its kind's), Pick choosing among them. Empty: none.
+ FString AskLine(const FString& Kind,const FString& Place,const FString& Region,int32 Pick);
  const FPerson* Person(const FString& Id);
  FString Letter(bool bOlderGame,const FString& Dated,const FString& Assess);
  // LOOP-R3A-20261116: how she assesses the station, the sheet in Monday's post after the new game's short first letter
@@ -57,7 +64,7 @@ namespace S47PredecessorText
  FString Levers(bool bLogsCount,bool bTapesCount,int32 TrustPoints,bool bPhotosCount,int32 Guessed,int32 Arrears,int32 Cap);
  // EVIDENCE-DOSSIER-20261113: her one line on the operator's files of the unknown, from the first that reaches MARKS (Files: how many
  // have; 0: nothing said). What she reads is that they are kept apart, never what any of them is. It follows Levers (a leading space).
- FString Apart(int32 Files);
+ FString Apart(int32 Files,bool bTied=false); // FELT-WEEK1-REST (6): bTied, one find ties two of them
  // EVIDENCE-DOSSIER slice 3: her line on the files filed, each to itself (Kinds: FS47Dossier::KindsFiled), when they count for a point
  // (two and more); empty below. That the archive work counts, never what any of it is. A leading space.
  FString Archived(int32 Kinds);
@@ -67,6 +74,11 @@ namespace S47PredecessorText
  // outside; empty if none.
  // bBook: Reyes's notebook given to the deputy (T16-17).
  FString Followed(bool bWagon,bool bDeputy,bool bPayReturned,bool bThermos=false,bool bBook=false);
+ // STORY-REST-20261201 (STORY_ANALYSE T3, s47.story.Rest1201): Dr. Ward on what was found of Reyes (wagon 23, the notebook with the
+ // deputy) and that it counts toward the month; bClosed, in a closing letter: it counted, and was not enough by itself. A leading
+ // space (it follows Levers); empty if neither. BeforeSign puts a sentence in a letter before its "\n\nWard" (as it is, if none).
+ FString ReyesCounted(bool bWagon,bool bBook,bool bClosed);
+ FString BeforeSign(const FString& Letter,const FString& Sentence);
  FString Stays(const FString& Dated,int32 Filed,int32 Concluded,int32 Dishes,int32 Arrears,bool bKnowsMuch,const FString& FoundOut=FString());
  // Day 25 (LOOP-R11A-20261117; was 22): the county's inspector writes ahead of the assessment, about the one thing he will look at first.
  // Weakest: 0 cases, 1 the array, 2 the work, 3 the carried line, 4 readable records, 5 nothing he can find.

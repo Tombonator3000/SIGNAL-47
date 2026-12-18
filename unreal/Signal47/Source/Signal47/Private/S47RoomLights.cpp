@@ -2,6 +2,7 @@
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Office.h"
+#include "S47SaroInside.h"
 #include "S47Main.h"
 #include "S47Web.h"
 #include "S47World.h"
@@ -11,6 +12,7 @@
 #include "S47UI.h"
 #include "S47Audio.h"
 #include "S47Three.h"
+#include "S47NightLights.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -44,6 +46,7 @@ void FS47RoomLights::Begin(const S47J::FObj& Saved)
 {
  StopAudio();
  bActive=true;Retry=0;ManualSerial=EffectSerial=0;EffectRoom.Empty();
+ for(bool& D:Darkened)D=false; // FELT-0212 slice A: a load never comes back dark
  for(int32 I=0;I<UE_ARRAY_COUNT(Switches);++I)
   Enabled[I]=!Saved||S47J::Int(Saved,TEXT("v"))!=1?true:S47J::Bool(Saved,Switches[I].Room,true);
  if(Saved&&S47J::Int(Saved,TEXT("v"))==1)
@@ -64,10 +67,26 @@ S47J::FObj FS47RoomLights::Save() const
  S47J::Set(O,TEXT("inputSerial"),ManualSerial);S47J::Set(O,TEXT("effectSerial"),EffectSerial);S47J::Set(O,TEXT("effectRoom"),EffectRoom);
  return O;
 }
+bool FS47RoomLights::SwitchOn(int32 I) const
+{
+ return !bActive||I<0||Enabled[I]||EventLightMatches(Switches[I].Room,ManualSerial);
+}
 bool FS47RoomLights::RoomEnabled(const FString& Room) const
 {
- const int32 I=IndexOf(Room);return !bActive||I<0||Enabled[I]||EventLightMatches(Room,ManualSerial);
+ const int32 I=IndexOf(Room);
+ // FELT-0212 slice A (s47.dread.LightsFail): out for a moment by itself, whatever the switch says
+ if(bActive&&I>=0&&Darkened[I])return false;
+ return SwitchOn(I);
 }
+bool FS47RoomLights::SetDark(const FString& Room,bool bDark)
+{
+ const int32 I=IndexOf(Room);
+ if(!bActive||I<0)return false;
+ Darkened[I]=bDark;++DarkSerial[I];Apply();
+ return true;
+}
+int32 FS47RoomLights::DarkSerialOf(const FString& Room) const{const int32 I=IndexOf(Room);return I<0?-1:DarkSerial[I];}
+bool FS47RoomLights::IsDark(const FString& Room) const{const int32 I=IndexOf(Room);return I>=0&&Darkened[I];}
 bool FS47RoomLights::ManualEnabled(const FString& Room) const
 {const int32 I=IndexOf(Room);return I<0||Enabled[I];}
 bool FS47RoomLights::EventLightMatches(const FString& Room,int32 Serial) const
@@ -79,13 +98,23 @@ bool FS47RoomLights::SetEventLight(const FString& Room,int32 Serial)
 }
 void FS47RoomLights::ManualInput(int32 I)
 {
- const bool Next=!RoomEnabled(Switches[I].Room);
+ const bool Next=!SwitchOn(I); // FELT-0212: the switch as set, not a moment's dark
  EffectRoom.Empty();EffectSerial=0;Enabled[I]=Next;
  ManualSerial=ManualSerial>=1000000000?1:ManualSerial+1;
+}
+bool FS47RoomLights::SetQuietly(const FString& Room,bool bOn)
+{
+ const int32 I=IndexOf(Room);
+ if(!bActive||I<0)return false;
+ if(IndexOf(EffectRoom)==I){EffectRoom.Empty();EffectSerial=0;}
+ Enabled[I]=bOn;Apply();
+ if(M)M->RequestAutosave();
+ return true;
 }
 bool FS47RoomLights::PlayerInRoom(const FString& Room) const
 {
  const int32 I=IndexOf(Room);if(I<0||!M||!M->Player||!M->Web||!M->World||M->World->Area!=TEXT("saro"))return false;
+ if(M->Player->OnRoof())return false; // (LADDERS-20261126: on the roof, in no room)
  if(I==3)return M->Office&&M->Office->Contains(M->Player->Pos);
  const TCHAR* Zone=I==0?TEXT("room.bounds"):I==1?TEXT("annex.zone.corridor"):TEXT("annex.zone.records");
  return M->Web->Rect(Zone).Contains(M->Player->Pos);
@@ -105,7 +134,7 @@ bool FS47RoomLights::Available(int32 I) const
 FString FS47RoomLights::Label(const FString& Id) const
 {
  const int32 I=IndexOf(Id);if(!Available(I))return FString();
- return FString::Printf(TEXT("%s ceiling light / switch %s%s"),Switches[I].Title,RoomEnabled(Id)?TEXT("OFF"):TEXT("ON"),EventLightMatches(Id,ManualSerial)?TEXT(" / the switch is still down"):TEXT(""));
+ return FString::Printf(TEXT("%s ceiling light / switch %s%s"),Switches[I].Title,SwitchOn(IndexOf(Id))?TEXT("OFF"):TEXT("ON"),EventLightMatches(Id,ManualSerial)?TEXT(" / the switch is still down"):TEXT(""));
 }
 bool FS47RoomLights::Use(const FString& Id)
 {
@@ -170,8 +199,8 @@ void FS47RoomLights::Apply()
    if(const auto* N=M->Web->Node(Parts[K].I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(Show&&C->IsA<UStaticMeshComponent>()?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
   }
   if(auto* Glow=LeverGlow[I].Get())Glow->SetScalarParameterValue(TEXT("EmissivePower"),Show&&!ManualEnabled(Switches[I].Room)&&!(M->Story&&M->Story->bDark)?4.f:0.f);
-  // Adopted Web nodes do not retain the native mesh scale; avoid SetRotX here.
-  if(const auto* N=M->Web->Node(Levers[I].I))if(auto* C=N->Comp.Get())C->SetWorldRotation(Switches[I].bSideWall?FRotator((RoomEnabled(Switches[I].Room)?-22.:22.)*Switches[I].Normal,0,0):FRotator(0,0,(RoomEnabled(Switches[I].Room)?-22.:22.)*Switches[I].Normal));
+  // Adopted Web nodes do not retain the native mesh scale; avoid SetRotX here. (FELT-0212: the lever is the switch's, never SetDark's.)
+  if(const auto* N=M->Web->Node(Levers[I].I))if(auto* C=N->Comp.Get())C->SetWorldRotation(Switches[I].bSideWall?FRotator((SwitchOn(I)?-22.:22.)*Switches[I].Normal,0,0):FRotator(0,0,(SwitchOn(I)?-22.:22.)*Switches[I].Normal));
  }
 }
 void FS47RoomLights::Step(double Dt)
@@ -182,7 +211,7 @@ void FS47RoomLights::Step(double Dt)
 }
 void FS47RoomLights::Stop()
 {
- bActive=false;StopAudio();
+ bActive=false;StopAudio();for(bool& D:Darkened)D=false;
  if(IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M)||M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)||!IsValid(M->Web.Get()))return;
  Apply();
 }
@@ -213,10 +242,13 @@ void FS47RoomLights::UpdateAudio(double Dt)
  for(int32 I=0;I<UE_ARRAY_COUNT(Switches);++I)
  {
   Centre[I]=FVector::ZeroVector;int32 Count=0;
+  const FS47SaroInside::ETubeRoom TubeRoom=FS47SaroInside::TubeRoomOf(Switches[I].Room); // (integration review 1 Dec, perf: no string per tube)
   for(const auto& Fixture:AudioFixtures[I])if(const auto* L=Fixture.Get())
   {
-   AudioReference[I]=FMath::Max(AudioReference[I],L->Intensity);
-   Power[I]+=L->IsVisible()?FMath::Clamp(double(L->Intensity/AudioReference[I]),0.,1.):0;
+   // SARO-INSIDE-20261201: the hum follows the tube's own power, not s47.look.SaroInside's gain on it (the office's tube has none)
+   const float Own=L->Intensity/FMath::Max(.001f,FS47SaroInside::TubeGain(TubeRoom,L->GetComponentLocation().X));
+   AudioReference[I]=FMath::Max(AudioReference[I],Own);
+   Power[I]+=L->IsVisible()?FMath::Clamp(double(Own/AudioReference[I]),0.,1.):0;
    Centre[I]+=S47Three::ToThree(L->GetComponentLocation());++Count;
   }
   if(Count>0){Power[I]/=Count;Centre[I]/=Count;}
@@ -244,7 +276,8 @@ void FS47RoomLights::UpdateAudio(double Dt)
   AudioRetry=1;
  }
  const double Now=A->Ctx->CurrentTime();
- if(bAudioBed)A->SoundMixFrame(TEXT("equipment:room_fluorescent"),0,0,.35*Power[Room],Now);
+ // LIGHT-ROOMS-20261203 (s47.look.TiredTubes): the ballast buzzes harder while the room's tired tube stutters or strikes (0 with it off)
+ if(bAudioBed)A->SoundMixFrame(TEXT("equipment:room_fluorescent"),0,0,.35*Power[Room]*(1.+.8*S47NightLights::RoomBuzz(Switches[Room].Room,Now)),Now);
  if(Start[Room]&&bAudioBed)
  {
   TArray<FString> Errors;
@@ -291,7 +324,17 @@ bool FS47RoomLights::SelfTest(TArray<FString>& Lines)
  auto Stale=S47J::Clone(EffectSaved);S47J::Set(Stale,TEXT("inputSerial"),2);E.Begin(Stale);
  Check(!E.RoomEnabled(TEXT("control"))&&E.EffectRoom.IsEmpty(),TEXT("Mismatched saved input and incident override are discarded without relighting the room"));
  Check(!E.SetEventLight(TEXT("control"),2),TEXT("Event setter cannot change a light without an active Freeform owner"));
+ {
+  // integration review (1 Dec): the tube's room read once as an enum gives the same gain as by its name
+  using ETube=FS47SaroInside::ETubeRoom;
+  bool bSame=FS47SaroInside::TubeRoomOf(TEXT("control"))==ETube::Control&&FS47SaroInside::TubeRoomOf(TEXT("corridor"))==ETube::Corridor
+   &&FS47SaroInside::TubeRoomOf(TEXT("records"))==ETube::Records&&FS47SaroInside::TubeRoomOf(TEXT("office"))==ETube::None&&FS47SaroInside::TubeRoomOf(nullptr)==ETube::None;
+  for(int32 I=0;I<UE_ARRAY_COUNT(Switches);++I)for(const double X:{-400.,-175.,-100.,300.})
+   bSame&=FS47SaroInside::TubeGain(Switches[I].Room,X)==FS47SaroInside::TubeGain(FS47SaroInside::TubeRoomOf(Switches[I].Room),X);
+  Check(bSame,TEXT("A tube's room as an enum gives the same SaroInside gain as its name"));
+ }
  L.Stop();Check(L.RoomEnabled(TEXT("control")),TEXT("Stopped room session releases its lighting mask"));
  L.Begin();Check(L.RoomEnabled(TEXT("control")),TEXT("New case resets the previous case's room switches"));
+ OK&=S47NightLights::SelfTest(Lines); // LIGHT-ROOMS-20261203 (pure: the pools, the tired tubes, the door line, the shadow lead, the lamps)
  return OK;
 }

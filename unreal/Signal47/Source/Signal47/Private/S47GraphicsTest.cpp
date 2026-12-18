@@ -6,6 +6,7 @@
 #include "S47Keys.h"
 #include "S47Main.h"
 #include "S47UI.h"
+#include "S47VramGuard.h"
 #include "S47Web.h"
 #include "SS47Settings.h"
 #include "Engine/Engine.h"
@@ -36,7 +37,7 @@ namespace
   auto G = FS47GraphicsSettings::ForPreset(TEXT("high"));
   G.RenderScale = bAfterMenu ? 80 : 75; G.Shadows = 1; G.IndirectLighting = 0;
   G.Reflections = 1; G.Textures = 1; G.AntiAliasing = 1; G.Fog = 0; G.Clouds = 0;
-  G.Effects = 0; G.Detail = 0; G.bHardwareRayTracing = false;
+  G.Effects = 0; G.Detail = 0; G.Mirrors = 0; G.bHardwareRayTracing = false;
   return G;
  }
  double Cvar(const TCHAR* Name)
@@ -317,6 +318,73 @@ void FS47GraphicsTest::Step(double Dt)
   const FPostProcessSettings* P = M->Web->GetGraphicsPostProcess();
   if (!Check(M->Flow->Graphics.Reflections == 2 && M->Flow->Graphics.ResolvedReflections() == 2 && P && P->ReflectionMethod == EReflectionMethod::Lumen && Cvar(TEXT("r.Lumen.Reflections.Allow")) == 1,
    TEXT("reenabling GI restores requested Lumen reflections without a sticky fallback"))) return;
+  // GRAPHICS-MAX-20261203: MAX through the production callback, then back to Ultra, then MegaLights on Ultra
+  auto O = M->Flow->Settings(); O.OnGraphics(FS47GraphicsSettings::ForPreset(TEXT("max")));
+  Stage(14); return;
+ }
+ if (T.Stage == 14)
+ {
+  const auto Max = FS47GraphicsSettings::ForPreset(TEXT("max"));
+  const FPostProcessSettings* P = M->Web->GetGraphicsPostProcess();
+  if (!Check(M->Flow->Graphics == Max && M->Flow->Graphics.PresetId() == TEXT("max"), TEXT("MAX preset is chosen through the production callback"))) return;
+  if (M->Web->GetGraphicsSettings() != Max)
+  { // the memory guard holds MAX lighter on this card (s47.display.VramGuard 2): it must say so, and the cvars are that level's
+   if (!Check(M->Web->GetGraphicsSettings().PresetId() != TEXT("max") && !S47VramGuard::Notice().IsEmpty(), TEXT("MAX held lighter by the memory guard is said on the Graphics tab"))) return;
+   UE_LOG(LogS47GraphicsTest, Display, TEXT("S47: graphics contract: MAX runs as %s on this card; its cvars not read back"), *M->Web->GetGraphicsSettings().PresetId());
+  }
+  else
+  {
+   if (!Check(Cvar(TEXT("sg.ShadowQuality")) == 4 && Cvar(TEXT("sg.GlobalIlluminationQuality")) == 4 && Cvar(TEXT("sg.ReflectionQuality")) == 3,
+    TEXT("MAX: shadows and indirect lighting take the cinematic groups, reflections the Epic group"))) return;
+   if (!Check(Cvar(TEXT("r.Shadow.Virtual.SMRT.RayCountLocal")) == 16 && Cvar(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional")) == 16
+     && Cvar(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayLocal")) == 8 && Cvar(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayDirectional")) == 8
+     && FMath::IsNearlyEqual(Cvar(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal")), -.5, .01) && Cvar(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocalMoving")) <= 0.01
+     && Cvar(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional")) <= 0.01 && Cvar(TEXT("r.Shadow.Virtual.MaxPhysicalPages")) == S47VramGuard::PlanForApply(Max).ShadowPages
+     && Cvar(TEXT("r.ContactShadows")) == 1,
+    TEXT("MAX shadows: 16 SMRT rays of 8 samples, local pages at -0.5 moving or not, directional at full resolution or finer, the plan's shadow pages, contact shadows"))) return;
+   if (!Check(Cvar(TEXT("r.VolumetricFog")) == 1 && Cvar(TEXT("r.VolumetricFog.GridPixelSize")) == 6 && Cvar(TEXT("r.VolumetricFog.GridSizeZ")) == 128
+     && Cvar(TEXT("r.VolumetricFog.HistoryMissSupersampleCount")) == 16,
+    TEXT("MAX shadows: the fog volume at 6 px and 128 slices, 16 history-miss samples"))) return;
+   if (!Check(Cvar(TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor")) == 8 && Cvar(TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution")) == 16
+     && Cvar(TEXT("r.Lumen.ScreenProbeGather.ShortRangeAO")) == 1 && Cvar(TEXT("r.Lumen.HardwareRayTracing")) == (Max.bHardwareRayTracing ? 1 : 0)
+     && P && P->DynamicGlobalIlluminationMethod == EDynamicGlobalIlluminationMethod::Lumen && FMath::IsNearlyEqual(P->LumenFinalGatherQuality, 2.f)
+     && FMath::IsNearlyEqual(P->LumenSceneLightingQuality, 2.f) && FMath::IsNearlyEqual(P->LumenSceneDetail, 2.f) && FMath::IsNearlyEqual(P->LumenMaxTraceDistance, 40000.f)
+     && FMath::IsNearlyEqual(P->LumenSceneViewDistance, 40000.f),
+    TEXT("MAX indirect lighting: probes every 8 px with 16x16 octahedra, short-range AO, gather and scene quality 2, scene detail 2, 400 m traces, hardware tracing kept"))) return;
+   if (!Check(P && P->ReflectionMethod == EReflectionMethod::Lumen && FMath::IsNearlyEqual(P->LumenReflectionQuality, 2.f) && FMath::IsNearlyEqual(P->LumenMaxRoughnessToTraceReflections, .6f)
+     && P->LumenRayLightingMode == ELumenRayLightingModeOverride::HitLightingForReflections && Cvar(TEXT("r.Lumen.Reflections.DownsampleFactor")) == 1 && !P->bMegaLights,
+    TEXT("MAX reflections: Lumen quality 2, rough surfaces to 0.6, hit lighting, full resolution; MegaLights stays off"))) return;
+  }
+  auto O = M->Flow->Settings(); O.OnGraphics(FS47GraphicsSettings::ForPreset(TEXT("ultra")));
+  Stage(15); return;
+ }
+ if (T.Stage == 15)
+ {
+  const auto Ultra = FS47GraphicsSettings::ForPreset(TEXT("ultra"));
+  const FPostProcessSettings* P = M->Web->GetGraphicsPostProcess();
+  if (!Check(M->Flow->Graphics == Ultra && M->Flow->Graphics.PresetId() == TEXT("ultra"), TEXT("Ultra after MAX through the production callback"))) return;
+  if (M->Web->GetGraphicsSettings() == Ultra)
+  {
+   const double ExpectedUltraLocalBias = S47VramGuard::PlanForApply(Ultra).ShadowPages <= 3072 ? .5 : 0.;
+   if (!Check(Cvar(TEXT("sg.ShadowQuality")) == 3 && Cvar(TEXT("sg.GlobalIlluminationQuality")) == 3 && Cvar(TEXT("sg.ReflectionQuality")) == 2
+     && Cvar(TEXT("r.Shadow.Virtual.SMRT.RayCountLocal")) == 8 && Cvar(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayLocal")) == 4
+     && FMath::IsNearlyEqual(Cvar(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal")), ExpectedUltraLocalBias, .01) && FMath::IsNearlyEqual(Cvar(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocalMoving")), 1., .01)
+     && Cvar(TEXT("r.VolumetricFog.GridPixelSize")) == 8 && Cvar(TEXT("r.VolumetricFog.GridSizeZ")) == 96
+     && Cvar(TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor")) == 16 && Cvar(TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution")) == 8,
+    TEXT("Ultra after MAX: its own groups, rays, shadow bias and fog grid, nothing of MAX left behind"))) return;
+   if (!Check(P && FMath::IsNearlyEqual(P->LumenFinalGatherQuality, 1.f) && FMath::IsNearlyEqual(P->LumenSceneDetail, 1.f) && FMath::IsNearlyEqual(P->LumenMaxTraceDistance, 20000.f)
+     && FMath::IsNearlyEqual(P->LumenReflectionQuality, 1.f) && FMath::IsNearlyEqual(P->LumenMaxRoughnessToTraceReflections, .35f),
+    TEXT("Ultra after MAX: Lumen gather, scene detail, trace distance and reflection values back to Ultra's"))) return;
+  }
+  auto Mega = Ultra; Mega.bMegaLights = true;
+  auto O = M->Flow->Settings(); O.OnGraphics(Mega);
+  Stage(16); return;
+ }
+ if (T.Stage == 16)
+ {
+  const FPostProcessSettings* P = M->Web->GetGraphicsPostProcess();
+  if (!Check(M->Flow->Graphics.bMegaLights && M->Flow->Graphics.PresetId() == TEXT("ultra") && P && P->bOverride_bMegaLights && P->bMegaLights,
+   TEXT("MegaLights on reaches the lighting post-process and leaves the preset Ultra"))) return;
   auto O = M->Flow->Settings(); O.OnGraphics(Custom(false));
   Stage(3); return;
  }
@@ -360,8 +428,9 @@ void FS47GraphicsTest::Step(double Dt)
   const auto W = Menu();
   if (!Check(W && W->ActiveTabId() == TEXT("graphics") && W->SelectedRowLabel() == TEXT("Graphics preset"), TEXT("gamepad shoulder key events cycle out and back to the new graphics tab"))) return;
   FString Keys;
-  // (thirteen rows below the preset: twelve controls, Vehicle mirrors, then Restore)
-  for (int32 I = 0; I < 13; ++I) Keys += I ? TEXT(",Gamepad_DPad_Down") : TEXT("Gamepad_DPad_Down");
+  // (one press more than before for Mirror quality, MIRROR-OPTION-20261126: fourteen rows from the preset down to Restore;
+  // GRAPHICS-MAX-20261203: fifteen with the MegaLights row)
+  for (int32 I = 0; I < 15; ++I) Keys += I ? TEXT(",Gamepad_DPad_Down") : TEXT("Gamepad_DPad_Down");
   S47Keys::TestPresses(Keys, .08f);
   Stage(9, 1.5); return;
  }

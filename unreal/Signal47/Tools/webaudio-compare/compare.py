@@ -5,8 +5,9 @@ Chromium's OfflineAudioContext and by the game, compared sample by sample.
 
   1. the browser:  <python with playwright> compare.py chrome OUT_DIR
                    (Tom's venv has it: ~/.venvs/signal47/bin/python)
-  2. the game:     UnrealEditor <Signal47.uproject> -game -S47SmokeTest -S47Seconds=2 -RenderOffscreen
-                   -nosound -unattended -S47AudioCompare=OUT_DIR2
+  2. the game:     UnrealEditor <Signal47.uproject> -game -S47Freeform -UserDir=/tmp/s47-audiocompare
+                   -S47SmokeTest -S47Seconds=2 -RenderOffscreen -nosound -unattended
+                   -S47AudioCompare=OUT_DIR2
   3. compare:      python3 compare.py diff OUT_DIR OUT_DIR2
 
 Each case is 2 s of stereo float at 48 kHz (<case>.f32, interleaved). The browser renders a few more

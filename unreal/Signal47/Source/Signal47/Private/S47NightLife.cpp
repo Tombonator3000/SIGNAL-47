@@ -13,6 +13,7 @@
 #include "S47Drive.h"
 #include "S47Flashlight.h"
 #include "S47Flow.h"
+#include "S47Fx.h"
 #include "S47Geo.h"
 #include "S47Glow.h"
 #include "S47Legs.h"
@@ -33,8 +34,17 @@
 #include "S47Weather.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47Ambience.h"
+#include "S47Audio.h"
+#include "S47WebAudio.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Life2, Log, All);
+
+namespace S47NightLifeBats
+{
+	TAutoConsoleVariable<int32> CvBats(TEXT("s47.audio.BatSounds"), 1, TEXT("BAT-SOUNDS-20261127 (Tom 27 Nov: «kanskje litt flaggermus lyder innimellom hvis man er nærme? finn gratis lyd»): 1 now and then, on foot within 20 m of a lit lamp whose bats are drawn (the bat hours), a bat is heard at it: a soft wing flutter round the lamp and often a squeak or a short chitter (Raw/night/batwing<n>, batsqueak<n>: Freesound 437935 and 455593, CC0), one every 6-25 s at random, louder within 12 m; never indoors, in the cab, or while the night is hushed. 0 silent as before. Read each time."));
+}
 
 namespace
 {
@@ -325,6 +335,11 @@ bool FS47NightLife::SelfTest(TArray<FString>& Lines)
 	Check(FMath::IsNearlyEqual(S47LifeActivity(2.25 * 3600, 0).Moth, 1.0) && S47LifeActivity(5 * 3600, 0).Moth < 0.5 && S47LifeActivity(2 * 3600, 1).Moth == 0,
 		TEXT("the moths by the hour and the dawn"));
 	Check(S47LifeActivity(2 * 3600, 0).Bat == 1 && S47LifeActivity(4 * 3600, 0).Bat == 0 && S47LifeActivity(4.85 * 3600, 0).Bat > 0.5, TEXT("the bats by the hour"));
+	// BAT-SOUNDS-20261127: heard only near, now and then
+	Check(BatSoundLevel(0) == 1 && BatSoundLevel(BatNearM) == 1 && BatSoundLevel(16) > 0 && BatSoundLevel(16) < 1 && BatSoundLevel(BatFarM) == 0 && BatSoundLevel(40) == 0
+		&& BatGap(0) == BatGapMin && BatGap(1) == BatGapMax && BatGapMin >= 6 && BatGapMax <= 25 && BatWing <= .4 && BatSqueak <= BatWing,
+		FString::Printf(TEXT("the bats are heard at a lamp only near it (whole within %.0f m, none from %.0f m), one every %.0f-%.0f s, quiet (wings %.2f, squeak %.2f); recordings %s"),
+			BatNearM, BatFarM, BatGapMin, BatGapMax, BatWing, BatSqueak, FS47Ambience::NightClip(TEXT("batwing")) && FS47Ambience::NightClip(TEXT("batsqueak")) ? TEXT("there") : TEXT("missing (Scripts/make-orb-bat-sounds.py --stage): silent")));
 	// MOTHS-SAME-20261115: the pool's lamps: the nearest lit ones within the reach, no more than the pool
 	{
 		const TArray<FVector> At = { FVector(50, 0, 0), FVector(5, 0, 0), FVector(20, 0, 0), FVector(2, 0, 0), FVector(30, 0, 0), FVector(10, 0, 0) };
@@ -423,6 +438,65 @@ void FS47NightLife::Update(double Dt, double InT, const FS47Cam& Cam, double Daw
 	WeedStep(Dt, Cam, bQuiet, bOn && Night > 0.3, !(M->World && M->World->bDriving), bOut);
 	Beams(Dt, Cam, bOn, bLow, bOut);
 	Weather(Dt, Cam, bOn, bLow, bOut, Dawn);
+	// BAT-SOUNDS-20261127: on foot out in the yard, the night not hushed
+	BatSounds(Dt, Cam.Pos, bOn && !bQuiet && M->Mode == US47Main::EMode::Play && M->Space == TEXT("yard") && !(M->World && M->World->bDriving)
+		&& !(M->Soundscape && M->Soundscape->Hushed()));
+}
+
+bool FS47NightLife::BatSoundsOn() { return S47NightLifeBats::CvBats.GetValueOnGameThread() != 0; }
+double FS47NightLife::BatSoundLevel(double Dist) { return FMath::IsFinite(Dist) ? 1 - Smoothstep(Dist, BatNearM, BatFarM) : 0; }
+double FS47NightLife::BatGap(double U) { return BatGapMin + (BatGapMax - BatGapMin) * FMath::Clamp(FMath::IsFinite(U) ? U : 0., 0., 1.); }
+
+void FS47NightLife::BatSounds(double Dt, const FVector& Cam, bool bCan)
+{
+	if (!bCan || !BatSoundsOn() || !M || !M->Audio || !M->Audio->Ctx.IsValid()) return;
+	const FArea* A = Areas.FindByPredicate([this](const FArea& X) { return X.Id == Here; });
+	if (!A || !A->Moths || A->Moths->DrawnBats <= 0 || Act.Bat <= .01) return;
+	FVector Lamp; bool bBig = false;
+	if (!NearestLit(Cam, BatFarM, Lamp, bBig)) return;
+	const double Dist = FVector::Distance(Lamp, Cam);
+	// the wait runs only out here near a lamp; then most often a bat, as many as the hour has
+	if ((BatIn -= FMath::Clamp(Dt, 0., .25)) > 0) return;
+	BatIn = BatGap(BatRng.FRand());
+	if (BatRng.FRand() > Act.Bat) return;
+	const TSharedPtr<FS47AudioBuffer> Wing = FS47Ambience::NightClip(TEXT("batwing")), Squeak = FS47Ambience::NightClip(TEXT("batsqueak"));
+	if (!Wing && !Squeak) return;
+	US47Audio* Au = M->Audio;
+	const TSharedRef<FS47AudioContext> Ctx = Au->Ctx.ToSharedRef();
+	const TSharedPtr<FS47GainNode> Bus = Au->OutdoorBus.IsValid() ? Au->OutdoorBus : Au->SfxBus;
+	if (!Bus) return;
+	const double Level = BatSoundLevel(Dist) * FMath::Clamp(Act.Bat, 0., 1.);
+	// round the lamp: under a street lamp's bowl, close over a porch light (as S47WildLife flies its own)
+	const double R = bBig ? BatRng.FRandRange(1.5f, 3.2f) : BatRng.FRandRange(.8f, 1.8f), Y = Lamp.Y - (bBig ? 1.3 : .2);
+	const double A0 = BatRng.FRandRange(0.f, 6.2832f), Way = BatRng.FRand() < .5 ? -1. : 1.;
+	auto Round = [&](double Ang) { return FVector(Lamp.X + FMath::Cos(Ang) * R, Y, Lamp.Z + FMath::Sin(Ang) * R); };
+	auto Place = [&](const TSharedPtr<FS47AudioBuffer>& Rec, double Gain, double Rate, double Delay, double Turn) -> bool
+	{
+		if (!Rec) return false;
+		const double T0 = Ctx->CurrentTime() + Delay, Len = Rec->Duration() / Rate;
+		const TSharedRef<FS47PannerNode> P = Ctx->CreatePanner();
+		P->PanningModel = TEXT("equalpower"); P->DistanceModel = ES47DistanceModel::Inverse; P->RefDistance = 3; P->RolloffFactor = 1; P->MaxDistance = 60;
+		const FVector From = Round(A0), To = Round(A0 + Way * Turn);
+		P->PositionX.SetValueAtTime(From.X, T0); P->PositionY.SetValueAtTime(From.Y, T0); P->PositionZ.SetValueAtTime(From.Z, T0);
+		P->PositionX.LinearRampToValueAtTime(To.X, T0 + Len); P->PositionY.LinearRampToValueAtTime(To.Y, T0 + Len); P->PositionZ.LinearRampToValueAtTime(To.Z, T0 + Len);
+		const TSharedRef<FS47BufferSourceNode> S = Ctx->CreateBufferSource(); S->Buffer = Rec; S->PlaybackRate.SetValue(Rate);
+		const TSharedRef<FS47GainNode> G = Ctx->CreateGain(); G->Gain.SetValue(Gain);
+		S->Connect(G); G->Connect(P); P->Connect(Bus); S->Start(T0); S->Stop(T0 + Len + .05);
+		const TSharedPtr<FS47PannerNode> Keep = P;
+		Ctx->SetTimeout(Delay + Len + .5, [Keep] { if (Keep) Keep->Disconnect(); });
+		return true;
+	};
+	bool bWing = false, bSqueak = false;
+	{
+		FS47AudioContext::FBatch B(*Ctx);
+		// a flutter passing a quarter of the way round, then often a squeak where it went
+		bWing = Place(Wing, BatWing * Level, BatRng.FRandRange(.85f, 1.2f), 0, 1.6);
+		if (BatRng.FRand() < BatSqueakChance || !bWing) bSqueak = Place(Squeak, BatSqueak * Level, BatRng.FRandRange(.92f, 1.08f), bWing ? BatRng.FRandRange(.2f, .9f) : 0., .4);
+	}
+	if (!bWing && !bSqueak) return;
+	++BatHeard;
+	UE_LOG(LogS47Life2, Display, TEXT("S47: bat heard: at the %s %.0f m off (level %.2f, bats %.2f): %s%s%s; next in %.0f s"), bBig ? TEXT("street lamp") : TEXT("porch light"), Dist, Level, Act.Bat,
+		bWing ? TEXT("wings") : TEXT(""), bWing && bSqueak ? TEXT(" and ") : TEXT(""), bSqueak ? TEXT("a squeak") : TEXT(""), BatIn);
 }
 
 void FS47NightLife::MothsUpdate(FMoths& Mo, double InT, bool bOn, bool bLow, const FVector& Cam)
@@ -460,13 +534,6 @@ void FS47NightLife::MothsUpdate(FMoths& Mo, double InT, bool bOn, bool bLow, con
 	for (int32 i = 0; i < Mo.K.Num(); ++i) Px[i] = Mo.K[i];
 	Kt->GetPlatformData()->Mips[0].BulkData.Unlock();
 	Kt->UpdateResource();
-}
-
-int32 FS47NightLife::SwarmsOn() const
-{
-	int32 N = 0;
-	for (const FSwarm& S : Swarms) N += S.Lamp >= 0 && S.bOn && S.C.IsValid();
-	return N;
 }
 
 TArray<int32> FS47NightLife::SwarmPick(const TArray<FVector>& At, const TArray<float>& K, const FVector& Cam, int32 N, double Radius)
@@ -575,6 +642,25 @@ void FS47NightLife::SwarmsUpdate(double Dt, const FVector& Cam, bool bLow)
 		}
 		if (bNow) S47Moths::Drive(C, In, S47Moths::LampShare(Mo->Lamps[S.Lamp].bBig));
 	}
+}
+
+bool FS47NightLife::NearestLit(const FVector& Cam, double Radius, FVector& OutAt, bool& bOutBig) const
+{
+	// WORLD-LIFE-20261114: the lamps' glows are read into K while the area's cloud is drawn (MothsUpdate); a lamp is lit above 5 %.
+	const FArea* A = Areas.FindByPredicate([this](const FArea& X) { return X.Id == Here; });
+	if (!A || !A->Moths || !A->Moths->bSeen) return false;
+	const FMoths& Mo = A->Moths.GetValue();
+	double Best = Radius * Radius;
+	int32 Pick = INDEX_NONE;
+	for (int32 I = 0; I < Mo.Lamps.Num(); ++I)
+	{
+		if (!Mo.K.IsValidIndex(I) || Mo.K[I] < .05f || Mo.Lamps[I].bCeded) continue;
+		const double D = FVector::DistSquared(Mo.Lamps[I].W, Cam);
+		if (D < Best) { Best = D; Pick = I; }
+	}
+	if (Pick == INDEX_NONE) return false;
+	OutAt = Mo.Lamps[Pick].W; bOutBig = Mo.Lamps[Pick].bBig;
+	return true;
 }
 
 int32 FS47NightLife::Cede(const FString& Area, const FVector& At, double Radius)
@@ -874,12 +960,28 @@ void FS47NightLife::PassBuild(AS47Web* W)
 	if (!W) return;
 	USceneComponent* Root = W->GetRootComponent();
 	BeamFx = S47FxPass::Make(W, Root, S47FxPass::BeamDust, TEXT("S47NightBeamDust"));
-	ExhaustFx = S47FxPass::Make(W, Root, S47FxPass::Smoke, TEXT("S47TruckExhaust"));
+	bExhaustCar = false;
+	if (UNiagaraComponent* CarFx = S47Fx::Make(W, Root, TEXT("/Game/Signal47/FX/NS_S47_CarExhaust.NS_S47_CarExhaust"), TEXT("S47TruckExhaust")))
+	{
+		ExhaustFx = CarFx;
+		bExhaustCar = true;
+	}
+	else
+	{
+		ExhaustFx = S47FxPass::Make(W, Root, S47FxPass::Smoke, TEXT("S47TruckExhaust"));
+	}
 	GravelFx = S47FxPass::Make(W, Root, S47FxPass::Smoke, TEXT("S47TruckGravelDust"));
+	if (UNiagaraComponent* Drift = S47Fx::Make(W, Root, TEXT("/Game/Signal47/FX/NS_S47_DesertDrift.NS_S47_DesertDrift"), TEXT("S47FreeformDesertDrift")))
+	{
+		Drift->SetVariableVec3(TEXT("User.Extent"), FVector(1200.f, 1200.f, 140.f));
+		Drift->SetVariableLinearColor(TEXT("User.Color"), FLinearColor(0.84f, 0.72f, 0.56f, 0.14f));
+		DriftFx = Drift;
+	}
 }
 
 void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bool bOut)
 {
+	if (!M) return;
 	// the flashlight's: a box round the near part of its beam, where the dust shows
 	USpotLightComponent* L = M->Night && M->Night->Flashlight.IsValid() ? M->Night->Flashlight->Light() : nullptr;
 	const double Full = 40 * 1.6;   // (L.userData.full: 40 FLASH_GAIN with the cookie)
@@ -899,8 +1001,10 @@ void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bo
 			const FVector Drift = bOut ? WIND * 0.35 + Gale * SandK : FVector(0.01, 0.006, -0.004);
 			// the lit part of the beam: some fourteen metres, inside the cookie's corona (Beam * 1.12, as the motes' Cos)
 			const double Cone = FMath::Atan(0.85 * FMath::Tan(0.4)) * 1.12, Len = 1400;
+			const FLinearColor BeamTint = (M->Night && M->Night->Flashlight && M->Night->Flashlight->IsUvLit())
+				? FLinearColor(0.55f, 0.25f, 1.0f) : FLinearColor(1.f, .9f, .75f);
 			BeamC->SetWorldLocationAndRotation(L->GetComponentLocation(), L->GetComponentRotation());
-			S47FxPass::Apply(BeamC, S47FxPass::BeamFrame(Len, Len * FMath::Tan(Cone), K, SandK, S47Three::DirToUE(Drift) * 100, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M), FLinearColor(1.f, .9f, .75f)));
+			S47FxPass::Apply(BeamC, S47FxPass::BeamFrame(Len, Len * FMath::Tan(Cone), K, SandK, S47Three::DirToUE(Drift) * 100, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M), BeamTint));
 			if (!BeamC->IsActive()) BeamC->Activate(true);
 		}
 		else if (BeamC->IsActive()) S47FxPass::Apply(BeamC, S47FxPass::BeamFrame(1400, 500, 0, 0, FVector::ZeroVector, S47FxPass::ETier::High, FLinearColor::Black));
@@ -938,11 +1042,14 @@ void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bo
 	FS47DriveController* Dc = Tk ? M->World->CabDrive() : nullptr;
 	const bool bLoose = Tk && Dc && Dc->Surface.Kind != ES47SurfaceKind::Asphalt;
 	const double Sp = Tk && Dc ? FMath::Abs(Dc->Speed) : 0;
-	const double Want = bLoose ? FMath::Clamp(Sp / 10, 0.0, 1.0) : 0;
+	// SLOPE-STOP-20261123 (s47.drive.SlopeFeel): wheels spinning on a bank too steep to climb throw dirt as if driven (the tread's speed),
+	// and it hangs thick in the beam; with nothing spinning Tread is Sp and all is as before
+	const double Tread = Tk && Dc ? Dc->WheelSpeed() : 0, Spun = Tk && Dc ? Dc->Spin() : 0;
+	const double Want = bLoose ? FMath::Clamp(Tread / 10, 0.0, 1.0) : 0;
 	Specks += (Want - Specks) * FMath::Min(1.0, Dt * (Want > Specks ? 0.8 : 0.3));
 	const double Slowing = Dt > 0 && Tk ? FMath::Max(0.0, LastSpeed - Sp) : 0;
 	LastSpeed = Sp;
-	Cloud = FMath::Clamp(Cloud + (bLoose ? Slowing * 0.11 * FMath::Min(1.0, Specks * 1.5 + 0.3) : 0) - Dt * 0.09 * (0.4 + Cloud), 0.0, 1.0);
+	Cloud = FMath::Clamp(Cloud + (bLoose ? Slowing * 0.11 * FMath::Min(1.0, Specks * 1.5 + 0.3) + (Spun > 0 ? Spun * Dt * 0.3 : 0.0) : 0) - Dt * 0.09 * (0.4 + Cloud), 0.0, 1.0);
 	if (!Tk) Cloud = 0;
 	// NIAGARA-PASS-20261116: the exhaust while the truck is driven, and the dust off its back wheels on dirt (world space: it hangs
 	// behind the truck and drifts off, lit by what lights the land)
@@ -952,12 +1059,50 @@ void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bo
 		{
 			const FQuat Gq = Tk->Group.WorldQuaternion();
 			C->SetWorldLocation(S47Three::ToUE(Tk->Group.LocalToWorld(FVector(0.6, 0.32, 2.55))));
-			S47FxPass::FSmoke S = S47FxPass::Exhaust(Sp, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M));
-			S.Velocity = S47Three::DirToUE(Gq.RotateVector(FVector(0, -0.2, 1)).GetSafeNormal()) * 60;
-			S47FxPass::Apply(C, S47FxPass::SmokeFrame(S));
+			if (bExhaustCar)
+			{
+				const FVector BackUE = S47Three::DirToUE(Gq.RotateVector(FVector(0, -0.2, 1)).GetSafeNormal());
+				C->SetVariableFloat(TEXT("User.Rate"), bLow ? 5.f : (Sp > 1.0 ? 11.f : 7.f));
+				C->SetVariableVec3(TEXT("User.Velocity"), BackUE * 95.0 + FVector(0.0, 0.0, 16.0));
+				C->SetVariableLinearColor(TEXT("User.Color"), FLinearColor(0.78f, 0.80f, 0.84f, 0.19f));
+			}
+			else
+			{
+				S47FxPass::FSmoke S = S47FxPass::Exhaust(Sp, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M));
+				S.Velocity = S47Three::DirToUE(Gq.RotateVector(FVector(0, -0.2, 1)).GetSafeNormal()) * 60;
+				S47FxPass::Apply(C, S47FxPass::SmokeFrame(S));
+			}
 			if (!C->IsActive()) C->Activate(true);
 		}
-		else if (C->IsActive()) { S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::FSmoke{ 0.f })); C->Deactivate(); }
+		else if (C->IsActive())
+		{
+			if (bExhaustCar) C->SetVariableFloat(TEXT("User.Rate"), 0.f);
+			else S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::FSmoke{ 0.f }));
+			C->DeactivateImmediate();
+		}
+	}
+	if (UNiagaraComponent* C = DriftFx.Get())
+	{
+		const bool bFieldOut = bOn && bOut && M->World != nullptr && M->World->Area != TEXT("diner") && M->World->Area != TEXT("saro");
+		if (bFieldOut)
+		{
+			const S47Weather::FLive& Wx = S47Weather::Live();
+			const double Wind = Wx.bOn ? FMath::Max(0.25, Wx.Wind) : 0.25;
+			const S47FxPass::ETier Tier = bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M);
+			const double TierScale = Tier == S47FxPass::ETier::Low ? 0.35 : Tier == S47FxPass::ETier::Medium ? 0.65 : 0.90;
+			const FVector WindDir = Wx.bOn && (FMath::Abs(Wx.DirX) + FMath::Abs(Wx.DirZ) > 0.01)
+				? S47Three::DirToUE(FVector(Wx.DirX, 0.0, Wx.DirZ)).GetSafeNormal()
+				: FVector(0.45, 0.89, 0.0);
+			C->SetWorldLocation(S47Three::ToUE(Cam.Pos + FVector(0, -0.4, 0)));
+			C->SetVariableFloat(TEXT("User.Rate"), float((10.0 + 20.0 * Wind) * TierScale));
+			C->SetVariableVec3(TEXT("User.Wind"), WindDir * (75.0 + 125.0 * Wind) + FVector(0.0, 0.0, 5.0));
+			if (!C->IsActive()) C->Activate(true);
+		}
+		else if (C->IsActive())
+		{
+			C->SetVariableFloat(TEXT("User.Rate"), 0.f);
+			C->DeactivateImmediate();
+		}
 	}
 	if (UNiagaraComponent* C = GravelFx.Get())
 	{
@@ -966,7 +1111,7 @@ void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bo
 			const FQuat Gq = Tk->Group.WorldQuaternion();
 			C->SetWorldLocation(S47Three::ToUE(Tk->Group.LocalToWorld(FVector(0, 0.15, 1.7))));
 			const FVector Back = S47Three::DirToUE(Gq.RotateVector(FVector(0, 0, 1)));
-			S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::Gravel(Sp, true, Back, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M))));
+			S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::Gravel(Tread, true, Back, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M))));
 			if (!C->IsActive()) C->Activate(true);
 		}
 		else if (C->IsActive()) { S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::FSmoke{ 0.f })); C->Deactivate(); }
@@ -1084,19 +1229,4 @@ void FS47NightLife::Weather(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, 
 		Drops.Drift(Dt, Dv);
 		D->SetVectorParameterValue(TEXT("Col"), FLinearColor(.75f, .8f, .86f, 0));
 	}
-}
-
-FString FS47NightLife::Stats() const
-{
-	FString S;
-	for (const FArea& A : Areas)
-	{
-		S += FString::Printf(TEXT("%s: moths %d bats %d"), *A.Id, A.Moths ? A.Moths->DrawnMoths : 0, A.Moths ? A.Moths->DrawnBats : 0);
-		if (A.Weed) S += FString::Printf(TEXT(" weed %s"), A.Weed->bOn ? TEXT("rolling") : TEXT("-"));
-		S += TEXT("; ");
-	}
-	S += FString::Printf(TEXT("lamp swarms %d; "), SwarmsOn());
-	S += FString::Printf(TEXT("car %s; dust flash %s head %s"), Car ? TEXT("on the county road") : TEXT("-"),
-		Flash.Mesh.IsValid() && Flash.Mesh->IsVisible() ? TEXT("on") : TEXT("off"), Head.Mesh.IsValid() && Head.Mesh->IsVisible() ? TEXT("on") : TEXT("off"));
-	return S;
 }

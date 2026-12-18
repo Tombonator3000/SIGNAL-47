@@ -56,7 +56,6 @@ public:
  FS47Doc FollowupDocument(bool bIncludePhoto = false) const;
  FS47Doc FiledFollowupDocument(bool bIncludePhoto = false) const;
  TArray<FS47Task> FollowupTasks() const;
- FString FollowupObjective() const;
  // SC02 arc at the bus-support insulators (S47SubstationArc.cpp, unreal/NIAGARA_FORSLAG.md). Runtime only, never saved.
  struct FArcGate { bool bMeeting = false, bThreatActive = false, bAppeared = false, bWasAppeared = false, bSeen = false, bNormalResult = false, bChecking = false, bFollowup = false, bSpent = false; };
  static constexpr double ArcDuration = 1.2;
@@ -79,7 +78,6 @@ public:
   FLinearColor MaterialColor = FLinearColor::Black, LampEmissive = FLinearColor::Black;
   FVector Origin = FVector::ZeroVector;
  };
- FArcSnapshot ArcSnapshot() const; // measured live component state, not expected envelope values
  // The sustained feeder fault is separate from the short SC02 strike and the inspection lamp.
  // State derives from the current mode's saved fault/isolation; visual age is never saved.
  static float FaultLampLevel(double T, bool bCalm);
@@ -133,7 +131,6 @@ private:
  void InstallFollowup();
  // FIX-07 native field kit (S47SubstationField.cpp); decorative, proxies keep authority.
  void InstallField();
- bool FieldInstalled() const;
  void ProbeGround();
  int32 FieldParts = 0;
  FS47Obj FollowupProp(const FString& Name, const FVector& At, const FVector& Size, const FLinearColor& Color, TWeakObjectPtr<UMaterialInstanceDynamic>* Mid = nullptr);
@@ -201,7 +198,6 @@ private:
  void ShapeArc(int32 Shape);
  void InstallArc();
  void ResetArc();
- void FireArc(int32 At, const TCHAR* Why);
  void StepArc(double Dt);
  bool FaultReady() const;
  void InstallFault(USceneComponent* Parent, UStaticMesh* Cylinder, UMaterialInterface* Material);

@@ -1,4 +1,5 @@
 #include "S47Holdings.h"
+#include "S47TextCritic.h"
 #include "S47Script.h"
 
 // INVENTORY-VIEW-20261114: see S47Holdings.h and KRITIKK_20261114.md («Inventaret – slik det er kodet»).
@@ -21,6 +22,7 @@ namespace S47HoldingsLocal
   {TEXT("kit:zoom_lens"),EWhere::OnMe,TEXT("135 mm telephoto"),nullptr}, // CAMERA-UPGRADES-20261116
   {TEXT("kit:flash"),EWhere::OnMe,TEXT("Flash unit"),nullptr},
   {TEXT("flashlight"),EWhere::OnMe,TEXT("Flashlight"),nullptr},
+  {TEXT("kit:lamp_6v"),EWhere::OnMe,TEXT("Six-volt hand lamp"),nullptr}, // FLASHLIGHT-20261124 (S47Flashlight.h)
   {TEXT("walkie"),EWhere::OnMe,TEXT("Field radio"),nullptr},
   {TEXT("geiger"),EWhere::OnMe,TEXT("Geiger counter"),nullptr},
   {TEXT("kit:magnetometer"),EWhere::OnMe,TEXT("Survey magnetometer"),nullptr},
@@ -32,14 +34,14 @@ namespace S47HoldingsLocal
   {TEXT("nickel"),EWhere::OnMe,TEXT("A nickel"),nullptr},
   {TEXT("reel"),EWhere::OnMe,TEXT("Reel 047"),nullptr},
   {TEXT("parcel"),EWhere::OnMe,TEXT("Paid parcel"),nullptr},
-  {TEXT("left"),EWhere::OnMe,TEXT("Not on me"),TEXT("What was on me when I was taken lies where it happened, until I fetch it. After a few days somebody hands it in at SARO.")},
+  {TEXT("left"),EWhere::OnMe,TEXT("Not on me"),S47TextCritic::T(TEXT("What was on me when I was carried off lies where it happened, until I fetch it. After a few days somebody hands it in at SARO."),TEXT("What was on me when I was taken lies where it happened, until I fetch it. After a few days somebody hands it in at SARO."))},
   // FIELD CASE: the sample case and what goes with it
   {TEXT("jars"),EWhere::FieldCase,TEXT("Sample jars"),nullptr},
   {TEXT("bags"),EWhere::FieldCase,TEXT("Sample bags"),TEXT("For plants, hair and fluid, so a jar stays empty for soil.")},
   {TEXT("casts_setting"),EWhere::FieldCase,TEXT("Setting casts"),TEXT("White plaster in the print. Twenty minutes to set; rain on it before then spoils it. Lift it into the case once it has set.")},
   {TEXT("casts"),EWhere::FieldCase,TEXT("Plaster casts"),TEXT("Lifted and wrapped in the case. They go on the shelving in parts storage, in the east wing.")},
-  {TEXT("plaster"),EWhere::FieldCase,TEXT("Casting plaster"),TEXT("Plaster of Paris and a can of water. The use key on a fresh print pours a cast. Caliche Feed & Hardware sells a bag for two casts.")},
-  {TEXT("flagging"),EWhere::FieldCase,TEXT("Flagging tape"),TEXT("A strip is tied where a sample is taken at a place, once a place, and the place goes on the survey sheet as flagged.")},
+  {TEXT("plaster"),EWhere::FieldCase,TEXT("Casting plaster"),TEXT("Plaster of Paris and a can of water. The use key on a fresh print pours a cast. Caliche Feed & Seed sells a bag for two casts.")},
+  {TEXT("flagging"),EWhere::FieldCase,TEXT("Flagging tape"),S47TextCritic::T(TEXT("A strip is tied where a sample is collected at a place, once a place, and the place goes on the survey sheet as flagged."),TEXT("A strip is tied where a sample is taken at a place, once a place, and the place goes on the survey sheet as flagged."))},
   {TEXT("gloves"),EWhere::FieldCase,TEXT("Work gloves"),TEXT("Leather. For the wet samples; without them it is bare hands.")},
   {TEXT("jar"),EWhere::FieldCase,TEXT("Empty jars"),nullptr}, // (the stock of empty jars: said in the jars' line and AT SARO)
   // IN THE TRUCK: its keys, its tank, what rides in it and what is fitted to it
@@ -56,7 +58,11 @@ namespace S47HoldingsLocal
   {TEXT("kit:truck_rack"),EWhere::Truck,TEXT("Bed rack and tie-downs"),nullptr},
   {TEXT("kit:truck_tank"),EWhere::Truck,TEXT("Auxiliary tank"),nullptr},
   {TEXT("kit:truck_engine"),EWhere::Truck,TEXT("Engine rebuild"),nullptr},
-  {TEXT("kit:spotlight"),EWhere::Truck,TEXT("Roof spotlight"),nullptr},
+  {TEXT("kit:truck_lamps"),EWhere::Truck,TEXT("Driving lamps"),nullptr},
+  {TEXT("kit:truck_lightbar"),EWhere::Truck,TEXT("Roof light bar"),nullptr},
+  {TEXT("kit:truck_worklights"),EWhere::Truck,TEXT("Work lights"),nullptr}, // ECON-FOLLOW-20261122 (S47EconFollow.h)
+  {TEXT("kit:truck_winch"),EWhere::Truck,TEXT("Bumper winch"),nullptr},
+  {TEXT("kit:spotlight"),EWhere::Truck,TEXT("Hand spotlight"),nullptr},
   {TEXT("kit:rdf"),EWhere::Truck,TEXT("Direction finder loop"),nullptr},
   {TEXT("kit:cot"),EWhere::Truck,TEXT("Field cot"),nullptr},
   // AT SARO: the budget, the stores, the bench and the shelf
@@ -64,7 +70,7 @@ namespace S47HoldingsLocal
   {TEXT("jars_bench"),EWhere::Saro,TEXT("Jars for the bench"),TEXT("Brought in and not read yet. Put them in the sample holder at the GENERAL TEST LAB bench in the east wing; the courier takes them on to Dr. Ward.")},
   {TEXT("casts_in"),EWhere::Saro,TEXT("Casts to shelve"),TEXT("Brought in with the case. They go on the galvanised shelving in parts storage, in the east wing.")},
   {TEXT("casts_shelf"),EWhere::Saro,TEXT("Casts on the shelf"),TEXT("On the galvanised shelving in parts storage, in the east wing.")},
-  {TEXT("jars_spare"),EWhere::Saro,TEXT("Empty jars in stores"),TEXT("They refill the sample case. Caliche Feed & Hardware sells them by the carton of six.")},
+  {TEXT("jars_spare"),EWhere::Saro,TEXT("Empty jars in stores"),TEXT("They refill the sample case. Caliche Feed & Seed sells them by the carton of six.")},
   {TEXT("fuse"),EWhere::Saro,TEXT("Control fuses"),StockNote},
   {TEXT("relay"),EWhere::Saro,TEXT("Compatible relays"),StockNote},
   {TEXT("donor"),EWhere::Saro,TEXT("Donor controllers"),StockNote},
@@ -73,6 +79,8 @@ namespace S47HoldingsLocal
   {TEXT("tubes"),EWhere::Saro,TEXT("Fluorescent tubes"),StockNote},
   {TEXT("fuel"),EWhere::Saro,TEXT("Fuel cans"),StockNote},
   {TEXT("film"),EWhere::Saro,TEXT("Film stock"),StockNote},
+  {TEXT("trail_camera"),EWhere::Saro,TEXT("Trail camera"),StockNote}, // TRAIL-CAM-20261114
+  {TEXT("trail_film"),EWhere::Saro,TEXT("Trail camera film"),StockNote},
   {TEXT("recorder_donor"),EWhere::Saro,TEXT("Used field recorders"),StockNote},
   {TEXT("cell"),EWhere::Saro,TEXT("Dry cells"),StockNote},
   {TEXT("foil"),EWhere::Saro,TEXT("Shielding foil"),StockNote},
@@ -82,6 +90,7 @@ namespace S47HoldingsLocal
   {TEXT("fragment"),EWhere::Saro,TEXT("Field samples"),TEXT("Retained samples for physical workbench comparison.")},
   {TEXT("archived_fragment"),EWhere::Saro,TEXT("Archived samples"),TEXT("Sealed material retained after comparison.")},
   {TEXT("kit:geiger_tube"),EWhere::Saro,TEXT("Geiger-Muller tube"),nullptr},
+  {TEXT("kit:lamp_parts"),EWhere::Saro,TEXT("Hand lamp reflector and cell holder"),nullptr}, // FLASHLIGHT-20261124
   {TEXT("fieldlogger"),EWhere::Saro,TEXT("Field logger"),nullptr},
   {TEXT("kit:logger2"),EWhere::Saro,TEXT("Second field logger"),nullptr},
   {TEXT("kit:alarm"),EWhere::Saro,TEXT("Yard lights and alarm horn"),nullptr},
@@ -185,7 +194,7 @@ FString JarsLine(const TArray<FJar>& Carried,int32 Empty)
  if(Empty>0)Out+=FString::Printf(TEXT(", %d empty"),Empty);
  return Out;
 }
-FString NoPlasterLine(){return TEXT("No plaster (Caliche Feed & Hardware, 7 AM to 6 PM)");}
+FString NoPlasterLine(){return TEXT("No plaster (Caliche Feed & Seed, 7 AM to 6 PM)");}
 FString LoggerIssueLine(){return TEXT("Field logger: take it at CALIBRATION / REPAIR, east wing");}
 FString LoggerIssueWhy(){return TEXT("Four steps. Take the field logger at CALIBRATION / REPAIR in the east wing. Walk to a SARO field post marked on your map. Set the logger there; it tunes itself and records for two hours. Fetch it and lay it on the bench; the tape is read there.");}
 FString LoggerState(bool bIssued,bool bCheckedOut,bool bAtPost)
@@ -332,7 +341,7 @@ bool SelfTest(TArray<FString>& Lines)
   In.Wanted.Add(TEXT("plaster"));
   const TArray<FGroup> NoneGs=Gather(In);
   const FLine* None=LineOf(Group(NoneGs,EWhere::FieldCase),TEXT("plaster"));
-  Check(None&&None->Line==NoPlasterLine()&&!None->bNow&&!LineOf(Group(NoneGs,EWhere::Saro),TEXT("plaster")),TEXT("DISCOVER: «No plaster (Caliche Feed & Hardware, 7 AM to 6 PM)» under FIELD CASE"),None?None->Line:FString());
+  Check(None&&None->Line==NoPlasterLine()&&!None->bNow&&!LineOf(Group(NoneGs,EWhere::Saro),TEXT("plaster")),TEXT("DISCOVER: «No plaster (Caliche Feed & Seed, 7 AM to 6 PM)» under FIELD CASE"),None?None->Line:FString());
   In.Stock.Add(TEXT("plaster"),1);
   const TArray<FGroup> SomeGs=Gather(In);
   const FLine* Some=LineOf(Group(SomeGs,EWhere::FieldCase),TEXT("plaster"));

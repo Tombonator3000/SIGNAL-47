@@ -6,6 +6,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "S47Json.h"
 #include "S47Main.h"
+#include "S47StationSeam.h"
+#include "S47Station01Fix.h"
 #include "S47Three.h"
 #include "S47Web.h"
 #include "S47Yard.h"
@@ -78,11 +80,7 @@ FS47Obj US47Station::Obj(const FString& Key) const { return M && M->Web ? M->Web
 
 FS47Pose US47Station::PoseAt(const FString& Path) const { return M && M->Web ? M->Web->Pose(SITE + Path) : FS47Pose(); }
 FS47Pose US47Station::Arrive() const { return PoseAt(TEXT("anchors.arrive")); }
-FVector US47Station::MarkerTarget() const { return M && M->Web ? M->Web->Vec(TEXT("world.site.anchors.markerTarget")) : FVector::ZeroVector; }
-FVector US47Station::CableTarget() const { return M && M->Web ? M->Web->Vec(TEXT("world.site.anchors.cableTarget")) : FVector::ZeroVector; }
-FS47Pose US47Station::PhotoSpot(const FString& Which) const { return PoseAt(TEXT("anchors.photoSpots.") + Which); }
 FVector US47Station::Point(const FString& Key) const { return M && M->Web ? M->Web->Vec(TEXT("world.site.anchors.points.") + Key) : FVector::ZeroVector; }
-FS47Area US47Station::HutBounds() const { return M && M->Web ? M->Web->Rect(TEXT("world.site.hutBounds")) : FS47Area(); }
 
 void US47Station::FindGlows()
 {
@@ -154,37 +152,12 @@ void US47Station::SetLampCovered(bool bOn)
 	SetGlow(Gx.Field, 0xffd29a, bOn ? 0 : 1);
 }
 
-void US47Station::SetFlash(const TOptional<FVector>& P, double W)
-{
-	if (!M || !M->Web || FieldFlood < 0) return;
-	if (P) M->Web->SetFloodPool(FieldFlood, 0, *P, float(W), S47Three::Hex(0xfff6ec), true);
-	else M->Web->SetFlood(FieldFlood, 0, 0.f); // fieldFlood.pos[0].w = 0
-	// Expose captures before the next world tick, then clears the flash in the same call.
-	// Push both states to native lights now; a deferred pool update never lights the film.
-	M->Web->SyncFloodLights();
-}
-
 void US47Station::SetReceiver(bool bOn)
 {
 	bReceiverOn = bOn;
 	SetMatColor(TEXT("dial"), bOn ? 0xffffff : 0x141210);
 	SetFloodIn(HutFlood, SLOT.Dial, bOn ? BASE.Dial : 0);
 	SetGlow(Gx.Dial, 0xffb050, bOn ? 1 : 0);
-}
-
-void US47Station::SetHutLight(bool bOn)
-{
-	bHutLightOn = bOn;
-	SetMatColor(TEXT("hutBulb"), bOn ? 0xfff0d0 : 0x22201c);
-	SetFloodIn(HutFlood, SLOT.Ceil, bOn ? BASE.Ceil : 0);
-	SetFloodIn(HutFlood, SLOT.Desk, bOn ? BASE.Desk : 0);
-	SetFloodIn(FieldFlood, SLOT.Spill, bOn ? BASE.Spill : 0);
-	SetMatColor(TEXT("paneOut"), bOn ? 0xffb56b : 0x0b0e14);
-	if (M && M->Web) M->Web->Material(TEXT("world.site.m.paneOut")).SetOpacity(bOn ? 0.5f : 0.7f);
-	SetGlow(Gx.Ceil, 0xffe0b0, bOn ? 1 : 0);
-	SetGlow(Gx.Desk, 0xffd59a, bOn ? 1 : 0);
-	SetGlow(Gx.WinS, 0x6a4018, bOn ? 1 : 0);
-	SetGlow(Gx.WinE, 0x6a4018, bOn ? 1 : 0);
 }
 
 void US47Station::SetHutDoor(double K)
@@ -208,25 +181,6 @@ void US47Station::SetHutDoor(double K)
 	}
 	else Cols.RemoveAll([](const FS47Rect& R) { return R.Id == TEXT("s1hutDoorShut"); });
 	bDoorCol = bShut;
-}
-
-void US47Station::SetOutLamps(bool bOn)
-{
-	bOutLampsOn = bOn;
-	SetFloodIn(FieldFlood, SLOT.Yard, bOn ? BASE.Yard : 0);
-	SetFloodIn(FieldFlood, SLOT.Shed, bOn ? BASE.Shed : 0);
-	SetFloodIn(FieldFlood, SLOT.Wall, bOn ? BASE.Wall * WallK : 0);
-	SetFloodIn(HutFlood, SLOT.Door, bOn ? BASE.Door * WallK : 0);
-	const bool bField = bOn && !bLampCovered;
-	SetFloodIn(FieldFlood, SLOT.Field, bField ? BASE.Field : 0);
-	SetMatColor(TEXT("wallBulb"), bOn ? 0xfff0d6 : 0x1c1a17);
-	SetMatColor(TEXT("lampBulb"), bOn ? 0xffd9a0 : 0x1c1a17);
-	SetMatColor(TEXT("lens"), bOn ? 0xffd28a : 0x15140f);
-	SetMatColor(TEXT("fieldBulb"), bField ? 0xfff2d8 : 0x151311);
-	SetGlow(Gx.Yard, 0xffc07a, bOn ? 1 : 0);
-	SetGlow(Gx.Shed, 0xffc888, bOn ? 1 : 0);
-	SetGlow(Gx.Wall, 0xffc27a, bOn ? WallK : 0);
-	SetGlow(Gx.Field, 0xffd29a, bField ? 1 : 0);
 }
 
 void US47Station::SetWalkGate(bool bOpen)
@@ -294,6 +248,10 @@ void US47Station::Tick(float DeltaTime)
 	T += DeltaTime;
 	// world.setStoryPlaces: the walk gap open from chapter three on
 	SetWalkGate(M->IsFreeform() || (StationOpen && StationOpen()));
+	// WORLD-01: the apron over the trench by the gate follows the ground's material and s47.StationSeam (nothing allocated)
+	// SURVEY-01: s47.look.Station01Fix (desert ground on the sand, web scatter, LOD0) before the apron follows the ground's material
+	S47Station01Fix::Step(M->Web, DeltaTime);
+	S47StationSeam::Sync(M->Web);
 	// World.update: if (this.area === 'station01') this.site?.update(dt, t)
 	if (M->Web && M->Web->Area() == TEXT("station01")) Update(DeltaTime, T);
 }

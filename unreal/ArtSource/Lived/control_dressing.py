@@ -292,7 +292,7 @@ g.plane_on('M_Lived_Tape','y',1.2512,(.1,-3.94),.05,.015,.1)
 Y=.78
 mug(-1.42,Y,-3.63,turn=.7);mug(.92,Y,-3.62,turn=2.6);mug(-2.98,Y,-3.72,'M_Lived_BlueCan',turn=-.5,coffee=False);foam_cup(1.56,Y,-3.98);foam_cup(-.62,Y,-4.12)
 spill_ring(-1.42+.08,Y+.0006,-3.76,.045);spill_ring(.84,Y+.0006,-3.71,.045);spill_ring(-.32,Y+.0006,-3.58,.045);spill_ring(1.28,Y+.0006,-3.52,.045);spill_ring(3.2,Y+.0006,-3.6,.045)
-ashtray(-.78,Y,-3.94,7);cig_pack(-.56,Y,-3.72,.4);ashtray(3.34,Y,-3.72,4);cig_pack(3.2,Y,-3.95,-.2)
+ashtray(-.78,Y,-3.94,7);cig_pack(-.56,Y,-3.72,.4);cig_pack(3.2,Y,-3.95,-.2)
 # Worn laminate along the front edge where forearms lie, in front of each chair.
 for x in(-2.23,.05,2.07):
     v0,v1=BAND[1];u=R.random()
@@ -320,7 +320,7 @@ def pen_box(x,y,z,yaw=0.):
     for k in range(9):
         px=x+R.uniform(-.09,.09);pz=z+R.uniform(-.04,.04);m=R.choice(['M_Lived_BlueCan','M_Lived_LampOff','M_Lived_Beige','M_Lived_BlackPlastic'])
         g.tube(m,[(px,y+.01,pz),(px+R.uniform(-.03,.03),y+.135,pz-.035)],.004,5)
-tape_roll(.62,Y,-3.5);tape_roll(3.0,Y,-3.52);pen_box(1.62,Y,-3.62,.12);pen_box(-2.92,Y,-3.98,-.2)
+pen_box(1.62,Y,-3.62,.12);pen_box(-2.92,Y,-3.98,-.2)
 # A framed snapshot someone brought in, on the console's back; a dented lunch pail on the file cabinets; binders standing on the console's end.
 g.box('M_Lived_BlackPlastic',(-.34,Y+.075,-4.12),(.11,.15,.012),.3,-.14)
 g.box('M_Lived_ReelWindow',(-.335,Y+.075,-4.112),(.09,.125,.002),.3,-.14)
@@ -329,7 +329,7 @@ g.box('M_Lived_TrayGalv',(LX0,LY0+.08,LZ0),(.18,.16,.28),.15,bevel=.012)
 g.lathe('M_Lived_TrayGalv',(LX0,LY0+.16,LZ0),[(.086,0),(.07,.05),(0,.06)],12)
 g.tube('M_Lived_Chrome',[(LX0,LY0+.21,LZ0-.08),(LX0,LY0+.25,LZ0),(LX0,LY0+.21,LZ0+.08)],.006,5)
 for k,(c,w) in enumerate((('M_Lived_BlueCan',.055),('M_Lived_BlackPlastic',.07),('M_Lived_ShelfGreen',.05),('M_Lived_BlueCan',.06))):
-    g.box(c,(3.05+k*.075,Y+.15,-4.28),(w,.3,.24),.0,bevel=.004)
+    g.box(c,(3.05+k*.075,Y+.12,-4.16),(w,.24,.24),.0,bevel=.004)
 # Long fan-fold strips taped down the side of the rack, overlapping, curling a little at the foot.
 for k,(z0,w,h,top) in enumerate(((5.42,.13,.86,1.86),(5.58,.13,1.2,1.84),(5.76,.12,.64,1.82))):
     g.plane_on('M_Lived_Paper','z',-2.7135-k*.0006,(z0,top-h/2),w,h,R.uniform(-.006,.006),uvq(W(40,1040,260,1880)),True)

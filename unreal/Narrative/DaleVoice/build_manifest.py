@@ -5,10 +5,13 @@ Sources, read as text (nothing is compiled or run):
   Story:    EveningShift and HorrorStory recording manifests (actor DALE), with the
             module JSON line that authors each cue.
   Freeform: C++ tables in unreal/Signal47/Source/Signal47/Private: the service line
-            (S47PredecessorText People "dale"), his walkie barks and walkie lines,
+            (S47PredecessorText People "dale"), his walkie barks, walkie lines and his word at a place he sent the player to (AskLines),
             the big night's morning lines (S47BigNight), and the strangers' reports
             he passes on over the walkie (S47FieldRadio::Report -> RelayLine).
   Director: Content/Director (director.json and scripted/*.json, who "dale").
+  Events:   Content/Director/Events/*.json (the event scripts FS47EventScript plays: beats `line` with who "dale"; N1110 hints,
+            visits, calm_after, landing_warning ...). Id FF_EVENT_<script id>_<beat number>; same text in two scripts is an alias.
+  RedHill:  FS47RedHill::DaleLine (S47RedHill.cpp): one fixed sentence per place word (PlaceWords), three takes.
 
 Each entry: id, text, source (repo path:line), channel (phone, walkie, radio),
 pack, kind and status:
@@ -122,6 +125,20 @@ def predecessor_text():
             if m.group(1) in ('relay_pre', 'relay_post'):
                 entry['note'] = 'Frames a stranger\'s report (S47Predecessor.cpp RelayLine): relay_pre + report + relay_post.'
             out.append(entry)
+    # DALEHINT-20261117: his word when called from the place he sent the player to (S47Predecessor.cpp AnswerWalkie "ask").
+    first, last = block(lines, r'FAskLine>& AskLines\(\)', r'return Table;')
+    count = collections.Counter()
+    for i in range(first, last):
+        m = re.search(r'\{TEXT\("(\w+)"\),TEXT\("([\w:]*)"\),TEXT\(' + LIT + r'\)\}', lines[i])
+        if m:
+            key = m.group(1) + (f'_{m.group(2)}' if m.group(2) else '')
+            count[key] += 1
+            entry = {'id': f'FF_ASK_{key}_{count[key]}', 'text': unescape(m.group(3)), 'channel': 'walkie',
+                     'source': f'{rel(path)}:{i + 1}', 'kind': 'ask_hint', 'ask': m.group(1),
+                     'note': 'Said once when the player calls Dale from the place he last sent them to check (FS47Predecessor::FDaleAsk).'}
+            if m.group(2):
+                entry['place'] = m.group(2)
+            out.append(entry)
     return out
 
 
@@ -223,6 +240,38 @@ def relays():
     return out
 
 
+def close_encounter():
+    """Dale's CE-5 word: `// VOICE: <id> (...)` above the const TCHAR* function that holds the text."""
+    out = []
+    path = CPP / 'S47CloseEncounter.cpp'
+    lines = lines_of(path)
+    for i, line in enumerate(lines):
+        m = re.match(r'\s*// VOICE: (dale_[a-z0-9_]+)\b', line)
+        if m:
+            t = re.search(r'TEXT\(' + LIT + r'\)', lines[i + 1])
+            out.append({'id': m.group(1), 'text': unescape(t.group(1)), 'channel': 'walkie', 'source': f'{rel(path)}:{i + 2}',
+                        'kind': 'close_encounter'})
+    return out
+
+
+def crosstalk():
+    """CROSSTALK-20261125: Dale's four short lines on the Hive's carriers (S47Crosstalk.cpp DaleLine: `case N:` / `default:` returning "DALE: ...")."""
+    out = []
+    path = CPP / 'S47Crosstalk.cpp'
+    lines = lines_of(path)
+    n = 0
+    for i, line in enumerate(lines):
+        m = re.search(r'(?:case \d+|default):\s*return TEXT\(' + LIT + r'\)', line)
+        if m and 'DaleLine' in ''.join(lines[max(0, i - 8):i]):
+            text = unescape(m.group(1))
+            if not text.startswith('DALE: '):
+                continue
+            n += 1
+            out.append({'id': f'FF_WALKIE_crosstalk_{n}', 'text': text[6:], 'channel': 'walkie', 'source': f'{rel(path)}:{i + 1}',
+                        'kind': 'crosstalk'})
+    return out
+
+
 def director():
     out = []
     files = [DIRECTOR / 'director.json'] + sorted((DIRECTOR / 'scripted').glob('*.json'))
@@ -236,6 +285,42 @@ def director():
                 out.append({'id': f"FF_SCRIPT_{data.get('id', path.stem)}_{n}", 'text': unescape(m.group(1)), 'channel': 'walkie',
                             'source': f'{rel(path)}:{n}', 'kind': 'director_script',
                             'status': None if enabled else 'disabled'})
+    return out
+
+
+def events():
+    """Dale's lines in the event scripts (Content/Director/Events). The script is parsed as JSON; the id uses the beat's number,
+    which does not move when the file is reformatted. A disabled script (an example) is `disabled`, never generated."""
+    out = []
+    for path in sorted((DIRECTOR / 'Events').glob('*.json')):
+        data = json.loads(path.read_text())
+        lines = lines_of(path)
+        enabled = data.get('enabled', True)
+        for n, beat in enumerate(data.get('beats', [])):
+            if beat.get('do') != 'line' or beat.get('who') != 'dale':
+                continue
+            text = beat['text']
+            at = next((i for i, l in enumerate(lines, 1) if json.dumps(text, ensure_ascii=False) in l), 0)
+            out.append({'id': f"FF_EVENT_{data.get('id', path.stem)}_{n}", 'text': text, 'channel': 'walkie',
+                        'source': f'{rel(path)}:{at}', 'kind': 'event_script', 'status': None if enabled else 'disabled'})
+    return out
+
+
+def redhill():
+    """Scenario M (SCEN-REDHILL-LYD-20261122): "Something red on <place>. ..." for each of PlaceWords' three place words."""
+    path = CPP / 'S47RedHill.cpp'
+    lines = lines_of(path)
+    start = next(i for i, l in enumerate(lines) if 'FString FS47RedHill::PlaceWords' in l)
+    body = lines[start:start + 6]
+    words = [(m.group(1), unescape(m.group(2))) for l in body
+             for m in [re.search(r'PlaceId==TEXT\("([a-z_]+)"\)\)return TEXT\(' + LIT + r'\)', l)] if m]
+    default = next(unescape(m.group(1)) for l in body for m in [re.search(r'^\s*return TEXT\(' + LIT + r'\);', l)] if m)
+    at = next(i for i, l in enumerate(lines) if 'FString FS47RedHill::DaleLine' in l)
+    fmt = re.search(r'Printf\(TEXT\(' + LIT + r'\),\*PlaceWords', lines[at + 2]).group(1)
+    out = []
+    for key, text in words + [('ridge', default)]:
+        out.append({'id': f'FF_REDHILL_{key}', 'text': unescape(fmt).replace('%s', text), 'channel': 'walkie',
+                    'source': f'{rel(path)}:{at + 3}', 'kind': 'redhill'})
     return out
 
 
@@ -282,7 +367,7 @@ def template_domains():
 
 def build():
     entries = finish(story('EveningShift', 'evening') + story('HorrorStory', 'horror') + predecessor_text() + big_night()
-                     + week_case() + relays() + director())
+                     + week_case() + relays() + close_encounter() + crosstalk() + director() + events() + redhill())
     stats = collections.OrderedDict()
     for e in entries:
         group = f"{e['pack']}/{e['kind']}"
@@ -300,7 +385,8 @@ def build():
         'sources': {'story': ['unreal/Narrative/EveningShift/generated/recording_manifest.json',
                               'unreal/Narrative/HorrorStory/generated/recording_manifest.json'],
                     'freeform_cpp': sorted({e['source'].rsplit(':', 1)[0] for e in entries if e['source'].endswith('.cpp', 0, e['source'].rfind(':'))}),
-                    'director': ['unreal/Signal47/Content/Director/director.json', 'unreal/Signal47/Content/Director/scripted/*.json'],
+                    'director': ['unreal/Signal47/Content/Director/director.json', 'unreal/Signal47/Content/Director/scripted/*.json',
+                                 'unreal/Signal47/Content/Director/Events/*.json'],
                     'searched_without_dale_lines': ['S47FieldRadio.cpp (only the player\'s own key-up lines and self-test strings)',
                                                     'S47Mail*.cpp', 'S47Phone*.cpp', 'S47Walkie.cpp', 'S47Freeform*.cpp',
                                                     'S47PredecessorLate.cpp', 'Content/Director/director.json']},

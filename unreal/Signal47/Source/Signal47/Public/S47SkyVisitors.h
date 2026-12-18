@@ -3,10 +3,13 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47Seen.h"
+#include "S47OrbAscent.h"
+#include "S47Glance.h"
 
 class US47Main;
 class FS47StrangeSound;
 class UMaterialBillboardComponent;
+class FS47FxGlowPool;
 
 // Unreal addition: optional world-space overflights, independent of the comet,
 // meteors, star hole and the old three lights along B. No mission or photo quota.
@@ -62,6 +65,10 @@ struct FS47SkyFormationState
  double Age=0,From=0,LeaveAt=-1,Heading=0,AnchorX=0,AnchorZ=0,Lateral=2400,Height=1700,Looking=0;
  // In a real game's rules (FS47SkyVisitors::FormationTonight): the night these were counted for, and how many it has shown.
  int32 TonightNight=0,TonightShown=0;
+ // HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 H): a line pass on a Hive night laid as the mark (S47HiveMark::EStage;
+ // -1 none): three in a row and the fourth dropping forward and down (week 2), coming first with the three behind it (week 3), standing
+ // over the player (week 4), a hole in the row (28-29). Not saved: a pass in a Continue's sky is an ordinary one.
+ int32 MarkStage=-1;
  void Begin(const S47J::FObj& Saved);
  S47J::FObj Save() const;
  // True when the schedule moved (something to save). A pass slept through or missed is rescheduled, never made up for.
@@ -69,7 +76,28 @@ struct FS47SkyFormationState
  bool Due(double Clock) const { return !bActive&&NextClock>=0&&Clock>=NextClock&&Clock<=NextClock+LateBy; }
  void StartNatural(double Clock,double X,double Z);
  void StartDev(ES47SkyForm InForm,int32 Pace,double X,double Z,double InHeading,double InLateral,double InHeight);
- double Seconds() const { return bFast?24.:95.; }
+ // AGENDA-LEAVE-20261125 (S47AlienAgenda::LeaveShowOn): the crew's leaving (Show 1: gather over the array, a fast line out toward the
+ // bearing, wink out one by one far off) and their coming back (Show 2: the same the other way round, slow and as a V). X, Z the array's
+ // map point, Y the height of the gathering over it, BearingDeg from north, clockwise. 0 is an ordinary pass.
+ int32 Show=0;
+ bool bFinale=false; // the actual night-30 departure, which resumes at its saved age
+ static constexpr int32 ShowLights=7;
+ static constexpr double ShowLeaveSeconds=40.,ShowBackSeconds=125.,ShowOut=1500.,ShowUp=750.,ShowFar=24000.,ShowRise=1300.;
+ // The leave's beats (seconds): in, gathered, the streak begins, the first light goes out; the coming back has them the other way round.
+ static constexpr double LeaveIn=3.,LeaveGathered=14.,LeaveGo=18.,LeaveWink=30.;
+ static constexpr double BackWinked=22.,BackHere=92.,BackHold=106.;
+ // Total time from gathered to going. Zero selects the ordinary departure's short hold.
+ static constexpr double OrdinaryHold=LeaveGo-LeaveGathered;
+ double ShowHold=0;
+ double GatheredHold() const{return FMath::Max(OrdinaryHold,ShowHold);}
+ double ShowAge() const{return Show==1&&Age>LeaveGathered?FMath::Max(LeaveGathered,Age-(GatheredHold()-OrdinaryHold)):Age;}
+ bool DepartureStarted() const{return Show==1&&Age>=LeaveGathered+GatheredHold();}
+ void StartShow(int32 InShow,double X,double Y,double Z,double BearingDeg);
+ // A light's map point and level in a show at T seconds (pure: the self-test asks them). Heading as MapPosition's (Ahead is sin, cos).
+ static FVector ShowAt(int32 InShow,int32 Light,int32 Count,double T,double X,double Y,double Z,double InHeading);
+ static double ShowLevel(int32 InShow,int32 Light,int32 Count,double T);
+ static double HeadingOf(double BearingDeg){return UE_DOUBLE_PI-FMath::DegreesToRadians(BearingDeg);}
+ double Seconds() const { return Show==1?ShowLeaveSeconds+GatheredHold()-OrdinaryHold:Show==2?ShowBackSeconds:bFast?24.:95.; }
  bool Finished() const;
  // Map metres (S47SkyVisitors::WorldPosition): a pure function of the saved pass and its age, never of the view.
  FVector MapPosition(int32 Light) const;
@@ -125,6 +153,57 @@ struct FS47SkyGlint
  static void Looks(double Haze,double Power,double& HaloK,double& HaloGain,double& StreakK,double& StreakGain);
 };
 
+// SELF-TURN-SIGN-20261124 (Tom, night 1: «I didn't see the antennas that turned by themselves either; should the light then come down from
+// the sky?»; s47.array.SelfTurnSign, 1 on, 0 as before): when the array turns by itself (00:41 on night 1, FS47Happenings::TurnFirstArray)
+// a light answers it low in the sky on the same bearing from SARO: Range metres out along the bearing, high enough to stand SkyEl degrees up
+// from SARO's yard (seen higher from the road south of the station), faint and pulsing for HangSeconds, then straight up and out with the
+// low lights' climb, whoosh and boom (FS47OrbAscent). One light on the first of the nine points; never a word about what it is; nothing
+// saved, no attention, no trace, no danger: the danger tiers and the taking gate are untouched. Once per turn. Pure parts here.
+namespace S47SelfTurnSign
+{
+ SIGNAL47_API bool On();
+ inline constexpr double Range=3000.,HangSeconds=30.,FadeIn=3.,PulsePeriod=2.4,LateHours=.25;
+ // Degrees up from SARO: the dishes' elevation plus two, held between four and eight.
+ inline double SkyEl(double DishEl){return FMath::Clamp((FMath::IsFinite(DishEl)?DishEl:4.)+2.,4.,8.);}
+ // Road-local metres (x east, z south) Range out from SARO along Az (degrees from north, clockwise).
+ inline FVector2D At(double SaroX,double SaroZ,double Az){const double R=FMath::DegreesToRadians(Az);return FVector2D(SaroX+FMath::Sin(R)*Range,SaroZ-FMath::Cos(R)*Range);}
+ // Metres over SARO's eye for SkyEl at Range.
+ inline double Height(double DishEl){return Range*FMath::Tan(FMath::DegreesToRadians(SkyEl(DishEl)));}
+ // 0..1 while it hangs: in over FadeIn, a faint slow pulse (0.6 to 1); 0 before.
+ inline double Level(double Age){if(!(Age>=0))return 0.;const double In=FMath::Clamp(Age/FadeIn,0.,1.);return In*(.8+.2*FMath::Sin(2.*UE_DOUBLE_PI*Age/PulsePeriod));}
+ // Whether the sign is due now: on, from the turn's hour (night hours: 24.68 is 00:41) for LateHours, not shown yet, not slept through, and
+ // nothing else holding the night (a danger, an unease, the big night: Busy).
+ inline bool Due(bool bOn,double Hour,double TurnHour,bool bDone,bool bJumped,bool bBusy){return bOn&&FMath::IsFinite(Hour)&&Hour>=TurnHour&&Hour<TurnHour+LateHours&&!bDone&&!bJumped&&!bBusy;}
+ // TURN-LIGHT-20261201 (Tom 1 Dec, night 1 of 0.9.234: «Det var bare flaks at jeg så lyset stige opp mot himmelen da alle arrayene snudde
+ // første natt»; s47.array.TurnLightShow, 1 on, 0 exactly as before). The light's climb was a 2.2 s rise of some 130 m, three kilometres
+ // out, at second 30, on a bearing the player is seldom facing: the glance had shown the dishes at second 1 and was long over. Now the
+ // climb waits for the player (the light keeps hanging and pulsing past HangSeconds until it can be seen from where he stands: out in the
+ // yard, or inside SARO through a window that faces it, the building being the "saro" area; at most WaitMax more), and while the glance
+ // is held back by something passing (a menu, Dale speaking, the camera held, a glance just given: ES47GlanceReady::Wait). Then the glance
+ // takes the view to it as the second half of the array's turn (FS47Glance::Request, bFollowUp: no cooldown, teaching or budget makes it
+ // a cue, nothing counted, held through the climb: S47Glance::FollowShape), aimed AimAt seconds up its climb, and the climb starts as the
+ // view arrives, ClimbK times as long (higher, the same pace), its whoosh and boom as before. Already in the picture, or no glance here at
+ // all (switched off, Camera moments off, reduced motion, driving): the climb at once. The sight is traced every SightEvery seconds.
+ SIGNAL47_API bool ShowOn();
+ inline constexpr double WaitMax=120.,ClimbK=2.,AimAt=1.5,SightEvery=.25;
+ // Pure: whether the climb starts now (the hang is over and the light can be seen from here, or the wait is spent). bShow false: at the hang's end.
+ inline bool ClimbNow(bool bShow,double Age,bool bSight){return FMath::IsFinite(Age)&&Age>=HangSeconds&&(!bShow||bSight||Age>=HangSeconds+WaitMax);}
+ // Pure: what the hanging light does now. Wait (keep hanging), Go (climb now, no glance), Glance (take the view to it, climb as it arrives;
+ // a glance that does not start after all is a Wait until the wait is spent). bInPicture: on the screen now with a clear line.
+ enum class EClimb : uint8 { Wait, Go, Glance };
+ inline EClimb ClimbNext(bool bShow,double Age,bool bSight,bool bInPicture,ES47GlanceReady Ready)
+ {
+  if(!FMath::IsFinite(Age)||Age<HangSeconds)return EClimb::Wait;
+  if(!bShow)return EClimb::Go;
+  const bool bSpent=Age>=HangSeconds+WaitMax;
+  if(!bSight)return bSpent?EClimb::Go:EClimb::Wait;
+  if(bInPicture||Ready==ES47GlanceReady::Never)return EClimb::Go;
+  if(Ready==ES47GlanceReady::Wait)return bSpent?EClimb::Go:EClimb::Wait;
+  return EClimb::Glance;
+ }
+ SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}
+
 class FS47SkyVisitors
 {
 public:
@@ -133,6 +212,7 @@ public:
  void Begin(const S47J::FObj& Saved = nullptr, bool bNewNight = false);
  void Step(double Dt);
  void BeginFreeform(const S47J::FObj& Saved);
+ bool StepFinaleTest(); // true on the frame that changes the session through OpenSave
  void StopFreeform();
  S47J::FObj SaveFreeform() const;
  S47J::FObj Save() const { return State.Save(); }
@@ -150,10 +230,32 @@ public:
  // Lateral and Height (map metres) place it lower or higher in the view: the default is about twenty degrees up.
  bool DevFormation(ES47SkyForm Form,int32 Pace,double Lateral=2600.,double Height=950.);
  void DevFormationStop();
+ // AGENDA-LEAVE-20261125 (S47AlienAgenda::LeaveShowOn): the crew's leaving (S47AlienAgenda::EShow::Leave) or coming back (Back) over SARO's
+ // array now, from SARO or the road. bDev (F10): whatever the night and the switches, nothing kept; else the night's own, kept once
+ // (LeftNight, ReturnedNight, saved). False: not out where it can be seen from (the area), or a show already up. OutAim: the first light.
+ bool StartAgendaShow(int32 InShow,bool bDev,FVector* OutAim=nullptr);
+ double LeaveBearingNow(bool bFreeze=true); // bFreeze false (F10): chosen the same way but not kept
  // The lone high track, the night's 22 percent, now and from where you stand. Only time is asked of it. False: not outdoors in Freeform.
  bool DevHighTrack();
  bool HighTrackOn() const { return FreeformState.Active(); }
+ // AGENDA2-EYES-AWAY-20261124 (F10 "Low lights (orbs)"): one of the crew's eyes out on the land now, at the nearest place that fits
+ // within sight of the player (S47AlienAgenda::EyesAwayFits), sweeping. Nothing saved, no trace, the night's own untouched. False:
+ // not in Freeform out of doors.
+ bool DevEyesAway();
+ // ORB-FLASH-20261124 (F10 "Going up now, with its bang and flash"): the same, three seconds before it climbs out (s47.orb.AscentSound,
+ // AscentFlash): the whoosh, the boom and the flash at the nearest place in sight, for pictures.
+ bool DevEyesAwayLeave();
+ bool EyesAwayOn() const { return Away.bOn; }
+ // ORB-PHOTO-20261125 (S47OrbPhoto, s47.orb.PhotoClaim): the eyes away as the camera's subject: where its point is drawn now (three's
+ // metres), whether it is closing on the player (S47OrbPhoto::Coming) and the clock it came at (one claim a sighting). False: none
+ // shown now, or an F10 one (nothing of those is kept).
+ bool AwayPhoto(FVector& OutAt, bool& bOutComing, double& OutStart) const;
+ // SELF-TURN-SIGN-20261124: the light that answers the array's own turn, on Az (from SARO) with the dishes at El. Indoors: the player was
+ // in a building when it began (for the log). False: switched off, not in Freeform, or nowhere it could be drawn from here (the log says so).
+ bool StartSelfTurnSign(double Az,double El,bool bIndoors);
+ bool SelfTurnSignOn() const { return Sign.bOn; }
  const FS47SkyFormationState& FormationData() const { return Formation; }
+ int32 AgendaLeftNight() const { return LeftNight; } // FINALE-20261201: the night the crew's leaving was shown (saved)
  // What is actually drawn: the registered, visible points' places, in three's metres.
  TArray<FVector> ShownPoints() const;
  // The same points' sprite colours as drawn this frame, for F10's measurements.
@@ -171,6 +273,43 @@ private:
  FString PreviewArea;
  FVector PreviewShift=FVector::ZeroVector; // Freeform: the preview's track, moved to where this player can see it
  FS47SkyFormationState Formation;
+ int32 FinaleWaitSaid=0; // FINALE-20261201: the night the leaving was last said to wait for the player at SARO (the log, once)
+ int32 LeftNight=0; // ALIEN-AGENDA-20261124: the night the lights left on (StepFormation), once a night
+ int32 ReturnedNight=0; // AGENDA2-20261124: the night the lights came back on (StepFormation: 36, 64, ...), once a night
+ // AGENDA-LEAVE-20261125: both saved ("agendaLeft", "agendaBack") so each show is once a save; the receiver's burst once a show
+ bool bShowBurst=false,bRestoreFinaleDishes=false;
+ // N-79 (s47.tension.LeaveYours): the leaving's bearing, chosen at the first use and kept (saved "leaveDeg"; -1 none yet), so that Continue and
+ // the coming back (night 36) go the same way. LeaveBearingNow reads the cvar and the follow log; StartAgendaShow and the finale use it.
+ double LeaveDeg=-1.;
+ // (public: F10 reads what the show used)
+ int32 PlainLeftNight=0,PlainReturnedNight=0; // s47.alien.AgendaLeaveShow 0: AGENDA2-20261124's plain passes, once a session, not saved
+ // AGENDA2-EYES-AWAY-20261124: one of the low lights seen away from SARO (S47AlienAgenda::EyesAwayNight), on the first of the nine points.
+ // Saved: the night one was last shown and the night one is owed to ("eyesShown", "eyesOwed"); the sighting itself is not.
+ struct FAway
+ {
+  bool bOn=false,bDev=false,bSeen=false;
+  double Age=0,Flee=-1,Looking=0,Wait=0,X=0,Z=0,Heading=0;
+  int32 Night=0,ShownNight=0,OwedNight=0,CheckedNight=0;
+  FString Place;
+  // ORB-PHOTO-20261125: the clock it came at, how fast it closes on the player (m/s, smoothed), going up or fleeing, drawn this frame
+  double StartClock=0,PrevDist=-1,Closing=0;
+  bool bLeaving=false,bDrawn=false;
+ } Away;
+ TUniquePtr<FS47StrangeSound> AwaySound;
+ // ORB-ASCENT-20261124: its going up heard (startled, or at its end: a climb in place of the fade)
+ FS47OrbAscent AwayAscent;
+ bool bAwayAscending=false;
+ bool StepEyesAway(double Dt,const FString& Area,bool bOutdoor);
+ // SELF-TURN-SIGN-20261124: the sign's light while it is up (the first point, the eyes away wait), and its own climb
+ // (ClimbAt: the age its climb starts at, -1 while it still waits for the player; SightAt, bSight: the last sight trace's age and answer,
+ // TURN-LIGHT-20261201)
+ struct FSign{bool bOn=false,bSeen=false,bAscending=false,bIndoors=false;double Age=0,Looking=0,X=0,Z=0,Y=0,Az=0,El=0,FromSaro=0,ClimbAt=-1,SightAt=-1;bool bSight=false;};
+ FSign Sign;
+ FS47OrbAscent SignAscent;
+ bool StepSign(double Dt,const FString& Area,bool bOutdoor);
+ void EndSign();
+ bool StartEyesAway(bool bDev);
+ void EndEyesAway();
  void StepFormation(double Dt);
  bool FormationTonight(double Clock);
  void DrawFormation(double Dt,const FString& Area);
@@ -179,6 +318,11 @@ private:
  // One stage's track on the points. Fade and Count for the observation that follows it in Story.
  void DrawTrack(const FS47SkyVisitorState& Track,const FVector& Shift,double Boost,double& Fade,int32& Count);
  TArray<TWeakObjectPtr<UMaterialBillboardComponent>> Points;
+ // FX-LIFT-SKY-20261125 (s47.fx.SkyGlow, S47FxLift.h): an NS_S47_Glow on each point as drawn this frame, read back from its sprite
+ // at the end of Step (whatever drew it), and the sprite's halo and glare colours as the lift last wrote them (so they are lowered once)
+ TUniquePtr<FS47FxGlowPool> Lift;
+ TArray<FLinearColor> LiftWrote;
+ void LiftSync();
  // SKY-FX-20261115: the formation's low drone, heard only when it passes low enough (S47StrangeLight, Sky).
  TUniquePtr<FS47StrangeSound> FormationSound;
  bool bBuilt = false;

@@ -3,7 +3,9 @@
 #include "CoreMinimal.h"
 
 class US47Main;
+class AS47Web;
 class UStaticMeshComponent;
+namespace S47MidnightDressing { class FSwap; }
 
 // GAS-STATION-LIFT-01 (Tom, 11 November: lift the Caliche gas station): bought Cosmos props in the station's shop, a register, a
 // coffee machine, a fire extinguisher, a bin, boxes, a vending machine, a vent and the like, to make the room denser and more real.
@@ -21,7 +23,8 @@ class UStaticMeshComponent;
 class SIGNAL47_API FS47StationDressing
 {
 public:
-	explicit FS47StationDressing(US47Main* Main) : M(Main) {}
+	explicit FS47StationDressing(US47Main* Main);
+	~FS47StationDressing();
 
 	/** Every frame. Builds the pieces the first time the station is there in Freeform; shows them only in Freeform. */
 	void Step();
@@ -52,13 +55,19 @@ public:
 	static FUse Decide(bool bModelHere, bool bHasStandin, bool bStandinHere, bool bWait);
 
 	int32 Shown() const { return Comps.Num(); }
+	UStaticMeshComponent* PlacedModel(FName Id) const;
 
 private:
 	US47Main* M = nullptr;
 	TWeakObjectPtr<UStaticMeshComponent> BuiltFor;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Comps;
+	TMap<FName,TWeakObjectPtr<UStaticMeshComponent>> Models;
 	bool bVisible = false;
 	int32 Builds = 0;
+	// BACKROOMS-3A E3 (s47.look.GasModels.Backroom): the "fridge" piece's cleaner twin, fitted into its bounds when the pieces are built
+	// (wherever they are built, so no wait on PlacedModel while hidden), swapped live with it; stepped with the pieces.
+	TUniquePtr<S47MidnightDressing::FSwap> FridgeSwap;
+	void CleanFridge(AS47Web* W);
 	void Build(UStaticMeshComponent* Station);
 	void SetVisible(bool bOn);
 };

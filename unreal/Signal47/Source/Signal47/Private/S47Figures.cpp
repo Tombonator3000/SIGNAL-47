@@ -11,6 +11,7 @@
 #include "S47Seen.h"
 #include "S47Three.h"
 #include "S47Web.h"
+#include "Engine/World.h"
 
 namespace
 {
@@ -226,7 +227,11 @@ UMaterialInstanceDynamic* FS47Group::Basic(const FLinearColor& Color, const TCHA
 {
 	UMaterialInterface* B = S47Figures::Base(BaseName);
 	if (!B || !Web.IsValid()) return nullptr;
-	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(B, Web.Get());
+	// Groups keep strong references across garbage collection. A Web outer would
+	// retain the outgoing level during OpenLevel, including in a packaged game.
+	const UWorld* Scene = Web->GetWorld();
+	UObject* Outer = Scene && Scene->IsGameWorld() ? static_cast<UObject*>(GetTransientPackage()) : Web.Get();
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(B, Outer);
 	M->SetVectorParameterValue(TEXT("Color"), Color);
 	Mids.Emplace(M);
 	return M;

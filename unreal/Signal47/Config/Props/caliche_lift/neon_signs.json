@@ -1,0 +1,1330 @@
+{
+ "_comment": "Boelge 6 (8. des 2026): neonskilt, lysskilt, prisliste, klistremerker og oppslag. Laget av neon_spec.py + paint_neon.py + lift2_blender.py. Ikke importert og ikke koblet inn: integrasjonsagenten leser denne.",
+ "name": "neon_signs",
+ "cvar": "s47.look.GasModels.NeonSigns",
+ "master_cvar": "s47.look.GasModels",
+ "mode": "Nye objekter (finnes ikke i stasjonen i dag). Bak bryter; verdien 0 = ingen skilt. Ingenting fjernes fra Station.",
+ "unreal_folder": "/Game/CalicheService/Lift/NeonSigns",
+ "source": [
+  "Tools/calicheservice/lift/neon_signs/neon_spec.py",
+  "Tools/calicheservice/lift/neon_signs/paint_neon.py",
+  "Tools/calicheservice/lift/neon_signs/lift2_blender.py"
+ ],
+ "import": "Tools/calicheservice/lift/neon_signs/import_neon_signs.py",
+ "materials": "Tools/calicheservice/lift/neon_signs/materials.json",
+ "exports_dir": "~/scratch-bm/night-20261207/lift/neon_signs/out",
+ "units": "FBX i meter (FBX_SCALE_UNITS). Blender (x,y,z) m -> UE (x,-y,z) cm med import_recipe.import_mesh.",
+ "axes": {
+  "blender": "skiltet vender mot +x; +y er betrakterens hoeyre; z opp. Pivot i opphengspunktet.",
+  "unreal_local": "X = ut av skiltet (mot betrakteren), Y = betrakterens VENSTRE, Z = opp. Plasser paa pivot_three_m med FRotator(0, yaw_unreal, 0) = rotation_ue; yaw 0 vender mot tre +X (forplassen), 180 inn i butikken, -90 mot tre -Z (soer)."
+ },
+ "brands_invented": {
+  "ARROYO": "lager (nytt)",
+  "YUCCA LIGHT": "lettoel (nytt)",
+  "PALOMINO": "sigaretter (Toms merke i gs_labels.py)",
+  "MESA / COYOTE / SILVER SAGE / RANCHO / TUMBLEWEED": "sigaretter paa prislista (Toms merker)",
+  "LUCKY MESA": "skrapelodd (Toms merke)",
+  "BLUE NORTHER": "is (isboksens merke)",
+  "HI-MESA SIGN WORKS": "trafoens merkeskilt (nytt)"
+ },
+ "emission": {
+  "slots": {
+   "M_NeonAmber": "glassroer, egen farge; EmissiveFactor styres per spor (flimmer, blink, av)",
+   "M_NeonBlue": "glassroer, egen farge; EmissiveFactor styres per spor (flimmer, blink, av)",
+   "M_NeonGreen": "glassroer, egen farge; EmissiveFactor styres per spor (flimmer, blink, av)",
+   "M_NeonPink": "glassroer, egen farge; EmissiveFactor styres per spor (flimmer, blink, av)",
+   "M_NeonRed": "glassroer, egen farge; EmissiveFactor styres per spor (flimmer, blink, av)",
+   "M_NeonWhite": "glassroer, egen farge; EmissiveFactor styres per spor (flimmer, blink, av)"
+  },
+  "M_SignLit": "gjennomlyst plast (lysskiltets motiv og urskiva): BC ganget med EmissiveFactor",
+  "defaults": "materials.json: emission_strength 20 paa roerene, 1,6 paa M_SignLit (som brusautomatens M_SodaPanel). Ikke proevd i motoren; juster mot eksponeringen i StepExposure.",
+  "light_hint": "Eevee og Lumen lyser lite fra saa tynne roer: sett ett svakt farget punktlys 7 cm foran hvert skilt per farge (klokka 0,3 m foran, ellers blaaser urskiva ut; forhaandsvisningen bruker 3 W per farge), og la det foelge samme flimmer."
+ },
+ "sight_rule": {
+  "rule": "Nedre to tredeler av hovedrutene i frontvinduet holdes fri (tre Y 6.1425..7.036), og midtfaget (betalingsluka, z 2072.575..2073.425) har ingen skilt. Vindusskiltene er hoeyst 0,41 m hoeye og henger med underkant paa 7.05 eller hoeyere.",
+  "why": "Betjenten maa se kunder ved doera og forplassen gjennom vinduet. Siktlinja fra oeyehoeyde 7.05 bak disken (x -19.3) til pumpene (x -10.25, hoeyde ca. 5.5) krysser glasset paa ca. 6.65, under skiltene.",
+  "window_sign_bottoms_three_y": {
+   "SM_CalicheLift_NeonOpen": {
+    "lowest_point": 7.0715,
+    "lowest_glass_tube": 7.144
+   },
+   "SM_CalicheLift_NeonLager": {
+    "lowest_point": 7.0015,
+    "lowest_glass_tube": 7.113
+   },
+   "SM_CalicheLift_NeonLight": {
+    "lowest_point": 6.9915,
+    "lowest_glass_tube": 7.0816
+   },
+   "SM_CalicheLift_NeonSmokes": {
+    "lowest_point": 7.1215,
+    "lowest_glass_tube": 7.2525
+   }
+  },
+  "window_sign_bottoms_note": "Maalt i meshes.json. Grensen er 7.036. Det eneste som kan gaa under ramma er trekkjedet (1 mm) med kula (9 mm), 5 cm langt."
+ },
+ "parts": [
+  {
+   "mesh": "SM_CalicheLift_NeonOpen",
+   "file": "SM_CalicheLift_NeonOpen.fbx",
+   "lod1_file": "SM_CalicheLift_NeonOpen_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_NeonRed",
+    "M_NeonBlue"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_NeonRed",
+    "M_NeonBlue"
+   ],
+   "emission_slots": [
+    "M_NeonRed",
+    "M_NeonBlue"
+   ],
+   "pivot_three_m": [
+    7983.029,
+    7.4525,
+    2071.175
+   ],
+   "rotation_ue": [
+    0,
+    0,
+    0
+   ],
+   "yaw_blender_deg": 0,
+   "where": "soerfaget i frontvinduet (naermest doera), vendt ut; sugekopper paa glasset",
+   "pivot": "to sugekopper paa glassets innside; pivot midt mellom koppene, i glassplanet",
+   "bounds_local_m": [
+    [
+     -0.1185,
+     -0.333,
+     -0.381
+    ],
+    [
+     0.0,
+     0.31,
+     0.021
+    ]
+   ],
+   "lod_triangles": [
+    2296,
+    926
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": false,
+   "uv_overlap_px_1024": [
+    5858,
+    0.01625537872314453
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_NeonOpen.001": {
+     "tris": 2296,
+     "min_m": [
+      -0.1185000017285347,
+      -0.3330000042915344,
+      -0.38100001215934753
+     ],
+     "max_m": [
+      0.0,
+      0.3100000023841858,
+      0.020999999716877937
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.001",
+      "M_NeonRed.001",
+      "M_NeonBlue.001"
+     ],
+     "bytes": 110828
+    }
+   },
+   "size": [
+    0.62,
+    0.3
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_NeonLager",
+   "file": "SM_CalicheLift_NeonLager.fbx",
+   "lod1_file": "SM_CalicheLift_NeonLager_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_NeonAmber",
+    "M_NeonWhite",
+    "M_NeonRed"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_NeonAmber",
+    "M_NeonWhite",
+    "M_NeonRed"
+   ],
+   "emission_slots": [
+    "M_NeonAmber",
+    "M_NeonWhite",
+    "M_NeonRed"
+   ],
+   "pivot_three_m": [
+    7982.925,
+    7.8425,
+    2072.0875
+   ],
+   "rotation_ue": [
+    0,
+    0,
+    0
+   ],
+   "yaw_blender_deg": 0,
+   "where": "faget soer for betalingsluka, vendt ut; kjetting fra smygets overkant",
+   "pivot": "to kjettinger (0,39 m) fra kroker i smygets overkant; pivot midt mellom krokene",
+   "bounds_local_m": [
+    [
+     -0.0585,
+     -0.37,
+     -0.841
+    ],
+    [
+     0.0368,
+     0.37,
+     0.0018
+    ]
+   ],
+   "lod_triangles": [
+    4774,
+    1998
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": false,
+   "uv_overlap_px_1024": [
+    5207,
+    0.0156402587890625
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_NeonLager.001": {
+     "tris": 4774,
+     "min_m": [
+      -0.05849999934434891,
+      -0.3700000047683716,
+      -0.8410000205039978
+     ],
+     "max_m": [
+      0.03680000081658363,
+      0.3700000047683716,
+      0.0017999999690800905
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.003",
+      "M_NeonAmber.001",
+      "M_NeonWhite.001",
+      "M_NeonRed.003"
+     ],
+     "bytes": 211420
+    }
+   },
+   "size": [
+    0.74,
+    0.4
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_NeonLight",
+   "file": "SM_CalicheLift_NeonLight.fbx",
+   "lod1_file": "SM_CalicheLift_NeonLight_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_NeonBlue",
+    "M_NeonWhite",
+    "M_NeonGreen"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_NeonBlue",
+    "M_NeonWhite",
+    "M_NeonGreen"
+   ],
+   "emission_slots": [
+    "M_NeonBlue",
+    "M_NeonWhite",
+    "M_NeonGreen"
+   ],
+   "pivot_three_m": [
+    7982.925,
+    7.8425,
+    2073.9125
+   ],
+   "rotation_ue": [
+    0,
+    0,
+    0
+   ],
+   "yaw_blender_deg": 0,
+   "where": "faget nord for betalingsluka, vendt ut",
+   "pivot": "to kjettinger (0,39 m); pivot midt mellom krokene",
+   "bounds_local_m": [
+    [
+     -0.0585,
+     -0.33,
+     -0.851
+    ],
+    [
+     0.0368,
+     0.33,
+     0.0018
+    ]
+   ],
+   "lod_triangles": [
+    4384,
+    1730
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": false,
+   "uv_overlap_px_1024": [
+    5207,
+    0.0156402587890625
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_NeonLight.001": {
+     "tris": 4384,
+     "min_m": [
+      -0.05849999934434891,
+      -0.33000001311302185,
+      -0.8510000109672546
+     ],
+     "max_m": [
+      0.03680000081658363,
+      0.33000001311302185,
+      0.0017999999690800905
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.005",
+      "M_NeonBlue.003",
+      "M_NeonWhite.003",
+      "M_NeonGreen.001"
+     ],
+     "bytes": 190444
+    }
+   },
+   "size": [
+    0.66,
+    0.41
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_NeonSmokes",
+   "file": "SM_CalicheLift_NeonSmokes.fbx",
+   "lod1_file": "SM_CalicheLift_NeonSmokes_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_NeonRed",
+    "M_NeonAmber"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_NeonRed",
+    "M_NeonAmber"
+   ],
+   "emission_slots": [
+    "M_NeonRed",
+    "M_NeonAmber"
+   ],
+   "pivot_three_m": [
+    7982.925,
+    7.8425,
+    2074.825
+   ],
+   "rotation_ue": [
+    0,
+    0,
+    0
+   ],
+   "yaw_blender_deg": 0,
+   "where": "nordfaget i frontvinduet, vendt ut",
+   "pivot": "to kjettinger (0,39 m); pivot midt mellom krokene",
+   "bounds_local_m": [
+    [
+     -0.0585,
+     -0.39,
+     -0.721
+    ],
+    [
+     0.0368,
+     0.39,
+     0.0018
+    ]
+   ],
+   "lod_triangles": [
+    3028,
+    1182
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": false,
+   "uv_overlap_px_1024": [
+    5207,
+    0.0223846435546875
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_NeonSmokes.001": {
+     "tris": 3028,
+     "min_m": [
+      -0.05849999934434891,
+      -0.38999998569488525,
+      -0.7210000157356262
+     ],
+     "max_m": [
+      0.03680000081658363,
+      0.38999998569488525,
+      0.0017999999690800905
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.007",
+      "M_NeonRed.005",
+      "M_NeonAmber.003"
+     ],
+     "bytes": 137772
+    }
+   },
+   "size": [
+    0.78,
+    0.28
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_NeonColdBeer",
+   "file": "SM_CalicheLift_NeonColdBeer.fbx",
+   "lod1_file": "SM_CalicheLift_NeonColdBeer_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_NeonBlue",
+    "M_NeonRed",
+    "M_NeonPink"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_NeonBlue",
+    "M_NeonRed",
+    "M_NeonPink"
+   ],
+   "emission_slots": [
+    "M_NeonBlue",
+    "M_NeonRed",
+    "M_NeonPink"
+   ],
+   "pivot_three_m": [
+    7973.85,
+    8.55,
+    2068.8
+   ],
+   "rotation_ue": [
+    0,
+    0,
+    0
+   ],
+   "yaw_blender_deg": 0,
+   "where": "over kjoeleveggen, fra himlingen, vendt mot butikken",
+   "pivot": "to kjettinger (0,25 m) fra kroker i himlingen; pivot midt mellom krokene",
+   "bounds_local_m": [
+    [
+     -0.0585,
+     -0.25,
+     -0.711
+    ],
+    [
+     0.0372,
+     0.25,
+     0.0018
+    ]
+   ],
+   "lod_triangles": [
+    3774,
+    1558
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": false,
+   "uv_overlap_px_1024": [
+    5207,
+    0.015636444091796875
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_NeonColdBeer.001": {
+     "tris": 3774,
+     "min_m": [
+      -0.05849999934434891,
+      -0.25,
+      -0.7110000252723694
+     ],
+     "max_m": [
+      0.03720000013709068,
+      0.25,
+      0.0017999999690800905
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.009",
+      "M_NeonBlue.005",
+      "M_NeonRed.007",
+      "M_NeonPink.001"
+     ],
+     "bytes": 163980
+    }
+   },
+   "size": [
+    0.5,
+    0.41
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_NeonIce",
+   "file": "SM_CalicheLift_NeonIce.fbx",
+   "lod1_file": "SM_CalicheLift_NeonIce_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_NeonWhite",
+    "M_NeonBlue"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_NeonWhite",
+    "M_NeonBlue"
+   ],
+   "emission_slots": [
+    "M_NeonWhite",
+    "M_NeonBlue"
+   ],
+   "pivot_three_m": [
+    7973.85,
+    8.55,
+    2070.7
+   ],
+   "rotation_ue": [
+    0,
+    0,
+    0
+   ],
+   "yaw_blender_deg": 0,
+   "where": "over kjoeleveggen, mot nord",
+   "pivot": "to kjettinger (0,25 m) fra himlingen; pivot midt mellom krokene",
+   "bounds_local_m": [
+    [
+     -0.0585,
+     -0.2,
+     -0.581
+    ],
+    [
+     0.0368,
+     0.2,
+     0.0018
+    ]
+   ],
+   "lod_triangles": [
+    2222,
+    830
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": false,
+   "uv_overlap_px_1024": [
+    5207,
+    0.015636444091796875
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_NeonIce.001": {
+     "tris": 2222,
+     "min_m": [
+      -0.05849999934434891,
+      -0.20000000298023224,
+      -0.5809999704360962
+     ],
+     "max_m": [
+      0.03680000081658363,
+      0.20000000298023224,
+      0.0017999999690800905
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.011",
+      "M_NeonWhite.005",
+      "M_NeonBlue.007"
+     ],
+     "bytes": 105228
+    }
+   },
+   "size": [
+    0.4,
+    0.28
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_NeonCactus",
+   "file": "SM_CalicheLift_NeonCactus.fbx",
+   "lod1_file": "SM_CalicheLift_NeonCactus_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_NeonGreen",
+    "M_NeonPink",
+    "M_NeonAmber",
+    "M_NeonWhite"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_NeonGreen",
+    "M_NeonPink",
+    "M_NeonAmber",
+    "M_NeonWhite"
+   ],
+   "emission_slots": [
+    "M_NeonGreen",
+    "M_NeonPink",
+    "M_NeonAmber",
+    "M_NeonWhite"
+   ],
+   "pivot_three_m": [
+    7973.85,
+    8.55,
+    2069.75
+   ],
+   "rotation_ue": [
+    0,
+    0,
+    0
+   ],
+   "yaw_blender_deg": 0,
+   "where": "over kjoeleveggen, midt paa",
+   "pivot": "to korte kjettinger (0,06 m) fra himlingen; pivot midt mellom krokene",
+   "bounds_local_m": [
+    [
+     -0.0585,
+     -0.25,
+     -0.851
+    ],
+    [
+     0.0372,
+     0.25,
+     0.0018
+    ]
+   ],
+   "lod_triangles": [
+    2906,
+    1078
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": false,
+   "uv_overlap_px_1024": [
+    5207,
+    0.0156402587890625
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_NeonCactus.001": {
+     "tris": 2906,
+     "min_m": [
+      -0.05849999934434891,
+      -0.25,
+      -0.8510000109672546
+     ],
+     "max_m": [
+      0.03720000013709068,
+      0.25,
+      0.0017999999690800905
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.013",
+      "M_NeonGreen.003",
+      "M_NeonPink.003",
+      "M_NeonAmber.005",
+      "M_NeonWhite.007"
+     ],
+     "bytes": 128588
+    }
+   },
+   "size": [
+    0.5,
+    0.74
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_NeonClock",
+   "file": "SM_CalicheLift_NeonClock.fbx",
+   "lod1_file": "SM_CalicheLift_NeonClock_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_SignLit",
+    "M_NeonPink",
+    "M_NeonBlue"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_SignLit",
+    "M_NeonPink",
+    "M_NeonBlue"
+   ],
+   "emission_slots": [
+    "M_SignLit",
+    "M_NeonPink",
+    "M_NeonBlue"
+   ],
+   "pivot_three_m": [
+    7982.795,
+    8.47,
+    2071.9
+   ],
+   "rotation_ue": [
+    0,
+    -180,
+    0
+   ],
+   "yaw_blender_deg": 180,
+   "where": "bak disken: oestveggen over frontvinduet, vendt inn",
+   "pivot": "spiker i veggen; pivot oeverst paa bakkanten, urskivas senter 0,20 m under",
+   "bounds_local_m": [
+    [
+     0.0,
+     -0.2,
+     -0.7001
+    ],
+    [
+     0.066,
+     0.2,
+     0.0
+    ]
+   ],
+   "lod_triangles": [
+    1544,
+    462
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": false,
+   "uv_overlap_px_1024": [
+    0,
+    0.06885910034179688
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_NeonClock.001": {
+     "tris": 1544,
+     "min_m": [
+      -0.0,
+      -0.20000000298023224,
+      -0.7001000046730042
+     ],
+     "max_m": [
+      0.06599999964237213,
+      0.20000000298023224,
+      0.0
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.015",
+      "M_SignLit.001",
+      "M_NeonPink.005",
+      "M_NeonBlue.009"
+     ],
+     "bytes": 78732
+    }
+   },
+   "size": [
+    0.4,
+    0.4
+   ],
+   "centre_local_m": [
+    0.0,
+    0.0,
+    -0.2
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_NeonClockHandH",
+   "file": "SM_CalicheLift_NeonClockHandH.fbx",
+   "lod1_file": "SM_CalicheLift_NeonClockHandH_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns"
+   ],
+   "emission_slots": [],
+   "pivot_three_m": [
+    7982.795,
+    8.27,
+    2071.9
+   ],
+   "rotation_ue": [
+    0,
+    -180,
+    0
+   ],
+   "yaw_blender_deg": 180,
+   "where": "klokkas senter",
+   "pivot": "urskivas senter; viseren peker opp (+Z) i hvile og dreies om lokal X (ut av skiva)",
+   "bounds_local_m": [
+    [
+     0.031,
+     -0.0055,
+     -0.02
+    ],
+    [
+     0.031,
+     0.0055,
+     0.085
+    ]
+   ],
+   "lod_triangles": [
+    2,
+    2
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": true,
+   "uv_overlap_px_1024": [
+    0,
+    0.0011587142944335938
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_NeonClockHandH.001": {
+     "tris": 2,
+     "min_m": [
+      0.03099999949336052,
+      -0.005499999970197678,
+      -0.019999999552965164
+     ],
+     "max_m": [
+      0.03099999949336052,
+      0.005499999970197678,
+      0.08500000089406967
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.017"
+     ],
+     "bytes": 22892
+    }
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_NeonClockHandM",
+   "file": "SM_CalicheLift_NeonClockHandM.fbx",
+   "lod1_file": "SM_CalicheLift_NeonClockHandM_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns"
+   ],
+   "emission_slots": [],
+   "pivot_three_m": [
+    7982.795,
+    8.27,
+    2071.9
+   ],
+   "rotation_ue": [
+    0,
+    -180,
+    0
+   ],
+   "yaw_blender_deg": 180,
+   "where": "klokkas senter",
+   "pivot": "urskivas senter; viseren peker opp (+Z) i hvile og dreies om lokal X (ut av skiva)",
+   "bounds_local_m": [
+    [
+     0.034,
+     -0.004,
+     -0.02
+    ],
+    [
+     0.034,
+     0.004,
+     0.13
+    ]
+   ],
+   "lod_triangles": [
+    2,
+    2
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": true,
+   "uv_overlap_px_1024": [
+    0,
+    0.0011587142944335938
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_NeonClockHandM.001": {
+     "tris": 2,
+     "min_m": [
+      0.03400000184774399,
+      -0.004000000189989805,
+      -0.019999999552965164
+     ],
+     "max_m": [
+      0.03400000184774399,
+      0.004000000189989805,
+      0.12999999523162842
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.019"
+     ],
+     "bytes": 22892
+    }
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_LitBeerSign",
+   "file": "SM_CalicheLift_LitBeerSign.fbx",
+   "lod1_file": "SM_CalicheLift_LitBeerSign_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_SignLit"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns",
+    "M_SignLit"
+   ],
+   "emission_slots": [
+    "M_SignLit"
+   ],
+   "pivot_three_m": [
+    7982.795,
+    8.47,
+    2074.3
+   ],
+   "rotation_ue": [
+    0,
+    -180,
+    0
+   ],
+   "yaw_blender_deg": 180,
+   "where": "bak disken: oestveggen over frontvinduet, vendt inn",
+   "pivot": "to noekkelhull bak; pivot oeverst midt paa bakkanten (veggplanet)",
+   "bounds_local_m": [
+    [
+     0.004,
+     -0.4,
+     -0.74
+    ],
+    [
+     0.11,
+     0.4,
+     0.0
+    ]
+   ],
+   "lod_triangles": [
+    178,
+    44
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": false,
+   "uv_overlap_px_1024": [
+    26172,
+    0.16312885284423828
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_LitBeerSign.001": {
+     "tris": 178,
+     "min_m": [
+      0.004000000189989805,
+      -0.4000000059604645,
+      -0.7400000095367432
+     ],
+     "max_m": [
+      0.10999999940395355,
+      0.4000000059604645,
+      0.0
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.021",
+      "M_SignLit.003"
+     ],
+     "bytes": 34076
+    }
+   },
+   "size": [
+    0.8,
+    0.34,
+    0.11
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_CigPriceBoard",
+   "file": "SM_CalicheLift_CigPriceBoard.fbx",
+   "lod1_file": "SM_CalicheLift_CigPriceBoard_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns"
+   ],
+   "emission_slots": [],
+   "pivot_three_m": [
+    7981.3,
+    8.45,
+    2077.775
+   ],
+   "rotation_ue": [
+    0,
+    -90,
+    0
+   ],
+   "yaw_blender_deg": 90,
+   "where": "bak disken: nordveggen over sigaretthylla, vendt mot soer",
+   "pivot": "to skruer i veggen; pivot oeverst midt paa bakkanten (veggplanet)",
+   "bounds_local_m": [
+    [
+     0.0,
+     -0.28,
+     -0.72
+    ],
+    [
+     0.028,
+     0.28,
+     0.0
+    ]
+   ],
+   "lod_triangles": [
+    90,
+    42
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": false,
+   "uv_overlap_px_1024": [
+    15180,
+    0.20155906677246094
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_CigPriceBoard.001": {
+     "tris": 90,
+     "min_m": [
+      -0.0,
+      -0.2800000011920929,
+      -0.7200000286102295
+     ],
+     "max_m": [
+      0.02800000086426735,
+      0.2800000011920929,
+      0.0
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.023"
+     ],
+     "bytes": 25356
+    }
+   },
+   "size": [
+    0.56,
+    0.72,
+    0.028
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_DoorDecals",
+   "file": "SM_CalicheLift_DoorDecals.fbx",
+   "lod1_file": "SM_CalicheLift_DoorDecals_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns"
+   ],
+   "emission_slots": [],
+   "pivot_three_m": [
+    7983.0775,
+    5.4455,
+    2066.65
+   ],
+   "rotation_ue": [
+    0,
+    0,
+    0
+   ],
+   "yaw_blender_deg": 0,
+   "where": "paa inngangsdoeras blad (samme transform som SM_CalicheLift_DoorFrontLeaf)",
+   "pivot": "limt paa innsiden av doerglasset, leses utenfra; pivot = bladets hengselpunkt paa gulvet",
+   "bounds_local_m": [
+    [
+     -0.0045,
+     -0.964,
+     0.5823
+    ],
+    [
+     -0.004,
+     -0.173,
+     0.8804
+    ]
+   ],
+   "lod_triangles": [
+    24,
+    24
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": true,
+   "uv_overlap_px_1024": [
+    900,
+    0.08450698852539062
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_DoorDecals.001": {
+     "tris": 24,
+     "min_m": [
+      -0.0044999998062849045,
+      -0.9639999866485596,
+      0.5823000073432922
+     ],
+     "max_m": [
+      -0.004000000189989805,
+      -0.17299999296665192,
+      0.8804000020027161
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.025"
+     ],
+     "bytes": 24252
+    }
+   },
+   "follows": "SM_CalicheLift_DoorFrontLeaf"
+  },
+  {
+   "mesh": "SM_CalicheLift_IdNotice",
+   "file": "SM_CalicheLift_IdNotice.fbx",
+   "lod1_file": "SM_CalicheLift_IdNotice_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns"
+   ],
+   "emission_slots": [],
+   "pivot_three_m": [
+    7979.194,
+    7.5055,
+    2072.7
+   ],
+   "rotation_ue": [
+    0,
+    -180,
+    0
+   ],
+   "yaw_blender_deg": 180,
+   "where": "paa sigarettkassas front over disken, ved Toms MUST BE 18-kort, vendt mot kunden",
+   "pivot": "en skrue i veggen; pivot oeverst midt paa bakkanten",
+   "bounds_local_m": [
+    [
+     0.0,
+     -0.15,
+     -0.38
+    ],
+    [
+     0.0125,
+     0.15,
+     0.0
+    ]
+   ],
+   "lod_triangles": [
+    30,
+    14
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": false,
+   "uv_overlap_px_1024": [
+    0,
+    0.09463214874267578
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_IdNotice.001": {
+     "tris": 30,
+     "min_m": [
+      -0.0,
+      -0.15000000596046448,
+      -0.3799999952316284
+     ],
+     "max_m": [
+      0.012500000186264515,
+      0.15000000596046448,
+      0.0
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.027"
+     ],
+     "bytes": 23724
+    }
+   },
+   "size": [
+    0.3,
+    0.38
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_HeightStrip",
+   "file": "SM_CalicheLift_HeightStrip.fbx",
+   "lod1_file": "SM_CalicheLift_HeightStrip_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_NeonSigns"
+   ],
+   "material_slots": [
+    "M_CalicheLift_NeonSigns"
+   ],
+   "emission_slots": [],
+   "pivot_three_m": [
+    7982.779,
+    5.4455,
+    2067.785
+   ],
+   "rotation_ue": [
+    0,
+    -180,
+    0
+   ],
+   "yaw_blender_deg": 180,
+   "where": "paa listverket ved inngangsdoeras laaskant, inne, vendt inn i butikken",
+   "pivot": "teip paa doerkarmens innside; pivot paa gulvet under stripa. Stripa dekker 1,30 til 2,05 m over gulvet (4 ft 6 in til 6 ft 6 in).",
+   "bounds_local_m": [
+    [
+     0.001,
+     -0.025,
+     1.3
+    ],
+    [
+     0.001,
+     0.025,
+     2.05
+    ]
+   ],
+   "lod_triangles": [
+    2,
+    2
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": false,
+   "uv_overlap_px_1024": [
+    0,
+    0.014862060546875
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_HeightStrip.001": {
+     "tris": 2,
+     "min_m": [
+      0.0010000000474974513,
+      -0.02500000037252903,
+      1.2999999523162842
+     ],
+     "max_m": [
+      0.0010000000474974513,
+      0.02500000037252903,
+      2.049999952316284
+     ],
+     "slots": [
+      "M_CalicheLift_NeonSigns.029"
+     ],
+     "bytes": 22892
+    }
+   },
+   "size": [
+    0.05,
+    0.75
+   ]
+  }
+ ],
+ "textures": {
+  "set": "T_CalicheLift_NeonSigns",
+  "resolution": 2048,
+  "px_per_m": "1024 paa rammer og hus; 1500 til 2000 paa trykk",
+  "atlas_fill": 0.666,
+  "files": {
+   "base_color": "T_CalicheLift_NeonSigns_BC.png",
+   "normal_opengl": "T_CalicheLift_NeonSigns_N.png",
+   "normal_directx": "T_CalicheLift_NeonSigns_N_DX.png",
+   "roughness": "T_CalicheLift_NeonSigns_R.png",
+   "metallic": "T_CalicheLift_NeonSigns_M.png"
+  },
+  "shared_uv": "Smaadeler (rammestag, kjetting, ledning, stoetter, svartmalte roer) deler smaa fargefelt i atlaset med vilje. Glassroerene har UV i ett punkt (ensfargede materialer).",
+  "text_painted": [
+   ".89",
+   ".90",
+   ".95",
+   ".99",
+   "12",
+   "1965",
+   "1968",
+   "3",
+   "4'6\"",
+   "5'0\"",
+   "5'6\"",
+   "6",
+   "6'0\"",
+   "6'6\"",
+   "8.45",
+   "8.65",
+   "8.9",
+   "8.95",
+   "9",
+   "9.25",
+   "AFTER DARK",
+   "ALL PRICES INCLUDE STATE TAX",
+   "Arroyo",
+   "BAG ICE SOLD HERE",
+   "BEER",
+   "BLUE NORTHER",
+   "BREWED SLOW IN THE HIGH DESERT",
+   "BUY SOMETHING OR MOVE ALONG",
+   "CARTON",
+   "CIGARETTES",
+   "CLERK CANNOT OPEN SAFE",
+   "COLD HERE",
+   "COYOTE",
+   "Don't take it personal.",
+   "EVERY TIME",
+   "FILTER KINGS",
+   "FILTERS",
+   "GOLD LAGER",
+   "HI-MESA SIGN WORKS",
+   "I.D.",
+   "ICE",
+   "INDOOR USE ONLY  •  PULL CHAIN ON/OFF",
+   "IT'S ARROYO TIME",
+   "KINGS",
+   "LIGHTS 100s",
+   "LUCKY MESA",
+   "MENTHOL",
+   "MESA",
+   "MUST BE 18  •  WE CHECK I.D.",
+   "NEON TRANSFORMER  120V 60HZ  SEC 6000V 30MA",
+   "NO BILLS OVER $20",
+   "NO I.D.  NO SALE.",
+   "NO LOITERING",
+   "NON-FILTER",
+   "PACK",
+   "PALOMINO",
+   "RANCHO",
+   "RICH TOBACCO TASTE",
+   "SCRATCH & WIN",
+   "SILVER SAGE",
+   "SMOKES & CHEW",
+   "THE MANAGEMENT  •  CALICHE MOTOR SERVICE",
+   "TICKETS SOLD HERE",
+   "TIME LOCK  •  10 MINUTE DELAY",
+   "TODAY'S DATE IN",
+   "TUMBLEWEED",
+   "WE CHECK",
+   "We ask everybody. Every time.",
+   "YOU MUST HAVE BEEN BORN ON OR BEFORE"
+  ]
+ },
+ "totals": {
+  "lod_triangles": [
+   25256,
+   9894
+  ],
+  "budget_lod0": 30000
+ },
+ "strip": [],
+ "strip_note": "Ingenting fjernes fra Station. Vindusskiltene forutsetter storefront-settet (de henger i smyget bak den nye karmen); med dagens hvite karm maa de flyttes 3 cm inn (tre X 7982.90).",
+ "check": [
+  "Ikke proevd i spillet.",
+  "Over kjoeleveggen: se at skiltene ikke treffer lysroersarmaturene i himlingen (tube_fixture) eller kjoelerens overskriftskasse; flytt i Z om noedvendig.",
+  "Oestveggen over vinduet (klokke og lysskilt): Toms kilde har smaa kort og skilt paa veggene; se at de ikke overlapper.",
+  "Klistremerkene ligger 4 mm innenfor bladets midtplan; doors-settets glass kan ligge annerledes (z-kamp eller synlig glippe)."
+ ]
+}

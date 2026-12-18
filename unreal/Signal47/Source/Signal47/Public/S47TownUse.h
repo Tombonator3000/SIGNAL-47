@@ -41,7 +41,7 @@ public:
 	// When each is open, by the hour of the day (0 to 24).
 	static bool OpenAt(const FString& Counter, double Hour);
 	static FString HoursOf(const FString& Counter);
-	// TOWN-SHOPS-20261114: the name over each counter ("CALICHE FEED & HARDWARE").
+	// TOWN-SHOPS-20261114: the name over each counter ("CALICHE FEED & SEED").
 	static FString TitleOf(const FString& Counter);
 
 	// What the town has seen: "lure", "spaceman", "postcard", "sold_odd", "tour", "map". FS47RadioTips' "shop:" lines need these.
@@ -81,6 +81,7 @@ private:
 	bool bLive = false;
 	TWeakObjectPtr<AS47Web> Scene;
 	bool bBuilt = false, bMap = false;
+	int32 RemodelWaits = 0; // TOWN-REMODEL-20261118: Build's tries while S47CalicheAccess::Init has not run for this world
 	TSet<FString> Flags;
 	TSet<FString> SoldPrints;
 	int32 TourDay = 0, SoldDay = 0, SoldToday = 0, Postcards = 0;
@@ -111,7 +112,8 @@ private:
 	double Hour() const;
 	int32 Night() const;
 	bool InTown() const;
-	FString TipRows(TArray<TSharedRef<SWidget>>& Rows, bool bPhone);
+	// bTape: the request line got Earl's machine (TOWN-USE-20261123): what he left for SARO is a second message on the tape.
+	FString TipRows(TArray<TSharedRef<SWidget>>& Rows, bool bPhone, bool bTape = false);
 	void SellRows(TArray<TSharedRef<SWidget>>& Rows);
 	bool SellCopy(const FString& PhotoId);
 	bool Tour();

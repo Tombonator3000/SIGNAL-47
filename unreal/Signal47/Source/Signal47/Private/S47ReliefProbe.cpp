@@ -1,6 +1,8 @@
 #include "S47ReliefProbe.h"
+#include "S47CountyMap.h"
 #include "S47Drive.h"
 #include "S47FarmWorld.h"
+#include "S47FarmLights.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47FreeformTerrain.h"
@@ -19,11 +21,14 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/Level.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/Actor.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInterface.h"
@@ -208,6 +213,62 @@ namespace
 		UE_LOG(LogS47ReliefProbe, Display, TEXT("S47: relief probe: %s"), *Line);
 		ReliefRun.Lines.Add(Line);
 	}
+#if WITH_EDITOR
+	// Only the identity map is authoritative. The hidden SARO/Station terrain projections can share actor GUIDs.
+	bool Plant175(AS47Web* Web, int32 I)
+	{
+		UWorld* World = Web->GetWorld();
+		const bool Grass = (I & 1) != 0;
+		const FString Package = Grass ? TEXT("/Game/Signal47/Maps/Caliche_TerrainRoads") : FString(S47CountyMap::Art);
+		const FString Guid = Grass ? TEXT("01A2674530CF780FBCCF63734F9FECAE") : TEXT("01A25C707B24770FB45E6801340B40D2");
+		if (!World || !S47CountyMap::IsCountyE(World)
+			|| Web->Area() != (Grass ? TEXT("diner") : TEXT("saro"))) return false;
+		AActor* Owner = nullptr;
+		int32 Levels = 0;
+		for (ULevel* L : World->GetLevels()) if (IsValid(L) && L->bIsVisible && L->GetOutermost()->GetName() == Package)
+		{
+			++Levels;
+			for (AActor* A : L->Actors) if (IsValid(A) && A->GetActorGuid().ToString() == Guid)
+			{
+				if (Owner) return false;
+				Owner = A;
+			}
+		}
+		if (Levels != 1 || !Owner || Owner->IsHidden() || Owner->GetWorld() != World) return false;
+		TInlineComponentArray<UStaticMeshComponent*> Parts(Owner);
+		if (Parts.Num() != 1) return false;
+		UStaticMeshComponent* C = Parts[0];
+		if (!IsValid(C) || !C->IsRegistered() || !C->IsVisible() || C->bHiddenInGame || !C->GetStaticMesh()
+			|| C->GetCollisionEnabled() != ECollisionEnabled::NoCollision || !C->GetMaterial(0)) return false;
+		const auto* H = Cast<UHierarchicalInstancedStaticMeshComponent>(C);
+		FTransform Pose = C->GetComponentTransform();
+		if (Grass)
+		{
+			if (!H || H->GetInstanceCount() != 198 || !H->bHasPerInstanceHitProxies || H->InstancingRandomSeed != 231567652
+				|| !Owner->ActorHasTag(TEXT("S47Scope.SharedLandscape")) || !Pose.Equals(FTransform(FVector(800000,0,0)),.001)
+				|| C->GetStaticMesh()->GetPathName() != TEXT("/Game/Licensed/RouteNature/Meshes/SM_RN_DryGrass_A.SM_RN_DryGrass_A")
+				|| !H->GetInstanceTransform(2, Pose, true) || !H->GetInstancesOverlappingSphere(Pose.GetLocation(), 5.f, true).Contains(2)) return false;
+			for (int32 J = 0; J < 198; ++J) if (J != 2)
+			{
+				FTransform Other;
+				if (!H->GetInstanceTransform(J, Other, true) || Other.GetLocation().Equals(Pose.GetLocation(), .05)
+					|| Other.GetLocation().Equals(Pose.GetLocation()-FVector(25,0,0), .05)) return false;
+			}
+		}
+		else if (H || C != Owner->GetRootComponent() || C->GetStaticMesh()->GetPathName() != TEXT("/Game/DesertPlants/SM_DP_Yucca_A.SM_DP_Yucca_A")
+			|| C->GetMaterial(0)->GetPathName() != TEXT("/Game/DesertPlants/Materials/MI_DP_Yucca.MI_DP_Yucca")) return false;
+		const FVector Expected = Grass ? FVector(794735.248,90680.311,-255.911) : FVector(4200.,-300.,-58.);
+		const FQuat Rot = Grass ? FQuat(0,0,.91564,-.40199) : FQuat(0,0,.469699,.8828266);
+		const float Draw = C->GetLastRenderTimeOnScreen();
+		const double Age = World->GetTimeSeconds() - Draw;
+		const bool Ok = Draw > 0 && Age >= -.01 && Age < 1. && Pose.GetLocation().Equals(Expected,.02)
+			&& Pose.GetScale3D().Equals(FVector(Grass ? .76 : 1.044511),.0001) && Pose.GetRotation().Equals(Rot,.0001);
+		// Draw is component-level for HISM, not a pixel test of instance 2.
+		ProbeLine(FString::Printf(TEXT("plant175 i=%d guid=%s index=%d count=%d xyz=%.5f,%.5f,%.5f componentAge=%.6f ok=%d"),
+			I,*Guid,Grass?2:-1,H?H->GetInstanceCount():1,Pose.GetLocation().X,Pose.GetLocation().Y,Pose.GetLocation().Z,Age,int32(Ok)));
+		return Ok;
+	}
+#endif
 	void ProbeCheck(bool bPass, const FString& What)
 	{
 		ProbeLine(FString(bPass ? TEXT("PASS ") : TEXT("FAIL ")) + What);
@@ -269,8 +330,40 @@ namespace
 	{
 		const FCollisionQueryParams Query(SCENE_QUERY_STAT(S47ReliefProbeGround), true);
 		bool bFound = false;
+		if (W && W->HasBakedTerrainRoads())
+		{
+			TArray<ULevel*> Levels;
+			W->CollectLoadedTerrainRoadsLevels(Levels, true);
+			for (ULevel* Level : Levels)
+			{
+				if (!Level) continue;
+				for (AActor* Actor : Level->Actors)
+				{
+					if (!Actor) continue;
+					const FString ActorName = Actor->GetName();
+					TInlineComponentArray<UStaticMeshComponent*> Comps;
+					Actor->GetComponents(Comps);
+					for (UStaticMeshComponent* C : Comps)
+					{
+						if (!C || !C->IsRegistered() || !C->GetStaticMesh() || C->IsA<UInstancedStaticMeshComponent>()) continue;
+						const FString MeshName = C->GetStaticMesh()->GetName();
+						const bool bGround = MeshName.Contains(TEXT("SM_FF_Ground_Road")) || MeshName.Contains(TEXT("SM_FF_Ground_Saro"))
+							|| ActorName.Contains(TEXT("saroCorridorGround")) || MeshName.Contains(TEXT("saroCorridorGround"))
+							|| ActorName.Contains(TEXT("RoadGround")) || ActorName.Contains(TEXT("SaroGround"))
+							|| MeshName.Contains(TEXT("SM_Baked_Caliche_TerrainRoads_"));
+						if (!bGround) continue;
+						FHitResult Ray;
+						if (!C->LineTraceComponent(Ray, S47Three::ToUE(FVector(At.X, Floor + 40, At.Z)), S47Three::ToUE(FVector(At.X, Floor - 40, At.Z)), Query)) continue;
+						const double Y = Ray.ImpactPoint.Z / 100.0;
+						if (!bFound || FMath::Abs(Y - Floor) < FMath::Abs(Out - Floor)) Out = Y;
+						bFound = true;
+					}
+				}
+			}
+		}
 		for (const int32 Part : { 1242, 7, 953 })
 		{
+			if (W->IsDetachedBakedTerrainNode(Part)) continue;
 			const FS47WebNode* N = W->Node(Part);
 			UPrimitiveComponent* C = N ? Cast<UPrimitiveComponent>(N->Comp.Get()) : nullptr;
 			FHitResult Ray;
@@ -306,7 +399,8 @@ namespace
 		ProbeLine(FString::Printf(TEXT("under %s: %d:%s"), *Shot, Count, *Found));
 	}
 	// The relief mesh itself against the floor, one component, at random points where the table is live.
-	void ProbeMesh(const TCHAR* Name, UStaticMeshComponent* Comp, const FVector2D& ToRoad, TFunctionRef<bool(FRandomStream&, FVector&, double&)> NextPoint)
+	// Limit, when given, holds everywhere in place of ProbeLimitAt's two.
+	void ProbeMesh(const TCHAR* Name, UStaticMeshComponent* Comp, const FVector2D& ToRoad, TFunctionRef<bool(FRandomStream&, FVector&, double&)> NextPoint, double Limit = 0)
 	{
 		if (!Comp) { ProbeCheck(false, FString::Printf(TEXT("%s ground has no component"), Name)); return; }
 		FRandomStream Random(47203);
@@ -320,25 +414,32 @@ namespace
 			++Tested;
 			FHitResult Hit;
 			if (!Comp->LineTraceComponent(Hit, S47Three::ToUE(FVector(At.X, Floor + 3, At.Z)), S47Three::ToUE(FVector(At.X, Floor - 6, At.Z)), Query)) { ++Missed; continue; }
-			const double Rx = At.X + ToRoad.X, Rz = At.Z + ToRoad.Y, Signed = Hit.ImpactPoint.Z / 100.0 - Floor, Off = FMath::Abs(Signed), Limit = ProbeLimitAt(Rx, Rz);
-			if (Off >= Limit) { if (Limit < ReliefProbeFarLimit) ++OverNear; else ++OverFar; }
+			const double Rx = At.X + ToRoad.X, Rz = At.Z + ToRoad.Y, Signed = Hit.ImpactPoint.Z / 100.0 - Floor, Off = FMath::Abs(Signed), Here = Limit > 0 ? Limit : ProbeLimitAt(Rx, Rz);
+			if (Off >= Here) { if (Here < ReliefProbeFarLimit) ++OverNear; else ++OverFar; }
 			if (Off >= Largest) { Largest = Off; LargestX = Rx; LargestZ = Rz; LargestY = Signed; }
 		}
-		ProbeCheck(Tested > 100 && Missed == 0 && OverNear + OverFar == 0, FString::Printf(TEXT("%s mesh against the floor: %d points on live ground, %d with no mesh, largest %.3f m (mesh minus floor %.3f) at road %.1f %.1f, %d past %.2f m near the roads and the site, %d past %.2f m further out"), Name, Tested, Missed, Largest, LargestY, LargestX, LargestZ, OverNear, ReliefProbeLimit, OverFar, ReliefProbeFarLimit));
+		ProbeCheck(Tested > 100 && Missed == 0 && OverNear + OverFar == 0, FString::Printf(TEXT("%s mesh against the floor: %d points on live ground, %d with no mesh, largest %.3f m (mesh minus floor %.3f) at road %.1f %.1f, %d past %.2f m near the roads and the site, %d past %.2f m further out"), Name, Tested, Missed, Largest, LargestY, LargestX, LargestZ, OverNear, Limit > 0 ? Limit : ReliefProbeLimit, OverFar, ReliefProbeFarLimit));
 	}
 	void ProbeMeshes(US47Main* M)
 	{
 		AS47Web* W = M->Web.Get();
+		const bool bRoadBaked = W->HasBakedTerrainRoads() && W->IsDetachedBakedTerrainNode(1242);
+		const bool bSaroBaked = W->HasBakedTerrainRoads() && W->IsDetachedBakedTerrainNode(7);
+		const FString SavedArea = W->AreaName();
+		if (bRoadBaked && SavedArea != TEXT("road") && SavedArea != TEXT("diner")) W->Enter(TEXT("road"));
 		const FS47WebNode* RoadNode = W->Node(1242);
-		const FS47WebNode* SaroNode = W->Node(7);
-		ProbeMesh(TEXT("road"), RoadNode ? Cast<UStaticMeshComponent>(RoadNode->Comp.Get()) : nullptr, FVector2D(-8000, 0), [](FRandomStream& Random, FVector& At, double& Floor)
+		UStaticMeshComponent* RoadComp = bRoadBaked ? Cast<UStaticMeshComponent>(W->BakedTerrainGroundForArea(TEXT("road"))) : (RoadNode ? Cast<UStaticMeshComponent>(RoadNode->Comp.Get()) : nullptr);
+		ProbeMesh(TEXT("road"), RoadComp, FVector2D(-8000, 0), [](FRandomStream& Random, FVector& At, double& Floor)
 		{
 			const double X = Random.FRandRange(-2900.f, 2200.f), Z = Random.FRandRange(-2600.f, 4300.f);
 			if (FMath::Abs(S47Relief::Sample(X, Z)) < ReliefProbeLive) return false;
 			At = FVector(X + 8000, 0, Z); Floor = S47RoadTerrain::SurfaceY(X, Z) - S47Relief::HillLift(X, Z);
 			return true;
 		});
-		UStaticMeshComponent* SaroComp = SaroNode ? Cast<UStaticMeshComponent>(SaroNode->Comp.Get()) : nullptr;
+		if (bSaroBaked && W->AreaName() != TEXT("saro")) W->Enter(TEXT("saro"));
+		else if (bRoadBaked && !bSaroBaked && W->AreaName() != SavedArea) W->Enter(SavedArea);
+		const FS47WebNode* SaroNode = W->Node(7);
+		UStaticMeshComponent* SaroComp = bSaroBaked ? Cast<UStaticMeshComponent>(W->BakedTerrainGroundForArea(TEXT("saro"))) : (SaroNode ? Cast<UStaticMeshComponent>(SaroNode->Comp.Get()) : nullptr);
 		const FBox Ring = SaroComp ? SaroComp->Bounds.GetBox() : FBox(ForceInit);
 		const double Reach = SaroComp ? FMath::Min(Ring.GetExtent().X, Ring.GetExtent().Y) * .9 / 100 : 0;
 		const FVector Middle = SaroComp ? S47Three::ToThree(Ring.GetCenter()) : FVector::ZeroVector;
@@ -350,6 +451,17 @@ namespace
 			At = FVector(X, 0, Z); Floor = S47GroundCover::SaroLand(X, Z);
 			return true;
 		});
+		// TERRAIN-20261107-01: north of the antenna field (past ARRAY_FLAT's north side, z -521 in SARO's terms, and 40 m to either
+		// side of it), where the ring once lay up to 0.83 m under the floor and 17 of 3000 points stood over the limit. The walked
+		// land there is eased onto SaroLand (build_mesh.py saro_open); it has to hold to 0.1 m.
+		ProbeMesh(TEXT("SARO north of the array"), SaroComp, FVector2D(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z), [](FRandomStream& Random, FVector& At, double& Floor)
+		{
+			const double X = Random.FRandRange(-336.f, 316.f), Z = Random.FRandRange(-700.f, -521.f);
+			if (FMath::Abs(S47Relief::Sample(X + S47Geo::SARO_IN_ROAD.X, Z + S47Geo::SARO_IN_ROAD.Z)) < ReliefProbeLive) return false;
+			At = FVector(X, 0, Z); Floor = S47GroundCover::SaroLand(X, Z);
+			return true;
+		}, .1);
+		if (W->AreaName() != SavedArea) W->Enter(SavedArea);
 	}
 	int32 ProbeHourCount()
 	{
@@ -696,6 +808,22 @@ namespace S47ReliefProbe
 
 		if (R.Phase == 0)
 		{
+			if (FParse::Param(FCommandLine::Get(), TEXT("S47YardPlacement")))
+			{
+#if WITH_EDITOR
+				if (!R.bFile || FileViews.Num()!=3 || R.bOpen || R.bRamp || R.bEdgeOnly) return ProbeFinish(TEXT("yard placement requires three file views"));
+#else
+				return ProbeFinish(TEXT("yard placement requires editor"));
+#endif
+			}
+			if (FParse::Param(FCommandLine::Get(), TEXT("S47Plant175")))
+			{
+#if WITH_EDITOR
+				if (!R.bFile || FileViews.Num()!=4 || R.bOpen || R.bRamp || R.bEdgeOnly) return ProbeFinish(TEXT("plant175 requires four file views"));
+#else
+				return ProbeFinish(TEXT("plant175 requires editor"));
+#endif
+			}
 			if (R.Now < 2) return true;
 			if (!S47FreeformTerrain::IsOn(W) || !S47Relief::Active()) return ProbeFinish(TEXT("the relief is not on: see S47FreeformTerrain's line in the log"));
 			TArray<FString> Lines;
@@ -916,7 +1044,8 @@ namespace S47ReliefProbe
 				// The land itself; the truck's own parts take the Visibility channel like everything of the web's (S47Web BuildNode).
 				// Cab->Pos.Y stays 0 through a drive: the body's height is in the truck's pose.
 				const FS47WebNode* LandNode = W->Node(1242);
-				ProbeSample(M, Cab->Pos, Floor, LandNode ? Cast<UPrimitiveComponent>(LandNode->Comp.Get()) : nullptr);
+				UPrimitiveComponent* LandComp = (W->HasBakedTerrainRoads() && W->IsDetachedBakedTerrainNode(1242) && W->AreaName() != TEXT("saro")) ? W->BakedTerrainGroundForArea(W->AreaName()) : (LandNode ? Cast<UPrimitiveComponent>(LandNode->Comp.Get()) : nullptr);
+				ProbeSample(M, Cab->Pos, Floor, LandComp);
 				if (const FS47Truck* Riding = Life->TruckHere()) R.TruckOff = FMath::Max(R.TruckOff, FMath::Abs(Riding->Position.Y - Floor));
 				FHitResult Top;
 				const FCollisionQueryParams TopQuery(SCENE_QUERY_STAT(S47ReliefProbeTop), true);
@@ -999,6 +1128,12 @@ namespace S47ReliefProbe
 			if (R.Now - R.Since > 1) { R.FrameSum += Dt; R.FrameMost = FMath::Max(R.FrameMost, double(Dt)); ++R.FrameCount; }
 			if (R.Now - R.Since < 2.5) return true;
 			const FReliefView& View = ProbeViewAt(R.ViewAt);
+#if WITH_EDITOR
+			if (FParse::Param(FCommandLine::Get(), TEXT("S47YardPlacement")) && (!R.bFile || Life->Area != View.Area || !S47FarmLights::CheckYardPlacement(M, R.ViewAt)))
+				return ProbeFinish(TEXT("yard lamp ownership, pose or lighting"));
+			if (FParse::Param(FCommandLine::Get(), TEXT("S47Plant175")) && (Life->Area != View.Area || !Plant175(W,R.ViewAt)))
+				return ProbeFinish(TEXT("plant175 ownership, pose or rendering"));
+#endif
 			const int32 Hour = FMath::FloorToInt(ProbeHourAt(R.HourAt));
 			const FString Shot = R.bFile ? FString(View.Name) + TEXT(".png") : R.bRamp ? FString::Printf(TEXT("relief-%02d%02d-%s.png"), RampMinutes[R.HourAt] / 60, RampMinutes[R.HourAt] % 60, View.Name) : FString::Printf(TEXT("relief-%02d-%s.png"), Hour, View.Name);
 			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("AlbumTest") / Shot, true, false);

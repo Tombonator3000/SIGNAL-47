@@ -1,0 +1,21 @@
+{
+ "version": 1,
+ "note_nb": "Godtatte ASR-avvik for Earl i byen (radiohost_weathered, 18. november), bundet til takens sha256. Bare homofoner og apostrof, som i ../asr-review.json. Ikke lyttet (UNVERIFIED).",
+ "cues": {
+  "TW_calls_1": {
+   "sha256": "d8ef33fe691e723d171e1a938a51c88dc8b50baf263c51eb9d8ff18531f7ed58",
+   "asr": "Lights mostly cattle some night's engines.",
+   "verdict": "accepted: ASR punctuation and plural: \"some nights. Engines\" written \"some night's engines\" (apostrophe only, same words)"
+  },
+  "TW_tape_1": {
+   "sha256": "323f187ebafd2a17b7ca99b0a6360f7d97915e8a1efc2dbcac18ffa2cd810373",
+   "asr": "Everyone on Real, 12 years of them.",
+   "verdict": "accepted: homophones: \"Every one, on reel\" written \"Everyone on Real\" (every one/everyone, reel/real), the number as digits"
+  },
+  "TW_tape_4": {
+   "sha256": "ee36d9a4fc975fed869107b68f6224fa8ff220578a0d9ae701f47bf32171990e",
+   "asr": "Records Ending.",
+   "verdict": "accepted: ASR drops the apostrophe: \"Record's\" written \"Records\" (as NL_h13_host)"
+  }
+ }
+}

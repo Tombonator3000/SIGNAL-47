@@ -1,1082 +1,279 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 17. november 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 13. desember 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
-## Installert 17. november kl. 17:17 (d98): versjon 0.9.98, `2ad7bced` på `claude/freeform-20261112`
+[Overleveringen for bonusmodusene](../CURRENT_HANDOFF.md) samler spillflyt, innhold, testgrunnlag og åpne punkter for Caliche Night Shift og Dead Air County.
 
-Pakket, røyktestet som kandidat og installert (selvtest OK, 6706 kontroller) på **rask vei**: flettegaten kjørte bygg og selvtest. Mottakerprøven, bevisprøven, regresjonen og normalreisen er ikke kjørt på d98; de kjøres én gang om kvelden. Ikke spilt av Tom.
+**Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-- **Gratis lydopptak (SFX-FREE):** tolv lydgrupper, 36 CC0-klipp, i stedet for egne syntetiske lyder: bilalarm, banking, generator, telex-motor, torden, lastebil på hovedveien, transformatordur, kontaktor, geigerteller, kameralukker, metallbank og vindusskrangling. Valgt med målinger, ikke hørt av noen før Tom. Syntesen er reserve når fila mangler. Metallbanken (vindmølla, verkstedporten) er hørbar for første gang.
-- **Normalreisen:** fire foreldede steg rettet (ut av garasjen, registreringsknappen, kvitteringsteksten, dagskortet dag 2), og en fastkjørt bil gir feil etter 30 s. Ikke kjørt etter rettingen.
-- **Arbeidsmåte:** rask vei om dagen, ett leveringsskript og vakt på køen (`Tools/mergegate/chain/`, DECISIONS «rask vei om dagen og flyten»).
+## Utvikling etter D335 | 13. desember 2026
 
-## Tidligere: installert 17. november kl. 16:56 (d97): versjon 0.9.97, `e7a30c06` på `claude/freeform-20261112`
+- **A50 VERIFIED i editor for førerhus og utstyr.** 86 kontroller per profil. Tre stillestående ni-sekunders målinger ved pumpa på nivå 1. Median av seriene var 25,52 ms per bilde, p95 32,40 ms og GPU 23,76 ms. Spilltråd 16,36 ms, rendertråd 17,99 ms, RHI 19,41 ms. Største enkeltmåling 186,04 ms. Teksturbehov i veivinduet 1016 / 1013 / 1016 MB av 1 000 MB. Åpent ytelsesavvik. Sammenlignet 24 bilder med åtte fra D335. De tidligere 37,9 og 37,7 bildene/s i D334 og D335 gjelder lengre intervaller ved pumpa. De er ikke en måling av denne prøven eller av ferdsel.
+- **G20 VERIFIED for lokal visning.** Søk etter «Editorprøve» i spillermatrisen. Fem oppslag viser kildelogger fra skole, motell og SARO. Behold skillet mellom logg og lytting. Ingen endring i lydavspilling.
+- **A50 VERIFIED i editor for rutenett.** Tre skoleprøver, 18 bilder sett. 129/129 veier, foreldet svar forkastet. Ordinær kjøring brukte 1,26 ms av spilltråden til kølegging og 1 196,88 ms i bakgrunnen. Ingen logget stans ved publisering, mot 1 146 ms med synkron kontroll. Dette måler en lokal stans. Det viser ikke gjennomsnittlig bildefrekvens.
+- **G18–19 VERIFIED for logg.** Motellrom 6 demper utemålet fra 1 til 0, med 0,215 ved retur under tak. TV ble meldt startet to ganger. Tre styrte skolebesøk på natt 9 ga huske, bjelle ved 5 m, to notater, avbrudd i sirissene, tre skikkelser og en FLARES-hendelse. Krittet og skikkelsene er vanskelige å se. Lytting og vanlig oppdagbarhet gjenstår.
+- **A45 og A47 VERIFIED i editor.** Stiger 24/24 og OPS 13/13 på 186,6 s inkl. kø. StationWorld 17/17 på 387,7 s, 2 880,61 m, fire overganger, lagring og Fortsett, SARO-dekaler 39 tilbake. Samkjørt med hjulmåling, én separat gjennomkjøring spart. 23 bilder inspisert. Avreise uten nedtoning. Editor viste klargjøring i hjørnet på bildet fra hytta.
+- **A48 BLOCKED for motell.** Bevegelse 3/3 og 45 gulvstråler, men blå tomhet dekker hele målefeltet ved ankomst. Sju bilder inspisert. Samme feil i begge sideretninger og rett ut, terrenget kommer tilbake ved retur. Rommet er isolert fra omgivelsene. Behold avslaget.
+- **G15–17 VERIFIED for metadata.** 100 behov med engelske søkeord og begrunnede anslag for bruk. 59 forbedringsønsker, tre delavvik i kode, 36 uavklarte og to bare knyttet til Night Shift. Tolv sperrede kilder. 99 oppføringer med variantgrupper, 28 med mulig løkke fra oppskrift, kall eller import. Ingen avspillingsmåling. Ingen kreditter brukt.
+- **A44 VERIFIED i editor, kl. 20.25.** På arbeidskartet besto besøksruten 24/24 både med og uten Lived. Tolv bilder vurdert. Trapp, døråpning, gang, garasjeport og Jeep har samme plassering i de to seriene. Forventet forskjell i fasadematerialer. Fire kontroller på 328,2 s, med minnetopp 13,6 G i jobben.
+- **Lyd G12–G14 | teknisk delkontroll.** Begge besøksrutene ga miljømål 1 ute, 0 inne mens inngangsdøra sto åpen og 1 på vei ut. Dette er målverdier før utjevning. I Fortsett-matrisen har tre av sju prøver logg og lagring fra D335, fire har kildegrunnlag. Kanalvalg etter kald start og aktiv trussellyd ved retur er åpne. Ingen lytting.
+- **A44 INTEGRATED lokalt kl. 20.19.** SARO 628 → 629 med LivedSaroShell. Main gjenåpnet på reelle prosjektstier med 3 275 unike identiteter, 3 274 bevart og 82 ankere. 98 HISM, ingen skjulte, 366 560 instanser. Ingen feil eller varsler fra kartkontrollen. To Web-runder med fem sjekker hver besto. D335 er uendret.
+- **A41 VERIFIED i avgrenset editorprøve.** Kameraet stanset i lukket dørblad ved x −6,270 m. Ny sperre stopper på −6,580. Privat 629 besto 24/24 med dørbruk, kryssing i begge retninger, trapp og avreise i Jeep. Seks bilder kontrollert. Garasjen er fortsatt svært mørk. sign3 og pack3 gjentok delresultatene fra A35. Syntaks, bygg på 30,2 s og 11 373 selvtester på 112,6 s inkludert kø besto med 3477608f688d. De samme 58 Python-feillinjene i motorverktøyene som før.
+- **A35 VERIFIED i delprøver.** Syntaks, ti byggehandlinger på 52,3 s og 11 373 selvtester på 124,2 s på abd39a4ba med modul 20548e9cf2c7. sign2 ga tekst fra begge sider i to faser og ingen på gammel plass. De fire oversiktsbildene viser inngangen. pack2 bekreftet 18 tilstander for verktøy, kasse og kabeltrommel i Feed & Seed. Begge Web-runder skjulte og fjernet kollisjonen ved avslag og gjenopprettet komponentene.
+- **D24 VERIFIED i styrte editorprøver.** T1 kirketårn natt 11, T2 sidedør natt 12 og T5 motellvindu natt 22 besto seks klargjøringer og fem hendelsessjekker hver etter Fortsett. Seks bilder kontrollert. Skikkelsen i døra er tydelig, vindusbevegelsen vanskeligere å lese i stillbilde. Valgt frø 485430 og styrt klokke gir ingen frekvensmåling i vanlig spill. Tidligere avslag gjelder fortsatt.
+- **Foto VERIFIED i delprøve.** Fem gjenopptakelser fra disk. OPS godskrev 13 dollar én gang. Saldo fra 60 til 73 beholdt ved nytt forsøk. Originalens kontrollsum og motiv kontrollert. To bilder av fremkallingen er lesbare, første bilde fra overgangen er svart.
+- **Vær BLOCKED.** Pale og Ledge på SARO gikk fra tørr 0 til våt 1 i weather/trial1, men StreaksGPU var ugyldig. F10 ga PASS med SKIP. Hele prøven er avvist til effekten er aktiv og regnet synlig.
+- **SARO 629 VERIFIED i avgrensede editorprøver.** Stiger 24/24, ni OPS-dokumenter, garasje 12/12 med og uten Lived og StationWorld 17/17 på 380 s inkludert kø. Fire overganger og 2 880,65 m. Bildene er inspisert. Dette er målinger før dørrettingen. D335 har ikke disse endringene.
+- **Lydverktøy VERIFIED med syntetisk grunnlag.** Ni tester og separat FAR-prøve. Klippavslutning og overgang over løkkeskjøten inngår. Privat visning og spillermatrise kontrollert i Chrome ved 390 og 1 280 px. 84 hendelser koblet til 18 av 30 mekanikker. Fire hendelser utenfor Freeform, tolv mekanikker uten dokumentert kobling. Ingen godkjenning ved lytting.
+- **Vulkan.** Ved avslutning knyttes varselet til to teksturbilder for Slate-skrift i editor og ett i D334 og D335, 1 MiB per bilde. Vekst under spilling er ikke påvist ved denne kontrollen.
 
-Pakket, røyktestet som kandidat og installert, gjennom full flettegate (bygg, selvtest, mottaker, bevis, regresjon). Ikke spilt av Tom.
+- **A29 VERIFIED i avgrensede editorprøver kl. 19.36.** På abd39a4ba med 22 endrede kildefiler og modul c4f68c84. 512 byggehandlinger på 571,6 s. 11 373 selvtester på 110,8 s med kø. Privat SARO 629 besto fire kartprøver uten feil eller varsler. Main beholdt 3 274 aktører, fikk ett skall og har 82 ankere. Web lånte og returnerte samme komponent to ganger med åtte materialspor. Tolv bilder sammenlignet fra sør og vest ved vanlig tak, karttak og avslått takvalg. Ingen synlig endring i rammer, taklinje, trapp eller vindu fra disse ståstedene. Produksjonskartet er fortsatt 628.
+- **FAIL kl. 19.37** Skiltets tekst treffes bare ved gammel plassering. Begge stråler mot skiltet bommet i begge faser. Ingen endring i kontrollkrav. Eldre GarageStart kan godta høyde før dørplanet er krysset. Besøksdør og trapp krever faktisk tur og retur.
+- **Lyd IN PROGRESS.** [Lydregi](../Design/World/AudioDirector/LYDREGI.md) og 7F er oppdatert. Privat register med 2 442 PCM-filer, 98 Vorbis, 106 MP3 med anslått varighet og 1 705 Unreal-pakker i lydmappene. 876 grupper med lik filhash inkluderer arbeidskopier. Dekning med 88 rader og sju avgrensede D335-loggbevis. Tredve statiske avvik blant 613 direkte kall. Isolerte forslag for brytere, radio, tastatur, motell og besøk. Ingen spillendring, nedlasting eller lytting i denne gjennomgangen.
 
-- **Nærkontakt (Toms svar 17. nov):** feltbesøk og stedsbesøk kommer tidligst natt 5 (følger farekurven), og før kl. 22 bare på om lag 15 % av nettene; fra kl. 22 gjelder 25–50 % per natt ute som før. Tvungne starter fra F10 og prøvene går forbi de to reglene.
-- **Rolige netter får være i fred:** søvnen brytes ikke på en rolig natt; er spilleren våken, kommer fortsatt én liten ting.
-- **Prøvene:** ni ustabile selvtester gjort robuste; ordkontrollen i hendelsene noterer bare i loggen.
-- **Normalreisen** stoppet i fase 2 mot d96 (prøvens autopilot i garasjeveggen); rettet i neste bygg. Spilleren er ikke rammet.
+- **2D INTEGRATED, abd39a4ba.** SARO 619 → 628. Mikrofon, telefon, fem arkivdeler, stopplinje og skiltplate. To varige materialinstanser. Editor bekreftet 3 274 aktører og 82 ankere i Main ved gjenåpning. 98 HISM med 366 560 instanser. Ingen endring i de fem øvrige kartfilene.
+- **VERIFIED i isolert editorprøve.** Fire av ni synlige ved radioen, ni i arkivet. Samme identiteter, ingen dobbeltmodell. Flytting av mikrofon og materialbytte i prøveversjon 621 overlevde lagring, ny åpning og forsøk på regenerering. Regenereringen avviste overskriving. Full kontroll av lys og pakking gjenstår.
+- **Avgrensede prøver.** Ni kontroller av opptakssperren for s03_failure. Rom 6 besto tre steg med 45 gulvstråler. Blått utsyn ved ankomst finnes også i pakket D335. Samme dørflyt som i spillet, ingen ny spillerbekreftelse. Neste pakking er blokkert av skiftgrensen.
 
-## Tidligere: installert 17. november kl. 16:08 (d96): versjon 0.9.96, `6df6d9c1` på `claude/freeform-20261112`
+### Etter D335 | Kontroller på SARO 628, 13. desember kl. 19.16 CET
 
-Pakket, røyktestet som kandidat og installert (selvtest OK, 6696 kontroller). d94–d96 kom fra dagskiftet 17. november; hver gruppe gjennom flettemanuset, og hver agentendring gjennom uavhengig gjennomgang før fletting. Ikke spilt av Tom; ingen av de nye hendelsene er sett eller hørt i spillet.
+- **StationWorld VERIFIED i editor.** 17/17, fire overganger og Fortsett på Station 01. Eget krav til avreisebildet feilet med 0,03733 gjenstående nedtoning. Hjulavvik over 1 cm var avgrenset til SARO i denne prøven. Vanlig spillerstyring har annen fjæring.
+- **Ytelse TESTING.** Tre skolebesøk med 14/14 og 18 bilder inspisert. I én sammenligning falt lengste bildetid under rutesjekken fra 1 113,927 til 28,241 ms. Ett foreldet svar ble avvist korrekt. Første loggleser avviste et forkortet skilletegn. Q119 bekreftet alle direkte linjer og gjenskapte ni ekko. Den reviderte kontrollen av døridentitet må prøves separat.
+- **Oppdagbarhet BLOCKED i tre styrte prøver.** Med frø 470047 fikk kirketårnet og sidedøra avslag natt 11 og 12. Ved rom 6 på natt 22 pågikk en overflyvning. Ingen justering av hendelsesfordelingen. Styrt tidsforløp gir ingen pålitelig sannsynlighet for ordinære spillere.
 
-- **Hendelser hver natt (d94–d96, Toms hovedregel):** reserven kl. 02:00 kan være rolig, urovekkende eller farlig (aldri farlig natt 1–4); søvn brytes ved 02:00–02:20 når natta ikke har hatt noe merkbart, også på motellet; en planlagt stor natt som ikke starter, stenger reserven bare til en time etter sin time.
-- **Hendelser hvor som helst (d96):** en landing ingen så, meldes samme natt på CB eller gjennom Dale på walkien; en fastkjørt sjåfør kan nå spilleren til fots; kartmerke først når meldingen er hørt.
-- **Uro som forvarsel (d96):** av og til én uroting 10–25 spillminutter før en ekte hendelse den passer til.
-- **Dale (d94):** alle 99 replikkene i Freeform har stemme (`dale_de_design`); 26 nye, ikke hørt av Tom.
-- **Oppstartsbåndet (d95):** følger lagret hovedvolum; firmanavnet står i rulleteksten.
-- **Prøver:** bildeturene `-S47ProductionViews` og `-S47SaroViews` avslutter selv. Normalreisen er ikke kjørt ferdig mot noe bygg siden d86 (postkassetrinnet var foreldet, rettet i d94).
+## SIGNAL / 47 0.9.335 | Etappe 6 | Lokal levering 13. desember 2026
 
-## Tidligere: installert 17. november kl. 13:20 (d93): versjon 0.9.93, `87894bd2` på `claude/freeform-20261112`
+**INSTALLERT og VERIFISERT I PAKKET SPILL kl. 18.21 CET.** Lokal Linux/Vulkan på c4f7eb6fb, kart 9de258ff3. Start via `~/Games/Signal47/Linux/Signal47.sh`. Installert oppstartsprøve tok 62,24 s, retur 0. Alle 362 filer i Saved uendret. Seks filer kontrollert med SHA-256 i både installasjonen og reservebygget `~/scratch-bm/Signal47-day-20261106/d334/candidate/Linux`. D334 på 4fac06223 er beholdt.
 
-Pakket, røyktestet som kandidat og installert (delivery.py: freeze, package, test, install PASS). Leveransene d77–d93 kom fra dagskiftet 16. november og nattskiftet til 17. november; hver gruppe gikk gjennom flettemanuset. Ikke spilt av Tom.
+- **Spillerfunn i D334.** Tom opplevde bedre respons via Moonlight og mer naturlige lyskilder. Biler og rekvisitter kan sveve, vegetasjon følger ikke alltid veihøyden, og retning, detaljgrad, lysfarger og nattehimmel varierer. Det er fortsatt uavklart hvilke funn som skyldes migreringen.
+- **Endringer i D335.** 9c21d33a0 flyttet prøvene for fjæringen fra 3,30 m til Jeep 2s faktiske akselavstand på 2,199 m. I to beregninger sank største avvik fra 8,32 til 0,51 mm og fra 6,28 til 0,19 mm. Ti bildepar i editor. Kontakt under kjøring må måles. c4f7eb6fb bruker samme grense på kartlaget som i Web på lekeplassen. Åtte vinkler viser forskjellen. 926 av 40 358 instanser i 14 grupper ble berørt, ni materialplasser gjenopprettet.
+- **Uavhengig kontroll.** Q85, Q89 og Q90 godkjente lokal levering. Ni Night Shift-ruter og 32 bildepar fra fire moduser. Pakkeinnholdet stemmer for fem kartlag, seks aktive ankerpar og 71 lydfiler. Avspilling er ikke lyttekontrollert. 31 profiler og 247 bevisoppføringer i kontrollen før attest. Dette er et delbygg i Etappe 6.
+- **VERIFIED i editor og pakket spill.** Full4 brukte 962,8 s. Bygg og 11 373 selvtester, 580 mottakerkontroller, 102 beviskontroller og 263 regresjonskontroller besto. Ett ekstra pakkeforsøk ble brukt. Cook 11 167 pakker, ingen feil og tre kjente varsler. Røykprøve på Linux/Vulkan og tre avvisninger av simulerte prosesskonflikter før RHI. Samtidig oppstart i nøyaktig samme øyeblikk er ikke målt.
+- **Kart og ruter.** 15 bildepar mot både D333 og D334, seks mot D332. Kraftlinjene er synlige. Motell 16/16, gård 28/28, M4 19/19, kino 443/443. StationWorld 17/17 med fire overganger og Fortsett. Eiertelling i separat rom 6-prøve viste én Web og én Story i Main. Blå horisont på svalgangen og tidlig innfading ved avreise fra SARO står igjen.
+- **SARO og Caliche.** To besøksskilt og inngangen bruker nivåets modeller. Dales kontor og kontrollpultene bruker 72 og 12, med 136 materialspor som i editor. 98 gangveisdeler kontrollert. Skole 65/65 og 31/31. Etter nattbesøk kom alle 926 midlertidig skjulte planteinstanser tilbake. Krittspor er fortsatt svake. Utstyrsreise 86 kontroller.
+- **Styrt Freeform.** Feltfoto på natt 23, flyttet kopp og låverykte på neste vakt. Hive 33/33 og 11/11, M7 22/22, falskalarm ved nordgjerdet 16/16, 1420 AM 16/16, nattluke 18/18, fotografi fra D334 29/29. OPS avviste gjentatt betaling for funnet uten betalingsgrunnlag. To separate gjenopptak dekket eldre Story-felter og Plaza natt 29. T1/T2/T5 ble tvangsutløst i ankerprøven. Naturlig oppdagelse og vanlig gjennomspilling er åpne.
+- **Ytelse og lys.** StationWorld på vei ut målte 50,8 FPS og 18,1 ms GPU over 49 s, tilbake 47,3 FPS og 19,6 ms over 48 s. Utstyrsreisen med stopp ved pumpa målte 37,7 FPS og 24,6 ms GPU over 14 s, 1 013 MB ønsket i teksturbuffer på 1 000 MB. Stans på 1 039 ms ved gangveikontroll, VSM-køvarsel og Vulkan-varsel ved nedstenging består. Høyre himmelutsnitt på nattvei 08b målte 16,99 på gråskala 0–255 både i D333 før migreringen og i D335. D332 målte 115,73. Lysningen i D332 er ikke forklart.
 
-- **Oppstartsbåndet (d93):** et VHS-bånd fra en sen tv-kanal på 1980-tallet for «Toms happy happy funtimes emporium» erstatter oppstartsteksten og «PRESS ANY KEY». Logoen holder i sløyfe til spillet er klart; så avslutningen med ansiktet i snøen, og så menyen. Godkjent av Tom. Sjekket i pakka: klar etter 8,9 s, båndet ferdig etter 16,2 s, 15 av 471 bilder sene (i ett lastehakk), menymusikken starter etterpå. **Ikke prøvd:** å hoppe over båndet med en tast.
-- **Spilløkka (nattskiftet, runde 2–14):** klarere første time for ny spiller, økonomi runde 3 (godkjent av Tom 17. nov), skrekk og fare fra natt 5 (0,5), oftere glimt, forvarsel før store natta, tredje oppdrag «The ring at Saucer Rock», INVASION låses opp ved vurderingen, telex og ukesak i uke 3, tegnede dagsspor, raskere bil på grus og løs mark.
-- **SARO:** toalettet som gjemmested (d82), hint om at SARO vet mer (d83), dører og skjermer.
-- **Lagring:** atomisk skriving og sikkerhetskopier (d88); ustabil arkivtest rettet (d93).
-- **Bygg:** selvtesten kompileres uten optimalisering i pakka (clang brukte ~24 GB).
+## SIGNAL / 47 0.9.334 | Etappe 6 | Lokal levering 13. desember 2026
 
-## Tidligere: installert 16. november kl. 06:38 (d76): versjon 0.9.76, `67630fee` på `claude/freeform-20261112`
+**VERIFIED lokalt 13.12.2026 kl. 10.08 CET** Installert D334 på 4fac06223, kode de5da8851, kart dfaee2d42. Standardstart ~/Games/Signal47/Linux/Signal47.sh. D333 beholdt for retur. Lagringsfilene var uendret etter installasjon. Ingen publisering.
 
-Pakket, røyktestet og installert (delivery.py ALL PASS). Nattskiftet 15.–16. november; hver gruppe gjennom flettemanuset. Ikke spilt av Tom.
+- CalicheCounty_Main med fem kartlag. 3 250 aktøridentiteter, 82 ankere og 98 HISM med 366 560 instanser var kontrollert ved lagring og gjenåpning. Pakket oppstart, 11 357 selvtestkontroller, 15 bildepar mot D333 og fire moduser kontrollert. Grusen ved Station 01, stolper og kabler er bevart. Tilgangsprøven gjennomførte 14 rom og 18 dørblad.
+- Kirken hadde 31 kontroller. Skolen besto 65 og 31 trinn og skolegårdens besøk. Utstyrsreisen besto 86 kontroller. Ni Night Shift-ruter godkjent. I styrt Freeform kjørte vi 641 m til gården, fotograferte lysfenomenet og kontrollerte F10, Fortsett og en flyttet kopp natt 24. Første M7 og falsk alarm ved nordgjerdet er kontrollert. Vanlig spill og oppdagbarhet gjenstår.
+- **IN PROGRESS** Videre redigering og ytelse. Jeep viste teksturvarsel, 1 013 MB ønsket av 1 000 MB. Én 14 s kjøreprøve ga 37,9 bilder/s og 24,6 ms GPU-tid. 2 530 MB videominne var ledig. Skyggekøen for ikke-Nanite-mesher og Vulkan ved avslutning må følges opp. Se [oppgavene](TODO.md) for gjenstående redigering, rutekontroll og vanlig spill.
 
-- **«Signalet ved Alderete»:** første planlagte oppdrag, aktivt første natt i vanlig spill, på et lite rammeverk for planlagte stedsscenarier i Freeform Director (faser, scener, bevis, én kreditt per foto, venter på andre hendelser). Oppdragsprøven 30/30 med og uten `-S47FarmV2`. Plassholdere: notatkort, støvflekk, CB-mumling som stemme, tunge fottrinn på taket.
-- **Alderete Farm V2** (bak `-S47FarmV2`): ruteprøven 19/19 (alle ruter begge veier, D01 og T1 sperret, huking, trapper, lasting i plan 02, bilen). Rommene er ikke innredet.
-- **Mesa Diner V2** (bak `-S47DinerV2`): innredet etter Toms målbilder (himling, skolelamper, turkis flis, disk med krakker, kaffetrakter, kasse, båser, menytavle), fasade med rød gesims og turkis stripe; gjennomgangen `-S47MesaDinerAudit` består.
-- **Gange:** et gangsteg regnes over høyst 0,1 s, så spilleren hopper ikke når spillet hakker.
-- **Kontrollrommet:** innredningen importert på nytt (utskriften på gulvet).
-- **Kjent:** blind spilltest-agent kom ikke forbi tittelskjermen (vinduet mistet fokus).
+### Etter D334 | Album og fotolab | 13.12.2026 kl. 13.45 CET
 
-## Tidligere: installert 15. november kl. 21:05 (d75): versjon 0.9.75, `18cc40c4` på `claude/freeform-20261112`
+**INTEGRATED 7e4344920.** Kortet gir plass til tekst på flere linjer. Stort bilde tilpasser metadatalinjen til bredden. Laben viser vei til mulige krav ved OPS. Ingen justering av betaling, tillit eller lagringsformat. D334 er fortsatt installert.
 
-Pakket, røyktestet som kandidat og installert (delivery.py: freeze, package, test, install ALL PASS). Hver gruppe av grener gikk gjennom flettemanuset (bygg, selvtest, mottaker, bevis, regresjon). Ikke spilt av Tom; musikken er ikke hørt i spillet.
+**VERIFIED i editor.** 29/29 på D334-fotografiet fra natt 23 i en isolert profil. Gjennomgått tre bilder på 1600 × 900. Både lite og stort bilde viser hele teksten og CLEAR / SEEN. To diskreturer og samme JPEG og negativ. To betalingsforsøk ved aktiv OPS ga null for dette motivet. Vurderingen fra Ward er lest fra funksjonen, ikke kontrollert i en utsendt ukesrapport. Synlig avslag i OPS og pakket kontroll gjenstår.
 
-- **Toms spillprøve av d74 (35 funn):** loggeren i fire steg; melding, NOW-linje og kartmerke når spilleren sendes ut; grå knapper sier hvorfor; telefonen kan besvares; kaffe med RT; ANOMALY DETECTED etter 3–5 s med blink; flere tanker; spillprøvelogg med F8-merke; gjerdeledningene langs veien borte; sheriffen etter UFO-en; taklysene på SARO etter trafoen; stolen ved OPS; D-pad i OPS Records; postordrekatalogen; pakker i hendene; troverdige dyr; summing nær lave lys.
-- **Himmel og bilde:** stjernene følger solhøyden om morgenen og er fulle kl. 20; bodycam-lysblød (glød og objektivgjenskinn) via filmtonen.
-- **Lyd:** CB-lyd fra ekte opptak; ti nye stykker fra Function Loops-loopene (Codex' tre, tre i runde tre, fire retro) i musikkvalget; snikemusikk når spilleren huker seg; Cosmic Ambient filtrert over 1,6 kHz (ingen hvit støy).
-- **Modeller:** tre Tripo-kyr ved kufunnene og felles trailerhus på de åtte tomtene. Mesa Diner V2 og Alderete Farm V2 bak `-S47DinerV2` / `-S47FarmV2`.
-- **Ikke prøvd av menneske:** alt over. Kjent: blind spilltest-agent stoppet ved tittelskjermen (fokus).
+Full gate VERIFIED på 7e4344920. build 41,3 s, self 103,4 s, rx 173,0 s, evidence 232,1 s, regress 424,3 s. Sum 974,1 s med kø. 11 371 selvtestkontroller, 581 på mottakeren, 102 på bevisruten med Fortsett og 263 i regresjon med 21 gjenopprettinger fra disk.
 
-## Tidligere: installert 15. november kl. 03:44 (d74): versjon 0.9.74, `cea9335f` på `claude/freeform-20261112`
+### Etter D334 | Feltfotografi | 13.12.2026 kl. 13.23 CET
 
-Pakket, røyktestet som kandidat og installert (selvtest OK, 5900 kontroller; Saved urørt, de gamle lagringene er tatt bort etter Toms ord, kopi i `~/scratch-bm/saves-archive-20261114`). Hver gren gikk gjennom flettemanuset (`Tools/mergegate`: bygg, selvtest, mottakerprøve, bevisprøve, regresjon, pluss egne prøver) og en uavhengig leser. Naturlig flernatt i editoren (23 netter, natt 6–28, uten flagg): ingen S47-feil, ingen døde netter, 7 ekstra pulser, 10 kilder, 4 besøk av de små, 4 jakter. Tilbakerulling: d73 (`79eea403`). Ledig disk: 119 GB. **Ikke spilt av noen.** Oppskrift for første spillprøve: [SPILLPROVE_20261115](Guides/SPILLPROVE_20261115.md).
+**INTEGRATED 89bfd23f0.** Album, OPS og Ward tar hensyn til det målte feltmotivet når mørk bakgrunn ga tom bildetekst. Samme visning brukes på tavlen, på veggen og ved salg. Lagret bildetekst og beregning av salgspris er uendret.
 
-- **Feltundersøkelser med kilder (FIELD-SOURCES trinn 1–3, → M1, M3):** kilderegister; ekstra puls med tre årsaker (utstyr, sender, ukjent; `-S47PulseCause=`); én peiling per kilde med tak 2 per natt; holdt nattkort til 06:30 ved feltarbeid; betaling én gang per kilde og bevistype; prøvesett (O) og benken i østfløyen; bilderegelen; fenomenoppføring i bevismappene; $6 for avklart kilde.
-- **Feltet og SARO:** jakt med siste kjente sted, søk og tapt spor; de små grå på egne ærend med spor; oppmerksomhet per fenomen med skumlere besøk (tegn alltid først).
-- **Verktøy og ting:** geigertelleren (kartlegging, referanse, benk, ermet); gipsavstøpning; butikkene i Caliche (Feed & Hardware, filmdisk, katalogen, OPS bare stasjonsdeler); kaffe gratis på SARO og 35 cent på Mesa, termos; ingen ufrivillige blunder; synlige gjenstander uten hender (walkie, lykt, geiger, kopp, sigarett), pause på trappa; inventaret samlet i notatboka; oppdagbarhet (O på kontrollsiden, hint).
-- **Annet:** samme møll ved alle utelys som på bensinstasjonen; «WAVES (DEV)» på startmenyen; Codex: Earl, Night Line, CB, Ledger-tekster og to pressebilder.
-- **Ikke bekreftet:** møllene er ikke sett på bilde (for små på avstand); bølgeskyteren fra menyen er ikke prøvd i pakken (60 s uten inndata ga ingen bølgelinje i loggen); lykta, koppen og sigaretten er enkle former; Codex-tekstene er ikke lest eller hørt i spillet; plassering av rigg, løs ledning, askebeger og hyller er regnet, ikke sett.
+**VERIFIED i delprøve.** Ved våtbenken ble motivet på D334-bildet fremkalt og vist med CLEAR og SEEN. To diskreturer, uendret JPEG og negativ, ingen ny betaling eller tillit. 27/27. Ved blokkert siktlinje fikk bildet ingen uttelling, 21/21. Selvtest 11 371. Denne prøven avdekket avkortet tekst og uklar betalingsbeskjed. Begge ble fulgt opp i E6-D16.
 
-## Tidligere: installert 14. november kl. 16:57 (d73): versjon 0.9.73, `79eea403` på `claude/freeform-20261112`
+### Etter D334 | Nattluken | 13.12.2026 kl. 13.17 CET
 
-Pakket, røyktestet som kandidat og installert (selvtest og røyktest OK, Saved urørt). Editorprøvene på landstedene før pakkingen: selvtest OK (5681 kontroller), bildeprøvene for linjehytta, gruva og varden uten materialfeil. Tilbakerulling: d72 (`7071222a`). Ledig disk etterpå: 108 GB (arkivene fra Linux-utgaven 11. november slettet etter Toms valg; d70 og d71 sine pakkefiler pensjonert). Ikke spilt av Tom.
+**INTEGRATED 058342b33.** Når en samtale utløser notatet om en utstyrsfeil, lagres funnet straks og kvitteringen venter til samtalen er lukket. Ingen endring av andre meldinger. Det lagrede funnet følger spillet. Ventende skjermtekst nullstilles ved ny økt.
 
-- **Landstedene (LAND-PLACES, → M1, M6):** linjehytta, Esperanza-gruva inne i fjellet (Cosmos-hulen lastes hvis den finnes, `-S47MineCaveOff` som reserve) og varden. Gruva r5 og varden r2 er ikke vurdert av kritikere i spillet.
-- **Kjent:** ingen regresjon (`-S47FreeformTest`) kjørt på akkurat denne kilden etter at gruva ble lagt i fjellet; neste flettebygg kjører den.
+**VERIFIED i editor.** Natt 24 fra feltfotolagringen på D334, 18/18. Førbildet viste klokkeslett bak replikken. På nytt bilde står replikken alene. Etter Escape vises den opprinnelige tiden én gang. Vakten kom tilbake etter 33,87 s. Funn kl. 20.05, samtale kl. 20.10. Én tidsmelding i loggen etter samtalebildet, lesbar på neste bilde. 114 s med kø. Ny selvtest med 11 361 kontroller. Ingen ny installasjon.
 
-## Tidligere: installert 14. november kl. 12:51 (d72): versjon 0.9.72, `7071222a` på `claude/freeform-20261112`
+Full gate VERIFIED på 058342b33. build 40,0 s, self 101,9 s, rx 175,7 s, evidence 280,4 s, regress 3887,9 s. Sum med kø 4485,9 s. Regresjon ventet ca. 58 min på spilløkten før motorstart kl. 13.10.38. Mottaker 581, bevisrute 102 med Fortsett, regresjon 263 med 21 gjenopprettinger fra disk. Kvitteringer i entry/gate/full2.
 
-Editor BUILD 0, selvtest OK (5651 kontroller), mottakerprøven PASS 847, bevisprøven PASS 102, regresjon PASS 252 (i editoren på samme kilde), pakket, røyktestet som kandidat og installert (selvtest og røyktest OK, Saved urørt: 158 filer). Tilbakerulling: d71 (`27755a47`). Ledig disk etterpå: 105 GB (d69s pakkefiler pensjonert før pakkingen). Ikke spilt av Tom.
+**Åpent oppstartsproblem.** To oppstarter av installert D334 under pågående editorprøve feilet kl. 12.07 og 12.12 CET. Vulkan manglet plass til 128 MiB. Det var 1 MiB ledig ved andre oppstart. Ved neste oppstart uten editor kom spillet videre. q.py venter på Signal47 ved start, men direkte spillstart går utenom denne køen. Behold spilløkten og vent på ledig GPU.
 
-- **Båndstasjonen (REEL-DIRECT, → M3):** RETAIN på båndet registrerer et vanlig avvik med en gang (ingen tur til OPS); saken åpnes og pakken skrives ut som før. Ravfarget lampe ved skiltet REEL DECK når opptaket venter der. Andre avspilling av originalen har tre dempede dunk som ikke var der første gang (én gang per opptak, aldri bevis).
-- **Mottakerprøven** er rettet for den nye flyten og for to kontroller fra gjennomgangen som ikke var kjørt; bevisprøvens PLAY-kontroll (rød siden 5. nov) er rettet.
-- **Kjent:** dunkene er ikke hørt av noen; lampen er sett i prøvebildet.
+**D334 i vanlig spill.** Åtte hele minutter etter oppstart uten editor. Snitt av åtte minuttmålinger 46,0 bilder/s og 20,4 ms GPU. Under ett helt minutt med kjøring falt det til 42,9 bilder/s og 21,8 ms GPU. Høyeste teksturbehov 635 av 1 000 MB. Minst 2 356 MB ledig i spillets videominnebudsjett. Én full VSM-kø for ikke-Nanite, ingen overflyt i sidepoolen eller avviste tildelinger i målingene. Spillet er under målet på 60 bilder/s. Ingen endring av grafikkinnstillingene. D334 avsluttet normalt kl. 13.10.21 CET. 43 hele minuttperioder ga i snitt 45,0 bilder/s og 21,0 ms GPU. I alt 58 målinger inkludert kortere strekninger. Én målte 1 002 MB ønsket av 1 000 MB ved diner, 45,0 bilder/s. De tre tregeste målingene kom på veien med 559–736 MB ønsket. Ett Vulkan-varsel om ufrigjort bilderessurs ved avslutning.
 
-## Tidligere: installert 14. november kl. 10:40 (d71): versjon 0.9.71, `27755a47` på `claude/freeform-20261112` (flettet i main, PR #515)
+### Etter D334 | Natt 24 i Freeform | 13.12.2026 kl. 11.55 CET
 
-Editor BUILD 0, selvtest OK (5652 kontroller), pakket, røyktestet som kandidat og installert (selvtest og røyktest OK i installasjonen, Saved urørt: 158 filer). Regresjonen og mottakerprøven er ikke kjørt på denne kandidaten. Tilbakerulling: d70 (`b9e4b91a`). Ledig disk etterpå: 114 GB. Ikke spilt av Tom.
+**INTEGRATED e90cc3d38**. Earls program kl. 21 følger opp et loggført Hive-fenomen ved låven eller vestporten natten før. Ved lik rang mellom to eksisterende rykter kan nattvakten på bensinstasjonen fortelle om låven først. Ingen ny nøkkel i lagringsfilen. D334-installasjonen er uendret.
 
-- **Vindmølla på Baca-leasen og gårdens vindmølle (→ M6, M1):** egen modell med gittermast, hjul med 18 blader, girhode, pumpehus med lokk som spilleren åpner, tank med vann; Baca-mølla står surret og går bare under bankingen. De gamle boksene er reserve (`-S47LandMillOff`).
-- **Landstedene (→ M1, M6):** linjehytta og varden virker mens de ennå er kodebokser; Reyes' lapp i skapet har en uferdig linje om lykta (FELT-WEEK1).
-- **Bevismappene trinn 3 (→ M3, M4)** og bydagens gjennomgang (lysrør, kokken, Dales walkie-linjer).
-- **Mottakerskjermen:** 15 av 16 funn fra en uavhengig leser rettet.
-- **UI-klikk og TV-snø fra lydbiblioteket** (FIX10-7), syv hinttekster rettet, seks korte 1986-notiser i Ledgeren.
-- **ADPCM-stammer:** dekoderen er med, men settet er ikke pakket; spillet spiller PCM som før til Tom har lyttet.
-- **Kjent:** ingen av de nye lydene, vindmølla eller natthendelsene er sett eller hørt av Tom.
+VERIFIED i avgrensede editorprøver med hver sin kopi av feltfotolagringen fra D334, frø 41472. Begge bruker Fortsett fra disk, styrt klokke og plassering. Radioprøven besto 16/16 på 78 s inkludert kø. Det kontrollerte bildet viser hele replikken og RADIO ved den parkerte Jeepen kl. 21.01. Mottakeren var innstilt av prøven og hadde signalstyrke 1,0. Brev og OPS-tekst står samtidig over replikken. Koppen er synlig i kontrollrommet kl. 20.02. Luken besto 15/15 på 116 s. Vakten var tilbake etter 33,97 s, luken lot seg bruke kl. 20.10 og spilleren fikk riktig replikk. Tidsmeldingen delte plass med siste undertekstlinje. Den nye vertsteksten bruker radiostøy og undertekst. Eget stemmeopptak finnes ikke i stemmeregisteret. Vanlig kjøring, lytting, lesbarhet uten teststyring og neste pakke gjenstår.
 
-## Tidligere: installert 14. november kl. 00:48 (d70): versjon 0.9.70, `b9e4b91a` på `claude/freeform-20261112`
+Inkrementelt bygg 32,7 s og 11 361 selvtester på 106,7 s. Forrige fullkontroll ved denne målingen var på 9de258ff3. Første prøve feilet på samlet tekstfelt for to separate felter og sikting fra forrige kameraposisjon. I vanlige editorlogger er 58 Python-feillinjer fra verktøy ved oppstart identiske med tidligere gate etter normalisering. Kun de isolerte C++-prøvene bruker -DisablePython. Motor, gate og kartverktøy er uendret.
 
-Editor BUILD 0, selvtest OK (5535 kontroller), regresjon PASS 252, mottakerprøven PASS 321, oppgavebildeprøven PASS 7, pakket, røyktestet og installert. Tilbakerulling: d69 (`8fd3a2fb`). Ledig disk etterpå: 129 GB (pakkene d67 og d68 fjernet, kvitteringene beholdt). Ikke spilt av Tom.
+### Etter D334 | SARO og Plaza i editor | 13.12.2026 kl. 11.39 CET
 
-- **Rettet feil fra d69 (uavhengig gjennomlesing):** feltguidens NOW-side fikk tilbake lenker og avkryssing (to kodelinjer lå bak en kommentar: rader ble ikke strøket, Enter festet i stedet for å følge, punkter sto to ganger). Ingen tall i spillerteksten leser 47: båndsekunder, klokkeslett, tellere, mil og kassettnummer går gjennom felles formatering (`S47Script::TapeSeconds`, `PlayerClock`, `PlayerCounter`). Festet Ward-sak slipper når rapporten er sendt; nattevakta venter til neste natt slik beslutningen sier; en peiling som ligger i en uhentet pakke, regnes fra hentingen.
-- **Arkivrommet (→ M6, Toms referanseark):** blokkvegg, vinylflis, himling med to armaturer, banklampe som lyser bordplata, egne modeller for skrivemaskin, lampe, bord, reoler, esker, arkivskap, korktavle; vifte og brannslukker fra Cosmos. Fri gange rundt bordet (minst 0,81 m). Alt spillet henger på, står der det sto.
-- **Mottakerskjermen (→ M3, M6, Toms målbilde):** egen ramme på alle faner, himmelkule med stjernefelt, stjernebilder, gradtall og timer, gult sikte, peilinger som tynne linjer, fossefall, FFT, sporingspanel og I/Q. To runder sett i motoren.
-- **Usynlig vegg ved Baca-vindmølla:** en lav veistein fra den gamle verdenen; steiner under 45 cm sperrer ikke lenger i Freeform. Loggen sier nå hva bilen stoppet mot.
-- **Bevismappene trinn 2 (→ M3, M4):** hver nær type har eget kjennetegn på tape, bakken, geiger, dyr og lykt; funn telles bare når spilleren har oppfattet dem; mapper som hører sammen, vises side om side. Gjennomlest av uavhengig leser, seks funn rettet.
-- **Natthendelser ute i landskapet (→ M1):** ni nye ved vindmølla, skolen, linjehytta, motorveien, bensinstasjonen, kirkegården, varden, gruva og saltsteinen; uro-reglene (høyst tre per natt, aldri samme to netter på rad, 45 minutter mellom) håndheves. Gjennomlest, ti funn rettet (lamper som ellers ville brent usett, ord over CB når spilleren er langt unna).
-- **Småfeil:** spoledekkets merkelapp og akse, RECORD-fanens kolonner, kartstempelet bare når det er sant, merkene på radene større, SIDEBAND-dukkingen i dB som i prøven, myk inngang på stingeren, ingen klikk når radioverten eller skrekkbunnen skifter, «Now playing» under SOUND.
-- **Kjent:** den andre reolen i arkivrommet har blank rygg mot rommet; lampeskjermen ser ut som plast; fossefallet på mottakeren er grovt; lyder og musikkendringer er ikke hørt av Tom; natthendelsene er ikke sett i spill.
-- **Underveis:** Fable modellerer vindmølla ved Baca etter referansepakken; bevismappenes trinn 3, dagsplaner for bypersoner, lysrør som ryker i kontrollrommet og kalenderen skrives.
+**INTEGRATED 9de258ff3** To besøksskilt og inngangspartiet ligger i Baked/SARO/Exterior/Arrival. SARO har 619 aktører. Alle 3 262 tidligere identiteter i Main er bevart, med tre tillegg. Uendret 82 ankere, 98 HISM og 366 560 instanser. To nye modellreferanser. Døren følger hengselet og rekkverket har beholdt kollisjonen. Skiltene kan flyttes. Inngangen krever fortsatt samme plassering for å passe døren og rampen. Bytte av selve modellen utløser foreløpig reserveveien.
 
-## Tidligere: installert 13. november kl. 19:51 (d69): versjon 0.9.69, `8fd3a2fb` på `claude/freeform-20261112`
+- **VERIFIED i editor** Nytt og gammelt kart gjennom to Web-runder hver. Tre kartobjekter og ingen duplikater på nytt kart, tre reserveobjekter på gammelt kart. Testkopi med vestre skilt flyttet 2 cm og nytt materiale overlevde lagring, gjenåpning og to kjøringer. Generatoren nektet overskriving. Produksjonskartet har original plassering og materialer.
+- Ankomst 29/29, garasje 12/12 med styrt døråpning, StationWorld 17/17 med tur og retur via port og hytte og Fortsett fra disk. Kontrollerte 21 bildepar ved SARO og ni på reisen. Samme rampe, skilt, lys og rekkverk. Vestskiltet er mørkt nattestid i begge. Tidlig bilde fra førerplassen har mørk himmel under lasting. Værskifte er uprøvd.
+- **PARTIAL** Plaza 22, 24 og 29. Seks bilder inspisert, 16 kontroller og tre registrerte observasjoner uten tvang. Natt 29 traff lampen 12,187 m, også ved tidligere Fortsett fra lavere terreng. Testen styrer klokke, plassering, blikk og hendelsesregi. Vanlig oppdagbarhet gjenstår.
+- **Ytelse** StationWorld i editor tok 375 s. Ved ren kjøring på vei 50,5–53,8 FPS, GPU 16,6–18,0 ms. Siste minutt ved SARO 48,5 FPS og 19,0 ms. 43 stikkprøver viste opptil 7 957 MiB brukt på hele kortet, prosessminne opptil 13,7 GiB og ingen swap for Unreal-prosessen. Ingen endrede kvalitetsgrenser.
+- **Samlet kontroll** VERIFIED på 9de258ff3. build 25,2 s, self 97,8 s, rx 173,9 s, evidence 239,4 s, regress 425,9 s. Totalt 962,2 s i prøvene. Installert D334 er uendret. Ny pakke og vanlig spilltest gjenstår.
 
-Editor BUILD 0, selvtest OK (5421 kontroller), regresjon PASS 252, mottakerprøven PASS 310, oppgavebildeprøven PASS 7, pakket, røyktestet og installert. Tilbakerulling: d68 (`2d9eca0e`). Ledig disk etterpå: 120 GB. Ikke spilt av Tom.
+### Etter D334 | Caliche i editor | 13.12.2026 kl. 10.59 CET
 
-- **Oppgavelista (→ M3, ti endringer, Tom):** HUD-kortet blir stående dempet (55 %/80 %); én rekkefølge for HUD, pausekort, notatbok og arbeidsstasjon; status ut av lista; én telling av jobbkort; pausekortet har høyst fire linjer under WORK / FOLLOW-UP / YOUR OWN TIME; det Dale ber om lagres; hver rad har giver (STATION, WARD, THE LAND), vindu og verdi; ÅPNE SAKER i notatboka; én rad kan festes (F2). Nattevakta går foran reparasjonsmålet om natta.
-- **SIDEBAND (→ M2, M5):** fargebussen på musikken (WORN, BROKEN, WIDE, FAR) styrt av spillets tilstand, FLARES (skrekkseng og stingere etter tidstrinn; tar over for det gamle møtelaget når filene finnes), kanaler (lag) for de ni egne stykkene på 22 kHz (518 MB). Innstillinger «Music reacts» og «Stingers». Målt mot prøven i motoren; ikke hørt i spill av noen.
-- **Kjent:** dukkingen etter stingeren er grunnere enn i prøven; kanalene er ikke hørt i opptak; kartstempelet «NOT TO LEAVE THE BUILDING» står ved en peiling som sier kjør ut; Ward-brevet går foran et ufestet jobbkort; merkene på radene er små.
-- **Underveis:** Codex lager referansebilder for vindmølla, linjehytta, gruva og varden (`~/scratch-bm/refs/land-places-20261113/`); oversikten over steder og modeller ligger i [Design/World](../Design/World/STEDER_MODELLER_20261113.md).
+**VERIFIED i delprøver** 101917c06. Overføringen av tak til kartet brøt innendørskontrollen i kirken og dineren. Spillet gjenkjenner nå de aktive takkomponentene. Byruten gikk fra 25 godkjente trinn og to stopp til 35/35 med alle fire flyttinger tilbakeført. Tolv bildepar viser samme bygg, stolper og kabler i utsnittene. Klokke, meldinger og personer varierer. Kirketårn, sidedør og rom 6 krevde tvang i denne kjøringen. På natt 29 ved retur fra bensinstasjonen fant Plaza lokal grunn. Lampen var registrert og synlig på 12,187 m, 0,800 m under Stage. Prøven brukte en tilpasset kopi av en utviklerlagring.
 
-## Tidligere: installert 13. november kl. 16:43 (d68): versjon 0.9.68, `2d9eca0e` på `claude/freeform-20261112`
+**Samlet kontroll** VERIFIED på 101917c06. build 21,2 s, self 103,0 s, rx 171,5 s, evidence 234,2 s, regress 421,4 s. Kjøringene og de tolv bildeparene gjelder editor. Den installerte 0.9.334 har fortsatt tidligere kode. Neste kandidat må også kontrollere skrivebordene og Caliche.
 
-Editor BUILD 0, selvtest OK (5296 kontroller), regresjon PASS 252, mottakerprøven (hele avviksflyten) PASS, pakket, røyktestet og installert. Tilbakerulling: d67 (`b2db7eb4`). Ledig disk etterpå: 121 GB. Ikke spilt av Tom.
+### Etter D334 | 2D i editor | 13.12.2026 kl. 10.28 CET
 
-- **Avviksflyten (→ M3, Tom etter d67):** ANOMALY DETECTED → RECORD-fanen: START RECORDING, RETAIN TAKE / RECORD REFERENCE 8 s → spolebåndet: MARK IN/OUT eller to klikk på båndet, REFERENCE, RETAIN → OPS → pakke → perm. Avslag sier hvorfor.
-- **Spilløkka etter kritikerrunden (Tom: «gjør som du anbefaler»):** peilingen er siste side i avvikspakken; nattevakt (kort 3 rundt 01:30) og tett kveld; bevismappene gir kartmerke, ekstra peiling og timer; rent-opptak-bonus bare for egen himmelfiks, og nøyaktig arbeid gir trangere sirkel; avviket kan komme på pulsaren eller nattevakta fra dag 15; Ward varsler etter første og andre natt med timer uten forklaring (regelen uendret).
-- **Lyd:** Toms søkelyd følger nærheten på ACQUIRE og TUNE; byens siste jazzspor ute; vindmøllas knirk bærer 240 m og er halvert tett på; ARRAY pulserer ikke før peking.
-- **Verden:** San Isidro er misjonskirke av Colonial Convent-delene (gåbar, bakdør mot kirkegården; den hvite kirka er reserve uten pakken); gjemmestedets grå boks under pultene er skjult.
-- **Kjent:** RECORD-panelets kolonner flyter sammen, en etikett på spolebåndet er kuttet; pakkesiden med peilingen er ikke sett i motoren; gjerdet Tom møtte ved Baca-vindmølla er ikke funnet i dagens kode (ingen tegnet der); med deler i hånda går reparasjonsmålet foran nattevaktbeskjeden 20:30–01:00.
+**VERIFIED i delprøver på 6ca6eb5f5.** I SARO_Observatory kan 12 skrivebordsrekvisitter velges og flyttes under Baked/SARO/ControlRoom/Desks. Tre deler som flyttes under bøtta, styres fortsatt av spillet. Main har 3 262 aktører og 82 ankere. Uendret antall HISM og instanser. Ti bildepar og to Web-runder på både nytt og gammelt kart er kontrollert. Separat prøve med rekvisitter av og eldre lagring besto. Isolert endring av plassering og materiale overlevde gjenåpning. Generatoren avviste overskriving. Bygg og 11 357 selvtestkontroller besto. Endringen er ikke i installert D334. Ny full gate og pakket kontroll gjenstår før neste levering.
 
-## Tidligere: installert 13. november kl. 13:26 (d67): versjon 0.9.67, `b2db7eb4` på `claude/freeform-20261112`
+### Tidligere milepæler 12.–13. desember
 
-Editor BUILD 0, selvtest OK (5246 kontroller), regresjon PASS 251, pakket, røyktestet og installert. Tilbakerulling: d66 (`a756625b`). Ledig disk etterpå: 125 GB. Ikke spilt av Tom.
+**2D IN PROGRESS kl. 15.58 CET** Editorbygg b397f796b. Første SARO_Observatory med 27 unike aktører og 38 materialspor er sikret som ~/scratch-bm/etappe6/backup/SARO_Observatory-initial-1212.umap. **VERIFIED i spill** seks modeller fra nivået, 20 flyttinger og tilbakeføringer av ståsted og hendelsespunkt, sju vinduskontroller natt 8. SARO-toalett 15 kontroller, EastWingAi 12, AlienDoor fem dører og 11 295 selvtester. Oppstart fortsatt Entry. Installert D333 uendret.
 
-- **Mottakeren (→ M3):** fanen som holder neste steg, pulserer rolig og har en stjerne (ARRAY, ACQUIRE, TUNE, RECORD, DATA); START RECORDING pulserer på TUNE; DAILY WORK på OPS får stjerne når neste steg er der. Med rolige blink står fanen fast markert. Ikke sett pulsere i spill ennå.
-- **Musikk:** fem rolige ambient-miks (Third Shift, Dry Lake, Vacancy, Grey Hour, Standing Wave) i nattens, motellets og morgenens lister. Ikke hørt i spill.
+**2D IN PROGRESS kl. 16.26 CET** Kontrollpunkt 1e6e69fea. Selvtest 11 295/11 295, EastWingAi 12/12 og to StationWorld-runder med 17/17 hver. Kartet har nå 316 aktører. 289 dekaler med fire materialer, 27 forrige aktører og deres GUID-er kontrollert ved gjenåpning. Sikkerhetskopi ~/scratch-bm/etappe6/backup/SARO_Observatory-wear-1212.umap med SHA-256 e22f8b6ae9964f4c6724db3a3b7898efdabe78e527e08def9e030ae61c8c3a3f. **VERIFIED avgrenset** Alle dekalnøkler, plasseringer og styrker stemte i spill. 6 modellbindinger og 20 flytteprøver samt sju vinduskontroller. Forskjellen i lys på gulvet ble ikke gjentatt i de to nye kjøringene. Grunnen er uavklart.
 
-## Tidligere: installert 13. november kl. 12:46 (d66): versjon 0.9.66, `a756625b` på `claude/freeform-20261112`
+**2D | VERIFIED i editor kl. 16.48 CET** 78651d877, 11298 selvtester. SARO_Observatory 412 aktører. Kontrollert 316 beholdte og 96 nye arkivmodeller ved gjenåpning. I spill ble 96 modeller bundet og alle 66 etikettene beholdt riktig motiv. SARO fixes (T) 33/33 før og etter flytting. Alle fire arkivpar gjennomgått. G55 og G60 har igjen CPU-data. Generatoren nås uten gammel hylle og ganghindring. Seks andre kollisjonsbokser kan fortsatt ikke bedømmes fra denne prøven. Ingen endring av D333 eller Entry.
 
-Editor BUILD 0, selvtest OK (5238 kontroller), regresjon PASS 251, pakket, røyktestet og installert. Tilbakerulling: d65 (`13430204`). Ledig disk etterpå: 121 GB. Ikke spilt av Tom.
+**2D | VERIFIED i avgrenset editorprøve kl. 17.09 CET** 62daec0da. SARO_Observatory har nå 440 aktører. 412 tidligere og 28 nye kontrollerte ved gjenåpning. 28/28 bundet i spill med 81 detaljer, åtte strømstyrte materialspor og 12/12 kontroller av lyd og ruter ved blokkert personalutgang. 96 arkivdeler, 66 etiketter og 289 dekaler bekreftet. Fem bildepar gjennomgått. Sikkerhetskopi ~/scratch-bm/etappe6/backup/SARO_Observatory-wing-1212.umap. Siste selvtest på 78651d877, D333 fortsatt installert.
 
-- **Mottakeren (→ M3):** ACQUIRE er et himmelkart der spilleren finner området antennene peker på (peilelinjer, sikte, lås), deretter TUNE; ni nye lyder. Sakene vises uten nummer. Gjentakelsesprøven er fjernet fra alle tre sakene (Tom).
-- **Bevismapper trinn 1 (→ M3, M4):** bevis logges der det tas, UNKNOWN 1–5 i notatboka og i permens UNKNOWNS; nøytrale bildetitler på OPS.
-- **Verden:** gjerdet langs motorveien er borte; kuene høres bare ved gården (svakt ved SARO under hendelser); verksteddøra på bensinstasjonen åpnes og lukkes; kaffemaskinen snudd, lavpoly-trakter og gammel stol byttet (felles modellkatalog).
-- **Musikk:** jazzen og nattpianoet (Cylinder One) ute; steelgitar, synth og gamle plater inne; fire egne miks av 80-tallsloopene; Toms Intro Drive.
-- **Story (→ M8):** egen stasjonsvogn og radio med stemme på kjøreturen er tilbake, med Intro Drive fra starten. Ikke prøvd i spill.
-- **Kjent:** rulledørens håndtak og hengelås henger igjen nederst når verksteddøra er oppe (krever egen del i modellen); Uuriter-sporenes lisens spriker (side CC BY 4.0, filmerker BY-NC-SA) og loop-pakkens vilkår må bekreftes før offentlig utgivelse; de gamle bytrim-meshene ved bensinstasjonen mangler i pakken (også i d65).
+**Station 01 | VERIFIED på delrute** Stripa er borte og 12/12 besto også med nytt bilde. Første bilderamme ved direkte innlasting var mørk med pågående shaderarbeid. Etter 90 bilder og minst tre sekunder var lamper, bord, radio og utsikt tilbake. Første bilde beholdt. Full reise med ni bilder og begge interiørinnstillinger for områdebytte gjenstår.
 
-## Tidligere: installert 13. november kl. 09:44 (d65): versjon 0.9.65, `13430204` på `claude/freeform-20261112`
+**IN PROGRESS** Hurtigprøve av hindringer tok 46 s i motoren. Alle 992 gamle stolpetrekanter på N35 var fjernet. Ingen uleselige store modeller i prøven, seks kjente hindringer med interiøret skjult. 268 lokale bokser mot 274 i fullserien. Utvendig bokstreff kan koble en hylle til taket i arkivet. Kontroller inne i rommet før endelig konklusjon.
 
-Editor BUILD 0, selvtest OK (5134 kontroller), regresjon PASS 251, pakket, røyktestet og installert. Tilbakerulling: d64 (`1e9a3964`). Ledig disk etterpå: 120 GB. Ikke spilt av Tom.
+**2D | VERIFIED mottaker i isolert delprøve kl. 17.22 CET** 81f3353d3. Ny Freeform med 12 fungerende antenner og 15 som trenger reparasjon. Testen kontrollerte alle 27 mot slitasjeplanen og begge aksene på de 12 aktive. Ekte ReceiverTexture, signallås, støy, OPS, musikk og strømbrudd. 67/67, ett CRT-bilde gjennomgått. To samtidige delvalg ble avvist før første sjekk. Lytteinntrykk, full utstyrsreise, nye kart og pakke gjenstår.
 
-- **M1:** fjerde naturlige rundtur ga 23 netter uten én tom natt (1–4 lagt merke til per natt); reserven åpner kl. 02 og har alltid noe som passer der spilleren er; nattsummen teller møter fra alle systemer.
-- **M7:** innholdet er spredd over 30 dager (hendelser låses opp uke for uke, stasjonsfilene til dag 24, sene saker åpner senest dag 12/15/18, fjerde store natt dag 23–26, jobbkort roterer per uke). Faren og regelen for å bli borte er ikke endret (Tom avgjør).
-- **M2–M5:** skikkelsen på åpen mark venter lenger når spilleren huker med lykta av; en forstørrelse fra negativet kan registreres på OPS; kirkegården er hendelsessted med et funn; måne og sand avgjør hvor langt de små ser.
-- **Ellers:** Reyes' notatbok som spor gjennom måneden, San Isidro-kirkegården bak kirken (Cosmos-gravminner, utenfor Git), fototeksturer i Caliche, besøk på gården slutter senest kl. 06.
-- **Utviklerlek (bare F10):** bølgeskyting ved SARO med egen karabin, HUD og lyder. Sett i automatiske kjøringer på bølge 1 og 2; resten er kodet, ikke sett. Lydene er ikke hørt av noen.
-- **Lærdom:** maskinen gikk i hvile 05:22–08:41 (30 minutter uten tastetrykk). Skift starter nå med `systemd-inhibit`, se nattskift-skillen.
+**2D | VERIFIED på delruter kl. 17.30 CET** d78b2dbae. SARO_Observatory er lagret og gjenåpnet med 445 aktører. Alle 440 tidligere beholdt. Fem nye deler og tre varige materialinstanser. Spillet bandt 5/5, med tre dynamiske dører. Kontrollerte 24 DoorFit-par, EastWingAi 12/12 og AlienDoor 5/5 i editor fra Entry. Kartkopi ~/scratch-bm/etappe6/backup/SARO_Observatory-shell-1212.umap. Direkte kollisjonsprøve på selve veggen i hovedkartet, persistering etter manuelle endringer, full reise, lagring og pakke står åpne.
 
-## Tidligere: installert 13. november kl. 01:34 (d64): versjon 0.9.64, `1e9a3964` på `claude/freeform-20261112`
+**2D | VERIFIED i editor kl. 17.37 CET** ad73e42fe. SARO_Observatory 471 aktører etter gjenåpning. 445 beholdt og 26 nye, 54/54 faste rekvisitter og 5/5 bygningsdeler i spill. EastWingAi 12/12, åtte strømstyrte materialspor, 11 298 selvtester. Arkivet målt innenfra med fire aktive ganghindringer, begge esker, hylle og stol. Ingen usynlige hindringer eller unntak blant 269 lokale målinger. Tidligere måling fra utsiden er fortsatt en egen delprøve. Hovedkartet er forhåndsprøvd med 2 933 aktører uten å lagre. Standardkart er fortsatt Entry.
 
-Ikke merget (PR #514 åpen); rask levering. I tillegg til d63: kartet viser saksforsøk og logger, gjort arbeid strøket over, tegnforklaring; hinderlista uten falske treff; SARO med Toms fototeksturer (blokkhud ute, østfløyen, kontorsettet); ingen tomme netter (en liten hendelse ved spilleren kl. 03 når ingenting er merket); Free100-gange for sheriffen bak `-S47Free100=walk,idle` (standard uendret); 14 rettinger etter kritikk (bl.a. lys på bilen etter alien, bilpanelet med pakke, peilegrensen). Selvtest 5041, regresjon PASS 251. Tilbakerulling: d63 (`ac5663cd`). Ikke spilt av Tom.
+**2D | VERIFIED på Entry** Utstyrsreisen besto 86 kontroller, to gjenopprettinger og åtte gjennomgåtte bilder. Fire CRT-er, fylling, Jeep2, opptak, 18 sekunder med lytting, merker og RETAIN. Jeep viste varsel om teksturstrømming. Målt behov 1017 av 1000 MB med 2418 MB ledig videominne. Ingen endring av budsjettet.
 
-## Tidligere: installert 12. november kl. 22:37 (d63): versjon 0.9.63, `ac5663cd` på `claude/freeform-20261112`
+**3 | IN PROGRESS kl. 17.51 CET** 673ef1a7d. Hovedkartet og de fire nye underkartene er sikret lokalt i Git LFS med 27 nødvendige ressurser. 2 933 aktører i fem underkart ved gjenåpning. VERIFIED i isolert prøve før BeginPlay med to runder per nivå, treff mot østfløy, vei og utpost, 22/22 tilbakeførte lys i begge runder. Fortsett og gange ved Station 01 besto 12 kontroller i hovedkartet. Mørk første ramme med 118 uferdige shadere ved overstyrt oppstart. Rutemønster ved veien må sjekkes på langruten. Entry er fortsatt standard. Installert versjon er uendret.
 
-Ikke merget; rask levering. Freeform (Story står på vent): avviksjobben strømlinjeformet (ANOMALY DETECTED → opptak → spolebånd → bekreft på OPS → print → perm), ny perm i arkivrommet, peilesirkelen klar rød og blir stående til stedet er sjekket, musepekeren på kartet, tanker midt på og glir bort + flere anledninger, stedskort, TV-ens sign-off med ekte nasjonalsang (US Navy Band), F10 lukker seg ikke lenger, biloppbevaringen viser hva som er i bilen, aliens undersøker en bil på tomgang; bakken og Cosmos-lekeplassen ved skolen (fra d62) er med. Selvtest 5019, regresjon PASS 250. Tilbakerulling: d62 (`e63eea04`). Ikke spilt av Tom.
+**3 | VERIFIED på delruter kl. 18.01 CET** Hovedkart valgt eksplisitt. StationWorld 17/17 på 2 881 m med fire områdebytter, Fortsett, seks terrengkontroller og ni ulike bilder. Kontrollerte alle ni. Rutemønsteret fra direkte innlasting er borte etter innkjøring, og den gamle svarte stripen er borte. Første SARO-bilde viser fremdeles pågående klargjøring med overstyrt oppstart. 289 SARO-dekaler i begge ender, ingen synlige på veien eller ved Station 01. Butikk, levering, fem pumpetilstander, seks UCX-treff og 148 bydekaler besto. 3b582cde3 bekrefter seks forskjellige lydreferanser med 59 kontroller. Lydkvalitet er ikke vurdert.
 
-## Tidligere: installert 12. november kl. 20:04 (d62): versjon 0.9.62, `e63eea04` på `claude/story-drive-20261112`
+**3 | IN PROGRESS kl. 18.09 CET** af782ebd1 og e07df8c4f. CalicheCounty_Main er nå standard for spill og editor i arbeidskopien og ført opp for cook med de fem underkartene. VERIFIED i editorens spillprosess uten kartadresse eller hurtigstart. Én Web, én Story, 1 346 modeller uten mangler i manifestet, 45 rolige rammer før klar og 12/12 ved Fortsett i hytta. Første innvendige bilde etter direkte Fortsett er fortsatt mørkt. Neste bilde viser lys på. Med SaroInside=0 kun 170 østfløydekaler på SARO, ingen ved diner. To livsløp i samme verden frigir hjelpere, 22 lys og tre projeksjoner. 18 armaturlys montert og fjernet to ganger uten overskriving. S47SelfTest 11 298/11 298. Vanlig editorvindu, endelig visuell sammenligning, full gate, pakking og installasjon gjenstår. Installert D333 er urørt.
 
-Ikke merget (PR #513 åpen); rask levering. Innhold i tillegg til d61: bakken flates og graves ut der et bygg ber om det (`S47GroundEdits`, bakt i terrengmeshen) – skolens kjellertrapp og lysgraver er åpne; Cosmos-lekeplassen ved skolen (ni deler, lastes hvis den finnes, aldri i Git). Gåprøve 65/65, selvtest 4965, regresjon PASS 251. Tilbakerulling: d61 (`fd5a625b`). Ikke spilt av Tom.
+**2C og 3 | VERIFIED på seks delruter kl. 18.25 CET** Ved 2bdc7295b på Main med 923 aktører i Town og 471 i SARO. Night Shift besto funksjonsprøve 8/8, bakromsjakt, grossisthandel, hel natt fem og strømbrudd med fungerende sikring og gjenopprettet kassakø. Dead Air besto stasjonsprøven. 34 bilder gjennomgått. Teksturvarsel synlig i butikk og ved Jeep, også med ledig videominne. Undersøk separat med normal VRAM-styring. Unreal rapporterte også Python-feil fra editorverktøyene ved spillstart. Pakket kontroll gjenstår.
 
-## Tidligere: installert 12. november kl. 19:05 (d61): versjon 0.9.61, `fd5a625b` på `claude/story-drive-20261112`
+**3 og 7A | VERIFIED i isolert editorprøve kl. 18.43 CET** Egen kopi av Caliche_Town. Etter lagring og gjenåpning i ny prosess var de 923 aktørenes ID-er, etiketter, mapper og tagger intakte. Kaffekanne flyttet 7 cm og endret fra krom til keramikk. Dinerens vindusanker flyttet 35 cm, kinolys 200 til 275. Første treff ved sokkel og mur 26,5 og 30 cm. Generatorens vanlige overskrivingsvern avviste ny baking mot kopien. Originalkart urørt. Dette dekker ikke sammenslåing av redigert og ny geometri eller spillbruk i pakket utgave.
 
-Ikke merget (PR #513 åpen); rask levering (pakket, røyktestet, installert). Innhold: Story starter 17:20 i bilen mot SARO (radio, valgfri Mesa med Freeforms kasse, ankomst, overlevering) og har alle tre akter (natt: jakt, sheriff, spor og stjernehull, antennefelt, rom 6; morgen: telex, besøk, Ward, slutten); rettet at Story-startede hendelser ble avvist; d60-funn: rennende kran i løkke, tastene i bilen, 24-timersklokke; skolen: usynlig vegg fjernet, gåprøve 65/65, rekkverk ved trappa, kjellervinduer. Selvtest 4961, regresjon PASS 251. Tilbakerulling: d60 (`fc1e0fab`). Story-aktene er ikke spilt gjennom.
+**2D og 3 | VERIFIED i avgrenset editorprøve kl. 18.52 CET** 80e4a8ecb. Ti faste modeller i fotolaben ligger i SARO_Observatory. 481 aktører ved gjenåpning, 471 tidligere oppføringer uendret. Hovedkartets fem nivåer har 2 943 aktører. I spill ble ti bundet og ingen bygd på nytt. Ni bildepar gjennomgått med bekreftet lys og tre samsvarende klokker ved 12.00, 18.30 og 22.00. Kamera med og uten detaljene, fremkalling, forstørrelse, OPS og Fortsett besto. Selvtest 11298/11298. Betalingsprøven er rettet. CLEAR ga $25 med eldre regler og $13 med Standing. Oppbrukt kvote ga kun Ward-uttelling for begge. D333 er fortsatt installert.
 
-## Tidligere: installert 12. november kl. 17:10 (d60): versjon 0.9.60, `fc1e0fab` på `claude/story-on-freeform`
+**3 | VERIFIED ved gjenåpning i editor** Ingen dupliserte GUID-er, skjulte editoraktører eller manglende mappetilhørighet blant de 2 943 aktørene. 70 entydige spillankre, 98 HISM-komponenter med 366 560 instanser. Ingen PlayerStart, volum-, navigasjons- eller HLOD-aktører i uttrekket. Kontroller spillets egen oppstart og ruting separat. Jeep har fortsatt teksturvarsel.
 
-Ikke merget (PR #512 åpen); rask levering (pakket, røyktestet, installert). Innhold: natta 11.–12. og dagskiftet 12. november: saksløkken i naturlig natt, strømvalget (materen låses, aggregat eller reparasjon med risiko ved sabotert trafo, fylkets mannskap etter 180 spillminutter), 25 terminalhint, gårdshuset og stedene gir saksspor, skikkelse fra vinduet og egne notater, rørgnist, østfløyens bryter, stasjonsfiler, HUD-frekvens, Story steg 5–6, bensinstasjonen med fototeksturer, skolen V2 i Caliche med lekeplass. Selvtest 4934, regresjon PASS 251, naturlig natt med kortspilleren. Første pakkeprøve krasjet fordi grafikkminnet var fullt etter sju dager uten omstart (d59 krasjet likt); bestått etter omstart. Tilbakerulling: d59 (`381fc28c`). Ikke spilt av Tom.
+**2D og 3 | VERIFIED på Main kl. 18.58 CET** Bygg 80e4a8ecb. SaroToilet besto i begge retninger med skjul og lås, EastWingAi 12/12 med blokkert personalutgang og AlienDoor 40/40 ved alle fem dører. 49 bilder gjennomgått. Første bilde av arkivgangen er mørkere enn det neste. Avklar lys og eksponering ved oppstart før bildegodkjenning.
 
-## Tidligere: installert 11. november kl. 15:27 (d59): versjon 0.9.59, `381fc28c` på `claude/story-on-freeform`
+**2C og 3 | VERIFIED i delprøver kl. 19.12 CET** 446dc26a8. Caliche_Town har 1 028 aktører, alle 923 tidligere bevart. Hovedkartet har 3 048 aktører fordelt på fem nivåer. Freeform bandt 729/729 deler, hvorav 105 i San Isidro. Ingen faste kirkedeler bygd på nytt. 20 terrengtilpassede fortsatt i spillkode. Tre bildepar gjennomgått. Begge kirkevarianter besto dørprøven med 14 rom og 18 dørblad. Bakdøren besto treff begge veier og tilbakeføring fra minnet. Night Shift bandt 522/729 og besto strømbrudd. Teksturvarsel fortsatt synlig. Selvtest 11 298/11 298. D333 fortsatt installert.
 
-Ikke merget; rask levering (pakket, røyktestet, installert). Innhold: Story steg 1 (NEW STORY er en Freeform-økt med hele Freeform-verdenen, merket STORY, uten historie ennå) og tenningslås med tomgang og frontlys (K / Y). Selvtest 4764 (st55), regresjon PASS 251, journey 59, inworld 77, evidence 114. Tilbakerulling: d58 (`f16655f0`). Ikke spilt av Tom.
+**2D og 3 | VERIFIED i delprøver kl. 19.27 CET** dd964d3f5. Seks faste modeller i SARO, nå 487 aktører med alle 481 tidligere bevart. 3 054 totalt i fem nivåer. Fire undersøkelsestreff fra spillerøyet. Begge rundene ved gjenbruk ga fire aktive treff og null etter retur. Eldre romvariant besto. Selvtest 11 298/11 298. D333 uendret.
 
-## Installert 11. november kl. 10:16 (d58): versjon 0.9.58, `f16655f0` på `claude/day-20261111`
+**2D | VERIFIED i korridoren kl. 19.33 CET** 69c7dc9f2. Alle fire feilene fra dd964d3f5 er lukket i tre separate bildeprøver. Tre dører med tolv materialspor per prøve. Med Lookdev var ni spor erstattet. Uten Lookdev beholdt alle tolv originalmaterialene. Toalettveggen hadde 112 trekanter med låst dør og 98 med ferdig rom. Arkivveggen hadde 50 med aktivt arkivmateriale. Ingen trekanter over vindusåpningen. Selvtest 11 298/11 298.
 
-PR #510 merget til main av Tom. Pakket, røyktestet og installert. Innhold: arbeidet etter d57 (oppmerksomhet som forklarer seg selv, sabotasje som varierer, pakkeslipp med fall og dunk, Dales tekst). Selvtest 4764 (st53), regresjon PASS 251. Tilbakerulling: d57 (`168af36f`). Ikke spilt av Tom.
+**2D og 3 | VERIFIED i delprøver ved 69c7dc9f2** På Main besto OPS-navigasjon 46/46, stasjonsarkiv 13/13, OPS-arkiv 6/6 og antenneservice 379/379 med seks gjenopprettinger. En eldre syntetisk lagring med storyDirector og spine besto Fortsett. Unreal Editor åpnet Main med fem undernivåer, 3 054 unike aktører og 70 anker-ID-er. Ti aktørvalg besto og kartfilene var uendret.
 
-**Linux-testutgave 11. november** ([release](https://github.com/Tombonator3000/SIGNAL-47/releases/tag/playtest-linux-2026-11-11), [kvittering](../Evidence/UnrealDeliveries/LINUX_RELEASE_2026-11-11.md)): samme kilde som d58, kokt for seg uten de tre lokale tredjepartsklippene (Unarius-TV og alien_interference). Pakket matrise 112/112, Freeform-reisen 59, utpakket fra ZIP og startet gjennom Play.sh (selvtest 4764, tittel 0.9.58). Ikke prøvd på en annen PC.
+**2D | VERIFIED på Main kl. 19.58 CET** 5a1c5f5f8. OPS-arkivet besto 9/9. Alle fem faner og hele sidemenyen vises på glass ved 100, 125, 150 og 200 % tekst. Navigasjon 46/46, stasjonsarkiv 13/13, antenneservice med seks gjenopprettinger og selvtest 11 298/11 298 besto. 21 skjermbilder gjennomgått. På første bilde etter Fortsett ved Station 01 var innfadingen 0,94915. Inne var den 0,00000. Etterprøvd med syv bilder, inkludert gjenopprettet veiskjøt. Gjelder bare denne inngangen.
 
-## Tidligere: installert 11. november kl. 06:19 (d57): versjon 0.9.57, `168af36f` på `claude/day-20261109`
+**3 og 7A | VERIFIED i avgrenset spillprøve kl. 20.05 CET** To separate prosesser lastet Main med originalen og en skrivebeskyttet, isolert Town-kopi på 1 028 aktører. I spillet beholdt kaffekannen flytting 7 cm og endret materiale fra krom til keramikk. Dinerens vindusanker flyttet 35 cm i kartet og ble lest fra aktiv aktør. Kontroll av lysplanen ga 200 og 275 lumen. Begge viste 729/729 bygningsdeler, 138/138 lys, 14/14 rom og 18/18 dørblad. Dette måler ikke lysutbytte eller pakket spill.
 
-Pakket, røyktestet og installert (selvtest OK, 4756 kontroller). Tilbakerulling: d56 (`e12603e5`). Disk etterpå: 122 GB (d53-, d54- og d55-pakkene og generert `Saved/StagedBuilds` + `Saved/Cooked` ryddet; neste pakking koker derfor fra start). Ikke spilt av Tom.
+**2C | VERIFIED ved kirken kl. 20.12 CET** e83de80a2. Spilleren passerte bakdøren ved San Isidro begge veier. Lukket dør stanset spilleren 38 cm fra midten på begge sider. 31/31 kontroller, to gjenopprettinger fra disk, to bilder og selvtest 11 298/11 298. Brukte ordinær spillerbevegelse fra en styrt startposisjon og GameState til StartGame uten menyklikk.
 
-Nytt siden d56 (kritikk av dørsløyfen, 6,5/10): under jakt blir du tatt hvis du går ut døra du hørte noen rasle i (steg 3 sier «Not that one.» når bygget har to dører); taket og gulvet (steg 4–5) har egne tanker og skritt over deg, og gulvtonen har en 92 Hz-deltone som høres på små høyttalere; lysfarger, sted i taket og tanker varierer fra natt til natt; kort toning mot svart før kuttet; strobens laveste nivå hevet (mindre lysforskjell, fortsatt høyst 2,5 blink i sekundet).
+**2D kontor | VERIFIED i editor og delprøver kl. 20.37 CET** e51a5f482. SARO_Observatory har 559 aktører. 487 beholdt og 72 valgfrie rekvisitter i Dales kontor. Kontrollert gjenåpning, fem nivåer i Main, 116 materialspor, ni bildepar og to runder med gjenbruk. Isolert uten Northwood beholdt kartet alle plasseringene og viste 65 av 72 modeller. Uten rekvisitter forble 72 inaktive. Pakket spill og full gjennomspilling gjenstår.
 
-Kontroll: regresjon PASS 251; first og sky PASS.
+**2C fortau | VERIFIED i delprøver** Med ordinære bygninger bruker spillet 98 kartdeler. Med -S47PropsOff følger de 98 delene originalt underlag. Begge prøvene kontrollerte 42 skjøter uten kollisjon og 56 flater med kollisjon. Eldre lagring ble lest og skrevet i begge.
 
-**Etter d57 på grenen (testet i editor, ikke installert):** oppmerksomhet som forklarer seg selv (Dale: interessen går over etter noen dager; tanke når besøket gir opp; hver sabotasje peker på lysrør i par ved butikkdisken i Caliche), sabotasjetypen trekkes per natt uten gjentakelse og med to tekstvarianter, og en sluppet pakke blir ikke lenger hengende i lufta ved pumpen (faller og dunker). Selvtest OK 4764, regresjon PASS 251, mail PASS 38. Hele testrekka er nå grønn: `-S47FreeformJourneyTest` PASS 59 etter pakkerettingen og to testrettinger ved S-03-skapet (ett trykk åpner luka, ett setter reléet).
+**3 redigering | VERIFIED i isolert kart** 1 028 aktører i Town. Flytting, materialbytte, lysverdi og anker besto lagring og gjenåpning. Vanlig generering avviste overskriving. Sammenlignet kilden og den endrede kopien i Main, inkludert kollisjon. Lysverdien ble lest i spillet. Lysstyrke i ferdig bilde og pakking gjenstår.
 
-## Tidligere: installert 11. november kl. 05:25 (d56): versjon 0.9.56, `e12603e5` på `claude/day-20261109`
+**2C Mesa | VERIFIED i editor og -game ved 679f7c573** Town har 1 035 unike aktører. Alle 1 028 tidligere beholdt. Sju redigerbare Mesa V2-deler og tre bevegelige dører. Alle 207 detaljer hentet én gang. Main har fem delkart. Inn- og utvendig bildepar kontrollert. Ordinær runde besto 13/13 ruter, 11/11 treff, inngang, 18 datakontroller og 11 298 selvtester. D01 med -S47MesaDinerAudit -S47MesaRoute=stall tok 52,5 s i prøvekopien mot 227,6 s for full runde på ordinært kart med samme bygg. Målt forskjell 175,1 s uten kø og med én måling per variant. Pakket spill gjenstår.
 
-Pakket, røyktestet og installert (selvtest OK, 4754 kontroller). Tilbakerulling: d55. Disk etterpå: 127 GB (d52-pakken ryddet). Ikke spilt av Tom.
+**2D kontrollrom | VERIFIED i editor og -game ved a68b88275** SARO har 562 aktører. Gulv, konsoll og RX3 fra nivået, 559 tidligere aktører bevart. Tre aktive bindinger sammen og to og én med av-valgene hver for seg. Ti bildepar kontrollert. I separat kart beholdt konsollen flytting 2 cm og svart bakelitt ved lagring, gjenåpning og i spillet. Main har 3 136 aktører i fem delkart, 70 entydige ankre og 14 kontrollerte valg i editor. 11 298 selvtester og to runder gjenbruk besto. Full mottakertest og pakking gjenstår.
 
-Nytt siden d55 (tredje kritikk av første uke, 7/10): dyrevarsler fra dag 3, Dales hint på dag 3 kommer også om det aldri blir stille, én stor ting per natt gjelder nå dørsløyfe, jakt, besøk og landing, tvungen landing tidligst natt 5, roen etter fare har tre varianter (også Dales linje), svakt hundebjeff langt borte etter oppmerksomhetstegnet, og hulens port svarer med lyd når ingenting skjer.
+**2C San Isidro | VERIFIED i editor og -game ved b8cda382b** Town har 1 068 unike aktører. Alle 1 035 tidligere identiteter er bevart. Kirken henter 105 modeller og 33 faste deler fra kartet. Main åpnet med fem nivåer, 3 169 aktører og 70 ankre. Dag, skumring, natt, 14/14 rom, 18/18 dørblad, 31 gangkontroller med to gjenopptak og 11 298 selvtester bestått. Frakoblet og avslått modellpakke prøvd i isolert kopi. Pakking gjenstår.
 
-Kontroll: regresjon PASS 251; files, menu, tv, service, wear, dusk, ictl, ictlearly, mail, spine, capacity PASS på d55-koden; in-world (77) og evidence (114) PASS kjørt alene etter testrettinger. Kjent: `-S47FreeformJourneyTest` stopper på pakkefysikk (steg 4).
+**2D lys og sørdør | VERIFIED på Main ved 5047cf515** Dørprøven besto alle fem med fullført utreise og dokumentert retur før lukking. 40 bildepar kontrollert. Begge korridorrør og begge arkivrør ga lys ved alle tre innganger og null lys mens annekset var skjult. Ekte korridorbryter i første vakt prøvd separat med 19 kontroller og seks bilder på samme lyskode før ruterettelsen. Selvtest 11 298 og EastWingAi bestått. Pakket spill gjenstår.
 
-## Tidligere: installert 11. november kl. 04:21 (d55): versjon 0.9.55, `05a54edb` på `claude/day-20261109`
+**2C skolegård | VERIFIED på Main kl. 23.06 CET** b9e04be5d. Town gjenåpnet med 1 098 aktører. Samtlige 1 068 tidligere tilstander og GUID-er bevart. 30 nye faste deler og fire materialinstanser. Alle fem lag, 3 199 aktører, 70 ankere og ingen ekstern referanse til de 63 løse modellene. I lagret kart besto skoleveien 65/65, alternativet med E1 og S1 sperret 31/31 og styrt natt ni 14/14. Alle seks bildepar kontrollert. Selvtest 11 299/11 299. Uten de ni valgfrie modellene besto original og isolert prøve 65/65 før ordinær lagring. Normal Freeform, pakking og installasjon gjenstår. D333 er uendret.
 
-Pakket, røyktestet og installert (selvtest OK, 4749 kontroller; ingen materialadvarsler). Tilbakerulling: d54. Disk etterpå: 127 GB (d51-pakken ryddet). Ikke spilt av Tom.
+**2D SARO ankomst | VERIFIED på Main kl. 23.46 CET** ea8ff4c40. 39 faste dekaler i SARO_Observatory med to delte materialinstanser. 601 aktører ved SARO og 3238 på Main, alle 3199 tidligere ID-er og 70 ankre bevart. 21 opptak ved tre klokkeslett, 9 langs ruten og to lastinger med manuell overstyring. StationWorld 17/17 med Fortsett og retur, 11 299 selvtester. Stabile bilder viste ingen ny synlig feil ved SARO. I det forserte startbildet er himmelen mørk i alle tre kjøringer og bildekanten tydelig mørkere i produksjonsprøven. Ingen værovergang observert. D333 er fortsatt installert.
 
-Nytt siden d54: nattens spillertekster gjennomgått (Dale uten sammentrekninger, tydeligere dørsløyfe-tanker), skritt på taket og S-03-feilen i trinnvise manus, OPS-navigasjonstesten grønn igjen.
+**3 | IN PROGRESS 13.12 kl. 00.13 CET** Main ea8ff4c40 og korrigert testkamera 375e1f0bf. 3238 aktører i editor med 98 HISM og 366 560 instanser. StationWorld 17/17, selvtest 11 299, RX 581, evidence 102 og regress 252 direkte kontroller før kameraretting. VERIFIED i delprøve etter retting med 91 kontroller, sju gjeninnlastinger, ekte siktestråler og sju kontrollerte bilder ved benker og strømbrudd. Fortsett fra tittel med isolert Station 01-lagring viser interiøret under og etter innblending. Gjenstår full gate med 4 og pakket verifikasjon. D333 fortsatt installert. Lysbryter VERIFIED på 14d46b90c, begge treff og 0 → 4 → 0 lysrør med synlig utstyr. Samlet gate påbegynt.
 
-Kontroll: regresjon PASS 251; first, opsnav, casefield, sky PASS. Kjent: `-S47FreeformJourneyTest` stopper på pakkefysikk (steg 4), som før i dag.
+**4 | VERIFIED i styrt pakket prøve 13.12 kl. 04.57 CET** 61255d255 med 3277be0c1, hovedkart dfaee2d42, fem lag, 3 250 aktører, 82 ankere og 98 HISM. 640,94 m kjøretur, foto, F10 og Fortsett. 33 og 11 kontroller. Kopp ved konsollen oppdaget natt 24. Vakten hadde låveryktet tilgjengelig og valgte rumor:feeder:23 først. Vanlig spill gjenstår.
 
-## Tidligere: installert 11. november kl. 03:27 (d54): versjon 0.9.54, `1b347bcd` på `claude/day-20261109`
+**5 | BLOCKED for første D334** Full gate på 61255d255, cook og Vulkan-oppstart bestått. Alle 15 bildepar kontrollert mot D333, seks også mot D332. Stolper og kabler bevart. Station 01 har for lys grus, og tilgangsprøven ga null linjer i stedet for 14 rom og 18 dørblad. Uavhengig gjennomgang avviste kandidaten. Hele forsøket er arkivert i ~/scratch-bm/Signal47-day-20261106/d334-failed-61255d255. Ingen attest eller installasjon. D333 er fortsatt installert. Rettelser i arbeid.
 
-Pakket, røyktestet og installert (selvtest OK, 4725 kontroller; ingen materialadvarsler). Tilbakerulling: d53 (`f2e9f55d`). Disk etterpå: 127 GB (d50-pakken ryddet). Ikke spilt av Tom.
 
-Nytt siden d53 (andre spillkritikk av første uke, 6,5/10): jakt og dørsløyfe først fra natt 4, Dales hint bare i stille øyeblikk og med nøytral ordlyd på dag 3, dyrevarsel fra dag 4 med avstand til falske alarmer, én stor ting per natt, tre varianter av banke-tanken (bare nær døra), lærte regler betaler som feltnotat.
+**Åpent under -game** Den separate nullfeilkontrollen i begge kartprøvene feilet på sju Python-spor fra eksperimentelle Unreal-editorverktøy. De 58 linjene var identiske med ServiceArray2. Se logg 12. desember.
 
-Kontroll: regresjon PASS 251; first, dusk, service PASS.
+**5 | IN PROGRESS 13.12 kl. 02.42 CET** Alle 63 usporede modellfiler er sikret utenfor leveransen. refs6 på dfaee2d42 viste 0 eksterne treff med fem positive kontroller. Flytting og uavhengig arkiv kontrollert enkeltvis. Gjenta avhengighetskontroll ved endret innhold. Kontroller diskreserve og full gate før frysing. D333 er fortsatt installert.
 
-## Tidligere: installert 11. november kl. 02:54 (d53): versjon 0.9.53, `f2e9f55d` på `claude/day-20261109`
+**2C VERIFIED for to bonusprøver** Med 923 aktører besto Night Shift strømbrudd på 65,5 s og Dead Air stasjonskontroll med tre bilder og lukket spillprosess. Begge bruker 417 modeller, 138 lys og 148 dekaler. FS47TownSites::Begin krever Freeform for skole, Grange og de 205 delene på kirkegården. Fem bilder fra strømbruddet og tre fra Dead Air gjennomgått.
 
-Pakket, røyktestet og installert (selvtest OK, 4714 kontroller; ingen materialadvarsler). Tilbakerulling: d52 (`8b0750c0`). Disk etterpå: 127 GB (d49-pakken ryddet). Ikke spilt av Tom.
+**2C IN PROGRESS kl. 15.33 CET** Editorbygg 1ba0c3a08. Caliche_Town har 923 aktører. **VERIFIED** 624 modeller, 148 dekaler, 138 lys, 12 ankere og én markør. 718 eldre aktører beholdt kontrollerte verdier og GUID-er. Kart og 14 materialinstanser er lokale og usporede. Kopier i ~/scratch-bm/etappe6/backup/Caliche_Town-fence-1212.umap og Caliche_Town-palette-1212.
 
-Nytt siden d52 (etter en spillkritikk av første uke, 5/10): nye ting slippes gradvis inn (falske alarmer dag 2, dyrevarsel dag 3, dørsløyfe dag 4), flere falske alarmer inne og kjøleskapet høyst én gang i uka, stillhet som ikke kuttes av en kortere, sjeldnere dyrevarsel og iblant uten noe etter, lettelse som varierer etter hvor man er, Dales regler tidlig i uka, advarsler tidligere, rykter om hulen, første jakt hver uke ender i dørsløyfen, vitnebonus $8.
+**VERIFIED på 923** Cemetery M4 8/8. Alle 205 faste deler beholdt høyde og kollisjon etter bakketilpasning. Sju bildepar gjennomgått. Lukket port sperret, E åpnet porten, og tre alternative utganger virket. Med V2 av var 419/624 bundet som forventet, 443/443 sjekker, 14 rom og 18 dørblad. Med V2 på var 624/624 bundet gjennom fem turer til butikken med retur, 148 dekaler slo av og på. Standardpumpe, Fortsett og 11 295 selvtester besto. D333 er fortsatt installert.
 
-Kontroll: regresjon PASS 251; first, dusk, casefield PASS.
+**VERIFIED med lys** 48/48 i kinoen, 35/35 i radioen, 25/25 i fôrbutikken, 30/30 på sheriffkontoret. Tretten bildepar kontrollert med likt antall aktive lys, skyggekastere og glødende flater per bygg. Town M4 19/19, 432/432 gangkollisjoner og 335/335 bilkollisjoner. 443/443 bygningskontroller, 14 rom med 18 dørblad. Standardpumpe og Tripo i separate butikkprøver med fire Fortsett og seks kollisjonstreff hver. Lysene slukket ved hver retur til SARO. 11 295 selvtester. Før lysene kom inn var også ni morgenbilder og fem nattbilder av hovedgaten gjennomgått. D333 er fortsatt installert.
 
-## Tidligere: installert 11. november kl. 02:03 (d52): versjon 0.9.52, `8b0750c0` på `claude/day-20261109`
+**VERIFIED før utvidelsen** 11 295 selvtester og to butikkturer fra SARO med fire Fortsett-innlastinger, seks fysiske søyletreff og fem målepunkter for pumpe, synlighet og kollisjon. Rettet uønsket bytte av bensinpumpe ved Fortsett. 298/298 modeller, fire butikkmodeller og terrengmåling for seks bygg besto. Åtte morgenbilder kontrollert. Seks ankerhendelser med 35/35 steg, inkludert fire flyttinger og tilbakeføringer. Fire hendelser krevde tvangsutløsning. Installert D333 uendret.
 
-Pakket, røyktestet og installert (selvtest OK, 4697 kontroller; ingen materialadvarsler). Tilbakerulling: d51 (`cefe6d8f`). Disk etterpå: 127 GB (d48-pakken ryddet). Ikke spilt av Tom.
+**2C kl. 13.56 CET** 4aaf3625e og Caliche_Town med skole, Grange og 207 faste dekordeler i Mesa Diner. **VERIFIED ved gjenåpning** 280 modeller, 12 ankere og én nivåmarkør. De 84 tidligere aktørene beholdt sine kontrollerte egenskaper og GUID-er. Ny separat kartkopi i ~/scratch-bm/etappe6/backup/Caliche_Town-sites-diner-1212.umap, SHA-256 med prefiks 21e8e545.
 
-Nytt siden d51: rommets skjermer viser siste side og framdrift; trip camera fanger landinger og skikkelser og bildene har overvåkningspreg (D46-13); skiftloggen viser faktisk beløp; sporbok på CASE BOARD; veggvakt for WORLD-04 med F10 «SARO wall check»; kantstein bare mot asfalt.
+**VERIFIED i editor på kartet med 280 modeller** Alle bundet i spillet, blant dem 207 kontrollerte plan-ID-er i Mesa Diner. 13/13 gangruter og 11/11 interaksjoner der. Grange 21/21, skolens hovedrute 65/65 og alternativ 31/31. Town M4 19/19 og TownRemodel 443/443. Ingen ny installasjon.
 
-Kontroll: regresjon PASS 251; service, casefield, ictl, first PASS.
+**Kollisjonsretting kl. 12.45 CET** Etter 7df532291 er 264 statiske deler i TerrainRoads og 362 i Outposts rettet uten ny baking. UE tok tilbake standardkollisjon fra modellene ved gjenåpning. 59 deler på gården manglet QueryOnly. Gjenåpning VERIFIED med 348/348 og 376/376 korrekte moduser og kontrollerte kanaler. Ingen HISM endret. Sikrede kart ligger i ~/scratch-bm/etappe6/backup/*-collision-1212.umap.
 
-## Tidligere: installert 11. november kl. 01:11 (d51): versjon 0.9.51, `cefe6d8f` på `claude/day-20261109`
+**VERIFIED etter rettingen** FarmV2 28/28 med D01 og T1 sperret, 707,2 m, lagring og retur til bilen. MotelV2 16/16 med tildelt nøkkel og gulvtreff i rom 6. StationWorld 17 kontroller, 2 881 m, fire områdeskifter og Fortsett. Town 19/19, Grange 21/21, TownRemodel 443/443, SchoolWalk 65/65, SchoolAltRoute 31/31 og Night Shift d330-features 8/8.
 
-Pakket, røyktestet og installert (selvtest OK, 4688 kontroller; ingen materialadvarsler). Tilbakerulling: d50 (`030f3b66`). Disk etterpå: 127 GB (d47-pakken ryddet). Ikke spilt av Tom.
+**VERIFIED i editor før neste karttillegg** De ni bildene i town_shells_1212/profile-views er vurdert parvis etter kollisjonsrettingen. Stolper, kabler og skyer er synlige. Det tidlige saro-out-bildet tas før himmelen er klar. Bruk rendertrådens bekreftelse ved sammenligning. Night Shift backroom-hunt, order-wholesale og night-all besto. Resultatene gjelder de første 71 bygningsdelene. Ved avslutning av night-all lå teksturstrømmingen 27,4 MiB over budsjett. VSM-varsel om full kø forekommer også i eldre logger. Mål på nytt i pakket spill.
 
-Nytt siden d50: gjemme seg under pulten i kontrollrommet og arkivbordet, vitneutsagn i notatboka som betaler med eget bilde, folkas dagsvaner i Caliche, rettinger etter kritikken (falske alarmer med avstand, lettelse bare om natta, regelbruddet tydeligere, hulen høres kortere, seks slags dagsspor).
+Installert standard er fortsatt D333 fra a983be1c5 (binær kontrollert mot kvitteringen). d84a212d9 dokumenterte leveransen. Lokalt utgangspunkt er f3595b98c på codex/caliche-originalbutikk. Ingen ny installasjon.
 
-Kontroll: regresjon PASS 251; first, sky, dusk, casefield PASS.
+- **IMPLEMENTED** Ankerregister, eksportør og streaming av Caliche_TerrainRoads. **VERIFIED** v3-loggene viser 0 feil og advarsler ved baking og ny innlasting, 504 aktører, 141 dekaler, 14 ankere og 84 HISM med 366 341 instanser, ingen skjulte HISM-aktører. 7356a20ef tar inn synlighetsrettelsen fra 79688133f separat. Kart og Baked er lokale, usporede kilder. Git alene gjenoppretter dem ikke.
+- **VERIFIED** Stolper og kabler er tilbake på 08 og 08b. Sammenlignet 01, 02, 04, 04b, 05, 06, 07, 08 og 08b. Station 01 er tatt på nytt med v3 og avsluttet med kode 0. f7572446b gjenoppretter fjerning av gamle stolper ved motellet og yttergjerdet og kobler ut doble stolper N1247/N1248. Ny kontroll med -S47EditorClouds etter ferdig shader viste samsvar i skumringslys. Editorens spillmodus har ellers skyer av som standard.
+- **VERIFIED** 2A v3 med f7572446b i UnrealEditor -game. Syntaks, bygg og 11 294 selvtester PASS. Town M4 19/19, MotelV2 16/16 (589,1 m, 14 blikk), FarmV2 28/28 inkludert D01 og T1 sperret samtidig. Alle tre logget baked=1 og avsluttet med kode 0. Eldre Chaos-varsler for East Wing gjelder to dekorflater med NoCollision. Pakket kontroll gjenstår i underetappe 5.
+- **IMPLEMENTED** 07a38ea8b integrerer wt-lift fe4d50dc6 og binder hytte og gruvedekor. Ny eksport bare av Outposts. 77 kontrollerte filer uendret. Bygg og 11 294 selvtester PASS før kartet. Caliche_Outposts v2 lagret og gjenåpnet uten feil eller advarsler. 362 statiske komponenter, 14 HISM med 219 instanser, 22 lys, 163 dekaler, 24 ankere og én markør. Lokal kopi i ~/scratch-bm/etappe6/backup/Caliche_Outposts-v2-1212.umap.
+- **VERIFIED** Delprøver på 2B-kartet. Hytte og gruve med før/etter-bilder, 11 faste deler ved hyttedøra og stopp ved gruvesjakten. 22573e2a8 rettet doble ankere, vegetasjon, gårdsmaterialer, deaktiverte treffområder ved motellet (før 13/16) og 12 173 bom på bakken ved porten. Nye bilder og logger i outposts_v3_1212. Begge motellvinduer 0 cm avvik. Station 01 F10 6/6, StationWorldRoute 17 kontroller med fire områdeskifter, 2 881 m og lagring i bygget. Ingen doble ankere, null bom på bakken. FarmV2 28/28, også med D01 og T1 sperret.
+- **VERIFIED** c75c4a2ba gjenoppretter lakk ved motellet og det separate interiøret i rom 6. Førbildet viste spilleren 2,099 m under gulvet. Rommet har eget nullnivå og beholder egne aktører i runtime. Bygg og 11 294 selvtester PASS. MotelV2 med -S47MotelV2ReyesKey PASS 16/16, 589,1 m, 14 blikk. Begge dørinteraksjoner og gulvtreff ute og inne. Testnøkkel gitt direkte, henting i butikken ikke prøvd. Åpen horisont fra svalgangen i det separate rommet krever vurdering.
+- **VERIFIED** Ranch, frakt, lagring og port 24 kontroller i FarmWorldTest. Farm lights (T) 20/20. Motellserien fra ProductionViews ga dagslys også med nattetikett. Bruk de fem faktiske 23.30-bildene i outposts_v4_1212/dark for neon og vinduer. Bassenget ligger mørkt. Disse resultatene gjelder editor, ikke pakke eller fri redigering av terreng. Portens høydemåling bruker fortsatt kildeflatene.
+- **IN PROGRESS** 2C. a3923ee03 og f3db4aafe. Ny oversikt har 2 663 meshkomponenter, 770 HISM-instanser, 104 lys, 247 dekaler og 12 ankere. De 29 lysene uten rolle har aktiv styring. Ikke bak den samlede eksporten.
+- **VERIFIED** Første del av Caliche_Town i editor. 71 faste deler i kino, radio, fôrbutikk og sheriffkontor, 12 ankere. Ved gjenåpning fikk 47 deler fysikk i tillegg til spørringer. Eksplisitt kollisjonsprofil rettet dette. Ny gjenåpning uten feil og advarsler. 71/71 koblet i spill. TownRemodel 443 kontroller før og etter, 32 rom og 53 dører. Dører og underlag styres fortsatt av spillkoden. Kartet er lokalt og usporet. Pakkeliste oppdatert, pakking gjenstår. Underetappe 4 i wt-loopb venter på runtimeprøver.
 
-## Tidligere: installert 11. november kl. 00:12 (d50): versjon 0.9.50 på `claude/day-20261109`
+## SIGNAL / 47 0.9.333 — Samlet natt-/dagskift (installert standard 10. desember 2026)
 
-Pakket, røyktestet og installert (selvtest OK, 4671 kontroller; ingen materialadvarsler). Tilbakerulling: d49 (`9f8ed0ba`). Disk etterpå: 127 GB (kandidatpakkene d45 og d46 ryddet for plass). Ikke spilt av Tom.
+- **0.9.333 er installert som standard i `~/Games/Signal47/Linux` (`codex/caliche-originalbutikk` @ `a983be1c520cc2ff02129fdc2527766a85c7bbcb`).** Kvittering: `~/scratch-bm/Signal47-day-20261106/d333/installed.json` (`status: "PASS"`, `saved_unchanged: 342`, rollback `~/scratch-bm/Signal47-day-20261106/d332/candidate/Linux`, binær SHA-256 `a99c047db14d351e9ff0d1eb6aa1c1599ba2bf1fdd7cc7f30aa91bcbd3223249` bekreftet på installert `/home/tom/Games/Signal47/Linux/Signal47/Binaries/Linux/Signal47`, `installed-smoke.json` `rc=0` / `66.73 s`, `132G` ledig på `/home`).
+- **Utgangspunkt & fremdrift:** 27 sammenhengende bolker (`Bolke 1–27`, fra D332 `c763711e4` til `3aa2a5cfba`) + versjonsbump (`ff5687175`) + 3 test-harness-rettinger i `S47NormalJourney.cpp` (`2ff515f8e` -> `a983be1c5`) besto kodegjennomgang/syntakssjekk og `gate.py`.
+- **Viktigste kode-, ytelses- og stabilitetsløft (`Bolke 1–27`):**
+  - **Feltarbeid, 30-netters ryggrad & kontroller:** Fullført `NattForNatt` (`S47Gaze`, gårdsankre, én hendelsesteller og frølåst trekning), `FELT-0212`-sjekker, `Week case (T)` **37/37 PASS** (`PLAN-CHECK-1/2`, `S47CaseShot::Offer`), `TOM-1127-22` Natt 3/19/21/25 + `S47SpineBeats::SelfTest`, samt `SS47TapePanel` tastatur-/håndkontrollfokus for Alderete-spoleopptak (`24C`).
+  - **Ytelse, VRAM & oppstart (`GPU-FPS-20261123` / `LAG-STARTUP`):** Innendørs `ShadowRank`-tak (maks 4 skyggelys per bygg) + `16/18 m` utelyssupprimering (`cinema-room-foyer-a-night` skyggelys `14 -> 5`), `s47.startup.EarlyTownCheck` på som standard (`waited 0.000 s` for `cinema`, `radio` og `feed` i `School (M4)`), og `s47.perf.MirrorEveryOther` satt til standard `1` (avlastet førerhusspeil med bevart `SelfTest`-paritet for `0`/`1`). Målt ved `Town (M4)` (`38.7 fps`, `gpu 14.5 ms`), `School (M4)` (`37.6–43.7 fps`, `gpu 12.3–14.7 ms`) og `Grange hall (M4)` (`42.8 fps`, `gpu 14.0 ms`, `5204/7731 MB` VRAM, `0` shadow pool-overløp og `0` VRAM-avvisninger).
+  - **Verden, bygg, lyd & AI (`M4`–`M7`):** `CALICHE-GROUND` + `GRANGE-GROUND` bakt (`SM_FF_Ground_Road`, `s47.town.GroundFeedSheriff=1`), `TOILET-LOOK` runde 2 (`SM_SaroToiletV2_WC` ovale boltehetter, slitt speil, generator flyttet sør for toalettvegger + `SelfTest`), `PT-FARM-GROUND` `MATUSAGE_InstancedStaticMeshes`-vakt og fallback i `S47OpenLand.cpp`, `PLAY-31-32` tydeligere `PITCH`/`TIME`/`SPACE` + limiter + `Start()`-snap i `S47Decoder.cpp`, `PLAY-31-19`/`ALIEN-AI` `eastwing:lock-*`-sporing, `DoorBoxArea`-sikring og toveis dørpassering i `S47AlienPath`/`S47RoswellGroup`, `PLAY-1126-08` `CattleRig2`-oppsett (`Rig2SeatY = 0.15` + `SelfTest`), og synkroniserte aktive walk/drive-bokser (`Town (M4)` **`19/19 PASS`**, `Walker held at 432/432, truck at 335/335`).
+  - **Caliche Night Shift (`order-wholesale`, G-05 Watcher, bakrom):** Rettet `ThreatNavigation`-tak + diskgang-waypoint (`23A`), ekspeditørvendt `+Z` `ParkedCaseAimOffset` (`24A`), G-05 Watcher siktlinjesjekk i `StepBin` og `pump-island`-klarering (`25A`, `watcher` **`PASS`**), `ResolveShopWasteUse` sikteprioritet (`26A`, `bin-pile` **`PASS`**, `d330-features` **`PASS`**), og Natt 6 døråpning (`27D`, **`order-wholesale` `PASS`**), samt dempet verkstedsgulv-lys/glans og `62/62` dekaler (`05-verksted.png`).
+- **Verifisert i D333:**
+  - **Full `gate.py` (`codex/release-d333`, `ff5687175`):** **PASS** (`build` 22.0 s, `self` 104.1 s, `rx` 177.0 s / 584 PASS, `evidence` 238.8 s / stage78, `regress` 435.1 s / 272 PASS, `0 FAIL`). Etterfølgende `gate.py --quick` etter `S47NormalJourney.cpp`-tilpasninger (`a983be1c5`): **PASS** (`syntax` 3 s, `build` 26.1 s, `self` 100.5 s, `0 FAIL`).
+  - **`package` & `smoke` (`0.9.333`, `a983be1c5`):** **PASS** (`BuildCookRun` 952 s, **0** `Failed to compile Material`, **0** `Default Material`, **0** nye `SkipPackage`, `candidate-package-check.txt` **PASS**; `candidate-smoke` `rc=0` / `66.25 s`; `installed-smoke` `rc=0` / `66.73 s`).
+  - **9/9 pakkede Night Shift-ruter PASS** direkte mot `d333/candidate/Linux/Signal47.sh`: `d330-features`, `night-all`, `order-wholesale`, `backroom-hunt`, `odd-visitors-5`, `odd-visitors-9`, `bin-pile`, `ending-clean` og `ending-taken`.
+  - **Pakket 4-modus & rombilder PASS:** `capture_d330.py` (`one-station-20261210-151358/results.json`) **PASS** for `nightshift`, `freeform`, `invasion` og `deadair`, og `capture_all_rooms.py` (`01,03,04,05,07`) + `installed.png` visuelt kontrollert.
+  - **`-S47NormalJourney` (`a983be1c5`):** Fase **1–5 PASS** (`/tmp/nj333-v4-p{1..5}.log`). Fase **6** nådde `stage 602` (`FF-D0002-J2`), der `S47FreeformDirector` utløste tilfeldig dag-2-hendelse `s03_failure` på S-05 etter 17 s opptak og utløste 114 s tidsavbrudd (fase 6 **FAIL**, fase 7 **UNVERIFIED** i `-S47NormalJourney`; v3 lydopptak/spoledekke er verifisert i `rx` 584/584).
+- **UNVERIFIED (gjenstår alltid):** `-S47NormalJourney` fase 6/7 uten tilfeldig `s03_failure` under opptaket, full 30-netters manuell gjennomspilling og lytte-/utseende-aksept fra Tom direkte i `~/Games/Signal47/Linux`.
 
-Nytt siden d49: falske alarmer, lettelse etter fare, ett uforklart spor om dagen, mål på tre nivåer i notatboka, regelen som læres og brytes én gang (Pale), PHOTO-02/GAMEPLAY-04, hulen the Breather i Caliche.
+## World & SARO Overhaul 0.9.332 (installert standard 9. desember 2026)
 
-Kontroll: regresjon PASS 251; first, sky, files, casefield, dusk PASS.
+- **D332 er installert som standard i `~/Games/Signal47/Linux` (`0.9.332`, `c763711e4742157a486da27e88e73b5364b41d28` på `codex/caliche-originalbutikk`).** Kvittering: `~/scratch-bm/Signal47-day-20261106/d332/installed.json` (`status: "PASS"`, `saved_unchanged: 342`, rollback `d331/candidate/Linux`, SHA-256 `d8511a4fa9...` bekreftet på installert binær, `137G` ledig på `/home`).
+- **Etappe 0–1 (Rendering, Art-sublevel & kraftlinjer):** Innført `Content/Signal47/Maps/CalicheWorld_Art.umap` (strømmet og lagt i `MapsToCook`), ACES/GTAO/`BM_SOG` Bloom (> 1.0), deaktivert `M_WebTone`/`M_WebGlow`, og buede, vindvaiende strømledninger (`S47HighwayPower.cpp`, `SM_S47_PowerWireSpan`, `M_S47_PowerWireWind`).
+- **Etappe 2 (Veikurver, terreng & innramming):** Catmull-Rom S-svinger og terrengprofil (`S47RoadTerrain.cpp`, `S47RoadShape.cpp`) samt 443 plasserte mesaer, steiner, gjerder, dekaler og ørkenflora i `CalicheWorld_Art.umap` (`populate_art_sublevel.py`; defekt `S_Dead_Shrubs`-billboard fjernet i `c763711e4` så alle 11 141 kokte pakker kompilerer rent).
+- **Etappe 3 (SARO V2):** Helhetlig 1986 Blender/PBR-observatorium (`Content/Signal47/Art/Saro1986/V2`: eksteriør, kontrollrom, helte-konsoller med bevarte skjermer/array-styring, anneks-korridor, automat, monumentskilt og bakromsdører/fluktruter).
+- **Etappe 4 (Verdensopprydding, stjernehimmel & nærfelts Niagara):** Gaussisk punktstjernehimmel (`M_Caliche_Stars`, `S47Sky.cpp`), kalibrert ACES/Bloom UFO-presentasjon (`S47UfoPresentation.cpp`, `S47FxLift.cpp`), nærfelts `NS_S47_ShopDust` / `NS_S47_DesertDrift` / `NS_S47_CarExhaust` i Freeform og SARO V2, samt erstatning av `TEMP`/`BasicShapes` på Trailer Park, The Breather, Alderete Farm (`SM_Yard_FencePost`, `SM_Yard_FeedBunk`), Saucer Rock og `FreeformTrace` (`SM_Fab1116_PileRock`).
+- **Etappe 5 (Freeform Natt 1–7 & mørk humor, `cad31a436`):** Konsolidert og fjernet 4 foreldede lapp-CVars i `S47FreeformDirector.cpp` (`S47LightsWithdrawGameMin = 35.0`, `S47FeederLand`), hindret falsk vindblokkering av Natt 2 `windmill_knock`, lagt til OPS gjenhentingslapper etter glippet Natt 6/7 (`S47Happenings.cpp`), aktivert `BigAfter` 1420 AM på innendørs radioer (`S47BigNight.cpp`), samt utvidet 1420 AM Night Line (`S47NightLine.cpp`) og Caliche-beboerne (`S47Townsfolk.cpp`) med hendelsesspesifikke reaksjoner for Natt 1–7.
+- **Verifisert i D332:**
+  - Full `gate.py` på `codex/overhaul-e5-freeform` (`cad31a436` -> `codex/caliche-originalbutikk`): **PASS** (`syntax` 20s, `build` 42.6s, `self` 118.9s, `rx` 182.5s, `evidence` 239.6s, `regress` 432.9s, 0 FAIL).
+  - Uavhengig kode- + visuell kritiker (Etappe 1–5): **PASS** (`0 MUST-FIX`, `0` nye CVars).
+  - Pakket `d332/smoke` + `installed/smoke` på `c763711e4`: **PASS** (`SkipPackage`: 7 unike, 0 nye, `0` failed material compilations).
+  - Pakket visuell verifisering direkte på `d332/candidate/Linux/Signal47.sh`: **PASS** (`d332_packaged_verify` + `d332_packaged_nightshift`).
+- **UNVERIFIED:** Helhetlig manuell gjennomspilling av alle 30 netter / Natt 1–7 av Tom direkte i `~/Games/Signal47/Linux`.
 
-## Tidligere: installert 10. november kl. 23:05 (d49): `9f8ed0ba` på `claude/day-20261109`
+## Tidligere leveranser
 
-Versjon 0.9.49. Pakket, røyktestet og installert (selvtest OK, 4607 kontroller; ingen materialadvarsler). Tilbakerulling: d48 (`d6b9679a`). Disk etterpå: 124 GB. Ikke spilt av Tom.
+[Bygg til og med 0.9.331, testbevis og eldre forbehold](../Archive/STATUS_til_0.9.331.md). Bruk versjonen på feilrapporten når du slår opp en eldre prøve. [Åpne oppgaver](TODO.md) avgjør hva som fortsatt må kontrolleres.
 
-Nytt siden d48: dørsløyfen på SARO (N1110-6), dørsløyfen under jakt med flomlys, strobe (maks tre blink i sekundet) og farger på SARO, i gårdshuset og i rom i byen (N1110-7), fire hendelser i trinnvise manus (horizon_figure, figure_near, landing, car_light), rettinger etter kritikken.
+### Snarveier fra eldre rapporter
 
-Kontroll: regresjon PASS 251; first, sky, service, mail, dusk, casefield PASS.
-
-## Tidligere: installert 10. november kl. 22:00 (d48): `d6b9679a` på `claude/day-20261109`
-
-Versjon 0.9.48. Pakket, røyktestet og installert (selvtest OK, 4532 kontroller; ingen materialadvarsler). Tilbakerulling: d47 (`d44bc8b3`). Disk etterpå: 129 GB. Ikke spilt av Tom.
-
-Nytt siden d47 (nattskift, TODO «Nattskift 10.–11. november»): oppmerksomhet og sabotasje (stirrer man for lenge eller plager dem, kommer advarsler, sabotasje og til slutt besøk på SARO), kameramomenter (øyne i vinduet, skikkelse i lyktestrålen, lys over antennene), stillhet før og flimmer under, dyr som varsler, lysrør som går to og to ved sabotasje med nye rør å kjøpe, batteribytte i lykta, Caliches historie i spillet (avis, skilt, dineren, hulebrosjyre, nattradio, stasjonsfil 09), rettinger etter skrekk-kritikken.
-
-Kontroll: regresjon PASS 251; first, sky, files, dusk PASS.
-
-## Tidligere: installert 10. november kl. 20:31 (d47): `d44bc8b3` på `claude/day-20261109`
-
-Versjon 0.9.47. Editor BUILD 0, pakket, røyktestet og installert (selvtest OK, 4422 kontroller; ingen materialadvarsler). Tilbakerulling: d46 (`ebe038ad`). Disk etterpå: 134 GB. Ikke spilt av Tom.
-
-Nytt siden d46 (TODO «Toms ønsker etter d46», D46-1..28): avisbilde fra verdenen, pinboard bort i Freeform, første døgn med flere hendelser og cliffhanger kl. 00:41, mer vær, tanker på skjermen, kaffe og søvn, hendelsesmanus i JSON, ny jeep med frontrute og trip camera-modell (Fable), versjon på startskjermen uten sted og dato; romvesentyper med egne signaler, receiver-fanene og referanser som teller, vindmølla på dag 1, hendelseslogg i notatboka, nytt CASE BOARD og PHOTOGRAPHS, skjermene fyller mer av glasset, mykere UFO-lys med datostempel på bildene, bildeutbetaling for alt rart, ballongen med modell, blinker og belønning, trip camera på kartet, musepekeren holdt i vinduet.
-
-Kontroll: regresjon PASS 251; trinnprøvene ictlearly, mail, first, service, wear, dusk, sky, files, ictl, spine PASS. `-S47OpsNavigationTest` stopper på at ORIGINALS-fanen ikke er unik (testoppsett). Lyd og nye effekter er ikke hørt eller sett av Tom.
-
-## Tidligere: installert 10. november kl. 16:47 (d46): `ebe038ad` på `claude/day-20261109`
-
-Editor BUILD 0, pakket, røyktestet og installert (selvtest OK, 4297 kontroller; ingen materialadvarsler). Tilbakerulling: d45 (`d99bd64f`). Ledig disk etterpå: 124 GB. Ikke spilt av Tom.
-
-Nytt siden d45: Toms 29 funn fra testingen av d45 (TODO «Toms testfunn i d45», D45-1..29): roligere CRT, sikte og tikk på tracking, kontrollopptak rett etter opptaket og ny reel-front, vedlikehold med valgfri rekkefølge og røde lamper, peilelapp med ring på kartet og NOW-liste etter viktighet, naturlige tekster, aggregatlyd og skurring i stedet for «wah wah», sterkere gatelys, mørkerom med rødlys, butikkliste i bånd, levende array-tall, lader på kommoden, Bodycam 1986, Tall One og musikk som går over i skrekk, Caliche Ledger som ekte avis med klikkbare steder, mer på natt 1, geigerklikk, glør og røyk ved brente ringer, alien-bobblehead på dashbordet, Cosmos-gjerdet og Cosmos-fotsteg. Private filer (gjerde, bobblehead, røyk, fotsteg) er utenfor Git.
-
-Kontroll: regresjon PASS 251; trinnprøvene first, sky, files, tv, service, wear, dusk, ictl, ictlearly, mail, casefield, spine, capacity PASS. Kjente testproblemer står i TODO. Nivåer på lyd er målt, ikke hørt.
-
-## Tidligere: installert 10. november kl. 12:40 (d45): `d99bd64f` på `claude/day-20261109`
-
-Editor BUILD 0, pakket, røyktestet og installert (selvtest OK, 4159 kontroller). Tilbakerulling: d43 (`7d1ae9ec`). Ledig disk etterpå: 130 GB. Ikke spilt av Tom. Kandidaten d44 (`f4e86536`) ble stoppet av leveringstesten: kommoden i gangen fikk grått standardmateriale i pakket spill, fordi modellens materiale bygger på motorens glTF-standard, som ikke er merket for Nanite. En slik prop tegnes nå uten Nanite (`d99bd64f`).
-
-Nytt siden d43 (Toms retteliste FIX10, se TODO):
-- CRT-skjermene og spolebåndet har fått liv og lyd, OPS har PHOTOGRAPHS, og array-PC-en har en drivprøve (FIX10-1).
-- Nødaggregatet tar over når nettet faller, og åtte stasjonsfiler ligger under OPS / RECORDS (FIX10-2, 3).
-- Første start ved postkassen: velkomstbrevet åpnes med en gang, nøklene ligger der, stasjonen er låst og mørk, og walkie-talkien og opptakeren ligger på kommoden i gangen (FIX10-4, 8).
-- TV-ene: én kanal, bryter, sendeslutt med flagg og nasjonalsang, forstyrrelser ved møter (FIX10-5).
-- F10-menyen i to felt med søk og «Used last» (FIX10-6).
-- Uhyggelag under møter fra det kjøpte lydbiblioteket (FIX10-7), med lavere nivå etter kritikerrunden.
-
-Kontroll på `f4e86536`: regresjon PASS 251, trinnprøvene first, sky, files, menu og tv PASS. På `d99bd64f`: selvtest 4159 OK og first PASS.
-
-Kjente svakheter: se FIX10-10 i TODO; i tillegg gjelder svakhetene under d43.
-
-## Tidligere: installert 10. november kl. 06:40 (d43): `7d1ae9ec` på `claude/day-20261109`
-
-Editor BUILD 0, pakket, røyktestet og installert (selvtest OK, 4116 kontroller). Tilbakerulling: d42 (`84510b26`). Ledig disk etterpå: 142 GB. Ikke spilt av Tom.
-
-Nytt siden d42: under den store natta høres Dales replikker også fra walkien som ligger igjen på pulten, når spilleren er i SARO-bygget og ikke har tatt den med. Før falt alle replikkene bort, også «Get outside and look south of the station» (testspilling inne, natt 2). Replikkene for runde 2 og 3 og de nye linjene er tekst med apparatets lyd; Dales stemme er ikke spilt inn for dem.
-
-Kontroll av d42 gjelder fortsatt koden under: månedsprøvene routine og cases PASS på `84510b26`. På `7d1ae9ec` (d43): månedsprøvene investigator (431 kontroller) og taken (424) PASS, og testspilling med spiller ute natt 15–24 uten feil (27 hendelser startet, 22 merket, stor natt runde 3 sett natt 18).
-
-Kjente svakheter: en landing som holdes igjen av en annen, mister ventetiden ved lasting midt i natta; meldingen om en sett landing kan komme to ganger; relieftabellen har et sprang på 53 m i ytterkanten (TERRAIN-01, ikke rørt); en spiller som blir inne, har lite å merke natt 1 og 3; feltbesøk kommer omtrent annenhver natt for en spiller som står ved gården.
-
-## Tidligere: installert 10. november kl. 05:39 (d42): `84510b26` på `claude/day-20261109`
-
-Editor BUILD 0, pakket, røyktestet og installert (selvtest OK, 4116 kontroller). Tilbakerulling: d41 (`f2ca5e72`). Ledig disk etterpå: 147 GB. Ikke spilt av Tom.
-
-Nytt siden d41, funnet i automatisk testspilling med en spiller som står ute fra kl. 21 (natt 5–14):
-- En utpekt landing kommer nå aldri før midnatt. I d40 og d41 kunne den komme om kvelden når den var trukket for kvelden (sett kl. 22:34 natt 6).
-- Feltbesøket på jordet venter på netter som eies av den store natta, og kommer etter nattens utpekte landing. Før tok det plassen til begge (natt 10 og natt 13).
-- Samme spilling: 22 hendelser startet og 18 merket på ti netter, første merket mellom 22:15 og 00:16, utpekte landinger sett natt 6, 9 og 13, stor natt sett natt 10. Feltbesøk fem av ti netter for en spiller som står ved gården.
-
-## Tidligere: installert 10. november kl. 04:11 (d41): `f2ca5e72` på `claude/day-20261109`
-
-Editor BUILD 0, pakket, røyktestet og installert (selvtest OK, 4116 kontroller). Tilbakerulling: d40 (`7c26148b`). Ledig disk etterpå: 152 GB. Månedsprøvene routine og cases besto på `219a46c5`, ikke på endelig commit. Ikke spilt av Tom.
-
-Nytt siden d40:
-- Dale har egne replikker i runde 2 og 3 av den store natta (16 nye, uten opptak, vises som tekst). Runde 3 («stigningen», natt 18) er kjørt i automatisk testspilling.
-- En utpekt landing som står på bakken, tar ikke lenger trekkvinduet fra andre hendelser, og flyttes langs peilelinja når spilleren står for nær.
-- Mateledningen faller ikke ut på netter med ledetråd eller stor natt. Sett i testspilling natt 15–25: to feil, begge på netter uten ledetråd.
-- Skriverens linje om natta følger kveldskartet (tidligst kl. 19). Før kom den nesten aldri, fordi kartet tas før kl. 20.
-- Lappen om i kveld og saksprøvene sier det samme som reglene (takprøve: ett minutt i kontrollrommet i vind som referansen; hoppet tid teller ikke).
-
-Kjente svakheter: lagring og lasting mens en utpekt landing står, nullstiller tiden andre hendelser ble holdt tilbake. Kortspilleren i testene går aldri ut, så «sett» og feltpenger er ikke målt.
-
-## Tidligere: installert 10. november kl. 02:38 (d40): `7c26148b` på `claude/day-20261109`
-
-Editor BUILD 0, pakket, røyktestet og installert (selvtest OK, 4112 kontroller). Tilbakerulling: d39 (`17e11f59`). Ledig disk etterpå: 157 GB. Månedsprøvene routine og cases besto på `148151bb` pluss tekstpatchen, ikke på endelig commit. Ikke spilt av Tom.
-
-Nytt siden d39 (nattskift 9.–10. november):
-- [Sammenfletting](../Research/Gameplay/SAMMENFLETTING_2026-11-09.md) trinn 2–5: nattark med tre linjer (penger, åpnet, Ward), funn åpner varer, Ward krever én sak med noe hentet ute, sakene velges før prøven vises og ett spor stemmer alltid, store netter også i uke 2 og 3 (ubrukte varianter, nye steder), regelrettingene, glimt fra SARO-vinduene og Earl/CB som nevner natta.
-- Utpekt landing står tent på bakken 180–360 s, letter når spilleren nærmer seg (300/200/120 m etter tidsnivå), kan ses fra vinduene. Den kunne likevel komme før midnatt når den var trukket for kvelden; rettet i d42. Sett i automatisk testspilling natt 6 og 9; kortspilleren ser ikke ut, så «sett» er ikke målt.
-- Stor natt i uke 2 kjørt i testspilling (natt 9, «fallet» ved den tørre bekken, 1625 m). Dales replikker er de samme som i uke 1; egne replikker ligger som patch.
-- UFO-lys større med fargeblink og størrelsesblink; dempes av innstillingen for rolige blink.
-- Feltpengene heter «field allowance» overalt; ukearket viser taket.
-- Småpunkter: PT-MAIL, MOON-DARK, PT-TONIGHT-NOTE, WARD-PHONE, tørt aggregat ødelegger prøve, kort som ikke tas faller ut kl. 08.
-
-Kjente svakheter: en landing som står, holder andre bakkehendelser tilbake (opptil 1,5 spilltime); mateledningen faller ofte ut (natt 5, 8, 10, 12 i testspilling) og stopper peilingen til den er reparert.
-
-## Tidligere: installert 9. november kl. 22:15 (d39): `17e11f59` på `claude/day-20261109`
-
-Editor BUILD 0, pakket, røyktestet og installert (selvtest OK, 4073 kontroller). Tilbakerulling: d38 (`53cfda05`). Ledig disk etterpå: 127 GB. Kandidatpakkene d30–d35 er overflødige og kan ryddes ved neste samlede kjøring.
-
-Nytt siden d38 (ikke spilt, bare selvtest):
-- [Sammenfletting](../Research/Gameplay/SAMMENFLETTING_2026-11-09.md) trinn 1: nattens hendelse (landing, kadaver, savnet, bobil, sjåfør) får stedet sitt trukket på forhånd, pulsarkortet viser avvik den natta, og peilelappen peker på det stedet.
-- Saksprøver: planlagt mottakerprøve kan avbrytes fra saksbrettet, ødelagt prøve står som TEST SPOILED på raden, saksjobben blir stående i lista på senere dager, tydeligere meldinger.
-
-## Tidligere: installert 9. november kl. 20:30 (d38): alt etter d37, `53cfda05` på `claude/day-20261109` (PR #510 mot `main`)
-
-Bygget og selvtestet kl. 19:03 på `d9c7309e` (editor BUILD 0, selvtest 4055/4059; de fire feilene er rettet i `2010d8e8`, men ikke bygget). Syntakssjekk av alle endrede C++-filer er ren. d38 pakket, røyktestet og installert 20:30 etter Toms beskjed (`53cfda05`). For å nå diskreserven ble pakkene fra tre mislykkede kandidater slettet (d34-failed-mem, d34-failed-2 og d38-failed-2); bevisfilene er beholdt. Tilbakerulling: d37 (`2c88bf9f`).
-
-Nytt siden d37 (ikke spilt):
-- Nattradio på 1420 fra 20 til 04, og CB bare i bilen.
-- Spilløkka trinn 3–4: samme minutt på telexen, og magnetometerets historie.
-- Ukesak uke 1, patch 1–3: eier, krok, døra, lyset, lydene, bilen, tanker og Dale.
-- Meldte steder gir alltid et funn, og den store natta eier natta.
-- Porten ved gården.
-- Bilene ved SARO er fjernet, og S-03 er dekket.
-- Én melding om gangen, og bilhintet kommer én gang.
-- Notatboka: NOW som TONIGHT, dokumenter uten dubletter, og WHO & WHAT med skriblerier.
-- Den store natta er myk og kan ikke overses.
-- Generatoren startes ute, og rampa på SARO er rettet.
-- Jevn vignett, og ingen pust i loop etter bortføring.
-- Krasj etter lang pause er rettet (lydhendelser).
-- Nordic og Cosmic i F10.
-- Tastehint følger kontrolleren.
-- Kritikk 9 er rettet.
-- Støvvirvelen, sheriffbilens lys og øyeglimtet er rettet.
-
-Krever editoren før neste pakke: `Tools/sarofixes/prepare_cpu.py` (g55 og g60 for hylla), Blender og import av døra til fôrskjulet (`Tools/farmbuildings/README.md`), og staging av skjullydene (`prepare.py --stage`).
-
-## Tidligere installert 9. november kl. 17:03, dagskift: Toms testfunn fra d36, by med dagsplan og nye hus, saker og telex, spilløkka trinn 1–2, Dales nye stemme
-
-`2c88bf9f` på `claude/day-20261109` (PR #510 mot `main`). Selvtest 3843 (editor), livsprøve 72, regresjon 251, postprøve 35, månedsprøver routine, investigator, taken og cases PASS. Pakken er testet og installert med røyktest. Bilderunder (F10): Town day 11/11, SARO fixes 28/28, World fixes 19/19, Tripo new 23/23, Farm lights 15/15, First big night 15/15, Looks 39/40 (lyktefot rettet etterpå). Tilbakerulling: `d36` (`5ed456ba`) og `d35`.
-
-Nytt: gatelys som lyser fra armaturet og synes på avstand (også STATION 01); lys i låven, på tunet og i gårdshuset; SARO-rampe, stier, gang, arkivrom, brytere og Dales lys; månen med NASA-tekstur; steiner snudd; fjernt fjellmateriale; telefonautomaten ved bensinstasjonen; nådeperiode i sanden, synlig bil etter tauing og Saucer Rock; hunden og bilene ikke grå; byen har dagsplan, fire nye hus og åtte figurer med egne animasjoner; lyktene på antennefeltet byttet; saksbrett med neste steg, resultatark og RULED OUT, første sak åpnes ved registrering, telex som rives av, TONIGHT-lappen; peilelapp fra avvik og sak 8 OUT ON THE LAND; Dale med oppdiktet stemme (139 replikker), Kinski, bacall, price og lynch fjernet; kritikk 6–8 rettet. Ikke spilt av menneske; lyd ikke hørt.
-
-## Tidligere installert 9. november kl. 10:15, dagskift: M7 Freeform 1.0 (vurdering, kurve, første økt, lagring, økonomi), øyeglimt, UFO-lys, byger, fjell og bakke
-
-`5ed456ba` på `claude/day-20261109` (PR stablet på #509). Selvtest 3524 i pakken og installert; regresjon 251, livsprøve 64, postprøve 35 (på `ea9e44a9`–`e48f987b`); F10: Eye glint 38/38, Sky lights 4/4, Weather and sleep 15/15. Tilbakerulling: `d35` (`d3a94124`) og `d34`.
-
-Nytt: Wards vurdering dag 30 krever en sak ført gjennom (gjetning gir 0), tredje bortføring får følge morgenen etter, KEPT OPEN har følge i verden og egen sluttside, utfallet skjult til brevet er lest, fylkesinspektøren dag 22; nettene bygger seg opp mot vurderingen (uke 4 og finalen tettest, første uke stille inne); lyd før tekst og færre lyskuler med spor etter foto; første økt peker mot Ward-brevet og walkien, HUD-kort høyst 70 tegn; rutinelagring bare inne på SARO, LOG NOT FILED; tom tank og tauing koster, pumpa fyller, lykta må lades, to dyre kjøp fra dag 15; øyeglimt på alle aliens; UFO-lys 1,5x med skimring; byge med myk sky, virga og våt bakke; fjell med lagdelt stein (Poly Haven CC0) og uten oransje skorpeflater ved gården; motellkontorets gamle fasade kuttet bort; lomme med tre steiner; 44 tekstrettinger. Kritikk 5 (6–8/10, 16 funn) rettes etter Toms test. Ikke spilt av menneske; lyd ikke hørt.
-
-## Tidligere installert 9. november kl. 08:06, nattskift: steinlokk, takstige, motorvei begge veier, motellets lykter
-
-`d3a94124` på `claude/m6-20261109` (PR #509). Selvtest 3413 i pakken og installert; regresjon 251 og livsprøve 64 (på `bd323eb3`); F10 «Physics (M5)» 11/11, «Reach and skies (T16)» 31/32 (den røde er prøvens egen, rettet i samme bygg). Tilbakerulling: `d34` (`34c9751f`) og `d33`.
-
-Nytt: steinen lokker en nysgjerrig liten bort; fast stige til takplaten på SARO (T16-11); UFO-møtet på motorveien går sør når det skal (T16-06); motellets lykter som cobra head; F10-gruppe som måler hvor langt man kommer fra gården (1–4 km til fjellfoten eller kanten i alle retninger, ingen usynlige vegger funnet). Ikke spilt av menneske; lyd ikke hørt.
-
-## Tidligere installert 9. november kl. 06:46, nattskift: M6 utseende første runde, Toms testfunn, kritikk 4
-
-`34c9751f` på `claude/m6-20261109` (lagt oppå `claude/m4-20261109`; ikke pushet da dette ble skrevet). Selvtest 3401 i pakken og installert; regresjon 251, livsprøve 64, postprøve 35 (på `0372c0c6`); F10 «Looks (M6)» 31/33. Tilbakerulling: `d33` (`da2b5ece`) og `d32`.
-
-Nytt: originale cobra head-gatelykter på motorveien, i Caliche, på SARO-gården og ved gården (motellets står som før i d34); Dales vindu synes utenfra; trafoen med piggtråd, transformator nr. 2 og kollider på gjerdet; grunnmur under svevende bygg i Caliche; motell-tv med eget testkort i Freeform; ingen oransje kuler eller glorier ved lyktene; 40 usynlige bokser fra bydressingen tatt ut; ting på SARO flyttet ut av veggene; garasjeporten følger lagringen; walkie-talkien knitrer i stedet for å skrike; modemlyden stopper utenfor kontrollrommet; kalenderen på veggen; litt mer dis i SARO. Kritikk 4 (6–7/10, 13 funn) rettet. To kandidater ble stoppet før installasjon fordi pakket spill gikk over 15 GB; årsak funnet og rettet (`S47SaroClip::Vertices`). Ikke spilt av menneske; lyd ikke hørt.
-
-## Tidligere installert 9. november kl. 04:34, nattskift: M4 folk og steder, M5 vær, tretthet og fysikk, kritikk 3
-
-`da2b5ece` på `claude/m4-20261109` (PR #508). Selvtest 3389 i pakken og installert; F10: Town 16/16, Townsfolk 7/7, Visitors 8/8, Motel 6/6, Weather 13/13, Physics 10/11.
-
-Nytt: midlertidige bokser for trailerpark, skole, Grange-hall og Baca; 1420 AM, Feed & Seed og suvenirsjappa med funksjon; fire byfolk som sladrer og kan forsvinne; Eloy Baca, Sky Watch og militæret (rydder synlig); motellnatt uten lagring; vær etter `S47Weather` (sandstorm, byge, dis) som stemmer med avisa; tretthet med kaffe og søvn; plukke, bære og kaste med støy som lokker; feltseng på SARO. Kritikk 3 (4–6,5/10, 35 funn) rettet. Kjent: steinlokket virker i selvtest, men ikke i F10-prøven; bygen er en første versjon. Ikke spilt av menneske; lyd ikke hørt.
-
-## Tidligere installert 9. november kl. 01:33, nattskift: M1–M3, kritikk 2, HUD D, lagring på SARO
-
-`16f33ecd` etter PR506. Selvtest 3275 i pakken, normalreisen, regresjon 251, livsprøve 64, postprøve 35; 154 uendrede Saved-filer. Tilbakerulling: `d31` (`ca0822e5`) og `d30`.
-
-Nytt: hendelser hvor som helst (44 steder), alle 31 natthendelser, uro, geigerteller, M2 (walkie, CB, sniking, utstyrssvikt, nattlyder CC0, coyote og hund CC0, stress, batteri, bil som strander), M3 (detaljert USGS-kart med zoom, eksakt pil, antennenumre, oppdrag og hint; nattlogg; kassettspiller; sporbok på saksbrettet; forstørrer; ukerapport til Ward; post med postkasse, postbil, katalog og The Caliche Ledger). Kritikk 2 rettet (M1 rytme og fare til fots, tvetydige varsler, post og avis). HUD D (V4) med fem fargevalg. Lagring bare på SARO, autolagring ved avreise. Stemmenavn uten ekte personer. Tekstrunder: 243 rettinger. Ikke spilt av menneske; lyd ikke hørt.
-
-## Tidligere installert 8. november kl. 10:40, kritikerrunden: spillbarhet, nattrytme, lys, gårdshus og Caliche
-
-`ca0822e5` etter PR488 og PR489. Selvtest 2931 i pakken, regresjon 251, normalreisen alle faser, 146 uendrede Saved-filer. Tilbakerulling: `/home/tom/scratch-bm/Signal47-day-20261106/d30/candidate/Linux` (`e128479f`) og `d29` (`41d5dad9`).
-
-To nye kritikere ga Freeform og verden 5/10. Rettet: magnetometer uten bortføring, én fare per natt også for lyset over bilen, fredet første natt, feltkamera som fanger det som skjer, vurdering etter poeng med ekte nedleggelse, ukesutgifter, varsel etter to bortføringer, «truck», lagringskort. Nattrytme: ingen tomme netter, feltfare omtrent annenhver natt ute, ny `roof_tick`. Verden: varm skumring, myk lommelykt, vindmølle og tank, lampehoder og isolatorer, kreosot langs tørrløp, lilla skumringsskyer, byens bakke mot sanden. Bygg: gårdshuset med dagslys, kalkpuss, panel, portal og nisjer; kontrollrom og korridor; plasser foran Caliche-byggene. Natt-standarden er Toms godkjente. Ikke spilt av menneske; lyden (særlig `roof_tick`) er ikke hørt; skyene og bybakken i siste runde er ikke sett i bilde.
-
-## Tidligere installert 8. november kl. 04:36, Toms testfunn, Reyes-sporet, fremgang og rytme
-
-`41d5dad9` etter PR485 og PR486, selvtest 2907 i pakken, 146 uendrede Saved-filer. Tilbakerulling: `/home/tom/scratch-bm/Signal47-day-20261106/d28/candidate/Linux`.
-
-Etter Toms test 7. november: åpen slette uten gjerder langs veien, skumring med synlig bakke, fjellfarge fra flyfoto, kanten ved gården borte, UFO-formasjoner og forhåndsvisning, motorvei begge veier, Pale One i F10, lyskuler som droner, kalender med ekte dato, rettet dato under klokka, modemlyd, sidedør, takplate, roligere walkie-talkie, massivt lys utenfra med lyssøyler, levd kontrollrom med nytt gulv, ett gårdshus, ombygd generisk bil og SARO utvendig. Freeform starter 28. april 1986, med Reyes-sporet, Ward, Dale, vurdering etter 30 dager og nøklene; fremgang (peiling, steder, CB og 1420 AM, lyskaster, magnetometer og mer), døgnrytme, pris på tid, bortføring som koster, feltbesøk, bil og feller, F10 for alle hendelser, og ro etter fare med høyst ett farlig møte per natt. Prøvd i editor: selvtest 2907, regresjon 251, `-S47MenuPointerRelief`, normalreisen, `-S47ReyesTest`, `-S47FreeLifeTest`, lyskuler, en naturlig natt. Ikke spilt av et menneske, og lyd er ikke hørt. Kjent: gårdshuset er mørkt inne om dagen, SARO utvendig kan være for skittent, planter mot lav sol er for lyse, garasjeporten er stengt i Freeform, kinoens titting og to steder mangler lys i F10.
-
-## Tidligere installert 7. november kl. 16:04, fjell, ny bakke, veikant, nye figurer og lyskuler
-
-`d150d75d` etter PR482 er nå standard, med rask installasjon: `SM_FF_Range` fra dreneringsnett med stans ved foten, bakke med CC0-skanninger og variasjon, `S47RoadEdge` med jord og støv over veikanten, Pale One, Tall One og Roswell 2 med klipp, Crab med plantede lemmer, og lyskuler om natten ved ekte utstyr. Selvtest 2663 i pakken, regresjon 251, `-S47MenuPointerRelief` og normalreisen i editor; 144 uendrede Saved-filer. Ikke spilt av et menneske, og lyd er ikke hørt. Kjent: bakken er svart ved skumring, gul `DryGrass` ved dineren og E ved kinodøra (DUSK-20261107-03, patcher skrevet), fjellfoten er en rett linje fra øyehøyde, bleik by, svake sandtunger, og relieffkartet har et trinn på 53 m ved kanten. Tilbakerulling: `/home/tom/scratch-bm/Signal47-day-20261106/d27/candidate/Linux`.
-
-## Tidligere installert 7. november kl. 11:18, ekte terreng og gården på bakken
-
-`51fedcb0` etter PR480 er nå standard, med rask installasjon: bakke fra USGS-data med relieff bare i Freeform, gårdsbygg uten sokler med Codex-teksturer, tun og vei som følger bakken, ny kreosot, dørmøte og lykt som påvirker kroppene. Selvtest 2647, regresjon 251 og normalreisen i editor; 144 uendrede Saved-filer. Ikke spilt av et menneske, og lyd er ikke hørt. `-S47MenuPointerRelief` har 17 av 3000 punkter over grensen nord for antennefeltet, og fase 7 i normalreisen feilet én gang av tre. Tilbakerulling: `/home/tom/scratch-bm/Signal47-day-20261106/d26/candidate/Linux`.
-
-## Tidligere installert 7. november kl. 05:54, rettet spillerreise, første mysterium og etterspor
-
-`0086c91d` etter PR479 er nå standard, med rask installasjon: rettelser etter gjennomgang av reisen (hendelser under kjøring, hvile, vekking, kveldsjobb fra dag 2, HUD mot neste gren), sak 4 «The same minute», etterspor etter bortføring, lys over tom bil etter kl. 02 og reel-dekket etter konseptet. Selvtest 2582, 144 uendrede Saved-filer. Ikke spilt av et menneske, og lyd er ikke hørt. Tilbakerulling: `/home/tom/scratch-bm/Signal47-day-20261106/d24/candidate/Linux`.
-
-## Tidligere installert 7. november kl. 04:42, krasj på tavla rettet
-
-`0f120225` etter PR478 er nå standard, med rask installasjon: tavla i Freeform henger og krasjer ikke lenger etter at du har hentet en original, og to starter på samme profil lukker den andre selv. Selvtest 2535, 144 uendrede Saved-filer, dobbel start prøvd på pakken. Tavla er ikke prøvd med en ekte original i spill. Tilbakerulling: `/home/tom/scratch-bm/Signal47-day-20261106/d23/candidate/Linux`.
-
-## Tidligere installert 7. november kl. 04, mer variert natur
-
-`55080249` er nå standard, med rask installasjon: kreosot uten rutenett, døde grå busker, flere tuer, tørrere fjell og bakke, og ryddigere fotobenk. Selvtest OK, 144 Saved-filer uendret. Ikke spilt av et menneske. Tilbakerulling: `/home/tom/scratch-bm/Signal47-day-20261106/d22/candidate/Linux`.
-
-## Tidligere installert 7. november, aliens i ekte hendelser og egne planter
-
-`65075857` etter PR476 er nå standard, med rask installasjon: ingen kropper før ca. kl. 02, hvile som vekker hvis noe er på gang, Crab og Tall i besøk, kikking i kontrollrommets vindu, radio som knitrer nærmere dem, og egne modeller av cholla, yucca og mesquite. Ikke spilt av et menneske, og lyd er ikke hørt. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-07_aliens-planter.md).
-
-## Tidligere installert 7. november, gårdsbygg og natur
-
-`5a68c650` etter PR475 er nå standard, med rask installasjon: fire egne gårdsbygg i Freeform, bakke i jordfarge om dagen, kreosot i bestand og feilretting for tunlampe og lagret bil. Før dette samme natt: ekte bortføring og stedsbesøk (`421b8d43`) og blikk i øynene, kua som stirrer og bilde på filmen (`20d9d513`). Selvtest 2523 og 144 uendrede Saved-filer. Ikke spilt av et menneske, og lyd er ikke hørt. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-07_gardsbygg-natur.md).
-
-## Tidligere installert 6. november, stolpelampe og øyeglimt
-
-`d1923eed` etter PR465 er nå standard, med rask installasjon: bil og gange i hele array-feltet i Freeform, servicedør på alle antenner, dører i gårdshuset, øyeglimt bare i mørke innen 50 m, ny Roswell-lusking, og Tall og Crab i utviklermenyen. Pakken har et privat filmklipp og skal ikke deles. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-06_d1923eed.md).
-
-## Tidligere installert 6. november, gårdsvei og nattlys
-
-`4ffb7210` etter PR455 er nå standard, med rask installasjon: ryddet gårdsvei, gatelys ved avkjørselen, lampe over trafoskiltet og lyd på gården. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-06_4ffb7210.md).
-
-## Tidligere installert 6. november kl. 14:13
-
-`c3c7bd99` etter PR453 er nå standard, med rask installasjon: lys og spor over stedene i byen, det forlatte gårdshuset som blokkmodell og Codex' alien-interferens. 2515 selvtester og 138 uendrede Saved-filer. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-06_c3c7bd99.md).
-
-## Tidligere installert 6. november kl. 12:47
-
-`183e8db1` etter PR449 er nå standard, med rask installasjon: gårdslysene stikker av når spilleren nærmer seg og etterlater spor, dis og lyd til neste morgen. Selvtester og 138 uendrede Saved-filer. Normalreisen og Freeform-regresjonen er ikke kjørt på pakken. Forrige grunnlag ligger i `~/scratch-bm/Signal47-day-20261106/d6`, gjeldende i `d7`.
-
-## Tidligere installert 6. november, gårdslys
-
-`e0e6c6fe` etter PR447 er nå standard, med rask installasjon: lys over gården sett fra plassen ved SARO, første steg av gårdsreisen. 138 uendrede Saved-filer. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-06_e0e6c6fe.md).
-
-## Tidligere installert 6. november kl. 11:29
-
-`9e8a80fe` etter PR445 er nå standard, med rask installasjon: opptakslyd med redusert målehastighet og knapper for tracking-markøren. 2508 selvtester og 138 uendrede Saved-filer. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-06_9e8a80fe.md).
-
-## Tidligere installert 6. november kl. 11:07
-
-`8ceed8e4` etter PR442 er nå standard, med rask installasjon: tracking-markør som dras til kilden. 2504 selvtester og 138 uendrede Saved-filer. Normalreisens sju faser besto på forrige pakke; Freeform-regresjonen er ikke kjørt. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-06_8ceed8e4.md).
-
-## Tidligere installert 6. november kl. 10:35
-
-`72637b13` fra PR440 er nå standard (spillkoden er lik `40797a65` på main), med rask installasjon: egne foto i fire rammer på vestveggen i kontrollrommet i Freeform. 2504 selvtester og 138 uendrede Saved-filer. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-06_72637b13.md).
-
-## Tidligere installert 6. november kl. 10:16
-
-`45fe414c` etter PR438 er nå standard, med rask installasjon: våtbenk med numrerte trinn, statuskolonne i arkivet og rettet Album. 2504 selvtester og 138 uendrede Saved-filer. Normalreisen og Freeform-regresjonen er ikke kjørt på pakken. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-06_45fe414c.md).
-
-## Tidligere installert 6. november kl. 09:57
-
-`612b903c` etter PR435 er nå standard, med rask installasjon: mindre hakking ved grafikkbytte, menypekerretting, lysobjekt i hovedmenyen og Album med kasting. 2504 selvtester, tittelkontrakt og 138 uendrede Saved-filer. Normalreisen og Freeform-regresjonen er ikke kjørt på denne pakken, og Album er ikke prøvd på skjerm. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-06_612b903c.md).
-
-## Nattskift 4. til 5. november: gameplayforenkling og feltkontroller
-
-**Installert 5. november kl.20:17:** `d2da46c0` etter PR426 er nå standard, med rask installasjon: 2494 selvtester, tittel og internkontroll/båndpanel (22) på pakken, 130 Saved-filer uendret. Freeform-regresjonen besto bare i editor, og normalreisen er ikke kjørt på denne pakken. Tilbakerulling: `Signal47-delivery-20261105g/delivery/candidate/Linux`.
-
-**Utstyrsstabelen samlet på veggbordet (Tom 5. november):** I Freeform står signalanalysator, VU-meter, hodetelefoner og mikrofon nå ved båndspilleren, og E på stabelen åpner samme panel. Story beholder stabelen ved konsollen. Radio og bordmikrofon er flyttet litt mot enden av bordet i begge moduser. Editorbygg, 2494 selvtester, 22, 12 og 247 kontroller består. Story er ikke kjørt.
-
-**Installert 5. november kl.19:47:** `67d6f382` fra PR425 er nå standard. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-05_67d6f382.md). Normalreisens fase 3 til 7 er ikke kjørt på denne pakken.
-
-**Natt til 6. november, sist installert kl. 23:34 fra `8457d9b1` med main og Codex' kosmiske lag innflettet (flettet til main 6. november kl. 07:22 som PR428/429/431/432, `6edef2e3`; spillkoden er lik den installerte):** Reel deck har vei ut, klartekst, sjekkliste, klikk-merking og Toms olivenlook. Permen har tydelig knapp og bekreftelse. Trafostasjonen har Niagara-lyn opp og ned portalbeina. Skumringskulene er tre Niagara-kuler med ekte lys som snuser rundt og flykter rett opp innenfor 7 m. Opplesning ved inspeksjon er fjernet, hele modemlyden spilles, musikken dempes til 22 % ved receiver, søket har mer liv, og menyen viser ett lysende objekt. Pakke: 2496 selvtester, oppstart og 136 Saved-filer uendret. Editor: Freeform 247, InternalControl 30, SubstationLive, DuskOrb 107, ArrayWear 41, Workshop 56. Kulene kommer også tilbake hver skumring etter første foto, Jeep-panelet er forenklet og feiltilstanden ved trafoen har gnistdusj. Normalreisen består alle sju faser på den installerte pakken `8457d9b1`, kjørt 6. november: 32, 20, 21, 51, 22, 46 og 22 kontroller i separate prosesser. Fase 6 og 7 spiller opptakene gjennom lydgrafen, men ingen menneske har lyttet. Siste pakke: 2501 selvtester og oppstart. Ikke prøvd: fysisk mus, menneskelig lytting. `S47FreeformEvidenceTest` består nå hele løypa i editor med 108 kontroller, inkludert permens knapp og disk-Continue; feilen lå i testens sikte og jobboppslag, ikke i spillet.
-
-**Ny Freeform-start, internkontroll og båndstasjon (Tom 5. november):** Nye spill starter til fots ved besøksinngangen med alle dører lukket og Jeepen i lukket garasje; lukket port stopper bilen, og veggbryteren åpner. RECORD-fanen forklarer internkontrollen og har egen startknapp; racket virker fortsatt. Båndspilleren har skilt og ett skjermpanel med signalspor og frekvensstolper i stedet for små nøkler, bare i Freeform. Menyen spiller Toms egen «Signal 47 - menu» fra den private lydmappa; «Signal to Noise» beholdes på sluttskjermen. PC-en på radiobordet vender mot rommet. Editorbygg, `S47GarageStartTest` (12), `S47InternalControlTest` (21) og rackvarianten (9) består. Fysisk mus, lytting og menneskelig vurdering er ikke prøvd. `S47FreeformEvidenceTest` stopper fortsatt på den doble DAILY WORK-knappen.
-
-**Installert 5. november kl.17:52:** `6d6a43c8` etter PR421 til PR423 er nå standard. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-05_6d6a43c8.md). Stedhenvisningen følger nå slitasjegrensen i stedet for å sende alle jobber til ARRAY STATUS under 24 antenner.
-
-**Slitt stasjon i nye Freeform-spill (Tom 5. november):** Nye spill starter på 12 av 27 antenner; S-13 til S-27 er ute på fire grener (3, 4, 4, 4) med hver sin feil: sikringer fra eget lager, reléer, kabelskjøt fra verkstedet og drivmotor. Reparasjon skjer ved grenens koblingsskap, status vises ved OPS / SERVICE og i notatboken. Målehastigheten er 43 % ved 12 antenner og når vanlig kurve ved 24; sperren er seks antenner. Gamle lagringer og eldre Freeform-tester beholder hel array og uendrede regler. 2494 selvtester, `S47ArrayWearTest` (40), Freeform-regresjonen (247) og de fem normalreisefasene (146) består. Kjøring ut til antennene, butikkturen for deler, tempoet og lampeutseende er ikke vurdert av menneske. Skapenes grønne lampefarge er ikke endret og kan villede på døde grener.
-
-**Installert 5. november kl.15:15:** `eb300842` etter PR418 og PR419 er nå standard. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-05_eb300842.md).
-
-**Ryddigere verksted og arkiv:** Verkstedet viser deler til venstre og valgt oppskrift med sjekkliste til høyre; én knapp tester alle deler, og panelet kommer tilbake av seg selv etter benkens tre sekunder. Arkivet har faner for originaler, feltfunn og service/benk, liste pluss detalj, lesbare titler og det som skal arkiveres øverst. 2484 selvtester, verkstedreisen (56) og Freeform-regresjonen (247) består; panelene er visuelt kontrollert. `S47FreeformEvidenceTest` feiler på et DAILY WORK-steg også i den installerte `bef9fa88`, altså uavhengig av dette, og er ikke rettet.
-
-**Verksted og crafting i Freeform:** Caliche selger brukt feltopptaker, tørrceller og skjermefolie. På kalibreringsbenken demonteres opptakeren til fire deler med egen identitet, hver testes (død eller god, første giver har dødt tidsur, andre død opptaksmodul), og delene ligger synlig på benken. Tre oppskrifter viser eksakt mangel: egen feltlogger (åpner feltarbeid uten lån eller saksadgang), batteripakke (6 til 12 timer) og folieskjermet ledning (tre firedeler lavere lokal støy på originalen). Alt kan demonteres med vist utbytte; celler og folie kommer ikke tilbake. Jobbene overlever lagring. Editorbygg, 2484 selvtester og 56 native kontroller med tre diskreturer består, med erklært startlager og plassering. Butikkturen i spill, en full to-timers tape og menneskelig aksept er ikke prøvd.
-
-**Installert samlet 5. november kl.12:36:** `bef9fa88` etter PR415 og PR416 er nå standard. 2464 selvtester og 213 pakkede reisekontroller består, og alle 126 Saved-filer er uendret. [Installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_2026-11-05_bef9fa88.md). SC04-returen er prøvd i editor, ikke i pakket bygg.
-
-**Dagbokoppfølging etter nattkandidaten:** Now viser nå riktig navngitt serviceantenne med ett tydelig fokus, og fotoreturplaner kan velges og følges uavhengig av betaling, med egen tilstand når originalen mangler. Editorbygg, 2464 selvtester og 118 native kontroller består, og tre skjermbilder er visuelt kontrollert. Prøven bruker erklærte fixtures og SButton-kall, ikke to naturlige hendelser, OS-mus eller fullført service. SC04-returen kom i egen PR.
-
-**SC04-retur gjennom dører:** Figuren mistet returen når den åpnet arkivdøren, fordi kollisjonskontrollen traff dørbladet mens det svingte. Den venter nå til bladet har stoppet, og utgangsdørens usynlige klikkflate sperrer ikke lenger åpningen. Lukket dør gir fortsatt Listen. Editorbygg og `sc04doors` med 22 kontroller består over begge dører. Prøven bruker erklært plassering, ikke naturlig oppdagelse på patrulje eller menneskelig skrekkvurdering.
-
-**Nattkandidat 5. november, nå erstattet:** `e9857608` etter PR393 til PR414 var standard til `bef9fa88`. Pakke og standardstarter består 2461 selvtester; pakket sjuprosessreise består 213 kontroller. Alle 126 eksisterende Saved-filer er uendret. [Samlet leveringskvittering](../Evidence/UnrealDeliveries/NIGHTSHIFT_2026-11-05.md). Installasjonsforbehold i de tidligere enkeltavsnittene nedenfor beskriver tiden før denne samlede leveransen; menneskelige og brede funksjonsforbehold gjelder fortsatt.
-
-Bevisbrettets avviste drahandling er nå prøvd gjennom faktisk Slate-ruting og musefangst. 26 native kontroller/én diskretur og 2461 selvtester består; tre visuelt kontrollerte tidsbilder viser én hel grå linje og etterfølgende utløp, med gyldige tråder og foto beholdt. Dette er syntetiske FPointerEvents, ikke fysisk OS-mus eller menneskelig aksept. Ingen produktregel er endret.
-
-Opptakslyden er nå også prøvd gjennom vanlig Save Case og separat prosess-Continue i den normale spillprofilen. Etter grunnreisens fem prosesser tar fase seks faktisk pulsaroriginal, printer og egen referanse, spiller begge og overskriver SAVE3 med vanlig bekreftelse. Fase sju velger nøyaktig denne lagringen fra tittelen og spiller begge opptakene etter endret nåværende tuning. Bygg og 45 + 22 native kontroller består; oppskrifter, bevispulser, dokument, foto, penger og leverte varer beholdes. SAVE1/2 er byteidentiske etter fase seks, alle tre etter fase sju. Eksplisitt avviks-/tuning-/tilnærmingsfixture beholdes; naturlig anomalioppdagelse og menneskelig lytting er ikke påstått. Pakket kontroll følger samlet kandidat.
-
-Et faktisk fremkalt lysfoto kan nå beholde en valgfri plan for senere lokal støymåling. Planen fryser original og tidspunkt, gir konkret adgangs-/utstyrsveiledning og endrer ingen målinger, penger eller fotofokus. Gratis fotoretur er uavhengig. Loggerbenken viser hvorfor tuning eller henting er utilgjengelig og bruker samme vern som backend; valgt kort kan tunes med faktisk knappetrykk. Bygg og 2461 selvtester består. Fotoløypen består 104 native kontroller/tre diskreturer; hele den nye teksten er visuelt kontrollert på CRT etter endelig linjebryting. Logger-/filmprøven består 52 kontroller/tre diskreturer. Tomt batteri, full kapasitet og manglende kort er erklærte tilstandsfixtures, ikke nye feltmålinger. Bred crafting og naturlig samlet undersøkelse er fortsatt åpne. Installasjon følger samlet kandidat.
-
-Fire eldre Nanite-varsler er rettet i det private Web-materialgrunnlaget. Bare bruksflagget på den delte opaque-masteren er endret; fire materialinstanser, tekstur og fem Nanite-mesher er byteidentiske. Separat føraudit/etteraudit bekrefter lagret arv og uendrede parametre; ny grafisk kjøring har ingen av de tidligere standardmaterialvarslene. Generatoren hadde allerede riktig policy. Originalbackup og alle 13 eksplisitte private kandidatinputs bevares; den oppdaterte SARO-kopien må ikke avvikles før de unike private kildene er sikret. Pakket kontroll følger samlet kandidat.
-
-Første dags pulsaropptak kan nå bevare hele lydforløpet med faktiske mottaksinnstillinger og bevispulser, samt en separat åtte sekunders referanse. Dette gjelder full målehastighet; avbrudd bruker tydelig kompatibel lyd uten å forkaste målingen. Båndet klargjøres før PLAY, og klargjøring gir ingen lyttedekning. Eldre opptak beholdes. Editorbygg og 2457 selvtester består; modellrender av live/bånd er sampleidentisk ved 8 og 48 kHz. Standardveien består 24 native kontroller med faktisk lydkilderender, seek/pause, full avspilling og Session JSON-gjenoppretting. En separat prosess laster samme faktiske opptak med deaktivert lyd og består 14 transportkontroller uten å endre originalene. Jobbvalg, anomali og tilnærming er eksplisitte fixtures. Vanlig meny-Continue er prøvd separat som beskrevet over; flere kilder, menneskelig lytting og bred SIGNAL-EXT-04/08 er fortsatt åpne. Installasjon følger samlet kandidat.
-
-Motellstolpen ved asfaltkanten har nå en 36cm sokkel med plate, krage og bolter. Den følger begge dekker og den avrundede gårdskanten, med minst25mm nedstikk. Stolpe, lysankre og eksisterende40cm kollisjon beholdes. Editorbygg, før-/etterbilder, identiske81+1 aktive bakketreff og fire sammenhengende gangsegmenter i hver prøve består. Bildene er visuelt kontrollert; øvrige armaturdetaljer/LOD og ruten er fortsatt åpne. Installasjon følger samlet kandidat.
-
-Feltloggeren beholder nå faktisk opptaksoverlapp per SARO-original; et kort første opptak sperrer ikke en senere gyldig original. Flere gyldige originaler krever eksplisitt valg, og valgt sammenligning kan ikke flyttes i ettertid. Eldre bånd migrerer bare kjent overlapp. Bygg og 2410 selvtester består. Den native lånekitreisen består 37 kontroller/to disk-Continue med fysisk utlån, montering, kalibrering, 7200 sekunder faktisk feltdekning, 14 sekunder SARO-overlapp, utskrift, henting og én sammenligning. Adgang/plassering/tuning er erklærte fixtures; flervalgsgrenen har modelltester, ikke en naturlig to-opptaksreise. Lokalstøy er ikke Visitors-/himmelbevis. Installasjon følger samlet kandidat.
-
-Fotoreturplaner har nå lagret fokusvalg på OPS. Kamera/Now følger valgt brukbar plan og faller tilbake når originalen mangler eller planen er ferdig. Sammenligningsknapp og backend bruker samme vern. En nyere ufremkalt eller utilgjengelig claim-original skjuler ikke lenger den uavhengig frosne planen. Editorbygg, 2397 selvtester og 87 native kontroller/tre disk-Continue består. Knappprøven bruker to eksplisitte planfiksturer fra samme faktiske original, gjenoppretter historikken og viser ingen ny betaling; dette er ikke to naturlig opptjente hendelser eller menneskelig flytaksept.
-
-Portforseglingen overvåkes nå fra fysisk klargjøring helt til inspeksjon. Åpning eller kryssing før/etter selve målevinduet ugyldiggjør kontrollen; lukking reparerer ikke forseglingen. Nytt editorbygg, 2389 selvtester og 89 native kontroller/sju disk-Continue består, inkludert et helt aktivt tre timers vindu. Den destruktive etterprøven gjenoppretter uttrykkelig en separat, faktisk innsamlet gyldig testgren for å kontrollere begge utfall. Ingen dekning er fabrikkert; dette er fortsatt en styrt prøve. Installasjon følger samlet kandidat.
-
-En faktisk Nanite-advarsel på mesa-materialet er rettet i det private assetgrunnlaget, med verifisert originalbackup. Bare materialets Nanite-bruksflagg er endret. Ny separat audit bekrefter lagret flagg; GPU-kjøring viser fjellmaterialet uten den tidligere standardmateriale-advarselen. Den redigerbare materialgeneratoren setter nå samme flagg ved senere import. Installasjon følger samlet kandidat.
-
-[PR402](https://github.com/Tombonator3000/SIGNAL-47/pull/402) leverer Story-regresjonen fra både hentet og uhentet Freeform-kamera: etter Story-start og verifisert disk-Continue stopper tre faktiske gangforsøk og egen Jeep ved låste innganger, uten progresjonsendring. Kamerareisene består 60/seks og 47/fem totale diskreturer, hvorav fire er Story. Fysisk henting, motorlogg, faktisk S-03-bilde, lukket mørkerom, tank-/fiksertid og fremkalt original er prøvd; bildet er visuelt kontrollert. Dette bruker eksplisitte tilnærmings-/Story-start-fixtures og WriteSave/title-callback, ikke vanlig Story-meny eller separat prosessrestart. Installasjon følger samlet kandidat.
-
-[PR401](https://github.com/Tombonator3000/SIGNAL-47/pull/401), flettet som `e0e949f2`, separerer nedre veggoverlegg fra kontrollrommets nye veggflater: 20 hele smusstrekanter flyttes12mm, med minst11mm klaring og uendret UV/normal/farge. Generatorresultatet er byteidentisk med runtimegrunnlaget. Bygg og fire faste samt fem glidende kamerabilder før/etter består; undersøkte kanter og merker er visuelt kontrollert. Bord skjuler deler av sørveggen; dette erstatter ikke en full spillerprøve. Installasjon gjenstår.
-
-[PR400](https://github.com/Tombonator3000/SIGNAL-47/pull/400), flettet som `ab82ac4c`, utvider butikkprøven til 58 kontroller/fire disk-Continue. Et faktisk betalt varekurvinnhold beholdes før henting og etter bæring/slipp med bakkekontakt. Posisjon, saldo og varer overlever Continue; faktisk gjenhenting og senere levering gir lagerkreditt én gang. Lagergrenser og atomisk avvisning består fortsatt. Dette er styrte tilnærminger og transportfixtures, ikke en full kjøretur eller vanlig lagringsmeny.
-
-[PR399](https://github.com/Tombonator3000/SIGNAL-47/pull/399), flettet som `b6592fa1`, gjør at OPS viser CONTINUE TODAY øverst etter første skift, med navngitt neste observasjon og konkret kamera-/film-/labhjelp. Bygg og 56 native kontroller/fem disk-Continue består: kl.23:00-fixturen fullfører neste jobb gjennom ekte antennebevegelse, opptak, utskrift og registrering. Første original bevares og betaling skjer én gang. Den fysiske CRT-en er visuelt kontrollert; naturlig spillerflyt og installasjon gjenstår.
-
-[Den samlede normale spillerreisen](../Evidence/UnrealDeliveries/NORMAL_FREEFORM_JOURNEY_2026-11-05.md) består i fem separate editorprosesser: 146 kontroller med vanlig Save Case, fire eksakte Continue-valg og to bekreftede overskrivinger. Rutineoriginal, to faktiske foto, fremkalling, naturlig dusk, betaling, hele handleturen og én levering beholdes. Øvrige manuelle lagringer er byteidentiske. Lastestrålen ved dineren er rettet; vanlig boarding virker fortsatt. Spillerplassering, tast-/Slate-input og kjøreautopilot er teststyrt; menneskelig oppdagelse/kjørefølelse og lokal installasjon gjenstår.
-
-[PR398](https://github.com/Tombonator3000/SIGNAL-47/pull/398), flettet som `549e0475`, gjør at legacy-printeren lagrer avvisningen av et duplikat uten uavhengige tellere. Original og ufullført jobb beholdes, uten nytt bevis eller betaling, mens neste gyldige ark slipper gjennom. Editorbygg og målprøver består: legacy 25 kontroller/tre disk-Continue, moderne printer 26/to returer. Utvidet butikkprøve består 41 kontroller/to returer, inkludert lager98/99, avvist kjøp uten trekk og atomisk avvist levering. Betalte og droppede pakker er senere prøvd som beskrevet over; samlet arbeids-/foto-/handelsreise gjennom vanlig lagring er senere prøvd som beskrevet over; Story-regresjonen er prøvd som beskrevet over. Installasjon følger samlet nattkandidat.
-
-[PR397](https://github.com/Tombonator3000/SIGNAL-47/pull/397), flettet som `c77de2b9`, gir fotoplanen en faktisk returkontroll: ekte kamerastilling følger nye eksponeringer, planen fryser første original, og søker/Now gir levende avstands- og retningshjelp. Et separat senere bilde må matche sted, retning og objektiv, fremkalles og registreres på OPS. Begge originaler og tider beholdes, uten automatisk motivtolkning eller ny betaling. Eldre bilder får ingen oppdiktet kamerastilling. 2373 selvtester og den native reisen med 69 kontroller/tre disk-Continue består; Både CRT-teksturen og den fysiske monitoren er visuelt kontrollert med to originaler, tider og sammenligningsknapp; bildeformat er bevart. Feltforflytning og avslutning av den påtvungne passasjen er testfiksturer. Kobling mot samtidige signalmålinger, naturlig feltreise og bred PHOTO-04 er fortsatt åpent. Installasjon gjenstår.
-
-[PR396](https://github.com/Tombonator3000/SIGNAL-47/pull/396), flettet som `67e13fa7`, samler vedlikehold til undersøk/isoler/åpne, monter én del og lukk/start funksjonstest. Eldre lagrede mellomstadier virker fortsatt. Bygg og målprøve består med 185 kontroller og seks disk-/Continue-runder: S-03 og tre ordinære antenner, feil skap, montert del, strømbrudd og faktisk ut-og-tilbake-bevegelse før REMOTE. Spillerplassering, lager og feilvalg er eksplisitte testforutsetninger; dette måler ikke en naturlig forsyningsreise. Installasjon gjenstår.
-
-[PR395](https://github.com/Tombonator3000/SIGNAL-47/pull/395), flettet som `75aa6b2b`, retter østfløyens personell- og garasjeportkarmer i editorgrunnlaget: seks bakflater lå i murens innerplan og har nå én centimeter klaring i alle tre LOD-er. Native import og 12 før-/12 etterbilder består; begge sider er kontrollert lukket, under faktisk åpning og helt åpne. Ujevn overlapp på innsidene er borte. Bare trimmeshen og den redigerbare generatoren er endret; dørblad, åpninger, UCX og ankre er bevart. Bildeserien er en styrt visuell kontroll, ikke en kontinuerlig menneskelig spilltest. Installasjon gjenstår.
-
-[PR393](https://github.com/Tombonator3000/SIGNAL-47/pull/393) er flettet i main som `aeb66909`. Ferdige rutinejobber flyttes straks til EARLIER WORK og mister aktivt fokus; første skift bruker den samme registreringen som senere rutinearbeid. Eldre treningspakker beholder fysisk arkivering. Når betalt dagsarbeid er ferdig, finnes en frivillig referansemåling uten ny betaling. Feltplanen har eget lagret fokus og egen Now-oppføring; fysisk forsøksvindu følger i feltpakken nedenfor.
-
-Fotolabens tank, fiksering og henting følger én benkeøkt. OPS og Now peker ufremkalte originaler til laben. En fysisk filmkartong ved kamerabenken bruker eksisterende lager, med én reservepakke kun i nye spill. Loggeren lånes først i delelageret; senere klargjøring, henting, retur og sammenligning skjer ved kalibreringsbenken, med lagret utlånsføring. Saksbrev lister bare faktisk registrerte forsøk; uforklart resultat identifiserer ingen besøkende eller alien, og Continue omskriver ikke måleresultatet til skjult fasit.
-
-Editorbygg og 2346 selvtester består. Fotopanelet er visuelt kontrollert med bevart bildeformat og uten avkuttet instruksjonslinje. Native målprøver: arbeid/fokus 23 kontroller og to disk-/Continue-runder; foto 59/fire runder; logger/film 44/tre runder; første skift 36/tre runder. Foto- og loggerprøvene bruker reelle objekter, knapper og originalbilder, men eksplisitt tilgang/plassering; dette er ikke en naturlig feltreise eller menneskelig flytvurdering. Opplæringen bruker faktisk antennebevegelse, opptak og printer. Lokal testmappe: `~/scratch-bm/Signal47-nightshift-20261104/`. Ingen ny installasjon eller offentlig spillutgave fra denne pakken ennå.
-
-[PR394](https://github.com/Tombonator3000/SIGNAL-47/pull/394), flettet som `1a9dea03`, kobler feltfokus til fysisk takklargjøring og portforsegling, konkrete skiftdager og trygg venting. Søvn avregner drivstoff og loggerbatteri, men gir ingen observasjonsdekning. 2367 selvtester og en native prøve med 67 kontroller og fem disk-/Continue-runder består, inkludert faktisk taklytting og et helt tre timers portvindu gjennom vanlig spilltid. En separat kort prøve med 11 kontroller bekrefter fysisk takklargjøring og rettet skala; portbildet bruker en uttrykkelig merket geometrifikstur. To striper og kryssende merker følger den faktiske gangflaten. Lysfenomenet består 36 native kontroller/to disk-Continue, og bilder fra kontrollrom, felt og fotolab er visuelt kontrollert. Dette er styrte prøver, ikke naturlig oppdagelse eller menneskelig lytting. Ingen ny installasjon fra nattpakken ennå. Tostedersforsøket er tydelig utilgjengelig med dagens RF-logger; eldre planer og resultater beholdes.
-
-## Service på alle antenner, installert 4. november
-
-OPS SERVICE viser nå faktisk reparasjonstrinn og en fortsett-knapp; sluttkontroll tilbys først etter bestått lokal bevegelsestest. S-03 er første planlagte opplæringsordre. Vanlig service kan ramme alle 27 antenner, med vedvarende mål og kontroll mot feil skap. Gamle S-03-lagringer videreføres.
-
-Editorbygg, 2346 selvtester og en native prøve med 167 kontroller består: S-03 samt S-01, S-16 og S-22 repareres med faktisk encoderbevegelse, ett relé hver og fire disk-/Continue-runder. Linux-pakke, pakkeselvtest og installert oppstart består. 126 personlige Saved-filer er bevart. Dette er en styrt funksjonsprøve med plasserte spiller-/lagerforutsetninger, ikke en naturlig gåtur eller full langtidsbalanseprøve.
-
-## Rikere Freeform-mottaker, installert 4. november
-
-Kontinuerlig pip er erstattet av to deterministiske radiolag per kilde: støy og kildetekstur med sveipende modulasjon. Frekvens, gain, båndbredde og faktisk antennepeking/stabilisering avgjør hva som blir hørbart. Storys bæretone og fire/sju-signatur er uendret. Nye opptak beholder startens lydinnstilling ved Save/Continue; gamle opptak beholder tidligere rekonstruksjon. Eksisterende pulsrytme og TraceTicks er fortsatt bevisgrunnlaget.
-
-Editorbygg, selvtester og fire lydprøver gjennom faktisk mottakergraf består, inkludert søk, innstilling, klart signal og avslått mottaker. Linux-pakke, pakkeselvtest og installert oppstart består; 124 personlige Saved-filer er uendret. Menneskelig vurdering av klang og komfort gjenstår. SIGNAL-EXT er fortsatt åpen: fullstendige tuningsegmenter i opptak, felles spektralgrunnlag og samlet spilleraksept er ikke ferdigmeldt.
-
-## SARO-blafring og østfløyens dører, installert 4. november
-
-Gamle slitasjeflater ved gulv og tak er skilt fra de nye overflatene; seks nedløpsflekker ligger nå mot muren i stedet for gjennom rørene. Eksisterende atlas, UV-er og materialer beholdes. Personell- og servicedøren i østfløyen kan åpnes/lukkes fra begge sider i Freeform og lagres ved Fortsett. De synlige knappene på begge garasjeportpanelene treffer nå riktig interaksjon. Story-låsingen beholdes.
-
-Editorbygg, tre før-/etterutsnitt og målrettet dørprøve består. Linux-pakken består 2326 selvtester og samme dørprøve, inkludert lukket passasje, gjenåpning og lagret dørtilstand. Installert oppstart består; 121 personlige Saved-filer er uendret. Dette er native kamera-/interaksjonsprøver, ikke en menneskelig spilløkt.
-
-## PR382 installert lokalt, 4. november
-
-PR382s tittellys, VHS-livssyklus og lagring/avbryting av feltplaner er installert i den vanlige Linux-spillmappen. Linux-pakken består 2326 selvtester og 12 tittelkontroller i vanlig vindu; installert selvtest og kort oppstart består. Alle 121 personlige Saved-filer er uendret, og forrige installasjon er beholdt for tilbakeføring. En feil i selvtestens oppsett for ufullført mottakerjobb ble rettet i oppfølgings-PR387. Den skjulte Vulkan-prøven fikk device-lost; den ordinære vinduskjøringen består uten renderer-overstyring.
-
-## Første skift og sammenhengende SARO-adkomst, 4. november
-
-Første nye Freeform-spill har nå seks steg gjennom én virkelig jobb: aksept på OPS, antennepeking, opptak, original, registrering/betaling og fysisk arkivering. Jobbidentitet og steg overlever lagring/Continue. Andre jobber og vanlige hendelser venter til opplæringen er ferdig; eldre lagringer får ingen ny tutorial.
-
-Innkjøring og begge parkeringsområder er én plan asfaltflate med felles teksturskala. Fem gamle vei-/grusflater og de separate parkeringsplatene er erstattet; gangforbindelsene bruker én betongtype. Rampens usynlige sperre er fjernet, med høydekontroll for lave kanter og hopp. Bygninger, rekkverk og bilkollisjon beholdes.
-
-Levert lokalt med editorbygg, materialimport, fem runtime-bilder, 34 gang-/kjørekontroller og pakket tutorialkontroll med 40 sjekker og tre disk-/Continue-runder. Pakket selvtest og installert vindusoppstart består. Personlige Saved-filer er uendret. Kameraplassering og hopphøyde i de fokuserte prøvene er kontrollerte fixtures, ikke en menneskelig spilløkt eller ytelsesbenchmark.
-
-## SARO og østfløy, lokal installasjon 4. november kl.14:57
-
-[PR380](https://github.com/Tombonator3000/SIGNAL-47/pull/380) er flettet i `main` via `f62b1c73` og installert lokalt. Leveransen inkluderer østfløyens oppdaterte innredning/arbeidsbenker, kjørbar parkering, bakketeksturer og Nanite-/parallax-relieff beskrevet nedenfor.
-
-Editorbygg og Linux-pakking består. Den pakkede versjonen består 2314 selvtester og en isolert SARO-prøve med kontrollerte nær-/skråbilder. Installert oppstart består med selvtest og røyktest. Alle 128 personlige Saved-filer er uendret; forrige installasjon er bevart for tilbakeføring. Den vanlige snarveien bruker den oppdaterte installasjonen. Ingen offentlig spillutgave er publisert; menneskelig spillfølelse/ytelsesbenchmark er ikke utført i dette passet.
-
-## SARO-mikrorelieff, editorleveranse 4. november
-
-Sand, caliche og grus har fått tre estimerte 16-bits høydekart rekonstruert fra eksisterende normaler. Åtte parallax-steg gir nærdetaljer med 1,2 cm dybde og avstandsuttoning fra 6 til 16 meter. Nanite forskyver de fem ørkenmeshene inntil ±3,5 cm, totalt 7 cm. De opprinnelige flatene beholdes for kollisjon; gang-/kjøreregler og lagringer er uendret. [Kilder og import](../../unreal/ArtSource/Backdrop/GROUND_TEXTURES.md).
-
-Editorbygg, native import av alle fem Nanite-mesher og Vulkan-kjøring består uten material-/shaderfeil. Før-/etterbilder ved kl.16 og nær-/skråbilder ved kl.17 er kontrollert, også med Nanite-forskyvning av/på. Kjøreprøven består med 24 kontroller. Effekten er holdt lav; ingen ytelsesbenchmark inngår. Inkludert i den lokale installasjonen ovenfor.
-
-## SARO-parkering og innkjøring, editorleveranse 4. november
-
-Hele den asfalterte forplassen er åpnet for kjøring, sammen med innkjøringen. Den tidligere usynlige grensen ved den smale garasjekorridoren er fjernet. Vegger, parkerte biler og port beholder kollisjon; garasjeinteriøret følger fortsatt Freeform/Story-reglene. Jeep-parkering på forplassen krever plass til hele bilen, mens Storys eksisterende ankomstplass beholdes.
-
-Asfalten gjenbruker prosjektets Caliche-kart med sammenhengende teksturstørrelse i meter. Det gamle Mesa-bildets gjentatte sandkant er fjernet fra denne plassen. Støv følger ytterkanten, og slitt oppmerking gir tre plasser vest for garasjeportens innkjøringsfelt. Materialene er ført i cook-oppsettet. [Kilder og import](../../unreal/ArtSource/Backdrop/PARKING.md).
-
-Editorbygg og native materialimport består. Målrettet kjøreprøve består med 24 kontroller i Freeform og ni i Story, inkludert kjøring på tvers av plassen, vestlig adkomst, bilhindring og port. Før-/etterbilder er kontrollert fra samme ettermiddagsutsnitt, i tillegg til nærbilde og innkjøringsvinkel. Leveransen er flettet og installert som beskrevet ovenfor.
-
-## SARO-bakketeksturer, editorleveranse 4. november
-
-Tre egne ImageGen-materialsett for sand, caliche-skorpe og grus erstatter T4-plassholderne i bakkens fargelag. Ni PNG-er og native teksturer inkluderer BaseColor, NormalGL og Roughness; normal/ruhet følger lagmaskene. Sandens skalablanding og nøytrale fargetoning er justert etter før-/etterbilder. Originalene er 1254 kvadrat, resamplet til 2048; normalene er genererte estimater. [Kilder, prompter og import](../../unreal/ArtSource/Backdrop/GROUND_TEXTURES.md).
-
-Native import/materialbygg består uten rapporterte kompileringsfeil. Vulkan-bilder fra like kameravinkler og klokkeslett viser materialet på SARO-bakken; dette editorarbeidet er senere flettet og installert som beskrevet ovenfor. Resten av [bakkeoverleveringen](../Design/Environment/SARO_GROUND_HANDOVER.md) står fortsatt åpen.
-
-## Jaktspor og avbrutte grep, Linux-verifisert 4. november
-
-Kandidaten `codex/greyhill-hunt-linux-20261104` bygger på main `0d9c5815` etter PR379. SC02 undersøker siste synspunkt før lokalt søk, følger ferske lydpunkter uten å gi dem status som bekreftet syn og krever vedvarende syn før ny jakt. SC08/SC11 avbryter griping når syn, nærhet eller fysisk kontakt brytes, eller spilleren kommer inn i kabinen. Eksisterende Freeform-AI og SC04 beholdes.
-
-Linux-editorbygget på UE5.8.4 består. `S47.Gameplay.Hunt` består med 74 loggførte produksjonskontroller, null feil/advarsler og exit0. En feil i testinnpakningen er rettet: ordet «fail» i en bestått beskrivelse («fail closed») skal ikke markere testen som mislykket; testenes faktiske returverdier avgjør resultatet.
-
-Native Vulkan-scenarier består: `sc08caught` 12 kontroller og `sc11caught` 11 kontroller. Begge prøver faktisk fangst/restart, flukt, bevart progresjon gjennom JSON-gjenoppretting og overgang til neste kapittel. SC11 bevarer originalene og lar spilleren flykte i bilen. Kjøringene bruker eksisterende navngitte posisjons-/rute- og API-fixtures; dette er ikke menneskelig input eller full naturlig gjennomspilling. Brudd på sikt, rekkevidde, fysisk kontakt og kabinstatus er prøvd i produksjonens tilstandstester; alle slike brudd er ikke separat fremprovosert med ekte glass/dører i verden. SC02s nye syns-/lydvalg er prøvd i tilstandsmaskinen, ikke en ny full SC02-spillerreise.
-
-Alle tre endelige testkjøringer og bygget var uten motoroverlapp under production_lease/unreal_guard. Lokale logger: `~/scratch-bm/Signal47-pr381-20261104/` (`build-r2`, `hunt-r4`, `automation-r4`, `sc08-r1`, `sc11-r1`). Kommando for Hunt etter bygg: `-ExecCmds="Automation RunTests S47.Gameplay.Hunt; SoftQuit"`, med separat `/tmp`-UserDir og ReportExportPath. SoftQuit lar automation avslutte med korrekt exitkode; `-TestExit`-loggmatch brukte tvungen avslutning. [PR381](https://github.com/Tombonator3000/SIGNAL-47/pull/381) er flettet i main via `1b262137`; ikke pakket eller installert som del av denne leveransen. Ingen Windows-portabilitetsendringer eller kopierte Greyhill-assets inngår.
-
-## Nattskift 3.–4. november: østfløy og Freeform, under kontroll
-
-PR382 er konfliktløst mot main etter tutorial-/SARO-leveransen. Editorbygg og målrettet sluttkontroll består 4. november: tittel 12 kontroller, feltplan 12 kontroller med én disk-/Continue-runde og tutorial 40 kontroller med tre disk-/Continue-runder. Tittellys og VHS-livssyklus er editorverifisert; lokal pakking/installasjon er senere fullført som beskrevet øverst.
-
-[Oppdatert regresjonsgjennomgang](Reports/PR379_REGRESSION_REVIEW_2026-11-04.md) finner en statisk printerkøfeil for eldre originaler uten tellerlinje og avgrenser hull i ordinær Continue, samlet økonomireise og Story-modusbytte. Testkandidatene på nattgrenen er nå bygget; printer-/butikkprøvene er ikke kjørt på nytt i den avgrensede konfliktkontrollen. Tidligere grønne deltester lukker ikke disse funnene.
-
-Østfløyen er samlet i PR379 fra Claude og Codex: detaljert Blender-skall, native materialer og innredning, separate steder for prøveanalyse, deler, loggerutlån, kalibrering og varemottak. Dette er foreløpig en editorleveranse, ikke en ny installasjon. PR379 ble flettet 4. november kl.06:59 CET med head `cc071f46` og merge `0d9c5815`; pakking/installasjon er ikke gjennomført i denne kontrollen.
-
-Opprinnelig rekvisittimport består for 26 modeller / 78 LOD-er og åtte materialsett. Skallet har åtte assets / 24 LOD-er; puss, betong og mur bruker dokumenterte CC0-kilder. Claude har lagt til 22 egne Extras-modeller og møblert lab, lager og garasje. Codex har deretter lagt til prøveholder og fire fysiske bordskilt: samlet Extras-import består for 27 modeller / 81 LOD-er. Gammel skittgeometri er klippet ved den nye servicedøren, og gulvjekken er flyttet ut av dørpassasjen. Nye runtime-bilder viser frie åpninger og kontakt mellom de nye detaljene og benkeplatene.
-
-Claudes siste samlede kontroll på a6acc316: 2281 selvtester, FreeformTest 244/0, EvidenceTest 108/0 og DriveTest 15/0. Full Freeform-kjøring består etter GC-rettelsen. Codex har tidligere kontrollert fotofremkalling med 53 native kontroller og fire disk-/Continue-runder. Etter de siste modell-/plasseringstilpasningene består editorbygg og native import; 17 nye rombilder er tatt og berørte vinkler er gjennomgått. Story-prøven består: garasjekjøring er stengt, og alle tre innganger har aktive ganglåser og lukkede dørkollisjoner. Ingen menneskelig vurdering av spillfølelse eller lyskomfort er påstått. [Oppgavelogg](../../unreal/OPPGAVER.md).
-
-Freeform-printeren har nå fysisk papirmating og printerlyd for original, registrert pakke og separat kopi. Utskriftskøen følger jobben gjennom jobbvalg, strømbrudd og Continue; ferdige ark kan hentes uten strøm. Editorbygg og en målrettet native prøve består 26 kontroller med to disk-/Continue-runder, aktiv lydgraf og bevart original/betaling. Dette er en editorleveranse i PR379, ikke installert eller subjektivt lyttet til.
-
-Nye Freeform-spill henter kameraet fysisk fra fotolabens arkivbenk. Eierskap lagres eksplisitt; eldre lagringer beholder sitt tidligere tildelte kamera. Bygg og 23 målrettede kontroller består: faktisk sikting/henting, eksponering, to disk-/Continue-runder, legacy-migrering og tilbakeføring til Storys opprinnelige plassering. Før-/etterbilder viser kameraet på benken og fjernet etter henting. Også dette inngår i PR379 uten installasjon.
-
-Caliche-handelen skjer nå inne ved den eksisterende butikkdisken. Flere kjøp kan legges til én betalt pakke uten å lukke menyen; innholdet følger henting, transport og Continue og blir lagerført én gang ved GARAGE RECEIVING. Lagergrensen kontrolleres før betaling og levering, og eldre enkeltpakker migreres. Bygg og 34 målrettede kontroller med to disk-/Continue-runder består; native sikting, menyknapper og last-/leveringshandlinger er prøvd med eksplisitte spiller-/bilplasseringer. Disk og meny er visuelt kontrollert. Ingen ny full kjøretur eller installasjon er påstått.
-
-OPS-navigasjonen er kontrollert gjennom alle seks sider med samme PC-visning. Serviceaksept og målbytte beholder nå vinduet; OVERVIEW går hjem og Escape går til rommet. Dagskøen forklarer flere oppdrag og ferdig arbeid, og tomt arkiv viser konkret neste steg. Bygg og 37 native kontroller består med gjennomgåtte skjermbilder. Tomt/utfylt arkiv og fullført dagskø bruker eksplisitte testtilstander; ingen full arbeidsreise eller installasjon hevdes.
-
-Oppgavehint og stedvisning er samordnet for opptak, automatiske kontroller, sammenligning og arkivering. Pågående kontroller peker til måleutstyret; ferdige instrumentmålinger peker til OPS / DAILY WORK og riktig knapp. Service-/feeder-/benkoverganger og kartets butikkhenvisning er oppdatert. Bygg og 28 representative tilstandskontroller består, inkludert én disk-/Continue-runde med bevart valgt steg og nøyaktig hint. Ingen ny full spillerreise eller installasjon.
-
-Utilgjengelige antenner reduserer nå Freeforms målerate etter tilgjengelige antennepar: 27 gir 100 %, 26 omtrent 93 % og 24 omtrent 79 %. Eksisterende minimum 24 og kvalitetsfaktor beholdes. Kapasitet og reparasjonsbehov vises separat fra receiverens tuning. Bygg og 21 kontroller består, med målte Step-vinduer ved redusert/gjenopprettet kapasitet og én disk-/Continue-runde av faktisk S-03-feil. Receiver/tracking-bilder gjennomgått. Dette er kontrollert spillbalanse i editor, ikke menneskelig balanseaksept eller installasjon.
-
-Tittelarbeidet i PR382 gir periodiske stiliserte UFO-lys og ryddet VHS-livssyklus. Editorbygg, 12 meny-/timingkontroller og den innebygde PCM-prøven består uten motoroverlapp. Tre native tittelbilder er tatt. Installert lydnivå og menneskelig komfortvurdering gjenstår.
-
-Separat Visitors-gjennomgang bekrefter at de tre feltforsøkene mangler produksjonskobling til verden; saken er ikke spillbart ferdig. En avgrenset rettelse bevarer planlagte feltprøver ved Continue og lar spilleren avbryte dem uten resultat eller belønning. Rettelsen i PR382 er bygget og består 12 native kontroller med én disk-/Continue-runde. Testen registrerer et eksplisitt funn gjennom det offentlige API-et; den påstår ikke fysisk gjennomføring av feltforsøket.
-
-## Kosmisk ambientprototype, 5. november
-
-Ekstra musikklag med original stereosyntese og valgfrie lokale NASA-/Nebula-opptak er implementert i egen kildegren. Det følger musikkstemning og musikkvolum, holder lytteplass ved mottakeren, fryser ved pause og beholder teksturen mellom sanger. Unreal-editorbygg, 56 musikk-/grafkontroller og en 72-sekunders offline-graf med tre lokale referanser består; utgangen holder seg under 0,021 peak og slutthalen er eksakt null. 21 selvstendige DSP-sjekker og lokal før/etter-skisse består også. Dette er ikke en installert spillutgave eller menneskelig lytting. [Kilde, konsept og prøveverktøy](../../unreal/Signal47/Tools/cosmic-ambient/README.md). Ingen nye opptak eller modeller er lagt i offentlig Git.
-
-## Mottakersøk og Freeform-musikk installert, 3. november kl.15:20
-
-Runtime-kilde `c424ac39` er installert lokalt. RECEIVER / ACQUISITION spiller nå kontinuerlig bæretone og radiostøy etter samme kvalitet som mottaksmåleren; frekvens, gain og båndbredde påvirker lyden. Musikken viker under lytting. Lukking, skjermbytte, strømbrudd og sesjonsstopp frigir mottakerlyden. Dette er instrumentrespons, ikke et opptak eller en ny fire/sju-signatur.
-
-Freeform ignorerer stillhetsflagg fra Story-lag som ikke oppdateres der. Bymusikk får prioritet over morgenstemning; kjøring beholder sitt musikkvalg, mens hørbar radio fortsatt får lytteplass. Native prøve bekrefter kontinuerlig mottakersøk, skjerm-/strømlivssyklus og at importert musikk starter ute. Hele den tidligere rapporterte utendørsstillheten er ikke rekonstruert fra Toms økt; menneskelig lytting under videre spilling gjenstår.
-
-Editorbygg, Linux-pakke, målrettet fysisk CRT-/uteprøve og installert Vulkan-oppstart består. 2262 installerte selvtester inkluderer faktisk renderte PCM-prøver for mottakeren og valg/hold for Freeform-by/kjøring/radio. Alle 115 personlige Saved-filer er uendret. Privat kandidat og reflink-rollback er bevart; 114,75 GB ledig etter installasjon. Bevis ligger i `~/scratch-bm/Signal47-receiver-search-20261103/`. De sju nye funnene fra Toms spilltest er åpne i [TODO](TODO.md), ikke implementert som del av lydleveransen.
-
-## Lydmotor, NASA/Nebula og Freeform installert lokalt, 3. november
-
-[PR375](https://github.com/Tombonator3000/SIGNAL-47/pull/375) og [PR376](https://github.com/Tombonator3000/SIGNAL-47/pull/376), runtime-kilde `cc7d3179`, er installert kl.14:11 CET. Banken laster automatisk fra pakket Content: 15 kilder og 15 oppskrifter. De fem bevarte NASA-opptakene og den kjøpte Nebula-atmosfæren finnes ved SARO-pultens REF NEXT / REF PLAY / REF STOP. NASA-referansene beholder hastighet 1 og avspilles uten løkke; referanselytting gir ingen måling, sammenligningsdekning eller funn. Originaler, proveniens og kreditering er bevart; de fem eksisterende observatorieopptakene er fortsatt i bruk. NASA-kildene er radio-/plasmamålinger gjort hørbare, mens Nebula er designet atmosfære.
-
-Contact og svak Nebula-tekstur følger mottaker og RAW-hastighet med uendret fire/sju-signatur. VHS spiller på startmenyen; apparatbrum og lysstoffrør følger strøm og romlys. Modem er reservert for vellykket OPS-dataoverføring, også i Freeform. Freeforms musikk følger egen klokke og sted, med ro/uro/action-overganger; Storys kapittel-, fase- og TAPE A-stillhet skal ikke holde den stille. Faktisk tape- og referanselytting får lytteplass. [Bruk og kilder](../../unreal/Signal47/Tools/sound-workshop/README.md).
-
-Linux-pakke og sluttbygg består. Offline lydgraf består for alle 15 oppskrifter, NASA-referanser og mottaker/RAW ved normal og halv hastighet. Faktisk Freeform-prøve består med 51 kontroller: importert musikk starter, lysstoffrør spiller, seks referanser virker gjennom native kontroller, musikken holdes under lytting og slippes etterpå. Installert Vulkan-prøve består med 2240 selvtester og 10 sekunders oppstart. Alle 111 aktuelle personlige Saved-filer har uendrede hasher. Lokal kandidat og forrige payload er bevart med reflink; ingen offentlig lyddistribusjon. Bevis: `~/scratch-bm/Signal47-audio-install-20261103/installed.json` og tilhørende logger.
-
-Menneskelig lytting for klang, nivå og komfort gjenstår. Dagens ferdige musikkspor bruker frie crossfades; slag-/taktplanlegging krever verifiserte tempodata, og harmoniske broer eller separate instrumentlag krever egnet musikalsk innhold.
-
-## Freeform feltforskning, bygget 3. november
-
-På `codex/freeform-field-research-20261103`: Director beholder faktisk hørte taklyder, sette skikkelser og undersøkte markeringer som daterte observasjoner med grov retning, sted og eventuell foto-ID. Høye himmelbaner har egen sjelden, lagret tidsplan; bortvendt kamera og søvn skaper ingen observasjoner eller ny sjanse. Ingen levende UFO-markør.
-
-Feltloggeren åpnes av sak 1s `access.fieldlogger`, med lånemodul, benk, kalibrering, to feltposter og fysisk transport/henting. Første målemodell gjelder lokal elektrisk støy og faktisk overlapp med SARO-opptak ved samme frekvens. Uavhengig måling av himmelsignal og Visitors-sakens import/forsøk krever Claudes nye saksmotorkall; kontrakt og tre forsøksforutsigelser står i [OPPGAVER](../../unreal/OPPGAVER.md). Hele FF-RESEARCH-04 og den naturlige reisen over to netter er ikke ferdigmeldt. Felles editorbygg med Claudes pågående sak 2-kilde, 2186 selvtester og kort Vulkan-røyktest består. Dette verifiserer logikk og integrasjon, ikke naturlig observasjon, fysisk loggerreise over to netter eller menneskelig lyd-/spillaksept. Ingen pakking eller installasjon.
-
-## Jeep-lyd og ryddet politibil installert 3. november
-
-Kilde `e7a4cfe3` (PR365) er installert kl. 08:07 CET. Jeepen har motorlyd fra tre CC0-opptak av Jeeper og en ny løkke for grus og jord som stiger med fart og skrens. Politibilen har dreide hjul, egne lakk-, krom- og lyktmaterialer og helt nye tonede front- og bakruter (Tripos malte ruter med utkutt er fjernet, r5 kl. 09:20); atlas og merking er bevart.
-
-Bygg/pakke, 2150 selvtester, motorvei-UFO-jakten (14 kontroller, patruljebil synlig) og installert røyktest består. Alle 126 personlige Saved-filer er uendret. Ingen har lyttet ennå, og politibilen er ikke vurdert visuelt i spillets lys.
-
-## Kinoplakater, dørklaring og arbeidspause installert 3. november
-
-Kilde `501cbe81` er installert kl. 07:45 CET. To Plaza-plakater følger dagens åpne kinobygning. Caliche-dører avviser lukking rundt spilleren, og Freeform holder internkontroll og antenner under bilovergangen, sammen med spillklokken.
-
-Bygg/pakke, 2147 selvtester, kinoens fysiske dør-/diskprøve og Freeforms faktiske overgang består. Begge feilene ble gjenskapt før retting. Alle 126 personlige Saved-filer er uendret. [Bilder og prøvegrenser](../Evidence/UnrealDeliveries/CINEMA_ACCESS_2026-11-03.md).
-
-## Pale-bevegelser installert 3. november
-
-Kilde `b0535f89` er installert kl. 05:29 CET. Den originale store Pale-riggen får egne bevegelser for lytting, gange, løp, vending og grep mot faktisk spillermål. Fotfeste og skritt følger forflytningen; modell, rigg, AI og lagringsformat beholdes.
-
-Bygg/pakke, 2147 selvtester, High/Low-opptak og SC04 med fangst, nytt forsøk og lokking består. Alle 126 personlige Saved-filer er uendret. Kryping, høyde-/passasjetilpasning, full sluttanimasjon og menneskelig bevegelses-/lydvurdering står åpne. [Levering og prøvegrenser](../Evidence/UnrealDeliveries/PALE_MOTION_2026-11-03.md).
-
-## SARO-vei og lampefundamenter installert 3. november
-
-Kilde `7b81ddd2` er installert kl. 04:55 CET. SARO-innkjøringen får en gradvis 32-meters overgang med sammenfallende synlig vei, kollisjon og gulvhøyde. Tre stasjonslamper og åtte veilamper får terrengtilpassede fundamenter og beslag; originale stolper og lysankre beholdes.
-
-Bygg/pakke, 2147 selvtester, 79 meter gange, automatisk kjøring begge veier og gjennomsette High/Low-bilder består. Alle 126 personlige Saved-filer er uendret. Motellfundamenter og videre armaturdetaljering står åpne. [Levering og prøvegrenser](../Evidence/UnrealDeliveries/SARO_GROUND_2026-11-03.md).
-
-## Ward og dekodermusikk installert 3. november
-
-Kilde `40b2fc92` er installert kl. 03:36 CET. Ward bruker egen stemmebank eller tekst uten Dale-/fortellerreserve. Tilfeldig bakgrunnsmusikk holdes under dekodersvaret og etter TAPE A ved SARO; motellet, kjøring og andre områder beholder egne regler.
-
-Bygg/pakke, 2147 installerte selvtester, Ward15 med gjennomsette bilder og musikkens før/etter samt 12 oppfølgingskontroller i både editor og pakke består. Alle 126 personlige Saved-filer er uendret. Native lydgraf og Flow-minneretur er prøvd; menneskelig lytting og nyprosess-Continue er ikke påstått. [Levering og prøvegrenser](../Evidence/UnrealDeliveries/AUDIO_2026-11-03.md).
-
-## Stjernehull og meteorpassasje installert 3. november
-
-Kilde `765409cc` er installert kl. 03:01 CET. Større tomrom og en tett 36-sekunders passasje starter ved faktisk SARO-utgang etter signalet. Meny, inne og andre områder holder tiden; lagring fortsetter uten replay. High/Low har opptil ti/fem samtidige meteorer, med baner bak felles maske. F10-regnet har egen pool.
-
-Bygg/pakke, 2141 selvtester, High/Low 100+100 kontroller med 17+17 Flow-returer, faktisk F10-komponentmåling og gjennomsette bilder består. Alle 126 personlige Saved-filer er uendret. [Bilder og prøvegrenser](../Evidence/UnrealDeliveries/METEOR_2026-11-03.md).
-
-## Himmellys og skjermvalg installert 3. november
-
-Kilde `8e56365b` er installert kl. 02:17 CET. UFO-lys trinn 2–5 er tydeligere, og F10-forhåndsvisning kan gjentas uten å endre naturlig progresjon eller observasjoner. Trinn 1 er uendret. Lagret Linux-vindusstørrelse bevares nå gjennom oppstartens native vinduskonfigurasjon.
-
-Bygg/pakke, 2130 selvtester, pakket preview-prøve, fire gjennomsette trinnbilder og 89/19 display-write/read-kontroller består. Faktisk vindu, FPS/VSync, Keep, ti sekunders rollback og ny prosess er kontrollert; alle 126 personlige Saved-filer er uendret. [Bilder og avgrensninger](../Evidence/UnrealDeliveries/SKY_DISPLAY_2026-11-03.md).
-
-## CRT-respons installert 3. november
-
-Kilde `3efa4bd2` er installert kl. 01:21 CET. De fire fysiske CRT-bildene får oppdaterte tall uten å vente på den temporale bildehistorikken; global AA beholdes. Før/etter på High og Low viser korrekt tidlig tekst og skjuling bak rammen fra begge sider. Små bokstaver får noe grovere pikselkanter.
-
-Bygg, pakking, 2130 selvtester, pakket fire-skjerm-prøve og installert oppstart består. Alle 126 personlige Saved-filer er uendret. [Bilder og avgrensninger](../Evidence/UnrealDeliveries/CRT_RESPONSE_2026-11-03.md).
-
-## Automatisk tavlegruppering installert 3. november
-
-Kilde `7b8a2a00`, [PR357](https://github.com/Tombonator3000/SIGNAL-47/pull/357), er installert kl. 00:55 CET. Kort og notater samles lokalt langs etablerte spillertråder, med plass til forankrede Findings. Manuelle og eldre lagrede posisjoner bevares. Automatisk plassering har eget lagret eierskap; stor tekst og gjenåpning beholder oppsettet. Ingen kobling eller konklusjon opprettes av sorteringen.
-
-Bygg/pakking, 2130 selvtester og 17 native kontroller med én disk-/Flow-retur består. Alle målte kort-/Finding-grenser er uendret etter Continue; faktisk trådvekst, avvist kobling, manuell overstyring og pan/zoom er kontrollert. Dette er en eksplisitt avgrenset Slate/API-prøve. Installert kort oppstart består, og alle 126 personlige Saved-filer er uendret. [Bilder og prøvegrenser](../Evidence/UnrealDeliveries/BOARD_CLUSTERS_2026-11-03.md).
-
-## Kollisjonsretting installert 3. november
-
-Kilde `6706f6e3`, [PR356](https://github.com/Tombonator3000/SIGNAL-47/pull/356), er installert kl. 00:25 CET. Overlappende stol-/vegg-/skrivebordskollisjoner kan ikke lenger skyve spilleren gjennom en tidligere behandlet flate. En allerede fastlåst moderne lagring ved Dales stol flyttes bare til en nærliggende, ledig plass i samme rom, med fremdrift og synsvinkel bevart. Gyldige lagringer flyttes ikke.
-
-Bygg/pakking, 2112 selvtester, 320 målrettede kontorkontroller og to disk-/Flow-returer består i editor og ferdig pakke. Installert kort oppstart består; alle 126 personlige Saved-filer er uendret. Prøvene bruker eksplisitte fixtures, ikke Toms personlige fastlåste lagring. [Levering og avgrensning](../Evidence/UnrealDeliveries/COLLISION_01_2026-11-03.md).
-
-## Jeep ferdigstilt og installert 2. november
-
-Kilde `444012cb`, [PR355](https://github.com/Tombonator3000/SIGNAL-47/pull/355), er installert lokalt kl. 23:43 CET. Kabinen har ryddet gulv/seterygger og tilpassede putesømmer. Fire hjul fra originalmodellen ruller, styrer og følger fjæringen separat på alle tre LOD-er. Levende side-/ryggespeil har et lagret Options-valg; dører lukkes etter bruk og spillerens egen kjøring har den nye kjøredynamikken. Verdensankre, instrumenter, lasting og lagringsformat er beholdt.
-
-Editorbygg, pakking, 2112 selvtester, 691 kabinimport- og 379 hjulimportkontroller består. Native før/etter og pakkede bil-/speilbilder er gjennomsett. Ufullstendig hjulsett beholdt komplett reservekarosseri; faktisk 8,554 m kjøring med automatisk testinput bekreftet komponenter og hjultransformasjoner. Vanlig tastaturmeny, lasting og gange er også prøvd, men Jeep ble ikke nådd uten fungerende mus. Vanlig Jeep-input og menneskelig kjørefølelse er fortsatt uverifisert. Alle 126 personlige Saved-filer er hashidentiske etter installasjonen. [Bilder, levering og prøvegrenser](../Evidence/UnrealDeliveries/JEEP_FINISH_2026-11-02.md).
-
-Nattens leverte rettelser er ferdigstilt etter Toms bestilling om commit og PR 3. november. Siste lokale installasjon er `501cbe81` fra kl. 07:45. Videre åpne oppgaver står i TODO; Claudes separate Jeep-lyd-/politibilarbeid føres i OPPGAVER. Ingen offentlig spillutgave er publisert.
-
-## UFO-bortføring og motorveijakt installert 2. november
-
-UFO-leveransen, kilde `97b58e3c` i [PR354](https://github.com/Tombonator3000/SIGNAL-47/pull/354), er installert lokalt kl.20:45 CET. Tre underagenter har implementert og kryssvurdert felles røde/hvite UFO-lys, lyskontakt på vei og terreng, sheriffjakt og en egen følgevariant som kan unnslippes. Spilleren beholder styringen og kan stoppe eller forlate hendelsen. Synlig UFO kan fotograferes gjennom den eksisterende original-/OPS-økonomien. Freeforms nærpassering har fast verdensrute, sammenfallende lyd og korrekt avslutning ved sceneskifte. Spiller-/bilbortføring beholder 47-sekundersmekanikken med fysisk lys; finalens eksisterende underside har varmere lys.
-
-SC03 løfter og fjerner Mara også når spilleren ser bort. Forsvinning og faktisk observert bortføring lagres separat; usett forsvinning gir egen undersøkelse/rapport uten oppdiktet observasjon. Vogn og personer er flyttet samlet omtrent 4,6 m øst til åpen plass utenfor det faktiske pumpetaket. Fem native siktstråler bekrefter fri løftekolonne. Lagring midt i løftet og etter avreise bevarer fase og slukker fullførte effekter.
-
-Editorbygg og pakking består. Installert binær består 2078 selvtester og isolert titteloppstart. Målrettede prøver: nærpassering/foto/Low/komfort 16 kontroller, sheriffjakt 14, egen flukt 15, pakket Low-jakt med fortsatt kjøring 14, og pakket SC03 sett/usett 22 kontroller og tre disk-/Flow-returer hver. Spiller- og billyskontakt samt finalens varme underside er kontrollert i faktiske pakkebilder. Harnessets 26 lette tester, 38 manustester og ti identiske genererte eksportfiler består. Alle 125 personlige Saved-filer er hashidentiske etter installasjon.
-
-SC03-prøvene bruker en uttrykkelig lokal posisjonsfixture og ordinær interaksjon/dialog/lagring; de beviser ikke hele reisen gjennom Caliche. Den lengre automatiske ruten stoppet ved pumpe-/takstolper og er fortsatt uverifisert. Menneskelig vurdering av tempo, lyd og komfort gjenstår. Seks UFO-scenarioer og kjørevalg står i [gameplay-harnesset](../../unreal/Signal47/Tools/gameplay_audit/README.md); F10 har «UFO encounters» for lokal prøving. Private bilder og installasjonskvittering ligger i `~/scratch-bm/Signal47-ufo-20261102`. Offentlig nedlasting er ikke oppdatert. Egne motorjobber er avsluttet, reservasjonen frigitt; kandidat/cache og forrige verifiserte pakke beholdes til neste samlede opprydding.
-
-## Gameplay, dagbok og fotoøkonomi installert 2. november
-
-Gameplaypasset er flettet gjennom [PR352](https://github.com/Tombonator3000/SIGNAL-47/pull/352), kilde `9ad74ff0`, og installert lokalt kl.19:36 CET. Receiver, printer, OPS og dagbok bruker stadiumsbestemt neste handling; opptak pauser ved ugyldig mottak, originalens pulser beholdes, og servicefokus, eldre jobber, nødutlegg og tapte nattkast er rettet. TAB har seks hovedfaner, valgfri trinnvis hjelp, søk i egne dokumenter og faktisk utstyr/lager. Fenomenfoto kan registreres fysisk ved OPS for $20 én gang per hendelse; fotografiet må finnes som original. Nærvær ved trafo og array bruker eksisterende synlige figurer. Kubortføring og sheriff-/byhendelser er fortsatt forslag i TODO.
-
-Oppdatert lokal pakke og editor består 2060 selvtester. Fotoprøven med fysisk spor består 22 kontroller og to disk-/Flow-returer, inkludert ubetalt og betalt gjenopptakelse, manglende original, avstandsavslag og gjentatt innlevering. Dette er eksplisitt plassering, ikke en naturlig hendelse. Nattfigur ved trafo består separat prøve med 31 kontroller og to disk-/Flow-returer. Motivområdet måles i den beholdte originalen; den erstattede usynlige silhuetten blokkerer ikke lenger figurens egen fotostråle. Storys SARO-løkke består 167 kontroller og ni disk-/Flow-returer. Harnessets 26 lette tester består.
-
-En agent uten kildekodefasit fullførte vanlig tastatur/mus-rutine fra tracking til printer og OPS, med $120 til $140, og Save/title/Continue bevarte original og fremdrift. Prøven nådde naturlig kl.23:06 fra08:00 i isolert sak. Forsyningsreise og to hele døgn er ikke ferdig vurdert. Funn fra prøven er rettet i kilden: større skyverfelt, hele fanenavn ved stor tekst, ryddig Kit-til-Map, tydelig printer-/bilplassering, forklaring av automatisk referansescan og fjernet feilaktig Story-migrasjonsmelding i Freeform. Stor tekst og historikk-knappen er visuelt kontrollert i den nye pakken. En kort vanlig Fortsett-prøve bekreftet Kit-budsjett, kart og guide. Videre native reise er blokkert av museadapteren: verken ny uinput-mus eller eksperimentell XTest ga pålitelig bevegelse/treff på dette skrivebordet. Den isolerte saken er lagret ved kl.00:21; teknisk venting regnes ikke som gameplay. CRT-etterbilde ved raske tekstendringer er avgrenset som egen åpen oppgave. Installert titteloppstart i isolert profil består; binærfilen samsvarer med kandidaten, og alle 124 personlige Saved-filer er hashidentiske. Den offentlige nedlastingen er ikke oppdatert.
-
-## Ny Linux-nedlasting 2. november
-
-[Linux-utgaven er publisert](https://github.com/Tombonator3000/SIGNAL-47/releases/tag/playtest-linux-2026-11-02) gjennom [PR344](https://github.com/Tombonator3000/SIGNAL-47/pull/344). Den bruker det verifiserte bfa1c26d-bygget med Play.sh, programmeny-/skrivebordssnarvei og automatisk descriptor-buffer for RTX 50. Andre GPU-er beholder standardvalget. Tolv startertestgrupper, 112 pakkede scenarioer, nattkontrakt i editor (106 kontroller / åtte restores) og oppstart fra de tre faktiske ZIP-arkivene består. Ny mottakerprøve på RTX 5090 gjenstår; tidligere testpakke ble bekreftet startet. [Levering og prøvegrenser](../Evidence/UnrealDeliveries/LINUX_RELEASE_2026-11-02.md).
-
-ARRAY-03 er implementert i eksisterende S-03-kabelskap: original dør åpnes og servicedelene sitter inne i skapet. Den ekstra servicekonstruksjonen er fjernet. Installert via [PR345](https://github.com/Tombonator3000/SIGNAL-47/pull/345), runtime `55990d45`: pakking, 1997 selvtester, 58 servicekontroller/fire diskreturer og installert røykprøve består. 161 Saved-elementer er uendret. [Før/etter og prøvegrenser](../Evidence/UnrealDeliveries/S03_CABINET_2026-11-02.md). Deretter fortsetter prioritert TODO til Tom stopper arbeidet.
-
-## Lokal oppfølging 2. november
-
-Meny-/pause-VHS er installert fra `50e9aea4`, [PR349](https://github.com/Tombonator3000/SIGNAL-47/pull/349). Tracking-rader, dropouts og svak fargeuro går på Slate-tid og følger bilde-/komfortvalg. Pakking,2006 selvtester, gjennomsett pausebilde og10sekunders installert tittelprøve består;161 Saved-elementer bevart. Menneskelig vurdering av bevegelsens styrke gjenstår.
-
-Motellskiltets lokale nattglød og tydeligere APPLY DISPLAY/status er installert fra `741db904`, [PR346](https://github.com/Tombonator3000/SIGNAL-47/pull/346). Pakking,1997 selvtester, eksisterende Slate-/lagringsprøve47 og kort installert titteloppstart består;161 Saved-elementer uendret. Nattlig før/etter er gjennomsett. Skjermmodusbekreftelse/rollback og menneskelig neonaksept gjenstår. Offentlig nedlasting er fortsatt det separate verifiserte bfa1c26d-bygget.
-
-## Nattskiftet 1. til 2. november er avsluttet
-
-Sluttkontroll 2. november kl. 08:01 CET. Sju nattoppdateringer var installert ved morgenkontrollen; nattens siste spillversjon var `bfa1c26d` fra kl. 07:03. Siste pakke består 1997 selvtester og installert Fortsett. Alle 164 personlige Saved-elementer er bevart.
-
-Natten leverte felles fysisk Story-/Freeform-PC og signalveiledning, lokal S-03-service og Jeep-last, lagrede rombrytere og dagsstyrte utelys, utstyrsrespons og en reaktiv lyshendelse, fungerende bevisinnlevering, sammenhengende Station01-adgang, telefon-/gjerde-/motellskiltrettelser, åpen Alderete-gård og synlig trafostrøm med tett rampeskjøt. De sju leveringsavsnittene nedenfor beskriver faktisk prøving og begrensninger.
-
-Fortsatt åpent: WORLD01s svarte terrengstriper, WORLD04s SARO-veggfeil, motellkontorets rapporterte veggfeil og den eldre SARO-renderstansen. Survey-polering, finere motellneon og menneskelig lytte-/spillaksept gjenstår. Den siste 48,5 m inngangs-/OPS-/Rest-prøven gjenskapte ikke veggfeilen; ingen årsaksretting er påstått. [Åpne oppgaver](TODO.md).
-
-Alle ferdige endringer er sikret gjennom PR-er til main. Egne motorjobber er avsluttet, og den private diagnosekoden er tatt ut igjen. Engangsautomasjonen `signal-47-nattskift-22-08` er slettet. De tre tidligere beskyttede untracked-områdene er urørt. Ingen ny rydding eller spillinstallasjon inngår i morgenkontrollen.
-
-## Sjuende nattleveranse: lukket skjøt ved traforampen
-
-Runtime `bfa1c26d`, [PR340](https://github.com/Tombonator3000/SIGNAL-47/pull/340), er installert 2. november kl. 07:03 CET. Grusen møter rampens sider og tå på alle tre LOD-er. De øvrige Field-modellene/materialene, gulv og T02-ankre er bevart; kulverten beholdes som fungerende T02-referanse.
-
-Pakke/1997 selvtester, 15 kontroller og omtrent 12 m vanlig gange samt gjennomsette bilder med samme kamera før/etter består. Storys lokale inspeksjons-/diskprøve og installert Fortsett består; 164 Saved-elementer er uendret. [Levering og prøvegrenser](../Evidence/UnrealDeliveries/SARO_SUBSTATION_APRON_2026-11-02.md).
-
-## Sjette nattleveranse: synlig trafostrøm gjennom reparasjon
-
-Runtime `62b5eaa4`, [PR338](https://github.com/Tombonator3000/SIGNAL-47/pull/338), er installert2. november kl.06:39 CET. Trafoen har bevegelige buer oppover/mellom støttene og romlig summing/knitring i begge moduser. Freeform-feil og faktisk isolering/reparasjon driver effekten; Low og komfort beholder bevegelsen. Storys manusporter beholdes.
-
-Pakke/1997 selvtester,31 målrettede kontroller/én ordinær isolert Fortsett og fire gjennomsette pakkede bilder består. Installert Fortsett består;164 Saved-elementer er uendret. Toms lytting/spillaksept og rampeskjøten gjenstår. [Levering og prøvegrenser](../Evidence/UnrealDeliveries/SARO_SUBSTATION_LIVE_2026-11-02.md).
-
-## Femte nattleveranse: fungerende innlevering og presist dagslys
-
-Runtime `2e1cef62`, [PR335](https://github.com/Tombonator3000/SIGNAL-47/pull/335) og [PR336](https://github.com/Tombonator3000/SIGNAL-47/pull/336), er installert 2. november kl. 05:45 CET. En skjult Freeform-brukshandling på Records-permen er rettet. Hele observasjon-/kontroll-/lytte-/papir-/arkivreisen kan gjennomføres og gjenfinnes etter vanlig Fortsett. Aktive Caliche- og motellutelys følger dagslyset; blandet Office-glød beholder taklyset inne.
-
-Pakken består 1 995 selvtester, helreise med 93 kontroller/94,79 m/én Fortsett og 336 lyskontroller med seks pakkede dag-/nattbilder. Installert Fortsett består; 164 personlige Saved-elementer er uendret. Motellvegger og WORLD01/04 er fortsatt åpne. [Bilder, resultat og tydelige prøvegrenser](../Evidence/UnrealDeliveries/SARO_EVIDENCE_LIGHT_2026-11-02.md).
-
-## Fjerde nattleveranse: åpen Alderete-gård og tilgjengelig last
-
-Runtime `19b0ab0b`, [PR331](https://github.com/Tombonator3000/SIGNAL-47/pull/331) og [PR332](https://github.com/Tombonator3000/SIGNAL-47/pull/332), er installert 2. november kl.04:00 CET. Freeform har åpen kjørbar gårdsvei, terrengtilpasset placeholdergård og ni kuer med samordnede foto-/kollisjonsankre. Story beholder sin stengte port og originalplassering. Last kan velges fysisk gjennom Jeepens brede interaksjonsfelt og tas ut/inn etter Fortsett.
-
-Pakke/1 995 selvtester, hel native reise 24 kontroller/ 249 m bil/124 m gange/3 restores og to pakkede gårdsbilder består. Installert Fortsett består; 164 personlige Saved-elementer er uendret. WORLD01/04 og motellvegger står fortsatt åpne. [Bilder, omfang og prøvegrenser](../Evidence/UnrealDeliveries/SARO_ALDERETE_2026-11-02.md).
-
-## Tredje nattleveranse: reaktivt lys og ett motellskilt
-
-Runtime `20252b01`, [PR329](https://github.com/Tombonator3000/SIGNAL-47/pull/329), er installert2. november kl.02:12 CET. Ekte OFF-betjening kan gi en sjelden lagret lyshendelse ved retur; original og fysisk kontroll kan undersøkes og arkiveres. Gamle OFF-saves armerer ingenting. Det store doble motellskiltet og fjernkopien er fjernet, med sterkere nattlys på det gjenværende skiltet. Storys manus/fotoankre beholdes.
-
-Pakke/1993 selvtester, reaktiv spillerreise22/3 restores og to pakkede motellprøver består. Installert Fortsett består;164 Saved-elementer er uendret. WORLD-01/04 ble ikke gjenskapt og står fortsatt åpne. [Bilder og tydelige prøvegrenser](../Evidence/UnrealDeliveries/SARO_REACTIVE_MOTEL_2026-11-02.md).
-
-## Andre nattleveranse: rombrytere og sammenhengende Station 01-rute
-
-Runtime `f96349fd`, [PR327](https://github.com/Tombonator3000/SIGNAL-47/pull/327), er installert2. november kl.01:10 CET. Fire fysiske SARO-rombrytere lagrer spillerens valg uten å slå av instrumentene. Freeform får faktisk bevegelses-/relérespons; Station 01 beholder det delte landskapet og er tilgjengelig til fots i Freeform. Dobbelt dekorativt gjerde er fjernet, og blå telefonmodell gjenbrukes ved bensinstasjonen. Props-styrte fasade-/canopylys følger dagslys; øvrige dekormaterialer gjenstår.
-
-Pakke/1982 selvtester, fire brytere42, service/lyd53 med3 restores og sammenhengende2,88km stationreise14 med hut-Continue består. Pakket ressurskontroll og installert Fortsett består;164 Saved-elementer er uendret. Svarte terrengstriper WORLD-01 er fortsatt sett; WORLD-04s veggfeil er uavklart. [Bilder, omfang og prøvegrenser](../Evidence/UnrealDeliveries/SARO_LIGHT_WORLD_2026-11-02.md).
-
-## Første nattleveranse: fysiske PC-er, S-03 og billasting
-
-Runtime `b8e1d3fb`, PR325, er installert1. november kl.23:57 CET. Story og Freeform deler fysisk CRT-/båndbetjening. Mottakeren har signalgraf, reell mottaksprosent og tydelig neste handling; hele visningen ligger innenfor glasset. S-03 har nåbar lokal service, og bruk av den parkerte Jeepen med pakke laster den før kjøring. Freeform-kontoret oppdaterer og lagrer dør/skuff korrekt uten Story-avreise. Registrerte ordinære utelys følger dagslyset; noen dekormaterialer og rombrytere gjenstår.
-
-Bygg/pakke,1974 selvtester, Story-arbeidsreisen183/9 restores, Freeform transport/service47/3, utstyr77/2, kontor15 og pakket fire-PC-kontroll22 består. Installert Fortsett består;164 Saved-elementer er uendret. WORLD-04s opprinnelige veggfeil er fortsatt uavklart. [Bilder, omfang og prøvegrenser](../Evidence/UnrealDeliveries/SARO_NIGHTSHIFT_2026-11-01.md).
-
-## Antennefundamenter har bakkekontakt
-
-Runtime `5ea2803d` er installert1. november kl.20:31 CET. Alle27 antenner får betongforlengelser under de fire føttene. Antennestyring, bevegelige pivoter og servicepunkter beholder plasseringen. Bygg/pakke,1957 selvtester,108 fundamentinstanser og gjennomsett pakket dagslysbilde består; installert Fortsett består og158 Saved-elementer er uendret. [Før/etter og prøvegrenser](../Evidence/UnrealDeliveries/ARRAY_GROUNDING_2026-11-01.md).
-
-Denne eldre fundamentleveransen omfattet ikke PC-/lysarbeid; se den nyere nattleveransen ovenfor for MODE-08/LIGHT-01/02.
-
-## Freeform-startmeny oppdatert og installert
-
-Runtime `4d38c76f` er installert1. november kl.19:58 CET. Startvalget har egen fokusbar meny, eksplisitt tilbakevalg og ingen avbrytelse ved bakgrunnsklikk. Fulle lagringsplasser beholder Freeform-navnet. QUIT-klikkrettelsen fra PR315 inngår.
-
-Pakking,1957 selvtester, fire automatiserte Slate-menyreiser og installert Fortsett består;155 Saved-elementer er uendret. Den opprinnelige returfeilen ble ikke gjenskapt, så brukerens bekreftelse på den nye menyen gjenstår. [Prøver og begrensninger](../Evidence/UnrealDeliveries/FREEFORM_MENU_2026-11-01.md).
-
-## Vegetasjon og raytracing-overlegg rettet
-
-Runtime `867dd44a`, PR314, er installert kl. 18:04 CET. Plantedekket beholdes rundt kameraet; Linux omgår feilaktige occlusion queries, og det røde raytracing-utvikleroverlegget er fjernet. Vanlig kamera-/avstandsculling og eksisterende artsgrenser beholdes.
-
-Editorbygg, pakking, 1957 selvtester, fem faktiske kameraretninger og installert Fortsett består. Alle 151 personlige Saved-elementer er uendret. [Før/etter og prøvegrenser](../Evidence/UnrealDeliveries/VEGETATION_2026-11-01.md).
-
-## Fysisk Freeform-utstyr og nye modeller installert
-
-Runtime `b98c6fe1`, PR311/312, er installert kl. 16:35 CET. Freeform betjenes på fire faktiske CRT-skjermer og spolebåndknapper ved telefonen. Lagrede dagskort varierer de faktiske innstillingene; eksisterende regissør med 16 hendelsesfamilier beholdes. Toms tidsriktige Tripo-pumpe fyller den parkerte servicebilen med målt betaling. Jeepens frontruteramme og speil er rettet i egen Blender-derivat. Den parallelle 47-effekten etter fullført Story inngår.
-
-Pakken består 1957 selvtester, 77 Freeform-kontroller / 2 restores og 11 tittelkontroller. Installert Fortsett består; 149 personlige Saved-elementer er uendret. Naturlig kjøretur, menneskelig lesbarhet/lytting og flerdøgnsbalanse gjenstår. [Levering, bilder og prøvegrenser](../Evidence/UnrealDeliveries/FREEFORM_EQUIPMENT_2026-11-01.md).
-
-## Tittelen mister47 etter fullført Story
-
-Samordnet runtime `b98c6fe1`, med PR311 og PR312, er installert kl.16:35 CET. Etter siste fotografi i Story-finalen skurrer og forskyves bare47 før tallet forsvinner. Fullføring og vist effekt lagres separat fra sakene og beholdes etter omstart. Freeform eller utviklerhopp låser ikke opp; rolig modus får myk uttoning.
-
-Pakken består1 957 selvtester og11 målrettede tittelsjekker, med faktiske før/under/etter-bilder. Den installerte Fortsett-prøven består, og149 personlige Saved-elementer er uendret. Slutt- og Slate-aktivering er erklærte fixtures; menneskelig full gjennomspilling og lytting hevdes ikke. [Levering og prøvegrenser](../Evidence/UnrealDeliveries/TITLE_ERASURE_2026-11-01.md).
-
-## Lengre Freeform-natt og fysisk servicearbeid installert
-
-Nyeste lokale oppdatering er runtime `35adb849`, installert kl. 12:59 CET via PR310. Freeform bruker 30 minutter dag og 45 minutter natt innen samme 75-minuttersdøgn. Valgfri serviceordre på OPS beholder neste handling gjennom diagnose, lokal reservedel eller ny forsyningstur, fysisk relé-/donorlevering, reparasjon og signert bevegelsestest. Pakke og gratis servicekasse kan bæres, settes ned/slippes og gjenopptas etter lasting; frihåndsfysikk er avgrenset til disse. Kart/rutehjelp og sperre mot usikret biltransport inngår.
-
-Pakke med 1932 selvtester, 45 målrettede kontroller/3 restores og installert Continue består. Personlig Saved er uendret. Den isolerte gamle SARO-saken består fire pause-/gjenopptaksrunder, tre faktiske OPS-handlinger og minst 120 sekunder etter AUTO HOLD i synlig High/HWRT/Vulkan-vindu. Vulkan-rotårsaken er fortsatt åpen. Naturlig hel kjøretur, flerdøgnsbalanse og menneskelig fysikk-/skrekkaksept gjenstår; testen bruker erklærte plasseringer. Se [levering og prøvegrenser](../Evidence/UnrealDeliveries/FREEFORM_JOURNEY_2026-11-01.md). Alle tidligere leverte Jeep-/dør-/radio-/Story-rettelser fra main inngår.
-
-## Bærbar SARO-radio og alienvarsler installert
-
-Runtime `af6cc33c`, PR308, er installert kl.09:41 CET. Feltradioen kan hentes fra kontrollromspulten og lagres med saken. Aktive aliens nær spilleren driver skurring og korte prioriterte nærvær-/oppdagelse-/jaktcues; Rom6-radioen og vanlig Foley beholdes. Gamle saker kan fortsatt hente radioen.
-
-Editorbygg,1924 selvtester, målrettet faktisk pickup/Flow/nærvær utenfor bildet, normal Linux-pakke, før/etter-bilder og installert Fortsett fra isolert eldre SARO-sak består.149 Saved-elementer/118 filer er uendret. Linux-pakken har internstarter-/payloadkontroll og generisk forhåndssjekk, men kameratens grafiske Arch/niri/RTX5090-start er fortsatt uverifisert. SARO-renderstansen er åpen. Gjeldende og to eldre testpakker er beholdt, ferdige cook-/stagingcacher ryddet; omtrent24,3GB er ledig. [Levering og grenser](../Evidence/UnrealDeliveries/FIELD_RADIO_2026-11-01.md).
-
-AnyScene er lagt i prosjektbiblioteket via bibliotek-PR10: [gjennomgang](https://github.com/Tombonator3000/prosjektbibliotek/blob/main/docs/ANYSCENE.md). Brukbar Blender-/lookdev-referanse; Linux/Unreal-runtime er UNVERIFIED, og ingen betalte genereringskall er gjort.
-
-## Titler og manuell telefonoppfølging installert
-
-Runtime `0460a428`, PR305/306, er installert kl.08:53 CET 1. november. Pause, Fortsett, lagringskort, notatbok og overgangskort bruker fortellingstitler uten kapittelnummer, også for eldre metadata. Ny overgang til The Amended Record beholder spillerens posisjon/blikk; telefonen ringer ved kontrollromspulten og må besvares manuelt. Interne ID-er, Ward-fakta og lagringsformat er bevart.
-
-Editorbygg, målrettet scenestart/posisjon/ringing og ferdig pakke med1910 selvtester består. Faktisk pause før/etter og installert Fortsett består;149 Saved-elementer/118 filer er uendret. SC04/Jeep/Freeform inngår. Menneskelig lyd-/overgangsaksept og den gamle SARO-renderstansen står fortsatt åpne. [Levering og prøvegrenser](../Evidence/UnrealDeliveries/CHAPTER_PHONE_2026-11-01.md).
-
-## SC04-dørpassering og fysisk tilbaketrekning installert
-
-Runtime `2d7e5c1a`, PR304, er installert kl.08:11 CET 1. november. Ruten går med klaring rundt åpent korridordørblad; kroppsguarden/kvitteringen bruker riktig dør-ID; et bestemt ikke-solid dirt-overlay blokkerer ikke lenger full kollisjonssveip; jakten fullfører arkivåpningens rute før direkte styring. Eksisterende utvendig nordsti og avgrensede romgrenser gir fysisk tilbaketrekning fra øst uten ny historisk inngang eller teleport.
-
-Editorbygg, 1909 selvtester og én målrettet native `sc04doors`-prøve med 14 kontroller består i editor og pakke. Synlig Tripo nekter lukking, passerer videre og tillater vanlig lukking. En uttrykkelig merket østlig rom-fixtur bekrefter sikt uten nåbar jakt og fysisk tilbaketrekning etter sikring, med alle fire originaler intakt. Installert Fortsett består på isolert original lagringskopi; 149 Saved-elementer/118 filer er uendret. Gjeldende og to eldre testpakker beholdes. Menneskelig input-/animasjonsaksept og den separate service-yard-regien står åpne. [Levering og prøvegrenser](../Evidence/UnrealDeliveries/SC04_DOORS_2026-11-01.md).
-
-Den separate SARO-renderstansen er fortsatt uavklart. Syntetisk AUTO HOLD-avspilling fra lagringskopi består faktisk terminalhandling og 100 sekunder High/HWRT/Vulkan; 129 GPU-observasjoner topper på 6197 av10240 MiB uten observerte kernelhendelser. Dette er ikke den opprinnelige lange økten eller bevis for krasjårsak.
-
-## Jeep-innside og SC04-oppfølging installert
-
-Jeepens tilpassede Blender-innside og sju native deler er lokalt installert kl.02:18 CET 1. november fra runtime `e944b8ed`, PR301. Separat ratt følger styringen; runde instrumenter, kilometerteller og radio bruker levende spillsignaler. Pedaler, gir-/4WD-spak, hanskerom og kompasshus inngår. Originalmodeller og redigerbare kilder er bevart. Olje-/volt-skivene er kosmetiske, og separat hjulrigg står fortsatt åpen.
-
-SC04 avviser utilgjengelige jaktruter, tar hensyn til synlig kropp ved dørbladet og krever faktisk kontorankomst ved telefonlokking. Fysisk tilbaketrekning etter sikrede kontrollromsdører fra main er samordnet. Lampeinsekter er redusert til 5–10 mm uten lyse avstandsklumper. Freeform inngår fortsatt.
-
-Editorbygg, 1906 selvtester, sju native interiørdeler med tre LOD-er, målrettede Vulkan-bilder, SC04short med 17 kontroller, pakking og kort installert røykprøve består. Alle 149 Saved-elementer, inkludert 118 personlige filer, er uendret. Gjeldende og to eldre testpakker beholdes. Enkelte konkrete dørpasseringer og den eldre SARO-renderstansen er fortsatt åpne; menneskelig kjøre-/lyd-/skrekkaksept er ikke erstattet av bildene. [Levering og prøvegrenser](../Evidence/UnrealDeliveries/JEEP_INTERIOR_2026-11-01.md). Nattarbeidet er avsluttet ved søndag 1. november kl.09; automasjonen er slettet. Tom har deretter bedt om ny TODO-fortsettelse.
-
-## Freeform lokalt installert
-
-Freeform er implementert via PR297, pakket fra runtime `0f8f946e` og installert kl. 01:47 CET 1. november. Velg **NEW FREEFORM** for vedvarende døgn uten Story-slutt: daglige SARO-jobber, aktive arbeidsstasjoner, faktisk antenneservice, fysisk papirarkiv, forsyninger og transport, feeder/aggregat, 16 kontekststyrte hendelser og tre mysterielinjer. Story og eldre lagringer beholder egen identitet.
-
-Pakke og 1902 selvtester, 248 native kontroller, 21 disk-/Flow-gjenopprettinger og installert Continue består; personlig Saved er uendret. Døgn er akselerert og hendelser valgt eksplisitt i prøven. Naturlig flerdøgnsbalanse, menneskelig kjøring/lytting/skrekkaksept og nytt nabobygginteriør gjenstår. Testbenken er tilgjengelig ved fasaden. Se [levering og prøvegrenser](../Evidence/UnrealDeliveries/FREEFORM_2026-11-01.md). Den eldre SARO-renderstansens utløsende årsak er fortsatt uavklart.
-
-## Tripo-flåte, motellretting og varm solnedgang
-
-Tom avsluttet spilltesten og ba om fullføring. Fem originale Tripo-modeller er bevart privat og klargjort i Blender med PBR og tre LOD-er. Nærmodellene er redusert fra 3 769 015 til 364 631 trekanter. Jeep erstatter servicekjøretøyet, den gamle SARO-trucken står i sideparkeringen, og dinerens trekkvogn og politibil er erstattet med Toms modeller. Politidøren beholder faktisk hengsel og interaksjon. UFO-ene har egne F10-forhåndsvisninger; historiens finale er bevart. Jeepens sammenbygde kildehjul er ennå ikke separat animert.
-
-Caliche og motellets faktiske LOD-er bruker nå samme FBX-koordinatramme. Store motellskilt finnes også i nærverdenen, og hele bassenget er flyttet bak romrekken med terrasse, gjerde, adkomst og terrengkutt. TV-en oppdaterer filmer og lyd også i åpningsfasen. Terminalens viste 100 % og godkjenning bruker samme avrunding. Solnedgangen har egen varm ravgul horisont og gyllent skylys med kjøligere skygger, uten å endre nattprofilen.
-
-Editorbygg, 1838 selvtester, faktiske filmrammer/lydklokker, inn-/utkobling av de to UFO-ene og målrettede bilder består. Kilde `c8c8fa89` er pakket og installert kl.23:55 CET via PR298/299. Pakken består 1838 selvtester og faktisk TV-film/lyd; installert startfil, solnedgang og jeep-førerplass består. Motellruten består 60 punkter, 14 interaksjoner og isolert disk/title/Continue. Alle 149 Saved-elementer, inkludert 118 personlige filer, er uendret. To eldre genererte payload er pensjonert; gjeldende bygg og to eldre beholdes. [Levering og prøvegrenser](../Evidence/UnrealDeliveries/TRIPO_MOTEL_2026-10-31.md). [Skript og begrensninger](../../unreal/Signal47/Tools/tripofleet/README.md).
-
-## Aktive SARO-arbeidsstasjoner og antenneservice
-
-Toms utvidede SARO-løkke er implementert og lokalt installert fra runtimekilde `3e723bba` kl.18:56 CET. En ny natt bruker venstre PC til antennestatus/diagnose, høyre PC til faktisk antenneretning, mottakeren til opptak, lydutstyret til original-/kontrollsammenligning og operasjonsterminalen til registrering. S-03 krever fysisk kontaktreparasjon og synlig lokal bevegelsestest. Merket papirpakke må hentes fra skriveren og legges i arkivmappen. Alle 27 antenner beveger seg; normalreferansen har fempunktsmåling, og opptak venter på stabil faktisk retning. Den nyeste Roswell-koden fra main inngår.
-
-Editor og pakke består **163 målrettede kontroller, 9 disk-/Flow-gjenopprettinger og 1819 selvtester**. Installert startfil og Fortsett består med isolert kopi av saken; alle 152 personlige Saved-elementer er uendret. Prøv med **ny natt** for hele arbeidsflyten; eldre saker får ikke nye tilbakevirkende krav. Dette er skriptstyrt SARO-prøve, ikke helnatts-/menneskelig spillaksept. [Levering og bevisgrenser](../Evidence/UnrealDeliveries/SARO_WORKSTATIONS_2026-10-31.md). [Separat Freeform og senere nabobygg](../Design/Story/SARO_STORY_FREEFORM.md) står fortsatt i TODO. Midnattsforløpet og Story-slutten er beholdt.
-
-## Oppfølging: Roswell armer og bakke-AI
-
-Tom fant armklipping og stillestående Curious/Hunt. Rettingen bruker faktisk native referanserigg for armsidene, roterer rutebudsjettet rettferdig mellom individer og måler gulvhøyde ved hvert fysisk steg. Utvidet dev-plassering finner flere gyldige frontposisjoner uten å omgå kollisjon. Editorbygg, 1824 selvtester og strengere SARO-prøve består: hver av seks bakkeindivider beveger seg med egne fotkontakter og lyder i både Curious og Hunt. Native armprøve dekker fem positurer forfra/fra siden. Runtime `130f975f` er pakket og installert kl.20:03 CET; kort installert prøve av ståtid, pause og alle seks Curious-figurer består. Alle 155 personlige Saved-elementer, inkludert 126 filer, er uendret. [Levering og prøvegrenser](../Evidence/UnrealDeliveries/ROSWELL_REPAIR_2026-10-31.md). Naturlig møtefrekvens og menneskelig lyd-/spillaksept står fortsatt åpent.
-
-## 0.1 levert: liten Roswell-alien
-
-Tom har prioritert liten Roswell-alien foran resten av arbeidet: referansebilder, faktisk Tripo3D-modell, Blender, Unreal og bruk i Glimpse-møtene. To modellreferanser er generert og lagret privat. Den nye H3.1-modellen er generert fra frontreferansen i Tripo3D, retopologisert og rigget der, klargjort i Blender til 1,20 m med PBR-kart og tre LOD-er, og importert som en separat native Roswell-figur. Alle tre faktiske render-LOD-er har riktig størrelse/retning. Native Vulkan-før/etter viser vinduspeek, hodevending og plantet dukking helt bak karmen; 1778 selvtester og kort røyktest består. Dette er en kontrollert kamera-/modellprøve, ikke naturlig helnattsspilling. Linux-pakken `48ba239e` ble først installert kl. 17:02 CET og inngår i den nyere SARO-installasjonen over, med 1778 selvtester og pakket/installert vindusretrett. 124 personlige Saved-filer er uendret. [Levering og bevisgrenser](../Evidence/UnrealDeliveries/ROSWELL_INSTALL_2026-10-31.md). Den store jakt-alienen beholdes. Se delstegene i [TODO](TODO.md).
-
-Utvidelsen med nysgjerrig gruppe-AI er nå implementert og bygget: individuelle minner om faktisk sett/hørt spiller, lytting, lusking, titting, fysisk skjul/flukt, egne riggposer og kontaktstyrt romlig Foley. F10 velger 1/2/3/6, åtte sekunders ståprøve, nysgjerrig oppførsel, eksplisitt testjakt, tak og samlet nullstilling. Dev-figurene oppdateres også i åpningsfasen. Synlig Annex-tak fikk avgrenset query-støtte etter at vindusutskjæringen hadde fjernet takets fysikk; støtte opprettes bare etter kontroll av dagens synlige taktriangler. Editorens målrettede Vulkan-prøve består med seks kropper, pause, bevegelse/lydkontakt, jakt, seks faktiske takvandrere og rydding. Pakke med 1804 selvtester og hele den avgrensede AI-/takprøven består. Runtime `de8962fa` er installert kl.18:22 CET, med kort installert prøve av seks kropper, ståtid, pause og lusking/lydkontakt; 124 personlige Saved-filer er uendret. Den nyere pakken inkluderer SARO Story-løkken over. [Levering og prøvegrenser](../Evidence/UnrealDeliveries/ROSWELL_AI_INSTALL_2026-10-31.md). Lydprøve er generert, men menneskelig lytting, naturlig møtefrekvens gjennom en natt og visuell spillaksept er fortsatt åpne vurderinger.
-
-## Blender-/Tripo-materialer og separate lysoppsett
-
-[Lookdev-skriptpakken](../../unreal/Signal47/Tools/lookdev/README.md) er laget etter Toms bestilling: selektiv materialforbedring, maskert overflateslitasje/bump, tynn og solid glassvariant, fysisk daghimmel, solretning/eksponering, egen nattrigg og avgrenset scattering/tåke. Original geometri, UV-er, transformasjoner og riggdata bevares. Blender 5.2.2-prøven består med 36 materialkontroller, dag/natt-bytte, åtte 512² PBR-kart, FBX og samme-kamera før/etter samt nattpreview. Ni importplankontroller består. En eksisterende H31-Tripo-GLB er også importert, materialforbedret og eksportert med fire bakte kart og uendret geometri. Native UE 5.8.4-editorprøve med NullRHI har opprettet fire materialgrafer, åtte teksturer og separate dag-/nattkart med native lys/tåke uten editorfeil. NullRHI er editor-/API-kontroll, ikke grafisk spillaksept.
-
-Første produksjonspass er nå koblet til SARO og Sierra Motor Court: 17 native materialvarianter er klargjort, og runtime bruker variantene på 47 slotter (44 SARO, 3 motell), med bevart tekstur-/normalgrunnlag, egen overflatemaske og avgrenset vindusglass. Dynamiske materialer og Room6s levende glass er unntatt. Separate dag-/nattprofiler går gjennom eksisterende sol, himmel, eksponering og tåke; ingen ekstra himmelrigg opprettes. SARO-veggarmaturenes retning og kildestørrelse er rettet uten økt candela eller endrede strømkurser. Native editorbygg og samme-kamera før/etter i editorens `-game` på Vulkan består, inkludert kontrollrom, korridor, motell ute/inne og faktisk SARO-strømkutt/gjenoppretting. Dagslys ved 12:00 er prøvd med 47 slotter og null natt-EV. Tre målrettede Low-bilder beholder 47 slotter og har native volumtåke/FSSS av. Én Ultra-prøve bekrefter FSSS på ved tåke High. Dette er avgrensede bilder og native avlesning, ikke en full regresjonsmatrise. Produksjonspasset ble først pakket og lokalt installert fra `09b128e7` kl. 15:32 CET, inkludert pakkeretting for konfigurasjonslesing og kontorets CPU-/renderkopier. 1772 selvtester og pakket kontrollrom/motell består med 47 slotter. Installert startfil og ordinær Fortsett består på en isolert kopi av saken ved 03:48; 121 Saved-filer er uendret. [Levering og bevisgrenser](../Evidence/UnrealDeliveries/LOOKDEV_INSTALL_2026-10-31.md). Åpne krasj-, LOD- og øvrige spillerfunn beholdes.
-
-## Linux-mottaker og nye SARO-lysfeil
-
-PLAY-31-38/P1 fører manglende grafisk oppstart hos mottaker med RTX5090, Arch/niri og DMS. Den publiserte starteren heter `Spill-SIGNAL47.sh`; den er hentet og verifisert, og direkte lesing av hoved-ZIP-en bekrefter intern `Linux/Signal47.sh` med riktig hash. Mottakerens konkrete startfeil er fortsatt uavklart. [Ny Linux-veiledning](Guides/LINUX_RUNTIME.md) fører avhengigheter, korrekt startfil og avgrenset feilsøking. Flatpak er et forslag under SHIP-04, ikke levert distribusjon. Ingen starter-/motorendring, driverinstallasjon eller ny release er utført.
-
-PLAY-31-39/40 fører Toms funn av utilstrekkelig lys fra SARO-utelampene og for store fluer/møll. To originalbilder er bevart byteidentisk. PLAY-31-39 har nå avgrenset retting og før/etter i native runtime som beskrevet over; sammenhengende historiereise gjenstår. Pakken og en isolert Fortsett ved 03:48 er prøvd og installert. PLAY-31-40 er fortsatt urettet.
-
-## Nytt prioritert krasj: SARO kontrollrom
-
-Tom har fått renderstans/krasj i installert `f32d4553` etter retur til SARO, spilltid 03:00 ved SC04/AUTO HOLD. PLAY-31-16/P1 i [TODO](TODO.md) er neste kritiske prioritet etter Toms nye 0.1-bestilling. Fatalrapporten bekrefter 60 sekunders venting på grafikktråden; symboliserte RHI-/rendertråder peker på Vulkan-presentasjon og GPU-occlusion-resultat. Utløsende årsak er fortsatt uavklart. Lagringer og full krasjmappe er kopiert og kontrollert, 43 filer/5 019 681 byte; originalene er uendret. Autosaven etter terminalhandlingen er gyldig JSON med kontrollrom/03:00 og lagret AUTO HOLD, men faktisk Continue etter krasjet er ikke prøvd. [Krasjfakta og bevisgrenser](../Evidence/Playtest-2026-10-31/saro-render-crash-facts.json). Ingen ny motorjobb, systemendring eller spillinstallasjon i oppfølgingen.
-
-## SC04 etter gjenstart: dørtilbakemelding og jakt
-
-Tom spiller igjen og rapporterer manglende respons ved dørlukking, trang flukt ved arkivet og alien som plutselig kommer fra gangen. PLAY-31-17/P1 fører mulig progresjonsstopp og manglende tilbakemelding; PLAY-31-18 fører hans alternative scene med banking/Dales stemme fra service yard, synlig inngang og utlokking før dørene sikres. [TODO](TODO.md) skiller bekreftet kode-/loggtilstand fra Toms forslag; [SC04-forslaget](../Design/Story/FORBEDRINGER_OG_URO_SC01_SC13.md) er oppdatert. Originalbildet, loggutdragets fulle lokale snapshot og en autosave er sikret uten endring av spillet. Gjenstart og videre spilling lukker ikke den tidligere renderfeilen. Ingen spillrettelse, bygg eller installasjon under den aktive økten.
-
-Tom har også dokumentert alien overlappende med inngangsdøren og meldt fastlåsing, PLAY-31-19/P1. Ny bærbar feltradio fra skrivebordet ved start, skurring nær aliens og samordnet lyd-/musikkvarsling er bestilt gjennom PLAY-31-20/21 og D-19. Senere Dale-kontakt er fortsatt en idé. Ett nytt originalbilde er bevart. Dette er registrert arbeid, ikke implementerte radio-/AI-endringer.
-
-Tom bestiller også et samlet animasjonspass for aliens, PLAY-31-22: walk/run/crab walk/grab og overganger. Dagens prosedyrestyrte Tripo-skin og eldre klipp for en annen fellesmodell er kartlagt lesende; kompatibilitet/retargeting og visuell forbedring gjenstår. Ett nytt originalbilde fra arkivdøren er bevart. Ingen animasjonsimport eller spillendring i denne oppfølgingen.
-
-Tom bestiller større og tydeligere stjernehull, meteorregn som starter ved utgang etter signalet og meteorbaner bak tomrommet. PLAY-31-23/D-20 fører endringen, og FX-01 er gjenåpnet. Ett originalbilde er bevart. Gammel kilde bruker hendelsesklokka og baner utenfor hullet; den nye regien er ikke implementert eller installert.
-
-Ny spilltestbestilling: PLAY-31-24/25 fører automatisk gruppering av sammenkoblede tavlespor og én fading hel linje ved avvist kobling. PLAY-31-26 fører mer detaljerte gatelykter med faktisk bakkefeste, dokumentert ved SARO-rampen. To originalbilder er bevart og tavlens eksisterende tegnelogikk er undersøkt lesende. Ingen tavle-, modell- eller lysrettelse er installert i denne oppfølgingen.
-
-## Nye presiseringer: tavle, menyer, telefon og signal
-
-PLAY-31-24 presiserer Finding automatisk under aktiv sak; PLAY-31-23 presiserer vesentlig tettere meteorregn også i 40-sekunders utviklerprøve. PLAY-31-27 til 37 i [TODO](TODO.md) fører VHS-meny, titler uten kapittelnummer, telefon uten automatisk forflytning, Ward-stemme/rolleforslag, signalprosessor, musikk etter dekoding, foreslått lysskade, APPLY, tydeligere himmellys stage 2 til 5 og små Roswell-Glimpse-aliens. Ti originale spillbilder er bevart i repoet; det brede Glimpse-skrivebordsbildet er sikret lokalt. Lesende kildeundersøkelse bekrefter telefonforflytningen, Ward-reservebindingen, fungerende kodekoblinger for DSP-knappene, APPLYs avgrensning og Glimpses fjernsilhuettregler. Dette er registrerte funn/bestillinger og navngitte forslag; ingen ny spillkode, modellgenerering, import eller installasjon er utført under Toms aktive spilltest.
-
-## Ny spillerregresjon i Caliche
-
-Tom har etter installert PR272 meldt feil plassering/orientering på kirken og flere bybygg, samt et løsrevet dørblad ved vaskeriet. PLAY-31-10/P1 er åpen og PLAY-31-02 er gjenåpnet i [TODO](TODO.md). De fire originalbildene er bevart. Importloggen bekrefter at CalicheAccess bruker legacy FBX for LOD0, men Interchange for LOD1/2. Det gir en konkret forklaring på avstandsavhengig feilretning og løsrevne dører. Eksakt geometriavvik og rettelse er ennå ikke bekreftet i en ny motorprøve. Regresjonen er meldt i `f32d4553` og er fortsatt åpen etter den nyere lookdev-installasjonen. Toms aktive spilløkt er ikke avbrutt; ingen ny spillkode, import, bygg eller installasjon er utført i denne oppfølgingen.
-
-## Fortsatt spilltest: trafo, motell, kjøretøy og SARO-vei
-
-Tom melder fortsatt utilstrekkelig trafoeffekt, glippe ved rampen, feil/mulig invertering i motellobbyen, svevende deler ved bassenget, svakt neonskilt og brått skifte i veibredde før SARO. PLAY-31-01 er gjenåpnet, PLAY-31-08 er fortsatt åpen med presisert effektbestilling, og PLAY-31-11 til 15 fører de øvrige funnene og bestilt Tripo-bilbytte i [TODO](TODO.md). Seks nye originalbilder er bevart. Kulverten ved gjerdet har en bekreftet T02-referansefunksjon i kildekoden. Truck ved dineren og politibil skal byttes med Toms modeller; jeep skal prøves som kjørbar SARO-bil med gammel service-truck bevart på sideparkeringen. Modellidentitet/import gjenstår. Ingen ny spillkode, motorjobb eller installasjon er utført mens spilltesten pågår; på rapporttidspunktet var installasjonen `f32d4553`.
-
-## Spilltestrettelser levert 31. oktober
-
-[PR272](https://github.com/Tombonator3000/SIGNAL-47/pull/272) er flettet og Linux-pakken `f32d4553` er installert kl. 10:39. Motell/Caliche, NPC-plassering, Tripo-modeller, lyd/trafo og logikkrettelser er med. Den faktisk blokkerte SC03-saken består 15 kontroller av vanlig Continue, inkludert SC04 og returlabel, uten nye vitnefakta eller endrede rapporttider.68 payload-noder og 126 Saved-noder er kontrollert; Saved er uendret. [Levering, bilder og grenser](../Evidence/UnrealDeliveries/PLAYTEST_FIXES_2026-10-31.md).
-
-Pakking, 1772 selvtester, pakket High-gjenoppretting og Low-modellprøve består. Sheriffdøren er passert med native bevegelse. Dette lukker tekniske rettelser, ikke full SC01 til SC13-spilling, manuell bilkjøring eller menneskelig lytting. Radiostøy/trafo er levert til lyttetest. Snapzoom og [forbedringsforslagene for hver historiedel](../Design/Story/FORBEDRINGER_OG_URO_SC01_SC13.md) er fortsatt forslag.
-
-## Diskplass og byggevedlikehold
-
-Den første oppryddingen frigjorde 82.1 GB netto fra 37 regenererbare mapper, med 570416 bevarte filer kontrollert. Etter dagens pakking/installasjon er en eldre testpayload pensjonert etter gjeldende regel; gjeldende og to eldre komplette testpayloads beholdes. Kilder, bilder, logg, personlige Saved og tilbakeføringspayload er bevart. OPS-02 i [TODO](TODO.md) følger videre cachevedlikehold.
-
-## Fire forskjellige leveringsnivåer
-
-| Nivå | Bekreftet utgangspunkt | Hva det betyr |
-| --- | --- | --- |
-| Kildekode på `main` | Roswell gjennom [PR287](https://github.com/Tombonator3000/SIGNAL-47/pull/287), [PR284](https://github.com/Tombonator3000/SIGNAL-47/pull/284) og pakkerettingene i [lookdev-leveransen](../Evidence/UnrealDeliveries/LOOKDEV_INSTALL_2026-10-31.md), i tillegg til tidligere spilltestrettelser og historieflyt. | Sammenhengende SC01 til SC13-spilling gjenstår. |
-| Teknisk kontrollert kandidat | `48ba239e`, [Roswell-pakke og grenser](../Evidence/UnrealDeliveries/ROSWELL_INSTALL_2026-10-31.md). | Pakking, 1778 selvtester og målrettet Roswell/Vulkan-prøve består. Tidligere lookdev videreføres. |
-| Lokal installasjon | `48ba239e`, installert 31. oktober kl. 17:02. | 68 payload-noder og 152 Saved-noder kontrollert; 124 Saved-filer uendret; faktisk Roswell prøvd i isolert case 0. Tidligere Fortsett-prøve tilhører lookdev-pakken. |
-| Offentlig nedlasting | Uendret, eldre enn lokal installasjon. [Komplett Linux-testutgave 29. oktober](https://github.com/Tombonator3000/SIGNAL-47/releases/tag/playtest-linux-2026-10-29), Farm R1 gjennom PR223. [Nedlasting og kvittering](../Evidence/UnrealDeliveries/DOWNLOAD_LINUX_2026-10-29.md). | Eldre enn dagens lokale SARO-installasjon. Én selvstendig startfil henter alle tre kontrollerte Farm R1-arkiver uten Git eller separate Artifacts. Andre maskiner er fortsatt UNVERIFIED. |
-
-Git-fletting endrer ikke automatisk installasjonen eller nedlastingen. Den lokale installasjonen er nå Roswell-pakken `48ba239e`, med lookdev og spilltestrettelsene fra PR272 videreført; den offentlige29. oktober-utgaven er fortsatt eldre Farm R1.
-
-## Hva som er levert, og hva som fortsatt mangler
-
-| Område | Gjeldende status | Kilde eller neste steg |
-| --- | --- | --- |
-| Unreal som spillutgave | Gjeldende utviklingsløype. Web og Unity er historikk/referanse. | [Arbeidsregler](../../unreal/AGENTS.md). |
-| Grafikkmeny | Flettet, pakket og lokalt installert. Fem presets, Custom og elleve individuelle kontroller. | [Grafikkrapport](Guides/GRAPHICS_SETTINGS.md). |
-| SC01 | Spillbar og lokalt installert; finnes også i den offentlige Farm R1-pakken. | Klask/avtrykk, enklere lampetest og senere SC01-rettinger inngår i lokal Farm R1; den offentlige 29. oktober-pakken inneholder samme oppdatering. |
-| SC02 og aliennavigasjon | Flettet via [PR190](https://github.com/Tombonator3000/SIGNAL-47/pull/190), pakket kontrollert og videreført i den lokale Farm R1-kilden/pakken. | [SC02-overlevering](../Evidence/UnrealDeliveries/SC02_AI_HANDOFF.md). Den nye nattsekvensen har egen avgrenset rapport nedenfor. |
-| Arrayarbeid i den rolige kvelden | Ny kilde er flettet via [PR206](https://github.com/Tombonator3000/SIGNAL-47/pull/206): fire observasjoner 19:00 til 22:50 med papirer og hint. | Inngår nå i lokal Farm R1; [samlet installasjonskvittering](../Evidence/UnrealDeliveries/INSTALL_LAUNCHER_2026-10-29.md). Inngår også i offentlig 29. oktober-pakke. |
-| Dales stemme ved besøksinngangen | Implementert og målrettet editor/game-kontrollert med lagret hendelse og opprydding ved sak/talebryter. | [Kilde, romlig lydmåling og kontrollgrenser](../Evidence/UnrealDeliveries/DOOR_VOICE_2026-10-29.md). Inngår nå i lokal Farm R1; offentlig 29. oktober-pakke er identisk. |
-| Nye SC01-dispatch-opptak, STORY-04 | Levert kandidat R1 fra `c5d05fa2`, med main/motell samordnet. To faktiske nye takes, fersk ASR og pakket full SC01: 220 kontroller, 21 disk/Flow-restores, 273,16 m API-gange og to naturlig fullførte telefon-grafmålinger. [PR221](https://github.com/Tombonator3000/SIGNAL-47/pull/221) er flettet i main `5dcaa9ba`. | [Rapport og pakket kvittering](../Evidence/UnrealDeliveries/DISPATCH_RECORDINGS_2026-10-29.md). Dale-hørt er allerede true før dispatch og bevares; egen uhørt case er ikke prøvd. Menneskelig lytting/FPS er UNVERIFIED. Inngår nå i lokal Farm R1 med samlet 111/111-kontroll; offentlig 29. oktober-pakke er identisk. |
-| Vulkan-minnetiltak på Linux | Kilde i PR215 og målrettet kandidat R1, med separat High/natt-R2. Første historiske startup-OOM er fortsatt uavklart. | [Kildebinding, målinger og begrensninger](../Evidence/UnrealDeliveries/DINER_VULKAN_2026-10-29.md). Det målrettede minnebevisets R1 er før PR216/TB2; tiltaket inngår nå også i installert Farm R1 med samlet 111/111-kontroll. |
-| Trafoens feltutstyr og bakke, FIX-07 | Kilde/native kontrollert: fire modeller, 84 lagrede LOD-kontroller og ny T01 med 1709 selvtester. Claudes T02/SC02 og før-/etterbilder er bevart. | [Kvittering og begrensninger](../Evidence/UnrealDeliveries/SUBSTATION_FIELD_2026-10-29.md). Inngår nå i pakket og installert Farm R1 med samlet 111/111-kontroll. |
-| Ny nattsekvens og SKY01 | Implementert gjennom PR209 og målrettet pakket i nattkandidat R2. Strømbrudd 00:13, trafotur 01:35, T01-strømrestore, SC02 ca. 02:00 og SC03-grense ca. 02:15. | [Leveringsrapport og bevisgrenser](../Evidence/UnrealDeliveries/NATTSEKVENS_2026-10-28.md). Inngår nå i lokal Farm R1; offentlig 29. oktober-pakke er identisk. |
-| SC03 og resten av historien | Spine binder SC01-SC13. SC04/08/11 og SC09/10/12/13 fra Claude er med; PR260 samordner gjenværende produksjonsrettinger, SARO-telefon og kurérmerking. | [Levering og testgrenser](../Evidence/UnrealDeliveries/CLAUDE_CONTINUATION_2026-10-30.md). Vanlig helreise er fortsatt åpen; gammel alternativ Spine-v2 innføres ikke. |
-| Motellreise, FIX-02 til FIX-05 | Levert kandidat R1 fra `2d13e231`: 1709 selvtester, 58 punkter, 14 interaksjoner, 7 dørnisjer, 4 blokkeringer og 1 611 gulvstråler over 178,70 m / 143,03 s. Pakket TV-GPU og ordinær disk/title/Continue består; editor R11, R6b og lagret native 32 er kontrollert separat. [PR220](https://github.com/Tombonator3000/SIGNAL-47/pull/220) er flettet i main. | [Rapport og pakket R1-kvittering](../Evidence/UnrealDeliveries/MOTEL_GROUNDING_2026-10-29.md). E04-klumpens identitet, menneskelig input, lytting og FPS er UNVERIFIED. Inngår nå i installert Farm R1 med samlet 111/111-kontroll; offentlig 29. oktober-pakke er identisk. |
-| Tidligere motel, fotolab, trafo og lysbue | Tidligere leveranser er flettet og lokalt installert. Nye målrettede kilde-/editorprøver endrer ikke installasjonen. | [Motel](../Evidence/UnrealDeliveries/MOTEL_V2.md), [fotolab](../Evidence/UnrealDeliveries/PHOTOLAB_DETAIL.md), [trafo](../Evidence/UnrealDeliveries/SUBSTATION_DETAIL.md), [lysbue](../Evidence/UnrealDeliveries/FX_ARC_2026-10-28.md). |
-| MetaHuman-servitrise | Én fungerende figur er lokalt installert, med uniform, hårkort og taleanimasjon. | [Figurpilot](../Evidence/UnrealDeliveries/METAHUMAN_WAITRESS.md). Videre visuell polering gjenstår. |
-| Nye MetaHuman-mannekenger | PR224 er lukket som erstattet; forfatterkode er bevart som eksplisitt avskrudd prototype i PR260, med fitted inngang privat. Tripo14 er fortsatt standard. | Aktiv HUM01-utseende/runtime er ikke akseptert; HUM01/HUM02 er åpne for senere arbeid. |
-| Tripo-figurer som statiske mannekenger | Alle 14 aktive figurer er importert, flettet og installert lokalt. Elleve rolleankre finnes direkte; Mara, Tall One og Crawler følger SC03 når scenen bygges. | [Installasjon og bilder](../Evidence/UnrealDeliveries/TRIPO_MANNEQUINS_2026-10-30.md), [plasseringer](../../unreal/Signal47/Tools/triponpcs/README.md). MetaHuman-servitrisen og SC02-kroppen beholdes. |
-| Caliche TB2 | Blender-kilder og native import er flettet via PR179/PR216:20 meshes,78 nye materialer og21delte teksturer;15 editorbilder dag/skumring/natt kontrollert. Samlet aksept av spesialbygningene og menneskelig gange føres separat. | [Native bygningsløype](../../unreal/Signal47/Tools/townintegration/README.md). TB2 inngår nå i installert Farm R1; spesialbygningenes samlede menneskelige aksept gjenstår. Bolighusenes målrettede bevis står nedenfor. |
-| Gård og stengt port, ENV-04 | Levert målrettet kandidat R1 fra `c301ead9`, [PR223](https://github.com/Tombonator3000/SIGNAL-47/pull/223): 1720 selvtester, 27 rutekontroller, 380,33 m bil og 30,97 m gange, begge fysiske barrierer, ti native bevaringsavlesninger og ordinær disk/title/Continue PASS. | [Rapport og pakket kvittering](../Evidence/UnrealDeliveries/FARM_ACCESS_2026-10-29.md). Gården er bakgrunnsdekor. Historisk E01-kamera/bygg og menneskelig input er UNVERIFIED. Denne R1 er nå installert etter samlet 111/111-kontroll; offentlig 29. oktober-pakke er identisk. |
-| Caliche-boliger og innkjøringsskilt, ENV-02 | Levert kandidat R2 fra `1665723f`, flettet gjennom [PR219](https://github.com/Tombonator3000/SIGNAL-47/pull/219) i main `232a8738`. Fire hus/tolv native deler, to flyttede originalskilt, bevarte gameplayankre og disk/title/Continue. Pakket API-rute 634 kontroller/469,75 m nord/334,91 m sør/10,14 m gange; samlet Off-fallback 481. | [Rapport og hashbundet pakket kvittering](../Evidence/UnrealDeliveries/CALICHE_HOMES_2026-10-29.md). Alle seks rutebilder er gjennomsett; førerhustekstens subjektive lesbarhet og ekte input er UNVERIFIED. Inngår nå i lokal Farm R1 med samlet 111/111-kontroll; offentlig 29. oktober-pakke er identisk. |
-| Seks skrivebordsark, ART-01 | Kandidat R1 fra `343e594d` består målrettet pakket kontroll: 1720 selvtester, fysisk seks-papir-reise/580 kontroller, fem diskforløp og tolv gjennomsette miljøbilder med 72 faktiske materialauditer. [PR226](https://github.com/Tombonator3000/SIGNAL-47/pull/226) leverer kilden. | [Rapport og kvittering](../Evidence/UnrealDeliveries/DOCUMENT_PROPS_2026-10-29.md). Kun seks ark; øvrig ART-01 er åpent. De seks arkene inngår i lokal Dale-revisjon30. oktober; offentlig29. oktober-pakke er fortsatt eldre. |
-| To utvendige Plaza-plakater, ART-01 | [PR228](https://github.com/Tombonator3000/SIGNAL-47/pull/228) leverer kilden. Native R3/ferskleser fra `33ae8dc9` består 168/169. Målrettet editor fra `05a49e8a`: ni gjennomsette dag/skumring/nattbilder, vanlig fot/Closed/full disk-title-Continue87 og samletOff69 PASS, begge1720selvtester. Fem egne LFS-assets;293originaler uendret. | [Rapport og editorkvittering](../Evidence/UnrealDeliveries/CINEMA_POSTERS_2026-10-29.md). Pakket kontroll UNVERIFIED; planlagt i felles kandidat med HUM01. De fire innvendige kinoplakatene og øvrig ART01 står åpne. Ingen installasjon eller offentlig nedlasting av denne leveransen. |
-| Nanite | Allerede i bruk på fire tette stein-/fjellmodeller langs ruten. Ingen generell konvertering av byen eller vegetasjonen er utført. | [Kandidatvurdering](../Research/Unreal/UNREAL_SKILLS_2026-10-28.md). |
-| Meteorpassasje og UFO-finale | Meteor PR222 inngår i installert Farm R1; pakket Low/High18+18 og visuell kontroll PASS. UFO-finalen er flettet og lokalt installert, med egne simulerte volumskyer og rolig kamera. | [Pakke og installasjon](../Evidence/UnrealDeliveries/UFO_FINALE_2026-10-31.md). Visuell sluttvurdering gjenstår. [Verktøy og kilde](../../unreal/Signal47/Tools/finalesky/README.md), [UFO-retning](../Design/Proposals/FINALE_CLOUD_TANK_UFO.md). |
-| Windows og andre maskiner | Byggegrunnlag/veiledning finnes. Ferdig verifisert Win64-leveranse og kompatibilitet på mottakermaskiner er ikke bekreftet. | Føres som åpne oppgaver i [TODO](TODO.md). |
-
-## Pågående arbeid og kjente feil
-
-**UFO-finalen:** [PR262](https://github.com/Tombonator3000/SIGNAL-47/pull/262) og [kameraretting PR263](https://github.com/Tombonator3000/SIGNAL-47/pull/263) er flettet og installert kl. 06:56. V5-fartøyet og to lokale skybanker med ni simulerte 256³-stadier gir fysisk tildekking og åpning. High bruker 128 marsjsteg, Low 28. Tom kabin, roligere stjerner, lokal værfading og korrigerte terrengsømmer støtter uttrekket. Første heving er målt til 21,455 grader/s, tidligere 116; mellompartiet holder 29,063. EVENT 47, uttrekk 34, siste 031°/48° og 1947-fotoet er beholdt. Nattpasset er gjennomført til kl. 08:00 etter Toms bestilling.
-
-Installert kilde `a202d88a` består 1 750 selvtester og 98 sekunders High-/Low-kjøringer uten fangst. Et blandet finalevindu rundt 15 til 57 sekunder gir 92,7/113,9 FPS på denne maskinen ved 1080p utgang; Low bruker presetens oppskalering. Et helt opptak fra installasjonen fullfører gjennom originalfotoet med 7 872 HD-bilder og spillmiks. HD-/mobilfilm, kort utdrag og rene 4K-utviklerbilder er laget. [Leveringsrapporten](../Evidence/UnrealDeliveries/UFO_FINALE_2026-10-31.md) avgrenser prøvene. Ett tidlig Low device-lost er ikke reprodusert; årsaken er fortsatt ubevist. [Installasjonen](../Evidence/UnrealDeliveries/UFO_FINALE_2026-10-31/installation.json) matcher 68 payload-noder og bevarer alle 134 personlige Saved-noder. Toms visuelle sluttvurdering står åpen.
-
-**Videreføring etter Claude:** [PR260 er installert](../Evidence/UnrealDeliveries/CLAUDE_CONTINUATION_2026-10-30.md). Den åpne PR-køen er samordnet: PR234 flettet, PR224/235/237 erstattet med beholdte nyttige kilder/rettinger. Samlet ordinær helreise og finalens valg står fortsatt åpne.
-
-**SARO gang og kontrollrom:** [PR258 er installert](../Evidence/UnrealDeliveries/SARO_1986_PROPS_2026-10-30.md). Detaljpasset gir RX3 analoge instrumenter/kabler, konsollen valnøttfronter og brune stoler, riktig telefon/hule bøtter, tynn inventarjakke, korrekt monterte plakater og åtte armaturer fra siste Tripo-eksport med rette T12-rør. De to blokkformede dekorjakkene er fjernet. [Analyse og visuell føring](../Design/SARO_1986.md). Tom godkjente gangen og kontrollrommet «for nå» 30. oktober; ENV-06/ENV-07 er lukket for PR258. Mørkere Low-himling står som senere polering.
-
-**Dale, visuelt godkjent kontorpilot:** [PR251 er installert](../Evidence/UnrealDeliveries/DALE_OFFICE_PILOT_2026-10-30.md), med synlig malingsflate, oppdaterte egne overflater,72 native rekvisitter og romlig vindus-/lampelys. Tom godkjente den viste og installerte kontorpiloten 30. oktober 2026 med beskjed «Godkjent». ENV-05 er lukket; kontoret er visuell referanse for videre romarbeid. Dette passet bruker ingen nye kreditter.
-
-SARO-interiørpasset er levert i [PR236](https://github.com/Tombonator3000/SIGNAL-47/pull/236), flettet til main `5dce2c8b`, og faktisk installert lokalt. Kontor/gang/dører, arkiv og fotolab er native/visuelt kontrollert; alle33 arkiv-rendernivåer og den uavhengig beviste trågklonen består. Fryst kandidat95807f4f består samlet111/111,1723 selvtester og pakket fysisk Office/gang180/21,09m/16disk-fullFlow. Seks ark består580 kontroller. Installert payload68/68 og Saved134/134 er kontrollert; isolert faktisk tittel/Fortsett og27 Low-kameraer består. [Rapport med før/etter og leveringsgrenser](../Evidence/UnrealDeliveries/SARO_INTERIORS_2026-10-30.md). Ingen kjøp, ny fysisk Dale-scene eller offentlig release. Menneskelig input/FPS er ikke akseptert av API-/Walker-prøvene.
-
-Codex sin nattsekvens er målrettet levert gjennom PR209. Claudes videre kvelds-/SC03-arbeid har egen arbeidskopi. Den lokale arbeidsdelingen føres i [OPPGAVER](../../unreal/OPPGAVER.md). En arbeidsgren, en kjørende test eller en manusendring er ikke en ferdig leveranse. Neste statusoppdatering må vise nøyaktig testet kandidat, merge og eventuell installasjon hver for seg.
-
-[Toms feilrapport med seks originalbilder og to krasjvedlegg](Reports/PLAYTEST_TODO_2026-10-28.md) står åpen: diner-krasj, motellnivå/kollisjon/TV/basseng, SARO-dialog/dørhint, trafodeler, Caliche og trafikksignal. [Motell kandidat R1](../Evidence/UnrealDeliveries/MOTEL_GROUNDING_2026-10-29.md) har nå målrettet pakket aksept for gangnivå, adkomst, TV og lagring; klumpen fra E04 er fortsatt uidentifisert og FIX-04 er fortsatt delvis åpen. Gjenfunne komplette krasjlogger bekrefter Vulkan-OOM ved henholdsvis 128 og 256 MiB. Riktige binærer/debugfiler og den komplette andre pakken er sikret. Isolerte Ultra-prøver gjenskapte kritisk minnepress uten andre UE-jobber. Et enkelt VSM-reservetiltak fullførte deretter hele diner/2628 m-returruten med minst1767MiB globalt ledig; pakket Linux-R1 fra b70bf042 består 1709selvtester og full diner/2628 m-retur uten diagnoseoverstyring, minst1740MiBledig. Natt-R2 har 3159rå meldinger etter Continue uten synlig-instansoverløp. [Prøver og avgrensning](../Evidence/UnrealDeliveries/DINER_VULKAN_2026-10-29.md). Første historiske startup-OOM og samtidig editor er fortsatt uavklart. Tidligere beståtte matriser lukker ikke disse nye funnene.
-
-## Kontrollgrunnlag og begrensninger
-
-Produksjonsverktøy, 29. oktober: [produksjonskoordinator med Claude](Guides/PRODUCTION_SYSTEM.md)
-samler varig oppgavekø, kildeoppslag, verktøykjøring og kontrollkvitteringer.
-Leveransen gjelder utviklingsverktøy. Faktisk Claude-kjøring er avgrenset av
-kontoens kvote; syntetiske tester og lokal kontroll er ført i veiledningen.
-Dette endrer ingen av spillpakkenes leveringsnivåer ovenfor.
-
-Farm R1-installasjonen er dokumentert i [samlet leveringsrapport og hashbundet kvittering](../Evidence/UnrealDeliveries/INSTALL_LAUNCHER_2026-10-29.md): én full 111/111-matrise, pakket meteor Low/High, bildegranskning, checksuminstallasjon og faktisk installert grafikk/Fortsett. Alle 92 personlige Saved-filer (119 noder) og begge launchere er uendret også etter faktisk prune. Reservasjonen er frigitt. Den kjente ikke-kritiske RT-residentadvarselen vises fortsatt ved Fortsett.
-
-Tidligere natt-, krasj- og modellprøver beholder sine avgrensninger; den identiske runtimepakken er nå også offentlig 29. oktober-prerelease. Ingen menneskelig full gjennomspilling hevdes. Fysisk gamepad, subjektiv lytting og FPS/andre PC-er krever egne faktiske bevis.
-
-
-## MotionBricks registrert som animasjonskandidat
-
-[MotionBricks-referansen](../Research/MotionBricks/README.md) har fast NVIDIA-koderevisjon, kilde-/lisensmanifest og konkret Roswell-prøve i ANIM-01. Den er også søkbar i prosjektbiblioteket. Ingen installasjon, modell-/klippnedlasting eller runtimeendring er utført; Blender-retargeting og UE5.8.4-resultat er UNVERIFIED. Dette endrer ikke gjeldende installert spill.
-
-2. november: PR347 er lokalt installert fra `902a8fd9`: Station01 bruker sine fem eksisterende bunndekkelag, også etter Fortsett, og avvist tavletråd er sammenhengende før fading. Pakke1997 selvtester, kort installert tittelprøve og161 uendrede Saved-elementer; ruteprøven består16 kontroller over2,88km. Publisert Linux-utgave er fortsatt `bfa1c26d`.
-
-2. november: Finding under synlig sakskort er lokalt installert fra `3b715c3b`, PR348. Bygg/før-etter,2004 pakkeselvtester og10s installert røykprøve består;161 personlige Saved-elementer uendret. Spørsmål og registrert Finding beholder samme anker, gamle løse Finding-posisjoner ignoreres, og åpning/saksskifte fokuserer saken. Full gruppering av alle bevis er fortsatt åpen.
-
-### 5. november 2026 kl.01:03: versjonert mottakertekstur
-
-SIGNAL-EXT-09 har en mørkere v2-kildetekstur med jevn atmosfærisk svelling, valgt for nye Freeform-opptak og bevart i lagring/avspilling. V1-opptak beholder gammel lyd; statikk, målbare pulser og TraceTicks er uendret. Editorbygg og 2382 selvtester består. Åtte WAV-filer består 41 kontroller: alle fire v1-filer er byteidentiske med førbildet, v2 skiller seg fra v1 og alle går til eksakt stillhet etter avslag. Lydprøvene og røykprøven avslutter med kode 0. Workshop har de samme 34 pooled-buffer-varslene og 192 lekkasjeradene som v1-førbildet, med identiske størrelser/typer. Røykprøven har ingen pooled-buffer-varsler, bare to tidligere kjente Slate-fontvarsler. Ingen ny shutdown-regresjon er påvist; intern motorårsak er ikke fastslått. Menneskelig lytting, full tidsserie/fasesamsvar fra liveopptak og lokal installasjon gjenstår.
-
-### 5. november 2026 kl.01:08: gjennomførbare neste handlinger
-
-Avviste legacy-utskrifter beholdes med original/stadium og uten betaling, men blokkerer ikke en ny ubetalt referanse. Vanlige uferdige oppdrag og en pågående referanse blokkerer fortsatt. Loggerhjelpen følger utlån, benk, bæring, faktisk feltsted, stoppet opptak og full kapasitet; manglende dekning blir ikke et negativt funn. Editorbygg og 2389 selvtester består, inkludert sju nye guidetilstander. Arbeidsprøven består 27 kontroller/to diskreturer; logger-/filmprøven består 44/tre. Tilstandene er eksplisitte fixtures med produksjonshandlinger, ikke en ny full menneskelig feltreise. Installasjon følger nattkandidaten.
+- <a id="installert-15-november-kl-0344-d74-versjon-0974-cea9335f-på-claudefreeform-20261112"></a>[Tidligere: installert 15. november kl. 03:44 (d74): versjon 0.9.74, cea9335f på claude/freeform-20261112](../Archive/STATUS_til_0.9.331.md#tidligere-installert-15-november-kl-0344-d74-versjon-0974-cea9335f-på-claudefreeform-20261112)
+- <a id="installert-22-november-kl-1446-d174-versjon-09174"></a>[Installert 22. november kl. 14:46 (d174), versjon 0.9.174](../Archive/STATUS_til_0.9.331.md#installert-22-november-kl-1446-d174-versjon-09174)
+- <a id="installert-5-desember-kl-1251-versjon-09284-d284"></a>[Installert 5. desember kl. 12.51, versjon 0.9.284 (d284)](../Archive/STATUS_til_0.9.331.md#installert-5-desember-kl-1251-versjon-09284-d284)
+- <a id="caliche-night-shift-09331-installert-standard-9-desember-2026"></a>[Caliche Night Shift 0.9.331 (tidligere standard, nå rollback)](../Archive/STATUS_til_0.9.331.md#caliche-night-shift-09331-tidligere-standard-nå-rollback)
+- <a id="caliche-night-shift-09329-installert-standard-9-desember-2026"></a>[Caliche Night Shift 0.9.329 (tidligere standard, nå rollback)](../Archive/STATUS_til_0.9.331.md#caliche-night-shift-09329-tidligere-standard-nå-rollback)
+- <a id="nattskiftet-1-til-2-november-er-avsluttet"></a>[Nattskiftet 1. til 2. november er avsluttet](../Archive/STATUS_til_0.9.331.md#nattskiftet-1-til-2-november-er-avsluttet)
+- <a id="dead-air-county-09299"></a>[Dead Air County 0.9.299](../Archive/STATUS_til_0.9.331.md#dead-air-county-09299)
+- <a id="dag-3-og-natt-3-i-09285-d285"></a>[Dag 3 og natt 3 i 0.9.285 (d285)](../Archive/STATUS_til_0.9.331.md#dag-3-og-natt-3-i-09285-d285)

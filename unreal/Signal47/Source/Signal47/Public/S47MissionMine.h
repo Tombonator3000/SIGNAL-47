@@ -30,9 +30,13 @@ public:
  bool HoldsSlot() const;
  void EndForRest();
  TArray<TPair<FString,bool>> Rows() const;
+ // ERRAND-AGES-20261124 (S47Mission::HandOver): Dr. Ward's office takes it over (S47LoopDirection.cpp says it); false while under way; bDo false only asks.
+ bool HandOver(int32 Night,bool bDo=true){return bOn&&!HoldsSlot()&&S47Mission::HandOver(St,Def(),Night,bDo);}
  bool Mark(double& OutX,double& OutZ,FString& OutText) const;
  TArray<FString> HeldPlaces(int32 Night) const;
  const FS47MissionState& State() const{return St;}
+ bool LandingOwnsOpening(int32 Night) const;
+ static bool IsLineShackRow(const FString& Row);
 
  static const FS47MissionDef& Def();
  // Pure: the first night it may open for this seed (3, 4 or 5), and whether it opens now.
@@ -51,6 +55,8 @@ private:
  FS47MissionState St;
  bool bOn=false,bReportArmed=false;
  int32 Beat=0;
+ double RetryOpeningIn=0;
+ void TryOpeningCall(double Dt,const FS47MissionFacts& Facts);
  bool AnchorAt(const FString& Anchor,FVector2D& Out) const;
  bool RoadPos(FVector2D& Out) const;
  bool Near(const FString& Anchor,double Radius) const;

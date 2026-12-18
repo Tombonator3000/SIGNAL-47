@@ -10,6 +10,7 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47Omen.h"
+#include "S47OneNear.h"
 #include "S47OpenLand.h"
 #include "S47Seen.h"
 #include "S47Soundscape.h"
@@ -103,13 +104,19 @@ void FS47DevFreeform::AddOmens(FS47DevEvents& E)
 		for (const FS47OmenSource& Src : M->Omen->Sources())
 		{
 			FString Missed;
-			static const TCHAR* const Readers[] = { TEXT("lamp"), TEXT("radio"), TEXT("truck"), TEXT("clock"), TEXT("hush"), TEXT("animals") };
+			static const TCHAR* const Readers[] = { TEXT("lamp"), TEXT("radio"), TEXT("truck"), TEXT("clock"), TEXT("hush"), TEXT("animals"), TEXT("compass") };
 			for (int32 Ch = 0; Ch < int32(ES47OmenChannel::Count); ++Ch) if (M->Omen->Misses(Src.Id, ES47OmenChannel(Ch))) Missed += (Missed.IsEmpty() ? TEXT(" (missed by ") : TEXT(", ")) + FString(Readers[Ch]);
 			Seen += (Seen.IsEmpty() ? TEXT("") : TEXT(", ")) + Src.Id + (Missed.IsEmpty() ? FString() : Missed + TEXT(")"));
 		}
 		Tell(true, FString::Printf(TEXT("Gear %.2f, band %d; lamp out %d, radio lost %d, coughs %d, clock jumps %d; signs felt %d (%d real), notes %d; out there: %s"),
 			M->Gear->Level(), FS47GearFlicker::Band(M->Gear->Level()), M->Gear->Flickers(), M->Gear->RadioDrifts(), M->Gear->Coughs(), M->Gear->ClockJumps(),
 			M->Omen->SignsFelt(), M->Omen->SignsFeltReal(), M->Omen->Notes(), Seen.IsEmpty() ? TEXT("nothing") : *Seen), 9);
+	});
+	// PROXIMITY-ONE-20261203 (s47.presence.OneNear): the one nearness value the lamp, the receivers and SIDEBAND read, and what it is from
+	E.AddFreeform(GearGroup, TEXT("What Near reads now (one value)"), TEXT("Near 0 to 1 (20 m to 3 m from a real body, 150 m to 30 m from a craft), its source and what the lamp, the receivers and SIDEBAND take of it"), [this]
+	{
+		if (!M->IsFreeform()) { Tell(false, TEXT("Freeform only")); return; }
+		Tell(true, S47OneNear::Describe(), 9);
 	});
 	// ---- the same signs from nothing (M2 critic: the signs were a radar) ----
 	struct FOrdinaryEntry { ES47Ordinary Kind; const TCHAR* Label; const TCHAR* Note; double Seconds; };

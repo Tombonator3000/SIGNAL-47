@@ -1,0 +1,13 @@
+checkout_kit (SM_CalicheLift_CheckoutPad, _ScannerBeam, _CardReader, _CashierDisplay, _SidearmTray)
+
+Geometri, UV og alle teksturer (T_CalicheLift_Checkout_BC/N/N_DX/R/M) er laget fra bunnen av
+build_checkout_kit.py: eget arbeid for SIGNAL / 47, 7. desember 2026. Ingen eksterne modeller,
+ingen eksterne teksturfiler, ingenting fra andre spill eller kjøpte biblioteker.
+
+Eneste eksterne innslag:
+- Skrift i trykket (CALICHE MOTOR SERVICE, THANK YOU - CALL AGAIN, CMS-86): Blenders innebygde
+  skrift «Bfont» (Blender 5.2.2), rastrert til tekstur. Bfont følger Blender og er bygd på
+  DejaVu/Bitstream Vera (Bitstream Vera Fonts-lisensen, fri bruk også i avledede bilder).
+  https://www.blender.org/about/license/  https://dejavu-fonts.github.io/License.html
+
+Tekstene er oppdiktet for spillet (Caliche Motor Service er stedets navn i spillet). Ingen ekte merkenavn.

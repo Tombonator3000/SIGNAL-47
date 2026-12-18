@@ -1,5 +1,7 @@
 #include "S47UfoPresentation.h"
+#include "S47UfoClose.h"
 
+#include "S47FxLift.h"
 #include "S47SkyVisitors.h"
 #include "S47Three.h"
 #include "S47Web.h"
@@ -41,11 +43,15 @@ struct FS47UfoPresentation::FVisual
 	TWeakObjectPtr<UStaticMeshComponent> Hull;
 	TWeakObjectPtr<UStaticMeshComponent> Lamps[3], Halos[3], Core, CoreHalo;
 	TWeakObjectPtr<UMaterialInstanceDynamic> LampMids[3], HaloMids[3], CoreMid, CoreHaloMid;
+	TWeakObjectPtr<UStaticMeshComponent> Lamp4, Halo4; // HIVE-MARK3-20261203: the fourth lamp
+	TWeakObjectPtr<UMaterialInstanceDynamic> Lamp4Mid, Halo4Mid;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Dust, Haze;
 	TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> DustMids, HazeMids;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Meshes;
 	TWeakObjectPtr<USpotLightComponent> Beam;
 	TWeakObjectPtr<UPointLightComponent> RimLight, NearLight;
+	// FX-LIFT-SKY-20261125 (s47.fx.UfoLift, S47FxLift.h): Niagara, the volumetric cone and the Lumen bounce, on what this decided
+	TUniquePtr<FS47FxUfoLift> Lift;
 	FFrame Frame;
 	FVector NativeCentre = FVector::ZeroVector;
 	double NativeWidth = 100, NativeHalfHeight = 3;
@@ -64,6 +70,7 @@ struct FS47UfoPresentation::FVisual
 	{
 		bShown = false; ShownDust = ShownHaze = 0; AppliedBeam = AppliedScatter = 0;
 		if (!CanTouch()) return;
+		if (Lift) Lift->Hide();
 		for (auto& C : Meshes) if (C.IsValid()) C->SetVisibility(false, false);
 		for (ULightComponent* L : { static_cast<ULightComponent*>(Beam.Get()), static_cast<ULightComponent*>(RimLight.Get()), static_cast<ULightComponent*>(NearLight.Get()) })
 			if (IsValid(L)) { L->SetIntensity(0); L->SetVisibility(false); }
@@ -81,7 +88,9 @@ struct FS47UfoPresentation::FVisual
 		Meshes.Reset(); Dust.Reset(); DustMids.Reset(); Haze.Reset(); HazeMids.Reset();
 		Hull.Reset(); Core.Reset(); CoreHalo.Reset(); CoreMid.Reset(); CoreHaloMid.Reset();
 		for (int32 I = 0; I < 3; ++I) { Lamps[I].Reset(); Halos[I].Reset(); LampMids[I].Reset(); HaloMids[I].Reset(); }
+		Lamp4.Reset(); Halo4.Reset(); Lamp4Mid.Reset(); Halo4Mid.Reset();
 		Beam.Reset(); RimLight.Reset(); NearLight.Reset(); bReady = false;
+		Lift.Reset(); // (its components go with it; on teardown with the web)
 	}
 	UMaterialInstanceDynamic* Material(UMaterialInterface* Base, const FLinearColor& Color, bool bGlow)
 	{
@@ -152,6 +161,12 @@ bool FS47UfoPresentation::Prepare()
 		auto* H = V.Material(Glow, Red, true); V.HaloMids[I] = H;
 		V.Halos[I] = V.Mesh(TEXT("S47UfoHalo"), Plane, H);
 	}
+	{
+		auto* M4 = V.Material(Lit, Red, false); V.Lamp4Mid = M4;
+		V.Lamp4 = V.Mesh(TEXT("S47UfoLamp4"), Sphere, M4);
+		auto* H4 = V.Material(Glow, Red, true); V.Halo4Mid = H4;
+		V.Halo4 = V.Mesh(TEXT("S47UfoHalo4"), Plane, H4);
+	}
 	auto* CoreM = V.Material(Lit, NearWhite, false); V.CoreMid = CoreM;
 	V.Core = V.Mesh(TEXT("S47UfoUndersideCore"), Sphere, CoreM);
 	auto* CoreH = V.Material(Glow, NearWhite, true); V.CoreHaloMid = CoreH;
@@ -195,7 +210,8 @@ void FS47UfoPresentation::Show(const FFrame& Input)
 	if (!FiniteVector(Input.Position) || !FiniteVector(Input.GroundTarget) || !FiniteVector(Input.Forward)) { Hide(); return; }
 	V.Frame = Input;
 	auto& F = V.Frame;
-	F.Seconds = Bounded(F.Seconds, 0, 1e9, 0); F.Width = Bounded(F.Width, 2, 60, 8);
+	F.Seconds = Bounded(F.Seconds, 0, 1e9, 0); F.Width = Bounded(F.Width, 2, S47UfoClose::HorizonGlowOn() ? S47UfoClose::HorizonGlowMax : 120., 8); // (CRAFT-HORIZON-20261204: the far craft drawn larger, 120; N-50 with the glow 200; every other caller 26 or less)
+	const double LightW = F.LightWidth > 0 ? FMath::Min(F.LightWidth, F.Width) : F.Width;
 	F.Opacity = Bounded(F.Opacity, 0, 1, 0); F.Beam = Bounded(F.Beam, 0, 1, 0); F.NearWhite = Bounded(F.NearWhite, 0, 1, 0);
 	F.Forward.Y = 0; F.Forward = F.Forward.GetSafeNormal(); if (F.Forward.IsNearlyZero()) F.Forward = FVector(0, 0, -1);
 	if (F.Opacity <= .001 || !Prepare()) { Hide(); return; }
@@ -216,8 +232,10 @@ void FS47UfoPresentation::Show(const FFrame& Input)
 	for (int32 I = 0; I < 3; ++I)
 	{
 		const FVector At = S47Three::ToUE(F.Position + Offsets[I] - FVector(0, Drop, 0));
-		double Pulse = F.bCalm ? 1. : .89 + .11 * FMath::Sin(F.Seconds * .8 + I * 2.1);
-		const FLinearColor Base = I == 1 ? FMath::Lerp(Red, WarmWhite, .3f) : Red;
+		// (HIVE-MARK3-20261203: with a fourth on the ring the three are equal: one colour, one pulse, one glint)
+		const int32 Own = F.bFourth ? 0 : I;
+		double Pulse = F.bCalm ? 1. : .89 + .11 * FMath::Sin(F.Seconds * .8 + Own * 2.1);
+		const FLinearColor Base = Own == 1 ? FMath::Lerp(Red, WarmWhite, .3f) : Red;
 		FLinearColor Color = FMath::Lerp(Base, NearWhite, float(F.NearWhite));
 		// UFO-TWINKLE-20261110: the sky lights' own glint (FS47SkyGlint, 9 Nov) at a quarter of its pace, per lamp: bigger core and halo,
 		// slow size and colour drift. Calm flashes damp it to a fifth; F10's plain comparison draws the old lamps.
@@ -225,31 +243,63 @@ void FS47UfoPresentation::Show(const FFrame& Input)
 		if (!FS47SkyGlint::Plain())
 		{
 			double Swell = 1.;
-			const FVector Gain = FS47SkyGlint::Gains(F.Seconds * .25, 100 + I, FMath::DegreesToRadians(20.), &Swell);
+			const FVector Gain = FS47SkyGlint::Gains(F.Seconds * .25, 100 + Own, FMath::DegreesToRadians(20.), &Swell);
 			const double Damp = F.bCalm ? .2 : 1., Mean = (Gain.X + Gain.Y + Gain.Z) / 3.;
 			Pulse *= 1. + Damp * (Mean - 1.);
 			Color.R *= float(1. + Damp * (Gain.X / Mean - 1.)); Color.G *= float(1. + Damp * (Gain.Y / Mean - 1.)); Color.B *= float(1. + Damp * (Gain.Z / Mean - 1.));
 			const double Drift = 1. + Damp * (Swell - 1.);
 			LampK = FS47SkyGlint::SizeScale * Drift; HaloK = FS47SkyGlint::SizeScale * 1.25 * Drift;
 		}
+		const bool bLiftFx = S47FxLift::UfoLiftOn();
 		V.Lamps[I]->SetWorldLocation(At); V.Lamps[I]->SetWorldScale3D(FVector(F.Width * .035 * LampK)); V.Lamps[I]->SetVisibility(true);
 		V.LampMids[I]->SetVectorParameterValue(TEXT("Color"), Color);
-		V.LampMids[I]->SetScalarParameterValue(TEXT("EmissivePower"), float(F.Opacity * Pulse * (7 + 7 * F.NearWhite)));
+		V.LampMids[I]->SetScalarParameterValue(TEXT("EmissivePower"), float(F.Opacity * Pulse * (3.5 + 3.5 * F.NearWhite)));
 		V.Billboard(V.Halos[I].Get(), At, F.Width * (.19 + .09 * F.NearWhite) * HaloK, EyeUE);
+		if (bLiftFx) V.Halos[I]->SetVisibility(false);
 		V.HaloMids[I]->SetVectorParameterValue(TEXT("Color"), Color);
-		V.HaloMids[I]->SetScalarParameterValue(TEXT("Brightness"), float(F.Opacity * Pulse * (.65 + F.NearWhite)));
+		V.HaloMids[I]->SetScalarParameterValue(TEXT("Brightness"), float(F.Opacity * Pulse * (.35 + .55 * F.NearWhite)));
+	}
+	// HIVE-MARK3-20261203 (s47.hive.MarkRest): the fourth lamp, off the ring's step (too near the middle, on past the third or before the
+	// first, or under the middle) and lit only on the motif's early beat; the three stand equal
+	if (V.Lamp4.IsValid() && V.Halo4.IsValid() && V.Lamp4Mid.IsValid() && V.Halo4Mid.IsValid())
+	{
+		if (F.bFourth)
+		{
+			const double LampR[3] = { -.31, .31, 0. }, LampF[3] = { .16, .16, -.32 };
+			const double Steps4 = Bounded(F.FourthSteps, -3., 6., 2.62);
+			const int32 Step0 = FMath::FloorToInt(Steps4);
+			const double Part4 = Steps4 - double(Step0);
+			const int32 IdxA = ((Step0 % 3) + 3) % 3, IdxB = (IdxA + 1) % 3;
+			const double AngA = FMath::Atan2(LampF[IdxA], LampR[IdxA]), AngB = FMath::Atan2(LampF[IdxB], LampR[IdxB]);
+			const double Ang4 = AngA + Part4 * FMath::UnwindRadians(AngB - AngA);
+			double RingK = 0.;
+			for (int32 I = 0; I < 3; ++I) RingK += FMath::Sqrt(LampR[I] * LampR[I] + LampF[I] * LampF[I]) / 3.;
+			const double Rad4 = F.Width * RingK * Bounded(F.FourthRadiusK, 0., 1.5, 1.);
+			const FVector At4 = S47Three::ToUE(F.Position + Right * (FMath::Cos(Ang4) * Rad4) + F.Forward * (FMath::Sin(Ang4) * Rad4) - FVector(0, Drop, 0));
+			const double Pulse4 = F.bCalm ? FMath::Max(.5, Bounded(F.FourthPulse, 0., 1., 0.)) : Bounded(F.FourthPulse, 0., 1., 0.);
+			const FLinearColor Color4 = FMath::Lerp(Red, NearWhite, float(F.NearWhite));
+			const double Size4 = FS47SkyGlint::Plain() ? 1. : FS47SkyGlint::SizeScale;
+			V.Lamp4->SetWorldLocation(At4); V.Lamp4->SetWorldScale3D(FVector(F.Width * .035 * Size4)); V.Lamp4->SetVisibility(true);
+			V.Lamp4Mid->SetVectorParameterValue(TEXT("Color"), Color4);
+			V.Lamp4Mid->SetScalarParameterValue(TEXT("EmissivePower"), float(F.Opacity * Pulse4 * (3.5 + 3.5 * F.NearWhite)));
+			V.Billboard(V.Halo4.Get(), At4, F.Width * (.19 + .09 * F.NearWhite) * Size4 * 1.25, EyeUE);
+			if (S47FxLift::UfoLiftOn()) V.Halo4->SetVisibility(false);
+			V.Halo4Mid->SetVectorParameterValue(TEXT("Color"), Color4);
+			V.Halo4Mid->SetScalarParameterValue(TEXT("Brightness"), float(F.Opacity * Pulse4 * (.35 + .55 * F.NearWhite)));
+		}
+		else { V.Lamp4->SetVisibility(false); V.Halo4->SetVisibility(false); }
 	}
 	const FVector CoreAt = PositionUE - FVector(0, 0, (Drop + .08) * 100);
 	const double CoreK = F.Opacity * FMath::Max(F.Beam, F.NearWhite);
 	V.Core->SetWorldLocation(CoreAt); V.Core->SetWorldScale3D(FVector(F.Width * .075, F.Width * .075, .08));
-	V.Core->SetVisibility(CoreK > .001); V.CoreMid->SetScalarParameterValue(TEXT("EmissivePower"), float(CoreK * 16));
+	V.Core->SetVisibility(CoreK > .001); V.CoreMid->SetScalarParameterValue(TEXT("EmissivePower"), float(CoreK * 6.5));
 	V.Billboard(V.CoreHalo.Get(), CoreAt, F.Width * .6, EyeUE);
-	V.CoreHalo->SetVisibility(CoreK > .001); V.CoreHaloMid->SetScalarParameterValue(TEXT("Brightness"), float(CoreK * 1.6));
+	V.CoreHalo->SetVisibility(CoreK > .001 && !S47FxLift::UfoLiftOn()); V.CoreHaloMid->SetScalarParameterValue(TEXT("Brightness"), float(CoreK * .85));
 
 	// The ground is lit by an actual shadowed source. The inverse-square compensation
 	// holds the requested patch readable at different altitudes, with a finite ceiling.
 	const double BeamDistance = FMath::Max(2., FVector::Distance(CoreAt, TargetUE) * .01);
-	const double Radius = F.Width * (.45 + .2 * F.NearWhite);
+	const double Radius = LightW * (.45 + .2 * F.NearWhite);
 	const float Outer = float(FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Radius, BeamDistance)), 4., 55.));
 	const FLinearColor BeamColor = FMath::Lerp(Red, NearWhite, float(F.NearWhite));
 	const FVector Aim = (TargetUE - CoreAt).GetSafeNormal();
@@ -261,12 +311,33 @@ void FS47UfoPresentation::Show(const FFrame& Input)
 	V.Beam->SetIntensity(float(V.AppliedBeam)); V.Beam->SetLightColor(BeamColor);
 	V.Beam->SetVolumetricScatteringIntensity(float(V.AppliedScatter)); V.Beam->SetVisibility(V.AppliedBeam > .001);
 	V.RimLight->SetWorldLocation(CoreAt); V.RimLight->SetLightColor(BeamColor);
-	V.RimLight->SetAttenuationRadius(float(F.Width * 180));
+	V.RimLight->SetAttenuationRadius(float(LightW * 180));
 	V.RimLight->SetIntensity(float(F.Opacity * (22 + 34 * F.NearWhite))); V.RimLight->SetVisibility(F.bHull);
 	// This fill stays at the physical source, never at the camera or behind cabin walls.
 	V.NearLight->SetWorldLocation(CoreAt); V.NearLight->SetLightColor(NearWhite);
-	V.NearLight->SetAttenuationRadius(float(F.Width * 280));
+	V.NearLight->SetAttenuationRadius(float(LightW * 280));
 	V.NearLight->SetIntensity(float(CoreK * 110)); V.NearLight->SetVisibility(CoreK > .001);
+	// FX-LIFT-SKY-20261125 (s47.fx.UfoLift; 0 exactly as before): Lumen bounces the shadowed ground light and the rim's (they were direct
+	// only), and the lift draws the craft in Niagara, its cone in the volumetric fog, its dust and its kick on arrival and leaving.
+	const bool bLift = S47FxLift::UfoLiftOn();
+	if (!FMath::IsNearlyEqual(V.Beam->IndirectLightingIntensity, bLift ? 1.f : 0.f)) V.Beam->SetIndirectLightingIntensity(bLift ? 1.f : 0.f);
+	if (!FMath::IsNearlyEqual(V.RimLight->IndirectLightingIntensity, bLift ? .6f : 0.f)) V.RimLight->SetIndirectLightingIntensity(bLift ? .6f : 0.f);
+	if (!FMath::IsNearlyEqual(V.NearLight->IndirectLightingIntensity, bLift ? .6f : 0.f)) V.NearLight->SetIndirectLightingIntensity(bLift ? .6f : 0.f);
+	if (bLift)
+	{
+		if (!V.Lift) V.Lift = MakeUnique<FS47FxUfoLift>();
+		if (V.Lift->Build(V.Web.Get()))
+		{
+			FS47FxUfoLift::FFrame L;
+			L.BellyUE = CoreAt; L.GroundUE = TargetUE; L.EyeUE = EyeUE;
+			L.WidthM = F.Width; L.RadiusM = Radius; L.OuterDeg = Outer; L.Opacity = F.Opacity; L.Beam = F.Beam; L.NearWhite = F.NearWhite; L.Seconds = F.Seconds;
+			L.Light = BeamColor; L.Lamp = FMath::Lerp(FMath::Lerp(Red, WarmWhite, .3f), NearWhite, float(F.NearWhite));
+			L.bLowFx = V.bLow; L.bCalm = F.bCalm; L.bFog = V.Web->GetGraphicsSettings().Fog > 0;
+			L.Tier = S47FxPass::TierOf(FString(), V.Web->GetGraphicsSettings().Effects, V.Web->GetGraphicsSettings().Detail);
+			V.Lift->Frame(L);
+		}
+	}
+	else if (V.Lift) V.Lift->Hide();
 
 	V.ShownDust = F.Beam > .05 ? (V.bLow ? 3 : DustCount) : 0;
 	const FLinearColor DustColor = FMath::Lerp(FLinearColor(1.f, .24f, .11f), NearWhite, float(F.NearWhite));
@@ -320,7 +391,21 @@ TArray<UStaticMeshComponent*> FS47UfoPresentation::PhotoParts() const
 	};
 	Add(Visual->Hull.Get());
 	for (const auto& L : Visual->Lamps) Add(L.Get());
+	Add(Visual->Lamp4.Get()); // HIVE-MARK3-20261203 (only while it is lit and shown)
 	return Out;
+}
+void FS47UfoPresentation::PhotoPartsInto(TArray<UPrimitiveComponent*>& Out) const
+{
+	// (PhotoParts' own filter, line for line)
+	Out.Reset();
+	if (!Presented()) return;
+	auto Add = [&](UStaticMeshComponent* C)
+	{
+		if (IsValid(C) && C->IsRegistered() && C->IsVisible() && !C->bHiddenInGame) Out.Add(C);
+	};
+	Add(Visual->Hull.Get());
+	for (const auto& L : Visual->Lamps) Add(L.Get());
+	Add(Visual->Lamp4.Get());
 }
 S47J::FObj FS47UfoPresentation::Readback() const
 {
@@ -334,6 +419,8 @@ S47J::FObj FS47UfoPresentation::Readback() const
 	S47J::Set(O, TEXT("calm"), V.Frame.bCalm); S47J::Set(O, TEXT("beamCandela"), V.AppliedBeam);
 	S47J::Set(O, TEXT("volumetricScattering"), V.AppliedScatter); S47J::Set(O, TEXT("dustCount"), V.ShownDust);
 	S47J::Set(O, TEXT("hazeCount"), V.ShownHaze);
+	S47J::Set(O, TEXT("fxLift"), V.Lift.IsValid() && V.Lift->Shown()); S47J::Set(O, TEXT("fxLiftActive"), V.Lift ? V.Lift->ActiveFx() : 0);
+	S47J::Set(O, TEXT("fxLiftConeScatter"), V.Lift ? V.Lift->ConeScatter() : 0.);
 	S47J::Set(O, TEXT("componentCount"), V.Meshes.Num() + int32(V.Beam.IsValid()) + int32(V.RimLight.IsValid()) + int32(V.NearLight.IsValid()));
 	return O;
 }

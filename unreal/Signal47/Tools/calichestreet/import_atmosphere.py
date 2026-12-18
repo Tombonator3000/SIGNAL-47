@@ -114,13 +114,15 @@ float detail=nz.fbm(cp*3.8+float3(8.1,0,2.4));
 float cells=nz.fbm(cp*15.0+float3(2.1,8.7,4.2));
 float cover=smoothstep(.46,.60,bank*.62+detail*.23+cells*.15)*smoothstep(-.015,.065,dd.y)*(1.-smoothstep(.72,.99,dd.y));
 cover*=1.-saturate(VolClouds)*smoothstep(.05,.10,dd.y);
-return c*a*lerp(1.,.44*(1.-cover*.92),saturate(ConceptBlend));'''
-code=noise+values['STAR_COL'].replace('return c * a;','if (ConceptBlend < .001) return c*a;\n'+cloud)
+return min(c*a*.44*(1.-cover*.92), 1.32);'''
+star_col=values['STAR_COL'].replace('float a = Size > 1.2 ? exp(-dot(q, q) * 9.0) * 2.4 : 1.0;',
+    'float a = exp(-dot(q, q) * 14.0) * (Size > 1.2 ? 1.55 : 0.92);')
+code=noise+star_col.replace('return c * a;',cloud)
 c=g.custom(code,[('Dir',g.cdata3(0)),('Col',g.cdata3(3)),('Time',g.builtin(unreal.MaterialExpressionTime)),
  ('Ph',g.cdata(7)),('Dawn',g.scalar('Dawn',0)),('UV',g.uv(0)),('Size',g.cdata(6,1)),
  ('HoleDir',g.vector('HoleDir',(.3718,.5299,-.7622,0))),('HoleR',g.vector('HoleR',(.0593,.0803,0,0))),
  ('Hole',g.scalar('Hole',0)),('ConceptBlend',g.scalar('ConceptBlend',0)),('VolClouds',g.scalar('VolClouds',0))])
-g.out(g.untoned(c),MP.MP_EMISSIVE_COLOR)
+g.out(c,MP.MP_EMISSIVE_COLOR)
 # SKY.md: real volumetric clouds hide the stars behind them (UE cloud fogging on translucency).
 g.m.set_editor_property('use_translucency_vertex_fog',True);g.m.set_editor_property('apply_cloud_fogging',True);g.save()
 unreal.log('CALICHE HORIZON AND CLOUD-OCCLUDED STARS SAVED')

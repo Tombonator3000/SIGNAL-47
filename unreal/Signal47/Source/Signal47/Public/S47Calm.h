@@ -13,7 +13,10 @@ class US47Main;
 //
 // Relief: eight to ten minutes of the clock after a danger has ended (the Director's own rest after a danger holds the night meanwhile)
 // the script calm_after plays: the night sounds come back gently, a calm thought, the radio at 1420 AM finds an ordinary program if
-// the player is indoors, and Dale checks in. Once per danger, and not after the long absence of being away from SARO.
+// the player is indoors, and Dale checks in (not in calm_after_c since A15, 22 November). Once per danger, and not after the long absence of being away from SARO.
+//
+// FELT-0212 slice A (s47.dread.FalseRelief, S47NightOperator.h): the relief is not always honest: once in week 3 and once in week 4,
+// as it plays, the crickets come back as the same stretch of sound three times and stop again (FS47NightOperator::ReliefPlayed).
 //
 // Nothing here is saved: a restart simply asks again (the slots follow the seed and the night).
 class SIGNAL47_API FS47Calm
@@ -41,8 +44,8 @@ public:
 	// the day shift, a real tube left to go, the player in the control room to see it, never on a Story night.
 	static constexpr const TCHAR* TubeWearScript = TEXT("tube_wear");
 	static constexpr const TCHAR* TubeDaleScript = TEXT("tube_wear_dale");
-	static bool TubeWearMay(int32 Day, int32 WornNow, bool bTubeLeft, bool bInControlRoom, bool bStoryNight)
-	{ return Day >= 8 && WornNow == 0 && bTubeLeft && bInControlRoom && !bStoryNight; }
+	static bool TubeWearMay(int32 Day, int32 WornNow, bool bTubeLeft, bool bInControlRoom)
+	{ return Day >= 8 && WornNow == 0 && bTubeLeft && bInControlRoom; }
 	// REVIEW (14 Nov): when it may come (night hours): from the night's first false-alarm slot to 01:30, whenever the player is in the
 	// control room then, not only at the moment of a slot.
 	static bool TubeWearWindow(double NightHour, double FirstSlot) { return NightHour >= FirstSlot && NightHour <= 25.5; }
@@ -57,6 +60,10 @@ public:
 	void Step(double Dt);
 	/** A new game or area: nothing waits. */
 	void Reset();
+	/** WEEK-CURVE-20261122 (S47WeekCurve.h, s47.loop.WeekCurveGates): a taking the week's gates refused owes the night its relief, as a
+	 *  danger's end does: the next Step sets it, eight to ten minutes of the clock on, unless one is waiting already (a danger still on
+	 *  sets its own when it ends). */
+	static void OweRelief();
 
 	/** N1110 (pace, critic 2): clock seconds of the last false alarm (-1e9: none yet). */
 	double LastAlarmAt() const { return LastAlarm; }

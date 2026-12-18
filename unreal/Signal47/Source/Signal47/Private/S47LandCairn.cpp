@@ -266,6 +266,11 @@ using namespace S47LandCairnLocal;
 
 bool Available(){static const bool bAll=Present()==int32(UE_ARRAY_COUNT(Names));return bAll&&!Off();}
 double CapOff(){return Cairn.CapK;}
+void SetBack()
+{
+ Cairn.CapWant=0;Cairn.CapK=0;
+ if(auto* C=Cairn.Cap.Get())C->SetRelativeTransform(CapAt(0));
+}
 void DevPose(bool bOn,bool bLifted,bool bCan,bool bLoose)
 {
  if(Dev.bOn&&!bOn)Cairn.CapWant=0;   // back to the game's own: on, as it was found

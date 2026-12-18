@@ -1,8 +1,10 @@
 #include "S47SoundExport.h"
 #include "S47AlienKinds.h"
+#include "S47AlienVoice.h"
 #include "S47Breather.h"
 #include "S47CB.h"
 #include "S47EncounterSound.h"
+#include "S47Freeform.h"
 #include "S47ReceiverSound.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
@@ -62,7 +64,46 @@ namespace
 			Add(Names[K], *FString::Printf(TEXT("The %s one's signature inside a SARO recording, heard on the receiver / signal-processor tape at tape time %.1f s (%.1f s long). Full tier (after 02:00); before midnight it plays at 40 %% of this level, glimpse tier at 70 %%."), S47AlienKinds::Temper(ES47AlienKind(K)).Id, S47AlienKinds::SignalFrom, S47AlienKinds::SignalSeconds), R);
 		}
 
+		// ALIEN-VOICES-20261118: the bodies' own voices, each clip dry as made (unplaced), then two walk-ups as the game plays them
+		for (int32 C = 0; C < int32(S47AlienVoice::EClip::Num); ++C)
+			for (int32 V = 0; V < S47AlienVoice::Variants(S47AlienVoice::EClip(C)); ++V)
+			{
+				FRun R(Live);
+				US47Audio* Au = R.Audio();
+				const TSharedPtr<FS47AudioBuffer> B = S47AlienVoice::Clip(S47AlienVoice::EClip(C), V);
+				if (!Au || !Au->Ctx.IsValid() || !B.IsValid()) continue;
+				{ FS47AudioContext::FBatch Bt(*Au->Ctx); auto Src = Au->Ctx->CreateBufferSource(); Src->Buffer = B; Src->Connect(Au->SfxBus); Src->Start(Au->Ctx->CurrentTime()); }
+				R.Go(B->Duration() + 0.3);
+				Add(*FString::Printf(TEXT("alienvoice_%s_%d"), S47AlienVoice::ClipName(S47AlienVoice::EClip(C)), V), *FString::Printf(TEXT("Alien voice clip %s, variant %d, dry and unplaced at full level (S47AlienVoice; in the game it is placed at the body and set by distance)."), S47AlienVoice::ClipName(S47AlienVoice::EClip(C)), V), R);
+			}
+		for (const bool bTall : { false, true })
+		{ // a walk-up: from past its reach to close, 14 s, through FS47AlienVoices as FS47FieldRadio steps it, the listener at the origin
+			FRun R(Live);
+			US47Audio* Au = R.Audio();
+			FS47AlienVoices Vo;
+			const double From = bTall ? 50. : 19., To = bTall ? 5. : 2.5;
+			for (double T = 0; T < 14.; T += 0.05)
+			{
+				const double D = FMath::Lerp(From, To, FMath::Min(1., T / 11.));
+				TArray<FS47AlienVoices::FBody> Bs; Bs.Add({ FVector(D * .6, bTall ? 1.5 : .9, D * .8), bTall ? ES47Appearance::FarmTall : ES47Appearance::Glimpse, false });
+				Vo.Step(Au, FVector::ZeroVector, Bs, 0.05, false);
+				R.Go(0.05);
+			}
+			Vo.Reset(); R.Go(1.0);
+			Add(bTall ? TEXT("alienvoice_walkup_tall") : TEXT("alienvoice_walkup_grey"), bTall
+				? TEXT("The Tall One coming from 50 m to 5 m over 11 s, ahead and to the right: the hum comes up from 45 m, the breath in that stops dead once it is inside 10 m.")
+				: TEXT("A small grey coming from 19 m to 2.5 m over 11 s, ahead and to the right: the breath from 16 m, the chitter now and then."), R);
+		}
+
 		HappeningClips(Live, Out);
+		NumberCallClips(Live, Out); // NUMBER-CALL-20261117
+		ArrayWorkClips(Live, Out); // ARRAY-WORK-20261120
+		ArrayMiniClips(Live, Out); // ARRAY-MINI-20261120
+		ArraySoundClips(Live, Out); // ARRAY-SOUND2-20261124
+		EastWingClips(Live, Out); // EASTWING-SOUND-20261120
+		RoomToneClips(Live, Out); // ROOMTONE-20261120
+		ArcadeWakesClips(Live, Out); // ARCADE-WAKES-20261122
+		OrbAscentClips(Live, Out); // ORB-ASCENT-20261124
 
 		{ // the receiver's synthesised references, in the order a player meets them on the list: radar, hum, beacon, pulsar
 			static const int32 Index[] = { 7, 8, 9, 6 };
@@ -96,6 +137,30 @@ namespace
 				R.Go(0.5);
 			}
 			Add(TEXT("probe_ticks"), TEXT("Tracking terminal (FREEFORM terminal, search plot): the tick while the pointer searches, in five steps from far off (low, slow) to on the source (1480 Hz, steady)."), R);
+		}
+		{ // TRACK-PEAK-20261124: the same at s47.rx.TrackPeak 1 (FS47FreeformSession::ProbeLevel; the hiss grain is TerminalProbe's, copied,
+		  // keep in step): far off, closing in, then the lock (the relay, the chip) and the steady tick on the source
+			FRun R(Live);
+			US47Audio* Au = R.Audio();
+			for (const float Near : { 0.f, 0.5f, 0.75f, 0.9f, 0.97f, 1.f })
+			{
+				const auto Lv = FS47FreeformSession::ProbeLevel(Near, true);
+				if (Near >= 1.f) { Au->Play(TEXT("rack_switch"), .28f); Au->Beep(1320.f, .12f, .16f, .05f); R.Go(.3); }
+				for (double T = 0; T < (Near >= 1.f ? 2.4 : 1.2); T += Lv.Gap)
+				{
+					Au->Beep(Lv.Freq, Lv.Dur, Lv.Gain, 0.f, TEXT("square"));
+					if (Lv.Hiss > 0.f && Au->Ctx.IsValid() && Au->NoiseBuffer().IsValid())
+					{
+						FS47AudioContext::FBatch Bt(*Au->Ctx); const double At = Au->Ctx->CurrentTime();
+						auto Ns = Au->NoiseSrc(false, false); auto Bp = Au->Ctx->CreateBiquadFilter(); Bp->SetType(TEXT("bandpass")); Bp->Frequency.SetValue(2600); Bp->Q.SetValue(.8);
+						auto Gn = Au->Ctx->CreateGain(); Gn->Gain.SetValueAtTime(0, At); Gn->Gain.LinearRampToValueAtTime(Lv.Hiss, At + .006); Gn->Gain.LinearRampToValueAtTime(0, At + .07);
+						Ns->Connect(Bp); Bp->Connect(Gn); Gn->Connect(Au->SfxBus); Ns->Start(At); Ns->Stop(At + .09);
+					}
+					R.Go(Lv.Gap);
+				}
+				R.Go(0.4);
+			}
+			Add(TEXT("probe_ticks_peak"), TEXT("Tracking terminal at s47.rx.TrackPeak 1: the search tick from far off (quiet, under a hiss) through closing in (steeply louder, the hiss thinning) to the lock on the source (relay, chip, then a louder even tick with no hiss)."), R);
 		}
 		if (Live.Buf.Contains(TEXT("engineStart")) && Live.Buf.Contains(TEXT("engineIdle")) && Live.Buf.Contains(TEXT("engineOff")))
 		{ // the backup generator at SARO (FS47FreeformWorld::GeneratorSound / StepGeneratorSound, copied, keep in step), unplaced
@@ -171,6 +236,8 @@ namespace
 		}
 	}
 }
+
+bool S47SoundExport::WriteWave(const FString& Path, const TArray<float>& Stereo) { return WriteWav(Path, Stereo); }
 
 S47SoundExport::FRun::FRun(const US47Audio& Live) : A(US47Audio::MakeOffline(Live)) {}
 

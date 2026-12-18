@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
+#include "S47Photo86.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 
 // D45-20261110 (D45-19): see S47Bodycam.h.
@@ -100,11 +101,14 @@ bool FS47Bodycam::HasGlow()
 	return Mpc && Mpc->GetVectorParameterByName(TEXT("BodyGlow"));
 }
 
-void FS47Bodycam::Write(UWorld* World, const FLinearColor& Lens, const FLinearColor& Cam, const FLinearColor& StampV, const FLinearColor& Glow)
+void FS47Bodycam::Write(UWorld* World, const FLinearColor& Lens, const FLinearColor& Cam, const FLinearColor& StampV, const FLinearColor& InGlow)
 {
 	static TWeakObjectPtr<UWorld> LastWorld;
 	static FLinearColor LastLens(0, 0, 0, 0), LastCam(0, 0, 0, 0), LastStamp(0, 0, 0, 0), LastGlow(0, 0, 0, 0);
 	if (!World) return;
+	// Align M_WebTone to its input viewport in every picture mode (S47Photo86.h).
+	FLinearColor Glow = InGlow;
+	Glow.G = FS47Photo86::EdgeAlign();
 	if (LastWorld.Get() == World && Lens == LastLens && Cam == LastCam && StampV == LastStamp && Glow == LastGlow) return;
 	UMaterialParameterCollectionInstance* I = Collection() ? World->GetParameterCollectionInstance(Collection()) : nullptr;
 	if (!I) return;
@@ -158,7 +162,7 @@ void FS47Bodycam::Bleed(FPostProcessSettings& S, double Gate, double Surge, bool
 
 bool FS47Bodycam::SelfTest(TArray<FString>& Lines)
 {
-	bool bOk = true;
+	bool bOk = FS47Photo86::EdgeAlignSelfTest(Lines);
 	auto Check = [&](bool bPass, const TCHAR* What, const FString& Got = FString())
 	{
 		Lines.Add(bPass ? FString::Printf(TEXT("ok  bodycam: %s"), What) : FString::Printf(TEXT("FAIL bodycam: %s %s"), What, *Got));

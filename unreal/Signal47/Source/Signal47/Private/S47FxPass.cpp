@@ -1,10 +1,16 @@
 #include "S47FxPass.h"
+#include "Misc/App.h"
 #include "S47Fx.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "S47Flow.h"
 #include "S47Main.h"
 #include "S47Web.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
+#include "NiagaraEmitter.h"
+#include "NiagaraEmitterHandle.h"
+#include "NiagaraScript.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FxPass, Log, All);
 
@@ -34,15 +40,79 @@ S47FxPass::ETier S47FxPass::Tier(const US47Main* M)
 
 double S47FxPass::Share(ETier T) { return SFP::Pick(T, .35, .65, 1.0); }
 
+#if WITH_EDITOR && WITH_EDITORONLY_DATA
+// Read the original object only. A cached miss must remain a miss even if background work finishes.
+void S47FxPass::AuditRain(bool bFirst, UNiagaraSystem* Loaded)
+{
+	const TCHAR* Line = FCommandLine::Get();
+	if (!IsInGameThread() || !FParse::Param(Line, TEXT("S47RainShaderAudit")) ||
+		!FParse::Param(Line, TEXT("S47ArrivalDecalAudit")) || !FParse::Param(Line, TEXT("S47SaroDecalAudit"))) return;
+	static TWeakObjectPtr<UNiagaraSystem> Initial;
+	if (bFirst) Initial = Loaded;
+	const UNiagaraSystem* S = Initial.Get();
+	const FNiagaraEmitterHandle* H = nullptr;
+	int32 Matches = 0;
+	if (S) for (const FNiagaraEmitterHandle& Item : S->GetEmitterHandles())
+		if (Item.GetName() == TEXT("StreaksGPU")) { ++Matches; H = &Item; }
+	const FVersionedNiagaraEmitterData* E = Matches == 1 ? H->GetEmitterData() : nullptr;
+	const UNiagaraScript* Script = E ? E->GetGPUComputeScript() : nullptr;
+	const auto* Resource = Script ? Script->GetRenderThreadScript() : nullptr;
+	const int32 Errors = Resource ? Resource->GetCompileErrors().Num() : -1;
+	const TCHAR* State = !S ? (bFirst ? TEXT("unloaded") : TEXT("unavailable")) :
+		Matches != 1 ? TEXT("handle") : !H->GetIsEnabled() ? TEXT("disabled") :
+		!E ? TEXT("emitter") : E->SimTarget != ENiagaraSimTarget::GPUComputeSim ? TEXT("target") :
+		!E->IsAllowedByScalability() ? TEXT("scalability") :
+		!E->SpawnScriptProps.Script || !E->UpdateScriptProps.Script ? TEXT("spawn_update") :
+		!Script ? TEXT("script") : !Resource ? TEXT("resource") :
+		Script->IsScriptCompilationPending(true) ? TEXT("pending") :
+		Script->DidScriptCompilationSucceed(true) ? TEXT("compiled") :
+		Errors > 0 ? TEXT("errors") : TEXT("incomplete");
+	UE_LOG(LogS47FxPass, Display, TEXT("S47 rain shader phase=%s matches=%d state=%s errors=%d outstanding=%d"),
+		bFirst ? TEXT("load") : TEXT("sweep"), Matches, State, Errors, S ? int32(S->HasOutstandingCompilationRequests(true)) : -1);
+}
+#endif
+
 bool S47FxPass::Has(const TCHAR* Path)
 {
 	if (!Path || S47Fx::Off()) return false;
 	static TMap<FString, bool> Known;
 	if (const bool* B = Known.Find(Path)) return *B;
 	UNiagaraSystem* S = LoadObject<UNiagaraSystem>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+#if WITH_EDITOR
+	// Uncooked Niagara can defer the first compile until activation. Has gates Make,
+	// so do not cache a pending script as a missing asset for the entire session.
+	if (S && IsInGameThread() && FApp::CanEverRender() && !IsRunningCommandlet() && S->HasOutstandingCompilationRequests(false) && !S->IsValid())
+	{
+		S->WaitForCompilationComplete(false, false);
+	}
+#endif
 	const bool bHas = S && S->IsValid();
+#if WITH_EDITOR && WITH_EDITORONLY_DATA
+	if (FCString::Strcmp(Path, Rain) == 0) AuditRain(true, S);
+#endif
 	Known.Add(Path, bHas);
 	UE_LOG(LogS47FxPass, Display, TEXT("S47: fx pass %s %s"), Path, bHas ? TEXT("present") : TEXT("absent; its owner draws as before"));
+	// D209-TESTFIX: why a system that loads is not valid (NS_S47_Rain and NS_S47_Glow in -game runs of the editor build): its system
+	// scripts' compile state and each enabled emitter's (CPU/GPU, valid, allowed by scalability), as UNiagaraSystem::IsValidInternal reads them
+	if (S && !bHas)
+	{
+		const auto Scr = [](const UNiagaraScript* X) -> FString
+		{
+			if (!X) return TEXT("none");
+			return X->IsScriptCompilationPending(false) ? TEXT("pending") : X->DidScriptCompilationSucceed(false) ? TEXT("ok") : TEXT("not compiled");
+		};
+		FString Em;
+		for (const FNiagaraEmitterHandle& H : S->GetEmitterHandles())
+		{
+			const FVersionedNiagaraEmitterData* D = H.GetEmitterData();
+			Em += FString::Printf(TEXT(" [%s %s%s]"), *H.GetName().ToString(), !H.GetIsEnabled() ? TEXT("disabled") : !D ? TEXT("no data")
+				: D->SimTarget == ENiagaraSimTarget::GPUComputeSim ? TEXT("gpu") : TEXT("cpu"),
+				H.GetIsEnabled() && D ? (D->IsValid() ? TEXT(" valid") : D->IsAllowedByScalability() ? TEXT(" INVALID") : TEXT(" invalid, cut by scalability")) : TEXT(""));
+		}
+		UE_LOG(LogS47FxPass, Warning, TEXT("S47: fx pass %s invalid: system spawn %s, update %s, %d emitters:%s"), Path,
+			*Scr(S->GetSystemSpawnScript()), *Scr(S->GetSystemUpdateScript()), S->GetEmitterHandles().Num(), *Em);
+	}
+	else if (!S) UE_LOG(LogS47FxPass, Warning, TEXT("S47: fx pass %s did not load"), Path);
 	return bHas;
 }
 
@@ -151,13 +221,18 @@ S47FxPass::FRain S47FxPass::RainRates(double RainK, ETier T)
 	return R;
 }
 
-S47FxPass::FParams S47FxPass::RainFrame(const FRain& R, const FVector& WindCmS, double Lit)
+S47FxPass::FParams S47FxPass::RainFrame(const FRain& R, const FVector& WindCmS, double Lit, double Fade)
 {
 	using namespace SFP;
 	// Lit: how much light there is to catch (the night is dark; a flash or the headlights make it show)
-	const float A = float(FMath::Clamp(.18 + .5 * Lit, .18, .7));
+	const float A = float(FMath::Clamp(.18 + .5 * Lit, .18, .7) * FMath::Clamp(Fade, 0.0, 1.0));
 	return { F(TEXT("User.Rate"), R.Cpu), F(TEXT("User.RateGPU"), R.Gpu), F(TEXT("User.Splash"), R.Splash),
 		V3(TEXT("User.Wind"), WindCmS.GetClampedToMaxSize(900)), Col(TEXT("User.Tint"), FLinearColor(.55f, .6f, .7f, A)) };
+}
+
+S47FxPass::FParams S47FxPass::RainBox(const FVector& ExtentCm)
+{
+	return { SFP::V3(TEXT("User.Extent"), FVector(FMath::Clamp(ExtentCm.X, 50.0, 3000.0), FMath::Clamp(ExtentCm.Y, 50.0, 3000.0), FMath::Clamp(ExtentCm.Z, 200.0, 2000.0))) };
 }
 
 // ---------- the glow, the beam, the rift ----------
@@ -225,6 +300,24 @@ S47FxPass::FSmoke S47FxPass::Transformer(bool bFault, ETier T)
 	return S;
 }
 
+S47FxPass::FSmoke S47FxPass::Diesel(double Puff, bool bRunning, ETier T)
+{
+	FSmoke S;
+	const double K = FMath::Clamp(Puff, 0.0, 1.0);
+	if (K <= 0 && !bRunning) { S.Rate = 0; return S; }
+	if (K <= 0)
+	{
+		// the haze: a set working steadily, a thin grey breath off the stack
+		S.Rate = float(SFP::Pick(T, 2, 3, 5)); S.Velocity = FVector(0, 0, 70); S.Rise = 40; S.Spread = 10; S.Size = 10; S.Grow = 150; S.Life = 2.2f;
+		S.Color = FLinearColor(.14f, .14f, .14f, .12f);
+		return S;
+	}
+	// the puff: unburnt fuel on a cold start, black and thick, thrown up hard and spreading as it climbs
+	S.Rate = float(SFP::Pick(T, 14, 24, 40) * K); S.Velocity = FVector(0, 0, 90 + 160 * K); S.Rise = 70; S.Spread = 30; S.Size = float(24 + 14 * K); S.Grow = 380; S.Life = 3.4f;
+	S.Color = FLinearColor(.035f, .035f, .035f, float(.30 + .32 * K));
+	return S;
+}
+
 S47FxPass::FParams S47FxPass::SmokeFrame(const FSmoke& S)
 {
 	using namespace SFP;
@@ -274,6 +367,9 @@ bool S47FxPass::SelfTest(TArray<FString>& Lines)
 	Check(RL.Gpu == 0 && RM.Gpu == 0 && RH.Cpu == 0 && RL.Cpu < RM.Cpu && RM.Cpu < RH.Gpu && RL.Splash < RH.Splash,
 		TEXT("Low and Medium rain on the CPU, High on the GPU, more of it at each step"));
 	Check(Fits(Rain, RainFrame(RH, FVector(5000, 0, 0), 1)) && Get(RainFrame(RH, FVector(5000, 0, 0), 1), TEXT("User.Wind")).X <= 900.001, TEXT("the rain writes only NS_S47_Rain's parameters, wind bounded"));
+	Check(Fits(Rain, RainBox(FVector(1e5, 10, 1400))) && Get(RainBox(FVector(1e5, 10, 1400)), TEXT("User.Extent")).X == 3000 && Get(RainBox(FVector(1e5, 10, 1400)), TEXT("User.Extent")).Y == 50
+		&& Get(RainFrame(RH, FVector::ZeroVector, 1, 0), TEXT("User.Tint")).W == 0 && Get(RainFrame(RH, FVector::ZeroVector, 1), TEXT("User.Tint")).W == Get(RainFrame(RH, FVector::ZeroVector, 1, 1), TEXT("User.Tint")).W,
+		TEXT("RAIN-INDOOR: the rain's box is its own parameter, bounded; a fade of 0 hides the streaks, none leaves the tint as it was"));
 	// the glow, beam, rift, devil, smoke
 	const FParams G0 = GlowExtra(5, 10, .8, true, true);
 	Check(Fits(Glow, G0) && Get(G0, TEXT("User.Rays")).X == 2 && FMath::IsNearlyEqual(Get(G0, TEXT("User.Motes")).X, 4.0) && Get(G0, TEXT("User.Glint")).X == 0,
@@ -289,6 +385,13 @@ bool S47FxPass::SelfTest(TArray<FString>& Lines)
 	const FSmoke Ex = Exhaust(20, H), Gs = Gravel(15, true, FVector(1, 0, 0), H), Ga = Gravel(15, false, FVector(1, 0, 0), H), Tf = Transformer(false, H);
 	Check(Fits(Smoke, SmokeFrame(Ex)) && Fits(Smoke, SmokeFrame(Gs)) && Ex.Rate > 0 && Gs.Rate > 0 && Ga.Rate == 0 && Tf.Rate == 0 && Transformer(true, L).Rate < Transformer(true, H).Rate,
 		TEXT("smoke: exhaust while driving, dust only on dirt, the transformer only in a fault, fewer on Low"));
+	{
+		// GENERATOR-20261120: the standby diesel's stack: a black puff thicker and darker than its haze, nothing when it stands
+		const FSmoke Puff = Diesel(1, true, H), Haze = Diesel(0, true, H), Still = Diesel(0, false, H), PuffLow = Diesel(1, true, L);
+		Check(Fits(Smoke, SmokeFrame(Puff)) && Fits(Smoke, SmokeFrame(Haze)) && Puff.Rate > Haze.Rate * 4 && Puff.Color.A > Haze.Color.A * 2 && Puff.Color.R < Haze.Color.R
+			&& Still.Rate == 0 && Haze.Rate > 0 && PuffLow.Rate < Puff.Rate && Diesel(.5, true, H).Rate < Puff.Rate,
+			TEXT("smoke: the generator's start throws a black puff, it hazes thin while it runs and stands without any, fewer on Low"));
+	}
 	// INVASION-20261116
 	const FParams C1 = CosmicFrame(230, .5, 1, H, false), C0 = CosmicFrame(230, .5, 0, H, false);
 	Check(Fits(Cosmic, C1) && Get(C1, TEXT("User.Motes")).X > 0 && Get(C0, TEXT("User.Motes")).X == 0 && Get(CosmicFrame(230, 1, 1, L, true), TEXT("User.Motes")).X < Get(C1, TEXT("User.Motes")).X,

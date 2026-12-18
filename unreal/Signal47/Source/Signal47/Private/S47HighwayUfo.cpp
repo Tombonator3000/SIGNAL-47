@@ -1,4 +1,7 @@
 #include "S47HighwayUfo.h"
+#include "S47TextCritic.h"
+#include "S47LampLift.h"
+#include "S47EconFollow.h"
 #include "S47CarPaint.h"
 #include "S47Dossier.h"
 #include "S47Script.h"
@@ -37,6 +40,7 @@
 #include "Misc/Paths.h"
 #include "Misc/App.h"
 #include "S47StrangeLight.h"
+#include "S47UfoClose.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HighwayUfo,Log,All);
 
@@ -55,6 +59,12 @@ namespace
  const FString ColliderId=TEXT("highway-ufo-patrol");
  double Smooth(double A,double B,double X){const double T=FMath::Clamp((X-A)/(B-A),0.,1.);return T*T*(3-2*T);}
  FVector RoadOrigin(){return S47Legs::ORIGINS(TEXT("road"));}
+ FVector2D HwyAt(double RoadZ,double LaneOff)
+ {
+  const FVector O=RoadOrigin();
+  const S47RoadTerrain::FHighwaySample H=S47RoadTerrain::HighwayAt(RoadZ);
+  return FVector2D(O.X+H.CenterX+LaneOff*H.NormalX,O.Z+RoadZ+LaneOff*H.NormalZ);
+ }
  FVector Ground(double X,double Z){const FVector O=RoadOrigin();return FVector(X,O.Y+S47RoadTerrain::SurfaceY(X-O.X,Z-O.Z),Z);}
  TArray<double> Vector(const FVector& P){return {P.X,P.Y,P.Z};}
  FVector ReadVector(const S47J::FObj& O,const TCHAR* Key,const FVector& Fallback=FVector::ZeroVector)
@@ -173,8 +183,8 @@ struct FS47HighwayUfo::FVisual
     auto* TailMid=UMaterialInstanceDynamic::Create(Base,Web.Get());TailMid->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(0xc8170b));TailMid->SetScalarParameterValue(TEXT("EmissivePower"),3);Tail->SetMaterial(0,TailMid);
    }
    auto* B=NewObject<UPointLightComponent>(Web.Get());B->SetupAttachment(CarBody);B->SetMobility(EComponentMobility::Movable);B->SetRelativeLocation(S47Three::ToUE(Lamp));
-   B->SetLightColor(I==0?FLinearColor(1,.025,.01):FLinearColor(.12,.28,1));B->SetAttenuationRadius(1300);B->SetIntensity(0);B->SetCastShadows(false);B->SetVolumetricScatteringIntensity(0);B->RegisterComponent();Components.Add(B);Beacons.Add(B);
-   auto* H=NewObject<USpotLightComponent>(Web.Get());H->SetupAttachment(R);H->SetMobility(EComponentMobility::Movable);H->SetRelativeLocation(S47Three::ToUE(I==0?-.78:.78,.72,-2.15));H->SetRelativeRotation(FVector(0,-1,-.035).Rotation());H->SetLightColor(FLinearColor(1,.8,.52));H->SetInnerConeAngle(12);H->SetOuterConeAngle(28);H->SetAttenuationRadius(7000);H->SetIntensity(0);H->SetCastShadows(false);H->SetVolumetricScatteringIntensity(0);H->RegisterComponent();Components.Add(H);Headlights.Add(H);
+   B->SetLightColor(I==0?FLinearColor(1,.025,.01):FLinearColor(.12,.28,1));B->SetAttenuationRadius(1300);B->SetIntensity(0);B->SetCastShadows(false);B->SetVolumetricScatteringIntensity(0);B->ComponentTags.Add(S47LampLift::BarTag);B->RegisterComponent();Components.Add(B);Beacons.Add(B);
+   auto* H=NewObject<USpotLightComponent>(Web.Get());H->SetupAttachment(R);H->SetMobility(EComponentMobility::Movable);H->SetRelativeLocation(S47Three::ToUE(I==0?-.78:.78,.72,-2.15));H->SetRelativeRotation(FVector(0,-1,-.035).Rotation());H->SetLightColor(FLinearColor(1,.8,.52));H->SetInnerConeAngle(12);H->SetOuterConeAngle(28);H->SetAttenuationRadius(7000);H->SetIntensity(0);H->SetCastShadows(false);H->SetVolumetricScatteringIntensity(0);H->ComponentTags.Add(S47LampLift::HeadTag);H->RegisterComponent();Components.Add(H);Headlights.Add(H); // (LAMP-LIFT: tagged for the lift)
   }
   {
    // SHERIFF-AFTER-20261115: the door-post spotlight on the side towards the shoulder, outside the body so the car does not shade it
@@ -339,7 +349,7 @@ void FS47HighwayUfo::Begin(const S47J::FObj& O)
  CarAt=ReadVector(O,TEXT("car"));UfoAt=ReadVector(O,TEXT("ufo"));PassStart=ReadVector(O,TEXT("passStart"));PassTarget=ReadVector(O,TEXT("passTarget"));Outcome=S47J::Str(O,TEXT("outcome"));
  bActive=S47J::Bool(O,TEXT("active"))&&Age<EndTime&&Serial>0;
  bCarRetained=S47J::Bool(O,TEXT("carRetained"))&&!bFollow&&Serial>0;
- const auto ValidRoad=[](const FVector& P){const FVector O=RoadOrigin();return FMath::Abs(P.X-O.X)<50&&P.Z-O.Z>=-120&&P.Z-O.Z<=2700&&FMath::Abs(P.Y)<100;};
+ const auto ValidRoad=[](const FVector& P){const FVector O=RoadOrigin();return FMath::Abs(P.X-O.X)<60&&P.Z-O.Z>=-120&&P.Z-O.Z<=2700&&FMath::Abs(P.Y)<100;};
  const auto ValidSky=[](const FVector& P){const FVector O=RoadOrigin();return FMath::Abs(P.X-O.X)<1000&&P.Z-O.Z>=-1000&&P.Z-O.Z<=4000&&P.Y>-100&&P.Y<500;};
  if(((bActive||bCarRetained)&&(!ValidRoad(CarAt)||StartZ<200||StartZ>2200))||(bActive&&(!ValidSky(UfoAt)||(Age>=24&&(!ValidSky(PassStart)||!ValidSky(PassTarget))))))
  {bActive=bCarRetained=false;Outcome=TEXT("invalid-resume");Rest=FMath::Max(Rest,QuietTime);}
@@ -358,25 +368,25 @@ FVector FS47HighwayUfo::PlayerAt()const
 bool FS47HighwayUfo::CanStart(bool Forced)const
 {
  if(!bEnabled||Busy()||Held()||!RoadVisible()||!M->World->bDriving||!M->World->CabDrive())return false;
+ if(M->IsFreeform()&&S47UfoClose::CraftNow())return false; // UFO-CLOSE-20261203: a craft pass or the window flood holds the night
  const auto D=M->World->CabDrive();const FVector P=D->Pos-RoadOrigin();
  if(!D->bEngine||D->Held>0||FMath::Abs(P.X)>4.2||D->Speed<1)return false;
  if(M->Story&&M->Story->IsCinematic())return false;
  if(M->IsFreeform())
  {if(!M->Freeform||!M->Freeform->Active()||(M->Freeform->Director&&M->Freeform->Director->Busy()))return false;}
  else if(M->OneAtATime())return false;
- // The finale and authored car encounter never borrow this highway event.
- if(!M->IsFreeform()&&M->Story&&M->Story->ChapterKey==TEXT("ch6"))return false;
  const double Along=-FMath::Cos(D->Heading);const double Way=Along>=0?1:-1;
  if(Forced)return RoomAhead(P.Z,Way);
  double Hour=FMath::Fmod(Clock(),86400.)/3600.;if(Hour<0)Hour+=24;
  if(Hour>=6&&Hour<19)return false;
  // A full hull beside the truck is not an evening's small hint: in Freeform it waits as a body does (DARK-OUT-20261117: out on
  // the road, as their hours are out there; S47NightTiers::AtPlace).
- if(M->IsFreeform()&&(!M->Freeform||!M->Freeform->TheirHoursNow(Clock(),M->Freeform->AwayOutdoorsNow())))return false;
+ // UFO-CLOSE-20261203 (s47.ufo.CraftWeekly): on a craft night from night 5 it may come from 22:00 (S47UfoClose::RoadHoursWiden)
+ if(M->IsFreeform()&&(!M->Freeform||!M->Freeform->TheirHoursNow(Clock(),M->Freeform->AwayOutdoorsNow()))&&!S47UfoClose::RoadHoursWiden(M))return false;
  // LOOP-R13B-20261117: a week case's night is the case's, from the slip hour to its end (a taking on the road would wreck it).
  if(M->IsFreeform()&&FS47WeekCase::WeekCaseNightHolds(M))return false;
  // A lit roof spotlight is seen from a long way off: that night it need not wait its usual turn.
- const bool bRoofLit=M->IsFreeform()&&M->Freeform&&M->Freeform->TruckLamp&&M->Freeform->TruckLamp->LitTonight(NightId());
+ const bool bRoofLit=M->IsFreeform()&&M->Freeform&&S47EconFollow::RoofLitTonight(*M->Freeform,NightId()); // (ECON-FOLLOW-20261122: or the work lights)
  if(M->IsFreeform()?NightId()-LastNight<(bRoofLit?1:3):LastNight>=0)return false;
  if(M->IsFreeform()&&M->Rhythm&&!M->Rhythm->Allow(TEXT("highway_ufo")))return false;
  // Story keeps the one south-bound stretch it was written with.
@@ -389,7 +399,8 @@ bool FS47HighwayUfo::Start(bool Forced,bool Follow)
  Visual->ReleaseCollision();Visual->BindCollision();
  const auto D=M->World->CabDrive();const FVector O=RoadOrigin();Sign=-FMath::Cos(D->Heading)>=0?1:-1;
  StartZ=FMath::Clamp(D->Pos.Z-O.Z+Sign*PatrolLead,PatrolNorth,PatrolSouth);
- CarAt=Ground(O.X-Sign*1.8,O.Z+StartZ);
+ const FVector2D StartPos=HwyAt(StartZ,-Sign*1.8);
+ CarAt=Ground(StartPos.X,StartPos.Y);
  if(!Follow&&!Visual->Clear(CarAt)){Visual->ReleaseCollision();return false;}
  bActive=true;bFollow=Follow;bSeen=bSawCar=bSawPass=bLogged=bEscaped=false;bCarRetained=!Follow;bResumePending=false;
  Age=Rest=HiddenFor=SoundAt=0;CarSpeed=14;LastNight=NightId();After=EAfter::None;Serial=FMath::Min(1000000,Serial+1);Outcome.Empty();
@@ -454,20 +465,32 @@ void FS47HighwayUfo::Advance(double Dt)
   const double Desired=FMath::Min(14*(1-Smooth(28,40,Age)),FMath::Max(0.,Room)*.35);double Speed=FMath::Min(Desired,CarSpeed+2.5*Dt);
   // Braking checks the swept stopping corridor, not just the destination.
   const double Brake=Speed*Speed/8+5;bool Clear=true;
-  for(double S=1;S<=Brake;S+=1)if(!Visual->Clear(CarAt+FVector(0,0,Sign*S))){Clear=false;break;}
+  const double CurZ=CarAt.Z-O.Z;
+  for(double S=1;S<=Brake;S+=1)
+  {
+   const FVector2D Ahead=HwyAt(CurZ+Sign*S,-Sign*1.8);
+   if(!Visual->Clear(FVector(Ahead.X,CarAt.Y,Ahead.Y))){Clear=false;break;}
+  }
   if(!Clear)Speed=FMath::Max(0.,CarSpeed-5*Dt);
-  FVector Next=Ground(FMath::Lerp(O.X-Sign*1.8,O.X-Sign*7.7,Smooth(31,40,Age)),CarAt.Z+Sign*Speed*Dt);
+  const double NextZ=CurZ+Sign*Speed*Dt;
+  const double LaneOff=FMath::Lerp(-Sign*1.8,-Sign*7.7,Smooth(31,40,Age));
+  const FVector2D NextPos=HwyAt(NextZ,LaneOff);
+  FVector Next=Ground(NextPos.X,NextPos.Y);
   if(Next.Z-O.Z<PatrolNorth||Next.Z-O.Z>PatrolSouth){Speed=0;Next=CarAt;}
   if(!Visual->Clear(Next)){Speed=0;Next=CarAt;}
   CarAt=Next;CarSpeed=Speed;
-  if(Age<24)UfoAt=Ground(O.X-Sign*1.3,CarAt.Z+Sign*FMath::Lerp(85.,48.,Smooth(8,24,Age)))+FVector(0,FMath::Lerp(15.,9.,Smooth(0,24,Age)),0);
+  if(Age<24)
+  {
+   const FVector2D UfoXZ=HwyAt(CarAt.Z-O.Z+Sign*FMath::Lerp(85.,48.,Smooth(8,24,Age)),-Sign*1.3);
+   UfoAt=Ground(UfoXZ.X,UfoXZ.Y)+FVector(0,FMath::Lerp(15.,9.,Smooth(0,24,Age)),0);
+  }
  }
  else if(Age<24)
  {
   const FVector Target=PlayerAt()+FVector(-Sign*2,12,-Sign*35);const FVector To=Target-UfoAt;
   UfoAt+=To.GetClampedToMaxSize(22*Dt);
   const bool Outrun=FVector::Dist(UfoAt,Target)>45;
-  const bool Covered=FMath::Abs(PlayerAt().X-O.X)>8&&!ClearToPlayer();
+  const bool Covered=FMath::Abs(S47RoadTerrain::HighwaySignedOffset(PlayerAt().X-O.X,PlayerAt().Z-O.Z))>8&&!ClearToPlayer();
   HiddenFor=(Outrun||Covered)?HiddenFor+Dt:0;
   if(Age>8&&HiddenFor>=2){bEscaped=true;Age=24;}
  }
@@ -527,7 +550,11 @@ void FS47HighwayUfo::Step(double Dt)
   if(CanStart(false))Start(false,M->IsFreeform()&&(Serial%2)==1);return;
  }
  if(!RoadVisible()){Finish(TEXT("left-road"));bCarRetained=false;Visual->Hide();return;}
- Advance(Dt);Draw();
+ // FLERNATT-LENGRE-20261120: in F10's natural run at speed the passage ages at the night's pace, as the Director's events do
+ // (TestEventPace; 1 in a real game). Its 44 real seconds at x60 filled a whole night and held the run's tour on the road (night 11).
+ {const double Pace=M->Freeform&&M->Freeform->Director?FMath::Max(1.,M->Freeform->Director->TestPaceNow()):1.;double Left=Dt*Pace;
+  while(Left>1e-9&&bActive){const double Piece=FMath::Min(Left,.25);Advance(Piece);Left-=Piece;}}
+ Draw();
  if(bActive&&Visual->Ufo&&Visual->Ufo->Presented())
  {
   const bool SeenNow=Visible(UfoAt,Visual->Ufo->SightTarget());bSeen|=SeenNow;bSawPass|=SeenNow&&Age>=24&&Age<32&&FVector::Dist(PlayerAt(),UfoAt)<=45;
@@ -550,7 +577,7 @@ namespace
  };
  constexpr double SitLeast=25,SitMost=45,AskAfter=4.5,SouthLane=-1.8,ParkLane=7.7,UTurn=8,Pull=2;
  const TCHAR* const ShoulderRow=TEXT("WORTH A LOOK / The shoulder of the highway where the sheriff's car sat. Before noon.");
- const TCHAR* const ShoulderSeen=TEXT("Tyre marks pressed deep into the shoulder where the patrol car sat. Boot prints go out into the brush, stop, and come back faster.");
+ const TCHAR* const ShoulderSeen=S47TextCritic::T(TEXT("Tire marks pressed deep into the shoulder where the patrol car sat. Boot prints go out into the brush, stop, and come back faster."),TEXT("Tyre marks pressed deep into the shoulder where the patrol car sat. Boot prints go out into the brush, stop, and come back faster."));
  double Roll(int32 Serial,int32 Night){return double((uint32(Serial)*2654435761u^uint32(Night+1000)*40503u)%1000u)/1000.;}
  FString SheriffNote(double Sign,int32 Talk,bool bGone)
  {
@@ -595,9 +622,17 @@ void FS47HighwayUfo::AdvanceAfter(double Dt,bool bSeenNow)
  {
   const double Go=Sign<0?Pull+UTurn:Pull,Want=LeaveT<Go?0.:FMath::Min(9.,.5+.9*(LeaveT-Go));
   const double Speed=FMath::Clamp(FMath::Min(Want,CarSpeed+1.5*Dt),0.,9.);
-  const double From=Sign>0?ParkX:Lane;auto LaneX=[&](double D){return FMath::Lerp(From,Lane,Smooth(0,35,D));};
-  const FVector Next=Ground(LaneX(Travel+Speed*Dt),CarAt.Z+Speed*Dt);
-  if(Speed<=0||Visual->Clear(Next)){CarAt=Next;Travel+=Speed*Dt;CarSpeed=Speed;CarYaw=UE_DOUBLE_PI+FMath::Atan2(LaneX(Travel+1)-LaneX(Travel),1.);Blocked=FMath::Max(0.,Blocked-Dt);}
+  const double From=Sign>0?ParkX:Lane;
+  const double NextTravel=Travel+Speed*Dt,NextRoadZ=CarAt.Z-O.Z+Speed*Dt;
+  auto LaneX=[&](double D,double Rz){return FMath::Lerp(From,S47RoadTerrain::LivingRoadsEnabled()?HwyAt(Rz,SouthLane).X:Lane,Smooth(0,35,D));};
+  const FVector Next=Ground(LaneX(NextTravel,NextRoadZ),CarAt.Z+Speed*Dt);
+  if(Speed<=0||Visual->Clear(Next))
+  {
+   const FVector Prev=CarAt;
+   CarAt=Next;Travel=NextTravel;CarSpeed=Speed;
+   CarYaw=Speed>0&&FMath::Abs(Next.Z-Prev.Z)>1e-6?UE_DOUBLE_PI+FMath::Atan2(Next.X-Prev.X,Next.Z-Prev.Z):UE_DOUBLE_PI+FMath::Atan2(LaneX(Travel+1,NextRoadZ+1)-LaneX(Travel,NextRoadZ),1.);
+   Blocked=FMath::Max(0.,Blocked-Dt);
+  }
   else{CarSpeed=0;Blocked+=Dt;}
  }
  // Out of sight past the rise, or far enough down the road whatever is watching; never left standing in the way for good.
@@ -620,6 +655,12 @@ bool FS47HighwayUfo::LookRow(double Now,FString& Row,bool& bDone)const
 {
  if(After!=EAfter::Done||!bAfterLogged||MarkUntil<=0||Now>=MarkUntil)return false;
  Row=ShoulderRow;bDone=bMarkSeen;return true;
+}
+bool FS47HighwayUfo::LookMark(double Now,FVector& OutAt)const
+{
+ FString Row;bool bDone=false;
+ if(!LookRow(Now,Row,bDone)||bDone)return false;
+ OutAt=MarkAt;return true;
 }
 void FS47HighwayUfo::StepAfter(double Dt)
 {

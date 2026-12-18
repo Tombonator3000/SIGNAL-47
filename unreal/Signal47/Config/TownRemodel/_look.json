@@ -1,0 +1,426 @@
+{
+ "_doc": "LOOK-LIFT-20261118 (LUMEN.md 2, recalibrated 18 Nov 22:05 and again 22:50 after the lead's review: each room near its old flat-mode level so it keeps the modellers' look): target light level per rebuilt room in the game's scale, reached with every lamp of the room on. S47TownRemodel, s47.TownRemodelLightMode 1: factor = lux * area / (0.5 * all the room's lumens), clamped 0.01..1; a lamp left on alone gives its share. Old flat mode for comparison: sheriff 5.0, radio white rooms 4.7, radio control 5.9, feed shop 1.8, cinema foyer 2.1, hall 1.9. A contract's rooms[].lux / night_lux win over this file. exterior_share: lights outside give this share of their contract lumens (old flat mode 0.10). exterior_spot_share: outside spots (sign goosenecks, uplights) give this share instead.",
+ "exterior_share": 0.12,
+ "lux_by_kind": {
+  "public": 3.0,
+  "staff": 3.0,
+  "service": 2.0,
+  "corridor": 2.5,
+  "stairs": 2.0,
+  "wc": 2.0
+ },
+ "lux": {
+  "sheriff": {
+   "*": 3.5,
+   "wc": 2.0
+  },
+  "radio": {
+   "reception": 3.5,
+   "staff": 3.5,
+   "archive": 3.0,
+   "equipment": 3.0,
+   "control": 4.5,
+   "studio": 4.0,
+   "wc": 2.0
+  },
+  "feed": {
+   "shop": 2.6,
+   "office": 2.2,
+   "packing": 2.6,
+   "staff": 2.2,
+   "store": 1.6,
+   "bay": 1.6,
+   "wc": 2.0
+  },
+  "cinema": {
+   "foyer": 2.6,
+   "ticket": 2.6,
+   "kiosk": 2.6,
+   "booth": 1.6,
+   "hall": 1.9
+  }
+ },
+ "exterior_spot_share": 0.015,
+ "film": {
+  "_doc": "The Plaza's screen (anchor kind screen, glow group show): FS47TvProgramme frame pack Content/WebData/tv/<pack>.s47tv + Audio/Raw/tv/<pack>.wav, staged by hand from ~/Assets/cinema-film (Teenagers from Outer Space, 1959, US public domain by non-renewal; one Copyright Office renewal lookup still pending: see ~/Assets/cinema-film/README.md). Empty pack or no staged files: the screen stays white. Only while the house is open.",
+  "pack": "cinema_saucer_arrival_c",
+  "level": 0.5,
+  "room": "hall"
+ },
+ "_doc_look2": "TOWN-LOOK2-20261119: steps.<building> = [tread slot, cheek slot] the generated steps wear (a link's own material wins); ground: the gravel strips at the footing (strip_m, front = buildings whose front gets one too); exposure.<building>.<room or *> EV over the game's bias inside (exposure only, s47.TownRemodelExposure 0 off); night_lux.<building>.<room>: the level a lone night lamp lights its room to.",
+ "steps": {
+  "feed": [
+   "M_TR_Feed_Deck",
+   "M_TR_Feed_Foundation"
+  ],
+  "cinema": [
+   "M_TR_Cinema_Concrete",
+   "M_TR_Cinema_Concrete"
+  ],
+  "radio": [
+   "M_TR_Radio_Concrete",
+   "M_TR_Radio_Concrete"
+  ],
+  "sheriff": [
+   "M_TR_Sheriff_Concrete",
+   "M_TR_Sheriff_Concrete"
+  ]
+ },
+ "ground": {
+  "strip_m": 1.6,
+  "front": [
+   "feed"
+  ]
+ },
+ "exposure": {
+  "sheriff": {
+   "*": -0.2
+  },
+  "feed": {
+   "*": 0.3
+  },
+  "cinema": {
+   "hall": 0.3
+  }
+ },
+ "night_lux": {
+  "feed": {
+   "store": 1.4,
+   "bay": 1.2,
+   "shop": 1.2
+  }
+ },
+ "_doc_look4": "TOWN-LOOK4-20261119: light_overrides.<building>.<light id> replaces fields of a contract light (type, cone, radius, lumens, reach, color, aim, on, fixture). practicals.<building>: own = contract lights made practicals, add = practicals of its own (rows as the contract's lights, frame B metres; on: night | closed (shut house, dark) | onair | always). A practical burns at lumens x practical_share x the town's power, not calibrated with its room, never shadowed, and does not light its room's fixture glow. front_kit.<building>: the walk along the front (slab/kerb = the building's look instance, apron_m out from the facade or the platform against it, side_m past the corners, slab_m long), a landing slab at each front flight's foot that ends past the walk (a worn path oval at the foot only with path_opacity > 0, path_m long; off: it read as a pale plate), soil bands over the street lot's side edges, oil stains [x, y, length, half width, yaw deg] as thin dark translucent ovals on the lot's own surface (deferred decals do not show on the lots).",
+ "practical_share": 0.08,
+ "light_overrides": {
+  "cinema": {
+   "exit_s": {
+    "type": "spot",
+    "cone": [
+     30,
+     65
+    ],
+    "radius": 0.06
+   },
+   "exit_n": {
+    "type": "spot",
+    "cone": [
+     30,
+     65
+    ],
+    "radius": 0.06
+   },
+   "exit_back": {
+    "type": "spot",
+    "cone": [
+     30,
+     65
+    ],
+    "radius": 0.06
+   },
+   "_doc_look6": "look6 (Tom 19 Nov: the orange glow under the yard door's canopy by day): the red night lamps over the exits inside (service room behind the screen, both side corridors) are unshadowed points 0.1-0.7 m inside an outer wall, and with no shadow they lit the canopy and wall outside through it all day (on: always). Spots aimed into their rooms and down: the wall behind them gets nothing.",
+   "service_night": {
+    "type": "spot",
+    "aim": [-22.0, 0.0, 0.6],
+    "cone": [45, 78]
+   },
+   "corr_s_night": {
+    "type": "spot",
+    "aim": [-17.0, -8.0, 0.6],
+    "cone": [45, 78]
+   },
+   "corr_n_night": {
+    "type": "spot",
+    "aim": [-17.0, 8.0, 0.6],
+    "cone": [45, 78]
+   }
+  },
+  "radio": {
+   "desk_lamp_console": {
+    "lumens": 2000,
+    "fixture": "desk"
+   },
+   "on_air_control": {
+    "lumens": 220,
+    "reach": 3.5
+   },
+   "desk_lamp_log": {
+    "lumens": 450,
+    "fixture": "desk"
+   }
+  },
+  "sheriff": {
+   "desk_lamp_dispatch": {
+    "lumens": 800,
+    "on": "night"
+   }
+  }
+ },
+ "practicals": {
+  "radio": {
+   "own": [
+    "desk_lamp_console",
+    "on_air_control",
+    "desk_lamp_log"
+   ]
+  },
+  "sheriff": {
+   "own": [
+    "desk_lamp_dispatch"
+   ],
+   "add": [
+    {
+     "id": "px_dispatch_rack",
+     "room": "dispatch",
+     "at": [
+      -7.15,
+      -7.9,
+      1.25
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 300,
+     "reach": 2.5,
+     "color": [
+      1.0,
+      0.62,
+      0.25
+     ]
+    },
+    {
+     "id": "px_dispatch_teletype",
+     "room": "dispatch",
+     "at": [
+      -1.05,
+      -7.8,
+      1.05
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 60,
+     "reach": 1.8,
+     "color": [
+      0.55,
+      1.0,
+      0.6
+     ]
+    }
+   ]
+  },
+  "cinema": {
+   "add": [
+    {
+     "id": "px_foyer_night",
+     "room": "foyer",
+     "at": [
+      -6.0,
+      0.0,
+      2.2
+     ],
+     "type": "point",
+     "on": "closed",
+     "lumens": 700,
+     "reach": 9,
+     "color": [
+      1.0,
+      0.8,
+      0.58
+     ]
+    },
+    {
+     "id": "px_foyer_exit",
+     "room": "foyer",
+     "at": [
+      -9.55,
+      0.0,
+      2.3
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 200,
+     "reach": 3,
+     "color": [
+      1.0,
+      0.12,
+      0.08
+     ]
+    },
+    {
+     "id": "px_hall_ghost",
+     "room": "hall",
+     "at": [
+      -19.7,
+      0.8,
+      2.1
+     ],
+     "type": "point",
+     "on": "closed",
+     "lumens": 1500,
+     "reach": 14,
+     "color": [
+      1.0,
+      0.78,
+      0.5
+     ]
+    },
+    {
+     "id": "px_hall_exit_1",
+     "room": "hall",
+     "at": [
+      -12.0,
+      -7.1,
+      2.35
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 150,
+     "reach": 3,
+     "color": [
+      1.0,
+      0.12,
+      0.08
+     ]
+    },
+    {
+     "id": "px_hall_exit_2",
+     "room": "hall",
+     "at": [
+      -19.0,
+      -7.1,
+      2.35
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 150,
+     "reach": 3,
+     "color": [
+      1.0,
+      0.12,
+      0.08
+     ]
+    },
+    {
+     "id": "px_hall_exit_3",
+     "room": "hall",
+     "at": [
+      -12.0,
+      7.1,
+      2.35
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 150,
+     "reach": 3,
+     "color": [
+      1.0,
+      0.12,
+      0.08
+     ]
+    },
+    {
+     "id": "px_hall_exit_4",
+     "room": "hall",
+     "at": [
+      -19.0,
+      7.1,
+      2.35
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 150,
+     "reach": 3,
+     "color": [
+      1.0,
+      0.12,
+      0.08
+     ]
+    }
+   ]
+  },
+  "feed": {
+   "add": [
+    {
+     "id": "px_store_security",
+     "room": "store",
+     "at": [
+      -17.0,
+      -7.0,
+      3.3
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 1200,
+     "reach": 9,
+     "color": [
+      1.0,
+      0.75,
+      0.45
+     ]
+    }
+   ]
+  }
+ },
+ "front_kit": {
+  "cinema": {
+   "slab": "M_TR_Cinema_Concrete",
+   "apron_m": 1.2
+  },
+  "radio": {
+   "slab": "M_TR_Radio_Concrete",
+   "apron_m": 1.2
+  },
+  "feed": {
+   "_doc_look6": "look6 (Tom 19 Nov: the feed's walk read dark and hard): its own Foundation instance is the dark plinth stone; the walk takes the sheriff's poured concrete (Tom's SARO concrete, as the radio and the sheriff fronts), the kerb with it; and it sits flush with the gravel lot (proud_m, kerb_up_m): it stood 10-15 cm proud and its shaded front faces read as a dark hard ledge.",
+   "slab": "Sheriff/M_TR_Sheriff_Concrete",
+   "proud_m": -0.03,
+   "kerb_up_m": 0.0,
+   "apron_m": 1.2
+  },
+  "sheriff": {
+   "slab": "M_TR_Sheriff_Concrete",
+   "apron_m": 1.0,
+   "oil": [
+    [
+     3.7,
+     -5.2,
+     1.1,
+     0.45,
+     90
+    ],
+    [
+     3.6,
+     -3.4,
+     0.8,
+     0.35,
+     80
+    ],
+    [
+     6.5,
+     -2.0,
+     1.0,
+     0.4,
+     95
+    ],
+    [
+     5.4,
+     2.4,
+     0.9,
+     0.35,
+     85
+    ],
+    [
+     8.6,
+     -4.6,
+     0.7,
+     0.3,
+     100
+    ]
+   ]
+  }
+ },
+ "ground_pad": {
+  "_doc": "CALICHE-GROUND-20261112 (s47.town.GroundFeedSheriff 1; S47TownRemodel GroundPad): the land under a rebuilt building levelled (S47GroundEdits) over its footprint, platforms, steps' feet, ground props and front walk, grown margin_m, at the ground floor less proud_m (the floor stands proud by that: two 17 cm risers at each door, no door under the land), and a smooth bank back to the land as it lies, the narrowest of bank_min_m..bank_max_m whose steepest grade is within slope (0.2: the truck and the walker take it). Only the feed and the sheriff for now.",
+  "feed": { "proud_m": 0.34, "margin_m": 1.0, "slope": 0.2, "bank_min_m": 3.0, "bank_max_m": 10.0 },
+  "sheriff": { "proud_m": 0.34, "margin_m": 1.0, "slope": 0.2, "bank_min_m": 3.0, "bank_max_m": 10.0 }
+ }
+}

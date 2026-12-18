@@ -1,5 +1,6 @@
 // story/recording.ts
 #include "S47Recording.h"
+#include "S47TextCritic.h"
 
 #include "S47Figures.h"
 
@@ -187,8 +188,8 @@ void FS47RecordingWalk::End(const FString& Why)
 	if (!bNoted && Looked >= 2.5)
 	{
 		bNoted = true;
-		if (D.Note) D.Note(FString::Printf(TEXT("Someone in a SARO jacket, out where I was taken at %s. It went the way I went in those 47 seconds: it stopped where I stopped, ran where I ran, looked where I looked, and stood still at the end.%s"),
-			*(D.ClockText ? D.ClockText(R->Clock) : FString()), bSawRestart ? TEXT(" Then it was not there, and it was back where I had been when the crickets stopped, doing it again.") : TEXT("")));
+		if (D.Note) D.Note(FString::Printf(TEXT("Someone in a SARO jacket, out where I was%s at %s. It went the way I went in those 47 seconds: it stopped where I stopped, ran where I ran, looked where I looked, and stood still at the end.%s"),
+			S47TextCritic::T(TEXT(""),TEXT(" taken")), *(D.ClockText ? D.ClockText(R->Clock) : FString()), bSawRestart ? TEXT(" Then it was not there, and it was back where I had been when the crickets stopped, doing it again.") : TEXT("")));
 	}
 	if (R->Fig.IsValid()) R->Fig->Stand();
 	if (D.Hold) D.Hold(R->N, false);

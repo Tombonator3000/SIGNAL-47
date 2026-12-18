@@ -66,24 +66,12 @@ public:
 	TFunction<void()> RecWalkReset;
 	/** The town: Town.womanIn and Town.smokerIn (world/Town.ts, the town's port): among people. */
 	TFunction<bool()> TownWomanIn, TownSmokerIn;
-	/** Chapter six: Chapter6.turnKey (Use in the cab), tryDoor (Q), doorOffered, cbDue, and the old road's
-	 *  miles before the line (truckBIn's oldMi). */
-	TFunction<bool()> Ch6TurnKey, Ch6TryDoor, Ch6DoorOffered, Ch6CbDue;
-	TFunction<TOptional<double>()> Ch6OldMi;
-	TFunction<TOptional<FVector>()> Ch6ThirdAt; // main.ts seenStep: the third one in the headlights
 	/** The other voices stop before the reel (stopNarration, cb.stop: their ports). */
 	TFunction<void()> HushVoices;
 
 	// ---------- what the chapters and the other night systems ask of these (main.ts) ----------
 	/** game.ch4.taken: the time away has come tonight (N. Vega sees the mark it leaves). */
 	bool Taken() const { return Abduction && Abduction->Data.Count > 0; }
-	/** motel.cb: not in the middle of the time away, in the truck or out of it, nor as the truck comes
-	 *  onto B at the turn-off when it could come there (Nora's call waits). */
-	bool CbBlocked() const;
-	/** ch3.third(cam): the third one on FRAME 03 (unset: none this time). */
-	TOptional<FS47FilmShot> ThirdShot(const FS47Cam& Cam);
-	/** ch3.onBand: the band on FRAME 03, looked at closely: written down once. */
-	void ThirdNoticed();
 	/** abductIn(ok) (main.ts). */
 	FS47AbductIn AbductIn(bool bOk) const;
 	/** The warning's seconds (abduction.warn?.t). */
@@ -149,7 +137,7 @@ private:
 	double FlashT = 0;
 	int32 FlashI = -1;
 	// seenStep's was, and the entries it ends
-	struct FWas { FString Stage = TEXT("calm"); FString Over; FString Truck = TEXT("idle"); TSet<FString> Records; bool bLastMile = false, bEvent = false, bThird = false; } Was;
+	struct FWas { FString Stage = TEXT("calm"); FString Over; FString Truck = TEXT("idle"); TSet<FString> Records; bool bLastMile = false, bEvent = false; } Was;
 	FS47SeenRef WarnEntry, OverEntry, TruckEntry;
 	FString LoggedStage, LoggedTaken, LoggedB;
 	TArray<class FS47RuleBook*> Mine;

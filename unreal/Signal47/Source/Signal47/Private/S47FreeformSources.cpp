@@ -1,4 +1,7 @@
 #include "S47Freeform.h"
+#include "S47Crosstalk.h"
+#include "S47TextCritic.h"
+#include "S47LoopLedger.h"
 #include "HAL/PlatformTime.h"
 #include "S47EventPlaces.h"
 #include "S47FieldSources.h"
@@ -15,6 +18,7 @@
 #include "S47FreeformJobs.h"
 #include "S47Inter.h"
 #include "S47Places.h"
+#include "S47PointOut.h"
 #include "S47Three.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -32,7 +36,7 @@
 
 bool FS47FreeformSession::SourcesLive() const
 {
- return RulesLive()&&!(M&&M->Flow&&M->Flow->StoryNight());
+ return RulesLive();
 }
 FString FS47FreeformSession::SourceFor(int32 Night,const FString& Event,const FString& Place,double X,double Z)
 {
@@ -143,7 +147,7 @@ namespace S47PulseLocal
  // The click under the printer, heard within this many metres of it (three-space), every PatchEvery seconds.
  constexpr double PatchHeard=6,PatchEvery=3.2;
  FString HeldWords(){return TEXT("You're out on something. Leave the night watch, it keeps till half past six. Same pay. Go on.");}
- FString HeldNote(){return TEXT("NIGHT WATCH / HELD WHILE YOU ARE OUT ON FIELD WORK. IT CAN BE TAKEN UNTIL 06:30 AT THE FULL RATE.");}
+ FString HeldNote(){return S47TextCritic::T(TEXT("NIGHT WATCH / HELD WHILE YOU ARE OUT ON FIELD WORK. IT STAYS OPEN UNTIL 06:30 AT THE FULL RATE."),TEXT("NIGHT WATCH / HELD WHILE YOU ARE OUT ON FIELD WORK. IT CAN BE TAKEN UNTIL 06:30 AT THE FULL RATE."));}
 }
 
 FS47FieldSources::ECause FS47FreeformSession::PulseCauseRule(FS47FieldSources::ECause Drawn,int32 Night,bool bFirst)
@@ -189,6 +193,20 @@ FString FS47FreeformSession::PulseSourceFor(const FJob& J,bool& bInOut)
  if(const FS47FieldSources::FSource* Had=FieldSources.FindFor(Night,FS47FieldSources::PulseKind)){bInOut=false;return Had->Id;}
  const ECause Cause=PulseCauseFor(Night,bFirst);
  if(bFirst&&Cause!=FS47FieldSources::CauseFromCase(Cases.Get(0)?Cases.Get(0)->Truth:2))Cases.FollowCause(0,FS47FieldSources::CaseTruthOf(Cause));
+ // HIVE-PLACES-20261201 (s47.hive.JobLeak): from week two, some nights, the extra pulse is one of tonight's acts leaking (never the first
+ // pulse, never the station's own cable): its source stands at the act's place, cause unknown (no rig, no patch), marked as the leak
+ if(!bFirst&&Cause!=ECause::Equipment)
+ {
+  FName LeakAct;int32 LeakSlot=-1;FString LeakPlace;double Lx=0,Lz=0;
+  if(CrosstalkLeakFor(Night,LeakAct,LeakSlot,LeakPlace,Lx,Lz))
+  {
+   bInOut=false;bool bLeakNew=false;
+   const FString LeakId=FieldSources.Ensure(Night,FS47FieldSources::PulseKind,LeakPlace,Lx,Lz,WorldClock,-1,&bLeakNew);
+   FieldSources.SetCause(LeakId,ECause::Unknown);FieldSources.SetSignature(LeakId,S47Crosstalk::LeakSignature(LeakAct,LeakSlot));
+   if(bLeakNew)UE_LOG(LogTemp,Display,TEXT("S47: extra pulse on %s: source %s is the hive's leak of %s (slot %d) at %s (%.0f %.0f), night %d"),*J.Id,*LeakId,*LeakAct.ToString(),LeakSlot,*LeakPlace,Lx,Lz,Night);
+   return LeakId;
+  }
+ }
  if(Cause==ECause::Unknown&&bInOut)
  {
   // the ute-avvik as it is: the night's lead, its traces, marks and lights
@@ -265,6 +283,16 @@ FString FS47FreeformSession::PulsePacketLine(const FJob& J) const
  if(!SourcesLive()||J.SourceId.IsEmpty())return FString();
  const FS47FieldSources::FSource* S=FieldSources.Find(J.SourceId);
  if(!S||S->Kind!=FS47FieldSources::PulseKind)return FString();
+ // HIVE-PLACES-20261201: the hive's leak, how it was keyed (its act's pattern), never what it is
+ {
+  FName Act;int32 Slot=-1;
+  if(S47Crosstalk::LeakOf(S->Signature,Act,Slot))
+  {
+   ES47HivePattern P=ES47HivePattern::Survey;
+   for(const FS47HiveEmission& E:S47Hive::TonightEmissions())if(E.Night==S->Night&&!E.bLure&&E.ActId==Act){P=E.Pattern;break;}
+   return S47Crosstalk::LeakPacketLine(P);
+  }
+ }
  switch(FS47FieldSources::CauseOf(S->Cause))
  {
   case FS47FieldSources::ECause::Equipment:return TEXT("OFF-BEAM BEARING: NONE GIVEN\nTHE EXTRA TICKS REACH ALL THREE ARMS IN THE SAME INSTANT, WHEREVER THE DISHES POINT.");
@@ -291,6 +319,13 @@ bool FS47FreeformSession::FieldWorkHolds() const
  // TestPlace: 0 at SARO, 1 away 1 km off the source, 2 out at it, 3 away 3 km off
  bool bAway=TestPlace>=1;FVector2D At(0,0);bool bAt=false;
  if(TestPlace<0){bAway=!AtSaroNow();bAt=EventPlaces&&EventPlaces->PlayerRoad(At);}
+ // PLAN-CHECK-5 / P3 (s47.case.PointOut): out at the place the case points out is field work too; the trip stands in for the card
+ if(const FString Pointed=S47PointOut::PlannedPlace(*this);!Pointed.IsEmpty()&&bAway)
+ {
+  double Px=0,Pz=0;
+  const double Metres=TestPlace>=0?(TestPlace==2?100.:TestPlace==1?1000.:TestPlace==3?3000.:-1.):bAt&&Places&&Places->Spot(Pointed,Px,Pz)?FVector2D::Distance(At,FVector2D(Px,Pz)):-1.;
+  if(S47PointOut::Holds(Metres))return true;
+ }
  for(const FS47FieldSources::FSource& S:FieldSources.All())
  {
   const double Metres=TestPlace>=0?(TestPlace==2?100.:TestPlace==1?1000.:TestPlace==3?3000.:-1.):bAt?FVector2D::Distance(At,FVector2D(S.X,S.Z)):-1.;
@@ -390,7 +425,7 @@ void FS47FreeformSession::StepPulseCauseTest(double Dt)
   if(PulseTestAge>120&&(!M||!M->Web||!M->Web->IsLoaded()||!Places||!Director))
   {UE_LOG(LogTemp,Display,TEXT("S47: pulse cause test FAIL: no loaded world, places or director after 120 seconds (needs a Freeform game)"));PulseTestStage=9;FPlatformMisc::RequestExitWithStatus(false,1);return;}
   if(PulseTestAge<4||!M||!M->Web||!M->Web->IsLoaded()||!Places||!Director)return;
-  if(!SourcesLive()&&!(M->Flow&&M->Flow->StoryNight()))TestLiveRules(); // a command-line run is a developer run: the test asks for the real rules itself
+  if(!SourcesLive())TestLiveRules(); // a command-line run is a developer run: the test asks for the real rules itself
   if(!SourcesLive()){UE_LOG(LogTemp,Display,TEXT("S47: pulse cause test FAIL: needs a Freeform game with its own rules (not Story, not a developer fixture)"));PulseTestStage=9;FPlatformMisc::RequestExitWithStatus(false,1);return;}
   TestAdvance(4*86400.); // past the first nights' authored line and the first big night
   PulseTestStage=1;return;
@@ -582,7 +617,7 @@ bool FS47FreeformSession::PulseCauseSelfTest(TArray<FString>& Lines)
    bOutShutAfter=Card&&S.EveningGated(*Card);
    S.WorldClock=86400.+29*3600.;
    OutPay=Card?S.JobPay(*Card):-1;
-   OutOnTime=PayAfterDays(0)+OnTimeBonus; // a card filed the shift it was due, and on time
+   OutOnTime=PayAfterDays(0)+OnTimeBonus+(Card?S47LoopLedger::VirgoPayFor(Card->Slot,Card->Source,Card->CaseTest):0); // a card filed the shift it was due, and on time (LOOP-LEDGER-20261120: a Virgo A watch's $2 too)
    const S47J::FObj Saved=S47J::Read(S47J::Write(S.Save()));
    FS47FreeformSession B(nullptr);B.Begin(Saved);
    const FJob* Back=B.Work.FindByPredicate([&WId](const FJob& J){return J.Id==WId;});

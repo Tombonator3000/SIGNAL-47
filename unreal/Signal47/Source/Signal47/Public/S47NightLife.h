@@ -48,7 +48,6 @@ public:
 	/** tumbleNow(anywhere): a tumbleweed now, crossing in front of the camera or the highway ahead of the truck. */
 	bool TumbleNow(bool bAnywhere = false);
 	/** What is drawn now (tests): moths, bats, far lights' car, a tumbleweed rolling, the dust. */
-	FString Stats() const;
 	/** The lamps' strengths as the moths' material reads them (uK): a row of floats, made with them. */
 	static UTexture2D* LampRow(const TArray<float>& K);
 	/** GAS-STATION-LIFT-01: the hour's activity as last stepped (Moth: how many moths are about, by the night's cooling and the dawn). */
@@ -56,9 +55,28 @@ public:
 	/** GAS-STATION-LIFT-01: the lamps of an area's cloud within Radius metres of At (three-space, world) go dark for the moths here:
 	 *  another system draws the life round them (S47StationInsects under the gas station's canopy). How many lamps were ceded. */
 	int32 Cede(const FString& Area, const FVector& At, double Radius);
+	/** WORLD-LIFE-20261114 (S47WildLife's bats): the nearest lamp of the area shown that is lit now, within Radius metres of Cam (three-space,
+	 *  world): its bowl or bulb, and whether it is a street lamp (bBig) or a porch light. False: none lit near, or the area's cloud is not drawn. */
+	bool NearestLit(const FVector& Cam, double Radius, FVector& OutAt, bool& bOutBig) const;
 	/** MOTHS-SAME-20261115: the lamp swarms: how many of the pool, how far round the camera (metres). */
 	static constexpr int32 SwarmMax = 8, SwarmMaxLow = 4;
 	static constexpr double SwarmM = 45;
+	/** BAT-SOUNDS-20261127 (Tom 27 Nov: «liker at det er flaggermus noen steder, kanskje litt flaggermus lyder innimellom hvis man er
+	 *  nærme? finn gratis lyd»; s47.audio.BatSounds 1, default): now and then, out on foot within BatFarM of a lit lamp of the area shown
+	 *  whose cloud has its bats drawn (DrawnBats, the bat hours), a bat is heard at it: a soft wing flutter passing round the lamp
+	 *  (Raw/night/batwing<n>, Freesound 437935, craigsmith, CC0) and often a squeak or a short chitter (batsqueak<n>, Freesound 455593,
+	 *  coelhoigor, CC0), each at its own place on a panner, through the outdoor bus. One every BatGapMin..BatGapMax seconds at random,
+	 *  as loud as BatSoundLevel and the bats' hour (Activity().Bat) have it; never indoors, in the cab, or while the night is hushed.
+	 *  Its own random numbers (the life's own stay as they were). Without the recordings, or 0: silent as before. Read each time.
+	 *  One log line a bat: "S47: bat heard: ...". */
+	static constexpr double BatNearM = 12, BatFarM = 20, BatGapMin = 6, BatGapMax = 25, BatWing = .4, BatSqueak = .2, BatSqueakChance = .6;
+	static bool BatSoundsOn();
+	/** 1 within BatNearM of the lamp, smoothly to 0 at BatFarM. */
+	static double BatSoundLevel(double Dist);
+	/** The wait to the next bat for U (0..1 at random): BatGapMin..BatGapMax seconds. */
+	static double BatGap(double U);
+	/** How many bats heard so far (tests, the developer's line). */
+	int32 BatsHeard() const { return BatHeard; }
 	/** The lamps' row, the hour's activity (-S47SelfTest). */
 	static bool SelfTest(TArray<FString>& Lines);
 
@@ -83,7 +101,6 @@ private:
 	bool bNoSwarm = true, bSwarmSeen = false;
 	double SwarmQuiet = 0, SwarmPickT = 0;
 	FString SwarmArea;
-	int32 SwarmsOn() const;
 	void SwarmsBuild(AS47Web* W);
 	void SwarmsUpdate(double Dt, const FVector& Cam, bool bLow);
 public:
@@ -135,7 +152,8 @@ private:
 	// NIAGARA-PASS-20261116: the flashlight's dust as NS_S47_BeamDust (it hangs in the world and the beam sweeps through it; the
 	// mote box above is hidden while this is there), the truck's exhaust and the dust it raises on dirt as NS_S47_Smoke. Each is
 	// made behind the loading screen with the swarms; absent assets leave the motes as they were and no smoke.
-	TWeakObjectPtr<UNiagaraComponent> BeamFx, ExhaustFx, GravelFx;
+	TWeakObjectPtr<UNiagaraComponent> BeamFx, ExhaustFx, GravelFx, DriftFx;
+	bool bExhaustCar = false;
 	void PassBuild(AS47Web* W);
 	// WEATHER-20261108: the blowing sand round the eye (lit by the day; at night only a little, the lamp's and the headlights' own
 	// dust thicken with it instead) and a shower's few drops (S47Weather::Live)
@@ -157,6 +175,11 @@ private:
 	FS47Cam Last;
 	bool bHaveLast = false;
 	double Lines = 720;
+	// BAT-SOUNDS-20261127: the wait to the next bat heard, its own random numbers
+	double BatIn = 8;
+	int32 BatHeard = 0;
+	FRandomStream BatRng = FRandomStream(0x0ba75);
+	void BatSounds(double Dt, const FVector& Cam, bool bCan);
 
 	// the life's own random numbers (core/textures.ts rng, seeded from the clock)
 	uint32 Seed = 0;

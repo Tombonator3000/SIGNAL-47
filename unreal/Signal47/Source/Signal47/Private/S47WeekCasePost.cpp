@@ -1,4 +1,9 @@
 #include "S47WeekCasePost.h"
+#include "S47WeekCaseChurch.h"
+#include "S47WeekCaseField.h"
+#include "S47CaseEndBeat.h"
+#include "S47CaseShot.h"
+#include "S47CalicheAccess.h"
 #include "S47Audio.h"
 #include "S47EventPlaces.h"
 #include "S47Feedback.h"
@@ -10,8 +15,10 @@
 #include "S47FarmSite.h"
 #include "S47Happenings.h"
 #include "S47HighwayUfo.h"
+#include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
+#include "S47NightTally.h"
 #include "S47NightTiers.h"
 #include "S47Omen.h"
 #include "S47Places.h"
@@ -21,6 +28,7 @@
 #include "S47ScriptPlayer.h"
 #include "S47ShedSound.h"
 #include "S47Taken.h"
+#include "S47TextFix.h"
 #include "S47Townsfolk.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -45,6 +53,8 @@ namespace S47WeekPost
  constexpr uint32 SaltNight=0x57503331u,SaltAuto=0x57503332u,SaltLen=0x57503333u;
  const TCHAR* const SoundKey=TEXT("weekcase-post");
  const TCHAR* const OmenId=TEXT("weekcase:post");
+ const TCHAR* const ShotTag=TEXT("post");
+ FVector DoorShotAt(const FVector& Door){return Door+FVector(0,1.2,0);}
  // The morning before: where and when, never what. Stiff, no contractions, as he is.
  const TCHAR* const HookLines[]={
   TEXT("That empty place in town, nobody at the counter now. After midnight it is on my needle, longer every night."),
@@ -52,11 +62,20 @@ namespace S47WeekPost
  const TCHAR* const HookSlipWords=TEXT("\"That empty place in town, nobody at the counter now: after midnight it is on my needle, longer every night. Tomorrow night, I think. Where and when, yes. What, no. D.\"");
  const TCHAR* const NightCall=TEXT("The empty place in town. It is on my needle again.");
  const TCHAR* const NightDesk=TEXT("WALKIE / From the set on the desk, his voice, flat: \"The empty place in town. It is on my needle again.\"");
- const TCHAR* const MorningA[]={
+ const TCHAR* const MorningAOld[]={
   TEXT("Good morning. That empty place in town. A driver going by at three saw every light in it on, and the glass of the door lying out on the walk."),
   TEXT("It broke outward, from the inside. Nobody pays for glass we did not look at. Out.")};
- const TCHAR* const MorningSlipA=TEXT("A slip by the phone, in a hard square hand: \"The empty place in town. Every light on at three. The glass of the door broken OUTWARD, onto the walk. Nobody pays for glass we did not look at. D.\"");
- const TCHAR* const FindingA=TEXT("The empty post in town, the morning after, as it was reported to SARO: every light on inside at three in the morning, and the glass of the door broken outward onto the walk. Nobody from the station was there.");
+ const TCHAR* const MorningSlipAOld=TEXT("A slip by the phone, in a hard square hand: \"The empty place in town. Every light on at three. The glass of the door broken OUTWARD, onto the walk. Nobody pays for glass we did not look at. D.\"");
+ const TCHAR* const FindingAOld=TEXT("The empty post in town, the morning after, as it was reported to SARO: every light on inside at three in the morning, and the glass of the door broken outward onto the walk. Nobody from the station was there.");
+ // MANUS-20261129 (s47.text.Manus1, third slice): where the glass lies is the fact; which way it broke, and from where, is the
+ // player's to draw. No recording has these lines (DaleVoice has only the shed's). The record in the first person, as the shed's.
+ const TCHAR* const MorningANew[]={
+  TEXT("Good morning. That empty place in town. A driver going by at three saw every light in it on, and the glass of the door lying out on the walk."),
+  TEXT("Outward. Nobody pays for glass we did not look at. Out.")};
+ const TCHAR* const MorningSlipANew=TEXT("A slip by the phone, in a hard square hand: \"The empty place in town. Every light on at three. The glass of the door out on the walk, all of it. Nobody pays for glass we did not look at. D.\"");
+ const TCHAR* const FindingANew=TEXT("The empty post in town, as it was reported to SARO: every light on inside at three in the morning, the glass of the door out on the walk. I was not there.");
+ inline const TCHAR* MorningSlipA(){return S47Manus1(MorningSlipANew,MorningSlipAOld);}
+ inline const TCHAR* FindingA(){return S47Manus1(FindingANew,FindingAOld);}
  const TCHAR* const MorningB[]={
   TEXT("You were at that empty place, and you drove off before it broke. On my side a burst, a few minutes after you left. Out.")};
  const TCHAR* const MorningC[]={
@@ -76,12 +95,14 @@ namespace S47WeekPost
  const TCHAR* const NightRecord=TEXT("{place} after midnight, with nobody at the post: every light inside on, nobody at the counter, and {sound}.");
  const TCHAR* const Phone=TEXT("a telephone ringing on and on that nobody comes to");
  const TCHAR* const Radio=TEXT("a radio playing to the empty room");
- const TCHAR* const PadRecord=TEXT("The empty post in town, after the glass of its door went outward: on the counter, the message pad, the top sheet in the hand of whoever worked the counter. ");
+ const TCHAR* const PadRecordOld=TEXT("The empty post in town, after the glass of its door went outward: on the counter, the message pad, the top sheet in the hand of whoever worked the counter. ");
+ const TCHAR* const PadRecordNew=TEXT("The empty post in town, after its door went: on the counter, the message pad, the top sheet in the hand of whoever worked the counter. "); // MANUS-20261129
  const TCHAR* const PadPhone=TEXT("\"Lineman again after closing. Not the phone company. ROUTING 7 on his clipboard. Asked which nights it rings with nobody on.\"");
  const TCHAR* const PadRadio=TEXT("\"Lineman again after closing. Not the power company. ROUTING 7 on his clipboard. Asked which nights the radio comes on by itself.\"");
  const TCHAR* const PadToast=TEXT("On the counter, under the glass, the message pad. The top sheet is in the hand of whoever worked the counter.");
  const TCHAR* const NightToast=TEXT("Every light on. Nobody at the counter. You note the minute.");
- const TCHAR* const KnockThought=TEXT("Someone is knocking. From the inside.");
+ const TCHAR* const KnockThoughtOld=TEXT("Someone is knocking. From the inside.");
+ inline const TCHAR* KnockThought(){return S47Manus1(TEXT("Someone is knocking."),KnockThoughtOld);} // MANUS-20261129: where it comes from is heard
  FString Dale(const FString& Text){return FString(TEXT("DALE"))+TEXT(": ")+Text;}
  FString SlipOf(const TArray<FString>& Lines)
  {
@@ -92,9 +113,19 @@ namespace S47WeekPost
  // FString::Printf takes only a literal: the place and the sound filled in.
  FString NightText(const FString& Title,bool bPhone){return FString(NightRecord).Replace(TEXT("{place}"),*Title).Replace(TEXT("{sound}"),bPhone?Phone:Radio);}
  FString Key(const TCHAR* What,int32 Night){return FString::Printf(TEXT("weekcase_post_%s_d%d"),What,Night);}
+ // TOM-1127-02 (s47.case.Endings2, with s47.week.OutcomeTraces): B to E leave their own record the morning after, as the shed's do
+ // (S47WeekCase.cpp TraceB to TraceE), in plain words of what the player saw or has left of the night; like A's, a lead on the land.
+ const TCHAR* const TraceB=TEXT("The empty post in town in the mirror as I drove off: every light on, and something moving against the glass of the door. The array logged a burst a few minutes after.");
+ const TCHAR* const TraceC=TEXT("The array log for the night of the empty post in town: a burst at the same minute the glass of the door went. Same minute on the array, and I was there to hear it.");
+ const TCHAR* const TraceD=TEXT("Walking home from the empty post in the dark: glass crunching on the walk behind me, twice, and the street empty when I turned. The truck is still standing in town.");
+ const TCHAR* const TraceE=TEXT("The empty post in town: I came to on the walk among the glass of the door, my things beside me, and hours of the night I cannot account for.");
  double Pace(const US47Main* M){return M&&M->Freeform&&M->Freeform->Director?FMath::Max(1.,M->Freeform->Director->TestPaceNow()):1.;}
  // The tiers take the hour of the day (0 to 24); the machine counts the night's hours on past midnight.
  double DayHour(double NightHour){return FMath::Fmod(NightHour,24.);}
+ void ResetHookShift(FS47WeekCase::FState& St,FS47WeekCasePost::FPost& P,double& HookSinceRef,int32 Moved)
+ {
+  P.Night=Moved;St.CaseNight=Moved;St.Phase=FS47WeekCase::EPhase::Hook;St.bDaleHook=St.bSlip=St.bNightCall=false;HookSinceRef=-1;
+ }
 }
 
 // ---------------------------------------------------------------- the plan
@@ -173,9 +204,11 @@ bool FS47WeekCasePost::Holds(const US47Main* M)
 bool FS47WeekCasePost::HoldsPlace(const US47Main* M)
 {
  const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
- return F&&F->WeekPost&&F->WeekPost->HoldsPlace();
+ // PLAN-CHECK-3 (s47.week.Case2): the week-two case at the church holds its night the same way, and every reader of this asks it
+ // (the night's events, the Director, the farm's visits and the scenes' bGroundFree), so the church's is answered here too.
+ return F&&((F->WeekPost&&F->WeekPost->HoldsPlace())||FS47WeekCaseChurch::HoldsPlace(M)||(F->WeekField&&FS47WeekCaseField::PlaceHook(F->WeekField.Get()))); // (WEEK4-CASE-20261202: and the antenna field's)
 }
-FString FS47WeekCasePost::PadText(bool bPhone){return FString(S47WeekPost::PadRecord)+(bPhone?S47WeekPost::PadPhone:S47WeekPost::PadRadio);}
+FString FS47WeekCasePost::PadText(bool bPhone){return FString(S47Manus1(S47WeekPost::PadRecordNew,S47WeekPost::PadRecordOld))+(bPhone?S47WeekPost::PadPhone:S47WeekPost::PadRadio);}
 
 // ---------------------------------------------------------------- in the game
 FS47WeekCasePost::~FS47WeekCasePost(){Stop();}
@@ -186,11 +219,12 @@ void FS47WeekCasePost::Begin(const S47J::FObj& Saved)
  bDevBefore=false;DaleLines.Reset();DaleOwns=EDale::None;LastClock=-1;TryIn=0;Paced=0;HookSince=-1;SaidIn=0;bHailed=false;bOnGround=false;
  if(Saved.IsValid())UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: loaded %s"),*StateText());
 }
-void FS47WeekCasePost::Stop(){Clean(TEXT("stop"));}
+void FS47WeekCasePost::Stop(){Clean(TEXT("stop"));if(EndBeat)EndBeat->Stop();}
 FString FS47WeekCasePost::StateText() const
 {
  return FString::Printf(TEXT("%s, night %d (planned %d), outcome %s, %s gone day %d at %s%s%s"),FS47WeekCase::PhaseName(S.Phase),S.CaseNight,Post.Night,FS47WeekCase::OutcomeName(S.Outcome),
-  Post.Who.IsEmpty()?TEXT("nobody"):*Post.Who,Post.Gone,Post.Place.IsEmpty()?TEXT("no place"):*Post.Place,S.bForced?TEXT(", F10"):TEXT(""),S.bHeldForStory?TEXT(", held by the tiers or Story's minute"):TEXT(""));
+  Post.Who.IsEmpty()?TEXT("nobody"):*Post.Who,Post.Gone,Post.Place.IsEmpty()?TEXT("no place"):*Post.Place,S.bForced?TEXT(", F10"):TEXT(""),S.bHeldForStory?TEXT(", held by the tiers or Story's minute"):TEXT(""))
+  +(EndBeat?TEXT("; ")+EndBeat->StateText():FString()); // TOM-1127-02 (s47.case.Endings2)
 }
 FString FS47WeekCasePost::PlaceTitle() const
 {
@@ -246,7 +280,7 @@ bool FS47WeekCasePost::Recheck(int32 Night)
  if(Moved!=Post.Night)
  {
   UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: the big night moved to %d: the case moves from night %d to %d"),Big,Post.Night,Moved);
-  Post.Night=Moved;S.CaseNight=Moved;M->RequestAutosave();
+  S47WeekPost::ResetHookShift(S,Post,HookSince,Moved);M->RequestAutosave();
  }
  return true;
 }
@@ -310,11 +344,55 @@ void FS47WeekCasePost::Step(double Dt)
   const FS47WeekCase::FOut O=FS47WeekCase::StepState(S,P,In);
   if(S.Phase!=Was)UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: %s -> %s (%s) at %s, night %d"),FS47WeekCase::PhaseName(Was),FS47WeekCase::PhaseName(S.Phase),*O.Why,*S47Hap::ClockText(F->Clock()),In.Night);
   Apply(O,Was);
+  if(S47NightTally::OneTallyOn())
+  {
+   if(HoldsGround())
+   {
+    const int32 TallyNight=FS47FreeformSession::NightOf(F->Clock());
+    S47LoudSlots::TookOwn(S47LoudSlots::ESys::Spine,TallyNight,TEXT("weekcase:post"));
+    S47NightTally::Keep(S47LoudSlots::ESys::Spine,TallyNight,TEXT("weekcase:post"),true,S47NightTally::HoldS(S47LoudSlots::ESys::Spine));
+   }
+   else if(S47NightTally::Owns(S47LoudSlots::ESys::Spine,TEXT("weekcase:post")))
+    S47NightTally::End(S47LoudSlots::ESys::Spine,TEXT("weekcase:post"),TEXT("off the ground"));
+  }
   StepDale();
   StepHail();
   StepGround(F->Held()||M->ModalOpen()?0.:Dt);
  }
  else StepDale();
+ StepEndBeat(Dt);
+}
+
+// TOM-1127-02 (s47.case.Endings2): after its morning, what the way out left lies at the place by day (S47CaseEndBeat.h): the glass on
+// the walk, and the way out's own marks. Nothing is asked of the world until there is a morning done to show.
+void FS47WeekCasePost::StepEndBeat(double Dt)
+{
+ if(!EndBeat&&(!FS47CaseEndBeat::On()||!S.bMorning||S.Outcome==EOutcome::None))return;
+ if(!EndBeat)EndBeat=MakeShared<FS47CaseEndBeat>(M,true);
+ if(!EndBeat->Shown()&&EndBeat->MarkCount()==0&&(!S.bMorning||S.Outcome==EOutcome::None))return;
+ auto* F=M->Freeform.Get();
+ EndBeat->Step(F->Held()||M->ModalOpen()?0.:Dt,S,[this,F]
+ {
+  FS47CaseEndBeat::FSite Site;
+  if(const FS47EventPlace* Pl=F->EventPlaces&&!Post.Place.IsEmpty()?F->EventPlaces->Find(Post.Place):nullptr)
+  {
+   FVector Door;Site.bHere=F->EventPlaces->EntryNow(Pl->Id,Door);
+   Site.Area=FS47EventPlaces::AreaOf(*Pl);
+   // the door, and out from it to the ground in front where lights hang and marks are left
+   Site.Door=FVector2D(Pl->EntryX,Pl->EntryZ);
+   Site.Out=FVector2D(Pl->X-Pl->EntryX,Pl->Z-Pl->EntryZ);
+   // review: no front apart from its door: out is away from the room's middle through its door (both in the area, which only moves
+   // against the road's frame); with neither, FS47CaseEndBeat::CheckOut finds a way out whose ground holds, or lays nothing
+   FVector Mid,DoorMid,Normal;
+   if(Site.Out.Size()<.5&&!Pl->DoorKey.IsEmpty()&&S47CalicheAccess::RoomMiddle(Pl->DoorKey,Mid)&&S47CalicheAccess::DoorAt(Pl->DoorKey,DoorMid,Normal))
+   {
+    const FVector2D Away(DoorMid.X-Mid.X,DoorMid.Z-Mid.Z);
+    Site.Out=Away.Size()>.3?Away:FVector2D::ZeroVector;
+   }
+   else if(Site.Out.Size()<.5)Site.Out=FVector2D::ZeroVector;
+  }
+  return Site;
+ });
 }
 
 void FS47WeekCasePost::Keep(const FString& Id,const FString& Text,const FString& Toast)
@@ -363,16 +441,20 @@ void FS47WeekCasePost::Apply(const FS47WeekCase::FOut& O,EPhase Was)
  {
   // The telephone (or the radio) stops in the middle; then the knocking.
   if(bLoop&&M->Audio){M->Audio->Stop(S47WeekPost::SoundKey,.05f);bLoop=false;}
-  if(M->UI)M->UI->Thought(S47WeekPost::KnockThought,4.5f);
+  if(M->UI)M->UI->Thought(S47WeekPost::KnockThought(),4.5f);
   UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: phase two at %s"),*S47Hap::ClockText(F->Clock()));
  }
  if(O.bBreach)
  {
   FVector Door;double D=-1;
-  if(PlaceAt(Door,D)&&M->Audio)
+  if(PlaceAt(Door,D))
   {
-   S47ShedSound::Play(M,S47ShedSound::EKind::Splinter,Door+FVector(0,1.,0),1.f,1.1f,int32(S.CaseNight)%4);
-   FS47Sound B;B.Gain=.3f;B.At=Door+FVector(0,1.5,0);B.Dur=1.6f;M->Audio->Sfx(TEXT("alienRadio"),B);
+   if(M->Audio)
+   {
+    S47ShedSound::Play(M,S47ShedSound::EKind::Splinter,Door+FVector(0,1.,0),1.f,1.1f,int32(S.CaseNight)%4);
+    FS47Sound B;B.Gain=.3f;B.At=Door+FVector(0,1.5,0);B.Dur=1.6f;M->Audio->Sfx(TEXT("alienRadio"),B);
+   }
+   S47CaseShot::Offer(M,S47CaseShot::EKind::Door,S47WeekPost::DoorShotAt(Door),S.CaseNight,S47WeekPost::ShotTag); // CASE-SHOT-20261204 (N-11)
   }
   UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: phase three, the glass goes, at %s"),*S47Hap::ClockText(F->Clock()));
  }
@@ -447,6 +529,7 @@ void FS47WeekCasePost::Clean(const TCHAR* Why)
  if(bScriptsHeld){bScriptsHeld=false;FS47ScriptPlayer::Hold(TEXT("week_case_post"),false);}
  if(bRhythmBegan&&bWorld&&M->Rhythm)M->Rhythm->Ended(TEXT("week_case"),true);
  bRhythmBegan=false;bOnGround=false;
+ S47NightTally::End(S47LoudSlots::ESys::Spine,TEXT("weekcase:post"),Why);
  if(bWorld&&FCString::Strcmp(Why,TEXT("stop"))!=0)UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: cleaned up (%s)"),Why);
 }
 
@@ -530,14 +613,18 @@ void FS47WeekCasePost::Morning()
  if(Lines.IsEmpty()){MorningDone();return;}
  if(Dale(Lines,EDale::Morning))return;
  if(!FS47FieldRadio::InSaroBuilding(M)||!M->UI)return;
- M->UI->Toast(S.Outcome==EOutcome::A?FString(S47WeekPost::MorningSlipA):S47WeekPost::SlipOf(Lines),11);
+ M->UI->Toast(S.Outcome==EOutcome::A?FString(S47WeekPost::MorningSlipA()):S47WeekPost::SlipOf(Lines),11);
  MorningDone();
 }
 void FS47WeekCasePost::MorningDone()
 {
  auto* F=M->Freeform.Get();
  // A: a faint line on the land, as the shed's: no pay, nothing Ward counts.
- if(S.Outcome==EOutcome::A&&F)Keep(S47WeekPost::Key(TEXT("a"),S.CaseNight),S47WeekPost::FindingA,FString());
+ if(S.Outcome==EOutcome::A&&F)Keep(S47WeekPost::Key(TEXT("a"),S.CaseNight),S47WeekPost::FindingA(),FString());
+ // TOM-1127-02 (s47.case.Endings2): B to E leave their own record, as the shed's (s47.week.OutcomeTraces)
+ if(F&&FS47CaseEndBeat::On()&&FS47WeekCase::OutcomeTracesOn()&&!TraceText(S.Outcome).IsEmpty())Keep(TraceKey(S.Outcome,S.CaseNight),TraceText(S.Outcome),FString());
+ // TOM-1127-02 (s47.case.Endings): the case closes in words, with its one consequence, as the shed's (once: the morning is done once)
+ if(!S.bMorning)FS47WeekCase::CloseCase(M,S.Outcome,S.CaseNight,TEXT("The empty post in town"),TEXT("the empty post in town"),TEXT("post"));
  S.bMorning=true;
  UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: the morning after, way out %s"),FS47WeekCase::OutcomeName(S.Outcome));
  M->RequestAutosave();
@@ -565,23 +652,42 @@ TArray<FString> FS47WeekCasePost::MorningLines(EOutcome O)
  const auto Add=[&L](const auto& Arr){for(const TCHAR* T:Arr)L.Add(T);};
  switch(O)
  {
- case EOutcome::A:Add(S47WeekPost::MorningA);break;case EOutcome::B:Add(S47WeekPost::MorningB);break;case EOutcome::C:Add(S47WeekPost::MorningC);break;
+ case EOutcome::A:if(S47Manus1On())Add(S47WeekPost::MorningANew);else Add(S47WeekPost::MorningAOld);break;case EOutcome::B:Add(S47WeekPost::MorningB);break;case EOutcome::C:Add(S47WeekPost::MorningC);break;
  case EOutcome::D:Add(S47WeekPost::MorningD);break;case EOutcome::E:Add(S47WeekPost::MorningE);break;default:break;
  }
  return L;
 }
 TArray<FString> FS47WeekCasePost::HelpLines(){TArray<FString> L;for(const TCHAR* T:S47WeekPost::HelpLines)L.Add(T);return L;}
+FString FS47WeekCasePost::TraceText(EOutcome O)
+{
+ switch(O)
+ {
+ case EOutcome::B:return S47WeekPost::TraceB;
+ case EOutcome::C:return S47WeekPost::TraceC;
+ case EOutcome::D:return S47WeekPost::TraceD;
+ case EOutcome::E:return S47WeekPost::TraceE;
+ default:return FString();
+ }
+}
+FString FS47WeekCasePost::TraceKey(EOutcome O,int32 Night)
+{
+ const TCHAR* const Ways[]={TEXT("b"),TEXT("c"),TEXT("d"),TEXT("e")};
+ const int32 I=int32(O)-int32(EOutcome::B);
+ return I>=0&&I<4?S47WeekPost::Key(Ways[I],Night):FString();
+}
 TArray<FString> FS47WeekCasePost::AllWords()
 {
  TArray<FString> All;
  for(const TCHAR* T:S47WeekPost::HookLines)All.Add(T);
- All.Add(S47WeekPost::HookSlipWords);All.Add(S47WeekPost::NightCall);All.Add(S47WeekPost::NightDesk);All.Add(S47WeekPost::MorningSlipA);All.Add(S47WeekPost::FindingA);
+ All.Add(S47WeekPost::HookSlipWords);All.Add(S47WeekPost::NightCall);All.Add(S47WeekPost::NightDesk);All.Add(S47WeekPost::MorningSlipAOld);All.Add(S47WeekPost::FindingAOld);All.Add(S47WeekPost::MorningSlipANew);All.Add(S47WeekPost::FindingANew);
  for(const EOutcome O:{EOutcome::A,EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E})All.Append(MorningLines(O));
  All.Append(HelpLines());
  All.Add(S47WeekPost::HailFirst);All.Add(S47WeekPost::HailAgain);All.Add(S47WeekPost::HailGiveUp);
  All.Add(S47WeekPost::NightText(TEXT("The gas station"),true));
  All.Add(S47WeekPost::NightText(TEXT("The souvenir shop"),false));
- All.Add(PadText(true));All.Add(PadText(false));All.Add(S47WeekPost::PadToast);All.Add(S47WeekPost::NightToast);All.Add(S47WeekPost::KnockThought);
+ All.Add(PadText(true));All.Add(PadText(false));All.Add(S47WeekPost::PadToast);All.Add(S47WeekPost::NightToast);All.Add(S47WeekPost::KnockThoughtOld);All.Add(S47WeekPost::KnockThought());
+ for(const TCHAR* T:S47WeekPost::MorningAOld)All.Add(T);All.Add(FString(S47WeekPost::PadRecordOld)+S47WeekPost::PadPhone);
+ for(const EOutcome O:{EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E})All.Add(TraceText(O)); // TOM-1127-02 (s47.case.Endings2)
  return All;
 }
 
@@ -597,6 +703,7 @@ bool FS47WeekCasePost::DevStart(FString& Why)
  if(Use.Who.IsEmpty()){Why=TEXT("nobody is gone from a post: set up the empty post first");return false;}
  if(!bDevBefore){DevBefore=S;DevPost=Post;bDevBefore=true;}
  Clean(TEXT("F10 start"));
+ HookSince=-1;
  Post=Use;
  S=FS47WeekCase::FState();S.Phase=EPhase::Night;S.bForced=true;S.bDaleHook=S.bSlip=S.bNightCall=true;
  S.CaseNight=FS47FreeformSession::NightOf(F->Clock());Post.Night=S.CaseNight;
@@ -607,7 +714,7 @@ bool FS47WeekCasePost::DevStart(FString& Why)
 void FS47WeekCasePost::DevStop()
 {
  Clean(TEXT("F10 stop"));
- DaleLines.Reset();DaleOwns=EDale::None;
+ DaleLines.Reset();DaleOwns=EDale::None;HookSince=-1;
  if(bDevBefore){S=DevBefore;Post=DevPost;}else S=FS47WeekCase::FState();
  if(HoldsGround())S.Phase=EPhase::Night;
  bDevBefore=false;
@@ -750,6 +857,81 @@ bool FS47WeekCasePost::SelfTest(TArray<FString>& Lines)
    &&FS47WeekCase::RestBlockText(true).Contains(TEXT("place"))&&FS47WeekCase::RestBlockText(false).Contains(TEXT("shed")),TEXT("with no game nothing is held; the rest refused names this case's place, not the shed"));
   Check(FS47FreeformSession::ListedSaveKeys().Contains(TEXT("weekPost")),TEXT("weekPost is on the listed save keys"));
   Check(PadText(true).Contains(TEXT("rings"))&&!PadText(false).Contains(TEXT("rings"))&&!PadText(false).Contains(TEXT("phone"))&&PadText(false).Contains(TEXT("radio")),TEXT("the pad's words follow the place's own line"));
+  // TOM-1127-02 (s47.case.Endings2): B to E each leave a record of their own, a lead on the land like A's, never a night record,
+  // and none of their keys is A's, the night's or the pad's
+  bool bTraces=TraceText(EOutcome::A).IsEmpty()&&TraceText(EOutcome::None).IsEmpty()&&TraceKey(EOutcome::A,18).IsEmpty();
+  TSet<FString> Keys;Keys.Add(S47WeekPost::Key(TEXT("a"),18));Keys.Add(S47WeekPost::Key(TEXT("night"),18));Keys.Add(S47WeekPost::Key(TEXT("pad"),18));
+  TSet<FString> Texts;
+  for(const EOutcome O:{EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E})
+  {
+   const FString K=TraceKey(O,18);
+   bTraces&=!TraceText(O).IsEmpty()&&!Keys.Contains(K)&&FS47FreeformCases::LineForFinding(K)==FS47FreeformCases::LandLine&&!FS47Happenings::IsNightFinding(K);
+   Keys.Add(K);Texts.Add(TraceText(O));
+  }
+  Check(bTraces&&Texts.Num()==4,TEXT("ways out B to E each leave a record of their own the morning after, a lead on the land (s47.case.Endings2)"));
+ }
+ // Phase/state invariants, TierLets/PlanFor bounds, DevStart/DevStop guards, and Hook night-shift reset.
+ {
+  const FS47WeekCase::FPlan PT=PlanFor(7,18);
+  const double BreachedAt=FMath::Min(PT.ArriveAt+FMath::Clamp(PT.Phase2Len,30.,150.)*UsualRate/3600.,31.9);
+  Check(PT.ArriveAt>=S47NightTiers::GlimpseHour(18)&&FMath::IsNearlyEqual(PT.CallAt,PT.ArriveAt-.5)&&FMath::IsNearlyEqual(PT.CallUntil,PT.ArriveAt+.5)
+   &&PT.Phase1Auto>=270.&&PT.Phase1Auto<=330.&&PT.Phase2Len>=80.&&PT.Phase2Len<=100.
+   &&TierLets(PT.ArriveAt,UsualRate,PT,18)==S47NightTiers::Allows(ES47Allowed::Full,S47WeekPost::DayHour(BreachedAt),18),
+   TEXT("post plan hours, phase lengths, and TierLets agree with the night tiers"));
+
+  FS47WeekCasePost Dev(nullptr);
+  bool bPhases=true;
+  for(const EPhase Ph:{EPhase::Hook,EPhase::Day,EPhase::Night,EPhase::Phase1,EPhase::Phase2,EPhase::Phase3,EPhase::Out,EPhase::Done})
+  {
+   Dev.S=FState();Dev.S.Phase=Ph;Dev.S.CaseNight=18;Dev.S.bSettled=(Ph==EPhase::Out);
+   const bool bWantGround=(Ph==EPhase::Phase1||Ph==EPhase::Phase2||Ph==EPhase::Phase3);
+   const bool bWantPlace=(Ph==EPhase::Night);
+   const bool bWantNight=(Ph==EPhase::Day||Ph==EPhase::Night||Ph==EPhase::Phase1||Ph==EPhase::Phase2||Ph==EPhase::Phase3);
+   bPhases&=Dev.HoldsGround()==bWantGround&&Dev.HoldsPlace()==bWantPlace&&Dev.NightHolds(18,26.5)==bWantNight;
+   if(Ph==EPhase::Day)bPhases&=!Dev.NightHolds(18,18.);
+   if(Ph==EPhase::Out){Dev.S.bSettled=false;bPhases&=Dev.NightHolds(18,26.5);}
+  }
+  FString WhyNull;
+  Dev.S=FState();Dev.S.Phase=EPhase::Phase1;Dev.S.CaseNight=18;
+  const bool bRefusesNull=!Dev.DevStart(WhyNull)&&!WhyNull.IsEmpty();
+  Dev.DevBefore=FState();Dev.DevBefore.Phase=EPhase::Phase2;Dev.DevBefore.CaseNight=17;
+  Dev.DevPost=FPost();Dev.DevPost.Who=TEXT("attendant");Dev.DevPost.Place=TEXT("gas");Dev.DevPost.Gone=16;Dev.DevPost.Night=17;
+  Dev.bDevBefore=true;
+  Dev.S.Phase=EPhase::Phase3;Dev.S.CaseNight=18;Dev.Post=FPost();Dev.Post.Night=18;Dev.HookSince=12.;
+  Dev.DevStop();
+  const bool bRestored=Dev.Phase()==EPhase::Night&&Dev.S.CaseNight==17&&Dev.Post.Night==17&&Dev.Post.Who==TEXT("attendant")&&Dev.HookSince<0&&!Dev.bDevBefore;
+
+  FS47WeekCasePost Shift(nullptr);
+  Shift.Post.Who=TEXT("attendant");Shift.Post.Place=TEXT("gas");Shift.Post.Gone=17;Shift.Post.Back=21;Shift.Post.Night=18;
+  Shift.S.Phase=EPhase::Hook;Shift.S.CaseNight=18;Shift.S.bDaleHook=true;Shift.S.bSlip=true;Shift.S.bNightCall=true;Shift.HookSince=25.;
+  const int32 Moved=PlanNight(3,Shift.Post.Gone,Shift.Post.Back,18,17+1);
+  S47WeekPost::ResetHookShift(Shift.S,Shift.Post,Shift.HookSince,Moved);
+  FIn AtMoved;AtMoved.Night=Moved-1;AtMoved.Hour=9.;AtMoved.BigNight=AnchorFor(Moved,Moved-1);AtMoved.Rate=14.67;AtMoved.Dt=0;
+  const FOut HookMoved=FS47WeekCase::StepState(Shift.S,PlanFor(3,Moved),AtMoved);
+  const bool bHookReset=Moved!=18&&Moved>=FirstNight&&Moved<=LastNight&&Shift.Post.Night==Moved&&Shift.S.CaseNight==Moved
+   &&Shift.S.Phase==EPhase::Hook&&!Shift.S.bDaleHook&&!Shift.S.bSlip&&!Shift.S.bNightCall&&Shift.HookSince<0&&HookMoved.bDaleHook;
+  Check(bPhases&&bRefusesNull&&bRestored&&bHookReset,
+   TEXT("all post phases keep hold/night invariants, DevStart refuses without Freeform, DevStop restores prior state, and Hook night shifts reset hook/slip flags"));
+ }
+ // CASE-SHOT-20261204 (N-11) / PLAN-CHECK-2: Week 3 breach camera grab aim, per-case book tag, and reduced-motion / driving gates.
+ {
+  const FVector Shot=S47WeekPost::DoorShotAt(FVector(10.,0.,20.));
+  S47CaseShot::FBook Book;
+  const bool bTag=FCString::Strcmp(S47WeekPost::ShotTag,TEXT("post"))==0&&S47CaseShot::FreeFor(Book,S47CaseShot::EKind::Door,18,S47WeekPost::ShotTag);
+  S47CaseShot::Use(Book,S47CaseShot::EKind::Door,18,S47WeekPost::ShotTag);
+  const bool bOnce=!S47CaseShot::FreeFor(Book,S47CaseShot::EKind::Door,18,S47WeekPost::ShotTag)&&S47CaseShot::FreeFor(Book,S47CaseShot::EKind::Door,18,TEXT("shed"));
+  S47CaseShot::FIn Clear;Clear.DistM=12.;
+  const TCHAR* Why=TEXT("");
+  const bool bClear=S47CaseShot::Decide(Clear,Why);
+  S47CaseShot::FIn Reduced=Clear;Reduced.bHeadMotion=false;
+  const bool bReduced=!S47CaseShot::Decide(Reduced,Why);
+  S47CaseShot::FIn NoMoments=Clear;NoMoments.bMoments=false;
+  const bool bNoMoments=!S47CaseShot::Decide(NoMoments,Why);
+  S47CaseShot::FIn Driving=Clear;Driving.bDriving=true;
+  const bool bDriving=!S47CaseShot::Decide(Driving,Why);
+  const bool bSafeNull=!S47CaseShot::Offer(nullptr,S47CaseShot::EKind::Door,Shot,18,S47WeekPost::ShotTag);
+  Check(Shot.Equals(FVector(10.,1.2,20.))&&bTag&&bOnce&&bClear&&bReduced&&bNoMoments&&bDriving&&bSafeNull,
+   TEXT("week three case shot aims 1.2 m above the door, keeps its own post book once per night, and gates on reduced motion, camera moments, and driving"));
  }
  // The words: clean, no names, no brands, no Story's number or clock, and nothing of what it is before it.
  {

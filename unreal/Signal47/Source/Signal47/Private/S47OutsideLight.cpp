@@ -1,5 +1,6 @@
 #include "S47OutsideLight.h"
 #include "S47CalicheAccess.h"
+#include "S47FarmHouseV2.h"
 #include "S47Main.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
@@ -20,6 +21,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/GarbageCollection.h"
 #include "UObject/UObjectIterator.h"
+#include "S47Atmos.h"
 
 float GS47FloodFogDistance=-1.f;
 float GS47FloodFogPhase=-1.f;
@@ -48,11 +50,23 @@ namespace
  TAutoConsoleVariable<float> CvDustSize(TEXT("s47.flood.DustSize"),.9f,TEXT("A mote's side in cm."));
  TAutoConsoleVariable<int32> CvDouse(TEXT("s47.flood.Douse"),1,TEXT("The room's own lamps go out while it lasts."));
 
+ TAutoConsoleVariable<float> CvCinemaCold(TEXT("s47.flood.CinemaCold"),1.f,TEXT("T16-14 v3: how much colder the massive light is inside the Plaza cinema (0 to 1): steel blue, red and green pulled down. 0: the same pale blue-white as everywhere (d181)."));
+ TAutoConsoleVariable<float> CvWindowReach(TEXT("s47.flood.WindowReach"),7.f,TEXT("T16-14: the old farmhouse's windows (V2, 0.9 m wide) are tried first, by a ray from the player through each glass, when the player is within this many metres of one. 0: only the ring's search, as before."));
+
  constexpr double DustHalfX=5.5,DustHalfY=1.5,DustHalfZ=5.5;
  constexpr double LampReachM=14,DustRoomM=14;
  constexpr int32 DustTracesPerFrame=40;
 
  double Wrap(double V,double Half){const double Span=Half*2;return V-Span*FMath::FloorToDouble((V+Half)/Span);}
+ // Nothing solid between, either way (a window's glass has no collision; a pane seen from one side only is still found from the other).
+ bool ClearLine(UWorld* World,const FCollisionQueryParams& Query,const FVector& Try,const FVector& Chest)
+ {
+  const FVector Start=S47Three::ToUE(Try),End=S47Three::ToUE(Chest);
+  FHitResult Hit;
+  if(World->LineTraceSingleByChannel(Hit,Start,End,ECC_Visibility,Query)&&Hit.Distance<FVector::Dist(Start,End)-30.)return false;
+  if(World->LineTraceSingleByChannel(Hit,End,Start,ECC_Visibility,Query)&&Hit.Distance<FVector::Dist(Start,End)-30.)return false;
+  return true;
+ }
  bool LiveEnough(US47Main* Main){return !IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(Main)&&!Main->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed);}
 }
 
@@ -69,24 +83,80 @@ FVector FS47OutsideLight::Swept(const FVector& From,const FVector& Aim,double Se
  return From+Side*(Reach*FMath::Sin(Seconds*.42))+FVector(0,1,0)*(Reach*.35*FMath::Sin(Seconds*.29+1.));
 }
 
+FLinearColor FS47OutsideLight::ColdFor(const FVector& Chest,const FLinearColor& Base)
+{
+ const float K=FMath::Clamp(CvCinemaCold.GetValueOnGameThread(),0.f,1.f);
+ FString Id;FVector Here,Cinema;
+ if(K<=0.f||!S47CalicheAccess::RoomAt(Chest,Id)||!S47CalicheAccess::RoomMiddle(Id,Here)||!S47CalicheAccess::RoomMiddle(TEXT("Cinema"),Cinema)||FVector::DistSquared(Here,Cinema)>1.)return Base;
+ const FLinearColor Cold(Base.R*.62f,Base.G*.8f,FMath::Min(1.f,Base.B*1.08f),Base.A);
+ return FMath::Lerp(Base,Cold,K);
+}
+
 bool FS47OutsideLight::FindWayIn(US47Main* Main,const FVector& Chest,FVector& OutFrom)
 {
  if(!Main||!Main->Web||!Main->Web->GetWorld())return false;
  UWorld* World=Main->Web->GetWorld();
  const FCollisionQueryParams Query(SCENE_QUERY_STAT(S47OutsideLightWayIn),true);
+ // The old farmhouse since its model swap (V2): its windows are 0.9 m wide, which the ring's 15 degree steps miss at 14 m (v1's were 1.8 m
+ // and the old box's plan was what the search was tried on). So a ray from the chest through each real glass on its own storey first, the
+ // source out along it, aimed through the glass's upper part so the shaft comes down a little.
+ const float WinReach=CvWindowReach.GetValueOnGameThread();
+ if(WinReach>0.f&&Main->Web->Area()==TEXT("saro")&&S47FarmHouseV2::Has())
+ {
+  const FVector Frame(-24,0,300); // the house's place in the SARO area (S47FarmHouse.cpp SaroFrame)
+  for(const FString& Name:S47FarmHouseV2::WindowNames())
+  {
+   S47FarmHouseV2::FWindowSpot Sp;
+   if(!S47FarmHouseV2::WindowSpot(Name,Sp)||!Sp.bReal)continue;
+   const FVector Glass=Sp.Glass+Frame;
+   if(FMath::Abs(Glass.Y-Chest.Y)>2.2||FVector2D::Distance(FVector2D(Glass.X,Glass.Z),FVector2D(Chest.X,Chest.Z))>WinReach)continue;
+   const FVector Through=Glass+FVector(0,Sp.Height*.3,0);
+   const FVector Dir=(Through-Chest).GetSafeNormal();
+   if(FVector::DotProduct(Dir,Sp.Outward)<.3)continue;
+   for(const double Dist:{14.,20.,28.})
+   {
+    const FVector Try=Through+Dir*Dist;
+    if(Try.Y<Chest.Y+.8||!ClearLine(World,Query,Try,Chest))continue;
+    OutFrom=Try;
+    return true;
+   }
+  }
+ }
  for(const double Dist:{20.,14.,28.})for(const double Up:{7.,4.5,2.5,10.})for(int32 I=0;I<24;++I)
  {
   const double A=I*UE_DOUBLE_PI/12+.13;
   const FVector Try=Chest+FVector(FMath::Cos(A)*Dist,Up,FMath::Sin(A)*Dist);
-  const FVector Start=S47Three::ToUE(Try),End=S47Three::ToUE(Chest);
-  FHitResult Hit;
-  if(World->LineTraceSingleByChannel(Hit,Start,End,ECC_Visibility,Query)&&Hit.Distance<FVector::Dist(Start,End)-30.)continue;
-  if(World->LineTraceSingleByChannel(Hit,End,Start,ECC_Visibility,Query)&&Hit.Distance<FVector::Dist(Start,End)-30.)continue;
+  if(!ClearLine(World,Query,Try,Chest))continue;
   OutFrom=Try;
   return true;
  }
  return false;
 }
+
+bool FS47OutsideLight::FindWayInToward(US47Main* Main,const FVector& Chest,const FVector& Toward,double MaxOffDeg,double Far,FVector& OutFrom)
+{
+ if(!Main||!Main->Web||!Main->Web->GetWorld())return false;
+ const FVector Level(Toward.X,0,Toward.Z);
+ if(Level.SizeSquared()<1e-8)return FindWayIn(Main,Chest,OutFrom);
+ UWorld* World=Main->Web->GetWorld();
+ const FCollisionQueryParams Query(SCENE_QUERY_STAT(S47OutsideLightWayIn),true);
+ const double A0=FMath::Atan2(Level.Z,Level.X),Dist0=FMath::Max(8.,Far);
+ constexpr double StepDeg=7.5;
+ const int32 Steps=FMath::Clamp(FMath::FloorToInt(FMath::Max(0.,MaxOffDeg)/StepDeg),0,24);
+ // Straight that way first, then a step to either side and further: the windows that face it, nearest the true bearing first.
+ for(const double Dist:{Dist0,Dist0*.75,Dist0*1.25})for(const double Up:{6.,3.5,9.})for(int32 I=0;I<=2*Steps;++I)
+ {
+  const int32 Off=(I+1)/2*(I%2?1:-1);
+  const double A=A0+FMath::DegreesToRadians(StepDeg*Off);
+  const FVector Try=Chest+FVector(FMath::Cos(A)*Dist,Up,FMath::Sin(A)*Dist);
+  if(!ClearLine(World,Query,Try,Chest))continue;
+  OutFrom=Try;
+  return true;
+ }
+ return false;
+}
+
+float FS47OutsideLight::OutsideShafts(){return 1.f;}
 
 void FS47OutsideLight::Hold(const TCHAR* Name,float Want)
 {
@@ -97,10 +167,12 @@ void FS47OutsideLight::Hold(const TCHAR* Name,float Want)
  V->Set(Want,ECVF_SetByGameOverride);
 }
 
-void FS47OutsideLight::Acquire(const FVector& Aim)
+void FS47OutsideLight::Acquire(const FFrame& Frame)
 {
+ const FVector& Aim=Frame.Aim;
  ++ShownNow;
- Hold(TEXT("r.LocalFogVolume.GlobalStartDistance"),CvAirStart.GetValueOnGameThread());
+ if(S47Atmos::StartOwnerOn())S47Atmos::ClaimStart(TEXT("outside light"),CvAirStart.GetValueOnGameThread(),this);
+ else Hold(TEXT("r.LocalFogVolume.GlobalStartDistance"),CvAirStart.GetValueOnGameThread());
  if(M->Web&&M->Web->GetGraphicsSettings().Fog==2)
  {
   if(CvGridPixel.GetValueOnGameThread()>0)Hold(TEXT("r.VolumetricFog.GridPixelSize"),float(CvGridPixel.GetValueOnGameThread()));
@@ -109,9 +181,11 @@ void FS47OutsideLight::Acquire(const FVector& Aim)
  if(CvHistory.GetValueOnGameThread()>=0)Hold(TEXT("r.VolumetricFog.HistoryWeight"),CvHistory.GetValueOnGameThread());
  GS47FloodFogDistance=CvFogDistance.GetValueOnGameThread();GS47FloodFogPhase=CvFogPhase.GetValueOnGameThread();bFogAsked=true;
  if(M->Web)M->Web->RefreshFog();
- if(CvDouse.GetValueOnGameThread()==0)return;
+ // T16-14: a visit held off with the lights on, or the big night with its own power: the lamps are not this light's to put out.
+ if(CvDouse.GetValueOnGameThread()==0||Frame.bKeepLamps)return;
+ bDoused=true;
  S47CalicheAccess::SetLampLevel(0);
- if(M->SaroNight&&M->SaroNight->Power&&M->Web&&M->Web->Area()==TEXT("saro")&&!M->SaroNight->Power->Out()){M->SaroNight->Power->Cut();bPowerCut=true;}
+ if(!Frame.bKeepPower&&M->SaroNight&&M->SaroNight->Power&&M->Web&&M->Web->Area()==TEXT("saro")&&!M->SaroNight->Power->Out()){M->SaroNight->Power->Cut();bPowerCut=true;}
  // Whatever is lit near the room by its own lamp, however it is driven: the flashlight stays with the player.
  UWorld* World=M->Web?M->Web->GetWorld():nullptr;
  const FVector Here=S47Three::ToUE(Aim);
@@ -127,13 +201,15 @@ void FS47OutsideLight::Acquire(const FVector& Aim)
 
 void FS47OutsideLight::Release()
 {
+ S47Atmos::ReleaseStart(TEXT("outside light"),this);
  for(const FHeld& H:HeldCvars)if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(*H.Name))V->Set(H.Was,ECVF_SetByGameOverride);
  HeldCvars.Reset();
  ShownNow=FMath::Max(0,ShownNow-1);
  if(bFogAsked){GS47FloodFogDistance=-1.f;GS47FloodFogPhase=-1.f;bFogAsked=false;if(M&&M->Web)M->Web->RefreshFog();}
  for(const auto& Weak:Doused)if(ULightComponent* L=Weak.Get()){L->bAffectsWorld=true;L->MarkRenderStateDirty();}
  Doused.Reset();
- if(CvDouse.GetValueOnGameThread()!=0)S47CalicheAccess::SetLampLevel(1);
+ if(bDoused)S47CalicheAccess::SetLampLevel(1);
+ bDoused=false;
  if(bPowerCut&&M&&M->SaroNight&&M->SaroNight->Power)M->SaroNight->Power->Restore();
  bPowerCut=false;
 }
@@ -200,7 +276,7 @@ bool FS47OutsideLight::EnsureParts()
 
 void FS47OutsideLight::StepCore(const FFrame& Frame)
 {
- const double Radius=CvCore.GetValueOnGameThread();
+ const double Radius=Frame.bNoCore?0.:CvCore.GetValueOnGameThread();
  const float K=float(FMath::Clamp(Frame.K,0.,1.5));
  const FVector At=S47Three::ToUE(Frame.From);
  FVector Eye=At+FVector(1000,0,-500);
@@ -281,8 +357,9 @@ void FS47OutsideLight::Show(const FFrame& Frame)
  if(!bShown)
  {
   bShown=true;
-  Acquire(Frame.Aim);
+  Acquire(Frame);
  }
+ else if(S47Atmos::StartOwnerOn())S47Atmos::ClaimStart(TEXT("outside light"),CvAirStart.GetValueOnGameThread(),this);
  USpotLightComponent* L=Spot.Get();
  const FVector FromUE=S47Three::ToUE(Frame.From),AimUE=S47Three::ToUE(Frame.Aim);
  const float Reach=float(FVector::Dist(FromUE,AimUE)+2500.);
@@ -324,8 +401,12 @@ void FS47OutsideLight::SetAir(double K,const FVector& At,const FLinearColor& Alb
  // A room's own measure: wide enough for any room a player stands in, and no higher than a ceiling and a little.
  F->SetWorldScale3D(bRoom?FVector(2.4,2.4,.72):FVector(1.5,1.5,.5));
  const bool bOwnHaze=M->Web->Area()==TEXT("saro");
- F->SetRadialFogExtinction(float(K*(!bRoom?1.1f:bOwnHaze?CvAirRadial.GetValueOnGameThread():CvAirTown.GetValueOnGameThread())));
- F->SetHeightFogExtinction(float(K*(bRoom?CvAirHeight.GetValueOnGameThread():.7f)));
+ const float RadK=bRoom?S47Atmos::PocketMaskGain():1.f; // (a room's radial air times s47.fog.PocketMask.Gain: designed for the product of coverages)
+ F->SetRadialFogExtinction(float(K*(!bRoom?1.1f:bOwnHaze?CvAirRadial.GetValueOnGameThread():CvAirTown.GetValueOnGameThread())*RadK));
+ float HeExt=float(K*(bRoom?CvAirHeight.GetValueOnGameThread():.7f)),HeFall=320.f;
+ // FOG-MORE5 (s47.fog.PocketMask): a room's .15 radial * .03 height of the two coverages was a few thousandths; its height mode is now an even mask, the radial air sets it
+ if(bRoom){S47Atmos::PocketHeightMask(HeExt,320.f,HeExt,HeFall,TEXT("room air under the flood"));}
+ F->SetHeightFogExtinction(HeExt);if(!FMath::IsNearlyEqual(F->HeightFogFalloff,HeFall,.5f))F->SetHeightFogFalloff(HeFall);
  F->SetFogAlbedo(Albedo);
  F->SetVisibility(K>.002);
 }
@@ -342,7 +423,12 @@ void FS47OutsideLight::Stop()
   if(auto* C=Halo.Get())C->DestroyComponent();
   if(auto* C=Dust.Get())C->DestroyComponent();
  }
- else{bShown=false;GS47FloodFogDistance=-1.f;GS47FloodFogPhase=-1.f;}
+ else
+ {
+  if(bShown)ShownNow=FMath::Max(0,ShownNow-1);
+  bShown=false;GS47FloodFogDistance=-1.f;GS47FloodFogPhase=-1.f;
+  S47Atmos::ReleaseStart(TEXT("outside light"),this);
+ }
  Spot.Reset();Air.Reset();Core.Reset();Halo.Reset();Dust.Reset();CoreMid.Reset();HaloMid.Reset();DustMid.Reset();
- DustSeed.Reset();DustMoved.Reset();DustLit.Reset();HeldCvars.Reset();Doused.Reset();bPartsTried=false;bPowerCut=false;bFogAsked=false;
+ DustSeed.Reset();DustMoved.Reset();DustLit.Reset();HeldCvars.Reset();Doused.Reset();bPartsTried=false;bPowerCut=false;bFogAsked=false;bDoused=false;
 }

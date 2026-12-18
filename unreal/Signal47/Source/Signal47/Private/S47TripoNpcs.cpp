@@ -1,8 +1,10 @@
 #include "S47TripoNpcs.h"
+#include "S47TownRemodel.h"
 #include "S47TripoNpcsTest.h"
 
 #include "S47Main.h"
 #include "S47Night.h"
+#include "S47NpcTalk.h"
 #include "S47Glimpses.h"
 #include "S47Herd.h"
 #include "S47Story.h"
@@ -21,6 +23,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "CollisionQueryParams.h"
 #include "Misc/CommandLine.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TripoNpcs, Log, All);
@@ -77,6 +80,7 @@ namespace
  }
 }
 
+
 struct FS47TripoNpcs::FState
 {
  struct FSlot
@@ -89,12 +93,16 @@ struct FS47TripoNpcs::FState
   TWeakObjectPtr<USceneComponent> RigRoot;
   bool bSeated = false; // the figure is a seated one (roles.json): it sits wherever it is put
   double SeatLowerCm = 0; // a seated one: how far the rig goes down to have its hips where the bake had them
+  bool bSaidSeated = false; // Earl: where his body ended up was logged for this spell in the chair
  };
  TArray<FSlot> Slots;
  TWeakObjectPtr<UStaticMeshComponent> Radio;
  struct FCow { int32 Herd=0, Index=0; TWeakObjectPtr<UStaticMeshComponent> Mesh; };
  TArray<FCow> Cows;
  bool bCowsBuilt=false;
+ // BENCH-FLOAT-20261127: the three nodes' own places as the export had them (local to the town group), the ground found and when.
+ struct FBenchNode { int32 Node = -1; FVector Home = FVector::ZeroVector; };
+ FBenchNode BenchNodes[3]; bool bBenchSeen = false; double BenchGroundY = 0, DayGroundY = 0; int32 BenchFrame = -1000; bool bBenchTraced = false, bBenchLogged = false;
 };
 
 FS47TripoNpcs::FS47TripoNpcs(US47Main* InM) : State(MakeUnique<FState>()), M(InM)
@@ -124,6 +132,7 @@ void FS47TripoNpcs::Build()
   C->SetCollisionProfileName(TEXT("NoCollision")); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   C->SetCollisionResponseToAllChannels(ECR_Ignore); C->SetGenerateOverlapEvents(false);
   C->SetCanEverAffectNavigation(false); C->SetCastShadow(true);
+  if (S47NpcDecals::Off()) C->SetReceivesDecals(false);
   C->SetVisibility(false); C->RegisterComponent(); return C;
  };
  for (const TCHAR* Role : Roles)
@@ -221,6 +230,55 @@ void FS47TripoNpcs::Update()
   Place(Slot, O.LocalToWorld(Offset), O.WorldQuaternion() * S47Three::Euler(0, bFlip ? PI : 0, 0), O.Shown());
   Mask(NodeComponent(O));
  };
+ // BENCH-FLOAT-20261127: bench, old figure and hit box onto the ground; her feet at the ground (BenchFeetY, three-space y).
+ double BenchFeetY = std::numeric_limits<double>::quiet_NaN();
+ {
+  FState& St = *State;
+  if (!St.bBenchSeen)
+  {
+   const TCHAR* Paths[3] = { TEXT("world.town.proxies.bench"), TEXT("world.town.woman"), TEXT("world.town.proxies.woman") };
+   for (int32 K = 0; K < 3; ++K) { const FS47Obj O = W->Obj(Paths[K]); if (O) { St.BenchNodes[K].Node = O.I; St.BenchNodes[K].Home = W->Node(O.I) ? W->Node(O.I)->P : FVector::ZeroVector; } }
+   St.bBenchSeen = St.BenchNodes[0].Node >= 0 && St.BenchNodes[1].Node >= 0;
+  }
+  if (St.bBenchSeen && TownGroup)
+  {
+   const FVector Bench = St.BenchNodes[0].Home, Parent = TownGroup.WorldPosition();
+   const double BenchX = Parent.X + Bench.X, BenchZ = Parent.Z + Bench.Z, BoxHalf = .40, ExportedGround = Parent.Y + Bench.Y - BoxHalf;
+   constexpr bool bOn = true;
+   double G = ExportedGround;
+   if (bOn)
+   {
+    // The day's own ground first; a trace down at the bench's spot (lowest hit within half a metre of it: the pavement, not the bench top)
+    // refines it once the ground's collision is in, and is looked for again every few seconds while it is not.
+    G = S47TownDay::GroundHeight(M, BenchX, BenchZ); St.DayGroundY = G;
+    const int32 Frame = int32(GFrameCounter);
+    if (!St.bBenchTraced && Frame - St.BenchFrame > 120)
+    {
+     St.BenchFrame = Frame;
+     TArray<FHitResult> Hits; FCollisionQueryParams Query(SCENE_QUERY_STAT(S47BenchGround), false);
+     if (UWorld* World = W->GetWorld())
+      if (World->LineTraceMultiByChannel(Hits, S47Three::ToUE(FVector(BenchX, G + .6, BenchZ)), S47Three::ToUE(FVector(BenchX, G - .5, BenchZ)), ECC_Visibility, Query))
+      {
+       double Low = TNumericLimits<double>::Max();
+       for (const FHitResult& H : Hits) if (H.bBlockingHit) Low = FMath::Min(Low, S47Three::ToThree(H.ImpactPoint).Y);
+       if (Low < TNumericLimits<double>::Max()) { St.BenchGroundY = Low; St.bBenchTraced = true; }
+      }
+    }
+    if (St.bBenchTraced && FMath::Abs(St.BenchGroundY - G) < .12) G = St.BenchGroundY; // (a hit further off is the bench's or her own)
+    if (!FMath::IsFinite(G) || FMath::Abs(G - ExportedGround) > 1.0) G = ExportedGround; // (NaN, or a remodelled floor nearby: as the export had it)
+   }
+   const double Drop = G - ExportedGround; // negative: the ground is lower than the export had it
+   for (int32 K = 0; K < 3; ++K)
+    if (St.BenchNodes[K].Node >= 0) W->SetPosition(St.BenchNodes[K].Node, St.BenchNodes[K].Home + FVector(0, bOn ? Drop : 0., 0));
+   if (bOn) BenchFeetY = G;
+   if (bOn != St.bBenchLogged)
+   {
+    St.bBenchLogged = bOn;
+    UE_LOG(LogS47TripoNpcs, Display, TEXT("S47: bench ground: %s; the export's ground y %.3f, the town's %.3f (%s; day %.3f, trace %.3f), the bench and the woman moved %+.3f m"), bOn ? TEXT("on") : TEXT("off"), ExportedGround, G,
+     St.bBenchTraced ? TEXT("traced") : TEXT("the day's ground"), St.DayGroundY, St.BenchGroundY, bOn ? Drop : 0.);
+   }
+  }
+ }
  const bool bPlay = M->Mode == US47Main::EMode::Play;
  for (auto& Slot : State->Slots)
  {
@@ -228,14 +286,30 @@ void FS47TripoNpcs::Update()
   const FString& R = Slot.Role; Slot.bBound = false; C->SetVisibility(false);
   if (R == TEXT("patron")) OnObject(Slot, TEXT("world.diner.objs.driver"), FVector(0,.28,0), true);
   else if (R == TEXT("nora")) OnObject(Slot, TEXT("world.room6.objs.nora"), FVector::ZeroVector, true);
-  else if (R == TEXT("radio_woman")) OnObject(Slot, TEXT("world.town.woman"), FVector(0,.12,.02), true);
+  else if (R == TEXT("radio_woman"))
+  {
+   // BENCH-FLOAT-20261127: with the ground found her feet are on it (the seat's .12 m was the old figure's, not the bake's)
+   if (const FS47Obj O = W->Obj(TEXT("world.town.woman")); O && !FMath::IsNaN(BenchFeetY))
+   {
+    FVector At = O.LocalToWorld(FVector(0, .12, .02)); At.Y = BenchFeetY;
+    Place(Slot, At, O.WorldQuaternion() * S47Three::Euler(0, PI, 0), O.Shown()); Mask(NodeComponent(O));
+   }
+   else OnObject(Slot, TEXT("world.town.woman"), FVector(0,.12,.02), true);
+  }
   else if (R == TEXT("souvenir_man"))
   {
    const FS47Obj O = W->Obj(TEXT("world.town.smoker"));
    if (O)
    {
     const FVector At = O.LocalToWorld(FVector::ZeroVector); const FQuat Q = O.WorldQuaternion() * S47Three::Euler(0, PI, 0);
+    // Refresh the legacy trace mask once when the replacement takes over.
+    // Preserve the schedule's visibility and the independent talk target.
+    const auto* Body = O.I == 1487 ? W->Node(1490) : nullptr;
+    auto* Part = Body && Body->Parent == O.I ? Cast<UPrimitiveComponent>(Body->Comp.Get()) : nullptr;
+    const bool FirstMask = Part && Part->bRenderInMainPass;
     Mask(NodeComponent(O));
+    if (FirstMask && !Part->bRenderInMainPass)
+     if (const auto* Original = W->Node(O.I)) W->SetVisible(O.I, Original->bVis);
     if (!Daily(Slot, At, Q, TownGroup.Shown())) Place(Slot, At, Q, O.Shown());
    }
   }
@@ -249,15 +323,28 @@ void FS47TripoNpcs::Update()
   else if (R == TEXT("waitress"))
   {
    const FS47Obj Old = W->Obj(TEXT("world.diner.objs.waitress"));
-   // A spare mannequin by the kitchen has no dialogue proxy. The working
-   // MetaHuman remains the waitress at the counter.
-   if (Old && DinerInterior)
+   // WAITRESS-ONE / SISTERS-20261124 (Tom: "the lady in blue is the waitress"; "a twin with another name on the night shift"). In
+   // Freeform this figure, animated and on the day's plan, is the Mesa's waitress at every hour: Darlene by day on her walk
+   // (S47TownDay's "cook" key), and her twin Marlene on the night shift (S47TownDay "mesa_waitress", on only once Darlene is out of
+   // sight, never swapped in the player's sight) standing at the hatch where the old figure stood. One look, one talk box (S47NpcTalk).
+   const bool bNight = M->IsFreeform() && S47TownDay::NightSister();
+   if (M->IsFreeform() && Old) { Mask(NodeComponent(Old)); Mask(NodeComponent(W->Obj(TEXT("world.diner.objs.waitressHead")))); }
+   if (Old && DinerInterior && bNight)
+   {
+    const FVector At = Old.WorldPosition();
+    const FS47Obj Counter = W->Obj(TEXT("world.diner.proxies.counter"));
+    const FVector To = Counter ? Counter.WorldPosition() - At : FVector(1, 0, 0);
+    Place(Slot, At, S47Three::Euler(0, FMath::Atan2(To.X, To.Z), 0), DinerInterior.Shown());
+   }
+   else if (Old && DinerInterior)
    {
     const FVector At = Old.WorldPosition() + FVector(.03,0,-2.40); const FQuat Q = S47Three::Euler(0,PI/2,0);
-    if (!Daily(Slot, At, Q, DinerInterior.Shown())) Place(Slot, At, Q, DinerInterior.Shown());
+    // CALICHE-HOMELIFE-20261122 (s47.town.WalkHome): the cook out of the diner on her way home is drawn with the town, not the diner's inside
+    const bool bArea = DinerInterior.Shown() || (TownGroup.Shown() && S47TownDay::Outdoors(TEXT("waitress")));
+    if (!Daily(Slot, At, Q, bArea)) Place(Slot, At, Q, DinerInterior.Shown());
    }
   }
-  else if (R == TEXT("attendant"))
+  else if (R == TEXT("attendant") && !M->Midnight)
   {
    const FS47Obj Window = W->Obj(TEXT("world.town.proxies.gasWindow"));
    const FS47Obj Door = W->Obj(TEXT("world.town.proxies.gasDoor"));
@@ -283,7 +370,11 @@ void FS47TripoNpcs::Update()
     // in the player's sight); otherwise the Night Line's hours as before.
     bool bOnAir=M->Story && S47Timeline::EarlOnDuty(M->Story->Clock());
     if (bool bDay=false; S47TownDay::Present(TEXT("earl"),bDay)) bOnAir=bDay;
-    Place(Slot,FVector(8022.8,Floor+.585-.5741413869501052,2037.55),S47Three::Euler(0,-PI/2,0),TownGroup.Shown() && bOnAir);
+    FVector Seat(8022.8,Floor+.585-.5741413869501052,2037.55);double Turn=-PI/2;
+    // TOWN-REMODEL-20261118: in the rebuilt station his chair is where its contract has it (air_seat), turned to what it faces.
+    // (its floor too, the control room's own, not the old studio door proxy's: the same height today, but the old studio's no longer)
+    if(FVector At,Face;S47TownRemodel::Point(TEXT("radio"),TEXT("air_seat"),At,&Face)){Seat=FVector(At.X,At.Y+.585-.5741413869501052,At.Z);Turn=FMath::Atan2(Face.X-At.X,Face.Z-At.Z);}
+    Place(Slot,Seat,S47Three::Euler(0,Turn,0),TownGroup.Shown() && bOnAir);
    }
   }
   else if (R == TEXT("deputy"))
@@ -350,6 +441,7 @@ void FS47TripoNpcs::Update()
       W->AddInstanceComponent(Cow); Cow->SetMobility(EComponentMobility::Movable); Cow->SetupAttachment(W->GetRootComponent());
       Cow->SetStaticMesh(C->GetStaticMesh()); Cow->SetCollisionProfileName(TEXT("NoCollision"));
       Cow->SetGenerateOverlapEvents(false); Cow->SetCanEverAffectNavigation(false); Cow->SetCastShadow(true);
+      if (S47NpcDecals::Off()) Cow->SetReceivesDecals(false);
       Cow->SetVisibility(false); Cow->RegisterComponent(); State->Cows.Add({H,I,Cow});
      }
    }
@@ -395,11 +487,33 @@ void FS47TripoNpcs::Update()
   FTransform T = C->GetComponentTransform(); T.SetScale3D(FVector::OneVector);
   if (Slot.bSeated) T.AddToTranslation(FVector(0, 0, -Slot.SeatLowerCm));
   RigRoot->SetWorldTransform(T);
-  FS47ClipPose Clip; Clip.bVisible = C->IsVisible() && Slot.bBound; Clip.Clock = Clock; Clip.Move = ES47Clip::Walk;
+  // (TOWN-REMODEL-20261118: the bake's own flag, not IsVisible: the bake is hidden in the game two lines up, and IsVisible counts that,
+  // so a rig whose bake was hidden before it was first drawn never came: Earl at the rebuilt station's console)
+  FS47ClipPose Clip; Clip.bVisible = C->GetVisibleFlag() && Slot.bBound; Clip.Clock = Clock; Clip.Move = ES47Clip::Walk;
   double Sit = 0;
   const bool bSit = Slot.bSeated || (S47TownDay::SitNow(Slot.Role, Sit) && Sit > .5);
   if (bSit && Slot.Rig->Clips->Has(ES47Clip::Sit)) Clip.Stand = ES47Clip::Sit;
   Slot.Rig->PlayClips(Clip);
+ }
+ // TOWN-REMODEL-20261119: once each time Earl is put in his chair on the air, where his drawn body really is (the rig, else the bake)
+ // and what would keep it from the picture, so a tour's log says whether an empty chair is the body or the camera.
+ for (auto& Slot : State->Slots)
+ {
+  if (Slot.Role != TEXT("earl")) continue;
+  UStaticMeshComponent* C = Slot.Mesh.Get(); if (!C) break;
+  const bool bOn = bPlay && Slot.bBound && C->GetVisibleFlag();
+  if (bOn && !Slot.bSaidSeated)
+  {
+   USceneComponent* Body = Slot.Rig && Slot.Rig->Mesh.IsValid() ? static_cast<USceneComponent*>(Slot.Rig->Mesh.Get()) : C;
+   const USceneComponent* Parent = Body->GetAttachParent();
+   const FVector At = S47Three::ToThree(Body->GetComponentLocation());
+   FVector Chair = FVector::ZeroVector; const bool bRemodel = S47TownRemodel::Point(TEXT("radio"), TEXT("air_seat"), Chair);
+   UE_LOG(LogS47TripoNpcs, Display, TEXT("S47: Earl's body in the chair: %s at %.2f %.2f %.2f (%s, %.2f m from air_seat), visible %d, hidden in game %d, parent %s visible %d hidden %d"),
+    *Body->GetName(), At.X, At.Y, At.Z, bRemodel ? TEXT("rebuilt station") : TEXT("old studio"), bRemodel ? FVector::Dist2D(FVector(At.X, At.Z, 0), FVector(Chair.X, Chair.Z, 0)) : -1.,
+    Body->IsVisible() ? 1 : 0, Body->bHiddenInGame ? 1 : 0, Parent ? *Parent->GetName() : TEXT("none"), Parent && Parent->IsVisible() ? 1 : 0, Parent && Parent->bHiddenInGame ? 1 : 0);
+  }
+  Slot.bSaidSeated = bOn;
+  break;
  }
  if (UStaticMeshComponent* Radio = State->Radio.Get())
  {
@@ -422,12 +536,14 @@ void FS47TripoNpcs::Step()
  if (bOff || !M || !M->Web || !M->Web->IsLoaded()) return;
  if (!bInitialized) Build();
  Update();
+ // NPC-TALK-20261124 (s47.npc.TalkOnBody): the talk boxes of the people who walk follow the bodies just placed
+ S47NpcTalk::Step(M, *this, M->Web->GetWorld() ? M->Web->GetWorld()->GetDeltaSeconds() : 0.);
  if (!bChecked)
  {
   bChecked=true;
   int32 Loaded=0; TArray<UStaticMeshComponent*> Components;
   for (const auto& S : State->Slots) if (auto* C=S.Mesh.Get()) { ++Loaded; Components.Add(C); }
-  UE_LOG(LogS47TripoNpcs,Display,TEXT("S47: Tripo mannequins %d/14 loaded; %d bound, %d waiting for ordinary scene anchors; original SC02 actor and MetaHuman retained"),
+  UE_LOG(LogS47TripoNpcs,Display,TEXT("S47: Tripo mannequins %d/14 loaded; %d bound, %d waiting for ordinary scene anchors; original SC02 actor retained"),
    Loaded,BoundCount(),Loaded-BoundCount());
   if (FParse::Param(FCommandLine::Get(),TEXT("S47TripoNpcsTest")))
   {

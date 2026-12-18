@@ -67,6 +67,19 @@ public:
  // The warning's strength and reach (FS47Omen): under the engine's cough.
  static constexpr double WarnSeverity=.5,WarnReach=30,WarnSeconds=3;
  static constexpr double SlamAfter=20,TallNear=40,TallFar=48,TallStep=5;
+ // PLAY-1126-07 (Tom 26 Nov: «den høye på gården må synes»; s47.farm.TallSeen 1): it stands 25 to 32 m off, not 40 to 48 (where only
+ // its eyes' glint read), and holds TallLampHold seconds in the lamp before it turns and goes.
+ static constexpr double TallNearSeen=25,TallFarSeen=32,TallLampHold=1.3;
+ static bool TallSeenOn();
+ static bool TallKeptFarOn(int32 Night,double Hour); // N-01: 40 to 48 m before night 5 and before 22:00 (s47.farm.TallKeptFar)
+ static double TallNearNow(){return TallSeenOn()?TallNearSeen:TallNear;}
+ static double TallFarNow(){return TallSeenOn()?TallFarSeen:TallFar;}
+ // NIGHT1-VISIBLE-20261204 (blind critic d255: "the tall one stands 28 m off (dark)" three times, unseen without a lamp). s47.farm.ScareReadable 1:
+ // the tall one is placed in the yard lamp's pool when it is lit and a spot there fits (out of view, ReadableLampFar at most), and wherever
+ // it stands it has a faint cold rim from behind on its own lighting channel and its eyes' glint a few pixels across, so it reads at 28 m
+ // in the dark without the flashlight. 0: as before.
+ static bool ScareReadableOn();
+ static constexpr double ReadableLampFar=42,ReadableEyePx=5,ReadableGlint=4; // (TALL-READABLE2: 3 px and 2.5 were under the game's own seen size)
  // Tests.
  void ResetForTest();
  void TestHold(bool bWant){bHold=bWant;}
@@ -99,7 +112,7 @@ private:
  bool bOnFarm=false,bWasInHouse=false;
  double InsideFor=0,OutsideFor=0,AwayFor=0,InBarnFor=0,SinceTall=1e9;
  // the scene under way
- double Sweep=0,Pulse=0,SeenFor=0,LeaveFor=0,TallStart=0,DoorK=0;
+ double Sweep=0,Pulse=0,SeenFor=0,LeaveFor=0,TallStart=0,DoorK=0,TallLit=0;
  bool bFled=false,bTallGoing=false,bDoorShut=false,bSlammed=false,bRadio=false,bToldA=false,bToldB=false,bToldDoor=false,bCredited=false;
  double ShutFor=0;
  int32 StepsDone=0,WarnCount=0,FlipIndex=-1;
@@ -118,6 +131,7 @@ private:
  bool FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) const;
  bool BuildBodies(bool bTall);
  void HideBodies();
+ void Readable(bool bShow,const FVector& FeetArea); // NIGHT1-VISIBLE-20261204: the rim and the glint on the tall one
  void StepVisit(double Dt);
  void Begun(const FString& Sc);
  void Ended(const FString& Sc,bool bWhole);

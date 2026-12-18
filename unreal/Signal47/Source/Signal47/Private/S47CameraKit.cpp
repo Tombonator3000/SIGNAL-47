@@ -1,5 +1,7 @@
 // CAMERA-UPGRADES-20261116: the field camera's long lens and flash (S47CameraKit.h)
 #include "S47CameraKit.h"
+#include "S47Body.h"
+#include "S47WeekCase.h"
 
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
@@ -56,14 +58,24 @@ double S47CameraKit::StepZoom(double Now, double& Set, bool bHeld, int32 Wheel, 
 
 double S47CameraKit::TurnScale(double Zoom) { return 1.0 / FMath::Pow(ClampZoom(Zoom, true), .75); }
 
-FVector2D S47CameraKit::Shake(double Zoom, double T)
+FVector2D S47CameraKit::Shake(double Zoom, double T) { return Shake(Zoom, T, S47Body::Shake()); }
+
+FVector2D S47CameraKit::Shake(double Zoom, double T, double Floor)
 {
 	// the breath and the pulse in the hands, as the long lens magnifies them: a slow sway with a little tremble on it
 	const double K = (ClampZoom(Zoom, true) - 1.0) / (MaxZoom - 1.0);
-	if (K <= 0 || !FMath::IsFinite(T)) return FVector2D::ZeroVector;
+	// N-62 (s47.body.Aftershake): the hands that remember a meeting: an uneven tremor, felt at the standard lens too
+	const double F = FMath::IsFinite(Floor) ? FMath::Clamp(Floor, 0.0, S47Body::MostFloor) : 0.0;
+	if ((K <= 0 && F <= 0) || !FMath::IsFinite(T)) return FVector2D::ZeroVector;
 	const double Yaw = .10 * FMath::Sin(T * 1.3) + .035 * FMath::Sin(T * 7.1 + 1.0);
 	const double Pitch = .08 * FMath::Sin(T * .9 + 2.0) + .03 * FMath::Sin(T * 8.3);
-	return FVector2D(Yaw, Pitch) * K;
+	FVector2D Out = FVector2D(Yaw, Pitch) * FMath::Max(K, 0.0);
+	if (F > 0)
+	{
+		const double A = F * (.9 + .6 * FMath::Max(K, 0.0));
+		Out += FVector2D(.6 * FMath::Sin(T * 4.1 + .7) + .4 * FMath::Sin(T * 9.3) * FMath::Sin(T * 1.7), .55 * FMath::Sin(T * 3.3 + 2.1) + .35 * FMath::Sin(T * 8.1 + .4)) * A;
+	}
+	return Out;
 }
 
 int32 S47CameraKit::FocalMm(double Zoom) { return FMath::RoundToInt(StandardMm * ClampZoom(Zoom, true)); }
@@ -233,7 +245,7 @@ bool FS47FarmSite::FlashSeen(const FVector& Eye, double Yaw)
 		if (!bSeen) return false;
 		// LOOP-R3C-20261116: already hunting: they only learn where the player is now (a loud thing at the feet their brains hear,
 		// FS47RoswellGroup reads S47Noise); no new hunt, no new words or voice
-		if (bSmallHunting) { S47Noise::Make(Feet, 2.0, TEXT("flash")); return true; }
+		if (bSmallHunting) { S47Noise::Make(Feet, 2.0, TEXT("flash"), true); return true; }
 		const auto& T = FS47FieldChase::Temper(0);
 		G->DevMode(FS47RoswellBrain::EMode::Hunt, T.SearchSeconds, T.SearchRadius);
 		Visit = 3; VisitPatience = FMath::Max(VisitPatience, 60.); bSmallHunting = true; bSmallSearchSaid = bSmallGaveUp = false;
@@ -250,7 +262,9 @@ bool FS47FarmSite::FlashSeen(const FVector& Eye, double Yaw)
 		bSeen = true; SeenAt = BodyAt; Visit = 3;
 		// one in the flash's cone is held by it a moment before it comes (INVASION's cone); once a visit
 		const double Hold = bFlashHeld ? 0. : S47CameraKit::Held(Eye, Yaw, BodyAt);
-		if (Hold > 0) { FreezeLeft = FMath::Max(FreezeLeft, Hold); bFlashHeld = true; }
+		// (ALIEN-OWNER-20261123: the Tall One's freeze is its owner's, FS47TallOne::Hold; the Pale One's hold its owner's, FS47PaleOne::Hold,
+		// which lets it go again: the site's own FreezeLeft never ran out for the low one, and its attention stood still for the visit)
+		if (Hold > 0) { if (TallOwned()) Tall.Hold(Hold); else if (PaleOwned()) Pale.Hold(Hold); else FreezeLeft = FMath::Max(FreezeLeft, Hold); bFlashHeld = true; }
 	}
 	ChaseNight = Night; ChaseSaidAt = VisitAge; M->RequestAutosave();
 	UE_LOG(LogS47CameraKit, Display, TEXT("S47: camera flash: kind %d saw it %.0f m off and hunts (night %d)"), VisitWho, FVector::Dist(Eye, SeenAt), Night);
@@ -292,6 +306,8 @@ void S47CameraKit::Fired(US47Main* M)
 	const double Yaw = M->Player->Yaw;
 	bool bSeen = false;
 	if (M->IsFreeform() && M->Freeform && M->Freeform->FarmSite) bSeen = M->Freeform->FarmSite->FlashSeen(Eye, Yaw);
+	// PLAN-CHECK-1 (UKESAKER patch 4): the week case's searcher hears the flash, and caught in the frame it is the better find
+	if (!bSeen && M->IsFreeform() && M->Freeform && M->Freeform->WeekCase) bSeen = M->Freeform->WeekCase->FlashSeen(Eye, Yaw);
 	UE_LOG(LogS47CameraKit, Display, TEXT("S47: camera flash fired at %.1f %.1f %.1f: %s"), Eye.X, Eye.Y, Eye.Z, bSeen ? TEXT("seen") : TEXT("nobody saw it"));
 }
 
@@ -337,7 +353,7 @@ bool S47CameraKit::SelfTest(TArray<FString>& Lines)
 		double NoSet = 2; const double NoLens = StepZoom(2, NoSet, true, 1, false, 1. / 60);
 		Check(Held == MaxZoom && Let == 1 && Wheeled > 1.2 && Wheeled < MaxZoom && Set == MaxZoom && NoLens == 1 && NoSet == 1,
 			FString::Printf(TEXT("held: full length; let go: back; the wheel steps (%.2f) up to 135 mm; no lens, no zoom"), Wheeled));
-		Check(TurnScale(1) == 1 && TurnScale(MaxZoom) < .5 && TurnScale(MaxZoom) > .3 && Shake(1, 3).IsZero() && Shake(MaxZoom, 3).Size() > 0 && Shake(MaxZoom, 3).Size() < .2,
+		Check(TurnScale(1) == 1 && TurnScale(MaxZoom) < .5 && TurnScale(MaxZoom) > .3 && Shake(1, 3, 0).IsZero() && Shake(MaxZoom, 3, 0).Size() > 0 && Shake(MaxZoom, 3, 0).Size() < .2,
 			TEXT("through the long lens the aim is slower and shakes a little (under a fifth of a degree)"));
 		Check(Reach(1) == 1 && FMath::IsNearlyEqual(Reach(MaxZoom), 2.7) && FMath::IsNearlyEqual(120 * Reach(MaxZoom), 324.), TEXT("the album names things up to 324 m off at full length (120 m without)"));
 		// grading: the Director's quality is the subject's height in the frame (FS47FreeformDirector::TagPhoto): a figure 1.2 m tall 60 m

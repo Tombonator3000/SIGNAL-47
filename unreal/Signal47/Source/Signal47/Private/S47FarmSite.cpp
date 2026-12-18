@@ -1,4 +1,16 @@
 #include "S47FarmSite.h"
+#include "S47DreadHaunt.h" // DREAD-SETS-20261202 (s47.horror.SetsQuiet)
+#include "S47Hive.h"
+#include "S47NightShape.h"
+#include "S47NightTally.h"
+#include "HAL/IConsoleManager.h"
+#include "S47Omen.h"
+#include "S47Rumble.h"
+#include "S47Stress.h"
+#include "S47AlienAgenda.h"
+#include "S47WeekCurve.h"
+#include "S47EconFollow.h"
+#include "S47Arroyo.h"
 #include "S47AnimalWarn.h"
 #include "S47Animals.h"
 #include "S47EventScript.h"
@@ -10,8 +22,11 @@
 #include "S47AlienKinds.h"
 #include "S47Openings.h"
 #include "S47FieldLife.h"
+#include "S47TrailCamera.h"
 #include "S47Aftermath.h"
 #include "S47PaleBody.h"
+#include "S47SmallOne.h"
+#include "S47AlienProfile.h"
 #include "S47Three.h"
 #include "CoreGlobals.h"
 #include "UObject/GarbageCollection.h"
@@ -24,6 +39,7 @@
 #include "S47Glimpses.h"
 #include "S47Night.h"
 #include "S47Audio.h"
+#include "S47WebAudio.h"
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
 #include "S47Inter.h"
@@ -36,10 +52,15 @@
 #include "S47Flashlight.h"
 #include "S47Drive.h"
 #include "S47FieldRadio.h"
+#include "S47Predecessor.h"
 #include "S47IndoorDread.h"
 #include "S47Ambience.h"
 #include "S47Flow.h"
 #include "S47OpenLand.h"
+#include "S47FarmAnchors.h" // ANCHOR-FARM-20261203
+#include "S47Gaze.h"
+#include "S47PhotoGaze.h" // PHOTO-GAZE-20261203
+#include "S47ForcedGlance.h" // FORCED-GLANCE-20261203
 #include "S47Visitors.h"
 #include "S47IdleLure.h"
 #include "S47NightTiers.h"
@@ -53,6 +74,8 @@
 #include "S47Weather.h"
 #include "S47Noise.h"
 #include "S47FieldChaseTest.h"
+#include "S47Observe.h"
+#include "S47AlienSense.h"
 #include "Components/LocalFogVolumeComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -61,14 +84,64 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "S47PlasterCast.h"
 #include "S47WeekCasePost.h"
+#include "S47Herd.h" // GROUND-SEEN-20261203 (the herd standing at the marks)
+#include "S47TownLayer.h"
+#include "S47FxPass.h" // GROUND-FX-20261203 (the dust settling, week 4's ember)
+#include "S47Seen.h"
+#include "Components/DecalComponent.h"
+#include "Engine/Texture2D.h"
+#include "Math/RandomStream.h"
+#include "Materials/Material.h"
+#include "NiagaraComponent.h"
+#include "S47Atmos.h"
+#include "S47DreadBlink.h"
 
 namespace
 {
+ TAutoConsoleVariable<float> CvFarmHaze(TEXT("s47.look.FarmHaze"),1.f,TEXT("FOG-MORE5: the farm's low night haze, times its designed height density (.2) and s47.fog.PocketMask.Gain while s47.fog.PocketMask is 1. 0: none."));
  // In the pasture, road-local so it rests on the same ground the player walks on.
  constexpr double CentreX=60,CentreZ=240;
  constexpr int32 MarkCount=9;
  FVector Size(double X,double Y,double Z){const FVector V=S47Three::DirToUE(FVector(X,Y,Z));return FVector(FMath::Abs(V.X),FMath::Abs(V.Y),FMath::Abs(V.Z));}
  FVector FarmCentre(){return S47FarmWorld::RoadToArea(TEXT("saro"),FVector(CentreX,S47FarmWorld::FloorRoad(CentreX,CentreZ),CentreZ));}
+}
+
+// GROUND-FX-20261203 (s47.hive.GroundFx; S47HiveMark.h): the marks' decals' maps and the dust's puffs
+namespace S47GroundFxLocal
+{
+ // A map made here, N x N, its texels as FColor (B8G8R8A8); clamped at its edges, colour (sRGB) or data (linear)
+ UTexture2D* MakeMap(int32 N,const TArray<FColor>& Px,bool bSrgb)
+ {
+  if(N<=0||Px.Num()<N*N)return nullptr;
+  UTexture2D* T=UTexture2D::CreateTransient(N,N,PF_B8G8R8A8);
+  if(!T||!T->GetPlatformData()||T->GetPlatformData()->Mips.Num()==0)return nullptr;
+  T->SRGB=bSrgb;T->AddressX=TA_Clamp;T->AddressY=TA_Clamp;T->Filter=TF_Bilinear;
+  void* Data=T->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
+  FMemory::Memcpy(Data,Px.GetData(),N*N*sizeof(FColor));
+  T->GetPlatformData()->Mips[0].BulkData.Unlock();
+  T->UpdateResource();
+  return T;
+ }
+ UTexture2D* Plain(const FColor& C,bool bSrgb){TArray<FColor> Px;Px.Init(C,16);return MakeMap(4,Px,bSrgb);}
+ // the dust's own speckle: AO .82-1 in blotches, roughness .97
+ UTexture2D* DustOrh()
+ {
+  constexpr int32 N=32;TArray<FColor> Px;Px.SetNumUninitialized(N*N);
+  FRandomStream R(20261203);
+  for(FColor& C:Px)C=FColor(uint8(FMath::RoundToInt(255.f*R.FRandRange(.82f,1.f))),247,0,255);
+  return MakeMap(N,Px,false);
+ }
+ // The dust settling on the marks: a few slow puffs low over each in turn, lighter than the ground (lit by the lamp), faint but seen
+ // (GROUND-FX2: d247's .12 alpha, 16 cm puffs of the ground's own colour did not show in a still)
+ S47FxPass::FSmoke Settle(S47FxPass::ETier T,const S47HiveMark::FGroundFx& Gf)
+ {
+  S47FxPass::FSmoke S;
+  S.Rate=T==S47FxPass::ETier::Low?6.f:T==S47FxPass::ETier::Medium?9.f:12.f;
+  S.Velocity=FVector(0,0,-2);S.Rise=12;S.Spread=45;S.Size=22;S.Grow=90;S.Life=3.f;
+  S.Color=FLinearColor(Gf.Dust.R,Gf.Dust.G,Gf.Dust.B,Gf.DustAlpha);
+  return S;
+ }
+ uint32 KeyOf(std::initializer_list<double> Vs){uint32 H=0x47u;for(const double V:Vs)H=HashCombine(H,GetTypeHash(int64(FMath::RoundToDouble(V*1000.))));return H|1u;}
 }
 
 // The full tier of the first weeks (S47NightTiers) until six: a session's own night (FS47FreeformSession::TheirHoursNow) creeps in the fourth.
@@ -137,8 +210,8 @@ void FS47FarmSite::StepFieldDraw(double Dt)
  // One draw a night, the game's own: going indoors and out again does not throw it twice.
  const int32 WasFieldNight=FieldNight;FieldNight=Night;FieldDwell=0;
  const float Roll=FieldRoll>=0?FieldRoll:FS47NightRhythm::Roll(F.Seed(),Night,0x4649454cu);FieldRoll=-1;bFieldForced=false;
- const bool bLit=F.TruckLamp&&F.TruckLamp->LitTonight(Night);
- const float Chance=FieldChanceFor(Night,FieldMisses,bLit);
+ const bool bLit=S47EconFollow::RoofLitTonight(F,Night); // (ECON-FOLLOW-20261122: the roof spotlight, or the work lights, lit in the dark)
+ const float Chance=S47AlienAgenda::CrewAway(Night)?0.f:FieldChanceFor(Night,FieldMisses,bLit); // (ALIEN-AGENDA-20261124: none once the crew has gone)
  // LOOP-R13A (11): week one's owed danger reaches the player out on foot too, at its county hour, through this same visit.
  const bool bOwedTonight=M->Rhythm&&M->Rhythm->SlotAtLeast(F.Seed(),Night)>0&&F.Happenings;
  const int32 Owed=!bOwedTonight?0:OwedField(FS47Happenings::NightHour(Clock),F.Happenings->SlotOutTonight(Night),true,
@@ -169,7 +242,7 @@ void FS47FarmSite::StepFieldDraw(double Dt)
  Visit=1;VisitUntil=0;VisitAge=VisitDwell=0;bVisitSeen=false;bVisitTaken=false;
  VisitWho=PickWho(GroundKind(),FMath::Fmod(Clock,86400.)/3600.,FMath::FRand());
  // D48-20261110 (D46-17): leaned toward the night's own kind (S47AlienKinds), as the take on the receiver sounded it.
- VisitWho=S47AlienKinds::LeanVisit(VisitWho,S47AlienKinds::NightLean(F.Seed(),Night),FMath::Fmod(Clock,86400.)/3600.,FS47NightRhythm::Roll(F.Seed(),Night,0x4c45414eu));
+ VisitWho=S47AlienKinds::LeanVisit(VisitWho,S47AlienKinds::NightLean(F.Seed(),Night),FMath::Fmod(Clock,86400.)/3600.,FS47NightRhythm::Roll(F.Seed(),Night,0x4c45414eu),S47AlienKinds::LeanShareOn(Night)); // SCEN-ARROYO-20261121: firmer in the shuffled weeks
  UE_LOG(LogTemp,Display,TEXT("S47: field visit begins from the night's own draw, kind %d at %s, night %d"),VisitWho,*Title,Night);
 }
 void FS47FarmSite::RestoreHome()
@@ -203,7 +276,8 @@ void FS47FarmSite::StepEmptyTip()
  const FS47PlacePick Pick=F.EventPlaces?F.EventPlaces->Pick(Need):FS47PlacePick();
  const FString About=Pick.IsSet()?F.EventPlaces->TitleOf(Pick.Id):FString(TEXT("the Alderete place"));
  const FString Tip=SecondCallLine(int32(FS47NightRhythm::Roll(F.Seed(),Night,0x4c494e45u)*SecondCallLines)%SecondCallLines,About);
- FS47FieldRadio::Report(M,Tip); // CB-WALKIE-20261108: the CB at hand, else Dale passes it on over the walkie
+ // DALEHINT-20261117: once Dale has passed it on, called from there he has a word for it
+ FS47FieldRadio::Report(M,Tip,FS47Predecessor::WillAsk(M,Pick.IsSet()?FS47Predecessor::AskAt(M,TEXT("empty"),Pick.Id):FS47Predecessor::FDaleAsk())); // CB-WALKIE-20261108: the CB at hand, else Dale passes it on over the walkie
  FS47EventPlaces::LogPick(TEXT("empty_tip"),F.EventPlaces&&Pick.IsSet()?F.EventPlaces->Find(Pick.Id):nullptr,TEXT("a call on a calm night: nothing there"));
  M->RequestAutosave();
 }
@@ -263,16 +337,91 @@ bool FS47FarmSite::Build()
   return C;
  };
  for(int32 I=0;I<MarkCount;++I)Marks.Add(Piece(FString::Printf(TEXT("S47FarmMark%d"),I)));
+ // GROUND-SEEN-20261203 (s47.hive.GroundReads): each of the first four's core and rim (the same plain disc) and its dust, a see-through
+ // disc; hidden until a Hive mark is laid with the switch on (Layout)
+ {
+  auto* TransBase=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Trans.M_Web_Lit_Trans"));
+  for(int32 I=0;I<4;++I)
+  {
+   UStaticMeshComponent* Gc=Piece(FString::Printf(TEXT("S47FarmMarkCore%d"),I));UStaticMeshComponent* Gr=Piece(FString::Printf(TEXT("S47FarmMarkRim%d"),I));
+   Gc->SetVisibility(false);Gc->SetHiddenInGame(true);Gr->SetVisibility(false);Gr->SetHiddenInGame(true);
+   GrCore.Add(Gc);GrRim.Add(Gr);
+   UStaticMeshComponent* Gh=nullptr;
+   if(TransBase)
+   {
+    auto* HMat=UMaterialInstanceDynamic::Create(TransBase,M->Web);HMat->SetScalarParameterValue(TEXT("NativeLighting"),1);HMat->SetScalarParameterValue(TEXT("Roughness"),1.f);
+    Gh=NewObject<UStaticMeshComponent>(M->Web,*FString::Printf(TEXT("S47FarmMarkDust%d"),I));Gh->SetMobility(EComponentMobility::Movable);Gh->SetupAttachment(M->Web->GetRootComponent());Gh->SetStaticMesh(Disc);Gh->SetMaterial(0,HMat);
+    Gh->SetCollisionEnabled(ECollisionEnabled::NoCollision);Gh->SetCastShadow(false);Gh->RegisterComponent();Gh->SetVisibility(false);Gh->SetHiddenInGame(true);
+   }
+   GrHalo.Add(Gh);
+  }
+ }
+ // GROUND-FX-20261203 (s47.hive.GroundFx): the first four's decals, the imprint and its dust (or char), hidden until a Hive mark is laid
+ // with the switch on (Layout); made only when the FAB pack's decal material is in this build (else GroundReads' pieces stay)
+ if(S47HiveMark::GroundFxHas(S47HiveMark::GroundFxDecal))
+ {
+  auto* FxBase=LoadObject<UMaterialInterface>(nullptr,S47HiveMark::GroundFxDecal,nullptr,LOAD_NoWarn|LOAD_Quiet);
+  const UMaterial* FxRoot=FxBase?FxBase->GetMaterial():nullptr;
+  UTexture2D* FxW1=S47GroundFxLocal::Plain(FColor::White,true);UTexture2D* FxF1=S47GroundFxLocal::Plain(FColor(128,128,255,255),false);UTexture2D* FxO1=S47GroundFxLocal::DustOrh();
+  if(FxRoot&&FxRoot->MaterialDomain==MD_DeferredDecal&&FxW1&&FxF1&&FxO1)
+  {
+   Gfx.FxDecalMat.Reset(FxBase);Gfx.FxWhite.Reset(FxW1);Gfx.FxFlat.Reset(FxF1);Gfx.FxDustOrh.Reset(FxO1);
+   Gfx.bFxChar=S47HiveMark::GroundFxHas(S47HiveMark::GroundFxCharColor)&&S47HiveMark::GroundFxHas(S47HiveMark::GroundFxCharNormal)&&S47HiveMark::GroundFxHas(S47HiveMark::GroundFxCharOrh);
+   // GROUND-FX2-20261203: the imprint's and the dust's colour a FAB soil scan (the gravel road's fine dirt), its normal and ORH the dust's
+   if(S47HiveMark::GroundFxHas(S47HiveMark::GroundFxSoilColor)&&S47HiveMark::GroundFxHas(S47HiveMark::GroundFxSoilNormal)&&S47HiveMark::GroundFxHas(S47HiveMark::GroundFxSoilOrh))
+   {
+    UTexture* Sc=LoadObject<UTexture>(nullptr,S47HiveMark::GroundFxSoilColor,nullptr,LOAD_NoWarn|LOAD_Quiet);
+    UTexture* Sn=LoadObject<UTexture>(nullptr,S47HiveMark::GroundFxSoilNormal,nullptr,LOAD_NoWarn|LOAD_Quiet);
+    UTexture* So=LoadObject<UTexture>(nullptr,S47HiveMark::GroundFxSoilOrh,nullptr,LOAD_NoWarn|LOAD_Quiet);
+    if(Sc&&Sn&&So){Gfx.FxSoilColor.Reset(Sc);Gfx.FxSoilNormal.Reset(Sn);Gfx.FxSoilOrh.Reset(So);}
+   }
+   UTexture* FxSoilC=Gfx.Soil()?Cast<UTexture>(Gfx.FxSoilColor.Get()):nullptr;
+   const auto FxDecal=[&](const FString& Name,int32 Sort,UMaterialInstanceDynamic*& OutMid)
+   {
+    OutMid=UMaterialInstanceDynamic::Create(FxBase,M->Web);
+    OutMid->SetTextureParameterValue(TEXT("BaseColor"),FxSoilC?FxSoilC:static_cast<UTexture*>(FxW1));OutMid->SetTextureParameterValue(TEXT("Normal"),FxF1);OutMid->SetTextureParameterValue(TEXT("ORH"),FxO1);
+    OutMid->SetScalarParameterValue(TEXT("AOStrength"),1.f);OutMid->SetScalarParameterValue(TEXT("RoughnessScale"),1.f);OutMid->SetScalarParameterValue(TEXT("RoughnessAdd"),0.f);
+    if(FxSoilC)OutMid->SetForceMipLevelsToBeResident(true,true,-1.f); // (a scan's low mips read paler, S47Fab1123's lots)
+    auto* D=NewObject<UDecalComponent>(M->Web,*Name);
+    D->SetDecalMaterial(OutMid);D->SortOrder=Sort;D->SetFadeScreenSize(.004f);D->SetCanEverAffectNavigation(false);
+    D->SetupAttachment(M->Web->GetRootComponent());D->RegisterComponent();D->SetVisibility(false);D->SetHiddenInGame(true);
+    return D;
+   };
+   for(int32 I=0;I<4;++I)
+   {
+    UMaterialInstanceDynamic* Pm=nullptr;UMaterialInstanceDynamic* Hm=nullptr;
+    // (over every decal of the farm's own ground: its patches -20, its road, ruts and yard 0 and up, S47FarmWorld's 63; GROUND-FX2)
+    UDecalComponent* Hd=FxDecal(FString::Printf(TEXT("S47FarmMarkFxDust%d"),I),S47HiveMark::GroundFxSortDust,Hm);
+    UDecalComponent* Pd=FxDecal(FString::Printf(TEXT("S47FarmMarkFxPrint%d"),I),S47HiveMark::GroundFxSortDust+1,Pm);
+    if(Hm&&Gfx.Soil()){Hm->SetTextureParameterValue(TEXT("Normal"),Cast<UTexture>(Gfx.FxSoilNormal.Get()));Hm->SetTextureParameterValue(TEXT("ORH"),Cast<UTexture>(Gfx.FxSoilOrh.Get()));}
+    Gfx.AddMark(Pd,Pm,Hd,Hm);
+   }
+   UE_LOG(LogTemp,Display,TEXT("S47: farm site: the Hive's ground marks as decals (%s; the soil %s; week 4's char %s)"),S47HiveMark::GroundFxDecal,
+    Gfx.Soil()?TEXT("of the gravel road's dirt scan"):TEXT("plain"),Gfx.bFxChar?TEXT("of the cracked mud scan"):TEXT("plain"));
+  }
+  else UE_LOG(LogTemp,Warning,TEXT("S47: farm site: %s is not a usable deferred decal here: the ground's marks keep GroundReads' pieces"),S47HiveMark::GroundFxDecal);
+ }
+ // HIVE-NEXT-20261203 (s47.hive.EarTag): the missing Hereford's ear tag, a small yellow plastic tab (the engine's plain cube, tinted)
+ if(auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")))
+ {
+  // dull, matte, weathered plastic: lit only by what lights the ground (no glow of its own)
+  auto* TagMat=UMaterialInstanceDynamic::Create(Base,M->Web);TagMat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.36,.27,.045));TagMat->SetScalarParameterValue(TEXT("Roughness"),.9);TagMat->SetScalarParameterValue(TEXT("NativeLighting"),1);
+  TagMat->SetScalarParameterValue(TEXT("Emissive"),0.f);TagMat->SetScalarParameterValue(TEXT("Metallic"),0.f);
+  auto* T=NewObject<UStaticMeshComponent>(M->Web,TEXT("S47FarmEarTag"));T->SetMobility(EComponentMobility::Movable);T->SetupAttachment(M->Web->GetRootComponent());T->SetStaticMesh(Cube);T->SetMaterial(0,TagMat);
+  T->SetCollisionEnabled(ECollisionEnabled::NoCollision);T->SetCastShadow(false);T->SetReceivesDecals(false);T->RegisterComponent();T->SetVisibility(false);T->SetHiddenInGame(true); // (GROUND-FX-20261203: the mark's decal does not paint it)
+  EarTag=T;
+ }
  // One aim target per exterior root, as the parcel has: the player's ray finds whichever area is shown.
  auto Target=[&](const TCHAR* Name,int32 Parent,FS47Obj& Out)
  {
-  auto* C=Piece(Name);C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);
+  auto* C=Piece(Name);C->SetReceivesDecals(false); /* (GROUND-FX-20261203: the marks' decals reach it on a street front) */C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);
   Out=M->Web->ObjAt(M->Web->AdoptNode(C,Parent,Name));Spots.Add(C);
  };
  Target(TEXT("ff:farmsite"),Saro,SpotSaro);Target(TEXT("ff:farmsite:road"),Road,SpotRoad);
  auto* Fog=NewObject<ULocalFogVolumeComponent>(M->Web,TEXT("S47FarmHaze"));Fog->SetupAttachment(M->Web->GetRootComponent());Fog->RegisterComponent();
  Fog->SetWorldScale3D(FVector(12,12,1)); // Unit radius is 5 m: low, sixty metres across.
- Fog->SetRadialFogExtinction(.06f);Fog->SetHeightFogExtinction(.2f);Fog->SetHeightFogFalloff(400.f);Fog->SetFogAlbedo(FLinearColor(.5f,.55f,.62f));Fog->SetFogEmissive(FLinearColor(.012f,.014f,.018f)); // Readable at night without any lamp on it.
+ Fog->SetRadialFogExtinction(S47Atmos::PocketRadialMask(.06f,TEXT("farm haze")));Fog->SetHeightFogExtinction(.2f*(S47Atmos::PocketMaskOn()?S47Atmos::PocketMaskGain()*float(FMath::Max(0.,CvFarmHaze.GetValueOnGameThread())):1.f)); // (FOG-MORE5 s47.fog.PocketMask: .06 * .2 of the two coverages drew about a percent; the radial mode is now an even mask, the height fog's .2 sets it)
+ Fog->SetHeightFogFalloff(400.f);Fog->SetFogAlbedo(FLinearColor(.5f,.55f,.62f));Fog->SetFogEmissive(FLinearColor(.012f,.014f,.018f)); // Readable at night without any lamp on it.
  Haze=Fog;
  bBuilt=true;return true;
 }
@@ -282,10 +431,95 @@ void FS47FarmSite::Layout()
  if(!bBuilt)return;
  // Wide on open ground, as in a pasture; tighter where the open ground is a street front.
  const bool bWide=OpenGround();const double Ring=bWide?4.5:2.4,K=bWide?1.:.6;
+ const bool bHiveMk=CurMk.bShow&&S47HiveMark::WorldOn();
+ // GROUND-SEEN-20261203 (s47.hive.GroundReads): the Hive's four as pressed imprints in the mark's own straight line, its middle on the
+ // ring's chord over the first four places, the fourth toward the ring's middle; the whole ring turned (in its own steps) clear of
+ // the herd standing here. 0, or not the Hive's mark: Gl is the old disc and nothing moves.
+ const S47HiveMark::FGroundLook Gl=S47HiveMark::GroundLook(bHiveMk&&S47HiveMark::GroundReadsOn(),CurMk.Stage);
+ const bool bGrLine=Gl.bReads&&Gl.StepM>0.;
+ // GROUND-FX-20261203 (s47.hive.GroundFx): the four as decals when the switch is on and they were made; else GroundReads' pieces
+ const bool bFxPath=S47HiveMark::GroundPath(S47HiveMark::GroundReadsOn(),S47HiveMark::GroundFxOn(),Gl.bReads,Gfx.FxDecalMat.IsValid()&&Gfx.Whole())==S47HiveMark::EGroundPath::Fx;
+ const double GrK=bWide?1.:.75,GrStep=Gl.StepM*GrK,GrMidR=.55*Ring,GrA0=2*PI*1.5/MarkCount;
+ const bool bGrOwn=CurMk.bOnPlayer&&bCurOwn&&FVector2D(CurOwn.X-Middle.X,CurOwn.Z-Middle.Z).Size()<60.; // (week 4: the fourth at the truck or the player)
+ const auto GrAt=[&](int32 I,double Turn,FVector2D& Out,bool& bGap)
+ {
+  FVector2D Lp;
+  if(!S47HiveMark::GroundLine(CurMk.Stage,I,Lp,bGap))return false;
+  const double Ac=GrA0+Turn;const FVector2D Rh(FMath::Cos(Ac),FMath::Sin(Ac)),Tg(-FMath::Sin(Ac),FMath::Cos(Ac));
+  Out=Rh*GrMidR+Tg*(Lp.X*GrStep)+Rh*(Lp.Y*GrStep);
+  return true;
+ };
+ // the turn is chosen once for the night's marks at this place and kept (a later arming, a Continue: the marks the player saw stay put)
+ const int32 GrNight=SiteNight();
+ const bool bGrKept=bGrLine&&GrTurnK>=0&&GrTurnNight==GrNight&&FVector2D(GrTurnAt.X-Middle.X,GrTurnAt.Z-Middle.Z).Size()<1.;
+ if(bGrLine&&!bGrKept)
+ {
+  TArray<FVector2D> GrMarks,GrRest,GrCows;
+  for(int32 I=0;I<4;++I){FVector2D O;bool bGap=false;if(GrAt(I,0.,O,bGap)&&!bGap&&!(I==3&&bGrOwn))GrMarks.Add(O);}
+  for(int32 I=4;I<MarkCount;++I){const double Ar=2*PI*I/MarkCount;GrRest.Add(FVector2D(FMath::Cos(Ar),FMath::Sin(Ar))*Ring);}
+  // the herd of this ground: the diner's is the road's (as the pasture maps it)
+  const FString GrHerdArea=AreaId==TEXT("diner")?FString(TEXT("road")):AreaId;
+  if(M&&M->TownLayer)for(const auto& H:M->TownLayer->Herds)if(H&&H->Area==GrHerdArea)for(int32 Cw=0;Cw<H->Count();++Cw)
+  {
+   FVector At;if(H->CowAt(Cw,At))GrCows.Add(FVector2D(At.X-Middle.X,At.Z-Middle.Z));
+  }
+  GrTurnK=S47HiveMark::GroundTurn(GrMarks,GrRest,GrCows,MarkCount,S47HiveMark::GroundCowClearM);GrTurnNight=GrNight;GrTurnAt=Middle;
+ }
+ const double GrTurn=bGrLine&&GrTurnK>0?2*PI*GrTurnK/MarkCount:0.;
  for(int32 I=0;I<Marks.Num();++I)if(auto* C=Marks[I].Get())
  {
-  const double A=2*PI*I/MarkCount,X=Middle.X+FMath::Cos(A)*Ring,Z=Middle.Z+FMath::Sin(A)*Ring;
-  C->SetWorldLocation(S47Three::ToUE(FVector(X,GroundAt(X,Middle.Y,Z)+.015,Z)));C->SetWorldRotation(FRotator(0,-FMath::RadiansToDegrees(A),0));C->SetWorldScale3D(Size(1.5*K,.02,.8*K));
+  // HIVE-MARK2-20261203 (2.4 G): the first four as the Hive's mark; week 4 the fourth at the truck or the player when near
+  double HmSteps=I,HmRadK=1.;bool bHmGap=false;
+  const bool bHmShaped=bHiveMk&&S47HiveMark::GroundSlot(CurMk.Stage,I,MarkCount,HmSteps,HmRadK,bHmGap);
+  double A=2*PI*HmSteps/MarkCount+GrTurn;
+  double X=Middle.X+FMath::Cos(A)*Ring*HmRadK,Z=Middle.Z+FMath::Sin(A)*Ring*HmRadK;
+  FVector2D GrO;bool bGrGap=false;
+  const bool bGrShaped=bGrLine&&bHmShaped&&GrAt(I,GrTurn,GrO,bGrGap);
+  if(bGrShaped){X=Middle.X+GrO.X;Z=Middle.Z+GrO.Y;A=GrA0+GrTurn;bHmGap=bGrGap;}
+  if(bHmShaped&&I==3&&bGrOwn){X=CurOwn.X;Z=CurOwn.Z;}
+  const double Gy=GroundAt(X,Middle.Y,Z);
+  C->SetWorldLocation(S47Three::ToUE(FVector(X,Gy+.015,Z)));C->SetWorldRotation(FRotator(0,-FMath::RadiansToDegrees(A),0));
+  if(bGrShaped)C->SetWorldScale3D(bHmGap?FVector(.001):Size(Gl.W*GrK,.02,Gl.D*GrK));
+  else C->SetWorldScale3D(bHmGap?FVector(.001):Size(1.5*K,.02,.8*K)); // (the gap: the fourth's place with nothing in it)
+  if(I<4)
+  {
+   // GROUND-SEEN-20261203: the wall matte (roughness 1; M_Web_Lit_Opaque/Trans have no Specular parameter) and dark when it reads; put back to the old disc's material when it no longer does
+   UMaterialInstanceDynamic* GrWall=Cast<UMaterialInstanceDynamic>(C->GetMaterial(0));
+   if(GrWall&&bGrShaped){GrWall->SetVectorParameterValue(TEXT("Color"),Gl.Wall);GrWall->SetScalarParameterValue(TEXT("Roughness"),Gl.WallRough);bGrPainted[I]=true;}
+   else if(GrWall&&bGrPainted[I]){GrWall->ClearParameterValues();GrWall->SetVectorParameterValue(TEXT("Color"),FLinearColor(.035,.028,.02));GrWall->SetScalarParameterValue(TEXT("Roughness"),.95);GrWall->SetScalarParameterValue(TEXT("NativeLighting"),1);bGrPainted[I]=false;}
+   // the core a little above the wall, the rim a little below it (showing round it), the dust lowest and widest
+   bGrUsed[I]=bGrShaped&&!bHmGap;
+   Gfx.bFxUsed[I]=bGrUsed[I]&&bFxPath;
+   // GROUND-FX-20261203: drawn as decals: the wall's cylinder hidden (it stays laid: the noticing and the tag go by it)
+   if(bShown){const bool bWallOn=!Gfx.bFxUsed[I];C->SetVisibility(bWallOn);C->SetHiddenInGame(!bWallOn);}
+   LayGroundFx(I,X,Gy,Z,A,Gl,GrK);
+   const FRotator Gr(0,-FMath::RadiansToDegrees(A),0);
+   const auto Lay=[&](UStaticMeshComponent* P,double K2,double Lift,double Thk,const FLinearColor& Col,float Rough,float Opacity)
+   {
+    if(!P)return;
+    const bool bOn=bGrUsed[I]&&!Gfx.bFxUsed[I]&&K2>0.;
+    P->SetVisibility(bOn&&bShown);P->SetHiddenInGame(!(bOn&&bShown));
+    if(!bOn)return;
+    P->SetWorldLocation(S47Three::ToUE(FVector(X,Gy+Lift,Z)));P->SetWorldRotation(Gr);P->SetWorldScale3D(Size(Gl.W*K2*GrK,Thk,Gl.D*K2*GrK));
+    if(UMaterialInstanceDynamic* GrMat=Cast<UMaterialInstanceDynamic>(P->GetMaterial(0)))
+    {
+     GrMat->SetVectorParameterValue(TEXT("Color"),Col);GrMat->SetScalarParameterValue(TEXT("Roughness"),Rough);
+     if(Opacity>=0.f)GrMat->SetScalarParameterValue(TEXT("Opacity"),Opacity);
+    }
+   };
+   if(GrCore.IsValidIndex(I))Lay(GrCore[I].Get(),Gl.CoreK,.018,.02,Gl.Core,1.f,-1.f);   // top .028 over the ground
+   if(GrRim.IsValidIndex(I))Lay(GrRim[I].Get(),Gl.RimK,.011,.02,Gl.Rim,1.f,-1.f);       // top .021
+   if(GrHalo.IsValidIndex(I))Lay(GrHalo[I].Get(),Gl.HaloK,.01,.01,Gl.Halo,1.f,Gl.HaloOpacity); // top .015, see-through
+  }
+  // HIVE-NEXT-20261203 (s47.hive.EarTag): the tag lies in the fourth mark, a little in from its middle, turned as it fell
+  if(I==3&&bHmShaped)if(auto* T=EarTag.Get())
+  {
+   // (GROUND-SEEN-20261203: in the line, a little back along it toward the third, so it stays on the fourth's smaller imprint)
+   const double Tx=bGrShaped?X+FMath::Sin(A)*.2:X-FMath::Cos(A)*.25,Tz=bGrShaped?Z-FMath::Cos(A)*.2:Z-FMath::Sin(A)*.25;
+   // on top of the mark's pressed disc (its top is .025 over the ground), a flat tab about 4 x 3.5 x .3 cm, tipped a little as it fell
+   T->SetWorldLocation(S47Three::ToUE(FVector(Tx,GroundAt(Tx,Middle.Y,Tz)+(Gfx.bFxUsed[3]?.006:.034),Tz)));T->SetWorldRotation(FRotator(4.,-FMath::RadiansToDegrees(A)+37.,-7.)); // (GROUND-FX-20261203: on the ground itself when the mark is a decal)
+   T->SetWorldScale3D(Size(.04,.003,.035));
+  }
  }
  for(const auto& S:Spots)if(auto* C=S.Get())
  {
@@ -297,9 +531,212 @@ void FS47FarmSite::Layout()
 void FS47FarmSite::Show(bool bShow)
 {
  bShown=bShow;
- for(const auto& C:Marks)if(C.IsValid()){C->SetVisibility(bShow);C->SetHiddenInGame(!bShow);}
+ for(int32 I=0;I<Marks.Num();++I)if(UStaticMeshComponent* C=Marks[I].Get()){const bool bMkOn=bShow&&!(I<4&&Gfx.bFxUsed[I]);C->SetVisibility(bMkOn);C->SetHiddenInGame(!bMkOn);} // (GROUND-FX-20261203: not the wall of a mark drawn as decals)
+ // GROUND-SEEN-20261203 (s47.hive.GroundReads): the core, rim and dust only with a mark that reads (Layout)
+ for(const TArray<TWeakObjectPtr<UStaticMeshComponent>>* Gs:{&GrCore,&GrRim,&GrHalo})for(int32 I=0;I<Gs->Num();++I)if(UStaticMeshComponent* Gp=(*Gs)[I].Get()){const bool bGrOn=bShow&&I<4&&bGrUsed[I]&&!Gfx.bFxUsed[I];Gp->SetVisibility(bGrOn);Gp->SetHiddenInGame(!bGrOn);}
+ // GROUND-FX-20261203 (s47.hive.GroundFx): the decals only with a mark drawn so (Layout); hidden, no dust and no ember
+ for(const TArray<TWeakObjectPtr<UDecalComponent>>* Fs:{&Gfx.FxPrint,&Gfx.FxHalo})for(int32 I=0;I<Fs->Num();++I)if(UDecalComponent* Fd=(*Fs)[I].Get()){const bool bFxOn=bShow&&I<4&&Gfx.bFxUsed[I];Fd->SetVisibility(bFxOn);Fd->SetHiddenInGame(!bFxOn);}
+ if(!bShow)StopGroundFx();
+ if(auto* T=EarTag.Get()){const bool bTag=bShow&&EarHere();T->SetVisibility(bTag);T->SetHiddenInGame(!bTag);} // HIVE-NEXT-20261203
  for(const auto& C:Spots)if(C.IsValid()){C->SetVisibility(bShow);C->SetHiddenInGame(!bShow);C->SetCollisionEnabled(bShow?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);}
  if(auto* F=Haze.Get()){F->SetVisibility(bShow);F->SetHiddenInGame(!bShow);}
+ ShowHooves(bShow);
+}
+// GROUND-FX-20261203 (s47.hive.GroundFx): one of the four laid as decals at FxX, FxY, FxZ (the mark's middle on the ground, three-space),
+// its W axis turned as the cylinder's (yaw -FxA); hidden when it is not drawn so
+void FS47FarmSite::LayGroundFx(int32 FxI,double FxX,double FxY,double FxZ,double FxA,const S47HiveMark::FGroundLook& FxGl,double FxK)
+{
+ if(FxI<0||FxI>=4)return;
+ UDecalComponent* Fp=Gfx.FxPrint.IsValidIndex(FxI)?Gfx.FxPrint[FxI].Get():nullptr;
+ UDecalComponent* Fh=Gfx.FxHalo.IsValidIndex(FxI)?Gfx.FxHalo[FxI].Get():nullptr;
+ const bool bFxOn=Gfx.bFxUsed[FxI]&&bShown;
+ for(UDecalComponent* Fd:{Fp,Fh})if(Fd){Fd->SetVisibility(bFxOn);Fd->SetHiddenInGame(!bFxOn);}
+ UMaterialInstanceDynamic* Pm=Gfx.FxPrintMid.IsValidIndex(FxI)?Gfx.FxPrintMid[FxI].Get():nullptr;
+ UMaterialInstanceDynamic* Hm=Gfx.FxHaloMid.IsValidIndex(FxI)?Gfx.FxHaloMid[FxI].Get():nullptr;
+ if(!Gfx.bFxUsed[FxI]||!Fp||!Fh||!Pm||!Hm)return;
+ const S47HiveMark::FGroundFx Gf=S47HiveMark::GroundFxLook(FxGl,FxK,S47HiveMark::GroundFx3On()); // (GROUND-FX3-20261204: s47.hive.GroundFx3 0: GROUND-FX2's look)
+ const double FxTurn=-FxA; // (the engine's yaw of the old cylinder: its W axis from world X toward world Y)
+ const FVector FxAt=S47Three::ToUE(FVector(FxX,FxY,FxZ));
+ const FVector2D FxM(FxAt.X*.01,FxAt.Y*.01); // the engine's world X, Y in metres: what the decal material reads
+ // the boxes square to the world (the maps carry the turn), projected straight down, deep enough for the ground's rise and fall under them
+ Fp->DecalSize=FVector(Gf.DepthCm,Gf.PrintHalfM*100.,Gf.PrintHalfM*100.);
+ Fh->DecalSize=FVector(Gf.DepthCm,Gf.HaloHalfM*100.,Gf.HaloHalfM*100.);
+ for(UDecalComponent* Fd:{Fp,Fh}){Fd->SetFadeScreenSize(Gf.FadeScreen);Fd->SetWorldLocationAndRotation(FxAt,FRotator(-90.,0.,0.));Fd->MarkRenderStateDirty();}
+ // the imprint: the bowl, the rim and the dark of the wall and core in its own maps, remade only when its look or its turn changes
+ const uint32 FxKeyNow=S47GroundFxLocal::KeyOf({double(FxI),Gf.PrintRX,Gf.PrintRY,Gf.WallFrac,Gf.CoreFrac,Gf.BowlM,Gf.RimUpM,double(Gf.WallAO),double(Gf.CoreAO),FxTurn,Gf.bFx3?1.:0.,double(Gf.Pebbles)});
+ if(FxKeyNow!=Gfx.FxKey[FxI])
+ {
+  TArray<FColor> FxNrm,FxOrh;
+  S47HiveMark::GroundFxMaps(Gf,FxTurn,uint32(FxI)*7919u+0x4d4bu,FxNrm,FxOrh);
+  UTexture2D* FxTn=S47GroundFxLocal::MakeMap(Gf.MapSize,FxNrm,false);UTexture2D* FxTo=S47GroundFxLocal::MakeMap(Gf.MapSize,FxOrh,false);
+  if(FxTn&&FxTo){Pm->SetTextureParameterValue(TEXT("Normal"),FxTn);Pm->SetTextureParameterValue(TEXT("ORH"),FxTo);Gfx.FxKey[FxI]=FxKeyNow;}
+ }
+ const double PrMin=FMath::Max(FMath::Min(Gf.PrintRX,Gf.PrintRY),.05);
+ Pm->SetVectorParameterValue(TEXT("Origin"),FLinearColor(float(FxM.X-Gf.PrintHalfM),float(FxM.Y-Gf.PrintHalfM),0.f,0.f));
+ Pm->SetScalarParameterValue(TEXT("SpanM"),float(2.*Gf.PrintHalfM)); // (one tile of the maps over the box)
+ Pm->SetVectorParameterValue(TEXT("Region"),FLinearColor(float(Gf.PrintHalfM),float(Gf.PrintHalfM),float(Gf.PrintRX),float(Gf.PrintRY)));
+ // GROUND-FX2: the rim's outer slope feathers into the ground, its edge torn crumbly; the colour the soil scan tinted to the rim's
+ Pm->SetScalarParameterValue(TEXT("Turn"),float(FxTurn));Pm->SetScalarParameterValue(TEXT("Fade"),float(FMath::Min(Gf.FadeM,.5*PrMin)));
+ Pm->SetScalarParameterValue(TEXT("Tear"),float(Gf.TearM));Pm->SetScalarParameterValue(TEXT("TearSpan"),1.f);
+ Pm->SetVectorParameterValue(TEXT("Tint"),S47HiveMark::GroundFxTint(Gf.Tint,Gfx.Soil()?S47HiveMark::GroundFxSoilMean:nullptr));
+ Pm->SetScalarParameterValue(TEXT("Opacity"),1.f);Pm->SetScalarParameterValue(TEXT("NormalStrength"),1.f);
+ // the dust pushed out round it; week 4 a char of the pack's cracked mud, brought dark (when the pack's maps are in this build)
+ const bool bFxCharNow=Gf.bScorch&&Gfx.bFxChar;
+ if(bFxCharNow&&!Gfx.bFxScorchLaid[FxI])
+ {
+  UTexture* Cc=LoadObject<UTexture>(nullptr,S47HiveMark::GroundFxCharColor,nullptr,LOAD_NoWarn|LOAD_Quiet);
+  UTexture* Cn=LoadObject<UTexture>(nullptr,S47HiveMark::GroundFxCharNormal,nullptr,LOAD_NoWarn|LOAD_Quiet);
+  UTexture* Co=LoadObject<UTexture>(nullptr,S47HiveMark::GroundFxCharOrh,nullptr,LOAD_NoWarn|LOAD_Quiet);
+  if(Cc&&Cn&&Co)
+  {
+   Hm->SetTextureParameterValue(TEXT("BaseColor"),Cc);Hm->SetTextureParameterValue(TEXT("Normal"),Cn);Hm->SetTextureParameterValue(TEXT("ORH"),Co);
+   Hm->SetForceMipLevelsToBeResident(true,true,-1.f); // (a scan's low mips read paler, S47Fab1123's lots)
+   Gfx.bFxScorchLaid[FxI]=true;
+  }
+  else Gfx.bFxChar=false;
+ }
+ else if(!bFxCharNow&&Gfx.bFxScorchLaid[FxI])
+ {
+  // back to the dust: the soil scan's maps (GROUND-FX2), or the plain ones
+  const bool bFxS=Gfx.Soil();
+  Hm->SetTextureParameterValue(TEXT("BaseColor"),Cast<UTexture>(bFxS?Gfx.FxSoilColor.Get():Gfx.FxWhite.Get()));
+  Hm->SetTextureParameterValue(TEXT("Normal"),Cast<UTexture>(bFxS?Gfx.FxSoilNormal.Get():Gfx.FxFlat.Get()));
+  Hm->SetTextureParameterValue(TEXT("ORH"),Cast<UTexture>(bFxS?Gfx.FxSoilOrh.Get():Gfx.FxDustOrh.Get()));
+  Gfx.bFxScorchLaid[FxI]=false;
+ }
+ const double HaMin=FMath::Max(FMath::Min(Gf.HaloRX,Gf.HaloRY),.05);
+ if(Gfx.bFxScorchLaid[FxI])
+ {
+  // the scan at its own grain on the world (1.1 m), its middle given in the world's metres
+  Hm->SetVectorParameterValue(TEXT("Origin"),FLinearColor(0.f,0.f,0.f,0.f));Hm->SetScalarParameterValue(TEXT("SpanM"),1.1f);
+  Hm->SetVectorParameterValue(TEXT("Region"),FLinearColor(float(FxM.X),float(FxM.Y),float(Gf.HaloRX),float(Gf.HaloRY)));
+  // (GROUND-FX2: the scan tinted to the char's colour, dark but not black; d247's flat x3.3 read as one lighter disc)
+  Hm->SetVectorParameterValue(TEXT("Tint"),S47HiveMark::GroundFxTint(Gf.Halo,S47HiveMark::GroundFxCharMean));
+  Hm->SetScalarParameterValue(TEXT("NormalStrength"),.9f);Hm->SetScalarParameterValue(TEXT("RoughnessAdd"),.1f);Hm->SetScalarParameterValue(TEXT("AOStrength"),.8f);
+ }
+ else
+ {
+  // the dust pushed out: the soil scan at its own size on the ground, lighter than the ground and rougher (or the plain maps, the same colour)
+  const bool bFxS=Gfx.Soil();
+  Hm->SetVectorParameterValue(TEXT("Origin"),FLinearColor(float(FxM.X-Gf.HaloHalfM),float(FxM.Y-Gf.HaloHalfM),0.f,0.f));
+  Hm->SetScalarParameterValue(TEXT("SpanM"),float(bFxS?S47HiveMark::GroundFxSoilSpanM:2.*Gf.HaloHalfM));
+  Hm->SetVectorParameterValue(TEXT("Region"),FLinearColor(float(Gf.HaloHalfM),float(Gf.HaloHalfM),float(Gf.HaloRX),float(Gf.HaloRY)));
+  Hm->SetVectorParameterValue(TEXT("Tint"),S47HiveMark::GroundFxTint(Gf.Halo,bFxS?S47HiveMark::GroundFxSoilMean:nullptr));
+  Hm->SetScalarParameterValue(TEXT("NormalStrength"),bFxS?.9f:0.f);Hm->SetScalarParameterValue(TEXT("RoughnessAdd"),bFxS?.06f:0.f);Hm->SetScalarParameterValue(TEXT("AOStrength"),bFxS?.5f:1.f);
+ }
+ // (the dust strongest out to about two thirds of its reach, then thinning into the ground; its edge torn)
+ Hm->SetScalarParameterValue(TEXT("Turn"),float(FxTurn));Hm->SetScalarParameterValue(TEXT("Fade"),float(.35*HaMin));
+ Hm->SetScalarParameterValue(TEXT("Tear"),float(.1*HaMin));Hm->SetScalarParameterValue(TEXT("TearSpan"),1.f);Hm->SetScalarParameterValue(TEXT("Opacity"),Gf.HaloOpacity);
+}
+// GROUND-FX-20261203: the dust settling once a night a place when the lamp first falls on the marks (a few puffs low over each in turn,
+// NS_S47_Smoke), and week 4's ember at the fourth (NS_S47_Glow: a point a few centimetres across, dim, breathing; a mote now and then)
+void FS47FarmSite::StepGroundFx(double Dt)
+{
+ const bool bFxAny=bShown&&(Gfx.bFxUsed[0]||Gfx.bFxUsed[1]||Gfx.bFxUsed[2]||Gfx.bFxUsed[3]);
+ AS47Web* FxW=M?M->Web.Get():nullptr;
+ if(!bFxAny||!FxW||!M->Player||!M->World||!M->Night){StopGroundFx();return;}
+ if(!Gfx.bFxNiagaraTried)
+ {
+  Gfx.bFxNiagaraTried=true;
+  Gfx.FxDust=S47FxPass::Make(FxW,FxW->GetRootComponent(),S47FxPass::Smoke,TEXT("S47FarmMarkSettle"));
+  Gfx.FxEmber=S47FxPass::Make(FxW,FxW->GetRootComponent(),S47FxPass::Glow,TEXT("S47FarmMarkEmber"));
+  UE_LOG(LogTemp,Display,TEXT("S47: farm site: the marks' dust %s, week 4's ember %s"),Gfx.FxDust.IsValid()?TEXT("NS_S47_Smoke"):TEXT("none"),Gfx.FxEmber.IsValid()?TEXT("NS_S47_Glow"):TEXT("none"));
+ }
+ const auto MarkUE=[this](int32 Fi,FVector& Out){const UStaticMeshComponent* Mc=Marks.IsValidIndex(Fi)?Marks[Fi].Get():nullptr;if(!Mc)return false;Out=Mc->GetComponentLocation();return true;};
+ // 1. the dust: the lamp on one of them, on foot, near (S47HiveMark::GroundFxLit), the first time tonight at this place
+ const int32 FxNight=SiteNight();
+ FxLookIn-=Dt;
+ if(FxDustAge<0.&&(FxDustNight!=FxNight||FxDustPlace!=Place)&&Gfx.FxDust.IsValid()&&FxLookIn<=0.)
+ {
+  FxLookIn=.1; // (ten times a second is enough for a one-shot)
+  const bool bFxLamp=M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0;
+  const FS47Cam FxCam=M->Night->GlimpseIn(true).Cam; // (the view, as the visit reads it)
+  for(int32 Fi=0;Fi<4;++Fi)
+  {
+   FVector FxAtUE;if(!Gfx.bFxUsed[Fi]||!MarkUE(Fi,FxAtUE))continue;
+   const FVector FxP=S47Three::ToThree(FxAtUE),FxTo=FxP-FxCam.Pos;
+   const double FxDist=FVector2D(M->Player->Pos.X-FxP.X,M->Player->Pos.Z-FxP.Z).Size();
+   const double FxCos=FxTo.SizeSquared()>1e-6?FVector::DotProduct(FxCam.Forward.GetSafeNormal(),FxTo.GetSafeNormal()):-1.;
+   if(S47HiveMark::GroundFxLit(bFxLamp,!M->World->bDriving,FxDist,FxCos))
+   {
+    FxDustAge=0.;FxDustNight=FxNight;FxDustPlace=Place;FxDustMark=-1;
+    UE_LOG(LogTemp,Display,TEXT("S47: farm site: the marks' dust settles (the lamp on mark %d, %.1f m, cos %.2f)"),Fi,FxDist,FxCos);
+    break;
+   }
+  }
+ }
+ if(FxDustAge>=0.)
+ {
+  FxDustAge+=Dt;
+  UNiagaraComponent* Fd=Gfx.FxDust.Get();
+  const int32 FxStep=FMath::FloorToInt(FxDustAge/S47HiveMark::GroundFxDustS);
+  if(Fd&&FxStep!=FxDustMark)
+  {
+   FxDustMark=FxStep;
+   FVector FxAtUE;
+   S47FxPass::FSmoke Sm=S47GroundFxLocal::Settle(S47FxPass::Tier(M),S47HiveMark::FGroundFx());
+   if(FxStep<4&&Gfx.bFxUsed[FxStep]&&MarkUE(FxStep,FxAtUE)){Fd->SetWorldLocation(FxAtUE+FVector(0,0,6));if(!Fd->IsActive())Fd->Activate(true);}
+   else Sm.Rate=0.f;
+   S47FxPass::Apply(Fd,S47FxPass::SmokeFrame(Sm));
+  }
+  if(FxDustAge>S47HiveMark::GroundFxDustS*4.+4.){if(Fd&&Fd->IsActive())Fd->Deactivate();FxDustAge=-1.;}
+ }
+ // 2. week 4's ember at the fourth, while the player is within GroundFxEmberM of it (its week asked once a night)
+ if(FxEmberNight!=FxNight){FxEmberNight=FxNight;bFxEmberWeek=S47HiveMark::GroundLook(true,CurMk.Stage).bScorch;}
+ UNiagaraComponent* Fe=Gfx.FxEmber.Get();
+ FVector FxEmberUE;
+ const bool bFxEmber=Fe&&Gfx.bFxUsed[3]&&bFxEmberWeek&&MarkUE(3,FxEmberUE)
+  &&FVector2D(M->Player->Pos.X-FxEmberUE.X*.01,M->Player->Pos.Z-FxEmberUE.Y*.01).Size()<S47HiveMark::GroundFxEmberM;
+ if(bFxEmber)
+ {
+  FxEmberClock+=Dt;
+  // the fixed ones once as it comes on (and its place); then only its breath: an ember's own slow swell and a flicker over it
+  if(!bFxEmberSet||!Fe->IsActive())
+  {
+   Fe->SetWorldLocation(FxEmberUE+FVector(9,-6,3)); // (a hand's width off the middle, just over the ground)
+   Fe->SetVariableLinearColor(TEXT("User.OrbColor"),FLinearColor(1.f,.34f,.07f));
+   Fe->SetVariableFloat(TEXT("User.Size"),3.f);Fe->SetVariableFloat(TEXT("User.Rays"),0.f);Fe->SetVariableFloat(TEXT("User.Glint"),0.f);
+   Fe->SetVariableFloat(TEXT("User.Motes"),float(.5*S47FxPass::Share(S47FxPass::Tier(M))));
+   bFxEmberSet=true;
+   if(!Fe->IsActive())Fe->Activate(true);
+  }
+  const double Br=S47HiveMark::GroundFxEmberBright*(.55+.45*FMath::Square(FMath::Sin(FxEmberClock*.9)))*(.85+.15*FMath::Sin(FxEmberClock*7.3+1.1));
+  Fe->SetVariableFloat(TEXT("User.Brightness"),float(Br));Fe->SetVariableFloat(TEXT("User.Phase"),float(FMath::Fmod(FxEmberClock,3600.)));
+ }
+ else if(Fe&&Fe->IsActive()){Fe->Deactivate();bFxEmberSet=false;}
+}
+// GROUND-FX2-20261203 (-S47MarkWorldShots only): the dust's settling started now, as the lamp's first fall on the marks starts it
+bool FS47FarmSite::TestGroundDust()
+{
+ if(!bShown||!Gfx.FxDust.IsValid()||!(Gfx.bFxUsed[0]||Gfx.bFxUsed[1]||Gfx.bFxUsed[2]||Gfx.bFxUsed[3]))return false;
+ FxDustAge=0.;FxDustNight=SiteNight();FxDustPlace=Place;FxDustMark=-1;
+ UE_LOG(LogTemp,Display,TEXT("S47: farm site: the marks' dust settles (asked by the test)"));
+ return true;
+}
+void FS47FarmSite::StopGroundFx()
+{
+ for(UNiagaraComponent* Fn:{Gfx.FxDust.Get(),Gfx.FxEmber.Get()})if(Fn&&Fn->IsActive())Fn->DeactivateImmediate();
+ FxDustAge=-1.;FxDustMark=-1;bFxEmberSet=false;
+}
+// GROUND-FX-20261203: the parts' bookkeeping (FS47GroundFxParts; the self test runs it without a world)
+void FS47GroundFxParts::Reset()
+{
+ FxPrint.Reset();FxHalo.Reset();FxPrintMid.Reset();FxHaloMid.Reset();
+ FxDecalMat.Reset();FxWhite.Reset();FxFlat.Reset();FxDustOrh.Reset();FxSoilColor.Reset();FxSoilNormal.Reset();FxSoilOrh.Reset();bFxChar=false;
+ for(int32 I=0;I<4;++I){FxKey[I]=0;bFxUsed[I]=false;bFxScorchLaid[I]=false;}
+ FxDust.Reset();FxEmber.Reset();bFxNiagaraTried=false;
+}
+void FS47GroundFxParts::AddMark(UDecalComponent* Print,UMaterialInstanceDynamic* PrintMid,UDecalComponent* Halo,UMaterialInstanceDynamic* HaloMid)
+{
+ FxPrint.Add(Print);FxPrintMid.Add(PrintMid);FxHalo.Add(Halo);FxHaloMid.Add(HaloMid);
+}
+bool FS47GroundFxParts::Whole() const{return FxPrint.Num()==4&&FxHalo.Num()==4&&FxPrintMid.Num()==4&&FxHaloMid.Num()==4;}
+void FS47FarmSite::ShowHooves(bool bShow)
+{
+ // FARM-HOOVES-20261118: the cattle's prints beside the farm's ring, laid on the measured ground, the same patch for the night
+ if(!bShow||!HoovesFor(Place,bField,Raked())||!M||!IsValid(M->Web.Get())){Hooves.Hide();return;}
+ const int32 Night=SiteNight();
+ Hooves.Show(M->Web.Get(),HoofRef(FindingId(),Night),HoofSpot(Middle),.6,Night*173+29,[this](double X,double Z){return GroundAt(X,Middle.Y,Z);},true);
 }
 
 void FS47FarmSite::Begin(const S47J::FObj& Saved)
@@ -308,7 +745,7 @@ void FS47FarmSite::Begin(const S47J::FObj& Saved)
  FieldMisses=Saved.IsValid()?FMath::Clamp(S47J::Int(Saved,TEXT("fieldMisses")),0,20):0;
  ChaseNight=Saved.IsValid()?FMath::Max(0,S47J::Int(Saved,TEXT("chaseNight"))):0; // FIELD-CHASE-20261114: one chase a night, also across a Continue
  if(!M||!IsValid(M->Web))return;
- if(Scene.Get()!=M->Web){bBuilt=false;bBound=false;Marks.Reset();Spots.Reset();Haze.Reset();VisitBody.Reset();CrabBody.Reset();TallBody.Reset();bBodyOut=false;SpotSaro={};SpotRoad={};}
+ if(Scene.Get()!=M->Web){bBuilt=false;bBound=false;Marks.Reset();Spots.Reset();Haze.Reset();EarTag.Reset();GrCore.Reset();GrRim.Reset();GrHalo.Reset();for(int32 I=0;I<4;++I){bGrUsed[I]=bGrPainted[I]=false;}StopGroundFx();Gfx.Reset();FxEmberNight=-1;bFxEmberSet=false;VisitBody.Reset();CrabBody.Reset();TallBody.Reset();bBodyOut=false;SpotSaro={};SpotRoad={};}
  Scene=M->Web;Life=MakeShared<uint8>(0);bActive=true;bBound=false;
  ClearAt=Saved.IsValid()?S47J::Num(Saved,TEXT("clearAt")):0;SoundIn=20;
  Visit=Saved.IsValid()&&Saved->HasField(TEXT("visit"))?S47J::Int(Saved,TEXT("visit")):4;VisitAge=VisitDwell=0;bNudged=S47J::Bool(Saved,TEXT("nudged"));bFalseCall=S47J::Bool(Saved,TEXT("falseCall"));EmptyTipNight=Saved.IsValid()?FMath::Max(0,S47J::Int(Saved,TEXT("emptyTip"))):0;bStallSet=false;HushIn=0;
@@ -321,6 +758,24 @@ void FS47FarmSite::Begin(const S47J::FObj& Saved)
  AreaId=Saved.IsValid()?S47J::Str(Saved,TEXT("area")):FString();if(AreaId.IsEmpty())AreaId=TEXT("saro");
  const TArray<double> At=Saved.IsValid()?S47J::Nums(Saved,TEXT("at")):TArray<double>();
  Middle=At.Num()==3?FVector(At[0],At[1],At[2]):FarmCentre();
+ // HIVE-MARK2-20261203: the marks lie as they were laid (optional: an older save's lie as before)
+ bNextMk=bNextOwn=false;CurMk=S47HiveMark::FMark();bCurOwn=false;
+ bHiveFresh=ClearAt>0&&S47J::Bool(Saved,TEXT("hmFresh")); // HIVE-MARK3-20261203 (optional)
+ // GROUND-SEEN-20261203 (optional): the turn the marks were laid with, kept for their night at the saved middle
+ GrTurnK=Saved.IsValid()&&ClearAt>0&&Saved->HasField(TEXT("hmTurn"))?FMath::Clamp(S47J::Int(Saved,TEXT("hmTurn")),0,MarkCount-1):-1;GrTurnNight=GrTurnK>=0?S47J::Int(Saved,TEXT("hmTurnN")):0;GrTurnAt=Middle;
+ EarNight=Saved.IsValid()?FMath::Clamp(S47J::Int(Saved,TEXT("hmEar")),0,99):0; // HIVE-NEXT-20261203 (optional; a new game: none)
+ EarPlace=Saved.IsValid()?S47J::Str(Saved,TEXT("hmEarPlace")):FString();
+ {const TArray<double> Ea=Saved.IsValid()?S47J::Nums(Saved,TEXT("hmEarAt")):TArray<double>();EarAt=Ea.Num()==3?FVector(Ea[0],Ea[1],Ea[2]):FVector::ZeroVector;}
+ if(Saved.IsValid()&&ClearAt>0&&Saved->HasField(TEXT("hiveMk")))
+ {
+  const int32 MkStage=S47J::Int(Saved,TEXT("hiveMk"));
+  if(MkStage>=0&&MkStage<=int32(S47HiveMark::EStage::Complete))
+  {
+   CurMk.Stage=S47HiveMark::EStage(MkStage);CurMk.bShow=true;CurMk.bMirror=CurMk.Stage==S47HiveMark::EStage::FourthFirst;CurMk.bOnPlayer=CurMk.Stage==S47HiveMark::EStage::FourthIsYou;
+   const TArray<double> Own=S47J::Nums(Saved,TEXT("hiveOwn"));
+   if(Own.Num()==3){CurOwn=FVector(Own[0],Own[1],Own[2]);bCurOwn=true;}
+  }
+ }
  if(!Build())return;
  const TWeakPtr<uint8> Guard=Life;
  if(IsValid(M->Inter))
@@ -348,7 +803,7 @@ void FS47FarmSite::Stop()
  if(bLive)HideBody();
  bBodyOut=false;
  RestoreHome();
- Visit=4;VisitUntil=0;bActive=false;Life.Reset();Show(false);
+ Visit=4;VisitUntil=0;bActive=false;PlanNow=FPlan();bPlanAtSpot=false;Life.Reset();Show(false);
 }
 
 S47J::FObj FS47FarmSite::Save() const
@@ -364,8 +819,31 @@ S47J::FObj FS47FarmSite::Save() const
  if(ClearAt>0&&bCheckedEmpty)S47J::Set(O,TEXT("checkedEmpty"),true);
  if(ClearAt>0&&bYielded)S47J::Set(O,TEXT("yielded"),true);
  if(ClearAt>0&&MarksWho>=0){S47J::Set(O,TEXT("marksBy"),MarksWho);S47J::Set(O,TEXT("marksByNight"),MarksWhoNight);} // EVIDENCE-DOSSIER slice 2
+ if(ClearAt>0&&bHiveFresh&&!bField)S47J::Set(O,TEXT("hmFresh"),true); // HIVE-MARK3-20261203 (optional)
+ if(EarNight>0){S47J::Set(O,TEXT("hmEar"),EarNight);S47J::Set(O,TEXT("hmEarPlace"),EarPlace);S47J::Set(O,TEXT("hmEarAt"),TArray<double>{EarAt.X,EarAt.Y,EarAt.Z});} // HIVE-NEXT-20261203 (optional: the game's one tag)
+ if(ClearAt>0&&CurMk.bShow&&GrTurnK>=0&&!bField){S47J::Set(O,TEXT("hmTurn"),GrTurnK);S47J::Set(O,TEXT("hmTurnN"),GrTurnNight);} // GROUND-SEEN-20261203 (optional)
+ if(ClearAt>0&&CurMk.bShow){S47J::Set(O,TEXT("hiveMk"),int32(CurMk.Stage));if(bCurOwn)S47J::Set(O,TEXT("hiveOwn"),TArray<double>{CurOwn.X,CurOwn.Y,CurOwn.Z});} // HIVE-MARK2-20261203 (optional)
  if(ClearAt>0){S47J::Set(O,TEXT("clearAt"),ClearAt);S47J::Set(O,TEXT("visit"),(bField?Home.Visit:Visit)==0?0:4);S47J::Set(O,TEXT("place"),bField?Home.Place:Place);S47J::Set(O,TEXT("title"),bField?Home.Title:Title);S47J::Set(O,TEXT("area"),bField?Home.Area:AreaId);S47J::Set(O,TEXT("at"),TArray<double>{SavedAt.X,SavedAt.Y,SavedAt.Z});S47J::Set(O,TEXT("nudged"),bNudged);}
  return O;
+}
+
+bool FS47FarmSite::PlannedVisit(const FPlan& P,const FString& InTitle,const FVector& Body,bool bForced)
+{
+ // SCEN-WATERTANK-20261121 (S47FarmSite.h): a field visit the mission asks for, by the rules every field visit keeps.
+ if(!bActive||!M||!M->Freeform||!M->Player||!M->Web||!M->World||!M->Freeform->Taken||M->Freeform->Taken->Busy()||bField||(Visit>=1&&Visit<=3)||P.Who<0||P.Who>2)return false;
+ if(PlanNow.Who>=0)return false; // SCEN-ARROYO-20261121: one planned visit at a time (another's waits at its marks)
+ if(M->Freeform->Clock()<CalmUntil&&!bForced)return false;
+ if(M->Rhythm&&!M->Rhythm->Allow(TEXT("field_visit"),NAME_None,bForced))return false;
+ if(M->Rhythm)M->Rhythm->Began(TEXT("field_visit"));
+ const int32 Night=FS47FreeformSession::NightOf(M->Freeform->Clock());
+ FieldNight=Night;FieldDwell=0; // (the night's field draw is this one: no second one on top of it)
+ Home={Place,Title,AreaId,Middle,Visit};bField=true;
+ Place=TEXT("field");AreaId=M->Web->Area();Title=InTitle;Middle=FVector(Body.X,M->Player->FloorY,Body.Z);
+ Visit=1;VisitUntil=0;VisitAge=VisitDwell=0;bVisitSeen=false;bVisitTaken=false;VisitWho=P.Who;
+ PlanNow=P;PlanNow.RiseM=P.bSits?FMath::Max(P.RiseM,PlannedRiseMin):P.RiseM;PlanEnd=0;bPlanBegan=true;bPlanHigh=bPlanBroke=false;PlanHighFor=0;
+ bPlanAtSpot=true;PlanSpot=Body;
+ UE_LOG(LogTemp,Display,TEXT("S47: planned visit begins, kind %d at %s, night %d%s"),VisitWho,*Title,Night,bForced?TEXT(" (forced)"):TEXT(""));
+ return true;
 }
 
 void FS47FarmSite::ArmFarm(double Clock){Arm(Clock,TEXT("farm"),TEXT("the Alderete place"),TEXT("saro"),FarmCentre());}
@@ -376,7 +854,7 @@ bool FS47FarmSite::ArmBarn(double Clock,const FVector& Door)
  Arm(Clock,TEXT("farm"),TEXT("the Alderete barn"),TEXT("saro"),Door);
  bBarnArmed=true; // LOOP-R13A (10)
  // Not the dice's: the barn was heard, so something is there (site_waiting), as long as a taking is not still fresh.
- if(Clock>=CalmUntil){Visit=0;VisitDwell=0;bFalseCall=false;}
+ if(Clock>=CalmUntil){Visit=0;VisitDwell=0;bFalseCall=false;LampEdgeDrop();} // (ANCHOR-FARM-20261203)
  UE_LOG(LogTemp,Display,TEXT("S47: barn: the marks by the barn door, %s"),Visit==0?TEXT("a site visit waits there"):TEXT("calm after a taking: nothing waits"));
  return true;
 }
@@ -384,6 +862,14 @@ bool FS47FarmSite::ArmBarn(double Clock,const FVector& Door)
 void FS47FarmSite::Arm(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point)
 {
  bSiteForced=false; // NEAR-CONTACT-20261117: a new arming is not the forced one (F10 and the tests force after arming)
+ // HIVE-MARK3-20261203: the Hive's fresh marks already here: what lands on them keeps their layout (their middle and their mark)
+ const bool bOnFresh=S47HiveMark::FreshKept(bHiveFresh,ClearAt>0&&!bField,Raked(),InPlace==Place);
+ const FVector FreshMiddle=Middle;
+ bHiveFresh=false;
+ // HIVE-MARK2-20261203: the mark asked for by the caller just before (MarkNext), this arming's only
+ if(bOnFresh)bNextMk=bNextOwn=false;
+ else{CurMk=bNextMk?NextMk:S47HiveMark::FMark();CurOwn=NextOwn;bCurOwn=bNextMk&&bNextOwn;bNextMk=bNextOwn=false;}
+ PlanNow=FPlan();PlanEnd=0;bPlanBegan=bPlanHigh=false;PlanHighFor=0; // SCEN-ARROYO-20261121: a plan is for the marks it was made at
  // Gone by the next noon: time for the second look by daylight that the note asks for.
  static constexpr double Day=86400,Morning=12*3600;
  if(Visit>=1&&Visit<=3)EndVisit(false);
@@ -415,9 +901,61 @@ void FS47FarmSite::Arm(double Clock,const FString& InPlace,const FString& InTitl
   }
   Middle=Point+Way*(1.2+FMath::Clamp(Best-3,0.,7.));
  }
+ if(bOnFresh)Middle=FreshMiddle;
+ // HIVE-NEXT-20261203 (s47.hive.EarTag): week 2, the first site laid as the mark has the tag; the game's one
+ if(!bField&&EarNight<=0&&S47HiveMark::EarTagFits(S47HiveMark::EarTagOn(),CurMk.Stage,CurMk.bShow,EarNight,SiteNight()))
+ {EarNight=SiteNight();EarPlace=Place;EarAt=Middle;UE_LOG(LogTemp,Display,TEXT("S47: lights site %s: the missing Hereford's ear tag lies in the fourth mark (night %d)"),*Place,EarNight);}
  SoundIn=15;Layout();Show(true);
- UE_LOG(LogTemp,Display,TEXT("S47: lights site %s armed in %s at %.1f %.1f %.1f until clock %.0f"),*Place,*AreaId,Middle.X,Middle.Y,Middle.Z,ClearAt);
+ // HIVE-MARK3-20261203 (3C): the mark counts as shown when its marks are laid on the ground (the budget's own: never noticed by this)
+ if(CurMk.bShow&&S47HiveMark::WorldOn()&&M&&M->Freeform)S47HiveMark::NoteShown(S47HiveMark::EChannel::Ground,FS47FreeformSession::NightOf(Clock));
+ UE_LOG(LogTemp,Display,TEXT("S47: lights site %s armed in %s at %.1f %.1f %.1f until clock %.0f%s"),*Place,*AreaId,Middle.X,Middle.Y,Middle.Z,ClearAt,bOnFresh?TEXT(" (on the Hive's fresh marks, as they lie)"):TEXT(""));
  FS47EventPlaces::LogPick(TEXT("marks"),OnList,Visit==0?TEXT("something may come to them"):TEXT("nothing comes to them"));
+}
+
+bool FS47FarmSite::ArmFresh(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point)
+{
+ if(!S47HiveMark::FreshMayArm(ClearAt>0,bField,Visit>=1&&Visit<=3)){bNextMk=bNextOwn=false;return false;} // (the mark asked for is not carried to another arming)
+ Arm(Clock,InPlace,InTitle,InArea,Point);
+ // nothing waits at them and no second report: the act is what comes to them
+ Visit=4;VisitDwell=0;bFalseCall=false;bNudged=true;bHiveFresh=true;
+ UE_LOG(LogTemp,Display,TEXT("S47: lights site %s: the Hive's fresh marks, laid before the act, nothing waiting at them"),*Place);
+ return true;
+}
+bool FS47FarmSite::FreshSpot(FString& OutPlace,FString& OutArea,FVector& OutMiddle) const
+{
+ if(!bHiveFresh||ClearAt<=0||bField||Raked())return false;
+ OutPlace=Place;OutArea=AreaId;OutMiddle=Middle;return true;
+}
+bool FS47FarmSite::EarHere() const
+{
+ // the one site of the game: its night, its place and its middle (a second site the same night has none)
+ return !bField&&EarNight>0&&Place==EarPlace&&FVector2D::Distance(FVector2D(Middle.X,Middle.Z),FVector2D(EarAt.X,EarAt.Z))<.5
+  &&S47HiveMark::EarTagFits(S47HiveMark::EarTagOn(),CurMk.Stage,CurMk.bShow,EarNight,SiteNight());
+}
+bool FS47FarmSite::FreshClear(double NeedM) const
+{
+ if(!bHiveFresh||ClearAt<=0)return false;
+ if(!M||!M->Web||!M->Web->GetWorld()||M->Web->Area()!=AreaId)return true;
+ const FVector From=Middle+FVector(0,.3,0);
+ for(int32 I=0;I<12;++I)
+ {
+  const double Ang=2*PI*I/12;const FVector Dir(FMath::Cos(Ang),0,FMath::Sin(Ang));FHitResult Hit;
+  FCollisionQueryParams Query(TEXT("S47FarmSiteOpen"),true);
+  if(M->Web->GetWorld()->LineTraceSingleByChannel(Hit,S47Three::ToUE(From),S47Three::ToUE(From+Dir*NeedM),ECC_Visibility,Query))return false;
+ }
+ return true;
+}
+bool FS47FarmSite::FreshAt(const FString& InPlace) const{return bHiveFresh&&ClearAt>0&&!bField&&!Raked()&&InPlace==Place;}
+
+bool FS47FarmSite::Plan(const FPlan& P)
+{
+ // SCEN-ARROYO-20261121: only marks standing, nothing under way; the rhythm, the hours and the gate still decide when it comes
+ if(!Armed()||bField||(Visit>=1&&Visit<=3)||P.Who<0||P.Who>2)return false;
+ bPlanAtSpot=false; // (a plan at the marks: the body is put as for any site visit, by the plan's ways)
+ PlanNow=P;PlanEnd=0;bPlanBegan=bPlanHigh=bPlanBroke=false;PlanHighFor=0;
+ Visit=0;VisitDwell=0;bFalseCall=false;LampEdgeDrop(); // (ANCHOR-FARM-20261203)
+ UE_LOG(LogTemp,Display,TEXT("S47: site visit planned at %s: kind %d%s%s%s"),*Place,P.Who,P.bBreaksRule?TEXT(", breaks the rule"):TEXT(""),P.bStages?TEXT(", in stages"):TEXT(""),P.bHighSafe?TEXT(", not up high"):TEXT(""));
+ return true;
 }
 
 void FS47FarmSite::SayNudge()
@@ -425,7 +963,7 @@ void FS47FarmSite::SayNudge()
  bNudged=true;
  if(!M)return;
  const FString Tip=SecondCallLine(FMath::RandRange(0,SecondCallLines-1),Title);
- FS47FieldRadio::Report(M,Tip); // CB-WALKIE-20261108: the CB at hand, else Dale passes it on over the walkie
+ FS47FieldRadio::Report(M,Tip,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("marks"),Place))); // CB-WALKIE-20261108 (DALEHINT-20261117: his word there)
  M->RequestAutosave();
 }
 
@@ -439,6 +977,7 @@ void FS47FarmSite::Step(double Dt)
 {
  S47FieldChaseTest::Step(M,*this,Dt); // FIELD-CHASE-20261114: -S47FieldChaseTest only
  StepFrost(Dt);
+ StepAftermath(Dt); // HORROR-LADDER-20261202 (s47.farm.Aftermath)
  // EVIDENCE-DOSSIER slice 3 (REVIEW 14 Nov): the lamp's edge every frame, before anything below returns, for StepAttention's habit
  bHabitLampUp=LampRaised(M&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0,bHabitLampWas);
  if(!bActive||!M||!M->Freeform)return;
@@ -447,7 +986,11 @@ void FS47FarmSite::Step(double Dt)
  if(Visit>=1&&Visit<=3)
  {
   const double Now=M->Freeform->Clock();
-  if(VisitUntil<=0)VisitUntil=VisitDeadline(Now);
+  // LOOP-CURVE-20261123 (s47.loop.FieldVisitHours, S47WeekCurve.h): a field visit (where the player walked out to) lets go sooner; in the
+  // 30-night proof of 0.9.193 week 4's in Caliche's street held the ground 22:00 to 01:00 and never came to anything. The marks' own as before,
+  // and a mission's planned visit (PlannedVisit: the water tank, the arroyo) too, bField as it is: its sitting and rising beats keep the three hours.
+  const bool bDrawnField=bField&&!(bPlanBegan&&PlanNow.Who>=0);
+  if(VisitUntil<=0)VisitUntil=bDrawnField?S47WeekCurve::FieldVisitUntil(Now,VisitDeadline(Now),S47WeekCurve::FieldVisitHours()):VisitDeadline(Now);
   else if(Now>=VisitUntil)
   {
    const auto Tk=M->Freeform->Taken;
@@ -485,8 +1028,21 @@ void FS47FarmSite::Step(double Dt)
  }
  StepFieldDraw(Dt);
  if(Visit>=1&&Visit<=3&&(!Live()||!M->Web||!Here()||!M->Player)){EndVisit(bVisitTaken||(M->Freeform->Taken&&M->Freeform->Taken->Busy()));return;}
- if(!Live()||!M->Audio||!M->Player||!M->Web||!Here())return;
+ if(!Live()||!M->Audio||!M->Player||!M->Web||!Here()){StopGroundFx();return;} // (GROUND-FX-20261203: no dust or ember left burning)
  const double Dist=FVector2D(M->Player->Pos.X-Middle.X,M->Player->Pos.Z-Middle.Z).Size();
+ StepGroundFx(Dt); // GROUND-FX-20261203
+ // HIVE-MARK3-20261203 (s47.hive.MarkRest): the marks laid as the Hive's mark, come up to on foot with the lamp lit (6 m): seen
+ if(CurMk.bShow&&bShown&&M->World&&S47HiveMark::RestOn())
+ {
+  const bool bHmLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0;
+  double HmNear=1e9;
+  for(int32 I=0;I<Marks.Num()&&I<4;++I)
+  {
+   if(CurMk.Stage==S47HiveMark::EStage::Missing&&I==3)continue; // (the gap is nothing to see)
+   if(const UStaticMeshComponent* HmC=Marks[I].Get()){const FVector HmP=S47Three::ToThree(HmC->GetComponentLocation());HmNear=FMath::Min(HmNear,FVector2D(M->Player->Pos.X-HmP.X,M->Player->Pos.Z-HmP.Z).Size());}
+  }
+  if(S47HiveMark::GroundSeen(HmNear,bHmLamp,!M->World->bDriving))S47HiveMark::NoteNoticed(S47HiveMark::EChannel::Ground,FS47FreeformSession::NightOf(M->Freeform->Clock()));
+ }
  StepVisit(Dt,Dist);
  StepArrival(Dist);
  StepFigure(Dt,Dist);
@@ -522,6 +1078,26 @@ UPrimitiveComponent* FS47FarmSite::VisitPhotoBody() const
  if(!bBodyOut||!VisitBody||!VisitBody->Rendered())return nullptr;
  return VisitBody->Creature.Mesh.Get();
 }
+bool FS47FarmSite::HiveMarkAt(int32 I,FVector& OutThree) const
+{
+ if(I<0||I>=4||!bGrUsed[I]||!Marks.IsValidIndex(I))return false;
+ const UStaticMeshComponent* C=Marks[I].Get();
+ if(!C||!C->IsRegistered())return false;
+ OutThree=S47Three::ToThree(C->GetComponentLocation());
+ return true;
+}
+void FS47FarmSite::PhotoDecalMarks(TArray<FBox>& OutBoxes,TArray<const UPrimitiveComponent*>& OutParts) const
+{
+ const bool bOn=S47HiveMark::PhotoDecalMarksOn();
+ for(int32 I=0;I<4;++I)
+ {
+  if(!S47HiveMark::PhotoDecalCounts(bOn,bShown,Gfx.bFxUsed[I])||!Marks.IsValidIndex(I)||!Gfx.FxPrint.IsValidIndex(I))continue;
+  const UStaticMeshComponent* C=Marks[I].Get();const UDecalComponent* D=Gfx.FxPrint[I].Get();
+  if(!C||!D||!D->IsRegistered()||!D->IsVisible())continue;
+  OutBoxes.Add(S47HiveMark::PhotoDecalBox(C->GetComponentLocation(),D->DecalSize.Y*.85)); // (the print's rim, inside the decal's box)
+  OutParts.Add(C); // (its hidden wall: the decal is no primitive; the sight line may end on it)
+ }
+}
 TArray<UPrimitiveComponent*> FS47FarmSite::PhotoMarks() const
 {
  TArray<UPrimitiveComponent*> Out;
@@ -544,12 +1120,26 @@ bool FS47FarmSite::PutBody(const FVector& Near)
  // Whatever was out goes first, by its own kind, before this one takes over.
  HideBody();
  VisitBody=Own;BodyKind=VisitWho;
+ // SCEN-WATERTANK-20261121: the planned visit's own spot first: once it is out of the player's view (or the warning has run long)
+ if(bPlanBegan&&bPlanAtSpot&&PlanNow.Who>=0)
+ {
+  FVector At=PlanSpot;At.Y=GroundAt(At.X,Near.Y,At.Z);
+  const FVector2D Fwd(-FMath::Sin(M->Player->Yaw),-FMath::Cos(M->Player->Yaw)),To2(At.X-Near.X,At.Z-Near.Z);
+  const bool bInView=To2.Size()>1&&FVector2D::DotProduct(Fwd,To2/To2.Size())>FMath::Cos(FMath::DegreesToRadians(50.));
+  if(bInView&&VisitAge<PlannedPopAfter)return false;
+  BodyAt=At;BodyYaw=FMath::Atan2(Near.Z-At.Z,Near.X-At.X);BodyClock=0;bBodyOut=true;
+  UE_LOG(LogTemp,Display,TEXT("S47: planned visit: the body is out at its place, %.0f m off%s"),To2.Size(),bInView?TEXT(" (in view: the warning ran long)"):TEXT(""));
+  return true;
+ }
  // Always out of the view, so nothing pops in, and with a clear line once the player turns. The tall one stands far
  // off in the open, to be seen across the ground; the crab starts nearer, low. As far as the land allows.
  const FVector Eye=Near+FVector(0,1.6,0);
  const double Head=bTall?1.7:.5;
- const TArray<double> Far=bTall?TArray<double>{58.,44.,30.,18.}:TArray<double>{20.,14.,10.};
- for(const double Dist:Far)for(const double Turn:{double(PI),2.4,-2.4,1.7,-1.7})
+ // SCEN-ARROYO-20261121: the planned low one starts further off and to one side of the view, so it is seen coming (S47Arroyo.h)
+ const bool bStaged=PlanNow.bStages&&bPlanBegan&&!bTall;
+ const TArray<double> Far=bTall?TArray<double>{58.,44.,30.,18.}:bStaged?TArray<double>{FS47Arroyo::StartM,FS47Arroyo::StartM-6.,FS47Arroyo::StartM-12.,14.}:TArray<double>{20.,14.,10.};
+ const TArray<double> Turns=bStaged?TArray<double>{.7,-.7,1.2,-1.2,double(PI)}:TArray<double>{double(PI),2.4,-2.4,1.7,-1.7};
+ for(const double Dist:Far)for(const double Turn:Turns)
  {
   const double Yaw=M->Player->Yaw+Turn;
   FVector At=Near+FVector(-FMath::Sin(Yaw)*Dist,0,-FMath::Cos(Yaw)*Dist);
@@ -587,8 +1177,91 @@ void FS47FarmSite::StepBody(double Dt,double Speed)
  const FVector FaceAt=bHeldNow?Attention.LookAt():LureFace?*LureFace:ChaseGoal?*ChaseGoal:Feet;
  if(bHeldNow)Speed=Attention.BackSpeed();
  const double Face=FMath::Atan2(FaceAt.Z-BodyAt.Z,FaceAt.X-BodyAt.X);
- if(!((VisitWho==1||VisitWho==2)&&RuleBreak.Facing()))BodyYaw+=FMath::UnwindRadians(Face-BodyYaw)*FMath::Min(1.,Dt*2.5); // (N1110-6: stopped, it faces away until it turns)
- if(VisitWho==2)
+ // ANCHOR-FARM-20261203 (S47FarmAnchors.h, s47.anchor.Farm, farm:lamp_edge): begun in StepVisit as the body came out, the Pale One stands
+ // at the edge of the lamp's light for LampWaitS, watched or not (Speed 0, its body unturned). Only its head turns, only while the player
+ // is not looking (S47Gaze: within 35 degrees, a clear line to its feet, back or head), and only toward what it perceives: the lamp held
+ // on it, its owner's reading, its chase's goal (the player only while it sees or hears them), never the player's true place. Then, in
+ // a moment it is not looked at, the visit goes on with its own pace (the head blends back, ApplyCrab below). The stillness rule's break
+ // ends it at once. Its one gaze line as it lets go (or LampEdgeDrop).
+ if(bLampEdgeOn&&(VisitWho!=1||RuleBreak.Active()))LampEdgeDrop();
+ if(bLampEdgeOn)
+ {
+  Speed=0;
+  LampEdgeT+=Dt;
+  const FVector EdgeEye=M->Player->EyeUE(),EdgeFwd=M->Player->ForwardUE();
+  const FVector EdgePts[]={S47Three::ToUE(BodyAt+FVector(0,.15,0)),S47Three::ToUE(BodyAt+FVector(0,.45,0)),S47Three::ToUE(BodyAt+FVector(0,.8,0))}; // its feet, its back, its head (low, on all fours)
+  TArray<UPrimitiveComponent*,TInlineAllocator<16>> EdgeIgnore;
+  for(const auto& EdgePart:VisitBody->All)if(UStaticMeshComponent* EdgeC=EdgePart.Get())EdgeIgnore.Add(EdgeC);
+  if(UPoseableMeshComponent* EdgeSkin=VisitBody->Creature.Mesh.Get())EdgeIgnore.Add(EdgeSkin);
+  const AS47Web* EdgeWeb=M->Web;
+  S47Gaze::FSight EdgeSight=S47Gaze::Sees(EdgeEye,EdgeFwd,EdgePts,S47Gaze::GlanceDeg,6000.,
+   [EdgeWeb,&EdgeIgnore](const FVector& GFrom,const FVector& GTo){return S47Gaze::ClearTo(EdgeWeb,GFrom,GTo,EdgeIgnore,40.);});
+  EdgeSight.Dist/=100.; // the log's metres
+  const bool bEdgeIndoors=S47FarmAnchors::PlayerIndoors(M);
+  if(bEdgeIndoors)EdgeSight.bClear=false; // (ANCHOR-FIX4: an outdoor anchor: not seen from indoors)
+  if(S47Gaze::FWatcher* EdgeGaze=S47Gaze::Find(TEXT("farm:lamp_edge")))
+  {
+   EdgeGaze->Tick(Dt,EdgeSight);
+   S47PhotoGaze::Stands(EdgeGaze->Id,EdgeGaze->Night,EdgePts,6000.,40.,EdgeIgnore,bEdgeIndoors); // PHOTO-GAZE-20261203: it stands for the camera too
+  }
+  // What it perceives, as its face would follow it (FaceAt's rule above, without its last resort, the player's true feet)
+  const TOptional<FVector> EdgeSense=bHeldNow?TOptional<FVector>(Attention.LookAt()):PaleOwned()&&PaleKnow.bHas?TOptional<FVector>(PaleKnow.At):ChaseGoal;
+  S47FarmAnchors::FLampIn EdgeIn;
+  EdgeIn.bWatched=EdgeSight.bClear&&EdgeSight.OffDeg<=S47Gaze::GlanceDeg;
+  EdgeIn.bPerceives=EdgeSense.IsSet();
+  const S47FarmAnchors::FLampDo EdgeDo=S47FarmAnchors::LampStep(EdgeIn);
+  Speed=EdgeDo.Speed;
+  if(EdgeDo.bHeadFollows&&EdgeSense)
+  {
+   const double EdgeTurn=S47FarmAnchors::LampHeadRate*Dt;
+   LampEdgeHead+=FMath::Clamp(FMath::UnwindRadians(FMath::Atan2(EdgeSense->Z-BodyAt.Z,EdgeSense->X-BodyAt.X)-LampEdgeHead),-EdgeTurn,EdgeTurn);
+  }
+  if(LampEdgeT>=S47FarmAnchors::LampWaitS&&!EdgeIn.bWatched)
+  {
+   UE_LOG(LogTemp,Display,TEXT("S47: anchor farm:lamp_edge: the pale one leaves the lamp's edge after %.0f s, %.0f m off: the visit goes on"),LampEdgeT,FVector::Dist(BodyAt,Feet));
+   LampEdgeDrop();LampEdgeBlend=S47FarmAnchors::LampHeadBlendS;
+  }
+ }
+ // (ALIEN-OWNER-20261123: the Pale One listening keeps its body still and turns only its head, below)
+ if(!((VisitWho==1||VisitWho==2)&&RuleBreak.Facing())&&!(PaleOwned()&&Pale.Listening())&&!bLampEdgeOn)BodyYaw+=FMath::UnwindRadians(Face-BodyYaw)*FMath::Min(1.,Dt*2.5); // (N1110-6: stopped, it faces away until it turns)
+ // EVIDENCE-DOSSIER slice 2: what the lamp does to this one, once in the game, kept beside the two rules and tagged like them. Only
+ // when it was seen in the lamp (the attention's Watch, rendered): stopped dead in the first of the light.
+ const auto TallFrozeRecord=[this]
+ {
+  if(!M->Freeform)return;
+  if(!M->Freeform->HasFinding(TEXT("rule-tall-froze")))M->Freeform->RecordEvidence(TEXT("rule-tall-froze"),FString::Printf(TEXT("%s. Something tall, out past where I stood. The moment my lamp found it, it stopped dead in the middle of a step, and it stood like that while the light was on it."),*S47Script::PlayerClock(M->Freeform->Clock()))); // REVIEW (dossier slice 2): never a :47
+  M->Freeform->TagEvidence(TEXT("rule-tall-froze"),S47Dossier::EKind::Tall,S47Dossier::EType::Lamp);
+ };
+ if(TallOwned())
+ {
+  // ALIEN-OWNER-20261123 (S47TallOne.h): the Tall One's waits and holds are its owner's, from what it knows this frame (TallKnow, read
+  // in StepVisit): its long turns, its seat, the freeze in the first lamp, the finger in a lamp close by.
+  const auto& Clips=VisitBody->Creature.Clips;
+  FS47TallOne::FBodyIn In;
+  In.Clock=BodyClock;In.Pace=Speed;
+  In.bLampOnIt=Attention.Doing()==FS47VisitAttention::EDo::Watch;In.bDrawn=VisitBody->Rendered();
+  In.bFreezeClip=Clips&&Clips->Has(ES47Clip::Freeze);In.FreezeSeconds=In.bFreezeClip?Clips->Seconds(ES47Clip::Freeze):0.;
+  In.bShhClip=Clips&&Clips->Has(ES47Clip::Shh);In.ShhSeconds=In.bShhClip?Clips->Seconds(ES47Clip::Shh):0.;
+  In.bPlannedSit=bPlanBegan&&PlanNow.bSits&&PlanNow.Who>=0;In.RiseM=PlanNow.RiseM; // SCEN-WATERTANK-20261121: a planned sitter's own RiseM
+  const FS47TallOne::FBodyDo Do=Tall.StepBody(Dt,TallKnow,In);
+  VisitBody->Stand=Do.Stand;Speed=Do.Pace;
+  const double TrueM=FVector::Dist(BodyAt,Feet); // (for the log and the player's thought only)
+  if(Do.bSits&&!bSatLogged){bSatLogged=true;UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one sits, %.0f m off"),TrueM);}
+  if(Do.bRose)
+  {
+   UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one gets up, %.0f m off: %s"),TrueM,Do.bRoseKnowing?(TallKnow.bHas?TEXT("it has the player in sight or in its lamp"):TEXT("it heard something near")):TEXT("its wait is over"));
+   // Theatrical: up because it noticed the player, it is plain why: its weight shifts (the low sound FS47MissionTank gives a planned
+   // sitter's rise, synthesised) and, seen, the player's thought (a planned sitter's rise is the mission's own, FS47MissionTank)
+   if(Do.bRoseKnowing&&!In.bPlannedSit&&FS47TallOne::SayOn())
+   {
+    if(M->Audio){M->Audio->Beep(34.f,1.6f,.26f,0,TEXT("sine"));M->Audio->Beep(51.f,.7f,.10f,.25f,TEXT("sine"));}
+    if(M->UI&&VisitBody->Rendered())M->UI->Thought(S47SetsQuiet::Say(TallKnow.bHas?TEXT("It is getting up. It knows I am here."):TEXT("It heard that. It is getting up.")),4.f);
+   }
+  }
+  if(Do.bFroze){UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one freezes in the lamp, %.0f m off"),TrueM);TallFrozeRecord();}
+  if(Do.bShh)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one puts a finger to its mouth, %.0f m off"),TrueM);
+ }
+ else if(VisitWho==2)
  {
   // Far off it watches, looks about, and waits, in long turns. Held in a lamp close by, and only when it is really seen, it
   // may once a visit, and not often, put a finger to its mouth. It stands for as long as that takes.
@@ -596,7 +1269,8 @@ void FS47FarmSite::StepBody(double Dt,double Speed)
   VisitBody->Stand=Turn<13?ES47Clip::Observe:Turn<26?ES47Clip::LookAround:ES47Clip::Idle;
   // Some visits it sits while it lets itself be found, facing the player, too far off for a lamp to show there is nothing
   // under it. Once up it stays up, however far the player then goes.
-  bSitsFar=bSitsFar&&Speed<=0&&FVector::Dist(BodyAt,Feet)>=SitBeyond;
+  // SCEN-WATERTANK-20261121 (d162, Tom: «noe som faktisk synes»): a planned sitter keeps its seat to its own RiseM, inside the lamp's reach
+  bSitsFar=bSitsFar&&Speed<=0&&FVector::Dist(BodyAt,Feet)>=(bPlanBegan&&PlanNow.bSits&&PlanNow.Who>=0?PlanNow.RiseM:SitBeyond);
   if(bSitsFar)
   {
    VisitBody->Stand=ES47Clip::Sit;
@@ -604,17 +1278,11 @@ void FS47FarmSite::StepBody(double Dt,double Speed)
   }
   // The first time a lamp finds it, it stops dead for the length of that, whatever it was doing.
   FreezeLeft=FMath::Max(0.,FreezeLeft-Dt);
-  if(!bFreezeTried&&ShhLeft<=0&&Attention.Doing()==FS47VisitAttention::EDo::Watch&&VisitBody->Rendered()&&VisitBody->Creature.Clips&&VisitBody->Creature.Clips->Has(ES47Clip::Freeze))
+  if(!bFreezeTried&&!bSitsFar&&ShhLeft<=0&&Attention.Doing()==FS47VisitAttention::EDo::Watch&&VisitBody->Rendered()&&VisitBody->Creature.Clips&&VisitBody->Creature.Clips->Has(ES47Clip::Freeze))
   {
    bFreezeTried=true;FreezeLeft=VisitBody->Creature.Clips->Seconds(ES47Clip::Freeze);
    UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one freezes in the lamp, %.0f m off"),FVector::Dist(BodyAt,Feet));
-   // EVIDENCE-DOSSIER slice 2: what the lamp does to this one, once in the game, kept beside the two rules and tagged like them. Only
-   // when it was seen in the lamp (the attention's Watch, rendered): stopped dead in the first of the light.
-   if(M->Freeform)
-   {
-    if(!M->Freeform->HasFinding(TEXT("rule-tall-froze")))M->Freeform->RecordEvidence(TEXT("rule-tall-froze"),FString::Printf(TEXT("%s. Something tall, out past where I stood. The moment my lamp found it, it stopped dead in the middle of a step, and it stood like that while the light was on it."),*S47Script::PlayerClock(M->Freeform->Clock()))); // REVIEW (dossier slice 2): never a :47
-    M->Freeform->TagEvidence(TEXT("rule-tall-froze"),S47Dossier::EKind::Tall,S47Dossier::EType::Lamp);
-   }
+   TallFrozeRecord();
   }
   ShhLeft=FMath::Max(0.,ShhLeft-Dt);
   if(!bShhTried&&FreezeLeft<=0&&Attention.Doing()==FS47VisitAttention::EDo::Watch&&FVector::Dist(BodyAt,Feet)<ShhWithin&&VisitBody->Rendered()&&VisitBody->Creature.Clips&&VisitBody->Creature.Clips->Has(ES47Clip::Shh))
@@ -640,8 +1308,19 @@ void FS47FarmSite::StepBody(double Dt,double Speed)
  FHitResult Floor;
  if(M->Web->GetWorld()->LineTraceSingleByChannel(Floor,S47Three::ToUE(BodyAt+FVector(0,1.5,0)),S47Three::ToUE(BodyAt-FVector(0,3,0)),ECC_Visibility,Q))
   BodyAt.Y=FMath::FInterpTo(BodyAt.Y,S47Three::ToThree(Floor.ImpactPoint).Y,Dt,12.);
- VisitBody->Act=ShhLeft>0?ES47Clip::Shh:FreezeLeft>0?ES47Clip::Freeze:ES47Clip::Num;
- if(VisitWho==1)VisitBody->ApplyCrab(true,BodyAt,BodyYaw,Face,BodyClock,BodyClock/1.6,Speed>2.);
+ VisitBody->Act=TallShhLeft()>0?ES47Clip::Shh:TallFreezeLeft()>0?ES47Clip::Freeze:ES47Clip::Num; // (ALIEN-OWNER-20261123: the owner's, for its Tall One)
+ // SCEN-ARROYO-20261121: lowered before each sprint, plainly (FS47Arroyo::StageLow)
+ const double Crouch=PlanNow.bStages&&bPlanBegan&&VisitWho==1&&BodyClock>=1.6?FS47Arroyo::StageLow(BodyClock-1.6)*FS47Arroyo::CrouchM:0.;
+ // ALIEN-OWNER-20261123 (S47PaleOne.h): listening, its head turns one way and the other off its still body (FS47PaleOne::FBodyDo::HeadOff)
+ // (ANCHOR-FARM-20261203: at the lamp's edge its head is LampEdgeHead; let go, it blends back to its usual head over LampHeadBlendS)
+ double CrabHead=PaleOwned()&&Pale.Listening()?BodyYaw+PaleDo.HeadOff:Face;
+ if(bLampEdgeOn)CrabHead=LampEdgeHead;
+ else if(LampEdgeBlend>0)
+ {
+  LampEdgeBlend=FMath::Max(0.,LampEdgeBlend-Dt);
+  CrabHead=LampEdgeHead+FMath::UnwindRadians(CrabHead-LampEdgeHead)*(1.-LampEdgeBlend/S47FarmAnchors::LampHeadBlendS);
+ }
+ if(VisitWho==1)VisitBody->ApplyCrab(true,BodyAt-FVector(0,Crouch,0),BodyYaw,CrabHead,BodyClock,BodyClock/1.6,Speed>2.);
  else VisitBody->Apply(true,BodyAt,BodyYaw,Face,Speed>0?.85:0.,BodyClock*3,BodyClock,FS47PaleBody::EPose::Walk);
  {const bool bSeenBefore=bVisitSeen;bVisitSeen|=VisitBody->Rendered();if(!bSeenBefore&&bVisitSeen&&!bTestNoticed)FS47Happenings::TellOther(M,TEXT("visit"),Place);} // M1-MEASURE-20261113
 }
@@ -667,7 +1346,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
  if(Visit==0)
  {
   // Only after dark, on foot and when it has stood about here a while; nothing else may be going on.
-  const bool bDark=M->Life&&M->Life->Sky.IsValid()&&M->Life->Sky->Daylight()<.1;
+  const bool bDark=M->Life&&M->Life->Sky.IsValid()&&M->Life->Sky->DaylightGame<.1;
   // Something at a door indoors counts too: it goes first, and this waits its turn.
   // WEEKLY-CASE-20261109: nor the week's case, from its call at ten to two to its end (an ordinary visit would start on top of it).
   // LOOP-R13B-20261117: either case, from its slip hour on its night (FS47WeekCase::WeekCaseNightHolds).
@@ -684,13 +1363,17 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   const bool bNaturalWho=TestRoll<0;const float Roll=TestRoll>=0?TestRoll:FMath::FRand();TestRoll=-1;
   Visit=1;VisitUntil=0;VisitAge=0;bVisitSeen=false;bVisitTaken=false;VisitWho=PickWho(GroundKind(),FMath::Fmod(Clock,86400.)/3600.,Roll);
   // D48-20261110 (D46-17): the night's own kind leans on it (S47AlienKinds); a test's set roll keeps the kind it asked for.
-  if(bNaturalWho){const int32 WhoNight=FS47FreeformSession::NightOf(Clock);VisitWho=S47AlienKinds::LeanVisit(VisitWho,S47AlienKinds::NightLean(M->Freeform->Seed(),WhoNight),FMath::Fmod(Clock,86400.)/3600.,FS47NightRhythm::Roll(M->Freeform->Seed(),WhoNight,0x4c45414eu));}
+  if(PlanNow.Who>=0){VisitWho=PlanNow.Who;bPlanBegan=true;bPlanHigh=bPlanBroke=false;PlanHighFor=0;} // SCEN-ARROYO-20261121: the mission's own
+  else if(bNaturalWho){const int32 WhoNight=FS47FreeformSession::NightOf(Clock);VisitWho=S47AlienKinds::LeanVisit(VisitWho,S47AlienKinds::NightLean(M->Freeform->Seed(),WhoNight),FMath::Fmod(Clock,86400.)/3600.,FS47NightRhythm::Roll(M->Freeform->Seed(),WhoNight,0x4c45414eu),S47AlienKinds::LeanShareOn(WhoNight));} // SCEN-ARROYO-20261121
   UE_LOG(LogTemp,Display,TEXT("S47: site visit begins at %s, kind %d"),*Place,VisitWho);
   if(M->Freeform->EventPlaces){M->Freeform->EventPlaces->Used(Place,TEXT("site_visit"));FS47EventPlaces::LogPick(TEXT("site_visit"),PlaceOnList(),FString::Printf(TEXT("kind %d"),VisitWho));}
  }
  if(Visit<1||Visit>3)return;
  if(M->ModalOpen())return;
+ if(Here())S47Felt::Claim(M,S47Felt::VisitOwner,HuntFelt); // HORROR-LADDER-20261202 (s47.felt.OneLadder): the visit owns the one ladder here
  const ES47Taker Who=VisitWho==1?ES47Taker::Crab:VisitWho==2?ES47Taker::Tall:ES47Taker::Roswell;
+ // FELT-0212 (s47.farm.HuntFelt): the light coming for the player at a visit, the nearest contact there is, hits the hands and the view
+ {const bool bTkNow=Tk->Busy();if(bTkNow&&!bTakeFeltWas&&HuntFeltOn()){S47Rumble::Pulse(M,.95f,1.2f,S47Rumble::Thump);S47Felt::Shake(M,.4);}bTakeFeltWas=bTkNow;}
  // Taken: all else waits, and when they are back, it is over.
  if(Tk->Stage()==FS47Taken::EStage::Lift||Tk->Stage()==FS47Taken::EStage::Away){bVisitTaken=true;HideBody();LetAttentionGo();if(!G->Individuals().IsEmpty())G->DevClear();return;}
  if(bVisitTaken){EndVisit(true);return;}
@@ -701,19 +1384,53 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
  if(bFirst)
  {
   bShhTried=false;ShhLeft=0;bFreezeTried=false;FreezeLeft=0;bSatLogged=false;bFlashHeld=false;
-  bSitsFar=(SitRoll>=0?SitRoll:FMath::FRand())<SitChance;SitRoll=-1;
-  VisitRounds=0;VisitHunt=0;VisitPatience=120;RuleBreak.Reset();StillHeld=0;LetAttentionGo();Attention.Reset();EndLure();Lure.Reset();LureNoiseIn=0;bAttentionFeet=false;bWasDriving=bDriving;bWasRunning=false;bSawTurn=false;bSawSetTurn=false;
+  // ALIEN-OWNER-20261123: the Tall One's owner for the whole visit, or the old reads (s47.alien.TallOwner 0); drawn to where the player
+  // stands as the visit begins (what the visit was told), not where they will stand when it comes out
+  bTallOwned=VisitWho==2&&FS47TallOne::On();
+  const int32 VisitNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
+  const int32 VisitSeed=M->Freeform->Seed();
+  const int32 PlaceHash=int32(FCrc::StrCrc32(*PlaceId()));
+  // (ALIEN-PROFILE-20261123: an owned Tall One's chance to sit is its card's, s47.alien.Profiles; the same .5)
+  bSitsFar=(bPlanBegan&&PlanNow.bSits)||(SitRoll>=0?SitRoll:S47NightTally::Draw(VisitNight,S47NightTally::SaltOf(0x46535354u,PlaceHash),VisitSeed))<(bTallOwned?FS47TallOne::Numbers().Tall.SitChance:SitChance);SitRoll=-1; // SCEN-WATERTANK-20261121: the planned one sits first
+  Tall.BeginVisit(bSitsFar);TallHolds=false;TallKnow=FS47TallOne::FKnow();TallDrawn=Feet;bTallSaidUnseen=false;
+  if(VisitWho==2)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one's decisions are %s"),bTallOwned?TEXT("its owner's (FS47TallOne)"):TEXT("the site's old reads (s47.alien.TallOwner 0)"));
+  // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's owner for the whole visit, or the old reads (s47.alien.PaleOwner 0); drawn, as the
+  // Tall One is, to where the player stands as the visit begins (what the visit was told)
+  bPaleOwned=VisitWho==1&&FS47PaleOne::On();Pale.BeginVisit();PaleKnow=FS47PaleOne::FKnow();PaleDo=FS47PaleOne::FBodyDo();PaleDrawn=Feet;bPaleSaidListen=false;
+  if(VisitWho==1)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the pale one's decisions are %s"),bPaleOwned?TEXT("its owner's (FS47PaleOne)"):TEXT("the site's old reads (s47.alien.PaleOwner 0)"));
+  // ANCHOR-FARM-20261203 (S47FarmAnchors.h, s47.anchor.Farm): farm:lamp_edge for this visit's Pale One: a visit already let through by
+  // its own gates, at a place of the farm's, the player on the anchor's Seat, not a planned visit, the anchor free tonight (StepBody)
+  LampEdgeDrop();bLampEdgeStage=false;LampEdgeT=0;LampEdgeBlend=0;
+  if(VisitWho==1&&!(bPlanBegan&&PlanNow.Who>=0)&&S47FarmAnchors::On()&&M->Freeform->EventPlaces&&M->Web)
+  {
+   const FS47EventPlace* EdgePlace=M->Freeform->EventPlaces->Find(PlaceId());
+   const S47FarmAnchors::FAnchor EdgeA=S47FarmAnchors::Get(S47FarmAnchors::EAnchor::LampEdge);
+   double EdgeRx=0,EdgeRz=0;
+   if(EdgePlace&&EdgePlace->Region==TEXT("farm")&&S47OpenLand::RoadOf(M->Web->Area(),Feet.X,Feet.Z,EdgeRx,EdgeRz)&&S47FarmAnchors::OnSeat(EdgeA,EdgeRx,EdgeRz)&&!S47FarmAnchors::PlayerIndoors(M)
+    &&S47FarmAnchors::Free(S47FarmAnchors::EAnchor::LampEdge,M->Freeform->Seed(),FS47FreeformSession::NightOf(M->Freeform->Clock())))
+   {
+    bLampEdge=true;
+    if(EdgeA.bStage){bLampEdgeStage=true;const FVector EdgeSt=S47OpenLand::FromRoad(M->Web->Area(),EdgeA.StageX,EdgeA.StageZ);LampEdgeStage=FVector(EdgeSt.X,GroundAt(EdgeSt.X,Feet.Y,EdgeSt.Z),EdgeSt.Z);}
+   }
+  }
+  // ALIEN-PROFILE-20261123 (S47AlienProfile.h): the figure's card, as it is read this visit: its goal, its signature, its leans, its numbers
+  if(VisitWho>=0&&VisitWho<=2)UE_LOG(LogTemp,Display,TEXT("S47: site visit: %s"),*S47AlienProfile::Describe(S47AlienProfile::OfVisit(VisitWho)));
+  VisitRounds=0;VisitHunt=0;VisitPatience=120;HuntFelt=0;HuntFeltWait=0;HuntHushDue=-1;bHuntedVisit=false;RuleBreak.Reset();StillHeld=0;LetAttentionGo();Attention.Reset();EndLure();Lure.Reset();LureNoiseIn=0;bAttentionFeet=false;bWasDriving=bDriving;bWasRunning=false;bSawTurn=false;bSawSetTurn=false;
   RadioSeen=M->FieldRadio?M->FieldRadio->MessagesHeard():0;
   // FIELD-CHASE-20261114: nothing known yet; the body, when it comes, was drawn to where the player stands now.
   Chase.Reset(VisitWho,Feet);ChaseSignAge=-1e6;ChaseLostFor=0;ChaseSaidAt=-1e6;ChaseGoal.Reset();bSmallHunting=bSmallSearchSaid=bSmallGaveUp=bChaseRefused=false;
   // Sometimes the set speaks up while it is out there, whether the player wants it to or not.
-  RadioIn=!bTestHoldHunt&&FMath::FRand()<.35f?FMath::FRandRange(10.f,30.f):-1.;
+  const float RadioChanceRoll=S47NightTally::Draw(VisitNight,S47NightTally::SaltOf(0x46535243u,PlaceHash),VisitSeed);
+  const float RadioTimeRoll=S47NightTally::Draw(VisitNight,S47NightTally::SaltOf(0x46535254u,PlaceHash),VisitSeed);
+  RadioIn=!bTestHoldHunt&&RadioChanceRoll<.35f?(10.f+RadioTimeRoll*20.f):-1.;
  }
  // D45-20261110 (Tom, d45: at the feed store the tall one never showed; he had stepped under the dock's roof and the light came for
  // him while it still stood 58 m off). The tall one and the crab must be out, past their first wait, and near before the light comes
  // over a roof: the tall one within 26 m (where it is on its feet), the crab within 14. The small ones come from cover, as before.
  // Shut in where no body can be put in sight at all (18 s of the visit and still none out), the light comes over the roof as it did.
- const bool bRoofNear=VisitWho==0||(bBodyOut&&BodyClock>=(VisitWho==2?TallStands:1.6)&&FVector::Dist(BodyAt,Feet)<(VisitWho==2?SitBeyond:14.))
+ // ALIEN-OWNER-20261123: the Tall One's owner by where it knew the player last frame (TallKnow), not by the true distance.
+ // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's the same way, by its owner (PaleKnow, last frame's).
+ const bool bRoofNear=VisitWho==0||(bBodyOut&&BodyClock>=BodyWaitSeconds()&&(TallOwned()?FS47TallOne::RoofNear(TallKnow):PaleOwned()?FS47PaleOne::RoofNear(PaleKnow):FVector::Dist(BodyAt,Feet)<(VisitWho==2?SitBeyond:14.)))
   ||(Visit==1&&!bBodyOut&&VisitAge>=18.);
  // FIELD-CHASE-20261114 (review): a low or tall body out with its chase on brings the light only in a hunt that may take (the sign
  // stood three seconds, the player in sight): never after it looked and went, nor while it searches or goes away.
@@ -740,6 +1457,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   if(bFirst)
   {
    M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.55f,.At=FVector(M->Player->Pos.X,M->Player->FloorY+1,M->Player->Pos.Z-8)});
+   if(HuntFeltOn())S47Rumble::Pulse(M,.4f,.9f,S47Rumble::Low); // FELT-0212: the visit's arrival in the hands as the place's noise comes close
    // The truck will not start now, the first time it is tried.
    M->World->bKeyStall=true;bStallSet=true;
    WarnAnimals(); // EVIDENCE-DOSSIER slice 2: the animals first, by who comes
@@ -748,7 +1466,12 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   if(VisitAge<6)return;
   if(bAway||Dist>80){EndVisit(false);return;}
   // Out in the open there may be no cover for the small ones to come from. Something else comes instead.
-  if(VisitWho==0&&bField&&VisitAge>12){VisitWho=1;UE_LOG(LogTemp,Display,TEXT("S47: field visit: no cover near, the crab instead"));}
+  if(VisitWho==0&&bField&&VisitAge>12)
+  {
+   VisitWho=1;UE_LOG(LogTemp,Display,TEXT("S47: field visit: no cover near, the crab instead"));
+   // ALIEN-OWNER-20261123: the low one that comes instead is the Pale One's owner's too (drawn where the visit began, PaleDrawn)
+   bPaleOwned=FS47PaleOne::On();UE_LOG(LogTemp,Display,TEXT("S47: site visit: the pale one's decisions are %s"),bPaleOwned?TEXT("its owner's (FS47PaleOne)"):TEXT("the site's old reads (s47.alien.PaleOwner 0)"));
+  }
   if(VisitWho==0)
   {
    if(FMath::Fmod(VisitAge,1.)>Dt)return; // tried about once a second
@@ -762,11 +1485,13 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   {
    Visit=2;VisitAge=.001;UE_LOG(LogTemp,Display,TEXT("S47: site visit: kind %d is here, %.0f m off"),VisitWho,FVector::Dist(BodyAt,Feet));
    // FIELD-CHASE-20261114: it came for where the player stands; it knows them only once it sees or hears them (a test may say it has).
-   Chase.Reset(VisitWho,Feet);
+   // ALIEN-OWNER-20261123: the Tall One came for where the player stood as the visit began (TallDrawn: what it was told), and so did
+   // the Pale One (PaleDrawn), but on a planned visit (SCEN-ARROYO's), staged by its mission, told where the player stands as it comes out.
+   Chase.Reset(VisitWho,TallOwned()?TallDrawn:PaleOwned()&&!(bPlanBegan&&PlanNow.Who>=0)?PaleDrawn:Feet);
    if(bTestNoticed||(bTestSpotted&&ChaseAllowed()))
    {
     const auto Cue=Chase.Spot(Feet,bTestNoticed);
-    if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseSignAge=0;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();SayChase(Cue,FS47FieldChase::EBy::Sight,BodyAt);}
+    if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseSignAge=0;bHuntedVisit=true;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();SayChase(Cue,FS47FieldChase::EBy::Sight,BodyAt);}
    }
   }
   else if(VisitAge>25){EndVisit(false);}
@@ -789,6 +1514,12 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   // FIELD-CHASE-20261114: and only once one of them has really seen or heard the player (its brain's memory), and not a second time
   // tonight: then they keep curious, and lose interest sooner.
   ChaseSignAge+=Dt;
+  // FELT-0212 (s47.farm.HuntFelt): their interest heard building, in steps, before the hunt
+  if(Visit==2&&!bSmallHunting&&!bChaseRefused)
+  {
+   const auto V=G->Individuals();
+   StepHuntFelt(Dt,VisitHunt/FMath::Max(1.,S47AlienKinds::Temper(ES47AlienKind::Roswell).HuntAfter),V.IsEmpty()?Middle:V[0].Pos,Feet);
+  }
   if(Visit==2&&VisitHunt>S47AlienKinds::Temper(ES47AlienKind::Roswell).HuntAfter)
   {
    bool bPerceived=bTestNoticed;
@@ -799,13 +1530,14 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
     const auto& T=FS47FieldChase::Temper(0);
     G->DevMode(FS47RoswellBrain::EMode::Hunt,bTestNoticed?0.:T.SearchSeconds,T.SearchRadius);Visit=3;VisitPatience=FMath::Max(VisitPatience,60.);bSmallHunting=true;
     UE_LOG(LogTemp,Display,TEXT("S47: site visit: it hunts now"));
-    if(!bTestNoticed){ChaseSignAge=0;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();const auto V=G->Individuals();SayChase(FS47FieldChase::ECue::Began,FS47FieldChase::EBy::Sight,V.IsEmpty()?KnownAt:V[0].Pos);}
+    if(!bTestNoticed){ChaseSignAge=0;bHuntedVisit=true;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();const auto V=G->Individuals();SayChase(FS47FieldChase::ECue::Began,FS47FieldChase::EBy::Sight,V.IsEmpty()?KnownAt:V[0].Pos);}
     else ChaseSignAge=1e6;
    }
    else if(bPerceived&&!bChaseRefused)
    {
     bChaseRefused=true;VisitPatience=FMath::Min(VisitPatience,20.);
     UE_LOG(LogTemp,Display,TEXT("S47: field chase: the small ones do not hunt tonight (night %d had its chase); they keep curious"),ChaseNight);
+    WithdrawFelt(KnownAt,Feet); // FELT-0212: something withdraws, and it is felt
    }
   }
   // FIELD-CHASE-20261114: the signs of their hunt, read off their brains: looking where the player was, and letting them go.
@@ -819,11 +1551,20 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    if(bAnyGaveUp&&!bSmallGaveUp&&!bAnyHunt)
    {
     bSmallGaveUp=true;bSmallHunting=false;SayChase(FS47FieldChase::ECue::GaveUp,FS47FieldChase::EBy::Sight,V.IsEmpty()?Feet:V[0].Pos);
-    G->DevMode(FS47RoswellBrain::EMode::Curious);Visit=2;VisitHunt=0;VisitPatience=FMath::Min(VisitPatience,8.);
+    G->DevMode(FS47RoswellBrain::EMode::Curious);Visit=2;VisitHunt=0;VisitPatience=FMath::Min(VisitPatience,8.);HuntFelt=0;
    }
   }
   // N1110 (N1110-6): the rule, taught once: lamp off and still, and the small one loses the player and looks past (the field record is the proof it was learned)
-  StillHeld=bNothingToGoOn&&Visit==2&&!G->Individuals().IsEmpty()?StillHeld+Dt:0.;
+  // ALIEN-OWNER-20261123 (S47SmallOne.h): taught only while none of them sees the player with its own eyes («it is looking past me» is
+  // then true); s47.alien.SmallOwner 0: by the player's stillness alone, someone out
+  bool bStillPasses=false;
+  if(bNothingToGoOn&&Visit==2)
+  {
+   const auto V=G->Individuals();
+   int32 Seeing=0;for(const auto& I:V)Seeing+=I.bSees?1:0;
+   bStillPasses=FS47SmallOne::On()?FS47SmallOne::PassesStill(V.Num(),Seeing):!V.IsEmpty();
+  }
+  StillHeld=bStillPasses?StillHeld+Dt:0.;
   if(StillHeld>=5.&&M->Freeform&&!M->Freeform->HasFinding(TEXT("rule-still-held")))
   {
    if(M->UI)M->UI->Thought(TEXT("It has lost me. The lamp is off, I am standing still, and it is looking past me."),5.f);
@@ -835,12 +1576,16 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   {
    {const bool bSeenBefore=bVisitSeen;bVisitSeen|=I.bRendered;if(!bSeenBefore&&bVisitSeen&&!bTestNoticed)FS47Happenings::TellOther(M,TEXT("visit"),Place);} // M1-MEASURE-20261113
    // FIELD-CHASE-20261114: never without the sign first (their hunt's start was shown, a few seconds ago)
-   if(I.State==FS47RoswellBrain::EState::Contact&&!bDriving&&ChaseSignAge>=FS47FieldChase::TakeAfterSign){G->DevClear();Tk->TakeNow(Who,Title);bVisitTaken=true;return;}
+   if(I.State==FS47RoswellBrain::EState::Contact&&!bDriving&&ChaseSignAge>=FS47FieldChase::TakeAfterSign){G->DevClear();if(Tk->TakeNow(Who,Title))bVisitTaken=true;else EndVisit(false);return;} // CLOSE-ENCOUNTERS-20261118: refused by the gate, the scare ends there
   }
  }
  else
  {
   const double To=FVector::Dist(BodyAt,Feet);
+  bool bArroyoSettling=false;
+  // ALIEN-AI-CONTRACT-20261122 (review): what the body's own senses found this frame, read once (ChaseSees) and shared by the arroyo's
+  // spot and the chase's step below; a test that counts the player noticed has them seen.
+  bool bChaseSeen=bTestNoticed,bChaseSensed=false;TOptional<FVector> ChaseHeard;FS47FieldChase::EBy ChaseBy=FS47FieldChase::EBy::Sight;
   // N1110 (N1110-6): once in the game, from night 4 and after two, the Pale One does not pass the player who has learned to stand still in the dark
   // (S47RuleBreak.h): it stops, turns its head, and comes on at a walk. The record is the log and spends it.
   if((VisitWho==1||VisitWho==2)&&M->Freeform&&!Lure.Active()) // IDLE-LURE: not while it is at the truck. N1110 (pace): the Tall One may break the rule too, not only the crab
@@ -849,10 +1594,13 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    const double Clock=M->Freeform->Clock();
    Rule.Night=FS47FreeformSession::NightOf(Clock);Rule.Hour=FMath::Fmod(Clock,86400.)/3600.;Rule.bPale=VisitWho==1;Rule.bTall=VisitWho==2;
    Rule.bLearned=M->Freeform->HasFinding(TEXT("rule-still-held"));Rule.bSpent=bRuleBrokenThisSession||M->Freeform->HasFinding(TEXT("rule-pale-broken"));
+   if(PlanNow.bBreaksRule&&bPlanBegan){Rule.bLearned=true;Rule.bSpent=bPlanBroke;} // SCEN-ARROYO-20261121: this one never passes (once this visit)
    Rule.bStillDark=bNothingToGoOn;Rule.bInside=Tk->Indoors();Rule.Dist=To;Rule.bAwayOutdoors=M->Freeform->AwayOutdoorsNow(); // DARK-OUT-20261117
+   bArroyoSettling=bPlanBegan&&PlanNow.bBreaksRule&&bBodyOut&&Rule.bStillDark&&FS47RuleBreak::Eligible(Rule);
    RuleBreak.Step(Dt,Rule);
    if(RuleBreak.TakeBroke())
    {
+    bPlanBroke=true; // SCEN-ARROYO-20261121
     bRuleBrokenThisSession=true; // (spent for the session even if the finding cap refuses the record)
     if(M->UI)M->UI->Thought(TEXT("It has stopped. It is facing away."),3.f);
     // the record says what was done only if it was: still and dark, and the stop is the moment of the break
@@ -862,7 +1610,23 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
     UE_LOG(LogTemp,Display,TEXT("S47: rule broken once: the %s stopped %.0f m off and turned (night %d)"),VisitWho==2?TEXT("Tall One"):TEXT("Pale One"),To,Rule.Night);
    }
    if(RuleBreak.TakeTurned()&&M->UI)M->UI->Thought(TEXT("It is looking at me. Move."),4.f);
-   if(RuleBreak.Over())
+   // SCEN-ARROYO-20261121: the planned low one does not give up on a player still standing there: it has seen them now, with the
+   // chase's sign (the take still waits FS47FieldChase::TakeAfterSign and asks FS47Taken's gate); going inside or up high still ends it.
+   // ALIEN-AI-CONTRACT-20261122 (review): within 6 m it has them only where its own eye finds them (FS47FieldChase::Sees: a wall or a
+   // crate between, or hidden beyond its few metres, and it comes on as it was, asking again each frame); s47.alien.Contract 0: the true
+   // distance alone, as before.
+   if(PlanNow.bBreaksRule&&bPlanBegan&&RuleBreak.Part()==FS47RuleBreak::EPart::Coming&&To<6.&&bBodyOut&&Chase.Phase()!=FS47FieldChase::EPhase::Hunt&&ChaseAllowed())
+   {
+    if(!bTestNoticed&&!bChaseSensed){ChaseSees(Feet,bChaseSeen,ChaseHeard,ChaseBy);bChaseSensed=true;}
+    if(bChaseSeen||!S47Observe::Contract())
+    {
+     const auto Cue=Chase.Spot(Feet,false);
+     if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseSignAge=0;bHuntedVisit=true;ChaseNight=FS47FreeformSession::NightOf(Clock);M->RequestAutosave();SayChase(Cue,FS47FieldChase::EBy::Sight,BodyAt);UE_LOG(LogTemp,Display,TEXT("S47: arroyo: standing still did not help, it has the player (%.1f m)"),To);}
+     RuleBreak.Reset(); // (spent for this visit by bPlanBroke: its walk pace off, the chase's own pace from here)
+     bChaseSensed=false; // (alert now, it looks round wider: the chase's step asks its senses again, as it did before)
+    }
+   }
+   if(RuleBreak.Over()&&!(PlanNow.bBreaksRule&&bPlanBegan&&!RuleBreak.EndedInside()))
    {
     if(M->UI&&RuleBreak.EndedInside())M->UI->Thought(TEXT("It stopped at the door. After a while it went."),4.5f);
     else if(M->UI&&RuleBreak.EndedByTime())M->UI->Thought(TEXT("It stopped. After a while it went."),4.5f);
@@ -873,23 +1637,62 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   // FIELD-CHASE-20261114: what it saw or heard decides where it goes: the player while it sees them, the last place when it does not,
   // a ring round that place, and away when it gives up (S47FieldChase.h). A test holding the hunt keeps the old straight walk.
   const bool bChaseOn=!bTestHoldHunt&&bBodyOut;
+  // ALIEN-OWNER-20261123 (S47TallOne.h): what the Tall One knows this frame, for its owner: its body's senses, read once here and shared
+  // with its chase's step below (a test that counts the player noticed has them seen), and the lamp held on it.
+  // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's the same way, for its owner (PaleKnow).
+  if(TallOwned()||PaleOwned())
+  {
+   if(bChaseOn&&!bTestNoticed&&!bChaseSensed){ChaseSees(Feet,bChaseSeen,ChaseHeard,ChaseBy);bChaseSensed=true;}
+   if(TallOwned())TallKnow=TallKnowNow(Feet,bChaseSeen,ChaseHeard,ChaseBy);
+   else PaleKnow=PaleKnowNow(Feet,bChaseSeen,ChaseHeard,ChaseBy);
+  }
   double Speed=(VisitWho==1?(BodyClock<1.6?0.:To<13?3.2:1.2):(BodyClock<TallStands?0.:To>30?1.35:.75));
   ChaseGoal.Reset();
+  // FELT-0212 (s47.farm.HuntFelt): the low one or the tall one coming on before it hunts: felt nearer and nearer, in steps
+  if(bBodyOut&&!bTestHoldHunt&&Chase.Phase()==FS47FieldChase::EPhase::Unaware&&!Lure.Active())StepHuntFelt(Dt,ApproachInterest(To),BodyAt,Feet);
   if(bChaseOn)
   {
-   bool bSeen=bTestNoticed;TOptional<FVector> Heard;FS47FieldChase::EBy By=FS47FieldChase::EBy::Sight;
-   if(!bTestNoticed)ChaseSees(Feet,bSeen,Heard,By);
+   if(!bTestNoticed&&!bChaseSensed)ChaseSees(Feet,bChaseSeen,ChaseHeard,ChaseBy); // (the arroyo's spot may have asked already, this frame)
+   const bool bSeen=bChaseSeen;const TOptional<FVector>& Heard=ChaseHeard;const FS47FieldChase::EBy By=ChaseBy;
    const bool bWasHunted=Chase.Hunted();
    Chase.SetAllowHunt(bTestNoticed||bWasHunted||ChaseAllowed());
-   const auto Cue=Chase.Step(Dt,bSeen,Heard,By,Feet,BodyAt);
-   if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();}
+   // ALIEN-AI-CONTRACT-20261122 (S47Observe.h): the chase is given what its body saw and heard (the feet only where it saw them), not
+   // where the player is; s47.alien.Contract 0: the feet handed in, as before (the same answers either way).
+   const auto Cue=S47Observe::Contract()?Chase.Step(Dt,FS47FieldChase::Observe(bSeen,Feet,Heard,By),BodyAt):Chase.Step(Dt,bSeen,Heard,By,Feet,BodyAt);
+   if(Cue==FS47FieldChase::ECue::Began){Visit=3;bHuntedVisit=true;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();}
    if(Cue==FS47FieldChase::ECue::GaveUp||Cue==FS47FieldChase::ECue::Passed)Visit=2; // no longer hunting (FS47DoorLoop::Chased reads 3)
    if(Cue==FS47FieldChase::ECue::Passed)UE_LOG(LogTemp,Display,TEXT("S47: field chase: kind %d looks and goes: tonight's chase was night %d's"),VisitWho,ChaseNight);
-   SayChase(Cue,By,BodyAt);
+   // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's listen where it found nobody; seen to, its thought in place of the chase's line
+   const bool bPaleSaid=PaleOwned()&&StepPaleListen(Dt,Cue,true);
+   SayChase(Cue,By,BodyAt,!bPaleSaid);
+   // ALIEN-GOALS-20261124 (S47AlienProfile.h): what its owner pursues, from its card's goals on what it knows. The scene lets it as its
+   // listen (bMay): not the stillness rule's break, the truck's lure, a lamp or sound holding it, nor a planned visit's mission.
+   const bool bGoalMay=bBodyOut&&!RuleBreak.Active()&&!Lure.Active()&&!Attention.Holding()&&!(bPlanBegan&&PlanNow.Who>=0);
+   if(PaleOwned())
+   {
+    // The Pale One: as its search begins, a sound newer than its sighting it investigates there; else it finds again, past its sighting.
+    const S47AlienProfile::FGoalDo Do=Pale.Pursue(Dt,PaleKnow,Chase,Cue,BodyAt,bGoalMay);
+    if(Do.Goal!=S47AlienProfile::EGoal::Num)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the pale one's goal: %s (%s), %.1f m from it"),S47AlienProfile::GoalName(Do.Goal),S47AlienProfile::ActName(Do.Act),FVector::Dist(Do.Where,BodyAt));
+   }
    const FVector Goal=Chase.Goal();
-   ChaseGoal=Goal;
    // The tall one stands its first seconds to be found and the low one gathers itself, whatever it knows; then the chase's pace.
-   Speed=BodyClock<(VisitWho==2?TallStands:1.6)?0.:FVector2D::Distance(FVector2D(BodyAt.X,BodyAt.Z),FVector2D(Goal.X,Goal.Z))<.5?0.:Chase.Speed(To);
+   Speed=BodyClock<BodyWaitSeconds()?0.:FVector2D::Distance(FVector2D(BodyAt.X,BodyAt.Z),FVector2D(Goal.X,Goal.Z))<.5?0.:Chase.Speed(TallOwned()?TallKnow.Near:PaleOwned()?FS47PaleOne::RushFrom(PaleKnow):To); // (read only while it sees the player)
+   FVector Face=Goal;
+   if(TallOwned())
+   {
+    // The Tall One: seen, it presses on (its chase's own goal and pace); lost, it holds where it lost the player, or beside the truck
+    // left idling near there (the scene's place, never the player), facing where it lost them, until its search's time is up.
+    const FS47Truck* Idle=M->World?M->World->IdleTruckNow():nullptr;
+    // (the truck's hull: its long axis from its heading, as the lure reads it, and its half extents, so it holds outside it)
+    S47AlienProfile::FAnchor Anchor;
+    if(Idle){Anchor.At=Idle->Position;const double Heading=Idle->Rotation.Y;Anchor.Fwd=FVector(-FMath::Sin(Heading),0,-FMath::Cos(Heading));Anchor.HalfLength=Idle->HalfLength();Anchor.HalfWidth=Idle->HalfWidth();}
+    const bool bWasHolding=TallHolds;
+    const FS47TallOne::FLegs L=Tall.Pursue(Dt,TallKnow,Chase,BodyAt,Idle?&Anchor:nullptr,Speed,bGoalMay);
+    TallHolds=L.bHolds;
+    if(L.bHolds){Face=L.Face;Speed=BodyClock<BodyWaitSeconds()?0.:L.Pace;}
+    if(L.bHolds&&!bWasHolding)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one's goal: hold (%s), %.1f m off"),Idle&&FVector::Dist(L.Goal,Anchor.At)<5.?TEXT("beside the idling truck"):TEXT("where it lost the player"),FVector::Dist(L.Goal,BodyAt));
+   }
+   ChaseGoal=Face;
    // The tall one freezes in a lamp: while the beam is on it, it does not come on.
    if(FS47FieldChase::Temper(VisitWho).bFreezesInLamp&&bBeamOnBody&&Chase.Phase()==FS47FieldChase::EPhase::Hunt)Speed=0;
    // Given up: it goes, and the visit is over once it is out of sight (or after a while, wherever it is).
@@ -899,16 +1702,148 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
     if(ChaseLostFor>12||(ChaseLostFor>4&&!(VisitBody&&VisitBody->Rendered()))){UE_LOG(LogTemp,Display,TEXT("S47: field chase: kind %d is gone, %.0f m off"),VisitWho,To);EndVisit(false);return;}
    }
   }
+  else if(PaleOwned())StepPaleListen(Dt,FS47FieldChase::ECue::None,false); // (the chase off: a test's held hunt; its hold still runs out)
   Speed*=S47Sneak::ApproachPace(LowK,bLampLit);
+  // SCEN-WATERTANK-20261121: the planned tall one keeps its seat while the player keeps off (StepBody lets it rise once it moves)
+  // ALIEN-OWNER-20261123: its owner's: while it does not perceive the player within RiseM, however near they truly are
+  if(bPlanBegan&&PlanNow.bSits&&VisitWho==2&&(TallOwned()?Tall.KeepsSeat(TallKnow,PlanNow.RiseM):bSitsFar&&To>PlanNow.RiseM))Speed=0;
   if(VisitWho==1||VisitWho==2)Speed=RuleBreak.Speed(Speed);
+  // SCEN-ARROYO-20261121 (S47Arroyo.h): the planned low one comes in short stages (down, a sprint, slow), slower still when it has
+  // lost the trail; and a player up high over it is not reached: it stops below within its reach, and after a while it goes.
+  if(PlanNow.bStages&&bPlanBegan&&VisitWho==1&&!Lure.Active()&&!RuleBreak.Active()&&BodyClock>=1.6)
+   Speed=FS47Arroyo::StageSpeed(BodyClock-1.6,Speed,bChaseOn&&(Chase.Phase()==FS47FieldChase::EPhase::Search||Chase.Phase()==FS47FieldChase::EPhase::Lost));
+  // While the player tries the stillness rule, leave time for its stop and turn rather than rushing inside the cue's range.
+  if(bArroyoSettling)
+   Speed=FMath::Min(Speed,(To-FS47RuleBreak::NearestStart)/FS47RuleBreak::SettleSeconds);
+  if(PlanNow.bHighSafe&&bPlanBegan&&VisitWho==1&&!Lure.Active())
+  {
+   const double Flat=FVector2D::Distance(FVector2D(BodyAt.X,BodyAt.Z),FVector2D(Feet.X,Feet.Z));
+   if(FS47Arroyo::UpHigh(Feet.Y,BodyAt.Y)&&Flat<FS47Arroyo::HighReachM)
+   {
+    Speed=0;
+    PlanHighFor+=Dt;
+    if(PlanHighFor-Dt<=0&&M->UI)M->UI->Thought(FS47Arroyo::Say::HighThought(),4.f);
+    if(PlanHighFor>=FS47Arroyo::HighGiveUpSeconds)
+    {
+     bPlanHigh=true;if(M->UI)M->UI->Thought(FS47Arroyo::Say::HighGone(),5.f,true);
+     UE_LOG(LogTemp,Display,TEXT("S47: arroyo: the player is up high (%.1f m over it), it stood below %.0f s and went"),Feet.Y-BodyAt.Y,PlanHighFor);
+     EndVisit(false);return;
+    }
+   }
+   else PlanHighFor=0;
+  }
   // IDLE-LURE-20261112: at the truck it walks to where the lure wants it, at a curious walk, and stands there.
   if(Lure.Active())Speed=LureGoal&&FVector2D::Distance(FVector2D(BodyAt.X,BodyAt.Z),FVector2D(LureGoal->X,LureGoal->Z))>FS47IdleLure::Reached*.6?FS47IdleLure::WalkMps*(Lure.Part()==FS47IdleLure::EPart::Drawn?1.4:1.):0.;
+  // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's own holds, last before its legs move: still while it listens or a flash holds it
+  // (never over the stillness rule's break: the named exception keeps its own pace)
+  if(PaleOwned()&&!RuleBreak.Active())Speed=Pale.Pace(Speed);
+  // ANCHOR-FARM-20261203 (farm:lamp_edge, chosen as the visit began): begun only as the body comes out; late (out more than LampLateS,
+  // so mid-chase) or with the stillness rule's break on, dropped instead. ANCHOR-FIX2-20261203: put at the distance where the lamp's pool
+  // really ends (S47FarmAnchors::LampEdgeNow) but outside the view, LampOffViewDeg off it on the side it came out on, and only on a frame
+  // where that spot is off the screen (more than LampHiddenDeg off the view): never a pop in sight; the player finds it by sweeping the
+  // lamp. Or on its marked Stage unless that is in view now. Its body turned LampBodyOffDeg off the player, so the head's turn reads.
+  if(bLampEdge&&!bLampEdgeOn&&bBodyOut&&VisitWho==1)
+  {
+   if(RuleBreak.Active()||BodyClock>S47FarmAnchors::LampLateS){bLampEdge=false;UE_LOG(LogTemp,Display,TEXT("S47: anchor farm:lamp_edge: dropped (%s)"),RuleBreak.Active()?TEXT("the stillness rule's break"):TEXT("the body out too long"));}
+   else
+   {
+    FVector EdgeAim=FVector(1,0,0);bool bEdgeLit=false;
+    const double EdgeM=S47FarmAnchors::LampEdgeNow(M,EdgeAim,bEdgeLit);
+    const FVector EdgeEyeUE=M->Player->EyeUE(),EdgeFwdUE=M->Player->ForwardUE();
+    const FVector EdgeView=S47Three::ToThree(EdgeEyeUE+EdgeFwdUE*100.)-S47Three::ToThree(EdgeEyeUE);
+    const FVector EdgeAcross(-EdgeView.Z,0,EdgeView.X);
+    const double EdgeSide=FVector::DotProduct(EdgeAcross,BodyAt-Feet)>=0?1.:-1.; // (the side it came out on)
+    TArray<UPrimitiveComponent*,TInlineAllocator<16>> EdgeIgnore;
+    if(VisitBody)
+    {
+     for(const auto& EdgePart:VisitBody->All)if(UStaticMeshComponent* EdgeC=EdgePart.Get())EdgeIgnore.Add(EdgeC);
+     if(UPoseableMeshComponent* EdgeSkin=VisitBody->Creature.Mesh.Get())EdgeIgnore.Add(EdgeSkin);
+    }
+    auto EdgeSpotOk=[&](const FVector& Cand)
+    {
+     if(S47FarmAnchors::PlayerIndoors(M)||S47FarmAnchors::IndoorsAt(M,Cand))return false;
+     const FVector EdgeRayFrom=S47Three::ToUE(Feet+FVector(0,1.1,0)),EdgeRayTo=S47Three::ToUE(Cand+FVector(0,1.1,0));
+     return S47Gaze::ClearTo(M->Web,EdgeRayFrom,EdgeRayTo,EdgeIgnore,5.);
+    };
+    double EdgeUseM=EdgeM,EdgeUseSide=EdgeSide;
+    FVector EdgeAt=FVector::ZeroVector;
+    double EdgeOffNow=-1;
+    bool bEdgeOnStage=false,bEdgeFound=false;
+    if(bLampEdgeStage)
+    {
+     const FVector EdgeStUE=S47Three::ToUE(LampEdgeStage+FVector(0,.45,0));
+     const double EdgeOff=S47Gaze::OffDeg(EdgeEyeUE,EdgeFwdUE,EdgeStUE);
+     if((EdgeOff<0||EdgeOff>S47Gaze::GlanceDeg+10.||!S47Gaze::ClearTo(M->Web,EdgeEyeUE,EdgeStUE,EdgeIgnore,40.))&&EdgeSpotOk(LampEdgeStage))
+     {
+      EdgeAt=LampEdgeStage;EdgeAt.Y=GroundAt(EdgeAt.X,Feet.Y,EdgeAt.Z);bEdgeOnStage=true;EdgeOffNow=EdgeOff;bEdgeFound=true;
+     }
+    }
+    if(!bEdgeFound)
+    {
+     TArray<double,TInlineAllocator<8>> TryDists;
+     TryDists.Add(EdgeM);
+     for(const double CandDist:{14.,12.,10.,8.})if(CandDist<EdgeM-.25)TryDists.Add(CandDist);
+     for(const double CandDist:TryDists)
+     {
+      for(const double CandSide:{EdgeSide,-EdgeSide})
+      {
+       FVector Cand=S47FarmAnchors::LampPoolSpot(Feet,S47FarmAnchors::LampOffViewDir(EdgeView,CandSide,S47FarmAnchors::LampOffViewDeg),CandDist,0.,Feet.Y);
+       Cand.Y=GroundAt(Cand.X,Feet.Y,Cand.Z);
+       const double CandOff=S47Gaze::OffDeg(EdgeEyeUE,EdgeFwdUE,S47Three::ToUE(Cand+FVector(0,.45,0)));
+       if((CandOff<0||CandOff>S47FarmAnchors::LampHiddenDeg)&&EdgeSpotOk(Cand))
+       {
+        EdgeAt=Cand;EdgeUseM=CandDist;EdgeUseSide=CandSide;EdgeOffNow=CandOff;bEdgeFound=true;break;
+       }
+      }
+      if(bEdgeFound)break;
+     }
+    }
+    // (on screen, indoors or blocked this frame: not now; the next frame asks again, until LampLateS drops it)
+    if(bEdgeFound)
+    {
+     BodyAt=EdgeAt;BodyYaw=S47FarmAnchors::LampBodyYaw(BodyAt,Feet,EdgeUseSide);
+     bLampEdge=false;bLampEdgeOn=true;LampEdgeT=0;LampEdgeHead=BodyYaw;LampEdgeBlend=0;
+     const int32 EdgeNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
+     S47FarmAnchors::Use(S47FarmAnchors::EAnchor::LampEdge,M->Freeform->Seed(),EdgeNight);
+     S47Gaze::Watch(TEXT("farm:lamp_edge"),TEXT("figure"),PlaceId(),EdgeNight);
+     // FORCED-GLANCE-20261203 (S47ForcedGlance.h, s47.gaze.ForcedGlance): at most once a week it sets one foot down audibly as it settles
+     // (the visit's own searching step, there), and the view is drawn part of the way toward it for under a second. Refused (the
+     // switch 0, this week's spent, the near-contact rule, the comfort options ...): no step, exactly as before.
+     if(S47ForcedGlance::Offer(M,TEXT("farm:lamp_edge"),BodyAt+FVector(0,.45,0),S47FarmAnchors::LampWaitS,true)&&M->Audio)
+      M->Audio->Sfx(S47Felt::StepSoundForWith(S47Felt::OffAxisOn(),FString(),int32(VisitAge)),FS47Sound{.Gain=.3f,.Rate=.6f,.At=BodyAt});
+     UE_LOG(LogTemp,Display,TEXT("S47: anchor farm:lamp_edge: the pale one stands at the edge of the lamp's light, %.1f m off (%s, pool edge %.1f m, lamp %s), %.0f deg off the view, body %.0f deg off facing the player, still for %.0f s"),
+      FVector::Dist(BodyAt,Feet),bEdgeOnStage?TEXT("its Stage from the marks"):TEXT("the pool's edge, out of view"),EdgeUseM,bEdgeLit?TEXT("lit"):TEXT("off"),EdgeOffNow,S47FarmAnchors::LampBodyOffDeg,S47FarmAnchors::LampWaitS);
+    }
+   }
+  }
   StepBody(Dt,Speed);
+  // ALIEN-OWNER-20261123 (theatrical, s47.alien.TallOwnerSay): sitting, unaware of the player nearer than it would let them come (low,
+  // dark and quiet, out of its eye): once a visit the player sees that it stays down. The site's own reading, for the player's thought.
+  if(TallOwned()&&Tall.Sitting()&&!bTallSaidUnseen&&bBodyOut&&VisitBody&&VisitBody->Rendered())
+  {
+   const double Rise=bPlanBegan&&PlanNow.bSits&&PlanNow.Who>=0?PlanNow.RiseM:FS47TallOne::Numbers().Tall.SitBeyond;
+   if(To<Rise&&TallKnow.Stir>=Rise)
+   {
+    bTallSaidUnseen=true;
+    UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one sits on, %.0f m off: it has not noticed the player (rises nearer than %.0f m once it does)"),To,Rise);
+    if(FS47TallOne::SayOn()&&M->UI)M->UI->Thought(S47SetsQuiet::Say(TEXT("It is still sitting there. I don't think it has seen me.")),4.5f);
+   }
+  }
   // A lamp reaches 25 m. Held on it for the first time it gets to freeze before their light comes on, not under it.
-  const bool bLampFirst=VisitWho==2&&!bFreezeTried&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn;
-  if(VisitWho==2&&BodyClock>=TallStands&&VisitRounds<2&&!bDriving&&(!bChaseOn||bTestNoticed||Chase.MayTake())&&!Tk->Busy()&&!RuleBreak.Active()&&FreezeLeft<=0&&To<(VisitRounds==0?(bLampFirst?14.:26.):10.)&&Tk->Begin(Who,Title))++VisitRounds;
+  const bool bLampFirst=VisitWho==2&&!TallFreezeTried()&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn;
+  if(TallOwned())
+  {
+   // ALIEN-OWNER-20261123: its owner's: by where it knows the player (a sighting: its chase lets it only in a hunt with the player in sight)
+   FS47TallOne::FReachIn Reach;Reach.Clock=BodyClock;Reach.Rounds=VisitRounds;Reach.bLampOn=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn;
+   Reach.bMayLight=!bDriving&&(!bChaseOn||bTestNoticed||Chase.MayTake())&&!Tk->Busy()&&!RuleBreak.Active();
+   if(Tall.Lights(TallKnow,Reach)&&Tk->Begin(Who,Title))++VisitRounds;
+  }
+  else if(VisitWho==2&&BodyClock>=TallStands&&VisitRounds<2&&!bDriving&&(!bChaseOn||bTestNoticed||Chase.MayTake())&&!Tk->Busy()&&!RuleBreak.Active()&&FreezeLeft<=0&&To<(VisitRounds==0?(bLampFirst?14.:26.):10.)&&Tk->Begin(Who,Title))++VisitRounds;
   // FIELD-CHASE-20261114: only in a hunt whose start was shown a few seconds ago, with the player in its sight: never out of nowhere.
-  if(To<(VisitWho==1?1.9:1.5)&&!bDriving&&(!bChaseOn||bTestNoticed||Chase.MayTake())){HideBody();Tk->TakeNow(Who,Title);bVisitTaken=true;return;}
+  // ALIEN-OWNER-20261123: the Tall One's reach is its owner's, by where it sees the player (FS47TallOne::Takes); the Pale One's its
+  // owner's (FS47PaleOne::Takes, within 1.9 m).
+  const bool bMayReach=!bDriving&&(!bChaseOn||bTestNoticed||Chase.MayTake());
+  if(TallOwned()?Tall.Takes(TallKnow,bMayReach):PaleOwned()?Pale.Takes(PaleKnow,bMayReach):To<(VisitWho==1?1.9:1.5)&&bMayReach){HideBody();if(Tk->TakeNow(Who,Title))bVisitTaken=true;else EndVisit(false);return;} // CLOSE-ENCOUNTERS-20261118: refused, gone, nobody taken
  }
  // Away from the place, it lets go.
  if(bAway||Dist>80||VisitPatience<=0)EndVisit(false);
@@ -929,19 +1864,222 @@ bool FS47FarmSite::ChaseAllowed() const
  return M&&M->Freeform&&FS47FieldChase::MayHuntTonight(FS47FreeformSession::NightOf(M->Freeform->Clock()),ChaseNight);
 }
 
-void FS47FarmSite::SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,const FVector& At)
+// ---------------------------------------------------------------- FELT-0212 (s47.farm.HuntFelt brent inn til 1): see S47FarmSite.h
+namespace S47FarmSiteFelt
+{
+ constexpr double StepGap=3.; // seconds at least between two steps
+}
+bool FS47FarmSite::HuntFeltOn(){return true;}
+int32 FS47FarmSite::HuntStep(double Interest){return !FMath::IsFinite(Interest)?0:Interest>=.75?3:Interest>=.5?2:Interest>=.25?1:0;}
+double FS47FarmSite::ApproachInterest(double Metres){return FMath::IsFinite(Metres)?FMath::Clamp((40.-Metres)/30.,0.,1.):0.;}
+
+void FS47FarmSite::StepHuntFelt(double Dt,double Interest,const FVector& From,const FVector& Feet)
+{
+ if(!M||!HuntFeltOn())return;
+ HuntFeltWait=FMath::Max(0.,HuntFeltWait-Dt);
+ // HORROR-LADDER-20261202 (s47.felt.OneLadder): the last step after the night has gone still; dropped if it came due long ago (the
+ // hunt began meanwhile and this was not called)
+ if(HuntHushDue>=0)
+ {
+  if(VisitAge<HuntHushDue)return;
+  const bool bFresh=VisitAge-HuntHushDue<1.;
+  HuntHushDue=-1;
+  if(bFresh)HuntFeltTell(3,From,Feet);
+  return;
+ }
+ const int32 Want=HuntStep(Interest);
+ if(Want<=HuntFelt||HuntFeltWait>0)return;
+ const int32 Step=++HuntFelt;HuntFeltWait=S47FarmSiteFelt::StepGap;
+ const int32 Night=M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):1;
+ // tonight's shape (s47.felt.WeekShape): a visit is a real danger, so its warning never stops before its second step (week 1's one
+ // step is the place's ladder's); past tonight's last it is counted, not felt
+ S47Felt::FPlan Plan=S47Felt::FeltPlanWith(S47Felt::WeekShapeOn(),Night);Plan.MaxStep=FMath::Max(Plan.MaxStep,2);
+ if(Step>Plan.MaxStep)return;
+ S47Felt::Claim(M,S47Felt::VisitOwner,Step);
+ const double Hush=Step==3?S47Felt::HushSecondsWith(S47Felt::OneLadderOn(),S47Felt::BeatSeed(M,Night,0x56485348u)):0.;
+ if(Hush>0)
+ {
+  // the step before lets go of the gear, and the night goes still; then the step
+  if(M->Omen){FS47OmenSource Was;Was.Id=TEXT("script:hunt_felt");M->Omen->Post(Was,0.);}
+  S47Felt::Hush(M,Hush+.6);HuntHushDue=VisitAge+Hush;
+  UE_LOG(LogTemp,Display,TEXT("S47: site visit felt: the night goes still %.1f s before step 3"),Hush);
+  return;
+ }
+ HuntFeltTell(Step,From,Feet);
+}
+
+void FS47FarmSite::HuntFeltTell(int32 Step,const FVector& From,const FVector& Feet)
+{
+ if(Step==3)FS47DreadBlink::Near(M,FS47DreadBlink::EWhy::Ladder); // BLACK-MOMENT-20261204 (s47.dread.Blink): the visit's last step is a near moment
+ const int32 Night=M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):1;
+ const S47Felt::FPlan Plan=S47Felt::FeltPlanWith(S47Felt::WeekShapeOn(),Night);
+ const bool bOff=S47Felt::OffAxisOn();
+ // where the step is heard: between it and the player, nearer each step (40 % of the way, then 60 %, then the place's noise at it)
+ const FVector StepAt=From+(Feet-From)*(Step==1?.4:Step==2?.6:0.);
+ if(M->Omen)
+ {
+  // the night goes quiet round the player, the lamp sags: as the sign of something near, stronger each step ("script:": not to stare at)
+  FS47OmenSource Src;Src.Id=TEXT("script:hunt_felt");Src.At=From;Src.Severity=Step==1?.18:Step==2?.32:.48;Src.Reach=FS47Omen::ReachFor(Src.Severity);
+  M->Omen->Post(Src,Step==3?14.:10.);
+ }
+ if(M->Audio)
+ {
+  // (s47.felt.OffAxis: the steps on the land's dirt and gravel, not concrete; week 1 no alien noise at the third, a step instead; the
+  // visit's sounds stay where it really is: the player hides by them)
+  const int32 V=int32(S47Felt::BeatSeed(M,Night,uint32(Step))&0xff);
+  if(Step<3||(!Plan.bAlienSound&&!Plan.bNearBehind))M->Audio->Sfx(S47Felt::StepSoundForWith(bOff,FString(),V),FS47Sound{.Gain=Step==1?.2f:Step==2?.32f:.4f,.Rate=.55f,.At=StepAt});
+  else M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.32f,.At=From+FVector(0,1,0)});
+  if(Step==2&&Plan.bMovingStep2&&bOff) // (s47.felt.OffAxis 0: no moving sound)
+  {
+   // week 3: it shifts: a second step off to one side of the first, a little later
+   const FVector Side=FVector(-(Feet-From).Z,0,(Feet-From).X).GetSafeNormal()*((V&1)?5.:-5.);
+   M->Audio->Sfx(S47Felt::StepSoundForWith(bOff,FString(),V+1),FS47Sound{.Gain=.28f,.Rate=.55f,.At=StepAt+Side,.When=1.1f});
+  }
+ }
+ if(Step>=2&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn&&!(M->Flow&&M->Flow->bCalmFlash))M->Night->Flashlight->FlickerOut(Step==2?.25:.45);
+ if(Step>=2&&M->Stress)M->Stress->Startle(Step==2?.3:.45);
+ S47Rumble::Pulse(M,Step==1?.15f:Step==2?.3f:.5f,Step==1?.3f:Step==2?.45f:.6f,Step==3?S47Rumble::Thump:S47Rumble::Low);
+ if(Step==3)S47Felt::Shake(M,.18);
+ if(Step==2)S47Felt::DangerThought(M,TEXT("Closer. Something is working its way toward me."),4.f);
+ if(Step==3&&Plan.bWords)
+ {
+  // s47.felt.QuietRules: what it knows, not what to do; the way to hide is said the first time in a save only
+  if(!S47Felt::QuietRulesOn())S47Felt::DangerThought(M,TEXT("It knows I'm here. Lamp off, keep low, or go."),4.5f);
+  else S47Felt::DangerThought(M,S47Felt::FirstTime(M,TEXT("hunt_rule"))?TEXT("It knows I'm here. Lamp off, keep low, or go."):TEXT("It knows I'm here."),4.5f);
+ }
+ UE_LOG(LogTemp,Display,TEXT("S47: site visit felt: step %d (kind %d, %.0f m off)"),Step,VisitWho,FVector::Dist(From,Feet));
+}
+
+void FS47FarmSite::WithdrawFelt(const FVector& From,const FVector& Feet)
+{
+ if(!M||!HuntFeltOn())return;
+ HuntHushDue=-1;
+ const bool bQuiet=S47Felt::QuietRulesOn();
+ const int32 Night=M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):1;
+ // the steps go off the other way; the night comes back (the sign taken away) or, quiet, stays a little wrong a while
+ if(M->Omen)
+ {
+  FS47OmenSource Src;Src.Id=TEXT("script:hunt_felt");
+  if(bQuiet){Src.At=From;Src.Severity=.15;Src.Reach=FS47Omen::ReachFor(.15);M->Omen->Post(Src,WithdrawLinger(S47Felt::BeatSeed(M,Night,0x57445257u)));}
+  else M->Omen->Post(Src,0.);
+ }
+ const FVector Away=From+(From-Feet).GetSafeNormal()*12.;
+ const bool bOff=S47Felt::OffAxisOn();
+ if(M->Audio){M->Audio->Sfx(S47Felt::StepSoundForWith(bOff,FString(),1),FS47Sound{.Gain=.18f,.Rate=.5f,.At=Away});M->Audio->Sfx(S47Felt::StepSoundForWith(bOff,FString(),3),FS47Sound{.Gain=.1f,.Rate=.48f,.At=Away+(From-Feet).GetSafeNormal()*6.,.When=.7f});}
+ S47Rumble::Pulse(M,.2f,.8f,S47Rumble::Low);
+ if(!bQuiet)S47Felt::DangerThought(M,TEXT("It's pulling back. Not tonight."),4.f);
+ UE_LOG(LogTemp,Display,TEXT("S47: site visit felt: it withdraws (kind %d)"),VisitWho);
+}
+
+// ---------------------------------------------------------------- HORROR-LADDER-20261202 (s47.farm.Aftermath brent inn til 1): see S47FarmSite.h
+namespace S47FarmSiteAfter
+{
+ constexpr double HushReachFrom=250.,RadioSeconds=20.;
+}
+bool FS47FarmSite::AftermathOn(){return true;}
+bool FS47FarmSite::AftermathWith(bool bOn,bool bTaken,bool bHunted){return bOn&&!bTaken&&bHunted;}
+
+// the lamp's stutter let go: never left flickering (a lamp gone meanwhile has nothing to let go)
+void FS47FarmSite::EndAfterLamp()
+{
+ if(AfterLampLeft<0)return;
+ AfterLampLeft=-1;
+ if(FS47Flashlight* L=M&&M->Night?M->Night->Flashlight.Get():nullptr)L->Flicker(0,TEXT("aftermath"));
+}
+
+// the drive away's noise stopped at once (out of the cab, the night over): faded in a tenth of a second, the sources ended
+void FS47FarmSite::StopAfterRadio()
+{
+ AfterRadioLeft=-1;
+ if(M&&M->Audio&&M->Audio->Ctx.IsValid()&&(AfterRadioSrc.Num()||AfterRadioGain.Num()))
+ {
+  FS47AudioContext::FBatch Batch(*M->Audio->Ctx);const double Now=M->Audio->Ctx->CurrentTime();
+  for(const TSharedPtr<FS47GainNode>& G:AfterRadioGain)if(G){G->Gain.CancelAndHoldAtTime(Now);G->Gain.SetTargetAtTime(0,Now,.03);}
+  for(const TSharedPtr<FS47BufferSourceNode>& S:AfterRadioSrc)if(S)S->Stop(Now+.15);
+ }
+ AfterRadioSrc.Reset();AfterRadioGain.Reset();
+}
+double FS47FarmSite::WithdrawLinger(uint32 Seed){return 20.+20.*double(HashCombine(Seed,0x4c494e47u)%1000u)/999.;}
+
+void FS47FarmSite::StepAftermath(double Dt)
+{
+ // the lamp's stutter runs out whatever else happens (no lamp left flickering)
+ if(AfterLampLeft>=0&&(AfterLampLeft-=Dt)<0)EndAfterLamp();
+ const bool bDrive=M&&M->World&&M->World->bDriving;
+ // the radio's noise: twenty seconds, or until the player is out of the cab
+ if(AfterRadioLeft>=0&&((AfterRadioLeft-=Dt)<0||!bDrive))StopAfterRadio();
+ if(AfterNight<=0)return;
+ if(!M||!M->Freeform||!AftermathOn()||FS47FreeformSession::NightOf(M->Freeform->Clock())!=AfterNight){AfterNight=0;bAfterLamp=bAfterRadio=false;EndAfterLamp();StopAfterRadio();return;}
+ // the crickets: a hush round the place's middle, kept up while the player is anywhere near it (nothing on the gear: S47Felt::HushAt)
+ if((AfterPostIn-=Dt)<=0&&M->Player&&M->Web&&M->Web->Area()==AfterArea)
+ {
+  AfterPostIn=1.;
+  const FVector Feet(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
+  if(FVector::Dist2D(FVector(Feet.X,Feet.Z,0),FVector(AfterAt.X,AfterAt.Z,0))<S47FarmSiteAfter::HushReachFrom)S47Felt::HushAt(M,AfterAt,1.6,TEXT("script:aftermath"));
+ }
+ // the lamp: the next time it is switched on, the contact goes for a moment and comes back
+ FS47Flashlight* L=M->Night?M->Night->Flashlight.Get():nullptr;
+ if(bAfterLamp&&L)
+ {
+  if(L->bOn&&!bAfterLampWas&&!(M->Flow&&M->Flow->bCalmFlash))
+  {
+   bAfterLamp=false;L->Flicker(.6,TEXT("aftermath"));L->FlickerOut(.4);AfterLampLeft=1.4;
+   S47Rumble::Pulse(M,.2f,.1f,S47Rumble::Tick);
+   UE_LOG(LogTemp,Display,TEXT("S47: site visit aftermath: the lamp stutters as it comes on"));
+  }
+  bAfterLampWas=L->bOn;
+ }
+ // the drive away: the truck's radio picks up the place's noise, about twenty seconds, through its own speaker
+ if(bAfterRadio&&bDrive&&!bAfterDroveWas&&M->Audio)
+ {
+  bAfterRadio=false;
+  for(int32 I=0;I<3;++I)
+  {
+   const FS47Play P1=M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=I==0?.26f:.18f-.04f*float(I-1),.Rate=.85f-.05f*float(I),.When=float(I)*6.5f,.Dest=TEXT("radio"),.Lp=2200.f,.Dur=7.f});
+   const FS47Play P2=M->Audio->Sfx(M->Audio->Or(TEXT("radio_crackle_long"),TEXT("click")),FS47Sound{.Gain=.2f,.Rate=.9f,.When=2.f+float(I)*6.5f,.Dest=TEXT("radio")});
+   for(const FS47Play* P:{&P1,&P2}){if(P->Src)AfterRadioSrc.Add(P->Src);if(P->Gain)AfterRadioGain.Add(P->Gain);}
+  }
+  AfterRadioLeft=S47FarmSiteAfter::RadioSeconds;
+  UE_LOG(LogTemp,Display,TEXT("S47: site visit aftermath: the truck's radio carries the place's noise on the drive away (%.0f s)"),S47FarmSiteAfter::RadioSeconds);
+ }
+ bAfterDroveWas=bDrive;
+}
+
+void FS47FarmSite::SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,const FVector& At,bool bThought)
 {
  using ECue=FS47FieldChase::ECue;
  if(Cue==ECue::None||!M)return;
  ChaseSaidAt=VisitAge;
- const FString Line=FS47FieldChase::CueThought(Cue,VisitWho,By);
- if(M->UI&&!Line.IsEmpty())M->UI->Thought(Line,Cue==ECue::GaveUp||Cue==ECue::Passed?5.f:4.f);
+ // (bThought false, ALIEN-OWNER-20261123: the Pale One's listen said its own line for this cue; the sound and the log are as always)
+ const FString Line=bThought?S47SetsQuiet::Say(FS47FieldChase::CueThought(Cue,VisitWho,By)):FString(); // DREAD-SETS-20261202 (s47.horror.SetsQuiet): what it does, perceived, once a session
+ // FELT-0212 (s47.farm.HuntFelt): the hunt's own cues go first in the queue (s47.ui.DangerPriority) and are felt in the hands and the view
+ const bool bFelt=HuntFeltOn();
+ if(bFelt&&!Line.IsEmpty()&&(Cue==ECue::Began||Cue==ECue::Found||Cue==ECue::Searching))S47Felt::DangerThought(M,Line,4.f);
+ else if(M->UI&&!Line.IsEmpty())M->UI->Thought(Line,Cue==ECue::GaveUp||Cue==ECue::Passed?5.f:4.f);
+ if(bFelt)
+ {
+  if(Cue==ECue::Began){S47Rumble::Pulse(M,.85f,.7f,S47Rumble::Thump);S47Felt::Shake(M,.32);if(M->Stress)M->Stress->Startle(.6);}
+  else if(Cue==ECue::Found){S47Rumble::Pulse(M,.7f,.5f,S47Rumble::Thump);S47Felt::Shake(M,.22);if(M->Stress)M->Stress->Startle(.55);}
+  else if(Cue==ECue::Searching)S47Rumble::Pulse(M,.25f,.25f,S47Rumble::Tick);
+  else if(Cue==ECue::GaveUp||Cue==ECue::Passed)S47Rumble::Pulse(M,.15f,.6f,S47Rumble::Low);
+ }
+ if(Cue==ECue::GaveUp)
+ {
+  S47SetsQuiet::AllClear(M,At,false,false); // DREAD-SETS-20261202: the all-clear heard (its steps going off, the crickets back), not said
+ }
+ // HORROR-LADDER-20261202 (horror critique 12): the hunt let go of a player lying low and dark: where they hid is known here, for the
+ // Hive's ledger (its "Hid" field, and the next night's memory sign round it)
+ if((Cue==ECue::GaveUp||Cue==ECue::Passed)&&M->Player&&M->Stress&&M->Stress->Hidden()>=.5)
+ {
+  bHidKnown=true;HidAt=FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
+  S47Hive::NoteHid(M,M->Player->Pos.X,M->Player->Pos.Z); // HORROR batch 3: the hiding spot goes into the Hive ledger
+ }
  if(M->Audio)
  {
   // The start: the place's own radio noise from it, and the lamp's weak contact gives for a moment. The search: a step from where it
   // looks. Found again: the noise again, nearer. Gone: nothing, and the night comes back by itself.
   if(Cue==ECue::Began||Cue==ECue::Found)M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=Cue==ECue::Began?.55f:.4f,.At=At+FVector(0,1,0)});
-  if(Cue==ECue::Searching)M->Audio->Sfx(TEXT("stepConcrete0"),FS47Sound{.Gain=.25f,.Rate=.6f,.At=At});
+  if(Cue==ECue::Searching)M->Audio->Sfx(S47Felt::StepSoundForWith(S47Felt::OffAxisOn(),FString(),int32(VisitAge)),FS47Sound{.Gain=.25f,.Rate=.6f,.At=At}); // HORROR-LADDER-20261202: the ground it walks on
  }
  if(Cue==ECue::Began&&M->Night&&M->Night->Flashlight&&!(M->Flow&&M->Flow->bCalmFlash))M->Night->Flashlight->FlickerOut(.4);
  static const TCHAR* ByName[]={TEXT("sight"),TEXT("sound"),TEXT("light")};
@@ -969,17 +2107,81 @@ bool FS47FarmSite::ChaseSees(const FVector& Feet,bool& bSeen,TOptional<FVector>&
  S.BodyEye=*Eye;S.BodyForward=FVector(FMath::Cos(BodyYaw),0,FMath::Sin(BodyYaw));
  const auto In=M->Night->GlimpseIn(true);
  S.PlayerEye=In.Cam.Pos;S.PlayerFeet=Feet;S.PlayerSpeed=ChasePace;S.Lowness=M->Player->Sneak();
- S.bLampOn=M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0;S.bLampRaised=bHabitLampUp;
+ S.bLampOn=(M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0)||S47EconFollow::StandsLit(M,Feet);S.bLampRaised=bHabitLampUp; // (ECON-FOLLOW-20261122: in the work lights, plain to see)
  S.bDriving=M->World&&M->World->bDriving;S.bDriveStarted=bChaseDriveStart;
  // The night: the moon on the land and blowing sand (as the small ones see, FS47RoswellGroup), the wind over the steps.
  const S47Weather::FLive& Wx=S47Weather::Live();
  const double Daylight=M->Life&&M->Life->Sky.IsValid()?M->Life->Sky->Daylight():0.;
  S.SightScale=S47Weather::SightScale(M->Web->MoonLightNow(),Wx.bOn?Wx.Dust:0.,Daylight,S.bLampOn);
+ S.SightScale=FS47YardAlarm::SightWith(M,Feet,S.SightScale); // C4A-SECURITY-LIGHTS-20261122: in a lit flood's throw at SARO
  S.HearScale=Wx.bOn?1.-.5*FMath::Clamp(Wx.Wind,0.,1.):1.;
- if(const TOptional<S47Noise::FNoise> Fell=S47Noise::Latest(.4);Fell&&Fell->What!=FS47IdleLure::NoiseName){S.Noise=Fell->At;S.NoiseLoud=Fell->Loudness;}
+ // FIELD-HEAR-20261120: every fresh one, not the loudest at its source: a can it can hear is not lost under a crate behind a wall.
+ for(const S47Noise::FNoise& Fell:S47Noise::Fresh(.4))if(Fell.What!=FS47IdleLure::NoiseName)S.Noises.Add({Fell.At,Fell.Loudness});
+ // ALIEN-SENSE-20261123 (S47AlienSense.h): the shared perception tick senses for the body (its card's senses by the legs' rules, the same
+ // lines in the same order) and keeps what it knows in the figures' one table; s47.alien.SharedSense 0: its legs' own senses, as before.
+ if(S47AlienSense::On())
+ {
+  const S47AlienSense::FLegsSensed Got=S47AlienSense::Legs(VisitWho,S,Clear,Chase.Alert(),&S47AlienSense::Live(),this);
+  bSeen=Got.bSeen;Heard=Got.Heard;By=Got.By;
+  return true;
+ }
  bSeen=FS47FieldChase::Sees(VisitWho,S,Clear,Chase.Alert());
  Heard=FS47FieldChase::Hears(VisitWho,S,Clear,By);
  if(bSeen&&By!=FS47FieldChase::EBy::Light)By=FS47FieldChase::EBy::Sight;
+ return true;
+}
+
+// ALIEN-OWNER-20261123 (S47TallOne.h): what the Tall One knows this frame, for its owner. Its body's senses as clues (FieldChase::Observe:
+// the feet only where it saw them, a sound where it heard it) and the lamp held on it (the attention's Watch: the lamp is where the
+// player is, shining at it); s47.alien.Contract 0: the true reading, as the contract's own old read.
+FS47TallOne::FKnow FS47FarmSite::TallKnowNow(const FVector& Feet,bool bSeen,const TOptional<FVector>& Heard,FS47FieldChase::EBy By) const
+{
+ if(!S47Observe::Contract())return FS47TallOne::TrueReading(Feet,BodyAt);
+ FS47Observed O=FS47FieldChase::Observe(bSeen,Feet,Heard,By);
+ if(Attention.Doing()==FS47VisitAttention::EDo::Watch)
+ {
+  const FVector Lamp=Attention.LookAt();
+  O.Held=S47Observe::Clue(ES47From::Lamp,Lamp-FVector(0,1.5,0),0,&Lamp);O.bLampOnMe=true;
+ }
+ return FS47TallOne::Know(O,BodyAt);
+}
+
+// ALIEN-OWNER-20261123 (S47PaleOne.h): what the Pale One knows this frame, for its owner, as the Tall One's (TallKnowNow): its body's senses
+// as clues and the lamp held on it; s47.alien.Contract 0: the true reading, as the contract's own old read.
+FS47PaleOne::FKnow FS47FarmSite::PaleKnowNow(const FVector& Feet,bool bSeen,const TOptional<FVector>& Heard,FS47FieldChase::EBy By) const
+{
+ if(!S47Observe::Contract())return FS47PaleOne::TrueReading(Feet,BodyAt);
+ FS47Observed O=FS47FieldChase::Observe(bSeen,Feet,Heard,By);
+ if(Attention.Doing()==FS47VisitAttention::EDo::Watch)
+ {
+  const FVector Lamp=Attention.LookAt();
+  O.Held=S47Observe::Clue(ES47From::Lamp,Lamp-FVector(0,1.5,0),0,&Lamp);O.bLampOnMe=true;
+ }
+ return FS47PaleOne::Know(O,BodyAt);
+}
+
+// ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's listen, once a frame. Come to the place it went for and nobody there (the chase's
+// Searching cue), it stops dead, holds its breath (VisitBodyHoldsBreath: FS47FieldRadio gives it no voice while) and turns its head, then
+// searches; seen, heard or held, it stops listening at once. Theatrical (s47.alien.PaleOwnerSay): the first time a visit, seen by the
+// player, their thought says it; true then, so that the chase's own line for that cue is not said over it.
+bool FS47FarmSite::StepPaleListen(double Dt,FS47FieldChase::ECue Cue,bool bChaseOn)
+{
+ FS47PaleOne::FBodyIn In;
+ In.bArrived=bChaseOn&&Cue==FS47FieldChase::ECue::Searching;
+ In.bSearching=bChaseOn&&Chase.Phase()==FS47FieldChase::EPhase::Search;
+ In.bMay=bBodyOut&&!RuleBreak.Active()&&!Lure.Active()&&!Attention.Holding()&&!(bPlanBegan&&PlanNow.Who>=0); // (a planned visit keeps its mission's pace)
+ In.bListenOn=FS47PaleOne::ListenOn();
+ PaleDo=Pale.StepBody(Dt,PaleKnow,In);
+ if(!M)return false;
+ const FVector Feet=M->Player?FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z):BodyAt;
+ const double TrueM=FVector::Dist(BodyAt,Feet); // (for the log only)
+ if(PaleDo.bEnded)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the pale one stops listening, %.0f m off: %s"),TrueM,PaleDo.bEndedKnowing?(PaleKnow.bHas?TEXT("it has the player in sight or in its lamp"):TEXT("it heard something")):Chase.Phase()==FS47FieldChase::EPhase::Search?TEXT("it searches now"):TEXT("its chase went on"));
+ if(!PaleDo.bBegan)return false;
+ const bool bSeenBy=VisitBody&&VisitBody->Rendered();
+ UE_LOG(LogTemp,Display,TEXT("S47: site visit: the pale one stops where it lost the player and listens, its breath held (%d of %d, %.0f m off, seen %d)"),Pale.Listens(),FS47PaleOne::Numbers().Pale.PerVisit,TrueM,bSeenBy?1:0);
+ if(bPaleSaidListen||!bSeenBy||!FS47PaleOne::SayOn()||!M->UI)return false;
+ bPaleSaidListen=true;
+ M->UI->Thought(TEXT("It has stopped where I was. It has gone quiet. It is listening."),4.5f);
  return true;
 }
 
@@ -1029,7 +2231,7 @@ void FS47FarmSite::StepAttention(double Dt,bool bDriving,bool& bNothingToGoOn)
  bWasRunning=bRunning;bWasDriving=bDriving;RadioSeen=RadioNow;
  const auto Before=Attention.Doing();
  // Frozen, it is still only looking: what comes after the look waits until it can move again.
- if(FreezeLeft<=0)Attention.Step(Dt,See,AttentionRoll>=0?AttentionRoll:FMath::FRand());
+ if(HoldLeftNow()<=0)Attention.Step(Dt,See,AttentionRoll>=0?AttentionRoll:FMath::FRand()); // (ALIEN-OWNER-20261123: the owner's freeze, for its Tall One; the flash's hold, for its Pale One)
  Lamp->Flicker(Attention.BlinkLevel(bCalm),TEXT("attention"));
  if(Attention.Doing()!=Before)
  {
@@ -1057,12 +2259,33 @@ void FS47FarmSite::StepAttention(double Dt,bool bDriving,bool& bNothingToGoOn)
  if(RadioIn>0&&M->FieldRadio&&M->FieldRadio->Owned()){RadioIn-=Dt;if(RadioIn<=0)M->FieldRadio->Message(TEXT("A voice on the set, too broken to make out."));}
 }
 
+// ANCHOR-FARM-20261203 (farm:lamp_edge): the hold let go and the choice dropped; its gaze line if it was holding.
+void FS47FarmSite::LampEdgeDrop()
+{
+ if(bLampEdgeOn)S47Gaze::Close(TEXT("farm:lamp_edge"));
+ if(bLampEdgeOn)S47ForcedGlance::Cancel(TEXT("farm:lamp_edge")); // FORCED-GLANCE-20261203: gone from the edge: no glance toward where it was
+ bLampEdge=bLampEdgeOn=false;
+}
+
 void FS47FarmSite::EndVisit(bool bTaken)
 {
  ClearForced(); // NEAR-CONTACT-20261117
+ LampEdgeDrop(); // ANCHOR-FARM-20261203: its gaze line, the visit over while it stood at the lamp's edge
+ if(bPlanBegan&&PlanNow.Who>=0){PlanEnd=bTaken?2:bPlanHigh?3:Visit>=2?1:4;PlanNow=FPlan();} // SCEN-ARROYO-20261121: how the planned visit ended (4: before it showed)
  if(M&&M->Rhythm)M->Rhythm->Ended(bField?TEXT("field_visit"):TEXT("site_visit"));
  const bool bWas=Visit>=2;
- Visit=4;VisitDwell=0;VisitUntil=0;bVisitTaken=false;
+ // HORROR-LADDER-20261202: the one ladder let go; a hunt survived leaves the place wrong for the rest of the night (s47.farm.Aftermath)
+ S47Felt::Release(S47Felt::VisitOwner);HuntHushDue=-1;
+ const bool bHunted=bHuntedVisit;bHuntedVisit=false;
+ if(M&&M->Freeform&&M->Player&&AftermathWith(AftermathOn(),bTaken,bHunted))
+ {
+  EndAfterLamp();StopAfterRadio();
+  AfterNight=FS47FreeformSession::NightOf(M->Freeform->Clock());AfterAt=Middle;AfterArea=AreaId;AfterPostIn=0;
+  const FS47Flashlight* AL=M->Night?M->Night->Flashlight.Get():nullptr;
+  bAfterLamp=true;bAfterLampWas=AL&&AL->bOn;bAfterRadio=true;bAfterDroveWas=M->World&&M->World->bDriving;
+  UE_LOG(LogTemp,Display,TEXT("S47: site visit aftermath at %s (night %d): no crickets there tonight, the lamp's next switching on, the drive away"),*Place,AfterNight);
+ }
+ Visit=4;VisitDwell=0;VisitUntil=0;bVisitTaken=false;bPlanAtSpot=false; // SCEN-WATERTANK-20261121
  LetAttentionGo();
  EndLure();
  // Over: the lamp steadies, and a truck not yet tried starts again.
@@ -1118,6 +2341,13 @@ void FS47FarmSite::CastGround(TArray<S47Cast::FGround>& Out) const
   if(D<Best){Best=D;G.At=FVector(At.X,At.Y-.015,At.Z);}
  }
  if(Best<1e9){G.Ref=FindingId()+FString::Printf(TEXT("_mark_d%d"),Night);G.Shape=S47Cast::EShape::Pad;Out.Add(G);}
+ // FARM-HOOVES-20261118: the cattle's clearest print, at the patch's point (S47HoofPrints::Layout lays the clearest there)
+ if(HoovesFor(Place,bField,Raked()))
+ {
+  S47Cast::FGround H;H.Night=Night;H.Until=ClearAt;H.Place=Title;H.Kind=TEXT("marks");H.Ref=HoofRef(FindingId(),Night);H.Shape=S47Cast::EShape::Hoof;
+  const FVector Spot=HoofSpot(Middle);H.At=FVector(Spot.X,GroundAt(Spot.X,Middle.Y,Spot.Z),Spot.Z);
+  Out.Add(H);
+ }
  const int32 Who=MarksBy();
  if(Who<0)return;
  G.Ref=FindingId()+FString::Printf(TEXT("_prints_d%d"),Night);G.TagKey=DaylightId()+TEXT("_prints");G.Who=S47Dossier::KindOfVisit(Who);
@@ -1243,6 +2473,11 @@ bool FS47FarmSite::Use()
   const FString Where=Title;
   Rows.Add(S47Kit::Button(TEXT("Leave the trip camera by the marks until morning"),[this,Where]{M->Freeform->TripCamera->SetHere(Where,true);if(M->UI)M->UI->Close(true);}));
  }
+ if(const TSharedPtr<FS47TrailCamera> Trail=M->Freeform->TrailCamera;Trail&&Trail->Owned()&&!Trail->Out()) // TRAIL-CAM-20261114
+ {
+  const FString Where=Title;const FString Why=Trail->CannotSet();
+  Rows.Add(S47Kit::Button(TEXT("Strap the trail camera to a post by the marks, facing the way you look"),[this,Trail,Where]{if(Trail->SetHere(Where)&&M->UI)M->UI->Close(true);},false,Why.IsEmpty(),Why));
+ }
  M->UI->Open(S47Kit::Shell(M->UI,Title.ToUpper(),S47Kit::Col(Rows),760));
  if(bNew)M->RequestAutosave();
  return true;
@@ -1317,6 +2552,7 @@ void FS47FarmSite::StepArrival(double Dist)
  if(bField||!Armed()||Raked()||!M||!M->Freeform||!M->World||M->World->bDriving||Dist>ArriveWithin)return;
  auto& F=*M->Freeform;
  const int32 Night=SiteNight();const FString Key=ArrivalKey(Place,Night);
+ S47NightShape::Arrived(Night,F.Clock(),FString::Printf(TEXT("the field site %s"),*Place)); // NIGHT-SHAPE-20261203: tonight's site reached (only its own night counts)
  if(F.HasFinding(Key))return;
  const double Clock=F.Clock();
  const int32 Tier=ByDaylight(Clock)?3:int32(S47NightTiers::AtClockPlace(Clock,FS47FreeformSession::NightOf(Clock),F.AwayOutdoorsNow())); // DARK-OUT-20261117
@@ -1381,7 +2617,7 @@ void FS47FarmSite::StepLure(double Dt)
  In.bIdling=Truck!=nullptr;
  // Inside a visit already in their hours; this says so again by the tiers (a developer's test visit is let through).
  In.bHours=bTestNoticed||S47NightTiers::AllowsAt(ES47Allowed::Full,FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.,FS47FreeformSession::NightOf(Clock),M->Freeform->AwayOutdoorsNow()); // DARK-OUT-20261117
- In.bFree=Body.IsSet()&&Visit==2&&!bHunting&&!RuleBreak.Active()&&(VisitWho==0||BodyClock>=(VisitWho==2?TallStands:1.6));
+ In.bFree=Body.IsSet()&&Visit==2&&!bHunting&&!RuleBreak.Active()&&(VisitWho==0||BodyClock>=BodyWaitSeconds());
  In.bPlayerNear=M->World->bDriving||(Truck&&Flat(Feet,Mid)<FS47IdleLure::PlayerNear);
  In.BodyToTruck=Truck&&Body?Flat(*Body,Mid):100.;
  {const TOptional<FVector> Now=GoalOf(Lure.Part());In.ToGoal=Now&&Body?Flat(*Body,*Now):100.;}

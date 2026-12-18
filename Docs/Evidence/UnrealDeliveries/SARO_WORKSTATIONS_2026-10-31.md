@@ -10,7 +10,7 @@ Etter aggregatprøven må S-03 diagnostiseres på venstre PC. Ved det eksisteren
 
 Lydutstyret ved telefonen sammenligner det 18 sekunders originalopptaket med en separat åtte sekunders internkontroll. Begge må avspilles; flytting av markøren gir ikke avspillingskreditt. Spilleren markerer avviket, registrerer den støttede vurderingen på operasjonsterminalen og henter den merkede papirpakken fra skriveren før fysisk arkivering i arkivrommet. Telexordre, original, kontroll, registrering og papirpakke deler referansen `SARO-860413-02`.
 
-Lagring bevarer antenneretning, reparasjonstrinn, avspilling, markører og papirpakke. Dokumenter og pausemeny stopper antennearbeidet; status- og trackingpaneler viser levende tilbakemelding. Eldre saker får ikke nye tilbakevirkende plikter. Start en **ny natt** for hele reisen. Ny Freeform-modus og bygget ved SARO-skiltet står fortsatt som senere arbeid i [TODO](../../Active/TODO.md#story-og-freeform).
+Lagring bevarer antenneretning, reparasjonstrinn, avspilling, markører og papirpakke. Dokumenter og pausemeny stopper antennearbeidet; status- og trackingpaneler viser levende tilbakemelding. Eldre saker får ikke nye tilbakevirkende plikter. Start en **ny natt** for hele reisen. Ny Freeform-modus og bygget ved SARO-skiltet står fortsatt som senere arbeid i [TODO](../../Active/TODO.md).
 
 ## Kontroll og installasjon
 

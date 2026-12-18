@@ -1,0 +1,3726 @@
+{
+ "_comment": "Station signs for Caliche Motor Service (8 Dec 2026): the roadside pole sign, the name board with its gooseneck lamps, the bay's wall sign and the forecourt's small signs. Written by lift/station_signs/make_config.py from measured numbers. Not wired in yet: the integration agent reads this.",
+ "name": "station_signs",
+ "cvar": "s47.look.GasModels.StationSigns",
+ "master_cvar": "s47.look.GasModels",
+ "unreal_dir": "/Game/CalicheService/Lift/StationSigns",
+ "source": "unreal/Signal47/Tools/calicheservice/lift/station_signs/ (signs_spec.py, signs_paint.py, signs_geo.py, build_signs.py)",
+ "import": "unreal/Signal47/Tools/calicheservice/lift/station_signs/import_station_signs.py (not run)",
+ "out_dir": "~/scratch-bm/night-20261207/lift/station_signs/out",
+ "units": "metres; FBX: 1 unit = 1 m (FBX_SCALE_UNITS), forward -Y, up Z",
+ "axes": "Blender X = town +x (east), Blender Y = -town z (north), Z = up, as the earlier waves. After FBX import (import_recipe.import_mesh): Unreal X = x, Y = z, Z = up, in cm; yaw_unreal_deg = -yaw_blender_deg. Each sign is modelled in its own frame (width +X, front -Y) and turned by its yaw: yaw 0 looks south (+z), yaw 90 looks east (+x, at the road).",
+ "three_world": "x = town x + 8000, y = height, z = town z (z grows southward; southbound traffic drives +z in the lane at x 7998.2)",
+ "modes": "The station is shared by Night Shift, Dead Air County and the base game. Everything here is added behind the switch; only the pole sign needs something removed (see strip and old_sign).",
+ "parts": [
+  {
+   "mesh": "SM_CalicheLift_SignPole",
+   "fbx": "SM_CalicheLift_SignPole.fbx",
+   "lod1_fbx": "SM_CalicheLift_SignPole_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StationSignPole",
+    "M_SignFaceLit",
+    "M_SignPriceLit",
+    "M_SignReaderLit",
+    "M_SignBulbA",
+    "M_SignBulbB"
+   ],
+   "lod_triangles": [
+    7030,
+    1772,
+    368
+   ],
+   "bounds_local_m": [
+    [
+     -1.7,
+     -0.28,
+     -0.3
+    ],
+    [
+     1.7,
+     0.28,
+     8.9
+    ]
+   ],
+   "pivot": "the ground at the pole's axis (the concrete foot goes 0.30 m under it); faces A (-Y) and B (+Y)",
+   "nanite": false,
+   "ucx_boxes": 2,
+   "collision": "UCX boxes in the FBX",
+   "emission_slots": [
+    "M_SignFaceLit",
+    "M_SignPriceLit",
+    "M_SignReaderLit",
+    "M_SignBulbA",
+    "M_SignBulbB"
+   ],
+   "lod2_fbx": "SM_CalicheLift_SignPole_LOD2.fbx",
+   "lod_screen_sizes": [
+    1.0,
+    0.3,
+    0.07
+   ],
+   "lod_note": "the sign is 9 m tall: LOD1 from about 35 m, LOD2 from about 150 m (at a 90 degree view); tune in the engine"
+  },
+  {
+   "mesh": "SM_CalicheLift_SignCardBracket",
+   "fbx": "SM_CalicheLift_SignCardBracket.fbx",
+   "lod1_fbx": "SM_CalicheLift_SignCardBracket_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StationSignSmall"
+   ],
+   "lod_triangles": [
+    356,
+    224
+   ],
+   "bounds_local_m": [
+    [
+     -0.83,
+     -0.157,
+     -0.0846
+    ],
+    [
+     0.157,
+     0.157,
+     0.32
+    ]
+   ],
+   "pivot": "the pole's axis at the arm's height; the arm runs along -X",
+   "nanite": false,
+   "ucx_boxes": 0,
+   "collision": "none",
+   "emission_slots": []
+  },
+  {
+   "mesh": "SM_CalicheLift_SignCardShingle",
+   "fbx": "SM_CalicheLift_SignCardShingle.fbx",
+   "lod1_fbx": "SM_CalicheLift_SignCardShingle_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StationSignSmall"
+   ],
+   "lod_triangles": [
+    108,
+    12
+   ],
+   "bounds_local_m": [
+    [
+     -0.286,
+     -0.011,
+     -0.736
+    ],
+    [
+     0.286,
+     0.011,
+     0.0023
+    ]
+   ],
+   "pivot": "the middle of its hook line (it hangs below); swing it about its own X",
+   "nanite": false,
+   "ucx_boxes": 0,
+   "collision": "none",
+   "emission_slots": []
+  },
+  {
+   "mesh": "SM_CalicheLift_SignFascia",
+   "fbx": "SM_CalicheLift_SignFascia.fbx",
+   "lod1_fbx": "SM_CalicheLift_SignFascia_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StationSignFascia"
+   ],
+   "lod_triangles": [
+    592,
+    218
+   ],
+   "bounds_local_m": [
+    [
+     -3.606,
+     -0.07,
+     0.0
+    ],
+    [
+     3.606,
+     0.64,
+     1.0407
+    ]
+   ],
+   "pivot": "on the awning's roof under the board's front face, mid width; the front looks -Y",
+   "nanite": false,
+   "ucx_boxes": 0,
+   "collision": "none",
+   "emission_slots": []
+  },
+  {
+   "mesh": "SM_CalicheLift_SignGooseLamp",
+   "fbx": "SM_CalicheLift_SignGooseLamp.fbx",
+   "lod1_fbx": "SM_CalicheLift_SignGooseLamp_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StationSignFascia",
+    "M_GooseLens"
+   ],
+   "lod_triangles": [
+    740,
+    223
+   ],
+   "bounds_local_m": [
+    [
+     -0.165,
+     -0.7082,
+     -0.0835
+    ],
+    [
+     0.165,
+     0.0399,
+     0.3535
+    ]
+   ],
+   "pivot": "its flange on the board's top rail; the shade hangs towards -Y",
+   "nanite": false,
+   "ucx_boxes": 0,
+   "collision": "none",
+   "emission_slots": [
+    "M_GooseLens"
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_SignBayWall",
+   "fbx": "SM_CalicheLift_SignBayWall.fbx",
+   "lod1_fbx": "SM_CalicheLift_SignBayWall_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StationSignFascia"
+   ],
+   "lod_triangles": [
+    232,
+    10
+   ],
+   "bounds_local_m": [
+    [
+     -0.95,
+     -0.024,
+     -0.75
+    ],
+    [
+     0.95,
+     0.0,
+     0.75
+    ]
+   ],
+   "pivot": "the wall's face behind the sign's middle; the front looks -Y",
+   "nanite": false,
+   "ucx_boxes": 0,
+   "collision": "none",
+   "emission_slots": []
+  },
+  {
+   "mesh": "SM_CalicheLift_SignTopperSelf",
+   "fbx": "SM_CalicheLift_SignTopperSelf.fbx",
+   "lod1_fbx": "SM_CalicheLift_SignTopperSelf_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StationSignSmall"
+   ],
+   "lod_triangles": [
+    192,
+    44
+   ],
+   "bounds_local_m": [
+    [
+     -0.475,
+     -0.04,
+     -1.07
+    ],
+    [
+     0.475,
+     0.04,
+     0.0
+    ]
+   ],
+   "pivot": "on the canopy's soffit over the sign's middle (the sign hangs 0.75 to 1.07 m below)",
+   "nanite": false,
+   "ucx_boxes": 0,
+   "collision": "none",
+   "emission_slots": []
+  },
+  {
+   "mesh": "SM_CalicheLift_SignTopperFull",
+   "fbx": "SM_CalicheLift_SignTopperFull.fbx",
+   "lod1_fbx": "SM_CalicheLift_SignTopperFull_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StationSignSmall"
+   ],
+   "lod_triangles": [
+    192,
+    44
+   ],
+   "bounds_local_m": [
+    [
+     -0.475,
+     -0.04,
+     -1.07
+    ],
+    [
+     0.475,
+     0.04,
+     0.0
+    ]
+   ],
+   "pivot": "as the other topper",
+   "nanite": false,
+   "ucx_boxes": 0,
+   "collision": "none",
+   "emission_slots": []
+  },
+  {
+   "mesh": "SM_CalicheLift_SignNoSmoking",
+   "fbx": "SM_CalicheLift_SignNoSmoking.fbx",
+   "lod1_fbx": "SM_CalicheLift_SignNoSmoking_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StationSignSmall"
+   ],
+   "lod_triangles": [
+    192,
+    44
+   ],
+   "bounds_local_m": [
+    [
+     -0.625,
+     -0.04,
+     -1.07
+    ],
+    [
+     0.625,
+     0.04,
+     0.0
+    ]
+   ],
+   "pivot": "as the toppers",
+   "nanite": false,
+   "ucx_boxes": 0,
+   "collision": "none",
+   "emission_slots": []
+  },
+  {
+   "mesh": "SM_CalicheLift_SignAirWater",
+   "fbx": "SM_CalicheLift_SignAirWater.fbx",
+   "lod1_fbx": "SM_CalicheLift_SignAirWater_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StationSignSmall"
+   ],
+   "lod_triangles": [
+    172,
+    14
+   ],
+   "bounds_local_m": [
+    [
+     -0.3,
+     -0.07,
+     0.0
+    ],
+    [
+     0.3,
+     0.07,
+     2.45
+    ]
+   ],
+   "pivot": "the post's foot on the island's top",
+   "nanite": false,
+   "ucx_boxes": 1,
+   "collision": "UCX boxes in the FBX",
+   "emission_slots": []
+  },
+  {
+   "mesh": "SM_CalicheLift_SignHours",
+   "fbx": "SM_CalicheLift_SignHours.fbx",
+   "lod1_fbx": "SM_CalicheLift_SignHours_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StationSignSmall"
+   ],
+   "lod_triangles": [
+    110,
+    10
+   ],
+   "bounds_local_m": [
+    [
+     -0.15,
+     -0.0065,
+     -0.2
+    ],
+    [
+     0.15,
+     0.0,
+     0.2
+    ]
+   ],
+   "pivot": "the wall's face behind the plate's middle",
+   "nanite": false,
+   "ucx_boxes": 0,
+   "collision": "none",
+   "emission_slots": []
+  },
+  {
+   "mesh": "SM_CalicheLift_SignRestrooms",
+   "fbx": "SM_CalicheLift_SignRestrooms.fbx",
+   "lod1_fbx": "SM_CalicheLift_SignRestrooms_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StationSignSmall"
+   ],
+   "lod_triangles": [
+    110,
+    10
+   ],
+   "bounds_local_m": [
+    [
+     -0.31,
+     -0.0065,
+     -0.11
+    ],
+    [
+     0.31,
+     0.0,
+     0.11
+    ]
+   ],
+   "pivot": "the wall's face behind the plate's middle",
+   "nanite": false,
+   "ucx_boxes": 0,
+   "collision": "none",
+   "emission_slots": []
+  },
+  {
+   "mesh": "SM_CalicheLift_SignTireFrame",
+   "fbx": "SM_CalicheLift_SignTireFrame.fbx",
+   "lod1_fbx": "SM_CalicheLift_SignTireFrame_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StationSignSmall"
+   ],
+   "lod_triangles": [
+    276,
+    72
+   ],
+   "bounds_local_m": [
+    [
+     -0.3,
+     -0.2807,
+     -0.0055
+    ],
+    [
+     0.3,
+     0.2807,
+     0.9878
+    ]
+   ],
+   "pivot": "the ground under its middle; board A looks -Y, board B +Y",
+   "nanite": false,
+   "ucx_boxes": 1,
+   "collision": "UCX boxes in the FBX",
+   "emission_slots": []
+  }
+ ],
+ "placements": [
+  {
+   "id": "pole",
+   "mesh": "SM_CalicheLift_SignPole",
+   "three_world_m": [
+    7993.15,
+    4.25,
+    2042.0
+   ],
+   "town_m": [
+    -6.85,
+    4.25,
+    2042.0
+   ],
+   "station_local_m": [
+    9.8059,
+    0.31,
+    -22.9075
+   ],
+   "yaw_blender_deg": 0,
+   "yaw_unreal_deg": 0,
+   "collide": true,
+   "why": "where the old GAS/DIESEL sign stands in the game (the source put it at x 7984.80; prepare_backyard.move_roadside_sign and town.json gasSignFaces moved it 8.35 m to the road). The walk block (station-local 9.526..10.086, -23.187..-22.627) and the traffic code's box (7992.87..7993.43, 2041.72..2042.28) already stand for a foot of this size, and route In1 swings in east of it (its middle passes x 7996.9 at z 2042, a truck's side at 7995.6; the boards reach x 7994.45 and hang 3.7 m up). Faces look north and south: southbound traffic meets face B first, northbound sees face A past the canopy's east edge."
+  },
+  {
+   "id": "card bracket",
+   "mesh": "SM_CalicheLift_SignCardBracket",
+   "three_world_m": [
+    7993.15,
+    7.03,
+    2042.0
+   ],
+   "town_m": [
+    -6.85,
+    7.03,
+    2042.0
+   ],
+   "station_local_m": [
+    9.8059,
+    3.09,
+    -22.9075
+   ],
+   "yaw_blender_deg": 0,
+   "yaw_unreal_deg": 0,
+   "collide": false,
+   "why": "clamped on the pole, the arm to the west (away from the road and from route In1); the nearest lane (In2 to the shop-side lane) passes 2.6 m further west"
+  },
+  {
+   "id": "card shingle",
+   "mesh": "SM_CalicheLift_SignCardShingle",
+   "three_world_m": [
+    7992.65,
+    6.955,
+    2042.0
+   ],
+   "town_m": [
+    -7.35,
+    6.955,
+    2042.0
+   ],
+   "station_local_m": [
+    9.3059,
+    3.015,
+    -22.9075
+   ],
+   "yaw_blender_deg": 0,
+   "yaw_unreal_deg": 0,
+   "collide": false,
+   "why": "hangs from the bracket's two hooks; pivot on the hook line, so the code may swing it about its own X (a few degrees in wind). Bottom edge 2.0 m over the ground.",
+   "may_sway": true
+  },
+  {
+   "id": "fascia",
+   "mesh": "SM_CalicheLift_SignFascia",
+   "three_world_m": [
+    7983.67,
+    9.15,
+    2071.55
+   ],
+   "town_m": [
+    -16.33,
+    9.15,
+    2071.55
+   ],
+   "station_local_m": [
+    0.3259,
+    5.21,
+    6.6425
+   ],
+   "yaw_blender_deg": 90,
+   "yaw_unreal_deg": -90,
+   "collide": false,
+   "why": "stands on the flat awning over the shop front (awning x 7983.025..7983.75, top y 9.15, z 2066.1..2077.0), 8 cm behind its front edge, centred on the awning. Read from the pumps under the canopy's soffit (y 8.756) and from the road under the canopy. Nothing on the ground."
+  },
+  {
+   "id": "bay wall",
+   "mesh": "SM_CalicheLift_SignBayWall",
+   "three_world_m": [
+    7982.625,
+    7.95,
+    2086.45
+   ],
+   "town_m": [
+    -17.375,
+    7.95,
+    2086.45
+   ],
+   "station_local_m": [
+    -0.7191,
+    4.01,
+    21.5425
+   ],
+   "yaw_blender_deg": 90,
+   "yaw_unreal_deg": -90,
+   "collide": false,
+   "why": "on the service bay's front wall (x 7982.625), on the pier south of the roll-up door (door z 2081.2..2084.8, its trim to 2084.94), 1.05 m over the bay floor so the dock and the drums do not hide it"
+  },
+  {
+   "id": "hours",
+   "mesh": "SM_CalicheLift_SignHours",
+   "three_world_m": [
+    7983.025,
+    6.9,
+    2068.02
+   ],
+   "town_m": [
+    -16.975,
+    6.9,
+    2068.02
+   ],
+   "station_local_m": [
+    -0.3191,
+    2.96,
+    3.1125
+   ],
+   "yaw_blender_deg": 90,
+   "yaw_unreal_deg": -90,
+   "collide": false,
+   "why": "on the shop front beside the door's latch side (door z 2066.65..2067.75), at eye height from the stoop (stoop top y 5.4455, z to 2068.1). The door leaf already has an OPEN 6 AM - 10 PM slip inside its glass (lift/doors): the two agree."
+  },
+  {
+   "id": "restrooms",
+   "mesh": "SM_CalicheLift_SignRestrooms",
+   "three_world_m": [
+    7983.025,
+    7.47,
+    2068.21
+   ],
+   "town_m": [
+    -16.975,
+    7.47,
+    2068.21
+   ],
+   "station_local_m": [
+    -0.3191,
+    3.53,
+    3.3025
+   ],
+   "yaw_blender_deg": 90,
+   "yaw_unreal_deg": -90,
+   "collide": false,
+   "why": "over the hours plate; the arrow points to the viewer's right, at the door (the restrooms are inside). Clear of the NIGHT WINDOW plate at z 2070.25."
+  },
+  {
+   "id": "topper self",
+   "mesh": "SM_CalicheLift_SignTopperSelf",
+   "three_world_m": [
+    7989.75,
+    8.7558,
+    2052.4
+   ],
+   "town_m": [
+    -10.25,
+    8.7558,
+    2052.4
+   ],
+   "station_local_m": [
+    6.4059,
+    4.8158,
+    -12.5075
+   ],
+   "yaw_blender_deg": 0,
+   "yaw_unreal_deg": 0,
+   "collide": false,
+   "why": "hung from the canopy's soffit over the pump at z 2052.4; faces look along the lanes (north and south). Bottom edge 3.1 m over the island."
+  },
+  {
+   "id": "topper full",
+   "mesh": "SM_CalicheLift_SignTopperFull",
+   "three_world_m": [
+    7989.75,
+    8.7558,
+    2057.6
+   ],
+   "town_m": [
+    -10.25,
+    8.7558,
+    2057.6
+   ],
+   "station_local_m": [
+    6.4059,
+    4.8158,
+    -7.3075
+   ],
+   "yaw_blender_deg": 0,
+   "yaw_unreal_deg": 0,
+   "collide": false,
+   "why": "the same over the pump at z 2057.6"
+  },
+  {
+   "id": "no smoking",
+   "mesh": "SM_CalicheLift_SignNoSmoking",
+   "three_world_m": [
+    7989.75,
+    8.7558,
+    2055.0
+   ],
+   "town_m": [
+    -10.25,
+    8.7558,
+    2055.0
+   ],
+   "station_local_m": [
+    6.4059,
+    4.8158,
+    -9.9075
+   ],
+   "yaw_blender_deg": 0,
+   "yaw_unreal_deg": 0,
+   "collide": false,
+   "why": "hung from the soffit over the island's middle, between the two pumps; the canopy column's own small enamel plate says the same at eye height"
+  },
+  {
+   "id": "air water",
+   "mesh": "SM_CalicheLift_SignAirWater",
+   "three_world_m": [
+    7989.75,
+    4.7275,
+    2061.7
+   ],
+   "town_m": [
+    -10.25,
+    4.7275,
+    2061.7
+   ],
+   "station_local_m": [
+    6.4059,
+    0.7875,
+    -3.2075
+   ],
+   "yaw_blender_deg": 90,
+   "yaw_unreal_deg": -90,
+   "collide": false,
+   "why": "a post on the island between the south column (z 2061) and the old air post (z 2062.45), its panel 2.0 m up over the air post's head; faces look east (the road) and west (the shop). On the island: no lane, no walk route."
+  },
+  {
+   "id": "tire a-frame",
+   "mesh": "SM_CalicheLift_SignTireFrame",
+   "three_world_m": [
+    7984.6,
+    5.296,
+    2079.8
+   ],
+   "town_m": [
+    -15.4,
+    5.296,
+    2079.8
+   ],
+   "station_local_m": [
+    1.2559,
+    1.356,
+    14.8925
+   ],
+   "yaw_blender_deg": 20,
+   "yaw_unreal_deg": -20,
+   "collide": false,
+   "why": "on the apron by the corner between the shop and the bay, 1.4 m north of the roll-up door's opening and 1.8 m east of the dock; west of every route (the shop-side lane is x 7986.05 and ends at z 2066.6, the window bay is at 7989.75). A metre is left between it and the wall line for walking. Seat it on the ground (the apron rises 6 cm per metre southward here).",
+   "seat_on_ground": true
+  },
+  {
+   "id": "gooseneck x -2.7",
+   "mesh": "SM_CalicheLift_SignGooseLamp",
+   "three_world_m": [
+    7983.645,
+    10.21,
+    2074.25
+   ],
+   "town_m": [
+    -16.355,
+    10.21,
+    2074.25
+   ],
+   "station_local_m": [
+    0.3009,
+    6.27,
+    9.3425
+   ],
+   "yaw_blender_deg": 90,
+   "yaw_unreal_deg": -90,
+   "collide": false,
+   "why": "on the board's top rail; the shade hangs 0.62 m in front of the board and lights it"
+  },
+  {
+   "id": "gooseneck x -0.9",
+   "mesh": "SM_CalicheLift_SignGooseLamp",
+   "three_world_m": [
+    7983.645,
+    10.21,
+    2072.45
+   ],
+   "town_m": [
+    -16.355,
+    10.21,
+    2072.45
+   ],
+   "station_local_m": [
+    0.3009,
+    6.27,
+    7.5425
+   ],
+   "yaw_blender_deg": 90,
+   "yaw_unreal_deg": -90,
+   "collide": false,
+   "why": "on the board's top rail; the shade hangs 0.62 m in front of the board and lights it"
+  },
+  {
+   "id": "gooseneck x +0.9",
+   "mesh": "SM_CalicheLift_SignGooseLamp",
+   "three_world_m": [
+    7983.645,
+    10.21,
+    2070.65
+   ],
+   "town_m": [
+    -16.355,
+    10.21,
+    2070.65
+   ],
+   "station_local_m": [
+    0.3009,
+    6.27,
+    5.7425
+   ],
+   "yaw_blender_deg": 90,
+   "yaw_unreal_deg": -90,
+   "collide": false,
+   "why": "on the board's top rail; the shade hangs 0.62 m in front of the board and lights it"
+  },
+  {
+   "id": "gooseneck x +2.7",
+   "mesh": "SM_CalicheLift_SignGooseLamp",
+   "three_world_m": [
+    7983.645,
+    10.21,
+    2068.85
+   ],
+   "town_m": [
+    -16.355,
+    10.21,
+    2068.85
+   ],
+   "station_local_m": [
+    0.3009,
+    6.27,
+    3.9425
+   ],
+   "yaw_blender_deg": 90,
+   "yaw_unreal_deg": -90,
+   "collide": false,
+   "why": "on the board's top rail; the shade hangs 0.62 m in front of the board and lights it"
+  }
+ ],
+ "budget": {
+  "pole_lod0": 7030,
+  "pole_max": 15000,
+  "rest_lod0_unique_meshes": 3272,
+  "rest_max": 12000,
+  "one_tile": 10,
+  "in_budget": true
+ },
+ "texture_sets": [
+  {
+   "set": "T_CalicheLift_StationSignPole",
+   "size_px": [
+    4096,
+    4096
+   ],
+   "density_px_per_m": 512,
+   "note": "returns of the cabinets and the oval's band at 435, bolts and straps on shared trim",
+   "maps": [
+    "_BC",
+    "_N",
+    "_N_DX",
+    "_R",
+    "_M"
+   ]
+  },
+  {
+   "set": "T_CalicheLift_StationSignFascia",
+   "size_px": [
+    2048,
+    2048
+   ],
+   "density_px_per_m": 512,
+   "note": "the bay's wall sign at 384",
+   "maps": [
+    "_BC",
+    "_N",
+    "_N_DX",
+    "_R",
+    "_M"
+   ]
+  },
+  {
+   "set": "T_CalicheLift_StationSignSmall",
+   "size_px": [
+    2048,
+    2048
+   ],
+   "density_px_per_m": 1024,
+   "note": "the sandwich board at 768",
+   "maps": [
+    "_BC",
+    "_N",
+    "_N_DX",
+    "_R",
+    "_M"
+   ]
+  },
+  {
+   "set": "T_CalicheLift_SignDigits",
+   "size_px": [
+    1024,
+    512
+   ],
+   "note": "the numerals' atlas, 6 x 2 cells",
+   "maps": [
+    "_BC",
+    "_R",
+    "_N",
+    "_N_DX",
+    "_M"
+   ]
+  },
+  {
+   "set": "T_CalicheLift_SignLetters",
+   "size_px": [
+    2048,
+    1024
+   ],
+   "note": "the letters' atlas, 12 x 4 cells",
+   "maps": [
+    "_BC",
+    "_R",
+    "_N",
+    "_N_DX",
+    "_M"
+   ]
+  }
+ ],
+ "emission": {
+  "rule": "Every lit slot is the base colour map times EmissiveFactor (materials.json), as M_CalicheLift_CanopySignLit. To follow the flood plan and power cuts, make a MID per slot and scale EmissiveFactor; strengths below were set by eye in Blender and must be tuned in the game.",
+  "slots": [
+   {
+    "slot": "M_SignFaceLit",
+    "mesh": "SM_CalicheLift_SignPole",
+    "what": "the MESA oval's two faces",
+    "strength": 2.2
+   },
+   {
+    "slot": "M_SignPriceLit",
+    "mesh": "SM_CalicheLift_SignPole",
+    "what": "the price cabinet's two faces",
+    "strength": 1.9
+   },
+   {
+    "slot": "M_SignReaderLit",
+    "mesh": "SM_CalicheLift_SignPole",
+    "what": "the reader board's two faces",
+    "strength": 1.9
+   },
+   {
+    "slot": "M_SignDigitLit",
+    "mesh": "SM_CalicheLift_SignDigit_*",
+    "what": "the numeral tiles; keep equal to M_SignPriceLit",
+    "strength": 1.9
+   },
+   {
+    "slot": "M_SignLetterLit",
+    "mesh": "SM_CalicheLift_SignLetter_*",
+    "what": "the letter tiles; keep equal to M_SignReaderLit",
+    "strength": 1.9
+   },
+   {
+    "slot": "M_SignBulbA",
+    "mesh": "SM_CalicheLift_SignPole",
+    "what": "the arrow's bulbs, group A (12 of 22)",
+    "strength": 9.0
+   },
+   {
+    "slot": "M_SignBulbB",
+    "mesh": "SM_CalicheLift_SignPole",
+    "what": "the arrow's bulbs, group B (10 of 22)",
+    "strength": 9.0
+   },
+   {
+    "slot": "M_GooseLens",
+    "mesh": "SM_CalicheLift_SignGooseLamp",
+    "what": "the gooseneck's bulb",
+    "strength": 14.0
+   }
+  ],
+  "flashing": "The arrow is the sign's flashing element (a bulb arrow of the kind every roadside lot had by 1986). Swap the strengths of M_SignBulbA and M_SignBulbB about twice a second (A bright and B dim, then the other way) for a chase; all dark when the station is closed or the power is out.",
+  "dead_tubes": "Painted into the faces: one tube out behind face A of the oval and of the reader board, one behind face B of the price cabinet. They show as dull upright strips when lit.",
+  "lights_for_the_game": {
+   "gooseneck_spots": [
+    {
+     "id": "gooseneck x -2.7",
+     "at_three_world_m": [
+      7984.2162,
+      10.2204,
+      2074.25
+     ],
+     "direction_three_world": [
+      -0.4067,
+      -0.9136,
+      0.0
+     ]
+    },
+    {
+     "id": "gooseneck x -0.9",
+     "at_three_world_m": [
+      7984.2162,
+      10.2204,
+      2072.45
+     ],
+     "direction_three_world": [
+      -0.4067,
+      -0.9136,
+      0.0
+     ]
+    },
+    {
+     "id": "gooseneck x +0.9",
+     "at_three_world_m": [
+      7984.2162,
+      10.2204,
+      2070.65
+     ],
+     "direction_three_world": [
+      -0.4067,
+      -0.9136,
+      0.0
+     ]
+    },
+    {
+     "id": "gooseneck x +2.7",
+     "at_three_world_m": [
+      7984.2162,
+      10.2204,
+      2068.85
+     ],
+     "direction_three_world": [
+      -0.4067,
+      -0.9136,
+      0.0
+     ]
+    }
+   ],
+   "gooseneck_spot": "warm white (about 2700 K), cone about 125 degrees, reach 3 m; in Blender 55 W each read well",
+   "pole_faces": "if the faces should light the ground: one rect light per face, at three-world x 7993.15, z 2042.00 -/+ 0.4, heights 12.05 (oval), 9.95 (price), 8.50 (reader), looking north (face B) and south (face A)"
+  }
+ },
+ "digits": {
+  "what": "The price board's numerals: three tiles per grade, both faces (18 places). Each place takes one tile mesh; the code sets a price by choosing the mesh per place (SetStaticMesh). A fixed 9/10 is painted on the face after each row.",
+  "atlas": "T_CalicheLift_SignDigits_BC.png",
+  "atlas_px": [
+   1024,
+   512
+  ],
+  "cols": 6,
+  "rows": 2,
+  "cell_rows_top_to_bottom": [
+   "012345",
+   "6789 -"
+  ],
+  "cells": {
+   "0": {
+    "mesh_suffix": "0",
+    "uv_v_up": [
+     0.0,
+     0.5,
+     0.16667,
+     1.0
+    ]
+   },
+   "1": {
+    "mesh_suffix": "1",
+    "uv_v_up": [
+     0.16667,
+     0.5,
+     0.33333,
+     1.0
+    ]
+   },
+   "2": {
+    "mesh_suffix": "2",
+    "uv_v_up": [
+     0.33333,
+     0.5,
+     0.5,
+     1.0
+    ]
+   },
+   "3": {
+    "mesh_suffix": "3",
+    "uv_v_up": [
+     0.5,
+     0.5,
+     0.66667,
+     1.0
+    ]
+   },
+   "4": {
+    "mesh_suffix": "4",
+    "uv_v_up": [
+     0.66667,
+     0.5,
+     0.83333,
+     1.0
+    ]
+   },
+   "5": {
+    "mesh_suffix": "5",
+    "uv_v_up": [
+     0.83333,
+     0.5,
+     1.0,
+     1.0
+    ]
+   },
+   "6": {
+    "mesh_suffix": "6",
+    "uv_v_up": [
+     0.0,
+     0.0,
+     0.16667,
+     0.5
+    ]
+   },
+   "7": {
+    "mesh_suffix": "7",
+    "uv_v_up": [
+     0.16667,
+     0.0,
+     0.33333,
+     0.5
+    ]
+   },
+   "8": {
+    "mesh_suffix": "8",
+    "uv_v_up": [
+     0.33333,
+     0.0,
+     0.5,
+     0.5
+    ]
+   },
+   "9": {
+    "mesh_suffix": "9",
+    "uv_v_up": [
+     0.5,
+     0.0,
+     0.66667,
+     0.5
+    ]
+   },
+   " ": {
+    "mesh_suffix": "Blank",
+    "uv_v_up": [
+     0.66667,
+     0.0,
+     0.83333,
+     0.5
+    ]
+   },
+   "-": {
+    "mesh_suffix": "Dash",
+    "uv_v_up": [
+     0.83333,
+     0.0,
+     1.0,
+     0.5
+    ]
+   }
+  },
+  "mesh": "SM_CalicheLift_SignDigit_<suffix> (0..9, Blank, Dash), 10 triangles each, slot M_SignDigitLit, no LOD1",
+  "tile_m": [
+   0.24,
+   0.36
+  ],
+  "tile_pivot": "the tile's middle, on its back; the face looks -Y",
+  "one_quad_instead": "With one tile mesh and a material that offsets UVs: every tile's UVs are its cell; cell (col, row) is Blank's UVs plus ((col - 4) / 6, (1 - row) / 2).",
+  "grades_top_to_bottom": [
+   "REGULAR",
+   "UNLEADED",
+   "DIESEL"
+  ],
+  "default_prices": [
+   " 89",
+   " 94",
+   " 92"
+  ],
+  "default_meaning": "89.9, 94.9 and 92.9 cents: the pump island's three prices. The first tile of each row is Blank (no dollar digit in 1986); use it for prices from 1.00.",
+  "rule_no_47": "Never set 4 followed by 7 in a row, and never 4 over 7 in the same column: check before showing. The atlas itself has 4 and 7 in different rows.",
+  "places": [
+   {
+    "face": "A",
+    "row": 0,
+    "col": 0,
+    "pole_local_m": [
+     0.36,
+     -0.164,
+     6.15
+    ],
+    "three_world_m": [
+     7993.51,
+     10.4,
+     2042.164
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": " "
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 1,
+    "pole_local_m": [
+     0.62,
+     -0.164,
+     6.15
+    ],
+    "three_world_m": [
+     7993.77,
+     10.4,
+     2042.164
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "8"
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 2,
+    "pole_local_m": [
+     0.88,
+     -0.164,
+     6.15
+    ],
+    "three_world_m": [
+     7994.03,
+     10.4,
+     2042.164
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "9"
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 0,
+    "pole_local_m": [
+     0.36,
+     -0.164,
+     5.7
+    ],
+    "three_world_m": [
+     7993.51,
+     9.95,
+     2042.164
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": " "
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 1,
+    "pole_local_m": [
+     0.62,
+     -0.164,
+     5.7
+    ],
+    "three_world_m": [
+     7993.77,
+     9.95,
+     2042.164
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "9"
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 2,
+    "pole_local_m": [
+     0.88,
+     -0.164,
+     5.7
+    ],
+    "three_world_m": [
+     7994.03,
+     9.95,
+     2042.164
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "4"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 0,
+    "pole_local_m": [
+     0.36,
+     -0.164,
+     5.25
+    ],
+    "three_world_m": [
+     7993.51,
+     9.5,
+     2042.164
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": " "
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 1,
+    "pole_local_m": [
+     0.62,
+     -0.164,
+     5.25
+    ],
+    "three_world_m": [
+     7993.77,
+     9.5,
+     2042.164
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "9"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 2,
+    "pole_local_m": [
+     0.88,
+     -0.164,
+     5.25
+    ],
+    "three_world_m": [
+     7994.03,
+     9.5,
+     2042.164
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "2"
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 0,
+    "pole_local_m": [
+     -0.36,
+     0.164,
+     6.15
+    ],
+    "three_world_m": [
+     7992.79,
+     10.4,
+     2041.836
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": " "
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 1,
+    "pole_local_m": [
+     -0.62,
+     0.164,
+     6.15
+    ],
+    "three_world_m": [
+     7992.53,
+     10.4,
+     2041.836
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "8"
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 2,
+    "pole_local_m": [
+     -0.88,
+     0.164,
+     6.15
+    ],
+    "three_world_m": [
+     7992.27,
+     10.4,
+     2041.836
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "9"
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 0,
+    "pole_local_m": [
+     -0.36,
+     0.164,
+     5.7
+    ],
+    "three_world_m": [
+     7992.79,
+     9.95,
+     2041.836
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": " "
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 1,
+    "pole_local_m": [
+     -0.62,
+     0.164,
+     5.7
+    ],
+    "three_world_m": [
+     7992.53,
+     9.95,
+     2041.836
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "9"
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 2,
+    "pole_local_m": [
+     -0.88,
+     0.164,
+     5.7
+    ],
+    "three_world_m": [
+     7992.27,
+     9.95,
+     2041.836
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "4"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 0,
+    "pole_local_m": [
+     -0.36,
+     0.164,
+     5.25
+    ],
+    "three_world_m": [
+     7992.79,
+     9.5,
+     2041.836
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": " "
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 1,
+    "pole_local_m": [
+     -0.62,
+     0.164,
+     5.25
+    ],
+    "three_world_m": [
+     7992.53,
+     9.5,
+     2041.836
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "9"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 2,
+    "pole_local_m": [
+     -0.88,
+     0.164,
+     5.25
+    ],
+    "three_world_m": [
+     7992.27,
+     9.5,
+     2041.836
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "2"
+   }
+  ]
+ },
+ "letters": {
+  "what": "The reader board's removable letters: 3 rows of 15, both faces (90 places). One tile mesh per character; an empty place has no tile.",
+  "atlas": "T_CalicheLift_SignLetters_BC.png",
+  "atlas_px": [
+   2048,
+   1024
+  ],
+  "cols": 12,
+  "rows": 4,
+  "cell_rows_top_to_bottom": [
+   "ABCDEFGHIJKL",
+   "MNOPQRSTUVWX",
+   "YZ0123456789",
+   " .,!?&-'/$¢:"
+  ],
+  "cells": {
+   "A": {
+    "mesh_suffix": "A",
+    "uv_v_up": [
+     0.0,
+     0.75,
+     0.08333,
+     1.0
+    ]
+   },
+   "B": {
+    "mesh_suffix": "B",
+    "uv_v_up": [
+     0.08333,
+     0.75,
+     0.16667,
+     1.0
+    ]
+   },
+   "C": {
+    "mesh_suffix": "C",
+    "uv_v_up": [
+     0.16667,
+     0.75,
+     0.25,
+     1.0
+    ]
+   },
+   "D": {
+    "mesh_suffix": "D",
+    "uv_v_up": [
+     0.25,
+     0.75,
+     0.33333,
+     1.0
+    ]
+   },
+   "E": {
+    "mesh_suffix": "E",
+    "uv_v_up": [
+     0.33333,
+     0.75,
+     0.41667,
+     1.0
+    ]
+   },
+   "F": {
+    "mesh_suffix": "F",
+    "uv_v_up": [
+     0.41667,
+     0.75,
+     0.5,
+     1.0
+    ]
+   },
+   "G": {
+    "mesh_suffix": "G",
+    "uv_v_up": [
+     0.5,
+     0.75,
+     0.58333,
+     1.0
+    ]
+   },
+   "H": {
+    "mesh_suffix": "H",
+    "uv_v_up": [
+     0.58333,
+     0.75,
+     0.66667,
+     1.0
+    ]
+   },
+   "I": {
+    "mesh_suffix": "I",
+    "uv_v_up": [
+     0.66667,
+     0.75,
+     0.75,
+     1.0
+    ]
+   },
+   "J": {
+    "mesh_suffix": "J",
+    "uv_v_up": [
+     0.75,
+     0.75,
+     0.83333,
+     1.0
+    ]
+   },
+   "K": {
+    "mesh_suffix": "K",
+    "uv_v_up": [
+     0.83333,
+     0.75,
+     0.91667,
+     1.0
+    ]
+   },
+   "L": {
+    "mesh_suffix": "L",
+    "uv_v_up": [
+     0.91667,
+     0.75,
+     1.0,
+     1.0
+    ]
+   },
+   "M": {
+    "mesh_suffix": "M",
+    "uv_v_up": [
+     0.0,
+     0.5,
+     0.08333,
+     0.75
+    ]
+   },
+   "N": {
+    "mesh_suffix": "N",
+    "uv_v_up": [
+     0.08333,
+     0.5,
+     0.16667,
+     0.75
+    ]
+   },
+   "O": {
+    "mesh_suffix": "O",
+    "uv_v_up": [
+     0.16667,
+     0.5,
+     0.25,
+     0.75
+    ]
+   },
+   "P": {
+    "mesh_suffix": "P",
+    "uv_v_up": [
+     0.25,
+     0.5,
+     0.33333,
+     0.75
+    ]
+   },
+   "Q": {
+    "mesh_suffix": "Q",
+    "uv_v_up": [
+     0.33333,
+     0.5,
+     0.41667,
+     0.75
+    ]
+   },
+   "R": {
+    "mesh_suffix": "R",
+    "uv_v_up": [
+     0.41667,
+     0.5,
+     0.5,
+     0.75
+    ]
+   },
+   "S": {
+    "mesh_suffix": "S",
+    "uv_v_up": [
+     0.5,
+     0.5,
+     0.58333,
+     0.75
+    ]
+   },
+   "T": {
+    "mesh_suffix": "T",
+    "uv_v_up": [
+     0.58333,
+     0.5,
+     0.66667,
+     0.75
+    ]
+   },
+   "U": {
+    "mesh_suffix": "U",
+    "uv_v_up": [
+     0.66667,
+     0.5,
+     0.75,
+     0.75
+    ]
+   },
+   "V": {
+    "mesh_suffix": "V",
+    "uv_v_up": [
+     0.75,
+     0.5,
+     0.83333,
+     0.75
+    ]
+   },
+   "W": {
+    "mesh_suffix": "W",
+    "uv_v_up": [
+     0.83333,
+     0.5,
+     0.91667,
+     0.75
+    ]
+   },
+   "X": {
+    "mesh_suffix": "X",
+    "uv_v_up": [
+     0.91667,
+     0.5,
+     1.0,
+     0.75
+    ]
+   },
+   "Y": {
+    "mesh_suffix": "Y",
+    "uv_v_up": [
+     0.0,
+     0.25,
+     0.08333,
+     0.5
+    ]
+   },
+   "Z": {
+    "mesh_suffix": "Z",
+    "uv_v_up": [
+     0.08333,
+     0.25,
+     0.16667,
+     0.5
+    ]
+   },
+   "0": {
+    "mesh_suffix": "0",
+    "uv_v_up": [
+     0.16667,
+     0.25,
+     0.25,
+     0.5
+    ]
+   },
+   "1": {
+    "mesh_suffix": "1",
+    "uv_v_up": [
+     0.25,
+     0.25,
+     0.33333,
+     0.5
+    ]
+   },
+   "2": {
+    "mesh_suffix": "2",
+    "uv_v_up": [
+     0.33333,
+     0.25,
+     0.41667,
+     0.5
+    ]
+   },
+   "3": {
+    "mesh_suffix": "3",
+    "uv_v_up": [
+     0.41667,
+     0.25,
+     0.5,
+     0.5
+    ]
+   },
+   "4": {
+    "mesh_suffix": "4",
+    "uv_v_up": [
+     0.5,
+     0.25,
+     0.58333,
+     0.5
+    ]
+   },
+   "5": {
+    "mesh_suffix": "5",
+    "uv_v_up": [
+     0.58333,
+     0.25,
+     0.66667,
+     0.5
+    ]
+   },
+   "6": {
+    "mesh_suffix": "6",
+    "uv_v_up": [
+     0.66667,
+     0.25,
+     0.75,
+     0.5
+    ]
+   },
+   "7": {
+    "mesh_suffix": "7",
+    "uv_v_up": [
+     0.75,
+     0.25,
+     0.83333,
+     0.5
+    ]
+   },
+   "8": {
+    "mesh_suffix": "8",
+    "uv_v_up": [
+     0.83333,
+     0.25,
+     0.91667,
+     0.5
+    ]
+   },
+   "9": {
+    "mesh_suffix": "9",
+    "uv_v_up": [
+     0.91667,
+     0.25,
+     1.0,
+     0.5
+    ]
+   },
+   " ": {
+    "mesh_suffix": "Blank",
+    "uv_v_up": [
+     0.0,
+     0.0,
+     0.08333,
+     0.25
+    ]
+   },
+   ".": {
+    "mesh_suffix": "Period",
+    "uv_v_up": [
+     0.08333,
+     0.0,
+     0.16667,
+     0.25
+    ]
+   },
+   ",": {
+    "mesh_suffix": "Comma",
+    "uv_v_up": [
+     0.16667,
+     0.0,
+     0.25,
+     0.25
+    ]
+   },
+   "!": {
+    "mesh_suffix": "Bang",
+    "uv_v_up": [
+     0.25,
+     0.0,
+     0.33333,
+     0.25
+    ]
+   },
+   "?": {
+    "mesh_suffix": "Query",
+    "uv_v_up": [
+     0.33333,
+     0.0,
+     0.41667,
+     0.25
+    ]
+   },
+   "&": {
+    "mesh_suffix": "And",
+    "uv_v_up": [
+     0.41667,
+     0.0,
+     0.5,
+     0.25
+    ]
+   },
+   "-": {
+    "mesh_suffix": "Dash",
+    "uv_v_up": [
+     0.5,
+     0.0,
+     0.58333,
+     0.25
+    ]
+   },
+   "'": {
+    "mesh_suffix": "Apos",
+    "uv_v_up": [
+     0.58333,
+     0.0,
+     0.66667,
+     0.25
+    ]
+   },
+   "/": {
+    "mesh_suffix": "Slash",
+    "uv_v_up": [
+     0.66667,
+     0.0,
+     0.75,
+     0.25
+    ]
+   },
+   "$": {
+    "mesh_suffix": "Dollar",
+    "uv_v_up": [
+     0.75,
+     0.0,
+     0.83333,
+     0.25
+    ]
+   },
+   "¢": {
+    "mesh_suffix": "Cent",
+    "uv_v_up": [
+     0.83333,
+     0.0,
+     0.91667,
+     0.25
+    ]
+   },
+   ":": {
+    "mesh_suffix": "Colon",
+    "uv_v_up": [
+     0.91667,
+     0.0,
+     1.0,
+     0.25
+    ]
+   }
+  },
+  "mesh": "SM_CalicheLift_SignLetter_<suffix> (A..Z, 0..9, Blank, Period, Comma, Bang, Query, And, Dash, Apos, Slash, Dollar, Cent, Colon), 10 triangles each, slot M_SignLetterLit, no LOD1",
+  "tile_m": [
+   0.15,
+   0.225
+  ],
+  "pitch_m": 0.16,
+  "rows_cols": [
+   3,
+   15
+  ],
+  "tile_pivot": "the tile's middle, on its back; the face looks -Y",
+  "default_message": [
+   "HOT COFFEE 35¢",
+   "ICE  COLD  POP",
+   "CLEAN RESTROOMS"
+  ],
+  "default_rule": "each line centred in its 15 places",
+  "rule": "English capitals. Never the digits 47 together and never the words: dale, grey, jeep, ford, colour, silhouette, alien, ufo, saucer, abduct, cable, thermos. A message of 15 characters or fewer per line.",
+  "places": [
+   {
+    "face": "A",
+    "row": 0,
+    "col": 0,
+    "pole_local_m": [
+     -1.12,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7992.03,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": " "
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 1,
+    "pole_local_m": [
+     -0.96,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7992.19,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "H"
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 2,
+    "pole_local_m": [
+     -0.8,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7992.35,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "O"
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 3,
+    "pole_local_m": [
+     -0.64,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7992.51,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "T"
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 4,
+    "pole_local_m": [
+     -0.48,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7992.67,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": " "
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 5,
+    "pole_local_m": [
+     -0.32,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7992.83,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "C"
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 6,
+    "pole_local_m": [
+     -0.16,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7992.99,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "O"
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 7,
+    "pole_local_m": [
+     0.0,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7993.15,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "F"
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 8,
+    "pole_local_m": [
+     0.16,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7993.31,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "F"
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 9,
+    "pole_local_m": [
+     0.32,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7993.47,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "E"
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 10,
+    "pole_local_m": [
+     0.48,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7993.63,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "E"
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 11,
+    "pole_local_m": [
+     0.64,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7993.79,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": " "
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 12,
+    "pole_local_m": [
+     0.8,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7993.95,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "3"
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 13,
+    "pole_local_m": [
+     0.96,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7994.11,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "5"
+   },
+   {
+    "face": "A",
+    "row": 0,
+    "col": 14,
+    "pole_local_m": [
+     1.12,
+     -0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7994.27,
+     8.81,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "¢"
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 0,
+    "pole_local_m": [
+     -1.12,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7992.03,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": " "
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 1,
+    "pole_local_m": [
+     -0.96,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7992.19,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "I"
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 2,
+    "pole_local_m": [
+     -0.8,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7992.35,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "C"
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 3,
+    "pole_local_m": [
+     -0.64,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7992.51,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "E"
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 4,
+    "pole_local_m": [
+     -0.48,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7992.67,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": " "
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 5,
+    "pole_local_m": [
+     -0.32,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7992.83,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": " "
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 6,
+    "pole_local_m": [
+     -0.16,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7992.99,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "C"
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 7,
+    "pole_local_m": [
+     0.0,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7993.15,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "O"
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 8,
+    "pole_local_m": [
+     0.16,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7993.31,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "L"
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 9,
+    "pole_local_m": [
+     0.32,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7993.47,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "D"
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 10,
+    "pole_local_m": [
+     0.48,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7993.63,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": " "
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 11,
+    "pole_local_m": [
+     0.64,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7993.79,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": " "
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 12,
+    "pole_local_m": [
+     0.8,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7993.95,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "P"
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 13,
+    "pole_local_m": [
+     0.96,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7994.11,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "O"
+   },
+   {
+    "face": "A",
+    "row": 1,
+    "col": 14,
+    "pole_local_m": [
+     1.12,
+     -0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7994.27,
+     8.5,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "P"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 0,
+    "pole_local_m": [
+     -1.12,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7992.03,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "C"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 1,
+    "pole_local_m": [
+     -0.96,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7992.19,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "L"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 2,
+    "pole_local_m": [
+     -0.8,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7992.35,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "E"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 3,
+    "pole_local_m": [
+     -0.64,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7992.51,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "A"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 4,
+    "pole_local_m": [
+     -0.48,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7992.67,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "N"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 5,
+    "pole_local_m": [
+     -0.32,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7992.83,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": " "
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 6,
+    "pole_local_m": [
+     -0.16,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7992.99,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "R"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 7,
+    "pole_local_m": [
+     0.0,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7993.15,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "E"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 8,
+    "pole_local_m": [
+     0.16,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7993.31,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "S"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 9,
+    "pole_local_m": [
+     0.32,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7993.47,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "T"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 10,
+    "pole_local_m": [
+     0.48,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7993.63,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "R"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 11,
+    "pole_local_m": [
+     0.64,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7993.79,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "O"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 12,
+    "pole_local_m": [
+     0.8,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7993.95,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "O"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 13,
+    "pole_local_m": [
+     0.96,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7994.11,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "M"
+   },
+   {
+    "face": "A",
+    "row": 2,
+    "col": 14,
+    "pole_local_m": [
+     1.12,
+     -0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7994.27,
+     8.19,
+     2042.154
+    ],
+    "yaw_blender_deg": 0.0,
+    "yaw_unreal_deg": -0.0,
+    "default": "S"
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 0,
+    "pole_local_m": [
+     1.12,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7994.27,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": " "
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 1,
+    "pole_local_m": [
+     0.96,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7994.11,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "H"
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 2,
+    "pole_local_m": [
+     0.8,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7993.95,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "O"
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 3,
+    "pole_local_m": [
+     0.64,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7993.79,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "T"
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 4,
+    "pole_local_m": [
+     0.48,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7993.63,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": " "
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 5,
+    "pole_local_m": [
+     0.32,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7993.47,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "C"
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 6,
+    "pole_local_m": [
+     0.16,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7993.31,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "O"
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 7,
+    "pole_local_m": [
+     0.0,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7993.15,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "F"
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 8,
+    "pole_local_m": [
+     -0.16,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7992.99,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "F"
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 9,
+    "pole_local_m": [
+     -0.32,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7992.83,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "E"
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 10,
+    "pole_local_m": [
+     -0.48,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7992.67,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "E"
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 11,
+    "pole_local_m": [
+     -0.64,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7992.51,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": " "
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 12,
+    "pole_local_m": [
+     -0.8,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7992.35,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "3"
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 13,
+    "pole_local_m": [
+     -0.96,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7992.19,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "5"
+   },
+   {
+    "face": "B",
+    "row": 0,
+    "col": 14,
+    "pole_local_m": [
+     -1.12,
+     0.154,
+     4.56
+    ],
+    "three_world_m": [
+     7992.03,
+     8.81,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "¢"
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 0,
+    "pole_local_m": [
+     1.12,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7994.27,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": " "
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 1,
+    "pole_local_m": [
+     0.96,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7994.11,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "I"
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 2,
+    "pole_local_m": [
+     0.8,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7993.95,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "C"
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 3,
+    "pole_local_m": [
+     0.64,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7993.79,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "E"
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 4,
+    "pole_local_m": [
+     0.48,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7993.63,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": " "
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 5,
+    "pole_local_m": [
+     0.32,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7993.47,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": " "
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 6,
+    "pole_local_m": [
+     0.16,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7993.31,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "C"
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 7,
+    "pole_local_m": [
+     0.0,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7993.15,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "O"
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 8,
+    "pole_local_m": [
+     -0.16,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7992.99,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "L"
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 9,
+    "pole_local_m": [
+     -0.32,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7992.83,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "D"
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 10,
+    "pole_local_m": [
+     -0.48,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7992.67,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": " "
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 11,
+    "pole_local_m": [
+     -0.64,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7992.51,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": " "
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 12,
+    "pole_local_m": [
+     -0.8,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7992.35,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "P"
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 13,
+    "pole_local_m": [
+     -0.96,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7992.19,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "O"
+   },
+   {
+    "face": "B",
+    "row": 1,
+    "col": 14,
+    "pole_local_m": [
+     -1.12,
+     0.154,
+     4.25
+    ],
+    "three_world_m": [
+     7992.03,
+     8.5,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "P"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 0,
+    "pole_local_m": [
+     1.12,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7994.27,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "C"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 1,
+    "pole_local_m": [
+     0.96,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7994.11,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "L"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 2,
+    "pole_local_m": [
+     0.8,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7993.95,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "E"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 3,
+    "pole_local_m": [
+     0.64,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7993.79,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "A"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 4,
+    "pole_local_m": [
+     0.48,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7993.63,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "N"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 5,
+    "pole_local_m": [
+     0.32,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7993.47,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": " "
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 6,
+    "pole_local_m": [
+     0.16,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7993.31,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "R"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 7,
+    "pole_local_m": [
+     0.0,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7993.15,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "E"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 8,
+    "pole_local_m": [
+     -0.16,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7992.99,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "S"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 9,
+    "pole_local_m": [
+     -0.32,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7992.83,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "T"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 10,
+    "pole_local_m": [
+     -0.48,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7992.67,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "R"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 11,
+    "pole_local_m": [
+     -0.64,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7992.51,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "O"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 12,
+    "pole_local_m": [
+     -0.8,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7992.35,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "O"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 13,
+    "pole_local_m": [
+     -0.96,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7992.19,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "M"
+   },
+   {
+    "face": "B",
+    "row": 2,
+    "col": 14,
+    "pole_local_m": [
+     -1.12,
+     0.154,
+     3.94
+    ],
+    "three_world_m": [
+     7992.03,
+     8.19,
+     2041.846
+    ],
+    "yaw_blender_deg": 180.0,
+    "yaw_unreal_deg": -180.0,
+    "default": "S"
+   }
+  ]
+ },
+ "old_sign": {
+  "what": "Today a GAS / DIESEL neon cabinet over a price board stands on this spot: its foot, pole and cabinets are baked into the station mesh (moved 8.35 m to the road by prepare_backyard.move_roadside_sign), its lit faces and neon are the prop gasSignFaces (SM_CalicheRoadNeon) with two red rect lights (town.json lit, slot 8).",
+  "with_the_switch_on": [
+   "strip the old foot, pole and cabinets from the station mesh (strip below) into SM_CalicheOld_StationSigns",
+   "hide gasSignFaces' own mesh; keep the component (S47CalicheStreet moves the proxy world.town.proxies.gasSign to its bounds) or move the proxy to three-world x 7993.15, z 2042.0",
+   "its two red lights no longer fit a white-and-red plastic sign: tint them warm white or switch them off with the switch; L-07 (s47.look.GasPhoto.Neon, S47StationExterior) drives materials named RoadNeonBlue and RoadPricePanel, which the new sign does not have"
+  ],
+  "text_to_change": "S47Caliche.cpp:329 says \"GAS. DIESEL. No brand, just the words.\" and S47Looks.cpp:218 \"GAS. DIESEL. Two rows of glass tubes above the price board.\": with the new sign these should name the MESA oval and the price board. Not changed by the model agent.",
+  "walk_block_station_local": [
+   9.526,
+   10.086,
+   -23.187,
+   -22.627
+  ],
+  "traffic_box_three_world": [
+   7992.87,
+   7993.43,
+   2041.72,
+   2042.28
+  ],
+  "fit": "The new foot is a round concrete pier of the old one's radius (0.28 m), so the walk block and S47MidnightTraffic's box stand as they are."
+ },
+ "collision": {
+  "ucx": "SM_CalicheLift_SignPole: UCX_01 (the concrete foot) and UCX_02 (the pole, up to the first cabinet). SM_CalicheLift_SignAirWater: UCX_01 (the post). SM_CalicheLift_SignTireFrame: UCX_01 (the A-frame). Everything else hangs over head height or sits flat on a wall: no collision.",
+  "walk_blocks": [
+   {
+    "what": "pole sign foot",
+    "station_local_m": [
+     9.526,
+     10.086,
+     -23.187,
+     -22.627
+    ],
+    "three_world": {
+     "x": [
+      7992.87,
+      7993.43
+     ],
+     "z": [
+      2041.72,
+      2042.28
+     ]
+    },
+    "status": "exists today (town.json gasStation block and S47MidnightTraffic FixedObstacles): no change"
+   },
+   {
+    "what": "air and water post",
+    "three_world": {
+     "x": [
+      7989.72,
+      7989.78
+     ],
+     "z": [
+      2061.4,
+      2062.0
+     ]
+    },
+    "status": "inside the island block 0 (x 7988.95..7990.55, z 2046.6..2063.4): no new rect"
+   },
+   {
+    "what": "tire A-frame (yaw 20)",
+    "three_world": {
+     "x": [
+      7984.25,
+      7984.95
+     ],
+     "z": [
+      2079.45,
+      2080.15
+     ]
+    },
+    "status": "new: add one rect to town.json gasStation.blocks if the player should not walk through it; it lies west of every traffic route (FixedObstacles keeps cars out of x < 7984.5 between z 2064 and 2090 anyway)"
+   }
+  ],
+  "overhead_clearances_m": {
+   "pole sign boards over the ground": 3.7,
+   "soffit signs over the island top": 3.1,
+   "card shingle over the ground": 2.0
+  }
+ },
+ "strip": [
+  {
+   "id": "old roadside sign (as moved in SM_CalicheBackyard)",
+   "what": "foot, pole, collar, the two cabinets with their frames, the price board's rails and letters",
+   "materials": [
+    "M_ConcreteClean",
+    "M_Galv",
+    "M_PaintWhite",
+    "M_PaintRed",
+    "M_SteelDark",
+    "M_LetterBlack",
+    "M_LetterRed"
+   ],
+   "min_three_world": [
+    7991.3,
+    4.1,
+    2041.69
+   ],
+   "max_three_world": [
+    7995.0,
+    11.8,
+    2042.31
+   ]
+  }
+ ],
+ "strip_in_toms_source": {
+  "id": "old roadside sign (Tom's source, unmoved)",
+  "min_three_world": [
+   7982.95,
+   4.1,
+   2041.69
+  ],
+  "max_three_world": [
+   7986.65,
+   11.8,
+   2042.31
+  ]
+ },
+ "strip_optional": [
+  {
+   "id": "optional: the wall's painted CALICHE SERVICE line",
+   "what": "only the upper line of letters under the awning (GROCERY stays); take it if the two names read as one too many",
+   "materials": [
+    "M_LetterBlack"
+   ],
+   "min_three_world": [
+    7983.02,
+    8.15,
+    2067.6
+   ],
+   "max_three_world": [
+    7983.06,
+    8.68,
+    2073.6
+   ]
+  }
+ ],
+ "strip_note": "Same rule as lift_strip() in prepare_backyard.py: a face goes when all its corners lie in the box and its material is listed. The box is the one move_roadside_sign uses, shifted with the sign. Checked by preview_signs.py on Tom's unmoved source (strip_check below); not checked on SM_CalicheBackyard. Nothing else is stripped: the fascia board stands on the awning, the wall keeps its painted CALICHE SERVICE and GROCERY (strip_optional takes the upper line if the two names are one too many).",
+ "strip_check": {
+  "box": {
+   "id": "old roadside sign (Tom's source, unmoved)",
+   "min_three_world": [
+    7982.95,
+    4.1,
+    2041.69
+   ],
+   "max_three_world": [
+    7986.65,
+    11.8,
+    2042.31
+   ]
+  },
+  "faces_taken": 4278,
+  "triangles_by_material": {
+   "M_ConcreteClean": 72,
+   "M_Galv": 48,
+   "M_PaintWhite": 24,
+   "M_PaintRed": 96,
+   "M_SteelDark": 72,
+   "M_LetterBlack": 4352,
+   "M_LetterRed": 1176
+  },
+  "faces_straddling_by_material": {},
+  "materials_listed": [
+   "M_ConcreteClean",
+   "M_Galv",
+   "M_PaintWhite",
+   "M_PaintRed",
+   "M_SteelDark",
+   "M_LetterBlack",
+   "M_LetterRed"
+  ],
+  "unlisted_taken": []
+ },
+ "neighbours": {
+  "canopy": "The three soffit signs hang from the canopy's soffit plane (y 8.7558) on the island's middle line (x 7989.75), between the fixture rows (x 7987.65 and 7991.85) and clear of the columns (z 2049, 2061). The canopy column already carries a small enamel NO SMOKING / STOP MOTOR plate at 1.52 m.",
+  "pump_island": "The air and water post stands on the island at z 2061.7, between the south column and the old air post (z 2062.45); the bollard at z 2063.0 is 1.3 m away. Nothing covers a pump, a hose or a mark.",
+  "doors": "The front door's leaf already shows OPEN 6 AM - 10 PM, MESA CHARGE and TRAVEL CHEX inside its glass; the hours plate and the card shingle use the same words."
+ }
+}

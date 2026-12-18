@@ -62,5 +62,5 @@ namespace S47OpenLand
 	/** US47World::OnLand's test of one of the drive leg's obstacles against one on foot at (X, Z), radius R, in area A (S47World.cpp):
 	 *  true, it holds them off. The truck ramp's sides, the school's pad, the line shack's and the farmhouse's footprints hold only the
 	 *  truck (Tom d98: the line shack's). */
-	SIGNAL47_API bool ObstacleHoldsOnFoot(const FString& A, const FS47Obstacle& O, double X, double Z, double R, bool bFarm, const FVector& FarmOrigin);
+	SIGNAL47_API bool ObstacleHoldsOnFoot(const FString& A, const FS47Obstacle& O, double X, double Z, double R, bool bFarm, const FVector& FarmOrigin, const AS47Web* Web = nullptr);
 }

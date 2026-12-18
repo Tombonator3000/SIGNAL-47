@@ -1,10 +1,12 @@
 #include "S47Dossier.h"
 #include "S47AlienKinds.h"
+#include "S47Geo.h" // STUDY-20261205: SARO on the road, for UNKNOWN 0's bearings
 #include "S47Marginalia.h"
 #include "S47RoadGlimpse.h"
 #include "S47Script.h"
 #include "S47Thoughts.h"
 #include "Algo/Reverse.h"
+#include "HAL/IConsoleManager.h"
 
 // EVIDENCE-DOSSIER-20261113 (-> M3, M4), slice 1: the table, the tags, the stages, the save and the tests. See S47Dossier.h.
 namespace S47Dossier
@@ -13,7 +15,9 @@ namespace Tables
 {
  constexpr int32 KindN=int32(EKind::Count),TypeN=int32(EType::Count);
  // The code's working names, as the save has them and as FS47FreeformDirector's photograph groups have them. Never shown.
- const TCHAR* const KindIds[KindN]={TEXT("roswell"),TEXT("pale"),TEXT("tall"),TEXT("nordic"),TEXT("cosmic")};
+ // SCEN-DOSSIER-JN-20261122: the five after the month by the scenarios' own words (never the accounts they are from).
+ const TCHAR* const KindIds[KindN]={TEXT("roswell"),TEXT("pale"),TEXT("tall"),TEXT("nordic"),TEXT("cosmic"),TEXT("visor"),TEXT("claws"),TEXT("siege"),TEXT("redmist"),TEXT("haul")};
+ // S47: dossier.{Later,Naming,FiledPay,WardCount,HabitThoughts,LoudStamp} burned in (always enabled)
  const TCHAR* const TypeIds[TypeN]={TEXT("shape"),TEXT("tape"),TEXT("ground"),TEXT("lamp"),TEXT("geiger"),TEXT("animals")};
  const TCHAR* const TypeLabels[TypeN]={TEXT("SHAPE"),TEXT("TAPE"),TEXT("GROUND"),TEXT("LAMP"),TEXT("GEIGER"),TEXT("ANIMALS")};
  const TCHAR* const StageWords[4]={TEXT(""),TEXT("OUTLINE"),TEXT("MARKS"),TEXT("HABITS")};
@@ -55,13 +59,51 @@ namespace Tables
    {TEXT(""),TEXT("")},
    {TEXT("ownlight"),TEXT("Shows by its own light.")},
    {TEXT(""),TEXT("")},
-   {TEXT(""),TEXT("")}}};
+   {TEXT(""),TEXT("")}},
+  // SCEN-DOSSIER-JN-20261122: the five after the month, the boxes ALIEN_SCENARIOS part 4 gives each (its words in their scenarios'
+  // records). Every word here is its own: none is any other kind's in the same box.
+  // the short one with the visor (J, the old grade): shape, tape, ground, geiger
+  {{TEXT("visor"),TEXT("Short and wide. A big round head, a dark glass front that throws the light back.")},
+   {TEXT("hum"),TEXT("A low even hum, in all at once and a dead stop.")},
+   {TEXT("square"),TEXT("Four holes in a square, all as deep. The gravel between fused like glass.")},
+   {TEXT(""),TEXT("")},
+   {TEXT("holes"),TEXT("The counter climbs clearly over the holes, and drops a few steps off.")},
+   {TEXT(""),TEXT("")}},
+  // the clawed one (K, the water): shape, tape, ground, animals
+  {{TEXT("folds"),TEXT("Short and very broad. Skin in deep folds. Hooked claws for hands.")},
+   {TEXT("slide"),TEXT("A hum that slides up and down like a transformer. Water slapping under it.")},
+   {TEXT("palms"),TEXT("A broad palm and three thick fingers pressed deep. Four grooves raked beside them.")},
+   {TEXT(""),TEXT("")},
+   {TEXT(""),TEXT("")},
+   {TEXT("hush"),TEXT("The dogs far off stop all at once, in the middle of a bark.")}},
+  // the small ones at the siege (L): shape, tape, ground, animals
+  {{TEXT("ears"),TEXT("Small. Big pointed ears. Long arms, the hands past the knees.")},
+   {TEXT("scratch"),TEXT("Light quick scratching on a roof. Tapping on the glass, three and three.")},
+   {TEXT("toes"),TEXT("Small prints, four long toes, a claw mark in front of each. None leading away.")},
+   {TEXT(""),TEXT("")},
+   {TEXT(""),TEXT("")},
+   {TEXT("under"),TEXT("The dog yelps once and goes under the house.")}},
+  // the tall one in the red mist (M): shape, ground, lamp, geiger
+  {{TEXT("collar"),TEXT("Tall, in a red mist. A rust-red face over a wide pointed collar. Off the ground.")},
+   {TEXT(""),TEXT("")},
+   {TEXT("line"),TEXT("A straight line of dead grass up the slope, dead insects along it. No prints.")},
+   {TEXT("red"),TEXT("In the mist my lamp went weak. Only the red light was left.")},
+   {TEXT("even"),TEXT("The counter climbs slowly and evenly near the top.")},
+   {TEXT(""),TEXT("")}},
+  // the one on the haul road (N): shape, tape, ground, animals
+  {{TEXT("flat"),TEXT("Small and hairy, knee high. A face as flat as a plate. Eyes that shine back.")},
+   {TEXT("keying"),TEXT("The CB keying by itself in short presses. Breath under it.")},
+   {TEXT("broad"),TEXT("Broad bare prints, the toes splayed, two and three together. Coarse dark hair.")},
+   {TEXT(""),TEXT("")},
+   {TEXT(""),TEXT("")},
+   {TEXT("bolt"),TEXT("Jackrabbits bolt off the shoulder, all the one way.")}}};
  const TCHAR* const HowFilm=TEXT("on film");
  const TCHAR* const HowSeen=TEXT("seen"); // the visit's field page: it was seen, near or far, and no frame of it is kept
  const TCHAR* const HowNoted=TEXT("noted");
  const TCHAR* const NextOutline=TEXT("Three kinds of evidence from two nights make MARKS.");
  const TCHAR* const NextMarks=TEXT("Four kinds from three nights, the lamp among them, make HABITS.");
  const TCHAR* const NextStops=TEXT("It keeps its distance. This file stays open.");
+ const TCHAR* const NextOpen=TEXT("This file stays open."); // SCEN-DOSSIER-JN-20261122: the five after the month stop at MARKS too, and some come near
  const TCHAR* const NextHabits=TEXT("Its habits are on paper.");
  const TCHAR* const StampNew=TEXT(" New file in the notebook.");
  const TCHAR* const SheetWords[]={TEXT("STAGE"),TEXT("NIGHTS"),TEXT("FIRST DAY"),TEXT("LAST DAY"),TEXT("NOTHING KEPT"),TEXT("PHOTOGRAPHS"),TEXT("NONE IN THE ALBUM."),TEXT("IN PENCIL"),
@@ -82,6 +124,7 @@ namespace Tables
  const int32 MaxTags=4096,MaxKey=160,MaxDay=36500,MaxFiles=24,MaxSourceId=40;
  const double MaxWhere=1e6;
  bool Valid(EKind Kind){return int32(Kind)>=0&&int32(Kind)<KindN;}
+ constexpr int32 LaterFrom=int32(EKind::Visor); // SCEN-DOSSIER-JN-20261122: the first of the five after the month
  bool Valid(EType Type){return int32(Type)>=0&&int32(Type)<TypeN;}
  bool Earlier(const FS47Dossier::FTag& A,const FS47Dossier::FTag& B){return A.Day!=B.Day?A.Day<B.Day:A.Key<B.Key;}
  // Slice 2: got together, as the player could tell: the same night, and near each other where both kept a place; of the same kind,
@@ -98,14 +141,21 @@ namespace Slice3
 {
  // A suggestion's words, by what a box holds (the table's internal word). Plain working words only, as the pencil has them.
  struct FWord { const TCHAR* Sign; const TCHAR* Said; };
- const FWord ShapeWords[]={{TEXT("small"),TEXT("Big head")},{TEXT("low"),TEXT("Folded one")},{TEXT("tall"),TEXT("Far-off one")},{TEXT("still"),TEXT("Too still")},{TEXT("shines"),TEXT("Lit inside")}};
- const FWord GroundWords[]={{TEXT("bare"),TEXT("bare feet")},{TEXT("fours"),TEXT("in fours")},{TEXT("stride"),TEXT("long stride")}};
+ // SCEN-DOSSIER-JN-20261122: and the five after the month's (the longest body and prints together are 24 letters at most, NameMost)
+ const FWord ShapeWords[]={{TEXT("small"),TEXT("Big head")},{TEXT("low"),TEXT("Folded one")},{TEXT("tall"),TEXT("Far-off one")},{TEXT("still"),TEXT("Too still")},{TEXT("shines"),TEXT("Lit inside")},
+  {TEXT("visor"),TEXT("Dark visor")},{TEXT("folds"),TEXT("Folded skin")},{TEXT("ears"),TEXT("Big ears")},{TEXT("collar"),TEXT("Rust face")},{TEXT("flat"),TEXT("Flat face")}};
+ const FWord GroundWords[]={{TEXT("bare"),TEXT("bare feet")},{TEXT("fours"),TEXT("in fours")},{TEXT("stride"),TEXT("long stride")},
+  {TEXT("square"),TEXT("four holes")},{TEXT("palms"),TEXT("broad hands")},{TEXT("toes"),TEXT("clawed toes")},{TEXT("line"),TEXT("dead grass")},{TEXT("broad"),TEXT("broad feet")}};
  const FWord OtherWords[]={
   {TEXT("bare"),TEXT("Bare feet")},{TEXT("fours"),TEXT("Prints in fours")},{TEXT("stride"),TEXT("Long stride")},
   {TEXT("ladder"),TEXT("Ladder notes")},{TEXT("pulse"),TEXT("Double beat")},{TEXT("deep"),TEXT("Grinding notes")},{TEXT("chords"),TEXT("Sour chords")},{TEXT("counts"),TEXT("Counting beeps")},
   {TEXT("passes"),TEXT("Looks past")},{TEXT("stops"),TEXT("Turns to me")},{TEXT("freezes"),TEXT("Stops dead")},{TEXT("gone"),TEXT("Gone when seen")},{TEXT("ownlight"),TEXT("Own light")},
   {TEXT("faint"),TEXT("Ticks up")},{TEXT("none"),TEXT("No count")},{TEXT("clear"),TEXT("Counter climbs")},
-  {TEXT("dogs"),TEXT("Hushes the dogs")},{TEXT("flee"),TEXT("Cattle run")},{TEXT("birds"),TEXT("Birds go up")}};
+  {TEXT("dogs"),TEXT("Hushes the dogs")},{TEXT("flee"),TEXT("Cattle run")},{TEXT("birds"),TEXT("Birds go up")},
+  {TEXT("square"),TEXT("Four holes")},{TEXT("palms"),TEXT("Broad hands")},{TEXT("toes"),TEXT("Clawed toes")},{TEXT("line"),TEXT("Dead grass")},{TEXT("broad"),TEXT("Broad feet")},
+  {TEXT("hum"),TEXT("Dead-stop hum")},{TEXT("slide"),TEXT("Sliding hum")},{TEXT("scratch"),TEXT("Roof scratching")},{TEXT("keying"),TEXT("Dead keying")},
+  {TEXT("red"),TEXT("Red light only")},{TEXT("holes"),TEXT("Hot holes")},{TEXT("even"),TEXT("Slow even climb")},
+  {TEXT("hush"),TEXT("Dogs cut off")},{TEXT("under"),TEXT("Dog hides")},{TEXT("bolt"),TEXT("Rabbits bolt")}};
  template<int32 N> const TCHAR* WordFor(const FWord (&Table)[N],const FString& Sign)
  {
   for(const FWord& W:Table)if(Sign==W.Sign)return W.Said;
@@ -126,6 +176,9 @@ namespace Slice3
  // REVIEW (14 Nov, felt): that a file filed goes to Dr. Ward's review, and nothing more (never whether it counts)
  const TCHAR* const SheetFiled=TEXT("FILED UNDER ITS NAME AT HABITS. IT GOES TO DR. WARD'S REVIEW.");
  const TCHAR* const FiledSlip=TEXT("FILED UNDER ITS NAME. IT GOES TO DR. WARD'S REVIEW.");
+ // DOSSIER-23-20261122: s47.dossier.WardCount 0, her review counts nothing filed, so the line says the filing only
+ const TCHAR* const SheetFiledNoWard=TEXT("FILED UNDER ITS NAME AT HABITS.");
+ const TCHAR* const FiledSlipNoWard=TEXT("FILED UNDER ITS NAME.");
  const TCHAR* const SheetUnnamed=TEXT("AT HABITS. A NAME WRITTEN ON IT HERE FILES IT.");
  const TCHAR* const SheetUnnamedAway=TEXT("AT HABITS. A NAME WRITTEN ON IT AT THE BINDER IN THE RECORDS ROOM FILES IT."); // the reading copy
 }
@@ -171,7 +224,11 @@ const TCHAR* Note(EKind Kind,EType Type)
 }
 const TCHAR* TypeLabel(EType Type){return Tables::Valid(Type)?Tables::TypeLabels[int32(Type)]:TEXT("");}
 const TCHAR* StageWord(EStage Stage){return Tables::StageWords[FMath::Clamp(int32(Stage),0,3)];}
-bool StopsAtMarks(EKind Kind){return Kind==EKind::Silver||Kind==EKind::Shining;}
+// SCEN-DOSSIER-JN-20261122: "Midlertidig stopper alle på MARKS" (ALIEN_SCENARIOS part 4): the five after the month with the far two
+bool StopsAtMarks(EKind Kind){return Kind==EKind::Silver||Kind==EKind::Shining||Later(Kind);}
+bool Later(EKind Kind){return Tables::Valid(Kind)&&int32(Kind)>=Tables::LaterFrom;}
+bool LaterOwn(){return true;}
+int32 Reach(EKind Kind){return Later(Kind)?2+int32(Kind)-Tables::LaterFrom:StopsAtMarks(Kind)?1:0;}
 EStage StageFor(EKind Kind,int32 Types,int32 Nights,bool bLamp,int32 Latest,int32 HabitsFrom)
 {
  if(!Tables::Valid(Kind)||Types<1)return EStage::NoFile;
@@ -183,7 +240,7 @@ FString NextWords(EKind Kind,EStage Stage)
 {
  using namespace Tables;
  if(Stage==EStage::Outline)return NextOutline;
- if(Stage==EStage::Marks)return StopsAtMarks(Kind)?NextStops:NextMarks;
+ if(Stage==EStage::Marks)return StopsAtMarks(Kind)?(Later(Kind)?NextOpen:NextStops):NextMarks;
  if(Stage==EStage::Habits)return NextHabits;
  return FString();
 }
@@ -200,6 +257,8 @@ FString Gave(EKind Kind,EStage Stage,bool bMapped,int32 Extra,bool bHours)
 FString ExtraSlipWords(){return Tables::ExtraSlip;}
 FString ExtraToast(){return Tables::ExtraSaid;}
 FString ExtraTaskLine(){return Tables::ExtraTask;}
+// FELT-WEEK1-REST-20261114 (6), critics 14 Nov: NOW had no row while one find ties two files (Beside); the binder's choice, in its words
+FString BesideTaskLine(const FString& A,const FString& B){return FString::Printf(TEXT("BINDER / %s AND %s: ONE FIND TIES THEM. FILE THEM AS ONE AT THE BINDER IF YOUR NOTES SAY THEY ARE ONE THING."),*A.ToUpper(),*B.ToUpper());}
 FString HoursLine(int32 Number,const TArray<int32>& Hours){return Number<1?FString():HoursLineOf(Titled(Number,FString()),Hours);}
 int32 ExtraNightFor(double Clock)
 {
@@ -227,7 +286,8 @@ int32 AlienKindOf(EKind Kind)
 }
 float GeigerFactor(EKind Kind)
 {
- // The table's GEIGER column: "faint", "none", "clear"; the far two have nothing in it.
+ // The table's GEIGER column: "faint", "none", "clear"; the far two have nothing in it. (SCEN-DOSSIER-JN-20261122: the five after the
+ // month read as known nowhere here, 1: their scenarios put what the counter reads at their own ground, FS47Happenings::DoseAt.)
  switch(Kind)
  {
   case EKind::Small:return .55f;
@@ -246,11 +306,17 @@ int32 Earliest(EKind Kind,EStage Stage,const FGates& G,int32 Last)
  // lamp from Figure; nothing else.
  if(!Tables::Valid(Kind)||Stage==EStage::NoFile)return 0;
  const bool bFar=StopsAtMarks(Kind);
+ // SCEN-DOSSIER-JN-20261122: the five after the month, every box they have from their scenario's first night
+ const int32 LaterFirst=Kind==EKind::Visor?G.Visor:Kind==EKind::Claws?G.Claws:Kind==EKind::Siege?G.Siege:Kind==EKind::RedMist?G.RedMist:Kind==EKind::Haul?G.Haul:0;
  TSet<int32> Types;int32 Nights=0;
  for(int32 Night=1;Night<=Last;++Night)
  {
   TArray<EType> Got;
-  if(bFar)
+  if(Later(Kind))
+  {
+   if(Night>=LaterFirst)for(int32 T=0;T<Tables::TypeN;++T)if(*Signature(Kind,EType(T)))Got.Add(EType(T));
+  }
+  else if(bFar)
   {
    if(Night>=G.Sky)Got.Add(EType::Shape);
    if(Night>=G.Take)Got.Add(EType::Tape);
@@ -296,13 +362,15 @@ int32 ShownNight(int32 Night)
  while(FString::FromInt(N).Contains(TEXT("47")))++N;
  return N;
 }
-FString Sheet(const FFile& File,const TArray<FString>& PhotoLines,bool bAtBinder)
+FString Sheet(const FFile& File,const TArray<FString>& PhotoLines,bool bAtBinder,bool bNaming,bool bWard)
 {
  // slice 3: the player's own name for it, typed as he wrote it, and whether that files it
  FString Out=File.Name.IsEmpty()?FString():FString(Slice3::SheetName)+File.Name.ToUpper()+TEXT("\n");
  Out+=FString::Printf(TEXT("STAGE     %s\n"),*File.Stage);
  if(!File.Gave.IsEmpty())Out+=TEXT("          ")+File.Gave+TEXT("\n"); // LOOP-DOSSIER-GIVES-20261113: what the stage gave, under it
- if(File.Stage==StageWord(EStage::Habits))Out+=FString(TEXT("          "))+(File.bFiled?Slice3::SheetFiled:bAtBinder?Slice3::SheetUnnamed:Slice3::SheetUnnamedAway)+TEXT("\n");
+ // DOSSIER-23-20261122: with naming off (s47.dossier.Naming 0) nothing says that a name would file it; one filed already says so
+ // and (s47.dossier.WardCount 0) a file filed does not say it goes to Dr. Ward's review, which counts nothing then
+ if(File.Stage==StageWord(EStage::Habits)&&(File.bFiled||bNaming))Out+=FString(TEXT("          "))+(File.bFiled?(bWard?Slice3::SheetFiled:Slice3::SheetFiledNoWard):bAtBinder?Slice3::SheetUnnamed:Slice3::SheetUnnamedAway)+TEXT("\n");
  Out+=FString::Printf(TEXT("NIGHTS    %d / FIRST DAY %02d / LAST DAY %02d\n"),ShownNight(File.Nights),ShownNight(File.Opened),ShownNight(File.Latest));
  for(const FBox& One:File.Boxes)
  {
@@ -339,7 +407,7 @@ TArray<FString> Words()
  for(int32 T=0;T<TypeN;++T)Out.Add(TypeLabels[T]);
  for(int32 S=1;S<4;++S)Out.Add(StageWords[S]);
  for(int32 K=0;K<KindN;++K)for(int32 T=0;T<TypeN;++T)if(*Cells[K][T].Pencil)Out.Add(Cells[K][T].Pencil);
- for(const TCHAR* W:{HowFilm,HowSeen,HowNoted,NextOutline,NextMarks,NextStops,NextHabits,StampNew})Out.Add(W);
+ for(const TCHAR* W:{HowFilm,HowSeen,HowNoted,NextOutline,NextMarks,NextStops,NextOpen,NextHabits,StampNew})Out.Add(W);
  for(const TCHAR* W:{GaveMapped,GaveUnmapped,GaveExtraOpen,GaveExtraSpent,GaveListens,GaveHours,GaveNoHours,ExtraSlip,ExtraSaid,ExtraTask})Out.Add(W);
  {TArray<int32> Every;for(int32 H=0;H<24;++H)Every.Add(H);Out.Add(HoursLine(5,Every));} // every hour there is, as tonight's note has them
  for(const TCHAR* W:SheetWords)Out.Add(W);
@@ -368,13 +436,16 @@ TArray<FString> Words()
  for(const FString& W:SuggestWords())Out.Add(W);
  for(int32 H=0;H<24;++H)Out.Add(HabitHourThought(H));
  for(const Slice3::FWord& W:Slice3::LampThoughts)Out.Add(W.Said);
- for(const TCHAR* W:{Slice3::NameRowWords,Slice3::Away,Slice3::Hint,Slice3::WhyShort,Slice3::WhyLetters,Slice3::WhyWords,Slice3::SheetName,Slice3::SheetFiled,Slice3::SheetUnnamed,Slice3::SheetUnnamedAway,Slice3::FiledSlip})Out.Add(W);
+ for(const TCHAR* W:{Slice3::NameRowWords,Slice3::Away,Slice3::Hint,Slice3::WhyShort,Slice3::WhyLetters,Slice3::WhyWords,Slice3::SheetName,Slice3::SheetFiled,Slice3::SheetUnnamed,Slice3::SheetUnnamedAway,Slice3::FiledSlip,Slice3::SheetFiledNoWard,Slice3::FiledSlipNoWard})Out.Add(W);
  for(int32 N=1;N<=MaxFiles;++N){Out.Add(MergeRow(N,true));Out.Add(MergeRow(N,false));Out.Add(TakeOutRow(N));Out.Add(MergeSlip(1,N));Out.Add(TakeOutSlip(1,N));}
+ Out.Add(BesideTaskLine(Titled(1,FString()),Titled(2,TEXT("Bare feet")))); // FELT-WEEK1-REST (6)
  Out.Add(NameSlip(Titled(3,TEXT("Bare feet"))));Out.Add(MergedLine(TArray<int32>{2,MaxFiles}));
+ // DOSSIER-23-20261122: the loud stamp, every way it can read (beside a numbered file and a named one, and filed)
+ for(int32 N=1;N<=MaxFiles;++N)for(const bool bWard:{true,false})Out.Add(LoudStampOf(Stamp(N,EType::Tape,false,false,EStage::Marks),TArray<FString>{Titled(N,FString()),Titled(1,TEXT("Bare feet"))},true,true,bWard));
  {
   FFile Filed;Filed.Title=Titled(1,FString());Filed.Name=TEXT("Bare feet");Filed.Named=Titled(1,Filed.Name);Filed.Stage=StageWord(EStage::Habits);Filed.bFiled=true;
   Filed.Merged={3};Filed.MergedNight={12};Filed.Boxes.SetNum(TypeN);
-  Out.Add(Sheet(Filed,TArray<FString>()));
+  Out.Add(Sheet(Filed,TArray<FString>()));Out.Add(Sheet(Filed,TArray<FString>(),true,true,false)); // DOSSIER-23: s47.dossier.WardCount 0
   Out.Add(StampOf(Filed.Named,EType::Ground,false,false,EStage::Habits));Out.Add(HoursLineOf(Filed.Named,TArray<int32>{23,1}));
   Filed.bFiled=false;Out.Add(Sheet(Filed,TArray<FString>()));Out.Add(Sheet(Filed,TArray<FString>(),false));
   // REVIEW (14 Nov): a long game's nights, every way the sheet prints one (Lint: no number reads 47)
@@ -429,7 +500,9 @@ bool FS47Dossier::Tag(const FString& Key,S47Dossier::EKind Kind,S47Dossier::ETyp
   bool bTies=BoxSign(File,Type)==Sign;
   // REVIEW (14 Nov): by place and night alone a find of the far two ties only to a file the far two opened, and one of the near
   // three only to a near one's: a far one's find never joins (and holds back) a near one's file because it was got there that night
-  const bool bSameReach=S47Dossier::StopsAtMarks(Sequence[File])==S47Dossier::StopsAtMarks(Kind);
+  // SCEN-DOSSIER-JN-20261122: and each of the five after the month only to a file that same one opened (the stock tank is two
+  // scenarios' water: what the clawed one leaves there the night the visor stood on the grade is its own)
+  const bool bSameReach=S47Dossier::Reach(Sequence[File])==S47Dossier::Reach(Kind);
   for(const FTag& Had:Kept)if(!bTies&&bSameReach&&IsIn(Had,File)&&Tb::Together(Had,One))bTies=true;
   if(bTies)Ties.Add(File);
  }
@@ -552,10 +625,17 @@ TArray<S47Dossier::FFile> FS47Dossier::Files() const
  {
   if(Root(At)!=At)continue; // slice 3: filed in another as one: it is in that one's sheet
   const S47Dossier::EKind Kind=Sequence[At];const S47Dossier::EStage Stage=StageIn(At);
-  bool bFar=false;
-  for(const FTag& One:Kept)bFar|=IsIn(One,At)&&S47Dossier::StopsAtMarks(One.Kind);
+  // SCEN-DOSSIER-JN-20261122: a file with anything of the far two in it says what theirs say; one with any of the five after the
+  // month (and none of the far two) says that it stays open, without why
+  bool bFar=false;S47Dossier::EKind LaterIn=S47Dossier::EKind::None;
+  for(const FTag& One:Kept)
+  {
+   if(!IsIn(One,At))continue;
+   bFar|=S47Dossier::StopsAtMarks(One.Kind)&&!S47Dossier::Later(One.Kind);
+   if(LaterIn==S47Dossier::EKind::None&&S47Dossier::Later(One.Kind))LaterIn=One.Kind;
+  }
   S47Dossier::FFile File;File.Number=At+1;File.Title=FString::Printf(TEXT("UNKNOWN %d"),At+1);
-  File.Stage=S47Dossier::StageWord(Stage);File.Next=S47Dossier::NextWords(bFar?S47Dossier::EKind::Silver:Kind,Stage);
+  File.Stage=S47Dossier::StageWord(Stage);File.Next=S47Dossier::NextWords(bFar?S47Dossier::EKind::Silver:LaterIn!=S47Dossier::EKind::None?LaterIn:Kind,Stage);
   File.bAtMarks=int32(Stage)>=int32(S47Dossier::EStage::Marks);
   {
    // The extra bearing is the kind's, once: its first file says what became of it; another of its files only that it listens.
@@ -1108,6 +1188,80 @@ int32 FS47Dossier::HabitLampFile(S47Dossier::EKind Near,const TMap<int32,int32>&
   if(StageOfFile(Number)==S47Dossier::EStage::Habits&&Came.FindRef(Number)!=Night&&BoxSign(Number-1,S47Dossier::EType::Lamp)==Want)return Number;
  return 0;
 }
+int32 FS47Dossier::Audit(TArray<FString>& Lines,bool bPay) const
+{
+ // DOSSIER-23-20261122 (lane C1): the files as they stand against their own rules; reads only (F10 and the self-test)
+ int32 Failed=0;
+ const auto Check=[&Failed,&Lines](bool bGood,const FString& What){Failed+=bGood?0:1;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("dossier check: ")+What);};
+ const TArray<S47Dossier::FFile> All=Files();
+ FString Bad;
+ // every file at a stage; none with anything of the far two or the five after the month in it past MARKS
+ for(const S47Dossier::FFile& File:All)
+ {
+  const S47Dossier::EStage Stage=StageOfFile(File.Number);
+  if(Stage==S47Dossier::EStage::NoFile||File.Stage.IsEmpty())Bad+=FString::Printf(TEXT(" %d has no stage;"),File.Number);
+  bool bStops=false;
+  for(const FTag& One:Kept)bStops|=IsIn(One,File.Number-1)&&S47Dossier::StopsAtMarks(One.Kind);
+  if(bStops&&Stage==S47Dossier::EStage::Habits)Bad+=FString::Printf(TEXT(" %d is at HABITS with one in it that stops at MARKS;"),File.Number);
+ }
+ Check(Bad.IsEmpty(),FString::Printf(TEXT("%d files, each at OUTLINE, MARKS or HABITS, none past MARKS with the far two or the five after the month in it%s"),All.Num(),*Bad));
+ // every name one the binder would write as it stands
+ Bad.Reset();
+ for(const S47Dossier::FFile& File:All)
+ {
+  if(File.Name.IsEmpty())continue;
+  FString Clean,Why;
+  if(!S47Dossier::CleanName(File.Name,Clean,Why)||Clean!=File.Name)Bad+=FString::Printf(TEXT(" %d;"),File.Number);
+ }
+ Check(Bad.IsEmpty(),FString::Printf(TEXT("every name on a file is one the binder would write%s"),*Bad));
+ // every sheet (at the binder and the reading copy), suggestion, title and hours line through the word check
+ {
+  TArray<FString> Said;
+  for(const S47Dossier::FFile& File:All)
+  {
+   Said.Add(S47Dossier::Sheet(File,TArray<FString>(),true));Said.Add(S47Dossier::Sheet(File,TArray<FString>(),false));
+   Said.Add(S47Dossier::Suggest(File));Said.Add(File.Named);Said.Add(S47Dossier::HoursLineOf(File.Named,File.Hours));
+  }
+  Said.RemoveAll([](const FString& W){return W.IsEmpty();});
+  const FString Why=S47Dossier::LintWords(Said);
+  Check(Why.IsEmpty(),FString::Printf(TEXT("every sheet, suggestion, title and hours line passes the word check%s%s"),Why.IsEmpty()?TEXT(""):TEXT(": "),*Why.Left(300)));
+ }
+ // a save and a load give the same files
+ {
+  FS47Dossier Copy;Copy.SetHabitsFrom(HabitsFrom);
+  Copy.Load(S47J::Read(S47J::Write(Save())));
+  const TArray<S47Dossier::FFile> Back=Copy.Files();
+  bool bSame=Back.Num()==All.Num()&&Copy.KindsFiled()==KindsFiled()&&Copy.Beside()==Beside();
+  for(int32 At=0;bSame&&At<All.Num();++At)
+  {
+   const S47Dossier::FFile& A=All[At];const S47Dossier::FFile& B=Back[At];
+   bSame&=A.Number==B.Number&&A.Named==B.Named&&A.Stage==B.Stage&&A.bFiled==B.bFiled&&A.Merged==B.Merged&&A.Beside==B.Beside&&A.Boxes.Num()==B.Boxes.Num();
+   for(int32 T=0;bSame&&T<A.Boxes.Num();++T)bSame&=A.Boxes[T].bFilled==B.Boxes[T].bFilled&&A.Boxes[T].Sign==B.Boxes[T].Sign&&A.Boxes[T].Struck==B.Boxes[T].Struck;
+  }
+  for(int32 N=1;bSame&&N<=Sequence.Num();++N)bSame&=Copy.Paid(N)==Paid(N);
+  Check(bSame,TEXT("a save and a load give the same files: numbers, names, stages, FILED, what is filed as one, the pairs, every box and the allowances paid"));
+ }
+ // Dr. Ward's count: of the near three only
+ {
+  const int32 Count=KindsFiled();
+  bool bNear=Count>=0&&Count<=3;
+  for(int32 N=1;N<=Sequence.Num();++N)if(Filed(N)){const S47Dossier::EKind Kind=KindOfFile(N);bNear&=Kind==S47Dossier::EKind::None||!S47Dossier::StopsAtMarks(Kind);}
+  Check(bNear,FString::Printf(TEXT("Dr. Ward counts the near three only: %d filed each to itself, %d points"),Count,S47Dossier::WardPoints(Count)));
+ }
+ // the pairs side by side: two files as they stand, the lower first
+ Bad.Reset();
+ const TArray<FIntPoint> Pairs=Beside();
+ for(const FIntPoint& Pair:Pairs)if(!IsFile(Pair.X)||!IsFile(Pair.Y)||Pair.X>=Pair.Y)Bad+=FString::Printf(TEXT(" %d and %d;"),Pair.X,Pair.Y);
+ Check(Bad.IsEmpty(),FString::Printf(TEXT("%d pairs side by side, each two files as they stand%s"),Pairs.Num(),*Bad));
+ // with the allowance on: every file FILED has had it
+ if(bPay)
+ {
+  Bad.Reset();
+  for(int32 N=1;N<=Sequence.Num();++N)if(Filed(N)&&!Paid(N))Bad+=FString::Printf(TEXT(" %d;"),N);
+  Check(Bad.IsEmpty(),FString::Printf(TEXT("every file FILED has had its allowance%s%s"),Bad.IsEmpty()?TEXT(""):TEXT(", not:"),*Bad));
+ }
+ return Failed;
+}
 
 namespace S47Dossier
 {
@@ -1187,9 +1341,11 @@ int32 WardPoints(int32 KindsFiled){return KindsFiled>=3?2:KindsFiled>=2?1:0;}
 ESketch SketchOf(const FFile& File)
 {
  const FString Sign=File.Boxes.IsValidIndex(int32(EType::Shape))&&File.Boxes[int32(EType::Shape)].bFilled?File.Boxes[int32(EType::Shape)].Sign:FString();
- if(Sign==TEXT("small"))return ESketch::Small;
+ // SCEN-DOSSIER-JN-20261122: the five after the month by the same three rough builds (short and broad, small, low: the small build;
+ // the red one: the tall)
+ if(Sign==TEXT("small")||Sign==TEXT("visor")||Sign==TEXT("folds")||Sign==TEXT("ears")||Sign==TEXT("flat"))return ESketch::Small;
  if(Sign==TEXT("low"))return ESketch::Low;
- if(Sign==TEXT("tall"))return ESketch::Tall;
+ if(Sign==TEXT("tall")||Sign==TEXT("collar"))return ESketch::Tall;
  if(Sign==TEXT("shines"))return ESketch::Point;
  if(Sign==TEXT("still"))return ESketch::Outline;
  return ESketch::None;
@@ -1197,7 +1353,8 @@ ESketch SketchOf(const FFile& File)
 int32 PrintsOf(const FFile& File)
 {
  const FString Sign=File.Boxes.IsValidIndex(int32(EType::Ground))&&File.Boxes[int32(EType::Ground)].bFilled?File.Boxes[int32(EType::Ground)].Sign:FString();
- return Sign==TEXT("bare")?1:Sign==TEXT("fours")?2:Sign==TEXT("stride")?3:0;
+ // SCEN-DOSSIER-JN-20261122: the haul road's broad bare prints are the small bare sketch; the others' marks are no prints to sketch
+ return Sign==TEXT("bare")||Sign==TEXT("broad")?1:Sign==TEXT("fours")?2:Sign==TEXT("stride")?3:0;
 }
 bool HourNear(double Clock,int32 Hour)
 {
@@ -1220,13 +1377,29 @@ FString NameSlip(const FString& Title){return FString::Printf(TEXT("WRITTEN ON T
 FString MergeSlip(int32 Into,int32 From){return FString::Printf(TEXT("FILED AS ONE: UNKNOWN %d GOES IN UNKNOWN %d. IT CAN COME OUT AGAIN UNTIL 08:00."),From,Into);}
 FString TakeOutSlip(int32 Into,int32 From){return FString::Printf(TEXT("OUT AGAIN: UNKNOWN %d STANDS ON ITS OWN, BESIDE UNKNOWN %d."),From,Into);}
 FString AwayWords(){return Slice3::Away;}
-FString FiledWords(){return Slice3::FiledSlip;}
+FString FiledWords(bool bWard){return bWard?Slice3::FiledSlip:Slice3::FiledSlipNoWard;}
 FString NameHint(){return Slice3::Hint;}
 FString MergedLine(const TArray<int32>& Numbers)
 {
  TArray<FString> Said;
  for(const int32 N:Numbers)Said.Add(FString::Printf(TEXT("UNKNOWN %d"),N));
  return Said.IsEmpty()?FString():FString(TEXT("Filed in it as one: "))+FString::Join(Said,TEXT(", "))+TEXT(".");
+}
+// ---------- DOSSIER-23-20261122 (lane C1): the switches, and the stamp that says what a find did ----------
+bool NamingOn(){return true;}
+bool FiledPayOn(){return true;}
+bool WardCountOn(){return true;}
+bool HabitThoughtsOn(){return true;}
+bool LoudStampOn(){return true;}
+FString BesideStamp(const FString& Title){return Title.IsEmpty()?FString():FString::Printf(TEXT(" Kept beside %s now."),*Title);}
+FString FiledStamp(bool bWard){return bWard?TEXT(" Filed under its name. It goes to Dr. Ward's review."):TEXT(" Filed under its name.");}
+FString LoudStampOf(const FString& Stamp,const TArray<FString>& Beside,bool bFiledNow,bool bLoud,bool bWard)
+{
+ if(!bLoud||Stamp.IsEmpty())return Stamp;
+ FString Out=Stamp;
+ for(const FString& Title:Beside)Out+=BesideStamp(Title);
+ if(bFiledNow)Out+=FiledStamp(bWard);
+ return Out;
 }
 // ---------- FIELD-SOURCES-20261114 trinn 3: the phenomenon's entry, in the binder's typed words ----------
 namespace Entry
@@ -1253,6 +1426,151 @@ TArray<FString> EntryWords()
 {
  TArray<FString> Out={Entry::Heading,Entry::Lost,EntryHead(3,FString())};
  for(const TCHAR* Row:Entry::Rows)Out.Add(Row);
+ return Out;
+}
+
+// ---------- STUDY-20261205 (N-74): UNKNOWN 0, the file where the case is the operator (see the header) ----------
+namespace You
+{
+ constexpr int32 KindN=int32(EStudy::Count);
+ const TCHAR* const Ids[KindN]={TEXT("lamp"),TEXT("route"),TEXT("mark"),TEXT("notes"),TEXT("readings"),TEXT("stood"),TEXT("fix"),TEXT("report")};
+ // what each leaves in the file, typed (Lamp takes the minutes stood)
+ const TCHAR* const Typed[KindN]={TEXT("KEEPS A LIGHT, STANDS STILL %d MINUTES"),TEXT("DRIVES THE SAME WAY BACK"),TEXT("MARKS WHERE IT WILL GO"),TEXT("WRITES IT DOWN"),
+  TEXT("MEASURES IN STEPS OF THREE METRES"),TEXT("STANDS WHERE IT STOOD BEFORE"),TEXT("POSITION FIXED FROM THE STATION"),TEXT("LOGGED WHILE IT WATCHED THE LIGHT")};
+ // the six boxes, in the player's own format; Stood is a photograph, not a box
+ struct FBoxDef{const TCHAR* Label;EStudy A;EStudy B;};
+ const FBoxDef Boxes[6]={{TEXT("LAMP"),EStudy::Lamp,EStudy::None},{TEXT("ROUTE"),EStudy::Route,EStudy::None},{TEXT("PENCIL"),EStudy::Mark,EStudy::None},
+  {TEXT("NOTES"),EStudy::Notes,EStudy::None},{TEXT("READINGS"),EStudy::Readings,EStudy::None},{TEXT("POSITION"),EStudy::Fix,EStudy::Report}};
+ const TCHAR* const Title=TEXT("UNKNOWN 0");
+ const TCHAR* const Name=TEXT("NIGHT OPERATOR");
+ const TCHAR* const Filed=TEXT("FILED. COPY 2 TO ROUTING 7.");
+ const TCHAR* const NextOutline=TEXT("Two kinds from two nights make MARKS.");
+ const TCHAR* const Thought=TEXT("Someone has been at the binder.");
+ const TCHAR* const AtStation=TEXT("AT THE STATION");
+ const TCHAR* const WhereNone=TEXT("NOT KEPT");
+ const TCHAR* const FilmOwn=TEXT(" / ON ITS OWN FILM");
+ bool Valid(const FStudy& One){return One.Kind>EStudy::None&&One.Kind<EStudy::Count&&One.Night>0;}
+ // a number as the sheet prints it: stepped past any 47 (ShownNight's rule), within 0..359 for a bearing
+ int32 Brg(int32 Deg){int32 B=((Deg%360)+360)%360;for(int32 G=0;G<4&&FString::Printf(TEXT("%03d"),B).Contains(TEXT("47"));++G)B=(B+1)%360;return B;}
+}
+const TCHAR* StudyId(EStudy Kind){return Kind>EStudy::None&&Kind<EStudy::Count?You::Ids[int32(Kind)]:TEXT("");}
+EStudy StudyOfId(const FString& Id){for(int32 K=0;K<You::KindN;++K)if(Id==You::Ids[K])return EStudy(K);return EStudy::None;}
+int32 StudyNights(const TArray<FStudy>& Log){TSet<int32> N;for(const FStudy& One:Log)if(You::Valid(One))N.Add(One.Night);return N.Num();}
+int32 StudyKinds(const TArray<FStudy>& Log){TSet<int32> K;for(const FStudy& One:Log)if(You::Valid(One))K.Add(int32(One.Kind));return K.Num();}
+EStage YouStage(const TArray<FStudy>& Log)
+{
+ int32 Count=0;bool bLamp=false;
+ for(const FStudy& One:Log)if(You::Valid(One)){++Count;bLamp|=One.Kind==EStudy::Lamp;}
+ const int32 Nights=StudyNights(Log),Kinds=StudyKinds(Log);
+ if(Count<3||Nights<2)return EStage::NoFile;
+ if(Kinds>=4&&Nights>=3&&bLamp)return EStage::Habits;
+ if(Kinds>=2)return EStage::Marks;
+ return EStage::Outline;
+}
+FString YouTitle(){return You::Title;}
+FString YouThought(){return You::Thought;}
+FString YouAt(const FStudy& One)
+{
+ if(!One.bAt||!FMath::IsFinite(One.RoadX)||!FMath::IsFinite(One.RoadZ))return FString();
+ const double Dx=One.RoadX-S47Geo::SARO_IN_ROAD.X,Dz=One.RoadZ-S47Geo::SARO_IN_ROAD.Z,D=FMath::Sqrt(Dx*Dx+Dz*Dz);
+ if(D<150.)return You::AtStation;
+ const double Deg=FMath::RadiansToDegrees(FMath::Atan2(Dx,-Dz)); // (FS47Places::AzimuthOf's, from SARO)
+ const double K=FMath::Clamp(D/1000.,0.,999.);
+ FString Km=K>=10.?FString::FromInt(ShownNight(FMath::RoundToInt(K))):FString::Printf(TEXT("%.1f"),K);
+ if(Km.Contains(TEXT("47")))Km=FString::FromInt(ShownNight(FMath::RoundToInt(K)));
+ return FString::Printf(TEXT("%s KM AT %03d"),*Km,You::Brg(FMath::RoundToInt32(Deg)));
+}
+TArray<FString> YouWhere(const TArray<FStudy>& Log,int32 Most)
+{
+ // by the place's name where it has a clean one, else by a half-kilometre square (its words the first entry's km and bearing)
+ struct FAt{FString Key,Words;int32 N=0,Last=-1;};
+ TArray<FAt> All;
+ for(int32 I=0;I<Log.Num();++I)
+ {
+  const FStudy& One=Log[I];
+  if(!You::Valid(One))continue;
+  FString Key,Words;
+  const FString Up=One.Place.TrimStartAndEnd().ToUpper();
+  if(!Up.IsEmpty()&&Up.Len()<=40&&LintWords(TArray<FString>{Up}).IsEmpty()){Key=TEXT("p:")+Up;Words=Up;}
+  else if(const FString At=YouAt(One);!At.IsEmpty()){Key=FString::Printf(TEXT("g:%d:%d"),FMath::RoundToInt32(One.RoadX/500.),FMath::RoundToInt32(One.RoadZ/500.));Words=At;}
+  else continue;
+  FAt* Have=All.FindByPredicate([&Key](const FAt& A){return A.Key==Key;});
+  if(!Have){FAt A;A.Key=Key;A.Words=Words;Have=&All.Add_GetRef(A);}
+  ++Have->N;Have->Last=I;
+ }
+ All.Sort([](const FAt& A,const FAt& B){return A.N!=B.N?A.N>B.N:A.Last>B.Last;});
+ TArray<FString> Out;
+ for(const FAt& A:All){if(Out.Num()>=Most)break;Out.Add(FString::Printf(TEXT("%s (%d)"),*A.Words,ShownNight(A.N)));}
+ return Out;
+}
+FString YouSheet(const TArray<FStudy>& Log)
+{
+ using namespace You;
+ const EStage Stage=YouStage(Log);
+ int32 First=0,Last=0;
+ for(const FStudy& One:Log)if(Valid(One)){First=First==0?One.Night:FMath::Min(First,One.Night);Last=FMath::Max(Last,One.Night);}
+ FString Out=FString(Slice3::SheetName)+Name+TEXT("\n");
+ Out+=FString::Printf(TEXT("STAGE     %s\n"),StageWord(Stage));
+ if(Stage==EStage::Habits)Out+=FString(TEXT("          "))+Filed+TEXT("\n"); // (in place of the player's own FILED line)
+ Out+=FString::Printf(TEXT("NIGHTS    %d / FIRST DAY %02d / LAST DAY %02d\n"),ShownNight(StudyNights(Log)),ShownNight(First),ShownNight(Last));
+ // the boxes: the first night each was noted; the pencil under them is the latest of each, where it was
+ TArray<FString> InPencil;
+ const auto Pad=[](const FString& Label){return Label+FString::ChrN(FMath::Max(1,10-Label.Len()),TEXT(' '));};
+ for(const FBoxDef& Box:Boxes)
+ {
+  const FStudy* Firsts=nullptr;const FStudy* Latest=nullptr;
+  for(const FStudy& One:Log)
+  {
+   if(!Valid(One)||(One.Kind!=Box.A&&One.Kind!=Box.B))continue;
+   if(!Firsts||One.Night<Firsts->Night)Firsts=&One;
+   if(!Latest||One.Night>=Latest->Night)Latest=&One;
+  }
+  Out+=TEXT("\n")+Pad(Box.Label)+(Firsts?FString::Printf(TEXT("NOTED / DAY %02d"),ShownNight(Firsts->Night)):FString(TEXT("NOTHING KEPT")));
+  if(!Latest)continue;
+  FString Line=Latest->Kind==EStudy::Lamp?FString::Printf(TEXT("KEEPS A LIGHT, STANDS STILL %d MINUTES"),ShownNight(FMath::Clamp(Latest->Num,1,600))):FString(Typed[int32(Latest->Kind)]);
+  Line+=FString::Printf(TEXT(" / NIGHT %02d"),ShownNight(Latest->Night));
+  if(const FString At=YouAt(*Latest);!At.IsEmpty())Line+=TEXT(" / ")+At;
+  InPencil.Add(Line);
+ }
+ const TArray<FString> Where=YouWhere(Log);
+ Out+=TEXT("\n")+Pad(TEXT("WHERE"))+(Where.IsEmpty()?FString(WhereNone):FString::Join(Where,TEXT(" / ")));
+ // the photographs: a frame of the player's own, someone standing where the player's lens stood on an earlier night (N-66)
+ Out+=TEXT("\n\nPHOTOGRAPHS");
+ bool bPhoto=false;
+ for(const FStudy& One:Log)
+ {
+  if(!Valid(One)||One.Kind!=EStudy::Stood)continue;
+  bPhoto=true;
+  Out+=TEXT("\n")+(One.Num>0&&One.Num<One.Night?FString::Printf(TEXT("DAY %02d / STOOD WHERE IT STOOD ON DAY %02d"),ShownNight(One.Night),ShownNight(One.Num))
+   :FString::Printf(TEXT("DAY %02d / %s"),ShownNight(One.Night),Typed[int32(EStudy::Stood)]))+FilmOwn;
+ }
+ if(!bPhoto)Out+=TEXT("\nNONE IN THE ALBUM.");
+ if(!InPencil.IsEmpty())Out+=TEXT("\n\nIN PENCIL");
+ for(const FString& Line:InPencil)Out+=TEXT("\n")+Line;
+ const FString Next=Stage==EStage::Outline?FString(NextOutline):NextWords(EKind::Small,Stage); // (the player's own words for MARKS on, and HABITS)
+ if(!Next.IsEmpty())Out+=TEXT("\n\n")+Next;
+ Out+=TEXT("\n\nKEPT AS THE NOTEBOOK HAS IT.");
+ return Out;
+}
+TArray<FString> YouWords()
+{
+ TArray<FString> Out={YouTitle(),YouThought(),You::Name,You::Filed,You::NextOutline,You::AtStation,You::WhereNone,You::FilmOwn};
+ for(const TCHAR* T:You::Typed)Out.Add(T);
+ // a sheet at each stage, and every number that could read 47: nights, minutes, counts, a bearing, a distance
+ TArray<FStudy> Log;
+ const auto Add=[&Log](EStudy K,int32 Night,double Deg,double Km,int32 Num,const TCHAR* Place)
+ {
+  FStudy One;One.Kind=K;One.Night=Night;One.Clock=(Night-1)*86400.+23*3600.;One.Num=Num;One.Place=Place;
+  if(Km>=0){One.bAt=true;One.RoadX=S47Geo::SARO_IN_ROAD.X+FMath::Sin(FMath::DegreesToRadians(Deg))*Km*1000.;One.RoadZ=S47Geo::SARO_IN_ROAD.Z-FMath::Cos(FMath::DegreesToRadians(Deg))*Km*1000.;}
+  Log.Add(One);
+ };
+ Add(EStudy::Report,10,47.,4.7,0,TEXT(""));Out.Add(YouSheet(Log));
+ Add(EStudy::Lamp,16,254.,3.2,47,TEXT("the windmill"));Add(EStudy::Lamp,17,147.,47.,11,TEXT(""));Out.Add(YouSheet(Log));
+ Add(EStudy::Route,47,247.,14.7,0,TEXT(""));Add(EStudy::Stood,47,0,-1,12,TEXT(""));Add(EStudy::Stood,18,0,-1,0,TEXT(""));Out.Add(YouSheet(Log));
+ Add(EStudy::Mark,147,347.,0.05,0,TEXT("Saucer Rock"));Add(EStudy::Notes,20,0,-1,0,TEXT(""));Add(EStudy::Readings,21,90.,1.,0,TEXT("the windmill"));Add(EStudy::Fix,22,300.,2.,0,TEXT(""));
+ Out.Add(YouSheet(Log));
+ for(int32 N=40;N<50;++N)Add(EStudy::Fix,22,300.,2.,0,TEXT("the windmill"));
+ Out.Add(YouSheet(Log));
  return Out;
 }
 
@@ -1296,6 +1614,17 @@ bool SelfTest(TArray<FString>& Lines)
    if(bGives)bFar&=FCString::Strcmp(Signature(Silver,EType(T)),Signature(Shining,EType(T)))!=0;
   }
   Check(bRows&&bNear&&bFar,TEXT("no two of them have the same signature: the three that come near differ in every box, the far two share only their empty ones"));
+  // SCEN-DOSSIER-JN-20261122: the five after the month: each has a SHAPE and three boxes more, the boxes ALIEN_SCENARIOS part 4 gives
+  // it, and no word of theirs is any other kind's in the same box (a find of one never ties into another's file by what a box holds)
+  bool bOwn=true;
+  const auto Gives=[](EKind K,std::initializer_list<EType> Has){bool b=true;for(int32 T=0;T<TypeN;++T){bool bIn=false;for(const EType H:Has)bIn|=int32(H)==T;b&=(*Signature(K,EType(T))!=0)==bIn&&(*Note(K,EType(T))!=0)==bIn;}return b;};
+  bOwn&=Gives(EKind::Visor,{Shape,Tape,Ground,Geiger})&&Gives(EKind::Claws,{Shape,Tape,Ground,Animals})&&Gives(EKind::Siege,{Shape,Tape,Ground,Animals})
+   &&Gives(EKind::RedMist,{Shape,Ground,Lamp,Geiger})&&Gives(EKind::Haul,{Shape,Tape,Ground,Animals});
+  for(int32 A=LaterFrom;A<KindN;++A)for(int32 B=0;B<KindN;++B)for(int32 T=0;T<TypeN;++T)
+   if(A!=B&&*Cells[A][T].Sign)bOwn&=FCString::Strcmp(Cells[A][T].Sign,Cells[B][T].Sign)!=0;
+  for(int32 K=0;K<KindN;++K)bOwn&=Later(EKind(K))==(K>=LaterFrom)&&StopsAtMarks(EKind(K))==(K>=int32(Silver))&&KindOfId(KindIds[K])==EKind(K);
+  bOwn&=!Later(EKind::None)&&!Later(EKind::Count)&&Reach(Small)==0&&Reach(Tall)==0&&Reach(Silver)==1&&Reach(Shining)==1&&Reach(EKind::Visor)!=Reach(EKind::Haul)&&Reach(EKind::Visor)>1;
+  Check(bOwn,TEXT("SCEN-DOSSIER-JN: the five after the month each have the boxes the design gives them, in words of their own; they stop at MARKS, and each is its own reach"));
  }
  { // which one a source knows it was
   EKind Got=EKind::None;int32 Night=0;
@@ -1306,6 +1635,12 @@ bool SelfTest(TArray<FString>& Lines)
   Check(bLow&&bTall&&bNot&&KindOfGroup(TEXT("roswell"))==Small&&KindOfGroup(TEXT("pale"))==Low&&KindOfGroup(TEXT("tall"))==Tall&&KindOfGroup(TEXT("nordic"))==Silver&&KindOfGroup(TEXT("cosmic"))==Shining
    &&KindOfGroup(TEXT(""))==EKind::None&&KindOfVisit(0)==Small&&KindOfVisit(1)==Low&&KindOfVisit(2)==Tall&&KindOfVisit(3)==EKind::None&&KindOfVisit(-1)==EKind::None,
    TEXT("the road's crawler is the low one and its tall figure the tall one; the shade, the shadow and the lights in the sky are none of them"));
+  // SCEN-DOSSIER-JN-20261122: the Tripo figures' own groups (S47Tripo5's Group) are their own kinds; an older claim under the small
+  // ones' group or the tall figure's stays where it was
+  const bool bVisor=ClaimKind(TEXT("strange.visor.n33"),Got,Night)&&Got==EKind::Visor&&Night==33;
+  Check(bVisor&&KindOfGroup(TEXT("claws"))==EKind::Claws&&KindOfGroup(TEXT("siege"))==EKind::Siege&&KindOfGroup(TEXT("redmist"))==EKind::RedMist&&KindOfGroup(TEXT("haul"))==EKind::Haul
+   &&ClaimKind(TEXT("strange.roswell.n33"),Got,Night)&&Got==Small&&ClaimKind(TEXT("strange.tallfigure.n36"),Got,Night)&&Got==Tall&&KindOfGroup(TEXT("quarouble"))==EKind::None,
+   TEXT("SCEN-DOSSIER-JN: a photograph of each of the five after the month is its own kind; an older claim under the small ones' or the tall figure's group stays theirs"));
  }
  { // the numbers: in the order first logged, and they never move
   FS47Dossier D;
@@ -1368,7 +1703,9 @@ bool SelfTest(TArray<FString>& Lines)
   for(int32 K=0;K<KindN;++K)for(int32 Night=1;Night<=6;++Night)for(const EType Type:{Shape,Ground,Lamp})One.Tag(FString::Printf(TEXT("s1-%d-%d-%d"),K,Night,int32(Type)),EKind(K),Type,Night);
   bool bNone=true;
   for(int32 K=0;K<KindN;++K)bNone&=One.StageOf(EKind(K))!=EStage::Habits&&One.StageOf(EKind(K))!=EStage::NoFile;
-  Check(bNone&&One.StageOf(Low)==EStage::Marks&&One.StageOf(Silver)==EStage::Outline&&One.AtMarks()==3,TEXT("with slice 1's three kinds of evidence nothing reaches HABITS"));
+  // (SCEN-DOSSIER-JN-20261122: of the five after the month only the red one has all three of these: a fourth file at MARKS, no further)
+  Check(bNone&&One.StageOf(Low)==EStage::Marks&&One.StageOf(Silver)==EStage::Outline&&One.StageOf(EKind::RedMist)==EStage::Marks&&One.StageOf(EKind::Visor)==EStage::Outline&&One.AtMarks()==4,
+   TEXT("with slice 1's three kinds of evidence nothing reaches HABITS"));
  }
  { // LOOP-DOSSIER-GIVES-20261113: every stage gives something the player can see, and it is kept
   FS47Dossier D;
@@ -1561,8 +1898,10 @@ bool SelfTest(TArray<FString>& Lines)
  { // slice 2: the channels' own words and numbers
   bool bOmen=KindOfOmen(TEXT("visit"),0)==Small&&KindOfOmen(TEXT("visit"),1)==Low&&KindOfOmen(TEXT("visit"),2)==Tall&&KindOfOmen(TEXT("body:3"),2)==Small&&KindOfOmen(TEXT("door"),1)==Small
    &&KindOfOmen(TEXT("peek"),0)==Small&&KindOfOmen(TEXT("director:observer"),0)==EKind::None&&KindOfOmen(TEXT("night:horizon_figure"),0)==EKind::None&&KindOfOmen(TEXT("taken"),0)==EKind::None;
-  TSet<int32> Alien;for(int32 K=0;K<KindN;++K)Alien.Add(AlienKindOf(EKind(K)));
-  bOmen&=Alien.Num()==KindN&&!Alien.Contains(-1)&&AlienKindOf(EKind::None)==-1;
+  // (SCEN-DOSSIER-JN-20261122: the five after the month have no odd-sound kind of their own; their scenarios make their sounds)
+  TSet<int32> Alien;for(int32 K=0;K<LaterFrom;++K)Alien.Add(AlienKindOf(EKind(K)));
+  bOmen&=Alien.Num()==LaterFrom&&!Alien.Contains(-1)&&AlienKindOf(EKind::None)==-1;
+  for(int32 K=LaterFrom;K<KindN;++K)bOmen&=AlienKindOf(EKind(K))==-1&&KindOfOmen(TEXT("visit"),K)==EKind::None;
   Check(bOmen,TEXT("slice 2: the kind of a sign is known only where its source knows it, and each kind has its own sound on the tape"));
   Check(GeigerFactor(Small)>1.f/4&&GeigerFactor(Small)<1.f&&GeigerFactor(Low)==0.f&&GeigerFactor(Tall)>1.f&&GeigerFactor(Silver)==0.f&&GeigerFactor(Shining)==0.f&&GeigerFactor(EKind::None)==1.f,
    TEXT("slice 2: the counter: a little more for the small ones, nothing for the low one, a clear climb for the tall one, the plain reading where nobody knows"));
@@ -1571,16 +1910,20 @@ bool SelfTest(TArray<FString>& Lines)
  }
  { // slice 2: the pacing, from the gates (M7)
   const FGates G{};
-  bool bWeek1=true,bFar=true;int32 FirstMarks=99;
+  bool bWeek1=true,bFar=true,bLater=true;int32 FirstMarks=99;
   for(int32 K=0;K<KindN;++K)
   {
    const int32 Habits=Earliest(EKind(K),EStage::Habits,G),Marks=Earliest(EKind(K),EStage::Marks,G);
    bWeek1&=Habits==0||Habits>7;
    if(Marks>0)FirstMarks=FMath::Min(FirstMarks,Marks);
-   if(StopsAtMarks(EKind(K)))bFar&=Habits==0&&Marks>0;
+   // SCEN-DOSSIER-JN-20261122: the five after the month: nothing of them in the month, MARKS the night after their first, never HABITS
+   if(Later(EKind(K)))bLater&=Marks==0&&Earliest(EKind(K),EStage::Outline,G)==0&&Earliest(EKind(K),EStage::Habits,G,60)==0&&Earliest(EKind(K),EStage::Outline,G,60)>30
+    &&Earliest(EKind(K),EStage::Marks,G,60)==Earliest(EKind(K),EStage::Outline,G,60)+1;
+   else if(StopsAtMarks(EKind(K)))bFar&=Habits==0&&Marks>0;
   }
   bool bWeek4=true;for(const EKind Near:{Small,Low,Tall}){const int32 H=Earliest(Near,EStage::Habits,G);bWeek4&=H>7&&H<=30;}
-  Check(bWeek1&&bWeek4&&bFar&&FirstMarks<=14&&Earliest(EKind::None,EStage::Outline,G)==0,*FString::Printf(TEXT("slice 2: pacing (standard gates): no HABITS in week 1, the near three can by week 4, the far two stop at MARKS, the first MARKS by night %d"),FirstMarks));
+  Check(bWeek1&&bWeek4&&bFar&&bLater&&FirstMarks<=14&&Earliest(EKind::None,EStage::Outline,G)==0&&Earliest(EKind::Visor,EStage::Marks,G,60)==G.Visor+1,
+   *FString::Printf(TEXT("slice 2: pacing (standard gates): no HABITS in week 1, the near three can by week 4, the far two stop at MARKS, the first MARKS by night %d; the five after the month only after it, and stop at MARKS"),FirstMarks));
  }
  {
   FFile Unnamed;Unnamed.Stage=StageWord(EStage::Habits);Unnamed.Boxes.SetNum(TypeN);
@@ -1588,6 +1931,11 @@ bool SelfTest(TArray<FString>& Lines)
   FFile Done=Unnamed;Done.bFiled=true;
   Check(Sheet(Done,TArray<FString>()).Contains(TEXT("FILED UNDER ITS NAME AT HABITS. IT GOES TO DR. WARD'S REVIEW."))&&FiledWords().Contains(TEXT("DR. WARD'S REVIEW"))&&!FiledWords().Contains(TEXT("COUNT")),
    TEXT("review (felt): a file filed says, on its sheet and on the slip, that it goes to Dr. Ward's review, and never whether it counts"));
+  // DOSSIER-23-20261122: s47.dossier.WardCount 0, her review counts nothing filed: the sheet and the slip say the filing only
+  const FString DoneNoWard=Sheet(Done,TArray<FString>(),true,true,false);
+  Check(DoneNoWard.Contains(TEXT("FILED UNDER ITS NAME AT HABITS.\n"))&&!DoneNoWard.Contains(TEXT("DR. WARD"))&&FiledWords(false)==TEXT("FILED UNDER ITS NAME.")
+   &&Sheet(Done,TArray<FString>(),false,true,false).Contains(TEXT("FILED UNDER ITS NAME AT HABITS.\n"))&&Sheet(Done,TArray<FString>(),true,false,false).Contains(TEXT("FILED UNDER ITS NAME AT HABITS.\n")),
+   TEXT("DOSSIER-23: with Dr. Ward's count off (s47.dossier.WardCount 0) a file filed says on its sheet and its slip that it is filed under its name, and nothing of her review"));
   Check(Here.Contains(TEXT(" HERE FILES IT."))&&!Away.Contains(TEXT(" HERE "))&&Away.Contains(TEXT("AT THE BINDER IN THE RECORDS ROOM")),
    TEXT("review: a file at HABITS with no name says where a name files it: here at the binder, or on the reading copy, at the binder in the records room"));
  }
@@ -1727,7 +2075,10 @@ bool SelfTest(TArray<FString>& Lines)
   const auto Printed=[&F](const TCHAR* Sign){F.Boxes[int32(EType::Ground)].bFilled=true;F.Boxes[int32(EType::Ground)].Sign=Sign;return PrintsOf(F);};
   const bool bBuilds=SketchOf(FFile())==ESketch::None&&Shaped(TEXT("small"))==ESketch::Small&&Shaped(TEXT("low"))==ESketch::Low&&Shaped(TEXT("tall"))==ESketch::Tall&&Shaped(TEXT("shines"))==ESketch::Point
    &&Shaped(TEXT("still"))==ESketch::Outline&&Shaped(TEXT("x"))==ESketch::None;
-  const bool bPrints=PrintsOf(FFile())==0&&Printed(TEXT("bare"))==1&&Printed(TEXT("fours"))==2&&Printed(TEXT("stride"))==3;
+  const bool bPrints=PrintsOf(FFile())==0&&Printed(TEXT("bare"))==1&&Printed(TEXT("fours"))==2&&Printed(TEXT("stride"))==3
+   // SCEN-DOSSIER-JN-20261122: the five after the month by the same rough builds; only the haul road's prints are prints to sketch
+   &&Shaped(TEXT("visor"))==ESketch::Small&&Shaped(TEXT("folds"))==ESketch::Small&&Shaped(TEXT("ears"))==ESketch::Small&&Shaped(TEXT("flat"))==ESketch::Small&&Shaped(TEXT("collar"))==ESketch::Tall
+   &&Printed(TEXT("broad"))==1&&Printed(TEXT("square"))==0&&Printed(TEXT("palms"))==0&&Printed(TEXT("toes"))==0&&Printed(TEXT("line"))==0;
   FS47Dossier D;D.Tag(TEXT("sk-a"),Low,Shape,2,1);D.Tag(TEXT("sk-b"),Low,Ground,2,1);D.Tag(TEXT("sk-c"),Shining,Shape,5,3);
   const TArray<FFile> Files=D.Files();
   Check(bBuilds&&bPrints&&Files.Num()==2&&SketchOf(Files[0])==ESketch::Low&&PrintsOf(Files[0])==2&&Files[0].Hours==TArray<int32>{1}&&SketchOf(Files[1])==ESketch::Point&&PrintsOf(Files[1])==0,
@@ -1773,6 +2124,104 @@ bool SelfTest(TArray<FString>& Lines)
   const S47J::FObj OlderOut=Older.Save();const S47J::FObj OlderTag=S47J::Obj(S47J::Obj(OlderOut,TEXT("tags")),TEXT("strange.pale.n2"));
   const bool bOlder=Older.Files().Num()==1&&Older.Files()[0].Photos.Num()==1&&!OlderOut->HasField(TEXT("lost"))&&OlderTag.IsValid()&&!OlderTag->HasField(TEXT("s"))&&Older.SourcesOfFile(1).IsEmpty();
   Check(bSet&&bSources&&bLost&&bSeen&&bBack&&bAgain&&bSheet&&bOlder,TEXT("trinn 3: a find keeps the source it was got at, a file lists its sources and prints one entry each; a photograph lost in the light is seen, not on film; all optional in the save"));
+ }
+ { // SCEN-DOSSIER-JN-20261122: the five after the month, each in a file of its own, at MARKS and no further; kept across a Continue
+  FS47Dossier D;const FVector2D Tank(-265,1010),Pullout(-40,2900);
+  const EKind Jv=EKind::Visor,Kc=EKind::Claws,Nh=EKind::Haul;
+  // the grade's night: what was seen and taped, and the four holes it left (logged for the night it stood)
+  const bool bGrade=D.Tag(TEXT("grade_man_d31"),Jv,Shape,31,23,&Tank)&&D.Tag(TEXT("grade_tape_d31"),Jv,Tape,31,23,&Tank)&&D.Tag(TEXT("grade_holes_d31"),Jv,Ground,31,9,&Tank)
+   &&D.Files().Num()==1&&D.StageOfFile(1)==EStage::Outline&&!D.Tag(TEXT("grade_lamp_d31"),Jv,Lamp,31);
+  // the same water, the same night: the clawed one's hand print and a small one's shape there each open a file of their own
+  const bool bApart=D.Tag(TEXT("pump_hand"),Kc,Ground,31,23,&Tank)&&D.Tag(TEXT("j-small"),Small,Shape,31,23,&Tank)&&D.FileOf(TEXT("pump_hand"))==2&&D.FileOf(TEXT("j-small"))==3
+   &&D.Beside().IsEmpty()&&D.NumberOf(Jv)==1&&D.NumberOf(Kc)==2;
+  // seen again another night: MARKS, and the counter over the holes after it changes nothing: it stops there, named or not
+  D.Tag(TEXT("grade_man_d33"),Jv,Shape,33,0,&Tank);
+  const bool bMarks=D.StageOfFile(1)==EStage::Marks&&D.Grant(Jv,33)&&D.ExtraState(Jv)==1&&D.Files()[0].Next==NextOpen&&D.Files()[0].Gave==GaveExtraOpen;
+  D.Tag(TEXT("grade_geiger_d31"),Jv,Geiger,31,9,&Tank);
+  D.SetName(1,TEXT("Dark visor, four holes"),34);
+  const bool bStops=D.StageOfFile(1)==EStage::Marks&&!D.Filed(1)&&D.KindsFiled()==0&&D.Files()[0].Boxes[int32(Geiger)].Note==Note(Jv,Geiger)&&Suggest(D.Files()[0])==TEXT("Dark visor, four holes")
+   &&SketchOf(D.Files()[0])==ESketch::Small&&Earliest(Jv,EStage::Habits,FGates{},60)==0;
+  // the camera's own claim of the one on the haul road: its own file, on film
+  EKind Got=EKind::None;int32 OnNight=0;
+  const bool bClaim=ClaimKind(TEXT("strange.haul.n36"),Got,OnNight)&&Got==Nh&&D.Tag(TEXT("strange.haul.n36"),Got,Shape,OnNight,1,&Pullout)&&D.FileOf(TEXT("strange.haul.n36"))==4
+   &&D.Files()[3].Boxes[int32(Shape)].How==HowFilm&&D.Files()[3].Photos==TArray<FString>{TEXT("strange.haul.n36")}&&D.Tag(TEXT("haulroad_prints_d36"),Nh,Ground,36,2,&Pullout)&&D.FileOf(TEXT("haulroad_prints_d36"))==4;
+  // the save: by id, and back the same; a Continue keeps the files, the stage, the name and the bearing
+  const S47J::FObj Record=S47J::Read(S47J::Write(D.Save()));
+  FS47Dossier Back;Back.Load(Record);
+  const bool bKept=S47J::Strs(Record,TEXT("order"))==TArray<FString>{TEXT("visor"),TEXT("claws"),TEXT("roswell"),TEXT("haul")}&&S47J::Str(S47J::Obj(S47J::Obj(Record,TEXT("tags")),TEXT("pump_hand")),TEXT("k"))==TEXT("claws")
+   &&S47J::Int(S47J::Obj(Record,TEXT("extra")),TEXT("visor"))==33&&S47J::Write(Back.Save())==S47J::Write(D.Save())&&Back.StageOfFile(1)==EStage::Marks&&Back.NameOf(1)==D.NameOf(1)&&Back.FileOf(TEXT("haulroad_prints_d36"))==4;
+  // the stamp, the sheet and every word: no working name, nothing that says what it is
+  const FString Typed=Sheet(Back.Files()[0],TArray<FString>());
+  const bool bWords=Typed.Contains(NextOpen)&&Typed.Contains(Note(Jv,Ground))&&!Typed.Contains(NextStops)&&S47Script::LintText(Typed).IsEmpty()&&!S47Marginalia::NamesKind(Typed)&&LintWords(TArray<FString>{Typed}).IsEmpty()
+   &&StampOf(Back.TitleOf(4),Ground,false,false,EStage::NoFile)==TEXT("UNKNOWN 4 / GROUND.");
+  Check(bGrade&&bApart&&bMarks&&bStops&&bClaim&&bKept&&bWords,TEXT("SCEN-DOSSIER-JN: each of the five after the month has its own file, apart from the others got at the same place and night; it stops at MARKS (its bearing given, never HABITS or Dr. Ward's count) and is kept across a Continue"));
+ }
+ { // DOSSIER-23-20261122: the loud stamp says the tie and the filing, never more; off, the stamp as it was
+  const FString Plain=Stamp(3,Tape,false,false,EStage::Marks);
+  const TArray<FString> Named={Titled(1,TEXT("Big head"))};
+  const FString Loud=LoudStampOf(Plain,Named,true,true);
+  Check(Plain==TEXT("UNKNOWN 3 / TAPE. The file is at MARKS now.")&&LoudStampOf(Plain,Named,true,false)==Plain&&LoudStampOf(Plain,TArray<FString>(),false,true)==Plain
+   &&LoudStampOf(Plain,Named,false,true)==Plain+TEXT(" Kept beside UNKNOWN 1 (Big head) now.")&&LoudStampOf(Plain,TArray<FString>(),true,true)==Plain+FiledStamp()
+   &&Loud==Plain+TEXT(" Kept beside UNKNOWN 1 (Big head) now.")+FiledStamp()&&LoudStampOf(FString(),Named,true,true).IsEmpty()&&LintWords(TArray<FString>{Loud}).IsEmpty(),
+   TEXT("DOSSIER-23: the loud stamp adds only that the file was put beside another (by its title) and that a named file was filed, in plain words; 0 gives the stamp as before"));
+  // s47.dossier.WardCount 0: the filing is stamped, without her review (it counts nothing then); LoudStamp 0 as before either way
+  Check(FiledStamp(false)==TEXT(" Filed under its name.")&&LoudStampOf(Plain,TArray<FString>(),true,true,false)==Plain+TEXT(" Filed under its name.")
+   &&LoudStampOf(Plain,Named,true,true,false)==Plain+TEXT(" Kept beside UNKNOWN 1 (Big head) now. Filed under its name.")&&LoudStampOf(Plain,Named,true,false,false)==Plain
+   &&LoudStampOf(Plain,Named,false,true,false)==LoudStampOf(Plain,Named,false,true,true)&&FiledStamp(true).Contains(TEXT("Dr. Ward's review")),
+   TEXT("DOSSIER-23: with Dr. Ward's count off (s47.dossier.WardCount 0) the stamp says a named file is filed, and nothing of her review"));
+  // a sheet at HABITS says that a name files it only while naming is on; one filed says so either way
+  FFile AtHabits;AtHabits.Title=Titled(1,FString());AtHabits.Named=AtHabits.Title;AtHabits.Stage=StageWord(EStage::Habits);AtHabits.Boxes.SetNum(TypeN);
+  const bool bSheetOn=Sheet(AtHabits,TArray<FString>(),true,true).Contains(Slice3::SheetUnnamed)&&!Sheet(AtHabits,TArray<FString>(),true,false).Contains(Slice3::SheetUnnamed)
+   &&!Sheet(AtHabits,TArray<FString>(),false,false).Contains(Slice3::SheetUnnamedAway);
+  AtHabits.bFiled=true;AtHabits.Name=TEXT("Big head");
+  Check(bSheetOn&&Sheet(AtHabits,TArray<FString>(),true,false).Contains(Slice3::SheetFiled),TEXT("DOSSIER-23: with naming off (s47.dossier.Naming 0) no sheet says a name would file it; a file already filed still says it goes to Dr. Ward"));
+ }
+ { // DOSSIER-23-20261122: the check of the files as they stand (F10 "Dossier: check the files now (M3)")
+  FS47Dossier Au;
+  for(int32 Night=2;Night<=4;++Night)for(const EType T:{Shape,Night==2?Ground:Night==3?Tape:Lamp})Au.Tag(FString::Printf(TEXT("au-%d-%d"),Night,int32(T)),Small,T,Night,2);
+  Au.Tag(TEXT("au-low"),Low,Shape,4,1);Au.Tag(TEXT("au-low2"),Low,Ground,4,1);Au.Tag(TEXT("au-low3"),Low,Tape,4,1);
+  Au.Tag(TEXT("au-far"),Silver,Shape,3,1);Au.Tag(TEXT("au-later"),EKind::Visor,Shape,31,23);
+  const bool bBuilt=Au.Files().Num()==4&&Au.StageOfFile(1)==EStage::Habits&&Au.SetName(1,TEXT("Big head"),4)&&Au.Filed(1)&&!Au.Paid(1);
+  TArray<FString> Said;
+  const int32 UnpaidOn=Au.Audit(Said,true),UnpaidOff=Au.Audit(Said,false);
+  Au.MarkPaid(1);
+  Said.Reset();
+  const int32 Clean=Au.Audit(Said,true);const int32 CleanLines=Said.Num();
+  bool bAllPass=true;for(const FString& Line:Said)bAllPass&=Line.StartsWith(TEXT("PASS dossier check: "));
+  // filed as one with the low one (a wrong one): still sound, its stage from what agrees, not FILED any more; out again: sound
+  const bool bMerged=Au.Merge(1,2,5)&&!Au.Filed(1)&&Au.WrongMerge(1);
+  Said.Reset();const int32 AfterMerge=Au.Audit(Said,true);
+  const bool bOut=Au.TakeOut(1,2,5)&&Au.Filed(1);
+  Said.Reset();const int32 AfterOut=Au.Audit(Said,true);
+  Check(bBuilt&&UnpaidOn==1&&UnpaidOff==0&&Clean==0&&CleanLines==7&&bAllPass&&bMerged&&AfterMerge==0&&bOut&&AfterOut==0,
+   *FString::Printf(TEXT("DOSSIER-23: the check of the files finds a FILED file not yet paid (%d with the allowance on, %d off), passes all seven lines once it is (%d, %d lines), and stays sound filed as one wrongly (%d) and taken out again (%d)"),
+    UnpaidOn,UnpaidOff,Clean,CleanLines,AfterMerge,AfterOut));
+ }
+ { // STUDY-20261205 (N-74): UNKNOWN 0, in named parts
+  const auto One=[](EStudy K,int32 Night){FStudy S;S.Kind=K;S.Night=Night;S.Clock=(Night-1)*86400.+23*3600.;return S;};
+  const TArray<FStudy> ThreeOne={One(EStudy::Lamp,16),One(EStudy::Route,16),One(EStudy::Mark,16)};
+  const TArray<FStudy> ThreeTwo={One(EStudy::Lamp,16),One(EStudy::Lamp,16),One(EStudy::Lamp,17)};
+  const TArray<FStudy> TwoTwo={One(EStudy::Lamp,16),One(EStudy::Route,17),One(EStudy::Route,17)};
+  const TArray<FStudy> FourNoLamp={One(EStudy::Route,15),One(EStudy::Mark,16),One(EStudy::Notes,17),One(EStudy::Fix,17)};
+  const TArray<FStudy> FourLamp={One(EStudy::Lamp,15),One(EStudy::Mark,16),One(EStudy::Notes,17),One(EStudy::Fix,17)};
+  const TArray<FStudy> TwoOnly={One(EStudy::Lamp,15),One(EStudy::Route,16)};
+  Check(YouStage(ThreeOne)==EStage::NoFile&&YouStage(TwoOnly)==EStage::NoFile&&YouStage(TArray<FStudy>())==EStage::NoFile,TEXT("N-74 UNKNOWN 0 (1): three entries from one night, or two entries, give no file"));
+  Check(YouStage(ThreeTwo)==EStage::Outline&&YouStage(TwoTwo)==EStage::Marks,TEXT("N-74 UNKNOWN 0 (2): three entries from two nights give OUTLINE, two kinds from two nights MARKS"));
+  Check(YouStage(FourNoLamp)==EStage::Marks&&YouStage(FourLamp)==EStage::Habits,TEXT("N-74 UNKNOWN 0 (3): four kinds from three nights give MARKS without the lamp and HABITS with it (the player's own rule)"));
+  const FString Bad=LintWords(YouWords());
+  Check(Bad.IsEmpty(),*(FString(TEXT("N-74 UNKNOWN 0 (4): every sheet passes LintWords: no 47, none of Freeform's banned words"))+(Bad.IsEmpty()?FString():TEXT(" | ")+Bad.Left(300))));
+  const FString Habits=YouSheet(FourLamp),Marks=YouSheet(FourNoLamp);
+  Check(Habits.Contains(TEXT("FILED. COPY 2 TO ROUTING 7."))&&!Marks.Contains(TEXT("ROUTING"))&&Habits.Contains(TEXT("STAGE     HABITS"))&&Marks.Contains(TEXT("STAGE     MARKS"))&&!Habits.Contains(TEXT("DR. WARD")),
+   TEXT("N-74 UNKNOWN 0 (5): HABITS is typed FILED. COPY 2 TO ROUTING 7. in place of the player's own filing line; MARKS is not"));
+  FStudy At=One(EStudy::Lamp,16);At.bAt=true;At.Num=11;At.RoadX=S47Geo::SARO_IN_ROAD.X+FMath::Sin(FMath::DegreesToRadians(254.))*3200.;At.RoadZ=S47Geo::SARO_IN_ROAD.Z-FMath::Cos(FMath::DegreesToRadians(254.))*3200.;
+  FStudy At47=At;At47.RoadX=S47Geo::SARO_IN_ROAD.X+FMath::Sin(FMath::DegreesToRadians(47.))*3200.;At47.RoadZ=S47Geo::SARO_IN_ROAD.Z-FMath::Cos(FMath::DegreesToRadians(47.))*3200.;
+  const FString Sheet16=YouSheet({At,One(EStudy::Route,17),One(EStudy::Route,17)});
+  Check(YouAt(At)==TEXT("3.2 KM AT 254")&&YouAt(At47)==TEXT("3.2 KM AT 048")&&Sheet16.Contains(TEXT("KEEPS A LIGHT, STANDS STILL 11 MINUTES / NIGHT 16 / 3.2 KM AT 254"))&&Sheet16.Contains(TEXT("WHERE     3.2 KM AT 254 (1)")),
+   *FString::Printf(TEXT("N-74 UNKNOWN 0 (6): the lamp's box is typed with the minutes, the night, the km and the bearing from SARO (047 is typed 048) [%s]"),*YouAt(At47)));
+  TArray<FStudy> Places={One(EStudy::Lamp,15),One(EStudy::Route,16),One(EStudy::Mark,17),One(EStudy::Fix,18)};
+  Places[0].Place=TEXT("the windmill");Places[1].Place=TEXT("the windmill");Places[2].Place=TEXT("Saucer Rock");Places[3].Place=TEXT("the dry wash");
+  const TArray<FString> W=YouWhere(Places);
+  Check(W.Num()==2&&W[0]==TEXT("THE WINDMILL (2)")&&W[1]==TEXT("THE DRY WASH (1)"),TEXT("N-74 UNKNOWN 0 (7): WHERE lists the places with the most entries first, and a place whose name fails the words (no place kept) is left out"));
  }
  return bOk;
 }

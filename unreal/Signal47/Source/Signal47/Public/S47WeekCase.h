@@ -6,21 +6,19 @@ class US47Main;
 class AS47Walker;
 struct FS47View;
 class FS47ShedGlow;
+class FS47CaseEndBeat;
 
 // WEEKLY-CASE-20261109, week one, "the shed" (Docs/Research/Gameplay/UKESAKER_2026-11-09.md, patch 1 of 6: the owner, the gate and way
-// out A). Freeform only. One authored case a week; the first comes two nights after the first big night (FS47Happenings::BigPlan: the
-// second or third night, so this is the fourth or fifth), after two in the morning, at the Alderete place's feed shed. Tom has not yet
-// answered the document's three questions; until he does, its defaults hold: nights four to five, a shadow and fingers before a whole
-// arm, and the truck's cab is safe in week one.
+// out A). Freeform only. With the story spine the first case is at Alderete's feed shed on night 5, after 02:00. The day 4 hook
+// sends the player to the locked shed in daylight. A case already heard or entered on the old schedule keeps its saved night.
 //
-//   Hook    the morning after the big night, from half past eight, Dale on the walkie: something on the farm's bearing has been
-//           chewing his signal, tomorrow night he thinks (his slip by the phone without a set to hear him).
+//   Hook    day 4 with the story spine, otherwise the morning after the big night. From 08:30, Dale on the walkie or a slip by the phone.
 //   Day     the case's own day, until ten to two that night (the shed by daylight is patch 2); the case's own evening, the night's
 //           one bearing slip points at the farm (FS47Places::PointAt, the Director's one pointing-out a night).
 //   Night   from 01:50: Dale, "It's there again. Same bearing." The case waits for the player to come to the farm after two.
 //   Phase1  on arrival after two, at least four minutes: look round, knock. Without a knock the next phase comes by itself.
 //   Phase2  it wants out: about a minute and a half, the light from inside and the kicks.
-//   Phase3  the breach and the search: at most three minutes (the searcher is patch 4).
+//   Phase3  the breach and the search: at most three minutes (patch 4's searcher, S47FarmHides.h: ninety seconds or four looks).
 //   Out     the case's ground is let go; what it leaves waits for the morning, or for SARO.
 //   Done    over for this game.
 //
@@ -48,6 +46,7 @@ public:
  // The night of the hour (FS47Happenings::NightHour: 8 to 32, past midnight 24 and over).
  static constexpr double DaleHookAt=8.5,DaleHookUntil=18.,SlipFrom=19.,SlipUntil=25.5,NightCallAt=25.+50./60.,NightCallUntil=26.5;
  static constexpr double ArriveFrom=26.,ArriveBy=28.,LastHour=29.;
+ static constexpr int32 StoryCaseNight=5;
  // Story's dark minute, and the first minute after it the escalation may start in.
  static constexpr double StoryFrom=26.+20./60.,StoryTo=26.+40./60.,AfterStory=26.+41./60.;
  // Seconds of play (at the night's pace), from the arrival.
@@ -63,6 +62,7 @@ public:
   // WEEK3-CASE-20261117 (S47WeekCasePost.h): the same machine run again in week three at another place, with its own hours: Dale's
   // call, its window and the first hour it may begin on arrival. The shed keeps these.
   double CallAt=NightCallAt,CallUntil=NightCallUntil,ArriveAt=ArriveFrom;
+  bool bStorySchedule=false;
  };
  // From the seed and the big night's night: two nights after it; none when the big night has not come or never will.
  static FPlan PlanFor(int32 Seed,int32 BigNight);
@@ -77,6 +77,13 @@ public:
   int32 CaseNight=0;
   double Age=0,CaseAge=0;  // seconds of play in this phase, and since the arrival
   bool bDaleHook=false,bSlip=false,bNightCall=false,bMorning=false; // what has been said or given (the world's part done)
+  bool bDayPrepared=false;  // tried the padlock during the story's day 4 visit
+  // TOM-1127-22 (s47.spine.Week1b, S47SpineWeek1.h): night 4's 02:14 line on the OPS printer: printed, with the player at SARO when
+  // it printed, and read (saved "log214", "log214desk", "log214read")
+  bool bLogPrinted=false,bLogAtDesk=false,bLogRead=false;
+  // ANCHOR-SARO-MORE-20261203 (S47SaroAnchors::HoldDishAct, saro:ctrl_window): the 02:14 drives printed but held for the view (at most
+  // 20 s); saved ("log214held", only while held) so a Continue in the hold runs them (or holds them again) instead of losing them
+  bool bLogDrivesHeld=false;
   bool bSettled=true;      // Out: the outcome is final (false while the player is still at the farm after the search)
   bool bForced=false;      // F10's: the hours do not hold it back
   bool bHeldForStory=false;
@@ -88,7 +95,7 @@ public:
  static constexpr int32 BrokenNights=6;
  // Patch 2: the door as the case has it now (open before its day, locked from its day to the breach, broken the rest of the week),
  // and what is going on behind it (rattling in phase one, kicks in phase two).
- static FS47FarmShedDoor::EState DoorFor(const FState& S,int32 Night);
+ static FS47FarmShedDoor::EState DoorFor(const FState& S,int32 Night,bool bStorySchedule=false);
  static FS47FarmShedDoor::EMood MoodFor(EPhase P);
  struct FIn
  {
@@ -109,6 +116,9 @@ public:
   // is in, a plain reserve does (ReserveSearcher): in the shed until the breach, then to the truck after a turn of its key.
   bool bSearcherNear=false;
   double SearcherDist=1e4; // metres from the truck to it
+  // PLAN-CHECK-1 (patch 4, s47.week.Searcher): the searcher gave up (ninety seconds or four looks) and is back in the shed: phase three
+  // ends as the search's cap does (C, settled by how the player leaves).
+  bool bSearchGaveUp=false;
  };
  struct FOut
  {
@@ -169,6 +179,32 @@ public:
  static constexpr double ReserveCome=9.,ReserveStay=25.;
  // The thoughts (FS47Thoughts, US47UI::Thought): the two at the door, the help if stuck, the key held.
  static const TCHAR* ThoughtLocked();
+ // PLAY-1126-06 (Tom 26 Nov: left the farm before two on the case's night and missed the shed; s47.week.LeaveEarlyThought 1): leaving
+ // the farm on the case's night before it can begin, one thought says when it comes.
+ static const TCHAR* ThoughtLeftEarly();
+ static bool LeaveEarlyOn();
+ static bool OutcomeTracesOn(); // TOM-1127-02 / T13b
+ // TOM-1127-02 (Tom 27 Nov: «Saker må få tydelig slutning»; s47.case.Endings 1, 0 as before): when a week case's morning is done (his
+ // voiced morning on the walkie, or his slip by the phone: the closing line), the case closes in words the player keeps: a toast, a
+ // notebook page with what was concluded and what it means, and one consequence through what is there already: field pay (B, C),
+ // their attention (C, D), a telex from Dr. Ward's office (E). A keeps its own: no pay, nothing for Ward, the faint record in case 8.
+ static bool EndingsOn();
+ struct FEnding
+ {
+  FString Concluded,Means,Short; // Short: the toast's few words (CASE CLOSED: under about 60 characters)
+  int32 Pay=0;           // field pay, through FS47FreeformSession::EarnSide (under the week's allowance)
+  double Attention=0;    // points to FS47Attention's one number (D: less in week three, so it cannot cross a tier by itself)
+  bool bWardTelex=false; // Dr. Ward's office asks for the missing hours (FS47FreeformSession::QueueTelex)
+  bool bNoPay=false;     // A: the consequence is that nothing is paid or counted
+ };
+ // Pure: Place is the place's name in a sentence ("the Alderete feed shed"). None: empty.
+ static FEnding EndingFor(EOutcome O,const FString& Place,bool bPost=false);
+ static FString EndingPage(const FString& Title,int32 Night,const FEnding& E,bool bTelexFull=false);
+ static FString EndingToast(const FEnding& E);
+ static FString WardTelexPage(int32 Night);
+ static FString WardTelexBody(int32 Night);
+ // The world's part (both week cases' MorningDone): the page, the consequence and the toast. Key: "shed" or "post" (the page's id).
+ static void CloseCase(US47Main* Main,EOutcome O,int32 Night,const FString& Title,const FString& Place,const TCHAR* Key);
  static const TCHAR* ThoughtLockedIn();
  static const TCHAR* ThoughtStuck();
  static const TCHAR* ThoughtHeld();
@@ -209,13 +245,33 @@ public:
  EPhase Phase() const{return S.Phase;}
  EOutcome Outcome() const{return S.Outcome;}
  int32 CaseNight() const{return S.CaseNight;}
+ // Upcoming scheduled shed arrival, with travel time and a margin from SARO. Negative when its card does not apply.
+ bool RestWindow(double& OpensAt,double& ClosesAt) const;
+ bool DayPreparationOpen() const;
+ bool DayPrepared() const{return S.bDayPrepared;}
+ bool NightArrivalOpen() const;
+ // TOM-1127-22 (s47.spine.Week1b): night 4's row for TONIGHT/NOW (be at the desk by 02:10, then read the 02:14 line; empty: none), and
+ // the rest's wake for it at SARO (01:55 for 02:14; false: none).
+ FString ArrayLogRow() const;
+ bool ArrayLogWindow(double& OpensAt,double& ClosesAt) const;
+ // TOM-1127-22 review: the day's hook still to be said (the story's day 4), or Dale's lines of the case on the set now: others wait.
+ bool HookPending() const{return DayPreparationOpen()&&!S.bDaleHook;}
+ bool DaleTalking() const{return !DaleLines.IsEmpty();}
  FString StateText() const;
  double PhaseAge() const{return S.Age;}
  // Patch 3: the cab as the case has it (F10, the log).
  const FCab& CabNow() const{return Cab;}
  FString CabText() const;
  // Patch 4's searcher, when it is in: where it is from the truck (metres) and whether it is at the cab. Unset: the reserve.
+ // PLAN-CHECK-1 (s47.week.Searcher): set by the searcher's run (S47WeekCaseSearch.cpp) when phase three begins, unset when it ends.
  TFunction<bool(double& OutDist,bool& bOutNear)> SearcherFeed;
+ // PLAN-CHECK-1 (patch 4): the searcher (S47FarmHides.h). The camera's flash fired at Eye facing Yaw: a loud sound where the player is
+ // for it, and with it in the frame and a clear line, the better find (a record). True: it saw the flash.
+ bool FlashSeen(const FVector& Eye,double Yaw);
+ bool SearchGaveUp() const;
+ FString SearchText() const;
+ // The farm's hiding places as the searcher has them tonight (F10 «show hiding places»): where each is and how far from the player.
+ FString HidesText() const;
  // The last sound the player made at the farm that something could go to (the truck's starter, the door), area metres, and when
  // (FPlatformTime::Seconds; 0 none). Patch 4's searcher goes there first.
  FVector LastSoundAt() const{return SoundAt;}
@@ -225,6 +281,9 @@ public:
  const FS47ShedGlow* GlowNow() const{return GlowObj.Get();}
  // Where the shed's door is, in the area's terms (SARO's).
  static FVector ShedDoor();
+ // WEEKCASE-E-20261127: the case's own place, for FS47Taken::CaseTakeHere: At (X,Z of the player, or the truck if driving) within FarmReach of the shed's door.
+ static bool WithinSite(const FVector& At);
+ bool PlayerAtSite(const US47Main* Main) const;
  static FVector2D ShedRoad();
  // Within this of the shed is at the farm.
  static constexpr double FarmReach=60.;
@@ -233,7 +292,6 @@ public:
  // The truck held dead (Trouble's Release on every way out).
  void HoldStall();
  // The view held (the walker's CameraOverride, given back on every way out, as FS47ArrayShot does).
- void HookCamera(TFunction<bool(double,FS47View&)> Frame);
  // Whatever else is drawn for it (the figures): put away on every way out.
  void OnClean(TFunction<void()> Fn){Cleanups.Add(MoveTemp(Fn));}
  void Clean(const TCHAR* Why);
@@ -243,6 +301,14 @@ public:
  bool DevStart(FString& Why);
  // Way out A, settled, with its morning due at the next morning.
  bool DevForceA(FString& Why);
+ // WEEKPATCH5-20261202 (UKESAKER patch 5, F10 «force B/C/D/E → morning»): any way out, settled, as the real one leaves the case when it
+ // is settled (Out, the door broken), so that its morning (the traces, the morning's lines, the case's close) runs its own path: A the
+ // next morning from half past eight, B to E on coming back to SARO.
+ bool DevForce(EOutcome O,FString& Why);
+ // Pure: the state a settled way out leaves (StepState's Over, settled): the case's night, the hooks said, F10's mark.
+ static FState DevOutState(EOutcome O,int32 CaseNight);
+ // Pure: the case's night a forced way out is for, at this clock (the night before this morning, to noon; tonight otherwise).
+ static int32 DevCaseNight(double Clock);
  // Over at once and cleaned up; the case as it was before F10 touched it.
  void DevStop();
  // On the ground already (DevStart and at the shed): to this phase now, its age from zero (patch 2: phase two's light and kicks,
@@ -255,12 +321,22 @@ public:
  bool DevStall(FString& Why);
  bool DevTurnKey(FString& Why);
  bool DevCatch(FString& Why);
+ // PLAN-CHECK-1 (patch 4): phase three now, its searcher going first to the truck (bTruck: the last sound a turn of its key there) or
+ // from the door (no sound: straight to the hiding places).
+ bool DevSearchFrom(bool bTruck,FString& Why);
  // Where the truck dies on the yard (area metres) and which way it faces there (the drive's heading).
  static FVector CabYard();
  bool DevTouched() const{return bDevBefore;}
+ static bool SearchSelfTest(TArray<FString>& Lines);
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
+ FPlan CurrentPlan() const;
+ void StepArrayLog(const FPlan& P);
+ void NudgeArray(); // TOM-1127-22 (s47.spine.Week1b): the drives' three seconds at 02:14, the dishes a few degrees toward the shed
+ void CircleShed();
+ double ShedAz() const;
+ static FPlan PlanForState(int32 Seed,int32 BigNight,const FState& State,bool bStorySchedule);
  FState S;
  FState DevBefore;bool bDevBefore=false;
  TSharedPtr<uint8> Alive=MakeShared<uint8>(0);
@@ -281,6 +357,9 @@ private:
  bool bRhythmBegan=false,bScriptsHeld=false;
  TSharedPtr<FS47FarmShedDoor> DoorObj;
  TSharedPtr<FS47ShedGlow> GlowObj;
+ // TOM-1127-02 (s47.case.Endings2): what the case ended with, lying at the shed by day after its morning (S47CaseEndBeat.h).
+ TSharedPtr<FS47CaseEndBeat> EndBeat;
+ void StepEndBeat(double Dt);
  bool bShedFresh=true;
  // Patch 3: the cab.
  FCab Cab;
@@ -290,7 +369,15 @@ private:
  TWeakObjectPtr<class USpotLightComponent> Sweep;
  bool bThoughtLocked=false,bThoughtHeld=false;double NearDoorFor=0;
  bool bHailed=false,bHelpSaid=false;
+ bool bWasAtFarm=false;int32 LeftEarlyNight=0; // PLAY-1126-06
  void StepCab(double Dt);
+ // PLAN-CHECK-1 (patch 4): the searcher's run in the world (S47WeekCaseSearch.cpp): its brain, body, light and senses.
+ struct FSearchRun;
+ TSharedPtr<FSearchRun> Search;
+ void StepSearch(double Dt);
+ void StartSearch();
+ void StopSearch();
+ bool BuildHides(TArray<FVector>& Points,TArray<FVector>& Looks,TArray<FString>& Labels,FString* Log) const;
  void ReadSearcher(const FVector& Truck,bool& bNear,double& Dist) const;
  void StepSweep(double Dt,bool bOn);
  void StopCab();

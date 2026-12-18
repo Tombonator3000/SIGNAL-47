@@ -1,6 +1,6 @@
 #pragma once
 class AS47Web;
-// MISSION-ALDERETE-20261115: opt-in -S47Freeform -S47MissionAldereteTest (with -S47FarmV2 for V2; without it the v1 house's ground floor).
+// MISSION-ALDERETE-20261115: opt-in -S47Freeform -S47MissionAldereteTest (V2 by default; with -S47FarmV2Off the v1 house's ground floor).
 // From the ordinary Freeform start (developer case 0, isolated /tmp UserDir, the first shift done, night 1 at 21:40) through «Signalet ved
 // Alderete»: route A (the windmill's second fix, the yard, the kitchen note, the house's window light, steps and voice, the barn from the
 // pasture fence, a photograph, the full report at SARO, the same photograph credited once), route B (the yard's blink straight to the barn,

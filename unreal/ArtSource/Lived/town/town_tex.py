@@ -4,7 +4,7 @@ RGBA 1024; U along the frontage, V out from the building (V=0 at the building)."
 import math,struct,sys,zlib
 from pathlib import Path
 import numpy as np
-OUT=Path(__file__).parent/'textures'
+OUT=Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).parent/'textures'
 def png(path,a):
     a=np.clip(a,0,1);a=(a*255+.5).astype(np.uint8);h,w=a.shape[:2];c=a.shape[2]
     raw=b''.join(b'\0'+a[y].tobytes() for y in range(h))
@@ -37,9 +37,29 @@ for _ in range(45):
         xi,yi=int(x)%n,int(y)%n;cr[yi,xi]=1;cr[(yi+1)%n,xi]=1;cr[yi,(xi+1)%n]=1;x+=math.cos(ang)*1.4;y+=math.sin(ang)*1.4;ang+=r.normal(0,.22)
 seal=np.maximum(cr,np.roll(cr,2,1)*.6);seal=np.maximum(seal,np.roll(seal,2,0)*.6)
 a=a*(1-seal[...,None]*.55)+np.array([.10,.09,.08])*(seal[...,None]*.55)
-for (x0,y0,x1,y1) in((.18,.25,.42,.48),(.58,.55,.86,.80)):
+a0=a.copy()
+PATCHES=((.18,.25,.42,.48),(.58,.55,.86,.80))
+for (x0,y0,x1,y1) in PATCHES:
     m=(u>x0)&(u<x1)&(v>y0)&(v<y1);a[m]=a[m]*.62+np.array([.11,.105,.10])*.38
 edgeA=np.clip((edge+.15*e1+.06*e2-.28)*5,0,1)
 a=a*edgeA[...,None]+np.array([.50,.46,.39])*(1-edgeA[...,None])
 png(OUT/'T_Lived_LotAsphalt_BC.png',np.concatenate([a,(mask*.95)[...,None]],2))
+# TOWN-LOOK5-20261119 (the rebuilt cinema's and sheriff's lots, S47TownRemodel MoveLot): the same old asphalt, but the two patches of
+# newer blacktop read as real repairs, not flat grey rectangles: a saw-cut outline that wanders a little, only a little darker
+# with the aggregate still showing through, a broken tar seam along the cut, sand blown over the edges and a few cracks carried on.
+# The original texture above is unchanged (the laundry's lot keeps it).
+w=a0.copy();sand=np.array([.50,.46,.39]);e4=noise(n,14,14,6);e5=noise(n,3,3,7)
+for k,(x0,y0,x1,y1) in enumerate(PATCHES):
+    d=np.minimum(np.minimum(u-x0,x1-u),np.minimum(v-y0,y1-v))       # inside distance (uv), negative outside
+    d=d+.0045*e4+.002*e2*(1 if k==0 else -1)+.0015*e5                   # a cut that wanders a little
+    inside=np.clip(d/.006+.5,0,1)**1.5                                   # ~6 px feather
+    tone=np.array([.165,.16,.152])
+    w=w*(1-.20*inside[...,None])+tone*(.10*inside[...,None])             # darker, aggregate kept
+    seam=np.clip(1-np.abs(d)/.0022,0,1)*np.clip((e5+.4)*1.2,0,1)          # broken tar line at the cut
+    w=w*(1-.32*seam[...,None])+np.array([.10,.09,.08])*(.32*seam[...,None])
+    drift=np.clip(1-np.abs(d+.004)/.02,0,1)*np.clip((e4*.8+e1*.5+.1)*1.4,0,1)  # sand over the edge, in drifts
+    w=w*(1-.45*drift[...,None])+sand*(.45*drift[...,None])
+w=w*(1-seal[...,None]*.25)+np.array([.10,.09,.08])*(seal[...,None]*.25*np.clip(e5,0,1)[...,None])
+w=w*edgeA[...,None]+sand*(1-edgeA[...,None])
+png(OUT/'T_Lived_LotAsphaltWorn_BC.png',np.concatenate([w,(mask*.95)[...,None]],2))
 print('town ok')

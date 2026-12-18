@@ -57,6 +57,15 @@ public:
 	// One cow (or -1 for none) stands quite still, head up, facing this place, instead of grazing or wandering.
 	void SetStare(int32 Cow, const FVector& TowardWorld);
 	int32 Starer() const { return Stare; }
+	// HIVE-NEXT-20261203 (s47.herd.Face; TOTAL-PAKKE.md 7.2, 7.4 point 3): all of them stand still at once, facing a place (Mode 1: the
+	// Hive's lure before its act) or with their backs to it (Mode -1: a cryptid's quiet near them). 0: as before. Fright comes first.
+	void SetFace(int32 Mode, const FVector& TowardWorld);
+	int32 FaceMode() const { return Face; }
+	static bool FaceOn();
+	// Pure: the way a cow at Body turns for Mode toward At (flat, unit; zero for none or no way).
+	static FVector FaceWay(int32 Mode, const FVector& Body, const FVector& At);
+	// Pure: what the herd does: fright first (none), then a cryptid's quiet (-1), then the Hive's lure ahead (1).
+	static int32 FaceFor(bool bOn, double AlarmK, bool bCryptidQuiet, bool bLureAhead);
 	// Freeform: one cow away for now (S47Herd::MISSING, the one with the machinery for it), -1 for all nine. Story's own
 	// count is never touched, and without this call Freeform's herd is whole, as it always was.
 	void SetAway(int32 Cow);
@@ -94,6 +103,7 @@ private:
 	FVector Way = FVector(0, 0, 1);         // herd-local: the one way they all walk while uneasy
 	double StepDt = 0;
 	int32 Stare = -1;
+	int32 Face = 0; FVector FaceAt = FVector::ZeroVector; TArray<FVector> FaceHold; // HIVE-NEXT-20261203 (herd-local)
 	FVector StareAt = FVector::ZeroVector, StareHold = FVector::ZeroVector; // herd-local
 	TArray<double> Yaws;
 	TArray<FVector> ColliderAt; // where its collider and handle stand, which follows it in steps

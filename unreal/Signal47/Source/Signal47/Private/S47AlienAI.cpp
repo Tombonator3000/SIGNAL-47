@@ -1,4 +1,6 @@
 #include "S47AlienAI.h"
+#include "S47Sneak.h"
+#include "S47TripoCreature.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -30,18 +32,6 @@ const S47AlienAI::FProfile& S47AlienAI::Profile(EKind K)
  return All[FMath::Clamp(int32(K), 0, int32(EKind::Num) - 1)];
 }
 
-S47AlienAI::EKind S47AlienAI::FromAlienKind(ES47AlienKind K)
-{
- switch (K)
- {
- case ES47AlienKind::Roswell: return EKind::Small;
- case ES47AlienKind::Tall: return EKind::Tall;
- case ES47AlienKind::Nordic: return EKind::Nordic;
- case ES47AlienKind::Cosmic: return EKind::Cosmic;
- default: return EKind::Pale;
- }
-}
-
 const TCHAR* S47AlienAI::KindName(EKind K) { return Profile(K).Name; }
 
 const TCHAR* S47AlienAI::StateName(EState S)
@@ -65,6 +55,45 @@ void S47AlienAI::Begin(FBrain& B, EKind K, int32 Serial, EUse Use)
  (void)K;
 }
 
+double S47AlienAI::SightRange(EKind K, const FSense& S)
+{
+ if (!S.bCanSee) return 0.;
+ const double Lit = FMath::Clamp(S.PlayerLit, 0., 1.);
+ const double Upright = Profile(K).SightM * FMath::Lerp(DarkSight, 1., Lit);
+ const double Low = S47Sneak::SightReach(S.PlayerLowness) / S47Sneak::SightReach(0.);
+ // A lamp makes low movement easier to see. Even with the INVASION gun lamp, the lower silhouette still matters.
+ return Upright * FMath::Lerp(Low, 1., Lit * .75);
+}
+
+bool S47AlienAI::Perceives(EKind K, const FSense& S)
+{
+ // As Think has it: the player seen (the lamp makes him plain, the dark hides him), a shot heard, a round taken.
+ const FProfile& P = Profile(K);
+ const double Sight = SightRange(K, S);
+ return S.Dist < Sight || (S.Noise > 0 && S.Dist < P.HearM * FMath::Clamp(S.Noise, 0., 1.)) || S.bStruck;
+}
+
+S47AlienAI::FSense S47AlienAI::InvasionTrueReading(const FSense& Real)
+{
+ // They came for him (Begin: aware from the start). Named, so that a search for the exception finds it here and only here.
+ return Real;
+}
+
+S47AlienAI::FSense S47AlienAI::Observed(FKnown& Mem, EKind K, const FSense& Real, const FVector2D& Body, const FVector2D& Player, double BodyYaw, EUse Use)
+{
+ // INVASION: they came for the player and know where he is (Begin), seen or not. The true reading, on purpose: the named exception.
+ if (Use == EUse::Invasion) return InvasionTrueReading(Real);
+ if (Perceives(K, Real)) { Mem.At = Player; Mem.bHas = true; return Real; }
+ // Freeform, and it neither sees nor hears the player now: it goes by where it last did, and cannot tell whether it is looked at.
+ // With nothing to go on yet, the player is nowhere (far off, the way it happens to face). The lamp on it (Light) it still feels.
+ FSense S = Real;
+ S.bCanSee = false; S.Noise = 0; S.PlayerLook = 0; S.bCover = false;
+ const FVector2D To = Mem.At - Body;
+ S.Dist = Mem.bHas ? To.Size() : 100.;
+ S.Face = Mem.bHas && S.Dist > .01 ? FMath::Atan2(To.Y, To.X) : BodyYaw;
+ return S;
+}
+
 S47AlienAI::FIntent S47AlienAI::Think(FBrain& B, EKind K, const FSense& S, EUse Use, double Dt)
 {
  using namespace S47AlienAILocal;
@@ -75,7 +104,7 @@ S47AlienAI::FIntent S47AlienAI::Think(FBrain& B, EKind K, const FSense& S, EUse 
  I.Heading = S.Face; I.Stand = P.Watch; I.Low = P.Low;
  if (B.State == EState::Dead) { I.Act = P.Death; return I; }
  // ---- what it perceives: the player seen (the lamp makes him plain, the dark hides him), a shot heard, a round taken ----
- const double Sight = S.bCanSee ? P.SightM * FMath::Lerp(DarkSight, 1., FMath::Clamp(S.PlayerLit, 0., 1.)) : 0.;
+ const double Sight = SightRange(K, S);
  const bool bSees = S.Dist < Sight, bHears = S.Noise > 0 && S.Dist < P.HearM * FMath::Clamp(S.Noise, 0., 1.);
  if (bSees || bHears || S.bStruck) B.Aware = FMath::Min(1., B.Aware + Dt * (bSees ? 1.2 : 0.) + (bHears ? .25 : 0.) + (S.bStruck ? 1. : 0.));
  else B.Aware = FMath::Max(0., B.Aware - Dt * .08);
@@ -305,6 +334,31 @@ S47AlienAI::FCollapse S47AlienAI::AfterClipAt(double T, double ClipSeconds)
  return C;
 }
 
+S47AlienAI::FCollapse S47AlienAI::CrumpleAt(double T, double Side)
+{
+ using namespace S47AlienAILocal;
+ FCollapse C;
+ T = FMath::Max(0., T);
+ const double Sd = Side < 0 ? -1. : 1.;
+ C.Bend = Smooth(FMath::Min(1., T / CrumpleKneesSeconds));
+ // the torso starts over as the knees are half gone, slow off the hips and fast at the end (its weight)
+ const double F = FMath::Clamp((T - .5 * CrumpleKneesSeconds) / (CrumpleSeconds - .5 * CrumpleKneesSeconds), 0., 1.);
+ C.Fold = F * F;
+ C.Roll = Sd * 9. * C.Fold;
+ if (T < CrumpleSeconds) return C;
+ const double After = T - CrumpleSeconds;
+ C.bDown = true; C.Bend = 1;
+ // one small give as it settles, then still
+ C.Fold = 1. - .06 * FMath::Exp(-After * 9.) * FMath::Sin(After * 22.);
+ C.Roll = Sd * 9.;
+ if (After < LieSeconds) { C.bLying = true; return C; }
+ const double Fd = (After - LieSeconds) / FadeSeconds;
+ C.Thin = FMath::Max(0., 1. - Fd * Fd);
+ C.Sink = .3 * FMath::Min(1., Fd);
+ C.bGone = Fd >= 1.;
+ return C;
+}
+
 double S47AlienAI::DeathSeconds(double ClipSeconds) { return (ClipSeconds > 0 ? FMath::Max(.2, ClipSeconds) : KneelSeconds + OverSeconds) + LieSeconds + FadeSeconds; }
 
 // ---------------- INVASION-R2: the Cosmic one's end, the figures' motion ----------------
@@ -460,6 +514,32 @@ bool S47AlienAI::SelfTest(TArray<FString>& Lines)
  using namespace S47AlienAILocal;
  bool bOk = true;
  const auto Check = [&](bool bGood, const FString& What) { Lines.Add(FString::Printf(TEXT("%s alienAI: %s"), bGood ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bGood; };
+ {
+  bool bAll = true;
+  for(int32 Index = 0; Index < int32(EKind::Num); ++Index)
+  {
+   const EKind Kind = EKind(Index);
+   FSense S;
+   S.PlayerLit = .35;
+   S.Dist = SightRange(Kind, S) * .85;
+   bAll &= Perceives(Kind, S);
+   S.PlayerLowness = 1.;
+   bAll &= !Perceives(Kind, S);
+   S.PlayerLit = 1.;
+   bAll &= Perceives(Kind, S);
+   const double DarkDistance = S.Dist;
+   S.Dist = Profile(Kind).SightM * .95;
+   bAll &= !Perceives(Kind, S);
+   S.PlayerLowness = 0.;
+   bAll &= Perceives(Kind, S);
+   S.Dist = DarkDistance;
+   S.bCanSee = false;
+   bAll &= !Perceives(Kind, S);
+   S.Noise = 1.;
+   bAll &= Perceives(Kind, S);
+  }
+  Check(bAll, TEXT("all six profiles lose sight range for a low player in the dark, keep lamp and shot cues, and respect blocked sight"));
+ }
  // every kind goes down and lies before it goes; none is simply gone
  {
   bool bAll = true;
@@ -489,6 +569,57 @@ bool S47AlienAI::SelfTest(TArray<FString>& Lines)
    TEXT("the small Roswell and the Tall One fall by their own clip; the Pale One (no fall clip) collapses in code"));
   const FCollapse Knees = CollapseAt(EKind::Pale, KneelSeconds * .9, 1), Over = CollapseAt(EKind::Pale, KneelSeconds + OverSeconds + .3, 1);
   Check(Knees.Sink > .1 && Knees.Pitch < 12. && !Knees.bDown && Over.bDown && Over.Pitch > 75. && Over.Thin == 1., TEXT("the collapse: the knees go first, then it goes over and lies whole"));
+  // PLAY-1126-14: the crumple (s47.invasion.Anim2): knees before torso, down in 0.6 s, the root never tipped, lies whole, then goes
+  bool bCrumple = true, bEnds = false;
+  for (double T = 0; T <= CrumpleSeconds + LieSeconds + FadeSeconds + .1; T += 1. / 60.)
+  {
+   const FCollapse Cr = CrumpleAt(T, -1);
+   bCrumple &= Cr.Pitch == 0. && FMath::Abs(Cr.Roll) <= 9.01 && (Cr.bLying ? Cr.Thin == 1. : true) && (T < CrumpleSeconds) == !Cr.bDown;
+   bEnds |= Cr.bGone;
+  }
+  const FCollapse Early = CrumpleAt(.5 * CrumpleKneesSeconds, 1), Down = CrumpleAt(CrumpleSeconds + .05, 1);
+  Check(bCrumple && bEnds && Early.Bend > .4 && Early.Fold < .01 && Down.bDown && Down.Fold > .9 && Down.Bend == 1.,
+   TEXT("the crumple: the knees go first, then the torso folds over them, down in 0.6 s with the root never tipped; it lies whole and only then thins away"));
+  // PLAY-1126-14 (F13): the crumple's pose on a made-up chain (cm, +Y ahead, +Z up): the thigh swings ahead, the head goes low, and
+  // the lowest it comes is its feet on their ground or another bone MarginCm over it; nothing bent, nothing changes
+  {
+   const TArray<FName> Names = { TEXT("root"), TEXT("pelvis"), TEXT("thigh_l"), TEXT("calf_l"), TEXT("foot_l"), TEXT("ball_l"), TEXT("thigh_r"), TEXT("calf_r"),
+    TEXT("foot_r"), TEXT("ball_r"), TEXT("spine_01"), TEXT("spine_03"), TEXT("neck_01"), TEXT("head") };
+   const TArray<int32> Up = { -1, 0, 1, 2, 3, 4, 1, 6, 7, 8, 1, 10, 11, 12 };
+   const TArray<FVector> At = { FVector(0, 0, 0), FVector(0, 0, 100), FVector(10, 0, 95), FVector(10, 0, 50), FVector(10, 0, 8), FVector(10, 12, 2),
+    FVector(-10, 0, 95), FVector(-10, 0, 50), FVector(-10, 0, 8), FVector(-10, 12, 2), FVector(0, 0, 110), FVector(0, 0, 130), FVector(0, 0, 150), FVector(0, 0, 165) };
+   TArray<FTransform> Local;
+   for (int32 I = 0; I < At.Num(); ++I) Local.Add(FTransform(Up[I] >= 0 ? At[I] - At[Up[I]] : At[I]));
+   const auto World = [&Up](const TArray<FTransform>& L) { TArray<FTransform> P = L; for (int32 I = 0; I < P.Num(); ++I) if (Up[I] >= 0) P[I] = L[I] * P[Up[I]]; return P; };
+   const FS47TripoCreature::FCrumpleBones Bones = FS47TripoCreature::FindCrumpleBones(Names);
+   TArray<FTransform> Still = Local, Bent = Local;
+   const bool bStill = FS47TripoCreature::CrumplePose(Up, Bones, Still, 0, 0, 8);
+   const bool bBent = FS47TripoCreature::CrumplePose(Up, Bones, Bent, 1, 1, 8);
+   const TArray<FTransform> S = World(Still), D = World(Bent);
+   double Moved = 0, Lowest = 1e9;
+   for (int32 I = 0; I < S.Num(); ++I) Moved = FMath::Max(Moved, FVector::Dist(S[I].GetLocation(), At[I]));
+   for (int32 I = 1; I < D.Num(); ++I) Lowest = FMath::Min(Lowest, D[I].GetLocation().Z - ((I >= 4 && I <= 5) || (I >= 8 && I <= 9) ? 0. : 8.));
+   const bool bThigh = D[3].GetLocation().Y > D[2].GetLocation().Y + 20.;
+   Check(Bones.bOk && bStill && bBent && Moved < .01 && bThigh && D[13].GetLocation().Z < 165. - 50. && FMath::IsNearlyEqual(Lowest, 2., .01),
+    FString::Printf(TEXT("the crumple's pose: knee %.0f cm ahead of the hip, head %.0f cm up (was 165), lowest %.2f cm over the feet's ground with an 8 cm margin (2), unbent moves %.3f cm"),
+     D[3].GetLocation().Y - D[2].GetLocation().Y, D[13].GetLocation().Z, Lowest, Moved));
+  }
+  // PLAY-1126-14 (F13): the run's gate: on from .45 of its clip's speed, off under .38
+  Check(!FS47TripoCreature::RunGate(false, .44, 1.) && FS47TripoCreature::RunGate(false, .46, 1.) && FS47TripoCreature::RunGate(true, .40, 1.) && !FS47TripoCreature::RunGate(true, .37, 1.)
+   && !FS47TripoCreature::RunGate(false, 5., 0.), TEXT("the run gate: .44 stays off, .46 comes on, .40 stays on, .37 goes off (times its clip's speed)"));
+  // PLAY-1126-14 (F13): the nearest clip, and that it asks for nothing else outside INVASION
+  {
+   const auto HasClip = [](ES47Clip C) { return C == ES47Clip::Idle || C == ES47Clip::Walk || C == ES47Clip::LookAround || C == ES47Clip::Angry; };
+   const bool bTable = FS47ClipBank::NearestOf(ES47Clip::Run, HasClip, ES47Clip::Idle) == ES47Clip::Walk && FS47ClipBank::NearestOf(ES47Clip::Sneak, HasClip, ES47Clip::Idle) == ES47Clip::Walk
+    && FS47ClipBank::NearestOf(ES47Clip::Observe, HasClip, ES47Clip::Idle) == ES47Clip::LookAround && FS47ClipBank::NearestOf(ES47Clip::Listen, HasClip, ES47Clip::Idle) == ES47Clip::Idle
+    && FS47ClipBank::NearestOf(ES47Clip::Frustrated, HasClip, ES47Clip::Idle) == ES47Clip::Angry && FS47ClipBank::NearestOf(ES47Clip::Fall, HasClip, ES47Clip::Idle) == ES47Clip::Num
+    && FS47ClipBank::NearestOf(ES47Clip::Climb, HasClip, ES47Clip::Idle) == ES47Clip::Num && FS47ClipBank::NearestOf(ES47Clip::Walk, HasClip, ES47Clip::Idle) == ES47Clip::Walk
+    && FS47ClipBank::NearestOf(ES47Clip::Num, HasClip, ES47Clip::Idle) == ES47Clip::Num;
+   bool bInert = true;
+   for (int32 C = 0; C <= int32(ES47Clip::Num); ++C) bInert &= FS47ClipBank::AskFor(ES47Clip(C), false, HasClip, ES47Clip::Idle) == ES47Clip(C);
+   Check(bTable && bInert && FS47ClipBank::AskFor(ES47Clip::Observe, true, HasClip, ES47Clip::Idle) == ES47Clip::LookAround,
+    TEXT("the nearest clip: run and sneak to the walk, a watch to look_around, a listen to what it stands in, frustrated to angry, a fall or a climb to none; outside INVASION every clip is asked for as given"));
+  }
  }
  // Freeform never touches, whatever it is and however near the player comes
  {

@@ -1,5 +1,6 @@
 #include "S47Startup.h"
 #if PLATFORM_LINUX && !WITH_EDITOR
+#include "Misc/DelayedAutoRegister.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/file.h>
@@ -26,9 +27,17 @@
 #include "PipelineStateCache.h"
 #include "PipelineFileCache.h"
 #include "S47Audio.h"
+#if WITH_EDITOR
+#include "NiagaraSystem.h"
+#include "S47Fx.h"
+#include "S47FxPass.h"
+#include "S47SkyFlicker.h"
+#endif
 #include "S47Bumper.h"
 #include "S47Main.h"
+#include "S47Pointer.h"
 #include "S47Theme.h"
+#include "S47TownRemodel.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "Serialization/Archive.h"
@@ -44,6 +53,13 @@
 #include "Widgets/SWindow.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Startup, Log, All);
+
+// LAG-STARTUP-20261126
+static TAutoConsoleVariable<int32> CVarStartupStepLog(TEXT("s47.startup.StepLog"), 1,
+	TEXT("LAG-STARTUP-20261126: 1 a log line for each startup step of 50 ms or more (S47Startup::Mark: what the long first frames spent); 0 none. Log only."));
+static TAutoConsoleVariable<int32> CVarStartupQuickReady(TEXT("s47.startup.QuickReady"), 1,
+	TEXT("LAG-STARTUP-20261126: 0 enforces a 3 s floor after title preparation; "
+		"1 (default) drops the 3 s floor to 1.25 s so READY triggers as soon as the queues have been quiet for 1.25 s and 45 rendered frames. Read each frame."));
 
 namespace
 {
@@ -144,8 +160,11 @@ namespace
 						SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Center)
 					[
 						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight().Padding(S47Theme::Pad(0, 0, 0, 22))
+						+ SVerticalBox::Slot().AutoHeight().Padding(S47Theme::Pad(0, 0, 0, S47Theme::TitleSub().IsEmpty() ? 22.f : 6.f))
 						[ SNew(SS47Osd).Text(FString(TEXT("SIGNAL / 47"))).Px(48) ]
+						// TOM-0112-20261201 (s47.ui.TitleSaro): SARO a smaller line of its own under the title, never one long line
+						+ SVerticalBox::Slot().AutoHeight().Padding(S47Theme::Pad(0, 0, 0, 16))
+						[ SNew(SS47Osd).Visibility(S47Theme::TitleSub().IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible).Text(S47Theme::TitleSub()).Px(28) ]
 						+ SVerticalBox::Slot().AutoHeight()
 						[ SNew(STextBlock).Text(FText::FromString(TEXT("SARO  /  SYSTEM INITIALIZATION"))).Font(S47Theme::Term(22, 1)).ColorAndOpacity(S47Theme::Amber()) ]
 						+ SVerticalBox::Slot().AutoHeight().Padding(S47Theme::Pad(0, 16, 0, 0))
@@ -287,27 +306,57 @@ namespace
 			FPlatformProcess::Sleep(0.1f);
 		}
 	}
+
+	// Linux game targets link this module into the executable. StartupModule runs after
+	// Vulkan has already claimed memory. A direct desktop launch also bypasses q.py.
+	void CheckBeforeGraphics()
+	{
+		if (IsRunningCommandlet() || IsRunningDedicatedServer()) return;
+		if (SecondInstance())
+		{
+			UE_LOG(LogS47Startup, Warning, TEXT("S47: this profile already has a running game; the second start closes"));
+			FPlatformMisc::RequestExitWithStatus(true, 75, TEXT("S47SecondInstance"));
+			return;
+		}
+
+		for (FPlatformProcess::FProcEnumerator Processes; Processes.MoveNext();)
+		{
+			const auto Info = Processes.GetCurrent();
+			if (Info.GetPID() == FPlatformProcess::GetCurrentProcessId()) continue;
+			const FString Name = Info.GetName();
+			if (Name == TEXT("UnrealEditor") || Name == TEXT("UnrealEditor-Cmd") || Name == TEXT("Signal47"))
+			{
+				UE_LOG(LogS47Startup, Warning, TEXT("S47: %s is still running. Close it before starting SIGNAL / 47."), *Name);
+				FPlatformMisc::RequestExitWithStatus(true, 75, TEXT("S47GraphicsBusy"));
+				return;
+			}
+		}
+		UE_LOG(LogS47Startup, Display, TEXT("S47: Linux launch check passed before RHI"));
+	}
+#if IS_MONOLITHIC
+	FDelayedAutoRegisterHelper LaunchCheck(EDelayedRegisterRunPhase::PreRHIInit, &CheckBeforeGraphics);
+#endif
 }
 #endif
 
 void S47Startup::Initialize()
 {
 	if (IsRunningCommandlet() || IsRunningDedicatedServer()) return;
-#if PLATFORM_LINUX && !WITH_EDITOR
-	if (SecondInstance())
-	{
-		UE_LOG(LogTemp, Warning, TEXT("S47: this profile already has a running game; the second start closes"));
-		FPlatformMisc::RequestExit(true, TEXT("S47SecondInstance"));
-		return;
-	}
+#if PLATFORM_LINUX && !WITH_EDITOR && !IS_MONOLITHIC
+	CheckBeforeGraphics();
 #endif
 	PreserveWindowedStartupSize();
+	// FULLSCREEN-MOUSE-20261123: a saved FULLSCREEN from 0.9.185 or before is read as a borderless window on Linux, before the engine
+	// makes the game window from it (S47Pointer.h; s47.display.LinuxExclusive 1 keeps it exclusive)
+	S47Pointer::HealSavedMode();
 	AllowPointerCaptureWhileInactive();
 	// MoviePlayer keeps the same terminal visible during synchronous world construction. The
 	// viewport copy then covers the rendered warmup, so no unfinished world frame is exposed.
 	GPreLoadMap = FCoreUObjectDelegates::PreLoadMap.AddLambda([](const FString&)
 	{
 		S47Bumper::OnPreLoadMap(); // BUMPER-20261117: the first map load only; before the loading screen, which shows it
+		S47Web::StartEarlyManifest(); // LAG-STARTUP-20261126 (s47.startup.EarlyManifest)
+		S47TownRemodel::ArmPreload(); // ASYNC-TOWN-20261123: the town's parts start loading when this map's world is initialised (s47.startup.AsyncTown)
 		if (GIsEditor || FParse::Param(FCommandLine::Get(), TEXT("S47NoStartup")) || !IsMoviePlayerEnabled()) return;
 		FLoadingScreenAttributes Loading;
 		Loading.bMoviesAreSkippable = false;
@@ -320,6 +369,9 @@ void S47Startup::Initialize()
 void S47Startup::Shutdown()
 {
 	S47Bumper::Shutdown();
+	S47Web::EndEarlyManifest();
+	S47TownRemodel::EndPreload();
+	S47Pointer::Unwatch();
 	GRequestedWindowSize.Reset();
 	if (GPreLoadMap.IsValid()) FCoreUObjectDelegates::PreLoadMap.Remove(GPreLoadMap);
 	GPreLoadMap.Reset();
@@ -349,6 +401,26 @@ void S47Startup::Begin(UWorld* World)
 		if (FShaderPipelineCache::IsBatchingPaused()) FShaderPipelineCache::ResumeBatching();
 		ShowScreen();
 	}
+#if WITH_EDITOR
+	// Queue the uncooked systems before world construction. Has still checks
+	// the asset when requested, including an early first use or a reload.
+	if (World && World->IsGameWorld() && !IsRunningCommandlet() && FApp::CanEverRender() && !S47Fx::Off())
+	{
+		const double Start = FPlatformTime::Seconds();
+		int32 Requested = 0;
+		for (const TCHAR* Path : { S47FxPass::BeamDust, S47FxPass::Smoke, S47FxPass::Glow, S47SkyFlicker::FlarePath })
+		{
+			UNiagaraSystem* System = LoadObject<UNiagaraSystem>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (System && System->NeedsRequestCompile())
+			{
+				System->RequestCompile(false);
+				++Requested;
+			}
+		}
+		UE_LOG(LogS47Startup, Display, TEXT("S47: Niagara startup requests=%d loadMs=%.2f"),
+			Requested, (FPlatformTime::Seconds() - Start) * 1000.0);
+	}
+#endif
 	UE_LOG(LogS47Startup, Display, TEXT("S47: startup BEGIN; precache=%d filecache=%d bypass=%d bundle_open=%d bundle_psos=%d"),
 		int32(GRHISupportsPSOPrecaching), int32(GRHISupportsPipelineFileCache), GStartup.bBypass,
 		int32(FPipelineFileCacheManager::HasPipelineFileCache(FApp::GetProjectName())),
@@ -358,6 +430,7 @@ void S47Startup::Begin(UWorld* World)
 void S47Startup::Prepare(APlayerController* PC, US47Main* Main, TFunction<void()> OnReady)
 {
 	if (GStartup.bPrepared) return;
+	if (Main && Main->Web) Main->Web->ReleaseManifest(); // LAG-STARTUP-20261126 (s47.startup.SharedManifest: the first frame's readers are done)
 	GStartup.PC = PC;
 	GStartup.Main = Main;
 	GStartup.OnReady = MoveTemp(OnReady);
@@ -453,7 +526,8 @@ void S47Startup::Tick()
 				Now - GStartup.BeginAt, GStartup.Remaining, GStartup.RhiRequests, GStartup.MaterialJobs, GStartup.ShaderJobs, FrameSeconds * 1000, GStartup.QuietFrames);
 			GStartup.LastLogAt = Now;
 		}
-		if (Now - GStartup.PreparedAt >= 3 && GStartup.QuietAt && Now - GStartup.QuietAt >= 1.25 && GStartup.QuietFrames >= 45) Finish();
+		const double Floor = CVarStartupQuickReady.GetValueOnGameThread() != 0 ? 1.25 : 3.0; // LAG-STARTUP-20261126 (s47.startup.QuickReady)
+		if (Now - GStartup.PreparedAt >= Floor && GStartup.QuietAt && Now - GStartup.QuietAt >= 1.25 && GStartup.QuietFrames >= 45) Finish();
 	}
 	const double Visible = bWasReady ? Now - GStartup.ReadyAt : -1;
 	// Include the first sample at or beyond 10 s so the analyser can prove a complete window.
@@ -481,6 +555,16 @@ void S47Startup::Tick()
 
 // Pause ticks have no actor ordering. The web actor must still use its warmup branch if the
 // HUD releases the gate earlier in the same frame, otherwise its gameplay clock gets that delta.
+void S47Startup::Mark(const TCHAR* Name)
+{
+	static double Last = 0;
+	const double Now = FPlatformTime::Seconds();
+	const double Since = Last > 0 ? Now - Last : Now - GStartTime;
+	Last = Now;
+	if (!IsInGameThread() || CVarStartupStepLog.GetValueOnGameThread() == 0 || Since < .05) return;
+	UE_LOG(LogS47Startup, Display, TEXT("S47: startup step %s %.3f s (process %.2f s)"), Name, Since, Now - GStartTime);
+}
+
 bool S47Startup::Blocking() { return GStartup.bStarted && !GStartup.bBypass && (!GStartup.bReady || GFrameCounter == GStartup.ReadyFrame); }
 bool S47Startup::Ready() { return !GStartup.bStarted || GStartup.bReady; }
 double S47Startup::Elapsed() { return GStartup.bStarted ? FPlatformTime::Seconds() - GStartup.BeginAt : 0; }
@@ -517,5 +601,3 @@ void S47Startup::LogPointerState(const TCHAR* Where)
 		Where, *Win, App.GetApplicationScale(), int32(App.IsActive()), int32(App.GetHandleDeviceInputWhenApplicationNotActive()), *Capture,
 		Captor.IsValid() ? *Captor->GetTypeAsString() : TEXT("none"), Cursor.X, Cursor.Y, App.GetPressedMouseButtons().Num());
 }
-
-double S47Startup::SecondsSinceReady() { return GStartup.bReady ? FPlatformTime::Seconds() - GStartup.ReadyAt : 0; }

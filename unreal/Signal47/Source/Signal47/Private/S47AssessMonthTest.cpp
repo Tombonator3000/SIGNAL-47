@@ -1,4 +1,6 @@
 #include "S47Predecessor.h"
+#include "S47AlienAgenda.h"
+#include "S47Tension.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47FreeformCases.h"
@@ -11,6 +13,8 @@
 #include "S47World.h"
 #include "S47Startup.h"
 #include "S47PredecessorText.h"
+#include "S47Unlocks.h"
+#include "SS47Ending.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -33,6 +37,9 @@
 //                and filed. Stays, KEPT OPEN read, and the run up of the array from Dale's bench.
 // Each checks the letter in the box at the road (and the flag of the box with something in it), that OPS says only ASSESSMENT MADE
 // until the letter is read, the outcome after it, and the closing day. Heavy (about 30 game days, a few seconds each): a night job.
+// LOOP-R12A-20261117 (Tom, 17 November): and after the letter, whatever it says (not Gone), that it would unlock INVASION in a game
+// (a developer run writes nothing), ROUTING 7's telex the morning after, torn off; the end credits at the first calm daytime moment at
+// SARO (Stays: after Dale's run of the array); Skip; the Continue page; and Continue back into the same game, nothing reset.
 // The routine numbers of a whole month (27 of 27, three jobs a day, twenty night sheets) are in FS47Predecessor::SelfTest; filing
 // real jobs here would need the receiver's own fixture.
 namespace
@@ -41,7 +48,7 @@ namespace
  {
   bool bChecked=false,bWanted=false,bDone=false;
   FString Profile,Root;
-  int32 Stage=0,Checks=0,LastFetchDay=0,TakenGiven=0;
+  int32 Stage=0,Checks=0,LastFetchDay=0,TakenGiven=0,Next=0; // Next: the stage after the credits (6, the closing; 0, done)
   double Age=0,Hold=0,Since=0;
   TArray<FString> Lines;
  };
@@ -241,6 +248,10 @@ void FS47AssessMonthTest::Step(FS47Predecessor& P,double Dt)
   const EO Got=P.Result();
   if(!Check(P.OutcomeRead()&&M->ModalOpen(),TEXT("the letter is read")))return;
   M->UI->Close(true);
+  // LOOP-R12A-20261117 (Tom): the letter read, whatever it says, is what unlocks INVASION in a game (S47Unlocks::AssessmentRead);
+  // this developer run writes nothing to S47Unlocks.json
+  if(!Check(P.ReadDay==F.Day()&&S47Unlocks::AssessUnlockDue(P.OutcomeRead(),false,false)&&!S47Unlocks::AssessUnlockDue(P.OutcomeRead(),M->Flow->bDevRun,false),
+   TEXT("LOOP-R12A: the letter read on its day would unlock INVASION in a game; a developer run writes nothing")))return;
   if(Got==EO::Stays)
   {
    if(!Check(P.StatusLine()==TEXT("KEPT OPEN")&&P.KeptOpen()&&P.Found(TEXT("kept"))&&P.TaskLine().StartsWith(TEXT("SARO KEPT OPEN")),TEXT("read: KEPT OPEN, and the list has the station's new horizon")))return;
@@ -248,7 +259,7 @@ void FS47AssessMonthTest::Step(FS47Predecessor& P,double Dt)
    S.Stage=7;S.Since=S.Age;return;
   }
   if(!Check(P.StatusLine().StartsWith(TEXT("CLOSING"))&&P.ClosingDay()==P.AssessmentDay()+FS47Predecessor::NoticeDays&&P.TaskLine().StartsWith(TEXT("SARO CLOSES")),TEXT("read: CLOSING with a week's notice, and on the list")))return;
-  S.Stage=6;return;
+  S.Stage=8;S.Next=6;S.Since=S.Age;return; // LOOP-R12A: ROUTING 7 and the credits, then the notice runs out
  }
  if(S.Stage==6)
  {
@@ -256,7 +267,7 @@ void FS47AssessMonthTest::Step(FS47Predecessor& P,double Dt)
   if(P.StationClosed())
   {
    if(!Check(F.Day()>=P.ClosingDay()&&P.StatusLine()==TEXT("CLOSED"),TEXT("the station closes on the day the letter gave")))return;
-   M->UI->Close(true);Finish(true,FString::Printf(TEXT("%s: assessed, told by post, read, and closed on the day"),FS47Predecessor::NameOf(P.Result())));return;
+   M->UI->Close(true);Finish(true,FString::Printf(TEXT("%s: assessed, told by post, read, ROUTING 7, the credits and Continue, and closed on the day"),FS47Predecessor::NameOf(P.Result())));return;
   }
   if(F.Day()>P.ClosingDay()+1){Finish(false,TEXT("the closing day went by and the station stayed open"));return;}
   if(!F.TestAdvance(6*3600.)){S.Hold=1;return;}
@@ -268,12 +279,121 @@ void FS47AssessMonthTest::Step(FS47Predecessor& P,double Dt)
   if(P.Found(TEXT("kept-salute")))
   {
    if(!Check(!M->Web->DishesMoving(),TEXT("the array is back where it was pointed")))return;
-   Finish(true,TEXT("stays: assessed, told by post, read, and the station's finale"));return;
+   S.Stage=8;S.Next=0;S.Since=S.Age;return; // LOOP-R12A: ROUTING 7 and the credits after the finale
   }
   if(M->World&&M->World->Area!=TEXT("saro")){M->World->Enter(TEXT("saro"));S.Hold=2;return;}
   const double Hour=FMath::Fmod(F.Clock(),86400.)/3600.;
   if(P.SaluteStage==0&&(Hour<9||Hour>=18)){if(F.TestAdvance(3*3600.))M->UI->Close(true);S.Hold=2.6;return;}
   if(S.Age-S.Since>400){Finish(false,TEXT("the array was never run up after KEPT OPEN"));return;}
   M->UI->Close(true);S.Hold=1;return;
+ }
+ // TENSION-20261127 slice 1b: after a split early telex (day 15, s47.tension.Credits 1 with s47.ward.OriginalsEarly 1) the morning's
+ // telex is ROUTING 7's point 4 (Part4Doc), and it is the one the credits wait for; otherwise the whole telex after the assessment.
+ // TOM-1127-23 (s47.story.Part4After 1): then point 4 comes the morning after the credits instead (stage 12), and they do not wait for it.
+ const bool bSplitRoute=P.Found(TEXT("routing7-split"))&&!P.Found(TEXT("routing7-late"));
+ const bool bPart4Later=bSplitRoute&&FS47Predecessor::Part4AfterOn();
+ const TCHAR* Routing=bSplitRoute&&!bPart4Later?FS47Predecessor::Part4Doc():FS47Predecessor::RoutingDoc();
+ const double Hour=FMath::Fmod(F.Clock(),86400.)/3600.;
+ if(S.Stage==8)
+ {
+  // LOOP-R12A-20261117: ROUTING 7's telex the morning after the letter was read, torn off at the machine as a player does (everything
+  // printed comes off together, so a full roll never holds it back), and only then the credits (FS47Predecessor::RoutingRead).
+  if(F.TelexReady())
+  {
+   const bool bCreditsBefore=P.CreditsRolling()||P.Found(TEXT("end-credits"));
+   const bool bTearingRouting=!bPart4Later&&F.OnTelex(Routing);
+   F.TearOffTelex();M->UI->Close(true);
+   if(bTearingRouting&&!F.OnTelex(Routing))
+   {
+    if(!Check(F.Day()>P.ReadDay&&F.InTelexTray(Routing)&&!bCreditsBefore,TEXT("LOOP-R12A: ROUTING 7's telex came after the day the letter was read and is torn off; no credits before it")))return;
+    S.Stage=9;S.Since=S.Age;return;
+   }
+   S.Hold=.5;return;
+  }
+  if(bPart4Later)
+  {
+   // review: the early telex of day 16 still on the machine (printing) is torn off first (TelexReady above), never left behind
+   if(F.OnTelex(FS47Predecessor::EarlyRoutingDoc()))
+   {
+    if(S.Age-S.Since>400){Finish(false,TEXT("ROUTING 7's early telex was never torn off before the credits"));return;}
+    if(M->ModalOpen())M->UI->Close(true);
+    S.Hold=1;return;
+   }
+   if(!Check(P.Found(TEXT("routing7"))&&!P.Found(TEXT("routing7-part4"))&&!F.OnTelex(FS47Predecessor::Part4Doc()),TEXT("TOM-1127-23: ROUTING 7's point 4 is not sent before the credits (s47.story.Part4After)")))return;
+   S.Stage=9;S.Since=S.Age;return;
+  }
+  const bool bRouted=P.Found(bSplitRoute?TEXT("routing7-part4"):TEXT("routing7"));
+  if(bRouted&&!F.OnTelex(Routing))
+  {
+   if(!Check(F.Day()>P.ReadDay&&F.InTelexTray(Routing)&&!P.CreditsRolling()&&!P.Found(TEXT("end-credits")),TEXT("LOOP-R12A: ROUTING 7's telex came after the day the letter was read and is torn off; no credits before it")))return;
+   S.Stage=9;S.Since=S.Age;return;
+  }
+  if(S.Age-S.Since>400){Finish(false,FString::Printf(TEXT("ROUTING 7's telex was never torn off (day %d, read on day %d, %d on the machine)"),F.Day(),P.ReadDay,F.TelexWaiting()));return;}
+  if(bRouted||F.TelexWaiting()>0){if(M->ModalOpen())M->UI->Close(true);S.Hold=1;return;} // printing (an open page holds it)
+  if(F.Day()>P.ReadDay+2){Finish(false,FString::Printf(TEXT("ROUTING 7's telex did not come after the letter read on day %d"),P.ReadDay));return;}
+  if(!F.TestAdvance(3*3600.)){S.Hold=1;return;}
+  M->UI->Close(true);S.Hold=2.6;return;
+ }
+ if(S.Stage==9)
+ {
+  // The end credits at the first calm moment at SARO by day (08:00 to 19:00, nothing open); Stays: after Dale's run of the array.
+  if(!P.CreditsRolling())
+  {
+   if(!Check(!P.Found(TEXT("end-credits"))&&!P.bContinuePage,TEXT("LOOP-R12A: the credits are not had before they roll")))return;
+   if(S.Age-S.Since>400){Finish(false,FString::Printf(TEXT("the end credits never rolled (day %d, %.1f h, area %s, modal %d, one at a time %d, held %d)"),F.Day(),Hour,M->World?*M->World->Area:TEXT("?"),M->ModalOpen()?1:0,M->OneAtATime()?1:0,F.Held()?1:0));return;}
+   if(M->World&&M->World->Area!=TEXT("saro")){M->World->Enter(TEXT("saro"));S.Hold=2;return;}
+   const bool bAfterAssessmentNight=S47Tension::CreditsAfterNight(S47Tension::CreditsOn(),F.Day(),P.AssessmentDay(),S47AlienAgenda::LastNight);
+   if(!bAfterAssessmentNight||Hour<8.5||Hour>=18)
+   {
+    if(F.TestAdvance(3*3600.))M->UI->Close(true);
+    S.Hold=2.6;return;
+   }
+   if(M->ModalOpen())M->UI->Close(true);
+   S.Hold=1;return;
+  }
+  if(!Check(M->ModalOpen()&&IsValid(M->Web.Get())&&M->Web->Area()==TEXT("saro")&&Hour>=8&&Hour<19&&!P.Found(TEXT("end-credits"))&&!P.bContinuePage,
+   TEXT("LOOP-R12A: the end credits roll as a page of their own at SARO by day, and are not had until they end")))return;
+  // As the player has it: Skip four seconds in (its own button), then its 1.2 s fade; the roll's end opens the Continue page
+  // (FS47Predecessor::StepAfterAssess, in this same Step).
+  P.Ending->Advance(4.2);
+  const bool bSkip=P.Ending->Skip();
+  P.Ending->Advance(1.3);
+  if(!Check(bSkip&&P.bCreditsEnded,TEXT("LOOP-R12A: the roll offers Skip after four seconds, and ends")))return;
+  S.Stage=10;S.Hold=.5;return;
+ }
+ if(S.Stage==10)
+ {
+  if(!Check(P.bContinuePage&&M->ModalOpen()&&!P.CreditsRolling()&&P.Found(TEXT("end-credits")),TEXT("LOOP-R12A: after the roll its Continue page, the credits had")))return;
+  const int32 Day=F.Day(),Close=P.ClosingDay();const EO Got=P.Result();const bool bShut=P.StationClosed();
+  M->UI->Close(); // its Continue button
+  if(!Check(!P.bContinuePage&&!M->ModalOpen()&&F.Active()&&M->Mode==US47Main::EMode::Play&&F.Day()==Day&&P.Result()==Got&&P.OutcomeRead()&&P.ClosingDay()==Close&&P.StationClosed()==bShut&&P.Found(TEXT("routing7")),
+   TEXT("LOOP-R12A: Continue goes back into the same game: the same day, the outcome and its closing kept, nothing reset")))return;
+  S.Stage=11;S.Hold=3;return;
+ }
+ if(S.Stage==11)
+ {
+  if(!Check(!P.CreditsRolling()&&!P.bContinuePage&&!M->ModalOpen(),TEXT("LOOP-R12A: the credits roll once")))return;
+  if(bPart4Later&&!(P.Found(TEXT("routing7-part4"))&&F.InTelexTray(FS47Predecessor::Part4Doc()))){S.Stage=12;S.Since=S.Age;return;}
+  if(S.Next==6){S.Stage=6;return;}
+  Finish(true,TEXT("stays: assessed, told by post, read, the station's finale, ROUTING 7, the credits and Continue"));return;
+ }
+ if(S.Stage==12)
+ {
+  // TOM-1127-23 (s47.story.Part4After): back in the game after Continue, ROUTING 7's point 4 on the telex the morning after the roll,
+  // torn off as a player does; then on as before (the notice runs out, or done).
+  if(F.TelexReady()){F.TearOffTelex();M->UI->Close(true);S.Hold=.5;return;}
+  const bool bSent=P.Found(TEXT("routing7-part4"));
+  if(bSent&&!F.OnTelex(FS47Predecessor::Part4Doc()))
+  {
+   if(!Check(P.CreditsDay>0&&F.Day()>P.CreditsDay&&F.InTelexTray(FS47Predecessor::Part4Doc())&&P.Found(TEXT("end-credits"))&&!P.CreditsRolling(),
+    TEXT("TOM-1127-23: ROUTING 7's point 4 came the morning after the credits, after Continue, and is torn off")))return;
+   if(M->ModalOpen())M->UI->Close(true);
+   S.Stage=11;S.Hold=1;return;
+  }
+  if(S.Age-S.Since>400){Finish(false,FString::Printf(TEXT("ROUTING 7's point 4 was never torn off after the credits (day %d, credits day %d, %d on the machine)"),F.Day(),P.CreditsDay,F.TelexWaiting()));return;}
+  if(bSent||F.TelexWaiting()>0){if(M->ModalOpen())M->UI->Close(true);S.Hold=1;return;}
+  if(F.Day()>P.CreditsDay+2){Finish(false,FString::Printf(TEXT("ROUTING 7's point 4 did not come after the credits seen on day %d"),P.CreditsDay));return;}
+  if(!F.TestAdvance(3*3600.)){S.Hold=1;return;}
+  M->UI->Close(true);S.Hold=2.6;return;
  }
 }

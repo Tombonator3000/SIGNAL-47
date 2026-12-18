@@ -1,0 +1,23 @@
+{
+  "about": "Codex art 22 November 2026 (/home/tom/scratch-bm/codex-art-20261122/ready): textures Claude imports into Content (git-ignored there). One row a texture: source file, package path, sRGB, compression. The game loads them softly by path and keeps its old look while a row is not imported.",
+  "rows": [
+    {
+      "source": "/home/tom/scratch-bm/codex-art-20261122/ready/T_TracksHoof.png",
+      "path": "/Game/CodexArt/Tracks/T_TracksHoof",
+      "srgb": true,
+      "compression": "TC_Default",
+      "max_size": 2048,
+      "used_by": "S47HoofPrints::CodexMap (COW-TRACKS-20261122): the cows' trails by the herd and at the trough and the tank, one print cropped a card; s47.cast.CodexTracks 0 for the drawn map",
+      "note": "RGB photograph, no alpha: the soft oval round each print is the game's own (S47HoofPrints::PhotoMask). Three prints corner to corner, toes up (PhotoPrint)."
+    },
+    {
+      "source": "/home/tom/scratch-bm/codex-art-20261122/ready/T_TracksClaw.png",
+      "path": "/Game/CodexArt/Tracks/T_TracksClaw",
+      "srgb": true,
+      "compression": "TC_Default",
+      "max_size": 2048,
+      "used_by": "S47HoofPrints::CodexMap (COW-TRACKS-20261122): the d163 claw trail up out of the arroyo; s47.cast.CodexTracks 0 for the drawn map",
+      "note": "RGB photograph, no alpha (as the hoof sheet). Cook: DefaultGame.ini DirectoriesToAlwaysCook /Game/CodexArt/Tracks."
+    }
+  ]
+}

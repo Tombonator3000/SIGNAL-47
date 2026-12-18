@@ -4,6 +4,8 @@
 #include "S47RoomLights.h"
 #include "S47Freeform.h"
 #include "S47Flow.h"
+#include "S47NightLights.h"
+#include "S47Omen.h"
 
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
@@ -11,6 +13,8 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
+#include "S47SaroInside.h"
+#include "S47SaroLight.h"
 #include "S47Three.h"
 
 URectLightComponent* AS47Web::SurfaceLight(int32 NodeId, const FVector& FacingThree, float Lumens, float Reach)
@@ -124,6 +128,7 @@ void AS47Web::BuildFixtureLighting()
 		// The merged shades also contain the base. Fit the source to the separate bulb and
 		// the shade's open mouth (ControlRoom.ts: shade rotation x=.55 / z=.6, diameter .22).
 		const FVector Facing = Driver == 0 ? FVector(0, -FMath::Cos(0.55), -FMath::Sin(0.55)) : FVector(FMath::Sin(0.6), -FMath::Cos(0.6), 0);
+		P.bCeiling = false; // (LIGHT-ROOMS-20261203: a desk lamp stays as it is: the desk, its papers and the notebook are read by it)
 		P.Light = SurfaceLight(Bulb, Facing, P.Lumens, 3.f);
 		if (!P.Light.IsValid()) continue;
 		P.Light->SetSourceWidth(20.f); P.Light->SetSourceHeight(20.f);
@@ -150,6 +155,7 @@ void AS47Web::BuildFixtureLighting()
 		P.Light = SurfaceLight(I, FVector(0, -1, 0), P.Lumens, 3.f);
 		if (!P.Light.IsValid()) continue;
 		P.Light->SetLightColor(P.Color); P.Light->SetBarnDoorAngle(60.f);
+		P.bCeiling = false; // (a desk shade: LIGHT-ROOMS-20261203 leaves it as it is)
 		FixtureLights.Add(P); SuppressFloodLight(Annex, 5);
 	}
 	// Unlike SARO's separate glass meshes, these fittings are merged into room geometry.
@@ -164,6 +170,7 @@ void AS47Web::BuildFixtureLighting()
 		P.Reference = FMath::Max(0.001f, FloodPos(Set, Slot).A * FloodScaleOf(Set));
 		P.Color = FloodCol(Set, Slot);
 		URectLightComponent* L = NewObject<URectLightComponent>(this, FName(*FString::Printf(TEXT("S47Fixture_%s"), Name)));
+		if (FCString::Strncmp(Name, TEXT("Hut"), 3) == 0) L->ComponentTags.AddUnique(TEXT("S47Light.station01.hut"));
 		L->SetupAttachment(GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
 		L->SetWorldLocation(S47Three::ToUE(At));
 		L->SetWorldRotation(FRotationMatrix::MakeFromXY(S47Three::DirToUE(Facing), S47Three::DirToUE(Across)).Rotator());
@@ -177,7 +184,7 @@ void AS47Web::BuildFixtureLighting()
 		L->SetShadowBias(0.35f); L->SetShadowSlopeBias(0.4f);
 		L->SetVolumetricScatteringIntensity(0.f); L->SetIndirectLightingIntensity(1.f);
 		L->SetVisibility(false); L->RegisterComponent();
-		P.Light = L; FixtureLights.Add(P); SuppressFloodLight(Set, Slot);
+		P.Light = L; P.bCeiling = !FCString::Strstr(Name, TEXT("Desk")); FixtureLights.Add(P); SuppressFloodLight(Set, Slot);
 		UE_LOG(LogTemp, Display, TEXT("S47: fixed fixture %s source=%s size=%.1fx%.1fcm lm=%.1f reach=%.1fm"), Name, *At.ToString(), Width, Height, Lumens, Reach);
 	};
 	const int32 Hut = FloodSet(TEXT("hut")), Diner = FloodSet(TEXT("diner"));
@@ -196,22 +203,46 @@ void AS47Web::BuildFixtureLighting()
 	const FS47Obj DinerGroup = Obj(TEXT("world.diner.group"));
 	if (DinerGroup)
 	{
-		// MESA-DINER-V2-20261115: V2's ceiling (2.85) is under today's tubes (3.015) and its kitchen wall in front of today's pass
-		// strip; with V2 in, the same sources hang under its ceiling and in its hatch (S47MesaDinerV2.h), else exactly as before.
-		const bool bV2 = MesaDinerV2();
+		// MESA-DINER-V2-20261115: the same sources as the old kit's hang under V2's ceiling (2.85) and in its hatch (S47MesaDinerV2.h).
+		// (REFACTOR-C-20261119: the old kit's heights, tubes at 3.015 and the pass strip at (-5.395, 2.205, -2.4), went with it.)
 		for (int32 I = 0; I < 3; ++I)
 		{
 			const FString Name = FString::Printf(TEXT("DinerTube%02d"), I + 1);
-			Fixed(*Name, TEXT("world.diner.group"), Diner, 2 + I, DinerGroup.LocalToWorld(FVector(-2, bV2 ? S47MesaDinerV2::TubeH - .015 : 3.015, -5 + I * 5)),
+			Fixed(*Name, TEXT("world.diner.group"), Diner, 2 + I, DinerGroup.LocalToWorld(FVector(-2, S47MesaDinerV2::TubeH - .015, -5 + I * 5)),
 				FVector(0, -1, 0), FVector(0, 0, 1), 250.f, 38.f, 40.f, 5.5f);
 		}
 		// The pass's narrow amber strip faces the counter. It gives the chrome a long
 		// reflection and throws the cups' shadows onto the worktop instead of filling the kitchen.
-		Fixed(TEXT("DinerHatch"), TEXT("world.diner.group"), Diner, 5, DinerGroup.LocalToWorld(bV2 ? S47MesaDinerV2::HatchLight() : FVector(-5.395, 2.205, -2.4)),
+		Fixed(TEXT("DinerHatch"), TEXT("world.diner.group"), Diner, 5, DinerGroup.LocalToWorld(S47MesaDinerV2::HatchLight()),
 			FVector(0.65, -0.76, 0), FVector(0, 0, 1), 180.f, 4.5f, 22.f, 3.5f);
+		// MESA-DINER-V2-20261119: V2's kitchen behind the hatch had no source of its own (dark behind the waitress at 08:00 and 23:00):
+		// one strip under its plafond at plan (10.00, 8.40), on the middle tube's slot so it goes on and off with the hall's tubes
+		Fixed(TEXT("DinerKitchen"), TEXT("world.diner.group"), Diner, 3, DinerGroup.LocalToWorld(S47MesaDinerV2::ThreeLocal(10.0, 8.4, S47MesaDinerV2::TubeH - .02)),
+			FVector(0, -1, 0), FVector(0, 0, 1), 120.f, 30.f, 26.f, 4.5f);
 		// Slot 8 was an imaginary point lamp representing dawn. The real sky/sun own dawn.
 		SuppressFloodLight(Diner, 8);
 	}
+	// LIGHT-ROOMS-20261203 (s47.look.TiredTubes): one tired fluorescent tube in each room: the control room's, the corridor's, the records
+	// room's (Annex.ts's own tired tube, annex.flickerTube on slot 4, when it is there), each other annex fitting's and the diner's hall
+	// (not the diner's amber hatch strip, nor the hut's bulbs, which are no tubes). Drawn once by the node's hash.
+	{
+		TMap<FString, int32> Pick;
+		TMap<FString, uint32> Best;
+		for (int32 I = 0; I < FixtureLights.Num(); ++I)
+		{
+			const FFixtureLight& P = FixtureLights[I];
+			if (!P.bCeiling || P.bDesk || (Hut >= 0 && P.Set == Hut) || (Diner >= 0 && P.Set == Diner && P.Slot == 5)) continue;
+			const FString Key = P.Set < 0 && P.Tube >= 0 ? FString(TEXT("control")) : P.Set == Annex && P.Slot <= 1 ? FString(TEXT("corridor"))
+				: P.Set == Annex && (P.Slot == 3 || P.Slot == 4) ? FString(TEXT("records")) : FString::Printf(TEXT("set%d"), P.Set);
+			if (P.Set < 0 && P.Tube < 0) continue;
+			const uint32 H = P.Set == Annex && P.Slot == 4 ? 0u : (uint32(P.Node) * 2654435761u) ^ 0x7ed5u;
+			if (!Best.Contains(Key) || H < Best[Key]) { Best.Add(Key, H); Pick.Add(Key, I); }
+		}
+		for (const TPair<FString, int32>& Entry : Pick) FixtureLights[Entry.Value].bTired = true;
+	}
+	// (LIGHT-ROOMS-20261203: the diner stands 65 m from the gas station at Caliche Junction, which is signed off: its tubes keep their
+	// look, no night pools and no tired tube there)
+	if (Diner >= 0) for (FFixtureLight& P : FixtureLights) if (P.Set == Diner) { P.bCeiling = false; P.bTired = false; }
 	UpdateFixtureLighting();
 	UE_LOG(LogTemp, Display, TEXT("S47: fixture lighting %d sources fitted to exported diffusers/shades"), FixtureLights.Num());
 }
@@ -221,11 +252,42 @@ void AS47Web::UpdateFixtureLighting()
 	const US47Main* Main = US47Main::Get(this);
 	const FS47RoomLights* Rooms = Main && Main->RoomLights ? Main->RoomLights.Get() : nullptr;
 	const int32 Annex = FloodSet(TEXT("annex"));
+	// LIGHT-ROOMS-20261203 (S47NightLights.h): how much night it is for the pools (0 with s47.look.NightPools off), the tired tubes' switch,
+	// how near danger is (Freeform: FS47Omen at the eye) and the player's calm-flashes setting
+	// The windowless annex is culled outside its door bands. Only this parent is
+	// a drawing mask. Local visibility, other parents and room power still count.
+	static const FString InteriorPath(TEXT("annex.interior"));
+	const int32* Interior = Annex >= 0 ? Handles.Find(InteriorPath) : nullptr;
+#if !UE_BUILD_SHIPPING
+	static const bool bTubeAudit = FParse::Param(FCommandLine::Get(), TEXT("S47TubePowerAudit"));
+#endif
+	const float PoolNightK = S47NightLights::PoolNight(SkyDawn, S47NightLights::PoolsOn());
+	const bool TiredOn = S47NightLights::TiredOn();
+	const bool TubesLie = S47NightLights::TubesLieOn(); // HORROR-CRIT3-20261203
+	const double Danger = Main && Main->IsFreeform() && Main->Omen ? FMath::Clamp(Main->Omen->Level(), 0.0, 1.0) : 0.0;
+	const bool bCalmFlash = Main && Main->Flow && Main->Flow->bCalmFlash;
 	for (FFixtureLight& P : FixtureLights)
 	{
 		URectLightComponent* L = P.Light.Get();
 		if (!L) continue;
-		float K = ObjAt(P.Node).Shown() ? 1.f : 0.f;
+		// LIGHT-ROOMS-20261203 (s47.look.NightPools): a ceiling light's reach to 70 % and its barn door to 50 degrees at night (as built by day)
+		if (P.BaseReach < 0.f) { P.BaseReach = L->AttenuationRadius; P.BaseBarn = L->BarnDoorAngle; }
+		{
+			const float Night = P.bCeiling ? PoolNightK : 0.f;
+			const float Reach = P.BaseReach * S47NightLights::PoolReach(Night), Barn = S47NightLights::PoolBarn(P.BaseBarn, Night);
+			if (!FMath::IsNearlyEqual(L->AttenuationRadius, Reach, .5f)) L->SetAttenuationRadius(Reach);
+			if (!FMath::IsNearlyEqual(L->BarnDoorAngle, Barn, .1f)) L->SetBarnDoorAngle(Barn);
+		}
+		const bool bNodeShown = ObjAt(P.Node).Shown();
+		const bool bAnnexTube = Interior && P.Set == Annex && !P.bDesk &&
+			(P.Slot == 0 || P.Slot == 1 || P.Slot == 3 || P.Slot == 4);
+		float K = bNodeShown ? 1.f : 0.f;
+		if (bAnnexTube && !bNodeShown && Nodes.IsValidIndex(P.Node))
+		{
+			K = 1.f;
+			for (int32 N = P.Node; N >= 0; N = Nodes[N].Parent)
+				if (N != *Interior && !Nodes[N].bVis) { K = 0.f; break; }
+		}
 		if (P.Set >= 0) K *= FMath::Max(0.f, FloodPos(P.Set, P.Slot).A * FloodScaleOf(P.Set) / FMath::Max(0.001f, P.Reference));
 		else
 		{
@@ -250,28 +312,42 @@ void AS47Web::UpdateFixtureLighting()
 		}
 		// Mask only the finished ceiling output. The upstream drivers still represent
 		// supply/flicker for CRTs, instruments and Story's power snapshots.
+		const TCHAR* Room = nullptr;
+		if (P.Set < 0 && !P.bDesk && P.Tube >= 0) Room = TEXT("control");
+		else if (P.Set == Annex && (P.Slot == 0 || P.Slot == 1)) Room = TEXT("corridor");
+		else if (P.Set == Annex && (P.Slot == 3 || P.Slot == 4)) Room = TEXT("records");
 		if (Rooms)
 		{
-			const TCHAR* Room = nullptr;
-			if (P.Set < 0 && !P.bDesk && P.Tube >= 0) Room = TEXT("control");
-			else if (P.Set == Annex && (P.Slot == 0 || P.Slot == 1)) Room = TEXT("corridor");
-			else if (P.Set == Annex && (P.Slot == 3 || P.Slot == 4)) Room = TEXT("records");
 			if (Room)
 			{
 				L->ComponentTags.AddUnique(FName(*(FString(TEXT("S47RoomCeiling:")) + Room)));
 				if (!Rooms->RoomEnabled(Room)) K = 0.f;
 			}
 		}
+		const float RawK = K;
+		float BallastK = K;
 		// Fluorescent tubes strike on and die off on real switch events (S47TubeFlicker).
 		// A breaking tube's sputter is its own flicker: the ballast still follows it, but its die-off blips would
 		// add flashes over the 3 a second limit, so the sputter is what is shown.
 		if (!P.bDesk)
 		{
 			const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
-			const float Shown = P.Flicker.Apply(Now, K, uint32(P.Node));
+			BallastK = P.Flicker.Apply(Now, K, uint32(P.Node));
 			const bool bSputter = P.bBroken && Now - P.BrokeAt < (P.bWorn ? FS47TubeFlicker::SparkSecs(true) : FS47TubeFlicker::BreakSecs(false)) + .5;
-			if (!bSputter) K = Shown;
+			if (!bSputter) K = BallastK;
+			// LIGHT-ROOMS-20261203 (s47.look.TiredTubes): the room's tired tube stutters, sags and strikes slowly, more as something comes
+			// near; its room's hum swells with it (FS47RoomLights). Calm flashes: a slow sag, never a blink. A broken tube is just dark.
+			if (P.bTired && TiredOn && !P.bBroken && !bSputter)
+			{
+				// HORROR-CRIT3-20261203 (s47.lamps.TubesLie): the tube's own spells, not the threat (0: FS47Omen as before)
+				const uint32 TubeSeed = uint32(P.Node) * 2654435761u ^ 0x71edu;
+				K = P.Tired.Apply(Now, RawK, K, TubeSeed, S47NightLights::TubeDanger(TubesLie, Now, TubeSeed, Danger), bCalmFlash);
+				if (Room && (!bAnnexTube || bNodeShown)) S47NightLights::NoteBuzz(Room, P.Tired.Buzz, Now);
+			}
 		}
+		// Keep the starter and ballast on actual supply while hidden. Neither
+		// their output nor a switch-off afterglow may leak out of the culled room.
+		if (bAnnexTube && !bNodeShown) K = 0.f;
 		L->SetVisibility(K > 0.0001f);
 		// Obj.SetColor can replace a diffuser with its private MID during a story flicker.
 		// Follow the material actually on the mesh, including a replacement at unchanged power.
@@ -285,20 +361,50 @@ void AS47Web::UpdateFixtureLighting()
 				for (int32 I = 1; I < M->GetNumMaterials(); ++I) if (M->GetMaterial(I) != D)
 				{ M->SetMaterial(I, D); bMaterialChanged = true; }
 			}
-		if (bMaterialChanged || !FMath::IsNearlyEqual(K, P.LastK))
+		// SARO-INSIDE-20261201 (s47.look.SaroInside): the room's tubes one 1986 colour and the room's gain, written here with the rest of
+		// the tube so every flicker and fade frame has them (the gain 1 and the colour its own when the look is off)
+		// SARO-LIGHT-20261203 (s47.look.SaroLight): the control room's desk lamps a tight pool, its tubes' louvres longer (darker corners); 1 with the switch 0
+		const bool bControlDesk = P.bDesk && P.Set < 0;
+		const float SaroGain = FS47SaroLight::Fixture(L, bControlDesk, Room && FCString::Strcmp(Room, TEXT("control")) == 0);
+		const float Gain = (Room ? FS47SaroInside::TubeGain(Room, L->GetComponentLocation().X) : 1.f) * SaroGain;
+		const FLinearColor Colour = Room ? FS47SaroInside::TubeColor(P.Color) : P.Color;
+		const bool bLook = !FMath::IsNearlyEqual(Gain, P.LastGain) || !Colour.Equals(P.LastColor);
+		if (!Colour.Equals(P.LastColor)) L->SetLightColor(Colour);
+		P.LastGain = Gain; P.LastColor = Colour;
+		if (bMaterialChanged || bLook || !FMath::IsNearlyEqual(K, P.LastK))
 		{
-			L->SetIntensity(P.Lumens * K);
+			L->SetIntensity(P.Lumens * K * Gain);
 			if (UMaterialInstanceDynamic* D = P.Diffuser.Get())
 			{
 				D->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.35f, 0.35f, 0.33f));
-				D->SetVectorParameterValue(TEXT("Emissive"), P.Color * (K * 1.4f));
+				D->SetVectorParameterValue(TEXT("Emissive"), Colour * (K * 1.4f));
 			}
 			// An authored housing can replace the old visible mesh while this exact
 			// exported node/slot continues to own power, dimming and flicker.
 			if (UMaterialInstanceDynamic* D = P.NativeDiffuser.Get())
-				D->SetVectorParameterValue(TEXT("EmissiveFactor"), P.Color * (K * 1.4f));
+				D->SetVectorParameterValue(TEXT("EmissiveFactor"), Colour * (K * 1.4f));
 			P.LastK = K;
 			if (FParse::Param(FCommandLine::Get(), TEXT("S47LightLog"))) UE_LOG(LogTemp, Display, TEXT("S47: fixture node=%d k=%.4f lm=%.2f"), P.Node, K, L->Intensity);
 		}
+#if !UE_BUILD_SHIPPING
+		// -S47TubePowerAudit samples real output and supply without ticking either driver twice.
+		if (bTubeAudit && bAnnexTube && Room && GetWorld())
+		{
+			struct FSample { double Time = -1.; float Raw = -1.f; bool bDraw = false, bLit = false; };
+			static TMap<TWeakObjectPtr<URectLightComponent>, FSample> Samples;
+			if (Samples.Num() > 8)
+				for (auto It = Samples.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
+			FSample& Last = Samples.FindOrAdd(P.Light);
+			const double Now = GetWorld()->GetTimeSeconds();
+			if (bNodeShown != Last.bDraw || L->IsVisible() != Last.bLit || RawK != Last.Raw || Now - Last.Time >= .25)
+			{
+				UE_LOG(LogTemp, Display, TEXT("S47 TubePower frame=%llu t=%.4f node=%d slot=%d room=%s own=%d annex=%d shown=%d enabled=%d a=%.4f scale=%.4f ref=%.4f raw=%.4f ballastActive=%d ballast=%.4f tired=%d buzz=%.4f k=%.4f visible=%d lm=%.4f"),
+					(uint64)GFrameCounter, Now, P.Node, P.Slot, Room, int32(ObjAt(P.Node).Visible()), int32(ObjAt(*Interior).Shown()),
+					int32(bNodeShown), int32(!Rooms || Rooms->RoomEnabled(Room)), FloodPos(Annex, P.Slot).A, FloodScaleOf(Annex),
+					P.Reference, RawK, int32(P.Flicker.Active(Now)), BallastK, int32(P.bTired), P.Tired.Buzz, K, int32(L->IsVisible()), L->Intensity);
+				Last = {Now, RawK, bNodeShown, L->IsVisible()};
+			}
+		}
+#endif
 	}
 }

@@ -17,7 +17,7 @@
 struct FS47LoggerJourneyState
 {
  double Began=0,Heartbeat=0,Start=0,BeforeSeconds=0,BeforeBattery=0,BeforeOverlap=0;
- int32 Cash=0,Debt=0,Findings=0;FString Tape,Job;S47J::FObj Finished;
+ int32 Cash=0,Debt=0,ReturnedCash=0,ReturnedDebt=0,ReturnedArrears=0,Findings=0;FString Tape,Job;S47J::FObj Finished;
 };
 void FS47FreeformTest::StepLoggerJourney(double Dt)
 {
@@ -81,11 +81,13 @@ void FS47FreeformTest::StepLoggerJourney(double Dt)
  }
  if(Stage==9805)
  {
+  F.AcquireSky();
   if(F.StartAcquisition()){Check(true,TEXT("production acquisition accepts actual settled array and declared dial settings"));Go(9806);return;}
   if(Age-At>90)Check(false,TEXT("real acquisition remained unavailable; no readiness injection"));return;
  }
  if(Stage==9806)
  {
+  if(F.CrossWaiting())F.AutoCross();
   const auto* J=F.CurrentJob();if(!J||J->Id!=S.Job){Check(false,TEXT("selected original identity changed during acquisition"));return;}
   if(J->Stage!=FS47FreeformSession::EJobStage::Chart){if(Age-At>120)Check(false,TEXT("actual SARO acquisition failed to finish"));return;}
   if(F.PrinterProgress()<1.)return;
@@ -126,18 +128,31 @@ void FS47FreeformTest::StepLoggerJourney(double Dt)
  {
   if(!Use(TEXT("ff:logger-device")))return;
   if(!Check(Tape()&&FS47FieldLogger::CompleteWindow(*Tape())&&W.ParcelItem()==TEXT("fieldlogger")&&L.bTapeAboard&&L.NextAction().Contains(TEXT("LAY IT ON")),TEXT("step 4: one press fetches it with a complete matching tape; the NOW line sends it to the bench")))return;
+  if(!Check(!F.HasFinding(S.Tape)&&!Tape()->bCompared,TEXT("retrieval keeps the tape sealed until bench comparison")))return;
   Approach(TEXT("ff:bench"));Go(9812,.4);return;
  }
  if(Stage==9812)
  {
+  const int32 CashBefore=F.Budget(),DebtBefore=F.Debt(),ArrearsBefore=F.Arrears(),FirstKindsBefore=F.FirstKindsPaid();
+  const int32 Logger=FS47FreeformSession::EvidencePay(FS47FreeformSession::LoggerPay); // STANDING-20261124: half with s47.econ.EvidenceStanding
+  const int32 ExpectedPay=F.RulesLive()?FMath::Min(Logger,F.SideLeftThisWeek()):Logger;
   S.Findings=F.FindingCount();if(!Use(TEXT("ff:bench")))return;M->UI->Close(true);
+  S.ReturnedCash=F.Budget();S.ReturnedDebt=F.Debt();S.ReturnedArrears=F.Arrears();
+  if(!Check(S.ReturnedCash-CashBefore+DebtBefore-S.ReturnedDebt+ArrearsBefore-S.ReturnedArrears==ExpectedPay+F.FirstKindsPaid()-FirstKindsBefore,
+   TEXT("the first bench return credits the measured tape and any first-record award")))return;
   if(!Check(!L.bCheckedOut&&!L.bTapeAboard&&W.ParcelStage()==0&&Tape()&&Tape()->bCompared&&Tape()->ComparedJob==S.Job&&FS47FieldLogger::OverlapFor(*Tape(),S.Job)>=5&&F.HasFinding(S.Tape)&&F.FindingCount()==S.Findings+1,TEXT("step 4: laying it on the bench reads and compares the tape by itself, one local-noise comparison")))return;
-  M->UI->Close(true);if(!Check(W.LoggerAction(TEXT("compare"))&&F.FindingCount()==S.Findings+1&&F.Budget()==S.Cash&&F.Debt()==S.Debt,TEXT("reopening comparison adds neither duplicate finding nor money")))return;
+  const auto* Land=F.CaseFile().Get(FS47FreeformCases::LandLine);
+  if(!Check(Land&&Land->bOpen&&Land->Leads.Contains(S.Tape)&&!Land->Results[FS47FreeformCases::LandLogger].bDone
+   &&F.FindingText(S.Tape).Contains(TEXT("a lead in OUT ON THE LAND")),TEXT("the measured comparison reaches the land case as a lead without supplying a carrier result")))return;
+  M->UI->Close(true);if(!Check(W.LoggerAction(TEXT("compare"))&&F.FindingCount()==S.Findings+1&&F.Budget()==S.ReturnedCash&&F.Debt()==S.ReturnedDebt&&F.Arrears()==S.ReturnedArrears,TEXT("reopening comparison adds neither duplicate finding nor money")))return;
   M->UI->Close(true);S.Finished=S47J::Clone(L.Save());if(!Restore(TEXT("loggerjourney-returned-compared")))return;Go(9813,.4);return;
  }
  if(Stage==9813)
  {
-  if(!Check(Tape()&&Tape()->ComparedJob==S.Job&&FS47FieldLogger::CompleteWindow(*Tape(),S.Job)&&FJsonValue::CompareEqual(FJsonValueObject(L.Save()),FJsonValueObject(S.Finished))&&F.HasFinding(S.Tape)&&F.Budget()==S.Cash&&F.Debt()==S.Debt,TEXT("Continue preserves exact returned logger/tape/comparison and unchanged economy")))return;
+  if(!Check(Tape()&&Tape()->ComparedJob==S.Job&&FS47FieldLogger::CompleteWindow(*Tape(),S.Job)&&FJsonValue::CompareEqual(FJsonValueObject(L.Save()),FJsonValueObject(S.Finished))&&F.HasFinding(S.Tape)&&F.Budget()==S.ReturnedCash&&F.Debt()==S.ReturnedDebt&&F.Arrears()==S.ReturnedArrears,TEXT("Continue preserves exact returned logger/tape/comparison and credited return")))return;
+  const auto* Land=F.CaseFile().Get(FS47FreeformCases::LandLine);
+  if(!Check(Land&&Land->Leads.Contains(S.Tape)&&!Land->Results[FS47FreeformCases::LandLogger].bDone,
+   TEXT("Continue preserves the single comparison lead without converting it to a test result")))return;
   auto O=S47J::New();S47J::Set(O,TEXT("method"),TEXT("Access, approach and dial fixtures; production actions; no walking/native-menu or natural access claim"));S47J::Set(O,TEXT("wallSeconds"),Wall-S.Began);S47J::Set(O,TEXT("logger"),L.Save());S47J::Set(O,TEXT("job"),S.Job);S47J::Set(O,TEXT("continues"),Restores);S47J::Set(O,TEXT("visitorsContactEvidence"),false);
   FFileHelper::SaveStringToFile(S47J::Write(O,true),*(Root/TEXT("logger-active-window.json")));
   Finish(true,TEXT("Full actively sampled RF field window, actual matching SARO acquisition, physical custody/comparison and two disk/Flow Continues; declared access/approach/dial fixtures."));return;

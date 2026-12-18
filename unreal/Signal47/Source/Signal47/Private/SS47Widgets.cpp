@@ -1,14 +1,18 @@
 #include "SS47Widgets.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "UnrealClient.h"
+#include "S47TextFix.h"
 #include "SS47ScreenView.h"
 #include "SS47Notebook.h"
 #include "S47Freeform.h"
 #include "S47Hide.h"
-#include "S47Evening.h"
 #include "S47Keys.h"
 #include "S47Feedback.h"
 #include "S47FieldCamera.h"
 #include "S47CameraKit.h"
 #include "S47World.h"
+#include "S47PlaylogFixes.h"
 #include "S47Walker.h"
 #include "S47Gamepad.h"
 
@@ -40,13 +44,18 @@
 #include "S47ReadAloud.h"
 #include "S47Kit.h"
 #include "S47Main.h"
+#include "S47MidnightShift.h"
 #include "S47UI.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "S47Rx.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
 #include "S47Story.h"
+#include "S47AimDot.h"
+#include "S47Startup.h"
+#include "GameFramework/PlayerController.h"
 #include "S47Theme.h"
+#include "S47Warmup.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
@@ -63,6 +72,7 @@
 #include "Widgets/SNullWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
+#include "S47PlayLog.h"
 
 namespace S47Style
 {
@@ -341,7 +351,9 @@ namespace
 	};
 }
 
-bool SS47Hud::Playing() const { const US47Main* M = Main(); return !M || M->Mode == US47Main::EMode::Play; }
+// WARMUP-20261123: not while the tape tracks at the world's entry (S47Warmup.h): the task's card, the place card and the toasts wait
+// for the picture, as they wait for a panel
+bool SS47Hud::Playing() const { const US47Main* M = Main(); return (!M || M->Mode == US47Main::EMode::Play) && !S47Warmup::Blocking(); }
 FVector2f SS47Hud::EdgeInset(const FGeometry& G)
 {
 	const FVector2f S = FVector2f(G.GetLocalSize());
@@ -365,6 +377,12 @@ void SS47Hud::Construct(const FArguments& InArgs)
 	NotebooksShut = SS47Notebook::Shut();
 	// MSG-ONE-20261109: while Dale's own voice is on the set, nobody else's caption starts (danger does)
 	Queue.Hold = [](const FS47MessageQueue::FItem& I) { const US47Main* Mn = Main(); return I.Pri > FS47MessageQueue::EPri::Dale && Mn && Mn->FieldRadio.IsValid() && Mn->FieldRadio->DaleSpeaking(); };
+	// TOAST-PACING-20261124: what the paced queue did with a line goes in the play log beside the line itself ("TOAST(merged)", ...)
+	Queue.bPacing = true;
+	Queue.bOneVoice = true; // TOM-1127-19
+	Queue.bBurst = S47BurstOn(); // PLAY-1127-B (7)
+	Queue.Speaking = [] { const US47Main* Mn = Main(); return Mn && Mn->FieldRadio.IsValid() && Mn->FieldRadio->DaleSpeaking(); };
+	Queue.OnNote = [](const FString& Kind, const FString& Text) { S47PlayLog::Note(Main(), *Kind, Text); };
 	PromptAttr = InArgs._Prompt; AltAttr = InArgs._PromptAlt; ClockAttr = InArgs._Clock;
 	ShowPromptAttr = InArgs._ShowPrompt; ShowAimAttr = InArgs._ShowAim;
 	auto Aim = [this] { return ShowAimAttr.Get(true); };
@@ -390,7 +408,10 @@ void SS47Hud::Construct(const FArguments& InArgs)
 
 	// .read: V and what it reads (UI.ts descriptionButton; dimmed when there is no recording of the text)
 	const TSharedRef<SWidget> Read = SNew(SBorder).BorderImage(Box(FLinearColor::Transparent)).Padding(0)
-		.Visibility_Lambda([this, Vis, Invasion] { return DescButton.bShown && !Invasion() ? Vis() : EVisibility::Collapsed; })
+		.Visibility_Lambda([this, Vis, Invasion] {
+			const US47Main* M = Main();
+			return DescButton.bShown && !Invasion() && !(M && M->Midnight) ? Vis() : EVisibility::Collapsed;
+		})
 		.ColorAndOpacity_Lambda([this] { return FLinearColor(1, 1, 1, DescButton.bDisabled ? 0.5f : 1.f); })
 		[
 			SNew(SHorizontalBox)
@@ -403,7 +424,8 @@ void SS47Hud::Construct(const FArguments& InArgs)
 		];
 
 	// .cross: a small ring; amber and a little larger on something that can be used
-	const TSharedRef<SWidget> Cross = SNew(SBox).Visibility_Lambda([Vis, Invasion] { return Invasion() ? EVisibility::Collapsed : Vis(); })
+	// (AIM-DOT-20261124: s47.hud.AimDot 1 paints the aim point instead, OnPaint; 0 keeps this ring as it was)
+	const TSharedRef<SWidget> Cross = SNew(SBox).Visibility_Lambda([Vis, Invasion] { return Invasion() || S47AimDot::Mode() > 0 ? EVisibility::Collapsed : Vis(); })
 		.WidthOverride_Lambda([this] { return FOptionalSize(PromptAttr.Get().IsEmpty() ? P(12) : P(16)); })
 		.HeightOverride_Lambda([this] { return FOptionalSize(PromptAttr.Get().IsEmpty() ? P(12) : P(16)); })
 		[
@@ -460,7 +482,31 @@ void SS47Hud::Construct(const FArguments& InArgs)
 		.Padding(TAttribute<FMargin>::CreateLambda([this] { const FVector2f In = EdgeInset(GetCachedGeometry()); return FMargin(In.X, In.Y); }))
 		[
 		SNew(SOverlay)
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(P(34), P(30), 0, 0)[Note]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(P(34), P(30), 0, 0)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)
+			[
+				SNew(SBox).Padding(FMargin(0, 0, 0, P(12))).Visibility_Lambda([] {
+					const US47Main* Game = Main();
+					return Game && Game->Midnight && Game->Midnight->ShowTillTotals()
+						? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+				})
+				[
+					SNew(SBorder).Padding(FMargin(8, 3)).BorderImage(Box(C(0x12150f, .75f)))
+					[
+						SNew(STextBlock).Font(Term(19)).ColorAndOpacity(FLinearColor::White)
+						.ShadowOffset(FVector2D(1.5, 1.5)).ShadowColorAndOpacity(FLinearColor::Black)
+						.Text_Lambda([] {
+							const US47Main* Game = Main();
+							return Game && Game->Midnight && Game->Midnight->ShowTillTotals()
+								? Game->Midnight->TillTotals() : FText::GetEmpty();
+						})
+					]
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)[Note]
+		]
 		// (the segment clock top right is painted, SS47Hud::PaintClock)
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, P(112), P(40), 0)[Read]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[Cross]
@@ -512,6 +558,11 @@ void SS47Hud::Objective(const FString& Text)
 	// signal recorded): the same task with new figures is no new task, so the card is rewritten where it stands and is not brought in again.
 	if (!S47HudGauges::SameTask(ObjectiveText, Text)) NoteT = Text.TrimStartAndEnd().IsEmpty() ? -1.f : 0.f;
 	ObjectiveText = Text;
+	if (S47UiQuiet::TextAuditEnabled() && !Text.TrimStartAndEnd().IsEmpty())
+	{
+		++TextAudit.ObjectiveChanges;
+		AuditEvent(TEXT("objective"), TEXT("objective"), FS47MessageQueue::EPurpose::Task, int32(FS47MessageQueue::EPri::Hint), Now, Now, -1., TEXT("objective_card"), Text, 0);
+	}
 	// "FRAME 01 // INSPECT THE PRINT": the head goes on the tag line, before the clock; without one
 	// the tag is the place
 	FString Head, Body;
@@ -519,7 +570,66 @@ void SS47Hud::Objective(const FString& Text)
 	else { ObjectiveHead.Reset(); ObjectiveBody = Text.TrimStartAndEnd(); }
 }
 
-void SS47Hud::Toast(const FString& Text, float Secs, TFunction<double()> Clock, int32 Pri)
+static int32 S47CountWords(const FString& S)
+{
+	TArray<FString> W;
+	S.ParseIntoArrayWS(W);
+	return W.Num();
+}
+
+static int32 S47CountLines(const FString& S)
+{
+	if (S.IsEmpty()) return 0;
+	int32 N = 1;
+	for (const TCHAR Ch : S) if (Ch == TEXT('\n')) ++N;
+	return N;
+}
+
+static const TCHAR* S47PurposeWord(FS47MessageQueue::EPurpose P)
+{
+	using EP = FS47MessageQueue::EPurpose;
+	switch (P)
+	{
+	case EP::Speech: return TEXT("speech");
+	case EP::Danger: return TEXT("danger");
+	case EP::ActionResult: return TEXT("result");
+	case EP::Task: return TEXT("task");
+	case EP::Log: return TEXT("log");
+	case EP::Advice: return TEXT("advice");
+	case EP::Auto:
+	default: return TEXT("auto");
+	}
+}
+
+SS47Hud::~SS47Hud()
+{
+	if (S47UiQuiet::TextAuditEnabled() && !TextAudit.bSummaryLogged) LogTextAuditSummary(TEXT("dtor"));
+}
+
+void SS47Hud::AuditEvent(const TCHAR* Kind, FName EventId, FS47MessageQueue::EPurpose Purpose, int32 Pri, double CreatedAt, double VisFrom, double VisTo, const FString& Where, const FString& Text, int32 Overlaps)
+{
+	if (!S47UiQuiet::TextAuditEnabled()) return;
+	const int32 Words = S47CountWords(Text);
+	const int32 Lines = S47CountLines(Text);
+	const FString Compact = Text.Replace(TEXT("\n"), TEXT(" | ")).Left(140);
+	UE_LOG(LogTemp, Display, TEXT("S47_UI_AUDIT kind=%s id=%s purpose=%s pri=%d words=%d lines=%d created=%.2f from=%.2f to=%.2f overlaps=%d where=%s text=\"%s\""),
+		Kind, EventId.IsNone() ? TEXT("-") : *EventId.ToString(), S47PurposeWord(Purpose), Pri, Words, Lines, CreatedAt, VisFrom, VisTo, Overlaps, *Where, *Compact);
+}
+
+void SS47Hud::LogTextAuditSummary(const TCHAR* Reason)
+{
+	if (!S47UiQuiet::TextAuditEnabled()) return;
+	TextAudit.bSummaryLogged = true;
+	const int32 QuietOn = S47UiQuiet::Enabled() ? 1 : 0;
+	UE_LOG(LogTemp, Display,
+		TEXT("S47_UI_AUDIT_SUMMARY reason=%s quiet=%d auto_words=%d auto_vis_secs=%.2f speech_words=%d speech_vis_secs=%.2f danger_words=%d danger_vis_secs=%.2f obj_changes=%d loc_cards=%d noted_slips=%d prompt_changes=%d same_box_overlaps=%d fade_overlaps=%d max_concurrent=%d unrelated_merges=%d"),
+		Reason, QuietOn, TextAudit.AutoWords, TextAudit.AutoVisSecs, TextAudit.SpeechWords, TextAudit.SpeechVisSecs,
+		TextAudit.DangerWords, TextAudit.DangerVisSecs, TextAudit.ObjectiveChanges, TextAudit.LocationCards,
+		TextAudit.NotedSlips, TextAudit.PromptChanges, TextAudit.SameBoxOverlaps, TextAudit.FadeOverlaps,
+		TextAudit.MaxConcurrent, Queue.UnrelatedMerges);
+}
+
+void SS47Hud::Toast(const FString& Text, float Secs, TFunction<double()> Clock, int32 Pri, bool bOnce, FName EventId, FS47MessageQueue::EPurpose Purpose)
 {
 	// Captions already have their own radio/telephone delivery. Do not turn them
 	// into a second narrator or replace the last environmental description.
@@ -529,6 +639,10 @@ void SS47Hud::Toast(const FString& Text, float Secs, TFunction<double()> Clock, 
 	// MSG-ONE-20261109: into the one queue, which shows it when it is its turn (SyncToasts). A CB line holds only while the player
 	// sits at the CB (Freeform), a walkie line only while the set is on them; out of date, it is let go unseen.
 	using FQ = FS47MessageQueue;
+	Queue.bPacing = true; // TOAST-PACING-20261124
+	Queue.bOneVoice = true; // TOM-1127-19
+	Queue.bBurst = S47BurstOn(); // PLAY-1127-B (7)
+	Queue.bQuietRoute = S47UiQuiet::Enabled() && Main() && Main()->IsFreeform() && !Main()->Midnight && !FS47DevWaves::On(Main());
 	const FQ::EPri P = Pri >= 0 && Pri <= int32(FQ::EPri::Hint) ? FQ::EPri(Pri) : FQ::Classify(Text, bool(Clock));
 	const FString Head = FQ::Speaker(Text).ToUpper();
 	TFunction<bool()> Valid;
@@ -536,8 +650,28 @@ void SS47Hud::Toast(const FString& Text, float Secs, TFunction<double()> Clock, 
 		Valid = [] { US47Main* Mn = Main(); return !Mn || !Mn->IsFreeform() || FS47FieldRadio::CbAtHand(Mn); };
 	else if (Head.StartsWith(TEXT("WALKIE")))
 		Valid = [] { const US47Main* Mn = Main(); return !Mn || !Mn->FieldRadio.IsValid() || (Mn->FieldRadio->Owned() && !Mn->FieldRadio->LeftOut()); };
-	Queue.Push(Text, Secs, P, MoveTemp(Clock), MoveTemp(Valid));
+	// CRIT-D254 (s47.ui.StopHintClears): the truck's "Stopped. E: get out" line goes when the truck is driven on or left
+	else if (Text.StartsWith(TEXT("Stopped. ")) && S47PlaylogFix::StopHintClears())
+		Valid = [] { const US47Main* Mn = Main(); return !Mn || !Mn->World || (Mn->World->bDriving && FMath::Abs(Mn->World->DrivingSpeed()) < 1.5); };
+	Queue.Push(Text, Secs, P, MoveTemp(Clock), MoveTemp(Valid), bOnce, EventId, Purpose);
 	if (Queue.Step(Now, 0.)) SyncToasts();
+}
+
+void SS47Hud::StepToastPacing(float Dt)
+{
+	// TOAST-PACING-20261124: paced & one voice burned in; every ten minutes of play one line of what the queue did
+	Queue.bPacing = true;
+	Queue.bOneVoice = true; // TOM-1127-19
+	Queue.bBurst = S47BurstOn(); // PLAY-1127-B (7)
+	Queue.bQuietRoute = S47UiQuiet::Enabled() && Main() && Main()->IsFreeform() && !Main()->Midnight && !FS47DevWaves::On(Main());
+	if (!Playing()) return;
+	ToastSummaryPlay += FMath::Max(0.f, Dt);
+	if (ToastSummaryPlay < 600.) return;
+	ToastSummaryPlay = 0;
+	const FString Sum = FString::Printf(TEXT("shown %d, merged %d, suppressed %d, dropped %d, max on screen %d (pacing %d), same as Dale %d (one voice %d)"),
+		Queue.Shown, Queue.Merged, Queue.Suppressed, Queue.Dropped, Queue.MostOnScreen, Queue.bPacing ? 1 : 0, Queue.SameAsDale, Queue.bOneVoice ? 1 : 0);
+	UE_LOG(LogTemp, Display, TEXT("S47: toasts: %s"), *Sum);
+	S47PlayLog::Note(Main(), TEXT("TOASTS"), Sum);
 }
 
 void SS47Hud::SyncToasts()
@@ -546,6 +680,14 @@ void SS47Hud::SyncToasts()
 	// stands in the corner while a caption is up.
 	using FQ = FS47MessageQueue;
 	const bool bCaption = Queue.Showing(FQ::ELane::Speech) != nullptr;
+	const auto BoxOf = [](const FToast& X) { return X.bThought ? 2 : X.bCorner ? 1 : 0; };
+	auto PruneFadingInBox = [this, &BoxOf](int32 Slot, int32 Box, const TSharedPtr<FToast>& Keep)
+	{
+		return Toasts.RemoveAll([&](const TSharedRef<FToast>& X)
+		{
+			return X->Out >= 0.f && &X.Get() != Keep.Get() && (X->Slot == Slot || BoxOf(*X) == Box);
+		}) > 0;
+	};
 	bool bChanged = false;
 	// TEXT-CALM-20261115: the caption's slot and the short lane's two (FS47MessageQueue::Slots)
 	for (int32 Slot = 0; Slot < FQ::Slots; ++Slot)
@@ -554,15 +696,49 @@ void SS47Hud::SyncToasts()
 		const bool bHint = FQ::LaneOfSlot(Slot) == FQ::ELane::Hint;
 		TSharedPtr<FToast> Live;
 		for (const TSharedRef<FToast>& X : Toasts) if (X->Out < 0.f && X->Slot == Slot) Live = X;
-		if (Live.IsValid() && (!Shown || Shown->Id != Live->Id)) { Live->Out = 0.f; Live.Reset(); bChanged = true; }
+		if (Live.IsValid() && (!Shown || Shown->Id != Live->Id))
+		{
+			Live->Out = 0.f;
+			if (S47UiQuiet::TextAuditEnabled())
+			{
+				AuditEvent(TEXT("toast_end"), Live->EventId, Live->Purpose, int32(Live->Pri), Live->CreatedAt, Live->ShownFrom, Now, Live->bThought ? TEXT("thought_box") : Live->bCorner ? TEXT("corner_box") : TEXT("toast_box"), Live->Text, Toasts.Num() - 1);
+			}
+			Live.Reset();
+			bChanged = true;
+		}
+		// TOAST-PACING-20261124: a block or a readout that took more words keeps its place and shows them
+		if (Live.IsValid() && Shown && Shown->Rev != Live->Rev && !Live->bThought)
+		{
+			FString Who;
+			const int32 OldWords = S47CountWords(Live->Line);
+			Live->Text = Shown->Text;
+			Live->Rev = Shown->Rev;
+			S47Game::SplitCaption(Shown->Text, Who, Live->Line);
+			if (!Who.IsEmpty()) Live->Who = Who; // (a plain line keeps the clock it came at)
+			if (S47UiQuiet::TextAuditEnabled())
+			{
+				const int32 Delta = FMath::Max(0, S47CountWords(Live->Line) - OldWords);
+				if (Live->Pri <= FQ::EPri::Danger || Live->Purpose == FQ::EPurpose::Danger) TextAudit.DangerWords += Delta;
+				else if (Live->Pri <= FQ::EPri::Radio || Live->Purpose == FQ::EPurpose::Speech) TextAudit.SpeechWords += Delta;
+				else TextAudit.AutoWords += Delta;
+				AuditEvent(TEXT("toast_rev"), Live->EventId, Live->Purpose, int32(Live->Pri), Live->CreatedAt, Live->ShownFrom, -1., Live->bCorner ? TEXT("corner_box") : TEXT("toast_box"), Live->Text, FMath::Max(0, Toasts.Num() - 1));
+			}
+			bChanged = true;
+		}
 		if (Shown && !Live.IsValid())
 		{
 			const TSharedRef<FToast> T = MakeShared<FToast>();
 			T->Text = Shown->Text;
 			T->Id = Shown->Id;
+			T->Rev = Shown->Rev;
 			T->bHint = bHint;
 			T->Slot = Slot;
 			T->bCorner = bHint && bCaption;
+			T->EventId = Shown->EventId;
+			T->Purpose = Shown->Purpose;
+			T->Pri = Shown->Pri;
+			T->CreatedAt = Shown->Arrived;
+			T->ShownFrom = Now;
 			// the speaker over the line; a plain line is stamped with the clock it came at
 			S47Game::SplitCaption(Shown->Text, T->Who, T->Line);
 			// WEEKLY-CASE-20261109: a thought has no speaker and no clock over it
@@ -578,9 +754,8 @@ void SS47Hud::SyncToasts()
 				T->GoSecs = bStill ? 0.9f : float(S47Thoughts::DriftSecs);
 				LastWay = S47Thoughts::DriftAngle(LastWay, FMath::FRand());
 				T->Way = float(LastWay);
-				for (const TSharedRef<FToast>& Going : Toasts) if (Going->bThought && Going->Out >= 0.f) T->In = FMath::Min(T->In, -(Going->GoSecs - Going->Out) / 0.35f);
 			}
-			else if (T->Who.IsEmpty()) if (const US47Main* Mn = Main(); Mn && Mn->Story && Mn->Mode == US47Main::EMode::Play) T->Who = Mn->Evening && Mn->Evening->Commute() ? FString(TEXT("LATE AFTERNOON")) : Mn->Story->ClockText(false);
+			else if (T->Who.IsEmpty()) if (const US47Main* Mn = Main(); Mn && Mn->Story && Mn->Mode == US47Main::EMode::Play) T->Who = Mn->Story->ClockText(false);
 			// HUD-D-20261109: words coming over the walkie ("WALKIE 1, DALE: ...") put its line up for as long as they are on screen
 			int32 SpokeOn = 1;
 			FString Speaking;
@@ -589,11 +764,40 @@ void SS47Hud::SyncToasts()
 				Gauges.Speaker = Speaking;
 				Gauges.SpeechLeft = FMath::Max(Gauges.SpeechLeft, float(Shown->Until - (Shown->Clock ? Shown->Clock() : Now)));
 			}
+			// ATMOS-01 (C3): remove any fading toast in the same slot or box before adding the incoming toast so fading (0.6s) never overlaps/shifts after Queue::Gap (0.35s)
+			PruneFadingInBox(Slot, BoxOf(*T), nullptr);
 			Toasts.Add(T);
 			Live = T;
+			if (S47UiQuiet::TextAuditEnabled())
+			{
+				const int32 W = S47CountWords(T->Line);
+				if (T->Pri <= FQ::EPri::Danger || T->Purpose == FQ::EPurpose::Danger) TextAudit.DangerWords += W;
+				else if (T->Pri <= FQ::EPri::Radio || T->Purpose == FQ::EPurpose::Speech) TextAudit.SpeechWords += W;
+				else TextAudit.AutoWords += W;
+				int32 SameBox = 0, FadingInBox = 0;
+				const int32 TargetBox = BoxOf(*T);
+				for (const TSharedRef<FToast>& X : Toasts)
+				{
+					if (&X.Get() != &T.Get() && BoxOf(*X) == TargetBox)
+					{
+						++SameBox;
+						if (X->Out >= 0.f) ++FadingInBox;
+					}
+				}
+				TextAudit.SameBoxOverlaps += SameBox;
+				TextAudit.FadeOverlaps += FadingInBox;
+				TextAudit.MaxConcurrent = FMath::Max(TextAudit.MaxConcurrent, Toasts.Num());
+				const int32 Overlaps = FMath::Max(0, Toasts.Num() - 1) + (PlaceCard.T >= 0 ? 1 : 0) + (SlipT >= 0.f ? 1 : 0);
+				AuditEvent(TEXT("toast_in"), T->EventId, T->Purpose, int32(T->Pri), T->CreatedAt, T->ShownFrom, -1., T->bThought ? TEXT("thought_box") : T->bCorner ? TEXT("corner_box") : TEXT("toast_box"), T->Text, Overlaps);
+			}
 			bChanged = true;
 		}
-		if (bHint && Live.IsValid() && Live->bCorner != bCaption) { Live->bCorner = bCaption; bChanged = true; }
+		if (bHint && Live.IsValid() && Live->bCorner != bCaption)
+		{
+			Live->bCorner = bCaption;
+			PruneFadingInBox(Slot, BoxOf(*Live), Live);
+			bChanged = true;
+		}
 	}
 	if (bChanged) Rebuild();
 }
@@ -626,7 +830,9 @@ void SS47Hud::Rebuild()
 		In->AddSlot().AutoHeight().HAlign(bCorner ? HAlign_Left : HAlign_Center)
 		[
 			SNew(STextBlock).Text(FText::FromString(T->Line)).Font(Type(Px)).ColorAndOpacity(C(0xf1ead8)).AutoWrapText(bCorner || T->Line.Len() > 42).WrapTextAt(P(bCorner ? 440 : 676)).Justification(bCorner ? ETextJustify::Left : ETextJustify::Center)
-			.LineHeightPercentage(LinePercent(Type(Px), Px * 1.4f))
+			// UE 5.9 Slate compares chained and accumulated offsets in wrapped toasts.
+			// A binary fraction keeps integral font heights exact across line breaks.
+			.LineHeightPercentage(FMath::RoundToFloat(LinePercent(Type(Px), Px * 1.4f) * 256.f) / 256.f)
 		];
 		const TWeakPtr<FToast> W = T;
 		const auto Alpha = [W, Dim]
@@ -667,7 +873,7 @@ void SS47Hud::Rebuild()
 			{
 				const TSharedPtr<FToast> X = W.Pin();
 				if (!X.IsValid()) return FLinearColor::Transparent;
-				return FLinearColor(1, 1, 1, Dim * (X->Out >= 0.f ? FMath::Max(0.f, 1.f - X->Out / 0.6f) : FMath::SmoothStep(0.f, 1.f, X->In)));
+				return FLinearColor(1, 1, 1, Dim * (X->Out >= 0.f ? FMath::Max(0.f, 1.f - X->Out / X->GoSecs) : FMath::SmoothStep(0.f, 1.f, X->In)));
 			})
 			.RenderTransform_Lambda([W] { const TSharedPtr<FToast> X = W.Pin(); return TOptional<FSlateRenderTransform>(FSlateRenderTransform(FVector2D(0, X.IsValid() && X->Out < 0.f ? P(6) * (1.f - FMath::SmoothStep(0.f, 1.f, X->In)) : 0.f))); })
 			[In]
@@ -685,6 +891,11 @@ bool SS47Hud::LocationCard(const FString& Line1, const FString& Line2, const FSt
 	if (!PlaceCard.L.Num()) return false;
 	PlaceCard.T = 0;
 	PlaceCard.Lift = PlaceCardLift();
+	if (S47UiQuiet::TextAuditEnabled())
+	{
+		++TextAudit.LocationCards;
+		AuditEvent(TEXT("location_card"), TEXT("location"), FS47MessageQueue::EPurpose::Log, int32(FS47MessageQueue::EPri::Hint), Now, Now, -1., TEXT("location_card"), FString::Join(PlaceCard.L, TEXT(" | ")), Toasts.Num());
+	}
 	return true;
 }
 
@@ -762,6 +973,11 @@ void SS47Hud::Noted(const FString& Text)
 	// one slip at a time; a burst keeps the newest few
 	if (Slips.Num() > 3) Slips.RemoveAt(1);
 	Slips.Add(Cut(Text, 90));
+	if (S47UiQuiet::TextAuditEnabled())
+	{
+		++TextAudit.NotedSlips;
+		AuditEvent(TEXT("noted_slip"), TEXT("noted"), FS47MessageQueue::EPurpose::Log, int32(FS47MessageQueue::EPri::Hint), Now, Now, -1., TEXT("noted_slip"), Slips.Last(), Toasts.Num());
+	}
 	if (SlipT < 0.f) ShowSlip();
 }
 
@@ -800,7 +1016,13 @@ void SS47Hud::Tick(const FGeometry& G, const double InCurrentTime, const float D
 	Now += Dt;
 	// MSG-ONE-20261109: the queue holds each line to its time (on its own clock when it has one) and says which comes next; a line
 	// waits only while the game is being played. Here they come in and go out.
-	if (Queue.Step(Now, Playing() && !ModalOpen() ? double(Dt) : 0.)) SyncToasts();
+	StepToastPacing(Dt);
+	const bool bNowModal = ModalOpen();
+	if (Queue.bQuietRoute && bWasModalOpen && !bNowModal)
+	{
+		if (Queue.DropStaleAdvice() > 0) SyncToasts();
+	}
+	if (Queue.Step(Now, Playing() && !bNowModal ? double(Dt) : 0.)) SyncToasts();
 	bool bGone = false;
 	for (const TSharedRef<FToast>& T : Toasts)
 	{
@@ -809,6 +1031,30 @@ void SS47Hud::Tick(const FGeometry& G, const double InCurrentTime, const float D
 		bGone |= T->Out >= T->GoSecs;
 	}
 	if (bGone) { Toasts.RemoveAll([](const TSharedRef<FToast>& T) { return T->Out >= T->GoSecs; }); Rebuild(); }
+	if (S47UiQuiet::TextAuditEnabled() && Playing() && !bNowModal)
+	{
+		bool bHasAuto = false, bHasSpeech = false, bHasDanger = false;
+		for (const TSharedRef<FToast>& T : Toasts)
+		{
+			if (T->Pri <= FS47MessageQueue::EPri::Danger || T->Purpose == FS47MessageQueue::EPurpose::Danger) bHasDanger = true;
+			else if (T->Pri <= FS47MessageQueue::EPri::Radio || T->Purpose == FS47MessageQueue::EPurpose::Speech) bHasSpeech = true;
+			else bHasAuto = true;
+		}
+		if (bHasAuto) TextAudit.AutoVisSecs += Dt;
+		if (bHasSpeech) TextAudit.SpeechVisSecs += Dt;
+		if (bHasDanger) TextAudit.DangerVisSecs += Dt;
+		const FString Pr = PromptAttr.Get().ToString(), Alt = AltAttr.Get().ToString();
+		if (Pr != TextAudit.LastPrompt || Alt != TextAudit.LastAlt)
+		{
+			TextAudit.LastPrompt = Pr;
+			TextAudit.LastAlt = Alt;
+			if (!Pr.IsEmpty() || !Alt.IsEmpty())
+			{
+				++TextAudit.PromptChanges;
+				AuditEvent(TEXT("prompt"), TEXT("prompt"), FS47MessageQueue::EPurpose::Advice, int32(FS47MessageQueue::EPri::Hint), Now, Now, -1., TEXT("prompt"), Alt.IsEmpty() ? Pr : (Pr + TEXT(" | ") + Alt), 0);
+			}
+		}
+	}
 	StepPlaceCard(Dt); // UI-20261112
 	FlashT = FMath::Max(0.f, FlashT - Dt);
 	ReadGauges(Dt);
@@ -816,7 +1062,14 @@ void SS47Hud::Tick(const FGeometry& G, const double InCurrentTime, const float D
 	FadeAlpha += (Target - FadeAlpha) * FMath::Min(1.f, Dt * (bFadeOn ? 2.5f : 1.8f));
 	if (FMath::Abs(Target - FadeAlpha) < 0.01f) FadeAlpha = Target;
 	// M7-HUD-20261109: closing the notebook or its map brings the task's card in again, for its six seconds, once nothing else covers it
-	if (NotebooksShut != SS47Notebook::Shut()) { NotebooksShut = SS47Notebook::Shut(); bNoteAgain = true; }
+	// ATMOS-01: under QuietRoute closing the notebook drops stale queued advice and does not re-pop an unchanged objective card
+	if (NotebooksShut != SS47Notebook::Shut())
+	{
+		NotebooksShut = SS47Notebook::Shut();
+		if (Queue.bQuietRoute) { if (Queue.DropStaleAdvice() > 0) SyncToasts(); }
+		else bNoteAgain = true;
+	}
+	bWasModalOpen = bNowModal;
 	if (bNoteAgain && Playing() && !ModalOpen() && !Vf.bOn)
 	{
 		bNoteAgain = false;
@@ -859,7 +1112,8 @@ void SS47Hud::Tick(const FGeometry& G, const double InCurrentTime, const float D
 			HintStillAt = Here;
 			Facts.Still = HintStill;
 		}
-		const TArray<S47Feedback::EHint> Shown = S47Feedback::Hints(Facts);
+		const TArray<S47Feedback::EHint> Shown = M && M->Midnight
+			? TArray<S47Feedback::EHint>{S47Feedback::EHint::Pause} : S47Feedback::Hints(Facts);
 		FString Key = FString::Printf(TEXT("%d%u:"), Facts.bFlash, S47Keys::Changes());
 		for (const S47Feedback::EHint H : Shown) Key.AppendChar(TCHAR('a' + int32(H)));
 		if (Key != HintKey && HintRow.IsValid())
@@ -870,7 +1124,8 @@ void SS47Hud::Tick(const FGeometry& G, const double InCurrentTime, const float D
 			using EHint = S47Feedback::EHint;
 			for (const EHint H : Shown) switch (H)
 			{
-			case EHint::Notebook: Add(S47Keys::Label(TEXT("notebook")).ToUpper(), TEXT("NOTEBOOK")); break;
+			// PADALL-20261201: LB is the kit layer while held; the notebook opens when it is let go (View at once)
+			case EHint::Notebook: Add(S47Gamepad::PadAll() && S47Gamepad::UsingGamepad() ? FString(TEXT("VIEW / LB (LET GO)")) : S47Keys::Label(TEXT("notebook")).ToUpper(), TEXT("NOTEBOOK")); break;
 			// D46-20261110: Freeform has no pinboard (CASE BOARD is the OPS screen there): B is Story's case board only (Hints says so)
 			case EHint::Board: Add(S47Keys::Label(TEXT("board")).ToUpper(), TEXT("CASE BOARD")); break;
 			case EHint::Light: Add(S47Keys::Label(TEXT("light")).ToUpper(), TEXT("FLASHLIGHT")); break;
@@ -879,7 +1134,8 @@ void SS47Hud::Tick(const FGeometry& G, const double InCurrentTime, const float D
 			case EHint::Shutter: Add(S47Keys::Label(TEXT("shutter")).ToUpper(), Facts.bFlash ? TEXT("SHUTTER + FLASH") : TEXT("SHUTTER")); break;
 			case EHint::Zoom: Add(S47Keys::Label(TEXT("zoom")).ToUpper(), TEXT("ZOOM")); break;
 			case EHint::Lower: Add(S47Keys::Label(TEXT("camera")).ToUpper(), TEXT("LOWER CAMERA")); break;
-			case EHint::Walkie: Add(S47Keys::Label(TEXT("walkie")).ToUpper(), TEXT("WALKIE")); break;
+			// PADALL-20261201: in the truck the pad's D-pad Down is the radio; the walkie is LB + D-pad Down there
+			case EHint::Walkie: Add((Facts.bDriving && S47Gamepad::UsingGamepad() && S47Gamepad::Chord(TEXT("walkie")).IsValid() ? FString(TEXT("LB + DPAD DOWN")) : S47Keys::Label(TEXT("walkie"))).ToUpper(), TEXT("WALKIE")); break;
 			}
 		}
 	}
@@ -888,7 +1144,7 @@ void SS47Hud::Tick(const FGeometry& G, const double InCurrentTime, const float D
 void SS47Hud::ReadGauges(float Dt)
 {
 	const US47Main* M = Main();
-	const bool bShow = M && M->Mode == US47Main::EMode::Play && !Vf.bOn && !ModalOpen() && !SS47ScreenView::AnyWorldScreenActive();
+	const bool bShow = M && !M->Midnight && M->Mode == US47Main::EMode::Play && !Vf.bOn && !ModalOpen() && !SS47ScreenView::AnyWorldScreenActive();
 	bool bBattery = false;
 	if (bShow && M->Night && M->Night->Flashlight.IsValid())
 	{
@@ -1210,6 +1466,110 @@ void SS47Hud::PaintEdge(const FGeometry& G, FSlateWindowElementList& Out, int32 
 	Shade(Mesh, FLinearColor(0.02f, 0.f, 0.f));
 }
 
+// FELT-0212 (s47.photo.LiveFocus, S47PhotoLoop.h (f)): what the field camera's finder reads live, as a 1986 rangefinder camera shows it:
+// the split image in the middle patch (two halves of a line that meet as the subject comes inside 70, 30 and 12 m) over its distance
+// scale, the STEADY match needle on the left (it swings with the hand and settles on its mark once the frame is held), the light meter on
+// the right (it twitches the harder the more is out there and the more they mind the player; slammed to the pin when that jumps), the
+// frame counter in the lower corner (turning over at each frame) and the data back's word after a frame.
+void SS47Hud::PaintLiveFinder(const FGeometry& G, FSlateWindowElementList& Out, int32 Layer, const FSlateRect& R) const
+{
+	const FS47LiveFinder& L = Vf.Live;
+	const double T = FPlatformTime::Seconds();
+	const FVector2f C((R.Left + R.Right) / 2, (R.Top + R.Bottom) / 2);
+	const FLinearColor Dim(1.f, 0.96f, 0.84f, 0.35f), Lit(1.f, 0.84f, 0.55f, 0.92f), Red(1.f, 0.32f, 0.18f, 0.95f);
+	auto Lines = [&](TArray<FVector2f> P, const FLinearColor& Col, float W) { FSlateDrawElement::MakeLines(Out, Layer + 1, G.ToPaintGeometry(), P, ESlateDrawEffect::None, Col, true, W); };
+	auto Fill = [&](float X0, float Y0, float X1, float Y1, const FLinearColor& Col)
+	{
+		if (X1 <= X0 || Y1 <= Y0) return;
+		FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2f(X1 - X0, Y1 - Y0), FSlateLayoutTransform(FVector2f(X0, Y0))), WhiteBrush.Get(), ESlateDrawEffect::None, Col);
+	};
+	auto Say = [&](const FString& Str, float X, float Y, float Px, const FLinearColor& Col)
+	{
+		if (Str.IsEmpty() || !FSlateApplication::IsInitialized()) return;
+		const FSlateFontInfo F = S47Style::Mono(Px);
+		const float W = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Str, F).X;
+		FSlateDrawElement::MakeText(Out, Layer + 2, G.ToPaintGeometry(FVector2f(W + 8.f, Px * 1.4f), FSlateLayoutTransform(FVector2f(X - W / 2, Y))), Str, F, ESlateDrawEffect::None, Col);
+	};
+	// ---- the split image: the upper half of the line set off one way, the lower the other, by how far the subject is out of the bands
+	{
+		const float Jit = L.bSubject ? 0.f : float(FMath::Sin(T * 2.1) * 1.5);
+		const float Dx = 22.f * FMath::Clamp(L.Split, 0.f, 1.f) + Jit;
+		const bool bShut = L.bSubject && L.Split < 0.04f;
+		const FLinearColor Col = bShut ? S47Style::Green : L.bSubject ? Lit : Dim;
+		Lines({ C + FVector2f(-22, 0), C + FVector2f(22, 0) }, Col * FLinearColor(1, 1, 1, 0.45f), 1.f);
+		Lines({ C + FVector2f(Dx, -14), C + FVector2f(Dx, 0) }, Col, 2.f);
+		Lines({ C + FVector2f(-Dx, 0), C + FVector2f(-Dx, 14) }, Col, 2.f);
+		// the double image's ghost, fainter, the other way round: it fuses as the halves meet
+		Lines({ C + FVector2f(-Dx * 0.5f, -14), C + FVector2f(-Dx * 0.5f, 0) }, Col * FLinearColor(1, 1, 1, 0.3f), 1.f);
+		Lines({ C + FVector2f(Dx * 0.5f, 0), C + FVector2f(Dx * 0.5f, 14) }, Col * FLinearColor(1, 1, 1, 0.3f), 1.f);
+		// the distance scale under it, the band the subject is in lit
+		static const TCHAR* const Marks[] = { TEXT("INF"), TEXT("70"), TEXT("30"), TEXT("12 M") };
+		for (int32 I = 0; I < 4; ++I)
+		{
+			const bool bOn = L.bSubject && L.Band == I;
+			Say(Marks[I], C.X + (I - 1.5f) * 52.f, C.Y + 22.f, 12.f, bOn ? (I == 3 ? S47Style::Green : Lit) : Dim * FLinearColor(1, 1, 1, 0.6f));
+		}
+	}
+	// ---- the STEADY match needle, left: its mark in the middle; it swings with the hand and settles as the frame is held
+	{
+		const float X = R.Left + 34.f, Half = FMath::Min(80.f, float(R.Bottom - R.Top) * 0.22f);
+		Lines({ FVector2f(X, C.Y - Half), FVector2f(X, C.Y + Half) }, Dim, 1.f);
+		for (int32 I = -4; I <= 4; ++I) Lines({ FVector2f(X - (I == 0 ? 0.f : 3.f), C.Y + Half * I / 4.f), FVector2f(X + 4.f, C.Y + Half * I / 4.f) }, Dim, 1.f);
+		const FLinearColor MarkCol = L.bSteady ? S47Style::Green : Dim;
+		Lines({ FVector2f(X - 9, C.Y - 6), FVector2f(X + 9, C.Y - 6), FVector2f(X + 9, C.Y + 6), FVector2f(X - 9, C.Y + 6), FVector2f(X - 9, C.Y - 6) }, MarkCol, L.bSteady ? 2.f : 1.f);
+		float Y;
+		if (!L.bSubject) Y = C.Y + Half; // at rest on its stop: nothing to hold on
+		else
+		{
+			const float Off = 1.f - FMath::Clamp(L.Steady, 0.f, 1.f);
+			const float Swing = float(FMath::Sin(T * 6.3) * 0.6 + FMath::Sin(T * 11.7 + 1.3) * 0.4);
+			Y = C.Y + Half * Off * (0.35f + 0.65f * FMath::Clamp(L.Shake, 0.f, 1.f) + 0.25f) * Swing * 0.8f + Half * Off * 0.25f;
+		}
+		Lines({ FVector2f(X - 14, Y), FVector2f(X + 2, Y) }, L.bSteady ? S47Style::Green : L.bSubject ? Lit : Dim, 2.f);
+	}
+	// ---- the light meter, right: its needle twitches with the price, and slams to the pin when they notice
+	{
+		const float X = R.Right - 34.f, Half = FMath::Min(80.f, float(R.Bottom - R.Top) * 0.22f);
+		const float Bot = C.Y + Half, Span = Half * 2.f;
+		Lines({ FVector2f(X, Bot - Span), FVector2f(X, Bot) }, Dim, 1.f);
+		Lines({ FVector2f(X, Bot - Span), FVector2f(X, Bot - Span * 0.8f) }, Red * FLinearColor(1, 1, 1, 0.55f), 3.f); // the red end
+		Lines({ FVector2f(X - 4, Bot - Span), FVector2f(X + 4, Bot - Span) }, Red * FLinearColor(1, 1, 1, 0.55f), 1.f);
+		Say(TEXT("+"), X, Bot - Span - 22.f, 12.f, Dim);
+		Say(TEXT("-"), X, Bot + 4.f, 12.f, Dim);
+		const float P = FMath::Clamp(L.Price, 0.f, 1.f);
+		const float Twitch = (0.03f + 0.3f * FMath::Pow(P, 1.5f)) * float(FMath::Sin(T * 9.1) * 0.5 + FMath::Sin(T * 23.3 + 0.7) * 0.3 + FMath::Sin(T * 41.0 + 2.1) * 0.2);
+		const float Pinned = FMath::Clamp(L.Tell, 0.f, 1.f);
+		float K = FMath::Clamp(0.08f + 0.72f * P + Twitch, 0.f, 1.f);
+		K = FMath::Lerp(K, 1.f, FMath::Min(1.f, Pinned * 1.6f));
+		const float Shiver = Pinned > 0.f ? float(FMath::Sin(T * 60.0)) * 3.f * Pinned : 0.f;
+		const float Y = Bot - Span * K + Shiver;
+		const FLinearColor NeedleCol = Pinned > 0.05f || K > 0.8f ? Red : Lit;
+		Lines({ FVector2f(X - 2, Y), FVector2f(X + 14, Y) }, NeedleCol, 2.f);
+	}
+	// ---- the frame counter, lower right, turning over at each frame
+	if (L.Frames >= 0)
+	{
+		const float W = 62.f, H = 38.f;
+		const bool bHotNow = L.StampKind == 2 && L.StampT > 0.f;
+		const float Jx = bHotNow ? float(FMath::Sin(T * 47.0)) * 2.f * L.StampT : 0.f;
+		const float X0 = R.Right - 46.f - W + Jx, Y0 = R.Bottom - 40.f - 26.f - H - 18.f;
+		Fill(X0, Y0, X0 + W, Y0 + H, FLinearColor(0.f, 0.f, 0.f, 0.6f));
+		Lines({ FVector2f(X0, Y0), FVector2f(X0 + W, Y0), FVector2f(X0 + W, Y0 + H), FVector2f(X0, Y0 + H), FVector2f(X0, Y0) }, Dim, 1.f);
+		const FLinearColor Num = bHotNow ? Red : S47Style::Amber;
+		const float Rl = FMath::Clamp(L.Roll, 0.f, 1.f);
+		if (Rl < 1.f && L.FramesWas >= 0) Say(FString::Printf(TEXT("%02d"), L.FramesWas), X0 + W / 2, Y0 + 4.f - Rl * H * 0.6f, 22.f, Num * FLinearColor(1, 1, 1, 1.f - Rl));
+		Say(FString::Printf(TEXT("%02d"), L.Frames), X0 + W / 2, Y0 + 4.f + (1.f - Rl) * H * 0.6f, 22.f, Num * FLinearColor(1, 1, 1, Rl));
+		Say(TEXT("LEFT"), X0 + W / 2, Y0 + H + 1.f, 11.f, Dim);
+	}
+	// ---- the data back's word after a frame
+	if (L.StampT > 0.f && !L.Stamp.IsEmpty())
+	{
+		const float A = FMath::Pow(FMath::Clamp(L.StampT, 0.f, 1.f), 0.7f);
+		const FLinearColor Col = L.StampKind == 2 ? Red : L.StampKind == 1 ? S47Style::Amber : Dim;
+		Say(L.Stamp, C.X, C.Y + 48.f, L.StampKind > 0 ? 24.f : 18.f, Col * FLinearColor(1, 1, 1, A));
+	}
+}
+
 int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const
 {
 	// the strain's edge goes in first, under the objective, the watch and the captions
@@ -1260,6 +1620,34 @@ int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateR
 		Text(Vf.Status, C.X, R.Bottom - 40 - 26, 19.f * 1.3f, Vf.bFreeOk ? St * FLinearColor(1, 1, 1, 0.5f) : St, true);
 		Text(Vf.Hint, C.X, R.Bottom - 14 - 22, 15.f * 1.3f, Line * FLinearColor(1, 1, 1, 0.75f), true);
 		Top += 4;
+		// FELT-0212 (s47.photo.LiveFocus): the rangefinder, the STEADY needle, the light meter, the frame counter and the data back's word
+		if (Vf.Live.bOn) { PaintLiveFinder(G, Out, Top, R); Top += 3; }
+	}
+	// AIM-DOT-20261124: the aim point at the middle of the screen, where both use rays start (S47AimDot.h); under the shutter and the fade
+	if (const int32 AimMode = S47AimDot::Mode(); AimMode > 0)
+	{
+		const US47Main* Mn = Main();
+		S47AimDot::FFacts F;
+		F.Mode = AimMode;
+		F.bPictureRun = S47AimDot::PictureRun();
+		F.bPlaying = Playing();
+		F.bStartup = S47Startup::Blocking();
+		F.bModal = ModalOpen();
+		F.bWorldScreen = SS47ScreenView::AnyWorldScreenActive();
+		F.bViewfinder = Vf.bOn;
+		F.bInvasion = bInvasion;
+		F.bHeldScene = NoteHeld();
+		F.bBlack = FadeAlpha > 0.02f || FlashT > 0.f;
+		F.bCinematic = Mn && Mn->Story && Mn->Story->IsCinematic();
+		const AS47Walker* Wk = Mn ? Mn->Player.Get() : nullptr;
+		F.bWalkerOff = !Wk || !Wk->IsActive();
+		const APlayerController* PC = Wk ? Cast<APlayerController>(Wk->GetController()) : nullptr;
+		F.bCursor = PC && PC->ShouldShowMouseCursor();
+		F.bDriving = Mn && Mn->World && Mn->World->bDriving;
+		F.bCabReady = F.bDriving && Mn->World->CabAimReady();
+		F.bWalkerReady = Wk && S47AimDot::ReadyId(Wk->FocusedId());
+		S47AimDot::Paint(G, Out, Top + 1, S47AimDot::Judge(F), FSlateApplication::IsInitialized() ? FSlateApplication::Get().GetDeltaTime() : 0.f);
+		Top += 4;
 	}
 	if (!bInvasion && (Gauges.BatteryA > 0.f || Gauges.RadioA > 0.f || (Gauges.bShown && Gauges.FiledT >= 0.f)))
 	{
@@ -1272,7 +1660,16 @@ int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateR
 		PaintPlaceCard(Safe, Out, Top + 1);
 		Top += 2;
 	}
-	if (FlashT > 0.f)
+	if (FlashT > 0.f && FlashKind > 0)
+	{
+		// FELT-0212 (s47.photo.ShutterFeel): a frame that caught something: the black of the shutter, then the frame held white and let go
+		const float U = 1.f - FlashT / FMath::Max(FlashDur, 0.01f);
+		const float Black = 0.12f / FMath::Max(FlashDur, 0.12f);
+		const FLinearColor Col = U < Black ? FLinearColor(0, 0, 0, 1.f) : FLinearColor(1.f, 0.97f, 0.9f, 0.9f * FMath::Square(1.f - (U - Black) / FMath::Max(1.f - Black, 0.01f)));
+		FSlateDrawElement::MakeBox(Out, Top + 1, G.ToPaintGeometry(), WhiteBrush.Get(), ESlateDrawEffect::None, Col);
+		Top += 1;
+	}
+	else if (FlashT > 0.f)
 	{
 		// the shutter: black, held a third of the way, then gone
 		const float U = 1.f - FlashT / 0.28f;
@@ -1280,6 +1677,16 @@ int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateR
 		FSlateDrawElement::MakeBox(Out, Top + 1, G.ToPaintGeometry(), WhiteBrush.Get(), ESlateDrawEffect::None, FLinearColor(0, 0, 0, A));
 		Top += 1;
 	}
+#if !UE_BUILD_SHIPPING
+	// Continue can release input while the HUD is still fading. Report the
+	// actual overlay on the requested frame without delaying or replacing it.
+	static const bool bRouteCapture = FParse::Param(FCommandLine::Get(), TEXT("S47StationWorldRoute"));
+	if (bRouteCapture && FScreenshotRequest::IsScreenshotRequested())
+	{
+		UE_LOG(LogTemp, Display, TEXT("S47 StationWorld capture fade=%.5f target=%d flash=%.5f frame=%llu file=%s"),
+			FadeAlpha, int32(bFadeOn), FlashT, static_cast<unsigned long long>(GFrameCounter), *FScreenshotRequest::GetFilename());
+	}
+#endif
 	if (FadeAlpha > 0.f)
 	{
 		FSlateDrawElement::MakeBox(Out, Top + 1, G.ToPaintGeometry(), WhiteBrush.Get(), ESlateDrawEffect::None, FLinearColor(0, 0, 0, FadeAlpha));
@@ -1530,13 +1937,6 @@ TSharedRef<SWidget> SS47Document::PageWidget(const FS47Doc& D)
 		+ SOverlay::Slot()[SNew(SS47GameSheet).Color(Sheet).bTorn(bHand)]
 		+ SOverlay::Slot().Padding(FMargin(P(60), P(56), P(50), P(56)))[Text], FVector2D(600, 800), -1.2f);
 }
-
-float SS47Document::DocumentScrollOffset() const
-{
- // SScrollBox retains an unclamped requested offset; the visible view uses its clamped range.
- return PageScroll.IsValid() ? FMath::Clamp(PageScroll->GetScrollOffset(), 0.f, PageScroll->GetScrollOffsetOfEnd()) : 0.f;
-}
-float SS47Document::DocumentScrollEnd() const { return PageScroll.IsValid() ? PageScroll->GetScrollOffsetOfEnd() : 0.f; }
 
 void SS47Document::Act(int32 I)
 {
@@ -1915,7 +2315,7 @@ int32 SS47CrtGlass::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 	const float Dev = 1.f / FMath::Max(0.1f, G.Scale);
 	const bool bTarget = !bBezel;
 	const float Pitch = (bTarget ? 4.f : 3.f) * Dev, Line = (bTarget ? 1.5f : 1.f) * Dev;
-	for (float Y = P0.Y; Y < R.Bottom; Y += Pitch)
+	for (float Y = P0.Y; Scan > 0.f && Y < R.Bottom; Y += Pitch)
 	{
 		const float Dy = Y < P0.Y + Rad ? P0.Y + Rad - Y : Y > R.Bottom - Rad ? Y - (R.Bottom - Rad) : 0.f;
 		const float Dx = Dy > 0.f ? Rad - FMath::Sqrt(FMath::Max(0.f, Rad * Rad - Dy * Dy)) : 0.f;

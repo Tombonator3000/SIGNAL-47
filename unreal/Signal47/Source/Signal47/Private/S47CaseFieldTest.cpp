@@ -15,6 +15,7 @@
 #include "S47Walker.h"
 #include "S47Inter.h"
 #include "S47UI.h"
+#include "S47MidnightShift.h"
 #include "S47Three.h"
 #include "Components/PrimitiveComponent.h"
 #include "Framework/Application/SlateApplication.h"
@@ -29,6 +30,10 @@ namespace
   TArray<TSharedRef<SWidget>> Out;TSet<const SWidget*> Seen;
   if(FSlateApplication::IsInitialized())FSlateApplication::Get().ForEachUser([&](FSlateUser& U)
   {auto W=U.GetFocusedWidget();if(!W)return;while(auto Parent=W->GetParentWidget())W=Parent;if(!Seen.Contains(W.Get())){Seen.Add(W.Get());Out.Add(W.ToSharedRef());}},true);
+  #if !UE_BUILD_SHIPPING
+  if(M && M->Midnight) if(auto PhysicalPage=M->Midnight->CountyPageForTest())
+   if(!Seen.Contains(PhysicalPage.Get())) Out.Add(PhysicalPage.ToSharedRef());
+#endif
   if(Out.IsEmpty()&&M&&M->Hud)if(auto W=M->Hud->ModalWidget())Out.Add(W.ToSharedRef());return Out;
  }
  bool TextIn(const TSharedRef<SWidget>& W,const FString& Text,bool Exact)
@@ -44,15 +49,19 @@ namespace
   auto* C=W->GetChildren();for(int32 I=0;C&&I<C->Num();++I)ButtonsIn(C->GetChildAt(I),Text,Out);
  }
 }
-bool FS47CaseFieldTest::Click(const FString& Label)
+bool FS47CaseFieldTest::ClickVisibleButton(US47Main* Main,const FString& Label)
 {
- TArray<TSharedRef<SButton>> Buttons;for(const auto& W:Roots(M))ButtonsIn(W,Label,Buttons);
- if(!O.Check(Buttons.Num()==1&&Buttons[0]->IsEnabled(),TEXT("unique enabled case-control native button: ")+Label))return false;
 #if !UE_BUILD_SHIPPING
+ TArray<TSharedRef<SButton>> Buttons;for(const auto& W:Roots(Main))ButtonsIn(W,Label,Buttons);
+ if(Buttons.Num()!=1||!Buttons[0]->IsEnabled())return false;
  Buttons[0]->SimulateClick();return true;
 #else
- O.Finish(false,TEXT("native case controls require a development build"));return false;
+ return false;
 #endif
+}
+bool FS47CaseFieldTest::Click(const FString& Label)
+{
+ return O.Check(ClickVisibleButton(M,Label),TEXT("unique enabled case-control native button: ")+Label);
 }
 bool FS47CaseFieldTest::HasText(const FString& Text)const
 {for(const auto& W:Roots(M))if(TextIn(W,Text,false))return true;return false;}

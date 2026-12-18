@@ -304,7 +304,6 @@ public:
 	void Halt();
 	/** The exposures that were not the player's, back among the papers (after the case is opened). */
 	void Refile();
-	S47J::FObj PresentationReadback() const;
 
 	static bool SelfTest(TArray<FString>& Lines);
 

@@ -1,5 +1,7 @@
 // story/looks.ts
 #include "S47Looks.h"
+#include "S47CalicheLift.h"
+#include "S47TextCritic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "S47SaroFixes.h"
@@ -138,7 +140,7 @@ void S47Looks::BindLooks(const FS47LooksDeps& D)
 	// ---------- the control room: the papers on the desks, and the rest (Prologue.ts, Decoder.ts) ----------
 	Looks(TEXT("logbook"), TEXT("Dale's shift log, open at tonight. His writing leans harder to the right as the page goes on."));
 	Looks(TEXT("workOrder"), TEXT("The night work order, typed, initialled D. A coffee ring on one corner."));
-	Looks(TEXT("excBinder"), TEXT("A grey ring binder, SOLVER EXCEPTIONS on the spine, fat with fan-fold."));
+	Looks(TEXT("excBinder"), S47TextCritic::T(TEXT("A gray ring binder, SOLVER EXCEPTIONS on the spine, fat with fan-fold."),TEXT("A grey ring binder, SOLVER EXCEPTIONS on the spine, fat with fan-fold.")));
 	Looks(TEXT("serviceRecord"), TEXT("RX bank 3's service record, in three different hands. The last is Dale's."));
 	Looks(TEXT("telex"), TEXT("The telex roll, curling off the machine and onto the floor."));
 	Looks(TEXT("rfiCard"), TEXT("An index card taped to the console. Dale's block capitals."));
@@ -168,7 +170,7 @@ void S47Looks::BindLooks(const FS47LooksDeps& D)
 	Looks(TEXT("motorBus"), TEXT("S-03's motor bus cabinet. A sticker on the door: DO NOT RESET WITHOUT A LOG ENTRY."));
 	Looks(TEXT("wetBench"), TEXT("Three trays, tongs, brown bottles in a row, and the smell of fixer."));
 	Looks(TEXT("archive"), TEXT("The archive bench: a light box, a loupe on a string, a print tray."));
-	Looks(TEXT("b12Control"), TEXT("B-12's local control, a grey box on a post with its key on a chain."));
+	Looks(TEXT("b12Control"), S47TextCritic::T(TEXT("B-12's local control, a gray box on a post with its key on a chain."),TEXT("B-12's local control, a grey box on a post with its key on a chain.")));
 	Looks(TEXT("vane"), TEXT("A plate on a post with one ivory stripe, turned to face the apron."));
 	Looks(TEXT("records"), TEXT("The night report on a clipboard: observation, method, conclusion."));
 	Looks(TEXT("r07"), TEXT("Three black bars on white, the paint crazed by the sun."));
@@ -187,7 +189,7 @@ void S47Looks::BindLooks(const FS47LooksDeps& D)
 	Looks(TEXT("s1footing"), TEXT("Grit in the bolt holes. Nothing has stood on it for a long time."));
 	Looks(TEXT("s1markerA"), TEXT("A triangle outlined on a plate, and a bar under it."));
 	Looks(TEXT("s1markerB"), TEXT("A vane plate on a post, still set square in its footing."));
-	Looks(TEXT("s1stakes"), TEXT("Wooden stakes going east into the dark, grey with age."), 8);
+	Looks(TEXT("s1stakes"), S47TextCritic::T(TEXT("Wooden stakes going east into the dark, gray with age."),TEXT("Wooden stakes going east into the dark, grey with age.")), 8);
 	Looks(TEXT("s1diagram"), TEXT("A survey diagram in a frame, the glass fly-spotted."));
 	Looks(TEXT("s1lamp"), TEXT("A field lamp on a stand, the glass sooted on one side."));
 	Looks(TEXT("s1cable"), TEXT("A field cable in the dirt, the insulation cracked by the sun."));
@@ -214,7 +216,8 @@ void S47Looks::BindLooks(const FS47LooksDeps& D)
 
 	// ---------- Caliche, what had nothing to say yet (caliche.ts) ----------
 	Looks(TEXT("town:bench"), TEXT("A bench under the window, the paint worn through where somebody sits."), 6);
-	Looks(TEXT("town:gasSign"), TEXT("GAS. DIESEL. The tubes in one side of the sign are dark."), 12);
+	// SIGNS-20261208: the MESA pole sign and its board when it shows (s47.look.GasModels.StationSigns), else the old sign as before
+	{ FS47Look L; L.Say = [] { return S47CalicheLift::PoleSignLook(); }; L.Range = 12; Inter->Looks.Add(TEXT("town:gasSign"), L); }
 	Looks(TEXT("town:feed"), TEXT("FEED & SEED. Moths round the bulb over the door, and sacks on the dock."), 10);
 	Looks(TEXT("town:amDoor"), TEXT("1420 AM. STUDIO IN USE, PLEASE WAIT. The buzzer button is worn white."), 6);
 	Looks(TEXT("town:souvenirSign"), TEXT("SAUCER CRASH 1947. TOURS. ASK INSIDE. Under the paint, an older word: BAIT."), 10);

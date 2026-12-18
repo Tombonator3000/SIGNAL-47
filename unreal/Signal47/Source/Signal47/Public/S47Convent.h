@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 
 class US47Main;
+class FJsonObject;
 class USceneComponent;
 class UStaticMesh;
 
@@ -50,6 +51,8 @@ namespace S47Convent
 	/** Built in this world. */
 	bool Standing();
 	bool BackOpen();
+	void RestoreBack(const TSharedPtr<FJsonObject>& Doors);
+	bool AuditAccess(US47Main* Main, TArray<FString>& Lines);
 	/** bQuiet: put there at once, no sound (a load). */
 	void SetBackOpen(bool bOpen, bool bQuiet);
 	/** The road-local spot just outside the back door (the cemetery's path starts there): x of the wall's outer face, z of the axis. */

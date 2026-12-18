@@ -1,0 +1,11 @@
+{
+  "_doc": "FAB-1123B (Tom, 23 November 2026, list B of USE_PLAN: the office kit and the dressing, M6): Tom's Megascans placed by their catalogue rows (cat:fab1123b<Role>, Config/Props/catalogue.json), load-if-present: without the pack (Content/Licensed is not in Git) nothing of this file stands and nothing else changes. Each spot was checked against the building's contract (Config/TownRemodel: its rooms, furniture, doors and their swings, hides, use and NPC spots, loops) and none is on a route or at a hiding place; S47Fab1123B's self test checks the same. s47.look.Fab1123B 0 hides every one and takes its walk box out at once; -S47Fab1123Off as if never imported. The road: inside the Caliche Junction substation's fence (its fence is already a block in the walk).",
+  "area": "road",
+  "walk": "road",
+  "leg": "",
+  "grounds": ["road"],
+  "parent": "world.legs.road.area.group",
+  "props": [
+    {"id": "fab1123bSubstationCabinet", "model": "cat:fab1123bElectricalCabinet", "at": [7897.97, -1.1, 530.04], "yaw": 180, "ground": true, "trace": false, "what": "an old electrical cabinet inside the fence's front-right corner, beside the HIGH VOLTAGE sign"}
+  ]
+}

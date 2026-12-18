@@ -44,9 +44,9 @@ def log(s):
 
 # ---------- ui/Board.ts art: loose pictures loaded by S47Image::Art ----------
 # Keep the web filenames under a board_ prefix so they cannot collide with core/art.ts names.
-# Resolve from this checkout, not the user's main web working copy.
+# Resolve from this checkout. WEB-OUT-20261118: moved from web/src/assets/art/board to unreal/ArtSource/ScreenArt/board.
 def copy_board_art():
-    source = os.path.abspath(os.path.join(unreal.Paths.project_dir(), '../../web/src/assets/art/board'))
+    source = os.path.abspath(os.path.join(unreal.Paths.project_dir(), '../ArtSource/ScreenArt/board'))
     dest = os.path.join(unreal.Paths.project_content_dir(), 'WebData', 'art')
     os.makedirs(dest, exist_ok=True)
     count = 0
@@ -1557,6 +1557,8 @@ def body_collection():
     # BodyLens: barrel, fringe px, lens gate, vignette; BodyCam: gain kick, turn and tilt rate (rad/s), stamp alpha;
     # BodyStamp: month*100+day, year, hour*10000+min*100+sec (12-hour), PM. All zero: no lens, no stamp.
     # BodyGlow (D45-20261115): x 1 while Bodycam is on, M_WebTone then adds the bloom and lens flare input (PostProcessInput2).
+    # BodyGlow.y (NOEDGEHALO-20261123, every picture mode): 0..1, M_WebTone reads its picture through PostProcessInput0's own mapping
+    # (FS47Photo86::EdgeAlign: the day grade's amount with s47.look.NoEdgeHalo 1; 0 at night). The same vector: no layout change.
     for nm in ('BodyLens', 'BodyCam', 'BodyStamp', 'BodyGlow'):
         if nm in have:
             continue

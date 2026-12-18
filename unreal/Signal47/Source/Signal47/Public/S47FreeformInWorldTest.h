@@ -12,9 +12,16 @@ public:
 private:
  US47Main* M=nullptr;
  bool bInit=false,bDone=false,bMarkedIn=false,bMarkedOut=false;
+#if WITH_EDITOR
+ TArray<double> CabFrames;
+ double CabLast=0, CabGame=0, CabRender=0, CabRhi=0, CabGpu=0, CabDraws=0;
+ int32 CabFirst=-1, CabLastCapture=-1;
+ bool bCabReported=false;
+#endif
  int32 Stage=0,Checks=0,Restores=0,ScreenIndex=0,CashBefore=0,DayBefore=0;
  double Age=0,At=0,ClockBefore=0,FuelBefore=0,VolumeBefore=0,ProgressBefore=0;
  FString Root,CardsBefore;
+ TSharedPtr<class FS47GainNode> SearchNoise;
  TArray<TSharedPtr<FJsonValue>> Evidence;
  bool Check(bool Good,const FString& Text);
  void Go(int32 Next);

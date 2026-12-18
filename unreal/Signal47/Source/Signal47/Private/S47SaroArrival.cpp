@@ -1,8 +1,13 @@
 // Native SARO visitor lot, small Blender-authored signs and the ramp entrance.
 #include "S47SaroArrival.h"
+#include "S47Atmos.h"
 #include "S47Fab1116.h"
 #include "S47SaroSurfaces.h"
+#include "S47SaroLight.h"
 #include "S47Web.h"
+#include "S47WorldLayer.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "S47Obj.h"
 #include "S47Three.h"
 #include "S47Night.h"
@@ -17,6 +22,7 @@
 #include "Engine/Texture.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "StaticMeshResources.h"
+#include "Misc/PackageName.h"
 #include "RenderUtils.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroArrival,Log,All);
@@ -175,6 +181,49 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
   C->SetWorldLocation(S47Three::ToUE(At));C->SetWorldScale3D(S47Three::DirToUE(Size));
   const int32 I=W->AdoptNode(C,Parent,FString(TEXT("arrival:"))+Name);W->ObjAt(I).SetScale(Size);S->Parts.Add(C);if(Floor)Floors.Add(C);return C;
  };
+ // Neither of these visual-only boxes participates in Batch B's size-dependent swaps.
+ // Keep the level's cube transform and material intact. The legacy route still uses the original MID.
+ auto FixedBox=[&](const TCHAR* Name,const FVector& At,const FVector& Size,UMaterialInterface* Original)
+ {
+  const FName Key(*(FString(TEXT("S47SaroPart.entryDetail."))+Name));
+  const FString NodeName=FString(TEXT("arrival:"))+Name;
+  int32 Index=INDEX_NONE;
+  auto* C=W->SaroLayer?W->SaroLayer->BindSaroPart(W,Key,Parent,*NodeName,Index,Cube,nullptr):nullptr;
+  const bool bBound=C!=nullptr;
+  if(bBound)S->Parts.Add(C);
+  else C=Box(Name,At,Size,Original);
+  if(!FParse::Param(FCommandLine::Get(),TEXT("S47EntryDetailAudit")))return;
+  const auto* N=W->Node(W->NodeOf(C));
+  const bool NodeOk=N&&N->Parent==Parent&&N->Name==NodeName&&N->Comp.Get()==C&&(!bBound||W->NodeOf(C)==Index);
+  const bool NoQuery=C->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&C->GetCollisionResponseToChannels()==FCollisionResponseContainer(ECR_Ignore);
+  auto* Actual=C->GetMaterial(0);
+  // Runtime MIDs can retain zero overrides even for names absent from this base.
+  // Compare the declared inputs and reject unexpected nonzero values on either side.
+  FLinearColor A=FLinearColor::Black,B=FLinearColor::Black,DefaultColor;
+  const FHashedMaterialParameterInfo ColorInfo(TEXT("Color"));
+  bool Matches=Actual&&Original&&Base&&Actual->GetBaseMaterial()==Base->GetBaseMaterial()
+   &&Original->GetBaseMaterial()==Base->GetBaseMaterial()&&Base->GetVectorParameterValue(ColorInfo,DefaultColor)
+   &&Actual->GetVectorParameterValue(ColorInfo,A)&&Original->GetVectorParameterValue(ColorInfo,B)&&A.Equals(B,.00001f);
+  UE_LOG(LogS47SaroArrival,Display,TEXT("S47 EntryPaint %s color=%s original=%s baseMatch=%d"),Name,*A.ToString(),*B.ToString(),int32(Matches));
+  for(const TCHAR* Param:{TEXT("Roughness"),TEXT("Metallic"),TEXT("Metalness"),TEXT("EmissivePower")})
+  {
+   const FHashedMaterialParameterInfo Info(Param);
+   float DefaultValue=0,Value=0,Expected=0;
+   const bool Declared=Base&&Base->GetScalarParameterValue(Info,DefaultValue);
+   const bool Have=Actual&&Actual->GetScalarParameterValue(Info,Value);
+   const bool Had=Original&&Original->GetScalarParameterValue(Info,Expected);
+   const bool Required=FCString::Strcmp(Param,TEXT("Roughness"))==0||FCString::Strcmp(Param,TEXT("Metallic"))==0;
+   const bool Same=Declared?(Have&&Had&&FMath::IsNearlyEqual(Value,Expected,.00001f))
+     :(!Required&&(!Have||Value==0.f)&&(!Had||Expected==0.f));
+   UE_LOG(LogS47SaroArrival,Display,TEXT("S47 EntryPaint %s %s declared=%d actual=%d/%.7f original=%d/%.7f match=%d"),
+    Name,Param,int32(Declared),int32(Have),Value,int32(Had),Expected,int32(Same));
+   Matches&=Same;
+  }
+  const FTransform Plan(FQuat::Identity,S47Three::ToUE(At),S47Three::DirToUE(Size));
+  UE_LOG(LogS47SaroArrival,Display,TEXT("S47 EntryDetail key=%s level=%d node=%d noQuery=%d pose=%d shadow=%d params=%d slot0=%s transform=%s"),
+   *Key.ToString(),int32(bBound),int32(NodeOk),int32(NoQuery),int32(C->GetComponentTransform().Equals(Plan,.0001)),
+   int32(C->CastShadow),int32(Matches),*GetPathNameSafe(Actual),*C->GetComponentTransform().ToString());
+ };
  auto Query=[&](const FVector& At,const FVector& Size)
  {
   UBoxComponent* Q=NewObject<UBoxComponent>(W);Q->SetMobility(EComponentMobility::Movable);Q->SetupAttachment(ParentComp);
@@ -191,7 +240,7 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
  S->WalkPaving=Paving(TEXT("continuousConcreteWalk"),WalkMesh,Kerb);
  Query(FVector(-13,-.66,15.5),FVector(10.4,.12,10));
  Query(FVector(-13,-.66,21.25),FVector(7,.12,1.5));
- Box(TEXT("serviceStopLine"),FVector(-18.6,-.573,23.15),FVector(.4,.004,2.2),Paint);
+ FixedBox(TEXT("serviceStopLine"),FVector(-18.6,-.573,23.15),FVector(.4,.004,2.2),Paint);
  for(double X:{-17.3,-14.3,-11.3,-8.3})Box(TEXT("bayLine"),FVector(X,-.597+FinishOffset,14.3),FVector(.065,.004,5.5),Paint);
  for(double X:{-15.8,-12.8,-9.8})
  {
@@ -208,10 +257,69 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
   C->RegisterComponent();C->SetWorldTransform(FTransform(S47Three::ToUE(At)));
   W->AdoptNode(C,Attach,FString(TEXT("arrival:"))+Name);S->Parts.Add(C);return C;
  };
- for(double X:{-15.8,-9.8})S->VisitorSigns.Add(Authored(TEXT("visitorSign"),VisitorMesh,FVector(X,-.6,10.85),Parent));
+ const bool bAuditEntry=FParse::Param(FCommandLine::Get(),TEXT("S47EntryAudit"));
+ int32 EntryBound=0;
+ auto FixedEntry=[&](const TCHAR* Id,const TCHAR* Name,UStaticMesh* Asset,const FVector& At,bool bRamp)
+ {
+  const FName Key(*(FString(TEXT("S47SaroPart.arrival."))+Id));
+  const FString NodeName=FString(TEXT("arrival:"))+Name;
+  const FTransform Pose(S47Three::ToUE(At));
+  int32 Node=INDEX_NONE;
+  auto* C=W->SaroLayer?W->SaroLayer->BindSaroPart(W,Key,Parent,*NodeName,Node,Asset,bRamp?&Pose:nullptr):nullptr;
+  const bool bBound=C!=nullptr;
+  if(bBound){S->Parts.Add(C);++EntryBound;}
+  else C=Authored(Name,Asset,At,Parent);
+  if(bAuditEntry)
+  {
+   const auto* N=W->Node(W->NodeOf(C));
+   const bool bNode=N&&N->Parent==Parent&&N->Comp.Get()==C&&N->Name==NodeName;
+   const bool bQuery=C->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&C->GetCollisionResponseToChannels()==FCollisionResponseContainer(ECR_Ignore);
+   UE_LOG(LogS47SaroArrival,Display,TEXT("S47 Entry id=%s bound=%d node=%d plan=%d query=%d shadow=%d slots=%d mesh=%s"),
+    Id,int32(bBound),int32(bNode),int32(C->GetComponentTransform().Equals(Pose,.0001)),int32(bQuery),int32(C->CastShadow),C->GetNumMaterials(),*C->GetStaticMesh()->GetPathName());
+   for(int32 Slot=0;Slot<C->GetNumMaterials();++Slot)
+    UE_LOG(LogS47SaroArrival,Display,TEXT("S47 Entry material id=%s slot=%d asset=%s"),Id,Slot,*GetPathNameSafe(C->GetMaterial(Slot)));
+  }
+  return C;
+ };
+ S->VisitorSigns.Add(FixedEntry(TEXT("visitorWest"),TEXT("visitorSign"),VisitorMesh,FVector(-15.8,-.6,10.85),false));
+ S->VisitorSigns.Add(FixedEntry(TEXT("visitorEast"),TEXT("visitorSign"),VisitorMesh,FVector(-9.8,-.6,10.85),false));
  const FVector EntryRoot(-6.27,0,5.22);
- S->Entrance=Authored(TEXT("rampEntrance"),EntranceMesh,EntryRoot,Parent);
+ S->Entrance=FixedEntry(TEXT("rampEntrance"),TEXT("rampEntrance"),EntranceMesh,EntryRoot,true);
+ if(bAuditEntry)UE_LOG(LogS47SaroArrival,Display,TEXT("S47 Entry ownership level=%d runtime=%d"),EntryBound,3-EntryBound);
  S->EntranceDoor=Authored(TEXT("entranceDoorDetails"),DoorMesh,EntryRoot,Hinge);
+ // SARO-DOOR-20261203 (s47.look.SaroLightDoorPaint): the leaf's export paint as painted steel (a dielectric, roughness .7, its colour kept)
+ for(const int32 LeafI:W->Node(Hinge)->Children)if(const FS47WebNode* LeafN=W->Node(LeafI);LeafN&&LeafN->Geo==404)if(auto* Leaf=Cast<UStaticMeshComponent>(LeafN->Comp.Get()))
+  if(UMaterialInterface* Was=Leaf->GetMaterial(0))
+  {
+   // ENTRANCE-USABLE-20261204 (critic d255: the inside of the entrance door a grey checkerboard, l4/l6/l7): Was is the web's own dynamic
+   // instance (MID_MI_W279); a dynamic instance made of a dynamic instance draws the engine's default checker texture (S47Web's
+   // instanced parts met the same and make theirs from the asset with the values copied over). Made that way here, kept by the web
+   // with its fake floodlight, and put on every one of the leaf's six face slots (Update), not on slot 0 alone (+x, the inside face).
+   UMaterialInstanceDynamic* WasMid=Cast<UMaterialInstanceDynamic>(Was);
+   UMaterialInstanceDynamic* LeafMid=UMaterialInstanceDynamic::Create(WasMid&&WasMid->Parent?WasMid->Parent.Get():Was,W);
+   if(WasMid)LeafMid->CopyParameterOverrides(WasMid);
+   W->AdoptFloodMid(LeafMid,LeafN->Mats.Num()?LeafN->Mats[0]:-1);
+   LeafMid->SetScalarParameterValue(TEXT("Metalness"),0.f);LeafMid->SetScalarParameterValue(TEXT("Roughness"),.7f);
+   float MetalK=-1.f,RoughK=-1.f;
+   const bool bParams=LeafMid->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Metalness")),MetalK)&&LeafMid->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Roughness")),RoughK);
+   S->DoorLeaf=Leaf;S->LeafWas=Was;S->LeafPaint=LeafMid;
+   UE_LOG(LogS47SaroArrival,Display,TEXT("S47: SARO entrance leaf paint: %s -> metalness %.2f roughness %.2f%s"),*Was->GetName(),MetalK,RoughK,bParams?TEXT(""):TEXT(" (its material has no such parameters: no change)"));
+   break;
+  }
+ // SARO-ENTRANCE-20261203 (the owner: the ramp's railing doubled): the entrance's round rails (build_entrance.py's sleeves, posts at
+ // x -10.5/-9.1/-7.6/-6.45, z 5.05 and 6.35) stand 5 cm inside the export's square ones (g427 under world.crossing: z 4.98..5.025 and
+ // 6.38..6.425), two railings side by side. The square ones are hidden, their query collision kept (the walk's rails are the crossing's
+ // collider rects, z 4.7..5 and 6.4..6.7, and stay); BatchB's steel on them is moot hidden.
+ {
+  const int32 Crossing=W->Handle(TEXT("world.crossing.group"));
+  for(int32 I=0;Crossing>=0&&I<W->PartCount();++I)if(const FS47WebNode* N=W->Node(I);N&&N->Geo==427&&Under(I,Crossing)&&Cast<UStaticMeshComponent>(N->Comp.Get()))
+  {S->OldRampRails=I;W->SetVisible(I,false);break;}
+  if(S->OldRampRails<0)UE_LOG(LogS47SaroArrival,Warning,TEXT("S47: SARO arrival: the export's ramp handrails (g427) not found; both railings stay"));
+ }
+ // SARO-DOOR-20261203 (the owner: the SARO RECEPTION sign floats off the wall, its shadow shows a gap): build_entrance.py's
+ // reception_plaque, 26 mm thick at x -.070 of the root, has its back at x -6.327; the annex's west face stands at -6.300 (g313), a
+ // 27 mm gap. A mounting board fills it, a little inside the plaque's edge (as the plaque's own standoff), so it bears on the blocks.
+ FixedBox(TEXT("receptionPlaqueBoard"),FVector(-6.3135,1.50,7.05),FVector(.027,.22,.42),Mat(0x3c3b37,.8f));
  Box(TEXT("westKerb"),FVector(-18.25,-.57,15.5),FVector(.10,.18,10.10),Kerb);
  // Leave a real opening where the short visitor path meets the entrance ramp.
  for(const FVector& Span:{FVector(-18.3,-12.2,0),FVector(-11.0,-7.7,0)})
@@ -226,17 +334,28 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
  Query(FVector(-1.175,-.66,12.2),FVector(14.25,.12,1.1));
  Query(FVector(5.4,-.66,15.225),FVector(1.1,.12,4.95));
  Query(FVector(6.625,-.66,17.15),FVector(1.35,.12,1.1));
- // Low shouldered monument stays wholly outside both driving and pedestrian corridors.
- Box(TEXT("signFoundation"),FVector(-7.3,-.59,15.5),FVector(.50,.18,3.50),Kerb);
- Box(TEXT("signMonument"),FVector(-7.3,.06,15.5),FVector(.40,1.32,3.40),Cream);
- Box(TEXT("signCap"),FVector(-7.3,.755,15.5),FVector(.50,.07,3.50),Kerb);
- for(double X:{-7.54,-7.06})
+ // Low shouldered monument: prefer Blender 1986 PBR SM_SaroV2_MonumentSign (retires BasicShapes/Cube monument/frame + legibleSiteSign clone).
+ UStaticMesh* V2Monument=FPackageName::DoesPackageExist(TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_MonumentSign"))
+  ? LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_MonumentSign.SM_SaroV2_MonumentSign"),nullptr,LOAD_NoWarn|LOAD_Quiet)
+  : nullptr;
+ if(V2Monument)
  {
-  for(double Z:{13.91,17.09})Box(TEXT("signVerticalFrame"),FVector(X,.12,Z),FVector(.022,1.09,.035),Metal);
-  for(double Y:{-.42,.66})Box(TEXT("signHorizontalFrame"),FVector(X,Y,15.5),FVector(.022,.035,3.21),Metal);
+  UStaticMeshComponent* Mon=Authored(TEXT("v2MonumentSign"),V2Monument,NewSign,Parent);
+  Mon->SetCastShadow(true);
  }
- UStaticMeshComponent* Sign=NewObject<UStaticMeshComponent>(W);Sign->SetMobility(EComponentMobility::Movable);Sign->SetStaticMesh(Face->GetStaticMesh());Sign->SetMaterial(0,Face->GetMaterial(0));Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);Sign->SetCastShadow(false);Sign->SetHiddenInGame(true);Sign->SetupAttachment(ParentComp);Sign->RegisterComponent();
- FTransform SignPose=Face->GetComponentTransform();SignPose.AddToTranslation(S47Three::ToUE(SignDelta));Sign->SetWorldTransform(SignPose);W->AdoptNode(Sign,Parent,TEXT("arrival:legibleSiteSign"));S->Parts.Add(Sign);
+ else
+ {
+  Box(TEXT("signFoundation"),FVector(-7.3,-.59,15.5),FVector(.50,.18,3.50),Kerb);
+  Box(TEXT("signMonument"),FVector(-7.3,.06,15.5),FVector(.40,1.32,3.40),Cream);
+  Box(TEXT("signCap"),FVector(-7.3,.755,15.5),FVector(.50,.07,3.50),Kerb);
+  for(double X:{-7.54,-7.06})
+  {
+   for(double Z:{13.91,17.09})Box(TEXT("signVerticalFrame"),FVector(X,.12,Z),FVector(.022,1.09,.035),Metal);
+   for(double Y:{-.42,.66})Box(TEXT("signHorizontalFrame"),FVector(X,Y,15.5),FVector(.022,.035,3.21),Metal);
+  }
+  UStaticMeshComponent* Sign=NewObject<UStaticMeshComponent>(W);Sign->SetMobility(EComponentMobility::Movable);Sign->SetStaticMesh(Face->GetStaticMesh());Sign->SetMaterial(0,Face->GetMaterial(0));Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);Sign->SetCastShadow(false);Sign->SetHiddenInGame(true);Sign->SetupAttachment(ParentComp);Sign->RegisterComponent();
+  FTransform SignPose=Face->GetComponentTransform();SignPose.AddToTranslation(S47Three::ToUE(SignDelta));Sign->SetWorldTransform(SignPose);W->AdoptNode(Sign,Parent,TEXT("arrival:legibleSiteSign"));S->Parts.Add(Sign);
+ }
  // Shielded period-style sign lamps and one annex wall pack illuminate the new visitor ground.
  auto Lamp=[&](const FVector& At,const FVector& Target,float Lumens,float Width,float Reach,const S47ExteriorFixtures::FFixture& Fixture=S47ExteriorFixtures::FFixture())
  {
@@ -262,11 +381,23 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
  }
  const auto ParkingFixture=S47ExteriorFixtures::Make(W,TEXT("AnnexParking"),S47ExteriorFixtures::EKind::WallPack,
   FVector(-6.30,2.50,8.5),S47Three::Euler(0,-UE_DOUBLE_PI/2,0),Parent);
- if(ParkingFixture)Lamp(ParkingFixture.Aperture,ParkingFixture.Aperture+ParkingFixture.Normal*8,350,ParkingFixture.Width,1800,ParkingFixture);
+ FVector ParkingAt,ParkingTarget;
+ if(ParkingFixture)Lamp(ParkingAt=ParkingFixture.Aperture,ParkingTarget=ParkingFixture.Aperture+ParkingFixture.Normal*8,350,ParkingFixture.Width,1800,ParkingFixture);
  else
  {
   Box(TEXT("annexParkingWallPack"),FVector(-6.14,2.50,8.5),FVector(.22,.28,.42),Metal);
-  Lamp(FVector(-6.28,2.42,8.5),FVector(-13,-.60,15.5),700,70,1800);
+  Lamp(ParkingAt=FVector(-6.28,2.42,8.5),ParkingTarget=FVector(-13,-.60,15.5),700,70,1800);
+ }
+ // SARO-ENTRANCE-20261203 (the owner's marks 5 and 6 at the entrance: a warm pool on the ground with no lamp over it, a wall pack that
+ // lights nothing of its wall, and 2, the canopy's north end lit edge-on): this pack's lens tilts 16.7 degrees under the horizontal and
+ // its light went out along it, to the lot 8 m off and across the canopy's end at its own height. With s47.look.SaroLight its light is
+ // the wall pack's downlight, as S47ExteriorLighting's packs have it (out .35, down 1): a scallop on its blocks, its pool at the wall's
+ // foot under it; the canopy's end above its barn doors. 0: as built.
+ if(S->ArrivalLights.Num())if(URectLightComponent* L=S->ArrivalLights.Last().Get())
+ {
+  const FVector Out=FVector(ParkingTarget.X-ParkingAt.X,0,ParkingTarget.Z-ParkingAt.Z).GetSafeNormal();
+  S->ParkingLight=S->ArrivalLights.Num()-1;S->ParkingBuilt=L->GetComponentQuat();
+  S->ParkingDown=S47Three::DirToUE((Out*.35+FVector(0,-1,0)).GetSafeNormal()).Rotation().Quaternion();
  }
  Lamp(FVector(-7.05,2.37,5.7),FVector(-7.5,0,5.7),60,45,600);
  // Existing glazing geometry keeps its exact aperture, with a restrained physically lit glass.
@@ -293,13 +424,85 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
  S->Update();UE_LOG(LogS47SaroArrival,Display,TEXT("S47: SARO arrival ready: opaque lot visual top -0.576 / query and gameplay -0.600, personal bay -12.8/14.3, sign -7.3/15.5, exact concrete cut %d+%d, walk/drive moved %d/%d; original ramps and room apertures preserved"),Patch.Kept,Patch.Removed,S->WalkMoved,S->DriveMoved);return S;
 }
 
+// Keep the exported, hidden look mesh and its metadata together. Its local parent
+// is the identity SARO group, not the monument's grounds group. Never reparent it.
+bool FS47SaroArrival::SyncMonumentLook(FS47WebItem& Look) const
+{
+ AS47Web* W=Web.Get();
+ if(!W||WalkMoved!=1||DriveMoved!=1||RemovedTriangles!=12||!Look.bBox||!Look.bLook||
+    Look.Id!=TEXT("look:siteSign")||W->Item(Look.Id)!=&Look)return false;
+ for(const auto& It:W->Items())if(&It!=&Look&&(It.Id==Look.Id||It.Node==Look.Node))return false;
+ const auto* N=W->Node(Look.Node);
+ const auto* Root=N?W->Node(N->Parent):nullptr;
+ auto* C=N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;
+ if(!N||N->Name!=Look.Id||N->Geo!=34||N->Parent!=6||!N->Children.IsEmpty()||N->bInstanced||
+    !N->Q.Equals(FQuat::Identity,.000001)||!N->S.Equals(FVector::OneVector,.000001)||
+    !Root||!Root->Comp.IsValid()||!Root->Comp->GetComponentTransform().Equals(FTransform::Identity,.0001)||
+    !IsValid(C)||C->GetOwner()!=W||!C->IsRegistered()||C->GetMobility()!=EComponentMobility::Movable||
+    !C->bHiddenInGame||C->GetAttachParent()!=Root->Comp.Get()||C->GetAttachChildren().Num()!=0||
+    !C->GetStaticMesh()||C->GetStaticMesh()->GetPathName()!=TEXT("/Game/Web/Geo/geo_000/StaticMeshes/g34.g34")||!C->IsQueryCollisionEnabled()||
+    C->GetCollisionResponseToChannel(ECC_GameTraceChannel1)!=ECR_Block||W->UsableAt(C)!=Look.Id||
+    W->ItemOf(C)!=&Look||!W->ObjAt(Look.Node).Shown())return false;
+
+ // The V2 monument and the older raised slab both stand at NewSign in X/Z.
+ // Only accept the exact installed runtime part. Leave replacements and custom positions alone.
+ int32 Matches=0;
+ for(const auto& Weak:Parts)if(auto* Part=Cast<UStaticMeshComponent>(Weak.Get()))
+ {
+  const int32 I=W->NodeOf(Part);
+  const auto* P=W->Node(I);
+  if(!P)continue;
+  const bool V2=P->Name==TEXT("arrival:v2MonumentSign");
+  if(!V2&&P->Name!=TEXT("arrival:signMonument"))continue;
+  const FVector At=V2?NewSign:FVector(NewSign.X,.06,NewSign.Z);
+  const FVector Scale=V2?FVector::OneVector:S47Three::DirToUE(FVector(.4,1.32,3.4));
+  const TCHAR* Model=V2?TEXT("/Game/Signal47/Art/Saro1986/V2/SM_SaroV2_MonumentSign.SM_SaroV2_MonumentSign"):TEXT("/Engine/BasicShapes/Cube.Cube");
+  if(++Matches!=1||Part->GetOwner()!=W||!Part->IsRegistered()||!Part->GetVisibleFlag()||Part->bHiddenInGame||
+     !W->ObjAt(I).Shown()||!Part->GetStaticMesh()||Part->GetStaticMesh()->GetPathName()!=Model||
+     !Part->GetComponentTransform().Equals(FTransform(FQuat::Identity,S47Three::ToUE(At),Scale),.0001))return false;
+ }
+ if(Matches!=1)return false;
+ const FVector Target=NewSign+FVector(0,.65,0),Source(-14.5,.05,20.8),Half(.30,.65,1.75);
+ if(!(Source+SignDelta).Equals(Target,.000001))return false;
+ auto AtBox=[&](const FVector& Centre)
+ {
+  const FBox B=W->ObjAt(Look.Node).WorldBox();
+  return B.IsValid&&N->P.Equals(Centre,.00001)&&C->GetComponentTransform().Equals(FTransform(S47Three::ToUE(Centre)),.0001)
+   &&Look.Min.Equals(Centre-Half,.00001)&&Look.Max.Equals(Centre+Half,.00001)
+   &&B.Min.Equals(Look.Min,.0001)&&B.Max.Equals(Look.Max,.0001);
+ };
+ if(AtBox(Target))return true;
+ if(!AtBox(Source))return false;
+ const FVector Original=N->P,OldMin=Look.Min,OldMax=Look.Max;
+ W->SetPosition(Look.Node,Original+SignDelta);
+ Look.Min+=SignDelta;Look.Max+=SignDelta;
+ if(AtBox(Target))return true;
+ W->SetPosition(Look.Node,Original);Look.Min=OldMin;Look.Max=OldMax;
+ return false;
+}
+
 void FS47SaroArrival::Update()
 {
  AS47Web* W=Web.Get();if(!W)return;const bool Shown=W->Area()==TEXT("saro");
- bLastShown=Shown;
  for(int32 I:RetiredSurfaces)if(const auto* N=W->Node(I))if(auto* C=Cast<UStaticMeshComponent>(N->Comp.Get())){C->SetVisibility(false,false);C->SetHiddenInGame(true,false);}
  for(const auto& Weak:FloorQueries)if(UPrimitiveComponent* C=Weak.Get())C->SetCollisionEnabled(Shown?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
  for(const auto& Weak:Parts)if(UPrimitiveComponent* C=Weak.Get())C->SetVisibility(Shown,false);
+ if(bLastShown!=Shown&&FParse::Param(FCommandLine::Get(),TEXT("S47EntryDetailAudit")))
+  for(const auto& Weak:Parts)if(auto* Part=Weak.Get())
+   if(const auto* N=W->Node(W->NodeOf(Part));N&&(N->Name==TEXT("arrival:serviceStopLine")||N->Name==TEXT("arrival:receptionPlaqueBoard")))
+    UE_LOG(LogS47SaroArrival,Display,TEXT("S47 EntryDetail name=%s shown=%d visible=%d"),
+     *N->Name,int32(Shown),int32(Part->IsRegistered()&&Part->IsVisible()&&!Part->bHiddenInGame&&IsValid(Part->GetOwner())&&!Part->GetOwner()->IsHidden()));
+ if(bLastShown!=Shown&&FParse::Param(FCommandLine::Get(),TEXT("S47EntryAudit")))
+ {
+  auto Visible=[](const UStaticMeshComponent* Part)
+  {
+   return IsValid(Part)&&Part->IsRegistered()&&Part->IsVisible()&&!Part->bHiddenInGame&&IsValid(Part->GetOwner())&&!Part->GetOwner()->IsHidden();
+  };
+  int32 Count=int32(Visible(Entrance.Get()));
+  for(const auto& Sign:VisitorSigns)Count+=int32(Visible(Sign.Get()));
+  UE_LOG(LogS47SaroArrival,Display,TEXT("S47 Entry shown=%d visible=%d"),int32(Shown),Count);
+ }
+ bLastShown=Shown;
  const US47Main* M=US47Main::Get(W);
  const double Hour=M&&M->Story?S47Timeline::Day(M->Story->Clock())/3600:12;
  const float Night=Hour<6?1.f:Hour<7?float(7-Hour):float(FMath::Clamp((Hour-17.5)/1.25,0.,1.));
@@ -309,7 +512,42 @@ void FS47SaroArrival::Update()
   if(URectLightComponent* L=ArrivalLights[I].Get()){L->SetVisibility(Power>.0001f);L->SetIntensity(ArrivalLightLumens[I]*Power);}
   if(LightFixtures.IsValidIndex(I))LightFixtures[I].Update(Shown,Power,FLinearColor(1.f,.76f,.43f));
  }
-
+ // SARO-DOOR-20261203 (s47.look.SaroLightDoorPaint): the entrance leaf painted steel, its export material with the switch 0 (only
+ // between these two: a material another owner set since is left alone)
+ if(UStaticMeshComponent* Leaf=DoorLeaf.Get())if(UMaterialInterface* Was=LeafWas.Get())if(UMaterialInstanceDynamic* Paint=LeafPaint.Get())
+ {
+  UMaterialInterface* Want=FS47SaroLight::DoorPaint()?static_cast<UMaterialInterface*>(Paint):Was;
+  // ENTRANCE-USABLE-20261204: every face slot of the leaf's box, so both faces wear the same paint
+  for(int32 Slot=0;Slot<Leaf->GetNumMaterials();++Slot)
+  {
+   UMaterialInterface* Cur=Leaf->GetMaterial(Slot);
+   if(Cur!=Want&&(Cur==Was||Cur==Paint))Leaf->SetMaterial(Slot,Want);
+  }
+ }
+ // SARO-ENTRANCE-20261203 (s47.look.SaroLight): the parking pack's light down its wall, as built with the switch 0
+ if(URectLightComponent* L=ArrivalLights.IsValidIndex(ParkingLight)?ArrivalLights[ParkingLight].Get():nullptr)
+ {
+  const FQuat Want=FS47SaroLight::On()?ParkingDown:ParkingBuilt;
+  if(!L->GetComponentQuat().Equals(Want,1e-4f))L->SetWorldRotation(Want);
+  // SARO-PACK-20261203 (the owner on saro-light-6: the pack over the reception sign has almost no haze): it scattered the built .15 in
+  // the night fog; it takes the other packs' night-air glow (s47.look.SaroLightHaze), with no volumetric shadow of its own (no shafts
+  // from its housing: a soft cone, as the other packs); the switch off gives back what it was built with. Never lowers another owner's
+  // raise (a fog pocket or the lamp lift).
+  // (FOG-TUNE2: eased back to the built .15 as the ground fog comes in, S47Atmos::GroundLampTame; what it set itself it may lower again)
+  const float Haze=S47Atmos::GroundLampTame(FS47SaroLight::PackHaze(.15f),.15f);
+  // (ParkingHazeSet: the value this code last WROTE, -1 when it holds nothing. It is ours while the light still has exactly that; then it
+  // follows the wanted value. Not ours: it is raised only, never lowered from under another owner; a value changed by someone else is theirs.)
+  const float Cur=L->VolumetricScatteringIntensity;
+  const bool bOurs=ParkingHazeSet>=0.f&&FMath::IsNearlyEqual(Cur,ParkingHazeSet,.002f);
+  if(ParkingHazeSet>=0.f&&!bOurs)ParkingHazeSet=-1.f; // (another owner took it)
+  if(Haze>.15f)
+  {
+   const bool bWrite=bOurs?!FMath::IsNearlyEqual(Cur,Haze,.0005f):Cur<Haze-.002f;
+   if(bWrite){L->SetVolumetricScatteringIntensity(Haze);ParkingHazeSet=Haze;}
+   if(ParkingHazeSet>=0.f&&L->bCastVolumetricShadow)L->SetCastVolumetricShadow(false);
+  }
+  else if(bOurs){L->SetVolumetricScatteringIntensity(.15f);if(!L->bCastVolumetricShadow)L->SetCastVolumetricShadow(true);ParkingHazeSet=-1.f;}
+ }
 }
 
 void FS47SaroArrival::RetireCanopyLight()
@@ -334,7 +572,12 @@ bool FS47SaroArrival::Audit(TArray<FString>& Lines)const
  const auto* Walk=WalkPaving.Get();Check(Walk&&Walk->GetStaticMesh()&&Walk->GetStaticMesh()->GetNumTriangles(0)==16,TEXT("single 16-triangle concrete route, including highway connection"));
  Check(WindowGlass.IsValid(),TEXT("restrained lit transparent window, no opaque/emissive backing"));
  Check(Entrance.IsValid()&&EntranceDoor.IsValid(),TEXT("Blender entrance canopy, surround and live door hardware present"));
- Check(VisitorSigns.Num()==2,TEXT("two natural sized visitor signs replace three oversized boards"));
+ if(const AS47Web* W=Web.Get())if(const auto* N=W->Node(OldRampRails))if(const auto* Rails=Cast<UStaticMeshComponent>(N->Comp.Get()))
+  Check(!Rails->IsVisible()&&Rails->GetCollisionEnabled()!=ECollisionEnabled::NoCollision,TEXT("one railing a side: the export's square ramp rails hidden under the entrance's round ones, their collision kept"));
+ Check(VisitorSigns.Num()==2&&VisitorSigns[0].IsValid()&&VisitorSigns[1].IsValid()
+  &&VisitorSigns[0].Get()!=VisitorSigns[1].Get()&&VisitorSigns[0]->IsRegistered()&&VisitorSigns[1]->IsRegistered()
+  &&!VisitorSigns[0]->GetComponentLocation().Equals(VisitorSigns[1]->GetComponentLocation(),.01),
+  TEXT("two natural sized visitor signs replace three oversized boards"));
  for(const auto& Weak:VisitorSigns)if(const auto* Sign=Weak.Get())
   Check(Sign->GetStaticMesh()&&Sign->Bounds.BoxExtent.X<30&&Sign->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("visitor sign less than 60cm wide; original movement authority retained"));
  if(AS47Web* W=Web.Get())if(const auto* Detail=EntranceDoor.Get())

@@ -1,4 +1,5 @@
 #include "S47Substation.h"
+#include "S47FeederLook.h"
 #include "S47Audio.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
@@ -6,8 +7,6 @@
 #include "Misc/SecureHash.h"
 #include "S47Fx.h"
 #include "S47FxPass.h"
-#include "S47Horror.h"
-#include "S47HorrorThreat.h"
 #include "S47Main.h"
 #include "S47Three.h"
 #include "S47Web.h"
@@ -161,28 +160,6 @@ bool FS47Substation::ArcSafe() const
   SafeMesh(ArcMesh.Get()) && SafeLight(ArcLight.Get()) && SafeMesh(FaultArcMesh.Get()) &&
   SafeMesh(FaultLampMesh.Get()) && SafeMesh(FaultLampMounts[0].Get()) && SafeMesh(FaultLampMounts[1].Get()) && SafeLight(FaultArcLight.Get()) &&
   SafeLight(FaultLampLights[0].Get()) && SafeLight(FaultLampLights[1].Get());
-}
-
-FS47Substation::FArcSnapshot FS47Substation::ArcSnapshot() const
-{
- FArcSnapshot S; S.bReady = ArcReady(); S.bSafe = ArcSafe(); S.Age = ArcT; S.Bursts = ArcFired; S.SparkCount = ArcSparkCount;
- if (const UNiagaraComponent* C = Sparks.Get())
- {
-  S.bNiagaraActive = C->IsActive(); S.bNiagaraPaused = C->IsPaused(); S.Origin = C->GetComponentLocation();
-  if (const auto Controller = C->GetSystemInstanceController(); Controller && Controller->IsValid()) S.NiagaraAge = Controller->GetAge();
- }
- if (const UInstancedStaticMeshComponent* C = ArcMesh.Get())
- {
-  S.Instances = C->GetInstanceCount(); S.bMeshVisible = C->IsVisible(); S.bMaterialAssigned = C->GetMaterial(0) == ArcMid.Get();
- }
- if (UMaterialInstanceDynamic* D = ArcMid.Get())
- {
-  S.MaterialIntensity = D->K2_GetScalarParameterValue(TEXT("ArcIntensity")); S.MaterialColor = D->K2_GetVectorParameterValue(TEXT("ArcColor"));
- }
- if (const UPointLightComponent* L = ArcLight.Get()) { S.FlashLumens = L->Intensity; S.bFlashVisible = L->IsVisible(); }
- if (const UPointLightComponent* L = Light.Get()) S.LampLumens = L->Intensity;
- if (!LampMids.IsEmpty()) if (UMaterialInstanceDynamic* D = LampMids[0].Get()) S.LampEmissive = D->K2_GetVectorParameterValue(TEXT("EmissiveFactor"));
- return S;
 }
 
 float FS47Substation::FaultLampLevel(double T, bool bCalm)
@@ -407,7 +384,8 @@ void FS47Substation::StepSiteAudio(bool bEnergized,bool bFault, float Arc, bool 
  const bool Play = bEnergized&&M->Mode == US47Main::EMode::Play && Root.Shown() && !bHeld;
  const double T = Ctx->CurrentTime();
  if(!Play){SiteHumGain->Gain.SetValue(0);SiteBuzzGain->Gain.SetValue(0);}
- else{SiteHumGain->Gain.SetTargetAtTime(bFault?.115:.075,T,.15);SiteBuzzGain->Gain.SetTargetAtTime((bFault?.035:.004)+(bFault?.14:.06)*Arc,T,.04);}
+ // FEEDER-V2-20261124: with the isolation switch's new look the hum comes up over about a second as the handle is closed (was .15)
+ else{SiteHumGain->Gain.SetTargetAtTime(bFault?.115:.075,T,S47FeederLook::On()?.35:.15);SiteBuzzGain->Gain.SetTargetAtTime((bFault?.035:.004)+(bFault?.14:.06)*Arc,T,.04);}
 }
 
 void FS47Substation::StepVisuals(double Dt)
@@ -419,7 +397,7 @@ void FS47Substation::StepFault(double Dt)
 {
  const bool Free=M&&M->IsFreeform();
  const bool Isolated=Free&&M->Freeform&&M->Freeform->Field&&M->Freeform->Field->FeederIsolated();
- const bool Fault=Free?(M->Freeform&&M->Freeform->PowerFault()):(M&&M->Story&&M->Story->FeederFaultVisible());
+ const bool Fault=Free&&M->Freeform&&M->Freeform->PowerFault(); // (STORY-OUT 28: the Story feeder outage's FeederFaultVisible went)
  const bool Energized=!Isolated;
  const UWorld* World=M&&M->Web?M->Web->GetWorld():nullptr;
  const bool Held=!M||M->bPausedByMenu||M->ModalOpen()||(!Free&&M->Story&&M->Story->IsCinematic())||(World&&World->IsPaused());
@@ -427,7 +405,10 @@ void FS47Substation::StepFault(double Dt)
  bSiteEnergized=Energized;bSiteIsolated=Isolated;bSiteFault=Fault;bSiteHeld=Held;
  const bool Loading=!M||!M->World||M->World->bBusy||(M->Flow&&M->Flow->bStarting);
  const bool Show=Energized&&bReady&&FaultReady()&&M->Mode==US47Main::EMode::Play&&Root.Shown()&&!Loading;
- if(!Show){ClearFault();StepSiteAudio(false,Fault,0,Held);return;}
+ // FEEDER-V2-20261124: during the three-second test the handle is closed on the new fuse: the transformer's hum is back from then on
+ // (the sound only: the yard's arcs and beacons wait for the test to pass, as before). s47.look.FeederV2 0: silent until it has passed.
+ const bool TestHum=Free&&S47FeederLook::On()&&M->Freeform&&M->Freeform->Field&&M->Freeform->Field->FeederTesting()&&bReady&&M->Mode==US47Main::EMode::Play&&Root.Shown()&&!Loading;
+ if(!Show){ClearFault();StepSiteAudio(TestHum,TestHum?false:Fault,0,Held);return;}
  if(!Held&&FMath::IsFinite(Dt)&&Dt>0)FaultTime+=FMath::Min(Dt,.1);
  const bool Calm=M->Flow&&M->Flow->bCalmFlash,Low=M->Flow&&M->Flow->Graphics.Effects==0;
  // Both comfort and Low retain anchored, gently moving geometry; neither substitutes a static blue post.
@@ -539,60 +520,15 @@ void FS47Substation::ShapeArc(int32 Shape)
  }
 }
 
-void FS47Substation::FireArc(int32 At, const TCHAR* Why)
-{
- if (!ArcReady()) return;
- bArcSpent = true; ArcT = 0; ArcSite = At; ++ArcFired;
- bArcCalm = M && M->Flow && M->Flow->bCalmFlash;
- const bool bLow = M && M->Flow && M->Flow->Graphics.Effects == 0;
- const FVector P = S47Three::ToUE(Insulator(At));
- ArcSparkCount = ArcSparks(bLow, bArcCalm);
- ArcLight->SetWorldLocation(P + FVector(-32, -40, -35));
- ArcMesh->SetWorldTransform(FTransform(FQuat::Identity, P)); ArcShape = -1; ShapeArc(0);
- UNiagaraComponent* C = Sparks.Get();
- C->SetWorldLocation(P); C->SetWorldRotation(FRotator::ZeroRotator); C->SetWorldScale3D(FVector::OneVector);
- C->SetVariableInt(TEXT("User.SparkCount"), ArcSparkCount);
- C->SetVariableLinearColor(TEXT("User.SparkColor"), bArcCalm ? FLinearColor(SparkColor.R, SparkColor.G, SparkColor.B, .6f) : SparkColor);
- C->SetVariableVec3(TEXT("User.Direction"), FVector(0, -.45, -1));
- C->SetVariableFloat(TEXT("User.GroundZ"), float(GroundZ()));
- C->SetRandomSeedOffset(ArcFired * 7919 + At); C->SetPaused(false); C->SetDesiredAge(0); C->Activate(true);
- UE_LOG(LogS47SubstationArc, Display, TEXT("S47: substation arc %d at support %d (%s): sparks %d, %s"), ArcFired, At, Why, ArcSparkCount, bArcCalm ? TEXT("calm single pulse") : TEXT("three strikes"));
-}
-
 void FS47Substation::StepArc(double Dt)
 {
  StepFault(Dt); // Common site state; the separate SC02 event keeps its Story-only gate.
  if(M&&M->IsFreeform()){if(ArcT>=0)CancelArc();return;}
- const FS47HorrorThreat* Th = M && M->Horror ? M->Horror->Threat.Get() : nullptr;
- const bool bMeeting = M && M->Horror && M->Horror->SC02Meeting();
- const bool bLoading = !M || !M->World || M->World->bBusy || (M->Flow && M->Flow->bStarting);
- const bool bContext = bReady && ArcReady() && M && M->Mode == US47Main::EMode::Play && Root.Shown() && bMeeting && !bLoading && Running <= 0 && AttemptId.IsEmpty();
- if (!bContext)
- {
-  if (ArcT >= 0) CancelArc();
-  bArcWasAppeared = Th && Th->Appeared();
-  return;
- }
- const UWorld* World = M->Web ? M->Web->GetWorld() : nullptr;
- const bool bHeld = M->bPausedByMenu || M->ModalOpen() || !M->Story || M->Story->IsCinematic() || (World && World->IsPaused());
- if (UNiagaraComponent* C = Sparks.Get()) C->SetPaused(bHeld);
- if (bHeld) return; // Preserve both age and edge until the same gameplay frame can proceed.
- FArcGate G; G.bMeeting = bMeeting; G.bThreatActive = Th && Th->Active(); G.bAppeared = Th && Th->Appeared(); G.bWasAppeared = bArcWasAppeared; G.bSeen = Th && Th->Seen();
- G.bNormalResult = HasNormalResult(); G.bChecking = Running > 0; G.bFollowup = !AttemptId.IsEmpty(); G.bSpent = bArcSpent;
- bArcWasAppeared = G.bAppeared;
- if (Th && ArcAllowed(G)) FireArc(Nearest(Th->Position()), TEXT("SC02 pale body appeared unseen"));
- if (ArcT >= 0)
- {
-  if (!G.bThreatActive || !G.bAppeared) { CancelArc(); return; } // Retry/withdrawal: spent survives.
-  if (FMath::IsFinite(Dt) && Dt > 0) ArcT += FMath::Min(Dt, .1);
-  if (ArcT >= ArcDuration + ArcTailDuration) { CancelArc(); return; }
-  if (UNiagaraComponent* C = Sparks.Get()) C->SetDesiredAge(float(ArcT));
-  if (ArcT < ArcDuration) ShapeArc(bArcCalm ? 0 : FMath::FloorToInt(ArcT / .065));
- }
- const float Level = ArcLevel(ArcT, bArcCalm);
- if (UPointLightComponent* L = ArcLight.Get()) { L->SetIntensity(ArcPeakLumens * Level); L->SetVisibility(Level > 0); }
- if (UInstancedStaticMeshComponent* C = ArcMesh.Get()) C->SetVisibility(Level > 0);
- if (UMaterialInstanceDynamic* D = ArcMid.Get()) D->SetScalarParameterValue(TEXT("ArcIntensity"), 18.f * Level);
+ // STORY-OUT-20261123: the strike fired once on the Story evening's SC02 meeting, when FS47Horror's pale body first appeared unseen
+ // in the yard after the secured T01 result. SC01-SC03 went with FS47Horror, so the meeting never comes and the arc stays out (FireArc,
+ // its gate ArcAllowed and its envelope remain, with their checks).
+ if (ArcT >= 0) CancelArc();
+ bArcWasAppeared = false;
 }
 
 bool FS47Substation::ArcSelfTest(TArray<FString>& Lines)
@@ -633,7 +569,9 @@ bool FS47Substation::ArcSelfTest(TArray<FString>& Lines)
  Check(FaultLampLevel(0, true) == FaultLampLevel(1, true) && FaultLampLevel(1, true) == FaultLampLevel(30, true) &&
   FaultLampLevel(0, true) > 0 && FaultLampLevel(0, true) < .5f,
   TEXT("calm flash holds the fixed beacons at a steady dim level"));
- Check(FMath::IsNearlyEqual(GroundZ(), -777.0, .5) && Nearest(FS47HorrorThreat::Nodes()[2].At) == 2 && FS47HorrorThreat::InYard(FVector2D(Insulator(0).X, Insulator(0).Z)) && FS47HorrorThreat::InYard(FVector2D(Insulator(2).X, Insulator(2).Z)),
+ // (the yard's fence box and the open post crossing, as FS47HorrorThreat had them before it went with SC02: STORY-OUT-20261123)
+ const auto InYard = [](const FVector2D& P) { return P.X > 7880.75 && P.X < 7899.25 && P.Y > 529 && P.Y < 543.45; };
+ Check(FMath::IsNearlyEqual(GroundZ(), -777.0, .5) && Nearest(FVector2D(7889.0, 519.0)) == 2 && InYard(FVector2D(Insulator(0).X, Insulator(0).Z)) && InYard(FVector2D(Insulator(2).X, Insulator(2).Z)),
   TEXT("insulators inside the closed yard, bounce plane on the gravel 7.77 m below, the post's nearest support picked"));
  return Ok;
 }

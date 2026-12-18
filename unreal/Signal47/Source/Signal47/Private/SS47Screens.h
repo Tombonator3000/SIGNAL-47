@@ -55,6 +55,7 @@ public:
 	bool IsHeld() const { return bHeld; }
 	void FocusMenu();
 	void FocusStart();
+	bool ChooseLineForTest(const FString& Label);
 	struct FErase47Sample { float Opacity=1.f; FVector2f Offset=FVector2f::ZeroVector; FVector2f Scale=FVector2f(1,1); };
 	static FErase47Sample SampleErase47(float Seconds, bool bCalm);
 	float Erase47Elapsed() const { return EraseT; }
@@ -64,6 +65,16 @@ public:
 	struct FTitlePassSample { bool bVisible=false; FVector2f Position=FVector2f::ZeroVector; float Opacity=0.f; };
 	static FTitlePassSample SampleTitlePass(float Seconds);
 	float TitlePassElapsed() const { return PassT; }
+	// PT159-INPUT-20261121: QUIT asks "QUIT TO DESKTOP?" (NO chosen first) before it quits
+	bool AskingQuit() const { return bAskQuit; }
+	// the title's keys without the game (-S47SelfTest): up and down stop at the ends, QUIT asks, NO is first
+	static bool SelfTest(TArray<FString>& Lines);
+	// MENU-V2-20261127 (Tom 27 Nov): the shorter main menu (s47.ui.MenuV2, 1; 0 the menu as before, exactly), read as the title is built
+	static bool V2();
+	// MENU-V2-20261127: a player build hides DEVELOPER (UE_BUILD_SHIPPING, or -S47PlayerMenu to see it in a development build)
+	static bool PlayerBuild();
+	// MENU-V2-20261127: INVASION's own screen is up (START, LOOK, ARENA, the top ten, ESC BACK)
+	bool OnInvasionPage() const { return bInvPage; }
 
 private:
 	struct FItem { FString Label; bool bUsable = true; TFunction<void()> Fn; };
@@ -83,6 +94,25 @@ private:
 	bool bEraseStarted=false, bEraseDone=false;
 	void Move(int32 Dir);
 	void Choose();
+	// PT159-INPUT-20261121: the question over QUIT; its YES (false: NO, chosen first)
+	int32 QuitSel = -1;
+	bool bAskQuit = false, bQuitYes = false;
+	void AnswerQuit(bool bYes);
+	// MENU-V2-20261127: the layout chosen at Construct; CONTINUE's and NEW GAME's lines (-1: none); INVASION's own screen and its lines
+	bool bV2 = false;
+	void BuildV2(); // Construct's V2 layout (Tom's mockup, ~/scratch-bm/menu-v2-20261127/tom-mockup.png)
+	int32 ContSel = -1, NewSel = -1;
+	bool bInvPage = false;
+	TArray<FItem> InvItems;
+	int32 InvSel = 0, InvStartSel = -1, InvLookSel = -1, InvArenaSel = -1;
+	void OpenInvasionPage(bool bOpen);
+	void MoveInv(int32 Dir);
+	void ChooseInv();
+	FReply InvKeyDown(const FKey& K, bool bRepeat);
+	// MENU-V2-20261127: a rare small tracking catch in the picture (not over the words): its clock
+	float JoltT = 0.f;
+	struct FJolt { bool bOn = false; float Y = 0.f, K = 0.f; int32 Frame = 0; };
+	static FJolt SampleJolt(float Seconds);
 };
 
 // .opening-card: the five paragraphs on the black, Begin night and Back to title (UI.openingCard)
@@ -137,27 +167,3 @@ private:
 	void Move(int32 Dir);
 };
 
-// .chapter-card: what was just closed and its line, then the next chapter's title and the clock,
-// on the black over the game (the night does not stop for it)
-class SS47ChapterCard : public SCompoundWidget
-{
-public:
-	SLATE_BEGIN_ARGS(SS47ChapterCard) {}
-		SLATE_ARGUMENT(FS47ChapterCardOpts, Opts)
-	SLATE_END_ARGS()
-	void Construct(const FArguments& InArgs);
-	virtual void Tick(const FGeometry& G, const double InCurrentTime, const float InDeltaTime) override;
-	void Out(bool bCut) { bOut = true; bCutOut = bCut; OutT = 0.f; }
-	bool Gone() const { return bOut && OutT >= (bCutOut ? 0.1f : 0.8f); }
-	/** .voiced[data-voice-phase]: the narrator reads it, so the halves come as the reading reaches them
-	 *  ('a' the closed line and recap, 'b' the next chapter), not on the animations' times. */
-	void Voice(const FString& Phase) { VoicePhase = Phase; }
-
-private:
-	FString VoicePhase;
-	float T = 0.f, OutT = 0.f;
-	bool bOut = false, bCutOut = false;
-	float AlphaA() const;
-	float AlphaB() const;
-	float AlphaOut() const { return bOut ? FMath::Clamp(1.f - OutT / (bCutOut ? 0.1f : 0.8f), 0.f, 1.f) : 1.f; }
-};

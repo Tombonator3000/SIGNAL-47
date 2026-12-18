@@ -1,5 +1,6 @@
 #include "S47InvasionExtras.h"
 #include "S47InvasionHud.h"
+#include "S47InvasionSneak.h"
 #include "SS47Widgets.h"
 #include "S47Audio.h"
 #include "S47DevEvents.h"
@@ -403,6 +404,7 @@ void FS47InvasionExtras::Begin()
  BestWaveWas = R.BestWave; BestScoreWas = R.BestScore;
  Power = FPower(); Flash = FFlash(); Boss = BossPlan(1);
  Set = MakeShared<FS47EncounterSound>();
+ SneakRunPtr = MakeShared<FS47InvasionSneakRun>(M); SneakRunPtr->Begin(); // INV-SNEAK-20261202
  Build();
  HudData = MakeShared<FS47InvasionExtrasHud>();
  if (GEngine && GEngine->GameViewport)
@@ -517,7 +519,7 @@ void FS47InvasionExtras::Say(const FString& Words, float Seconds)
  if (M->Audio && !(Set && Set->Message(M->Audio))) { M->Audio->Beep(1400.f, .06f, .06f); M->Audio->Beep(1100.f, .08f, .05f, 2.4f); }
  // INVASION-R3: the words under the REC dot, in the INVASION screen's font (the game's toast sits over its corners)
  if (HudData) { RadioText = Words; RadioLeft = Seconds; }
- else if (M->UI) M->UI->Toast(Words, Seconds);
+ else if (M->UI) { const FS47DevWaves::FSpeaks Mine; M->UI->Toast(Words, Seconds); } // (INVASION-TOAST-20261124: its own line)
  UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION radio: %s"), *Words);
 }
 
@@ -999,6 +1001,7 @@ void FS47InvasionExtras::Step(double Dt, S47DevWaves::FRound& Round)
  if (Round.Phase == S47DevWaves::EPhase::Fight) Fight += Dt;
  if (Cleared >= 0) { Cleared += Dt; if (Cleared > Boss.UpS + .5) { Cleared = -1; Boss = S47InvasionExtras::FBossPlan(); } }
  StepFlash(Dt);
+ if (SneakRunPtr) SneakRunPtr->Step(Dt); // INV-SNEAK-20261202: the player's feet, the heartbeat
  StepPost(Dt);
  StepBoss(Dt, Round);
  StepBolts(Dt, Round);
@@ -1168,7 +1171,7 @@ void FS47InvasionExtras::Stop()
  for (int32 I = Parts.Num() - 1; I >= 0; --I) if (USceneComponent* C = Parts[I].Get()) C->DestroyComponent();
  Parts.Reset(); Rim.Reset(); BoltPool.Reset(); Bolts.Reset();
  if (Hud && !IsEngineExitRequested() && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Hud.ToSharedRef());
- Hud.Reset(); HudData.Reset(); Set.Reset();
+ Hud.Reset(); HudData.Reset(); Set.Reset(); SneakRunPtr.Reset();
  UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION extras: over"));
 }
 
@@ -1190,6 +1193,7 @@ bool FS47InvasionExtras::SelfTest(TArray<FString>& Lines)
 {
  using namespace S47InvasionExtras;
  bool bOk = S47InvasionArenas::SelfTest(Lines);
+ bOk &= S47InvasionSneak::SelfTest(Lines); // INV-SNEAK-20261202
  const auto Check = [&](bool bGood, const FString& What) { Lines.Add(FString::Printf(TEXT("%s invasionExtras: %s"), bGood ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bGood; };
  // MENU-CLICK-20261116: its HUD covers the viewport; it must let every click through to what is under it
  if (FSlateApplication::IsInitialized())

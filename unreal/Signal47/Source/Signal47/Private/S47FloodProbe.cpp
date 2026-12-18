@@ -31,7 +31,7 @@ namespace
   const TCHAR* Name;const TCHAR* Area;const TCHAR* Say;
   FVector2D Stand;FVector From,Aim;FEyeAt Views[4];
  };
- // The windows in question: the control room's two in its north wall; the old house's in its north wall (plan x 1.6..3.4, S47FarmHouse);
+ // The windows in question: the control room's two in its north wall; the old house's V2 living-room window in its front wall (V01);
  // the garage's roll-up door in its south wall, x 33.2..37.6; the cinema's three glazed bays on the street, under the marquee.
  const FFloodRoom Rooms[]={
   {TEXT("control"),TEXT("saro"),TEXT("SARO control room"),FVector2D(3.6,3.3),FVector(-1.5,5.5,-25),FVector(-1.5,1,-1),{
@@ -39,11 +39,13 @@ namespace
    {TEXT("B"),FVector(-5.1,1.62,.8),FVector(5,1.1,-1)},
    {TEXT("C"),FVector(.5,2,2.6),FVector(-1,0,-2.2)},
    {TEXT("D"),FVector(-12,2.2,-14),FVector(-2,1.5,-4)}}},
-  {TEXT("house"),TEXT("saro"),TEXT("the old house"),FVector2D(75.4,521),FVector(77.5,4.5,542),FVector(77.5,1,522),{
-   {TEXT("A"),FVector(75.4,1.62,521),FVector(77.5,1.5,525)},
-   {TEXT("B"),FVector(79.4,1.62,522.4),FVector(75.1,1.1,522.8)},
-   {TEXT("C"),FVector(76.5,2,521.4),FVector(77.6,0,523.6)},
-   {TEXT("D"),FVector(83,2,534),FVector(76,1.5,525)}}},
+  // T16-14 (V2 farmhouse): the living room's front window V01 (plan x 1.9..2.8, y 0), on the yard; SARO's frame is plan (x,y) -> (80-x, 516+y).
+  // The light stands 21 m out in front of it, in line with the glass.
+  {TEXT("house"),TEXT("saro"),TEXT("the old house"),FVector2D(77.65,517.6),FVector(77.65,4.5,495),FVector(77.65,1,517.6),{
+   {TEXT("A"),FVector(77.65,1.62,517.6),FVector(77.65,1.4,515)},
+   {TEXT("B"),FVector(75.4,1.62,519.2),FVector(77.65,1.1,516.5)},
+   {TEXT("C"),FVector(77.65,2,519.8),FVector(77.65,0,516.3)},
+   {TEXT("D"),FVector(77.65,2,507),FVector(77.65,1.5,516.1)}}},
   {TEXT("garage"),TEXT("saro"),TEXT("the garage"),FVector2D(33.2,-4),FVector(35.4,5.5,30),FVector(35.4,1,0),{
    {TEXT("A"),FVector(33.2,1.62,-4),FVector(35.4,1.6,5.5)},
    {TEXT("B"),FVector(32.2,1.62,.5),FVector(38,1,.5)},
@@ -145,7 +147,7 @@ namespace
   const FVector Up(0,Run.Floor,0);
   FS47OutsideLight::FFrame F;
   const float Height=CvProbeHeight.GetValueOnGameThread();
-  F.Aim=R.Aim+Up;F.From=FS47OutsideLight::Swept(FVector(R.From.X,Height>0.f?double(Height):R.From.Y,R.From.Z)+Up,F.Aim,Seconds);F.Color=ProbeColor;F.K=K;F.Seconds=Seconds;
+  F.Aim=R.Aim+Up;F.From=FS47OutsideLight::Swept(FVector(R.From.X,Height>0.f?double(Height):R.From.Y,R.From.Z)+Up,F.Aim,Seconds);F.Color=FS47OutsideLight::ColdFor(F.Aim,ProbeColor);F.K=K;F.Seconds=Seconds;
   Run.Rig->Show(F);
   Run.Rig->SetAir(FMath::Min(1.,Seconds/.8),R.Aim+Up+FVector(0,.1,0),FLinearColor(.9f,.9f,.92f),true);
  }
@@ -262,7 +264,7 @@ namespace
   if(Run.Since>=LiveSeconds){EndTest(M);return false;}
   const FVector Feet(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
   FS47OutsideLight::FFrame F;
-  F.Aim=Feet+FVector(0,1.25,0);F.From=FS47OutsideLight::Swept(Run.LiveFrom,F.Aim,Run.Since);F.Color=ProbeColor;F.Seconds=Run.Since;
+  F.Aim=Feet+FVector(0,1.25,0);F.From=FS47OutsideLight::Swept(Run.LiveFrom,F.Aim,Run.Since);F.Color=FS47OutsideLight::ColdFor(F.Aim,ProbeColor);F.Seconds=Run.Since;
   F.K=FMath::Min(1.,Run.Since/.25)*(1-FMath::SmoothStep(LiveSeconds-1.2,LiveSeconds,Run.Since));
   Run.Rig->Show(F);
   Run.Rig->SetAir(FMath::Min(1.,Run.Since/.8),Feet+FVector(0,1.1,0),FLinearColor(.9f,.9f,.92f),true);

@@ -16,17 +16,17 @@ class SIGNAL47_API FS47DevEvents
 {
 public:
  // bFreeform: only offered in a Freeform night, and left out of the Story contract below.
- // bStory (STORY-ON-FREEFORM-01, step 4): only offered on a Story night with its director (FS47StoryDirector::Of).
- struct FEvent { FString Group, Label, Note; TFunction<void()> Fn; bool bFreeform=false; bool bStory=false; };
+ struct FEvent { FString Group, Label, Note; TFunction<void()> Fn; bool bFreeform=false; bool bNeedsDev=false; };
  explicit FS47DevEvents(US47Main* InM);
  void Add(const FString& Group, const FString& Label, const FString& Note, TFunction<void()> Fn);
  void AddFreeform(const FString& Group, const FString& Label, const FString& Note, TFunction<void()> Fn);
- void AddStory(const FString& Group, const FString& Label, const FString& Note, TFunction<void()> Fn);
+ // TOM-1127-20: marks a line that only works in a developer run; a normal game shows it locked, and choosing it refuses before anything moves
+ void NeedsDevRun(const FString& Label);
  // Renames a line in place, for a line that says what it is set to now.
  void Relabel(const FString& OldLabel, const FString& NewLabel);
  void Open();
- // The F10 screen while it is open (SS47Dev.h), for -S47DevMenuTest.
- TSharedPtr<class SS47Dev> Menu() const { return MenuEl.Pin(); }
+ // The F10 panel while it is open (SS47DevMenu.h), for -S47DevMenuTest and -S47DevMenuShot.
+ TSharedPtr<class SS47DevMenu> Menu() const { return MenuEl.Pin(); }
  void Step(double Dt);
  void Stop();
  void ControlTest(double Dt);
@@ -48,7 +48,10 @@ private:
  // Freeform's own lines and the night run at speed (S47DevFreeform.h).
  TSharedPtr<class FS47DevFreeform> FreeformLines;
  FString ReopenGroup;
- TWeakPtr<class SS47Dev> MenuEl;
+ TWeakPtr<class SS47DevMenu> MenuEl;
+ // DEV-MENU-20261203, -S47DevMenuShot=<dir>: the panel on its main page and on one group, a picture of each, then the game quits.
+ FString MenuShotDir; int32 MenuShotStage=0; double MenuShotT=0,MenuShotAt=0; bool bMenuShotInit=false; double MenuShotStart=0,MenuShotTimeout=0;
+ bool MenuShot(double Dt);
  double ShowerLeft = 0, ShowerNext = 0;
  FS47PaleBody Pale;
  // Tall, crab and Pale One, coming from a distance so their gait can be judged. The Pale One is Pale above, one body.

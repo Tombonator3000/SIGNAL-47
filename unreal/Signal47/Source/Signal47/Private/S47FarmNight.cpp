@@ -1,9 +1,15 @@
 #include "S47FarmNight.h"
+#include "S47Atmos.h"
+#include "S47EastWing.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "CoreGlobals.h"
 #include "UObject/GarbageCollection.h"
 #include "S47Herd.h"
+#include "S47Cryptid.h"
+#include "S47Crosstalk.h"
+#include "S47Hive.h"
+#include "S47OpenLand.h"
 #include "S47Animals.h"
 #include "S47TownLayer.h"
 #include "S47FarmSite.h"
@@ -17,6 +23,8 @@
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
 #include "S47Audio.h"
+#include "S47Ambience.h"
+#include "S47PassCurve.h"
 #include "S47FarmHouse.h"
 #include "S47FarmWorld.h"
 #include "S47Drive.h"
@@ -28,7 +36,11 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47StreetLamps.h"
+#include "S47SaroHero.h"
+#include "S47HighwayPower.h"
 #include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -45,6 +57,7 @@ namespace
  FVector Size(double X,double Y,double Z){const FVector V=S47Three::DirToUE(FVector(X,Y,Z));return FVector(FMath::Abs(V.X),FMath::Abs(V.Y),FMath::Abs(V.Z));}
  // The substation's own frame (Tools/substation): identity panel at (0,-7.28,3.25), facing the road side.
  FVector Substation(double X,double Y,double Z){return FVector(7890,-1.10,536.20)+FVector(-X,Z,Y);}
+ // S47: s47.farm.TrafoPoleShownGround brent inn til standardverdi 1
 }
 
 FVector FS47FarmNight::EntryLampRoad(){return FVector(15,-1,190);}
@@ -87,10 +100,21 @@ bool FS47FarmNight::Build()
    break;
   }
  }
- UE_LOG(LogTemp,Display,TEXT("S47: farm lamps use pole mesh %s, head at %.1f m"),*GetNameSafe(PoleMesh),PoleTop);
+ // POLE-FIX-20261124 (s47.look.PoleFix as the roadside line was built with it): both lamps hang on poles of the line, which stand on the
+ // land as it is and are seated again when it changes. The arm goes ArmOverGround over the pole's foot, under the crossarm and over the
+ // neutral; the trafo pole is the line's own (tapped off the highway), not a lone copy at a height set by hand.
+ const S47HighwayPower::FStatus Line=S47HighwayPower::Status(M->Web);
+ const bool bPoleFix=Line.bPoleFix;
+ if(bPoleFix){PoleTop=S47HighwayPower::ArmOverGround;PoleScale=FVector::OneVector;}
+ auto PoleFoot=[&](double X,double Z,FVector& Foot)
+ {
+  if(S47HighwayPower::PoleFootNear(M->Web,X,Z,1.,Foot))return true;
+  Foot=FVector(X,S47RoadTerrain::SurfaceY(X,Z),Z);return false;
+ };
+ UE_LOG(LogTemp,Display,TEXT("S47: farm lamps use pole mesh %s, head at %.1f m%s"),*GetNameSafe(PoleMesh),PoleTop,bPoleFix?TEXT(" over the line pole's foot (pole fix)"):TEXT(""));
  // M6 part 2: on a wooden pole the lamp is the street lamps' own wood-pole arm (bolted to the pole's side) and cobra head, as the
- // highway's and Caliche's are (S47StreetLamps, unreal/ArtSource/StreetLamps). Without the models, or -S47FarmLampsOld, the old boxes.
- UStaticMesh* WoodArm=FParse::Param(FCommandLine::Get(),TEXT("S47FarmLampsOld"))?nullptr:LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Signal47/Art/StreetLamps/SM_StreetLamp_WoodArm.SM_StreetLamp_WoodArm"));
+ // highway's and Caliche's are (S47StreetLamps, unreal/ArtSource/StreetLamps). Without the models, the old boxes.
+ UStaticMesh* WoodArm=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Signal47/Art/StreetLamps/SM_StreetLamp_WoodArm.SM_StreetLamp_WoodArm"));
  UStaticMesh* CobraHead=WoodArm?LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Signal47/Art/StreetLamps/SM_StreetLamp_Head.SM_StreetLamp_Head")):nullptr;
  auto MeshPart=[&](FLamp& L,const FString& Name,UStaticMesh* Mesh,const FVector& At,const FQuat& Q)
  {
@@ -135,19 +159,41 @@ bool FS47FarmNight::Build()
  };
  { // On the pole already standing by the farm's turn-off, reaching over the entrance.
   FLamp L;L.bRoadLocal=true;
-  LampOn(L,TEXT("FarmLamp"),EntryLampRoad(),FVector(15,0,S47RoadTerrain::RanchZ(15)),1100);Lamps.Add(L);
+  FVector Foot=EntryLampRoad();
+  if(bPoleFix){PoleFoot(Foot.X,Foot.Z,Foot);L.bOnPole=true;L.PoleFoot=Foot;}
+  LampOn(L,TEXT("FarmLamp"),Foot,FVector(15,0,S47RoadTerrain::RanchZ(15)),1100);Lamps.Add(L);
  }
  { // Where the service track to the substation leaves the highway: no pole stands on that side, so one of the same kind does.
   FLamp L;
   // STREETLAMPS-20261108: its foot on the ground measured under it (it was set at y -1 by hand): the first thing straight down.
   FVector Foot=TrafoLampWorld();
+  if(bPoleFix)
+  {
+   FVector Road;const bool bLine=PoleFoot(Foot.X-8000,Foot.Z,Road);
+   UE_LOG(LogTemp,Display,TEXT("S47: the trafo lamp's pole (pole fix): %s, its foot on y %.3f (it stood at %.3f by hand: %+.0f cm)"),bLine?TEXT("the roadside line's, wired"):TEXT("its own, on the terrain"),Road.Y,Foot.Y,(Foot.Y-Road.Y)*100);
+   Foot=Road+FVector(8000,0,0);L.bOnPole=true;L.PoleFoot=Road;
+  }
+  else
   {
    FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47TrafoLampFoot),true);
-   if(UWorld* World=M->Web->GetWorld();World&&World->LineTraceSingleByChannel(Hit,S47Three::ToUE(Foot.X,Foot.Y+12,Foot.Z),S47Three::ToUE(Foot.X,Foot.Y-12,Foot.Z),ECC_Visibility,Q))
+   if(UWorld* World=M->Web->GetWorld())
    {
-    const double Y=S47Three::ToThree(Hit.ImpactPoint).Y;
-    UE_LOG(LogTemp,Display,TEXT("S47: the trafo lamp's pole stands on %s at y %.3f (was %.3f by hand)"),*GetNameSafe(Hit.GetComponent()),Y,Foot.Y);
-    Foot.Y=Y-.05; // set a little into it, as a pole is
+    // TRAFO-POLE-20261122 (D1): the first thing straight down was N1823, the old Roswell road's land, a metre off the drawn ground and not shown
+    // in road or diner (AS47Web::OutOfArea, SCEN-K-FIX3-20261122): the foot sat on a surface nobody sees. A part of an area not shown now is
+    // looked past, up to eight of them, behind s47.farm.TrafoPoleShownGround.
+    bool bHit=false;
+    for(int32 Try=0;Try<8&&!bHit;++Try)
+    {
+     if(!World->LineTraceSingleByChannel(Hit,S47Three::ToUE(Foot.X,Foot.Y+12,Foot.Z),S47Three::ToUE(Foot.X,Foot.Y-12,Foot.Z),ECC_Visibility,Q))break;
+     if(Hit.GetComponent()&&M->Web->OutOfArea(Hit.GetComponent())){Q.AddIgnoredComponent(Hit.GetComponent());continue;}
+     bHit=true;
+    }
+    if(bHit)
+    {
+     const double Y=S47Three::ToThree(Hit.ImpactPoint).Y;
+     UE_LOG(LogTemp,Display,TEXT("S47: the trafo lamp's pole stands on %s at y %.3f (was %.3f by hand)"),*GetNameSafe(Hit.GetComponent()),Y,Foot.Y);
+     Foot.Y=Y-.05; // set a little into it, as a pole is
+    }
    }
   }
   // Tom 9 November: from the highway this lamp stayed dark until one was at the turn-off. It was drawn and lit in the road's area
@@ -167,11 +213,13 @@ bool FS47FarmNight::Build()
    if(M->World)if(IS47DriveArea* Leg=M->World->LegArea(Where))
     if(!Leg->Obstacles.ContainsByPredicate([&](const FS47Obstacle& O){return O.bCircle&&FMath::Abs(O.X-P.X)<.01&&FMath::Abs(O.Z-P.Z)<.01;}))Leg->Obstacles.Add(FS47Obstacle::Circle(P.X,P.Z,.3));
   }
-  if(PoleMesh)
+  if(PoleMesh&&!(bPoleFix&&Line.bTrafoPole))
   {
    auto* C=NewObject<UStaticMeshComponent>(M->Web,TEXT("S47TrafoLampPole"));C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(M->Web->GetRootComponent());C->SetStaticMesh(PoleMesh);
    C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetWorldScale3D(PoleScale);C->RegisterComponent();
-   L.Parts.Add(C);L.Offsets.Add(FootRoad);
+   // (pole fix without the line's own: seated as the line's are, 1.5 m in the ground, its crossarm across the way to the highway)
+   if(bPoleFix){C->SetWorldRotation(FRotator(0,90,0));C->SetWorldScale3D(FVector(1,1,S47HighwayPower::Stretch()));}
+   L.Parts.Add(C);L.Offsets.Add(bPoleFix?FootRoad-FVector(0,S47HighwayPower::Bury,0):FootRoad);
   }
   Lamps.Add(L);
  }
@@ -217,7 +265,8 @@ void FS47FarmNight::SetOn(bool bNow,const FString& Area)
   const bool bShown=L.bRoadLocal?(bRoadSide||Area==TEXT("saro")):bRoadSide;
   if(auto* S=L.Light.Get()){S->SetIntensity(bNow&&bShown?L.Candela:0);S->SetVisibility(bNow&&bShown);}
   // a cobra head: its lens on every LOD and its halo, as bright as the highway's (S47ExteriorLighting: six times the feed)
-  if(L.Glow)S47StreetLamps::Shine(L.Glow,bNow&&bShown?S47StreetLamps::Sodium()*6.f:FLinearColor::Black);
+  L.GlowOn=bNow&&bShown?S47StreetLamps::Sodium()*6.f:FLinearColor::Black;L.bPassDim=false; // FARM-PASS-LAMPS-20261204
+  if(L.Glow)S47StreetLamps::Shine(L.Glow,L.GlowOn);
   if(auto* Mat=L.Head.Get())
   {
    Mat->SetVectorParameterValue(TEXT("Emissive"),bNow?FLinearColor(1,.68,.34)*40.f:FLinearColor::Black);Mat->SetScalarParameterValue(TEXT("EmissivePower"),bNow?1.f:0.f);
@@ -230,12 +279,14 @@ void FS47FarmNight::SetOn(bool bNow,const FString& Area)
 void FS47FarmNight::Stop()
 {
  const bool bLive=!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed);
- if(bWind&&bLive&&IsValid(M->Audio))M->Audio->Stop(LoopKey,.5f);bWind=false;
+ if(bWind&&bLive&&IsValid(M->Audio))M->Audio->Stop(LoopKey,.5f);bWind=false;WindGain.Reset();
  for(FLamp& L:Lamps)
  {
   for(const auto& C:L.Parts)if(C.IsValid()){C->SetVisibility(false);C->SetHiddenInGame(true);}
   if(auto* S=L.Light.Get()){S->SetIntensity(0);S->SetVisibility(false);}
+  L.GlowOn=FLinearColor::Black;L.bPassDim=false; // FARM-PASS-LAMPS-20261204
   if(L.Glow)S47StreetLamps::Shine(L.Glow,FLinearColor::Black);
+  if(bLive&&IsValid(M->Web))if(UStaticMeshComponent* H=L.Glow.Head.Get())FS47SaroHero::StreetHead(M->Web,H,L.Light.Get(),S47StreetLamps::Sodium(),0.f); // (LAMPS-ALL-20261201: out with the lamp)
  }
  LastArea.Empty();bOn=false;
  HazeNear(false);HazeGlow=0;
@@ -250,12 +301,46 @@ void FS47FarmNight::Step(double Dt)
  if(Scene.Get()!=M->Web){Scene=M->Web;bBuilt=false;Lamps.Reset();LastArea.Empty();Hazes.Reset();}
  if(!Build())return;
  const FString Area=M->Web->Area();
+ // POLE-FIX-20261124: a lamp goes up and down with its pole when the line is seated again on the land (Freeform's relief on or off).
+ bool bMoved=false;
+ for(FLamp& L:Lamps)if(L.bOnPole)
+ {
+  FVector Now;
+  if(!S47HighwayPower::PoleFootNear(M->Web,L.PoleFoot.X,L.PoleFoot.Z,1.,Now))continue;
+  const double Dy=Now.Y-L.PoleFoot.Y;if(FMath::Abs(Dy)<.005)continue;
+  for(FVector& O:L.Offsets)O.Y+=Dy;
+  L.At.Y+=Dy;L.Aim.Y+=Dy;L.PoleFoot=Now;bMoved=true;
+ }
+ if(bMoved&&!LastArea.IsEmpty())Place(LastArea);
  const double Hour=FMath::Fmod(M->Freeform->Clock(),86400.)/3600.;const bool bNight=Hour>=18.75||Hour<6.25;
  const bool bAreaChanged=Area!=LastArea;
  if(bAreaChanged){Place(Area);LastArea=Area;}
  if(bAreaChanged||bNight!=bOn)SetOn(bNight,Area);
- // STREETLAMP-GLOW: the halo keeps its width and brightness for the eye's distance (the lens's value is not set again)
- for(FLamp& L:Lamps)if(L.Glow)S47StreetLamps::Shine(L.Glow,L.Glow.Emissive);
+ // FARM-PASS-LAMPS-20261204 (s47.near.LampsCrickets): a passing craft's curve (S47PassCurve::FarmLampFactor, exactly 1 with the switch 0) on
+ // each lit lamp's light, lens, halo and head together, written here only (this module owns these lights); given back when it is over
+ for(FLamp& L:Lamps)
+ {
+  USpotLightComponent* S=L.Light.Get();
+  const bool bLit=S&&S->IsVisible()&&S->Intensity>0.f&&L.Candela>0.f;
+  const float F=bLit?S47PassCurve::FarmLampFactor(S->GetComponentLocation()):1.f;
+  if(F<1.f||L.bPassDim)
+  {
+   if(S&&bLit){const float Want=L.Candela*F;if(S->Intensity!=Want)S->SetIntensity(Want);}
+   if(L.Glow)S47StreetLamps::Shine(L.Glow,L.GlowOn*F);
+   // the box head (no cobra model) and the sign lamp's head: their own emissive (SetOn's), scaled too and given back at F 1; the
+   // cobra head's lens is Glow's (above) and its bowl StreetHead's (below)
+   if(UMaterialInstanceDynamic* Mat=L.Head.Get();Mat&&bLit)
+   {
+    Mat->SetScalarParameterValue(TEXT("EmissivePower"),F);
+    Mat->SetVectorParameterValue(TEXT("EmissiveFactor"),L.GlowOn*F);
+   }
+   L.bPassDim=F<1.f;
+  }
+  // STREETLAMP-GLOW: the halo keeps its width and brightness for the eye's distance (the lens's value is not set again)
+  else if(L.Glow)S47StreetLamps::Shine(L.Glow,L.Glow.Emissive);
+  // LAMPS-ALL-20261201 (Tom 1 Dec: «la ALLE gatelys gi samme look som ved SARO»): the road lamps' cobra heads the yard heads' bowl and cone of glows (s47.look.LampsAll; 0 as before)
+  if(UStaticMeshComponent* H=L.Glow.Head.Get())FS47SaroHero::StreetHead(M->Web,H,S,S47StreetLamps::Sodium(),S&&S->IsVisible()&&S->Intensity>0.f?F:0.f);
+ }
  BuildHaze();
  StepHaze(Dt,bNight);
  // A menu or a panel holds them: nothing starts in a paused sound context, to all come at once on the way out.
@@ -302,9 +387,30 @@ namespace
   // Low: a calm cow well under the yard's other noises; the fade rides here, the panner does the rest of MooGain.
   auto Gain=A->Ctx->CreateGain();Gain->Gain.SetValue((bAfraid?.6:.38)*Fade);
   auto Pan=A->Ctx->CreatePanner();Pan->RefDistance=FS47FarmNight::MooRef;Pan->RolloffFactor=1.;Pan->MaxDistance=1e4;Pan->SetPosition(At.X,At.Y,At.Z);
-  Src->Connect(Gain);Gain->Connect(Pan);Pan->Connect(A->SfxBus);Src->Start(A->Ctx->CurrentTime());
+  Src->Connect(Gain);Gain->Connect(Pan);Pan->Connect(A->OutdoorBus.IsValid()?A->OutdoorBus:A->SfxBus);Src->Start(A->Ctx->CurrentTime()); // (INDOOR-QUIET-20261120: the outdoor bus)
   return true;
  }
+}
+
+bool FS47FarmNight::MooAt(US47Audio* A,const FVector& At,const FVector& Eye,bool bAfraid){return PlayMoo(A,At,Eye,bAfraid);}
+
+// HIVE-NEXT-20261203 (s47.herd.Face): the Hive's lure place tonight (three-space of Area) while its act is due within LureFaceS: a lure
+// first, else a planned act with a place out on the land. False: none ahead.
+bool FS47FarmNight::HiveLureAhead(const FString& Area,FVector& Out) const
+{
+ if(!M||!M->Freeform)return false;
+ constexpr double LureFaceS=900.;
+ const double Now=M->Freeform->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(Now);
+ for(int32 Pass=0;Pass<2;++Pass)for(const FS47HiveEmission& E:S47Hive::TonightEmissions())
+ {
+  if(E.Night!=Night||!E.bBearing||E.bAtSaro||E.bNoPlace||(Pass==0)!=E.bLure||(!E.bLure&&E.ActId.IsNone()))continue;
+  if(!FMath::IsFinite(E.ActClock)||Now<E.ActClock-LureFaceS||Now>=E.ActClock)continue;
+  const FVector2D P=S47Crosstalk::PointAt(E.BearingDeg,FMath::Clamp(E.DistanceM,S47Crosstalk::LeakMinM,S47Crosstalk::LeakMaxM));
+  Out=S47OpenLand::FromRoad(Area,P.X,P.Y);
+  return true;
+ }
+ return false;
 }
 
 void FS47FarmNight::StepCattle(double Dt,const FString& Area)
@@ -336,6 +442,17 @@ void FS47FarmNight::StepCattle(double Dt,const FString& Area)
   for(int32 I=0;I<H->Count();++I){FVector P;if(I!=S47Herd::MISSING&&H->CowAt(I,P)){const double D=FVector::DistSquared(P,Site->Centre());if(D<Best){Best=D;StareCow=I;}}}
   bStare=StareCow>=0;
  }
+ // HIVE-NEXT-20261203 (s47.herd.Face; TOTAL-PAKKE.md 7.2, 7.4): all of them with their backs to a cryptid's quiet near them, or all facing the
+ // Hive's lure place in the last minutes before its act (only on the herd's own ground; fright first)
+ {
+  FVector CqAt=FVector::ZeroVector,LureAt=FVector::ZeroVector;
+  const bool bOnGround=Area==TEXT("saro");
+  const bool bCq=bOnGround&&S47Cryptid::QuietAt(H->Middle())>=S47Cryptid::QuietFrom&&S47Cryptid::Nearest(H->Middle(),CqAt);
+  const bool bLure=bOnGround&&!bCq&&HiveLureAhead(Area,LureAt);
+  const int32 FaceMode=FS47Herd::FaceFor(FS47Herd::FaceOn(),Level,bCq,bLure);
+  if(FaceMode!=0)bStare=false;
+  H->SetFace(FaceMode,FaceMode<0?CqAt:LureAt);
+ }
  H->SetStare(bStare?StareCow:-1,bStare?Site->Centre():FVector::ZeroVector);
  if(!bStare)StareCow=-1;
  if(Area!=TEXT("saro"))return;
@@ -356,6 +473,9 @@ static TAutoConsoleVariable<float> CvHazeGlow(TEXT("s47.haze.Glow"),.045f,TEXT("
 static TAutoConsoleVariable<float> CvHazeExtra(TEXT("s47.haze.Extra"),.18f,TEXT("SARO's rooms at night: extinction per metre on top of the day's."));
 static TAutoConsoleVariable<float> CvHazeStart(TEXT("s47.haze.Start"),150.f,TEXT("r.LocalFogVolume.GlobalStartDistance in cm for someone out in the yard at night."));
 static TAutoConsoleVariable<float> CvHazeIndoors(TEXT("s47.haze.Indoors"),.2f,TEXT("SARO's rooms at night: how much of the glow is left for someone inside."));
+// T16-13, third round (23 Nov): seen from the yard, the lit rooms' air stands out a little more behind the glass, and only there.
+static TAutoConsoleVariable<float> CvSaroHaze(TEXT("s47.look.SaroHaze"),1.f,TEXT("T16-13: SARO's rooms' night haze, seen from outside: its glow and density raised by this (1: the glow 1.7 times, the extra density 1.4 times), each room only while its own lamps are lit (the East Wing's by its tubes, no longer lit for having no switch of SARO's), full from the yard and round the buildings, fading out by s47.look.SaroHaze.Reach and none in other areas; while the massive light is in at the windows the rooms' glow gives way to it. 0: as before (d181)."));
+static TAutoConsoleVariable<float> CvSaroHazeReach(TEXT("s47.look.SaroHaze.Reach"),110.f,TEXT("T16-13: metres from a room at which its glow is gone (full to two fifths of it). Its volume is put away past twice this."));
 
 void FS47FarmNight::BuildHaze()
 {
@@ -379,9 +499,16 @@ void FS47FarmNight::BuildHaze()
 
 void FS47FarmNight::HazeNear(bool bNear)
 {
+ if(S47Atmos::StartOwnerOn())
+ {
+  if(bNear)S47Atmos::ClaimStart(TEXT("farm yard"),CvHazeStart.GetValueOnGameThread(),this);
+  else S47Atmos::ReleaseStart(TEXT("farm yard"),this);
+  return;
+ }
  if(bNear==bHazeNear)return;
  bHazeNear=bNear;
- if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")))V->Set(bNear?CvHazeStart.GetValueOnGameThread():1000.f,ECVF_SetByGameOverride);
+ static IConsoleVariable* HazeStartCv=nullptr; if(!HazeStartCv)HazeStartCv=IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")); // PLAY-1127-D
+ if(IConsoleVariable* V=HazeStartCv)V->Set(bNear?CvHazeStart.GetValueOnGameThread():1000.f,ECVF_SetByGameOverride);
 }
 
 void FS47FarmNight::StepHaze(double Dt,bool bNight)
@@ -395,25 +522,54 @@ void FS47FarmNight::StepHaze(double Dt,bool bNight)
  HazeIn=.25;
  const FS47Taken* Tk=M->Freeform->Taken.Get();
  const bool bHere=bNight&&!(Tk&&Tk->Busy())&&M->Freeform->HasPowerForReactiveLight()&&!(M->SaroNight&&M->SaroNight->Power&&M->SaroNight->Power->Out());
- const double Want=!bHere?0.:Tk&&Tk->Indoors()?CvHazeIndoors.GetValueOnGameThread():1.;
+ const float Look=FMath::Clamp(CvSaroHaze.GetValueOnGameThread(),0.f,4.f);
+ // (T16-13, s47.look.SaroHaze: while the massive light is in at the windows, the air is lit by it alone; the glow would veil its shafts)
+ const double Want=!bHere||(Look>0.f&&FS47OutsideLight::AnyShown())?0.:Tk&&Tk->Indoors()?CvHazeIndoors.GetValueOnGameThread():1.;
  HazeGlow=FMath::FInterpConstantTo(HazeGlow,Want,.25,.6);
  // Each time round, for new volumes and for a switch thrown; the setters do nothing when nothing changes.
  // The engine holds local fog 10 m off the eye: from the yard the room behind the glass would have no air in it. Only for
  // someone outside, where none of it is round them; indoors a room's extinction would be a black fog over its own lamps.
- if(!FS47OutsideLight::AnyShown())HazeNear(bNight&&Tk&&!Tk->Busy()&&!Tk->Indoors());
+ const bool bOutsideLight=FS47OutsideLight::AnyShown();
+ if(!bOutsideLight||S47Atmos::StartOwnerOn())HazeNear(!bOutsideLight&&bNight&&Tk&&!Tk->Busy()&&!Tk->Indoors());
  const FLinearColor Colour=FLinearColor(1.f,.9f,.72f)*float(HazeGlow*CvHazeGlow.GetValueOnGameThread());
  const float Thicker=float(HazeGlow*CvHazeExtra.GetValueOnGameThread());
+ // T16-13 (s47.look.SaroHaze): the eye, for each room's reach; SARO's area only (in another the volumes stand at SARO's numbers in its frame).
+ FVector EyeUE=FVector::ZeroVector;bool bEye=false;
+ if(Look>0.f)if(UWorld* World=M->Web->GetWorld())if(APlayerController* PC=World->GetFirstPlayerController())if(PC->PlayerCameraManager){EyeUE=PC->PlayerCameraManager->GetCameraLocation();bEye=true;}
+ const bool bSaro=M->Web->Area()==TEXT("saro");
+ const double Reach=FMath::Max(10.,double(CvSaroHazeReach.GetValueOnGameThread()));
+ const float GlowBoost=Look>0.f?1.f+.7f*Look:1.f,ThickBoost=Look>0.f?1.f+.4f*Look:1.f;
  TInlineComponentArray<ULocalFogVolumeComponent*> Fogs(M->Web.Get());
  for(ULocalFogVolumeComponent* F:Fogs)
  {
   const FString Name=F->GetName();
-  const bool bOurs=Name.StartsWith(TEXT("EastWingHaze_"))||(Name.StartsWith(TEXT("S47Haze_"))&&!Name.EndsWith(TEXT("OldHouse")));
+  const bool bWing=Name.StartsWith(TEXT("EastWingHaze_"));
+  const bool bOurs=bWing||(Name.StartsWith(TEXT("S47Haze_"))&&!Name.EndsWith(TEXT("OldHouse")));
   if(!bOurs)continue;
   // A room with its switch off has nothing to glow with.
   const TCHAR* Switch=Name.EndsWith(TEXT("_Control"))?TEXT("control"):Name.EndsWith(TEXT("_Corridor"))?TEXT("corridor"):Name.EndsWith(TEXT("_Records"))?TEXT("records"):nullptr;
   const bool bLit=!Switch||!M->RoomLights||M->RoomLights->RoomEnabled(Switch);
-  F->SetFogEmissive(bLit?Colour:FLinearColor::Black);
-  F->SetRadialFogExtinction(.35f+(bLit?Thicker:0.f));
+  float Lit=bLit?1.f:0.f,Near=1.f;
+  if(Look>0.f)
+  {
+   // The wing's four rooms by their own tubes, lit while they are (before, lit for having no switch of SARO's). On or off, as SARO's
+   // switches are: sampled four times a second, a tube's flicker would only make the air stutter.
+   if(bWing&&M->EastWing)
+   {
+    const int32 Room=Name.EndsWith(TEXT("_Lab"))?0:Name.EndsWith(TEXT("_Store"))?1:Name.EndsWith(TEXT("_Cal"))?2:Name.EndsWith(TEXT("_Garage"))?3:-1;
+    const float K=Room>=0?M->EastWing->RoomLight(Room):-1.f;
+    if(K>=0.f)Lit=K>.2f?1.f:0.f;
+   }
+   const double Dist=bEye?FVector::Dist(EyeUE,F->GetComponentLocation())/100.:0.;
+   Near=bSaro?float(1.-FMath::SmoothStep(Reach*.4,Reach,Dist)):0.f;
+   // Ours put away where nobody sees them: another area, or past twice the reach (the wing's own are the wing's to show).
+   if(!bWing){const bool bShow=bSaro&&Dist<Reach*2.;if(F->IsVisible()!=bShow)F->SetVisibility(bShow);}
+  }
+  else if(!bWing&&!F->IsVisible())F->SetVisibility(true);
+  // (FOG6: no glow in the lab's pocket while the lab is lit for its beam: the glow veils the dark that the beam stands against)
+  F->SetFogEmissive(Lit>0.f?(Name==TEXT("EastWingHaze_Lab")?Colour*(1.f-FS47EastWing::LabMood()):Colour)*(Lit*Near*GlowBoost):FLinearColor::Black);
+  // (FOG5: the lab's pocket keeps the density the East Wing's own switches ask for, while they do: S47EastWing.cpp)
+  if(!(Name==TEXT("EastWingHaze_Lab")&&FS47EastWing::OwnsLabFogDensity()))F->SetRadialFogExtinction(.35f+Thicker*Lit*(Look>0.f?ThickBoost*Near:1.f));
  }
 }
 
@@ -427,8 +583,14 @@ void FS47FarmNight::StepSound(double Dt,bool bNight,const FString& Area)
  if(bAt!=bWind)
  {
   bWind=bAt;
-  if(bAt){FS47Sound S;S.Gain=.34f;S.bLoop=true;M->Audio->LoopSfx(LoopKey,TEXT("wind"),S);UE_LOG(LogTemp,Display,TEXT("S47: farm sounds on, %.0f m out"),Dist);}
-  else M->Audio->Stop(LoopKey,1.5f);
+  if(bAt){FS47Sound S;S.Gain=.34f;S.bLoop=true;S.Dest=TEXT("outdoor");const FS47Play H=M->Audio->LoopSfx(LoopKey,TEXT("wind"),S);WindGain=H.Gain;WindBase=H.Gain?H.Gain->Gain.Value():0;WindK=-1;UE_LOG(LogTemp,Display,TEXT("S47: farm sounds on, %.0f m out"),Dist);}
+  else{M->Audio->Stop(LoopKey,1.5f);WindGain.Reset();}
+ }
+ // WIND-REAL-20261127: the same lulls and gusts as the night's own wind (1, unchanged, with s47.audio.WindReal 0)
+ if(bAt&&WindGain&&M->Audio->Night&&M->Audio->Ctx)
+ {
+  const double K=M->Audio->Night->WindBreeze();
+  if(FMath::Abs(K-WindK)>.01){WindK=K;WindGain->Gain.SetTargetAtTime(WindBase*K,M->Audio->Ctx->CurrentTime(),.3);}
  }
  if(!bAt)return;
  SoundIn-=Dt;if(SoundIn>0)return;
@@ -443,13 +605,15 @@ void FS47FarmNight::StepSound(double Dt,bool bNight,const FString& Area)
   {TEXT("owl"),150,262,.85f,.92f,1.05f,true},
   {TEXT("dog0"),30,160,.6f,.85f,1.f,true},
   {TEXT("crickets"),70,225,.38f,.95f,1.05f,true}};
- TArray<const FNoise*> Pick;for(const auto& N:Noises)if(bNight||!N.bNightOnly)Pick.Add(&N);
+ // PASS-CURVE-20261203: no cricket while a craft's pass has the insects down (s47.night.PassCurve; 0: as before)
+ const bool bPassQuiet=S47PassCurve::CurrentK()>.05;
+ TArray<const FNoise*> Pick;for(const auto& N:Noises)if((bNight||!N.bNightOnly)&&!(bPassQuiet&&FCString::Strcmp(N.Name,TEXT("crickets"))==0))Pick.Add(&N);
  const FNoise& N=*Pick[FMath::RandRange(0,Pick.Num()-1)];
  const FVector At=S47FarmWorld::RoadToArea(TEXT("saro"),FVector(N.RoadX,S47FarmWorld::FloorRoad(N.RoadX,N.RoadZ)+1.5,N.RoadZ));
  const float Rate=FMath::FRandRange(N.RateLow,N.RateHigh);
  // Near noises are placed where they are; beyond the 60 m the panner carries, the far voice is what reaches the ear.
  const FVector Eye(M->Player->Pos.X,M->Player->FloorY+1.6,M->Player->Pos.Z);
- if(FVector::Dist(Eye,At)<45){FS47Sound S;S.Gain=N.Gain;S.Rate=Rate;S.At=At;M->Audio->Sfx(N.Name,S);}
+ if(FVector::Dist(Eye,At)<45){FS47Sound S;S.Gain=N.Gain;S.Rate=Rate;S.At=At;S.Dest=TEXT("outdoor");M->Audio->Sfx(N.Name,S);} // (INDOOR-QUIET-20261120)
  else M->Audio->Far(N.Name,At,N.Gain,Rate);
  ++Sounds;
 }

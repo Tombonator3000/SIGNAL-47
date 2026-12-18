@@ -158,6 +158,171 @@ namespace
 	}
 	double OldLift(double D) { return D <= OLD.Half ? 0.1 + 0.04 * (1 - FMath::Square(D / OLD.Half)) : 0.1 * (OLD.Shoulder - D) / (OLD.Shoulder - OLD.Half); }
 	double Rut(double D, double E) { return RUT[2] * FMath::Max(0.0, 1 - FMath::Abs(D - RUT[0] * E) / (RUT[1] * E)); }
+
+	// ---------- Etappe 2: Unified Living Highway Spline + Rolling Hills (Freeform only) ----------
+	struct FHwyLut
+	{
+		static constexpr double ZMin = 645.0;
+		static constexpr double ZMax = 1915.0;
+		static constexpr double Step = 5.0;
+		TArray<double> CenterX;
+		TArray<double> Slope;
+	};
+	const FHwyLut& HighwayLut()
+	{
+		static const FHwyLut L = []
+		{
+			FHwyLut Out;
+			FCatmullRom Curve;
+			const double Pts[][2] = {
+				{ 0.0, 645.0 }, { 0.0, 675.0 }, { -18.0, 820.0 }, { -30.0, 980.0 },
+				{ 4.0, 1180.0 }, { 32.0, 1380.0 }, { 20.0, 1580.0 }, { -15.0, 1740.0 },
+				{ 0.0, 1890.0 }, { 0.0, 1915.0 }
+			};
+			for (const auto& P : Pts) Curve.Points.Add(FVector(P[0], 0.0, P[1]));
+			Curve.MakeLengths(400);
+			const TArray<FVector> Dense = Curve.GetSpacedPoints(1200);
+			const int32 N = int32((FHwyLut::ZMax - FHwyLut::ZMin) / FHwyLut::Step) + 1;
+			Out.CenterX.SetNumZeroed(N);
+			int32 K = 0;
+			for (int32 I = 0; I < N; ++I)
+			{
+				const double Z = FHwyLut::ZMin + I * FHwyLut::Step;
+				while (K + 2 < Dense.Num() && Dense[K + 1].Z < Z) ++K;
+				const double Z0 = Dense[K].Z, Z1 = Dense[K + 1].Z;
+				const double T = (Z1 > Z0 + 1e-6) ? FMath::Clamp((Z - Z0) / (Z1 - Z0), 0.0, 1.0) : 0.0;
+				Out.CenterX[I] = FMath::Lerp(Dense[K].X, Dense[K + 1].X, T);
+			}
+			// Enforce exact smooth blend to 0 at endpoints
+			for (int32 I = 0; I < N; ++I)
+			{
+				const double Z = FHwyLut::ZMin + I * FHwyLut::Step;
+				const double Env = Smooth(645.0, 685.0, Z) * (1.0 - Smooth(1875.0, 1915.0, Z));
+				Out.CenterX[I] *= Env;
+			}
+			Out.Slope.SetNumZeroed(N);
+			for (int32 I = 0; I < N; ++I)
+			{
+				const int32 I0 = FMath::Max(0, I - 1), I1 = FMath::Min(N - 1, I + 1);
+				const double Dz = (I1 - I0) * FHwyLut::Step;
+				Out.Slope[I] = Dz > 1e-6 ? (Out.CenterX[I1] - Out.CenterX[I0]) / Dz : 0.0;
+			}
+			return Out;
+		}();
+		return L;
+	}
+
+	void EvalStretchXAndDx(double Z, double& OutX, double& OutDx)
+	{
+		OutX = 0.0; OutDx = 0.0;
+		if (Z > 60.0 && Z < 165.0)
+		{
+			const double U = (Z - 60.0) / 105.0;
+			const double S = FMath::Sin(UE_DOUBLE_PI * U);
+			const double C = FMath::Cos(UE_DOUBLE_PI * U);
+			OutX = 6.5 * S * S;
+			OutDx = 6.5 * 2.0 * S * C * (UE_DOUBLE_PI / 105.0);
+			return;
+		}
+		if (Z > 225.0 && Z < 335.0)
+		{
+			const double U = (Z - 225.0) / 110.0;
+			const double S = FMath::Sin(UE_DOUBLE_PI * U);
+			const double C = FMath::Cos(UE_DOUBLE_PI * U);
+			OutX = -8.5 * S * S;
+			OutDx = -8.5 * 2.0 * S * C * (UE_DOUBLE_PI / 110.0);
+			return;
+		}
+		if (Z >= FHwyLut::ZMin && Z <= FHwyLut::ZMax)
+		{
+			const FHwyLut& L = HighwayLut();
+			const double F = FMath::Clamp((Z - FHwyLut::ZMin) / FHwyLut::Step, 0.0, double(L.CenterX.Num() - 1));
+			const int32 I = FMath::Min(int32(F), L.CenterX.Num() - 2);
+			const double A = F - I;
+			OutX = FMath::Lerp(L.CenterX[I], L.CenterX[I + 1], A);
+			OutDx = FMath::Lerp(L.Slope[I], L.Slope[I + 1], A);
+		}
+	}
+
+	double GaussHill(double Z, double Center, double Sigma)
+	{
+		const double D = (Z - Center) / Sigma;
+		return FMath::Exp(-0.5 * D * D);
+	}
+
+	double ProfileRawZ(double Z)
+	{
+		if (Z > 60.0 && Z < 165.0)
+		{
+			const double Env = Smooth(60.0, 82.0, Z) * (1.0 - Smooth(143.0, 165.0, Z));
+			return Env * (0.35 + 2.4 * GaussHill(Z, 112.0, 18.0));
+		}
+		if (Z > 225.0 && Z < 335.0)
+		{
+			const double Env = Smooth(225.0, 247.0, Z) * (1.0 - Smooth(313.0, 335.0, Z));
+			return Env * (0.35 + 2.2 * GaussHill(Z, 280.0, 19.0));
+		}
+		if (Z > 645.0 && Z < 1915.0)
+		{
+			const double Env = Smooth(645.0, 685.0, Z) * (1.0 - Smooth(1875.0, 1915.0, Z));
+			const double Hills = 0.45 + 5.4 * GaussHill(Z, 840.0, 85.0) + 6.8 * GaussHill(Z, 1360.0, 105.0) + 3.8 * GaussHill(Z, 1780.0, 65.0);
+			return Env * Hills;
+		}
+		return 0.0;
+	}
+	bool GLivingRoads = false;
+}
+
+void SetLivingRoads(bool bOn) { GLivingRoads = bOn; }
+bool LivingRoadsEnabled() { return GLivingRoads && S47Relief::Active(); }
+
+FHighwaySample HighwayAt(double Z)
+{
+	FHighwaySample S;
+	if (!LivingRoadsEnabled()) return S;
+	double Dx = 0.0;
+	EvalStretchXAndDx(Z, S.CenterX, Dx);
+	const double InvLen = 1.0 / FMath::Sqrt(Dx * Dx + 1.0);
+	S.TangentX = Dx * InvLen;
+	S.TangentZ = InvLen;
+	S.NormalX = S.TangentZ;
+	S.NormalZ = -S.TangentX;
+	// Positive UE Yaw turns +X -> +Y, so turning +Z (+UE Y) toward +X (+UE X) is negative Yaw.
+	S.YawDeg = -FMath::RadiansToDegrees(FMath::Atan2(S.TangentX, S.TangentZ));
+	return S;
+}
+
+double HighwayCenterX(double Z)
+{
+	if (!LivingRoadsEnabled()) return 0.0;
+	double X = 0.0, Dx = 0.0;
+	EvalStretchXAndDx(Z, X, Dx);
+	return X;
+}
+
+double HighwaySignedOffset(double X, double Z)
+{
+	if (!LivingRoadsEnabled()) return X;
+	const FHighwaySample S0 = HighwayAt(Z);
+	const double Z1 = Z + (X - S0.CenterX) * S0.TangentX * S0.TangentZ;
+	const FHighwaySample S1 = HighwayAt(Z1);
+	return (X - S1.CenterX) * S1.NormalX + (Z - Z1) * S1.NormalZ;
+}
+
+double RoadProfileDeltaY(double X, double Z)
+{
+	if (!LivingRoadsEnabled()) return 0.0;
+	const double H = ProfileRawZ(Z);
+	if (H <= 1e-6) return 0.0;
+	const double D = FMath::Abs(HighwaySignedOffset(X, Z));
+	if (D >= 110.0) return 0.0;
+	const double LatEnv = 1.0 - Smooth(24.0, 110.0, D);
+	const double FarmPad = 1.0 - (Smooth(16.0, 28.0, X) * (1.0 - Smooth(198.0, 220.0, X)) * Smooth(120.0, 134.0, Z) * (1.0 - Smooth(286.0, 300.0, Z)));
+	return H * LatEnv * FarmPad;
+}
+
+namespace
+{
 	double TrkLift(double D, double W) { return D <= W ? 0.03 + 0.02 * (1 - FMath::Square(D / W)) - Rut(D, W + TRK.Soft) : 0.03 * (W + TRK.Soft - D) / TRK.Soft; }
 	double DropY(double D, double Flat, double Edge) { return D <= Flat ? 0 : -0.6 * (D - Flat) / (Edge - Flat); }
 }
@@ -264,7 +429,7 @@ namespace
 {
 double SurfaceWith(double X, double Z, bool bEdits)
 {
-	const double Ax = FMath::Abs(X);
+	const double Ax = FMath::Abs(HighwaySignedOffset(X, Z));
 	if (Ax <= HWY.Shoulder) return HLow(X, Z) + HwyLift(Ax);
 	const FNear T = TrackNearest(X, Z);
 	const double W = TrackHalf(T.S);
@@ -274,7 +439,20 @@ double SurfaceWith(double X, double Z, bool bEdits)
 	// (Unreal only) Freeform's rolling land goes on the desert's own branch alone: the strips above, GridY, HLow and everything
 	// worked out from them (STATION_DY, the diner, the motel, the road meshes) stay as they were. 0 outside Freeform.
 	// The range's fans and aprons the same way (S47Relief::HillLift): what walks, drives or grows there stands on them.
-	double Y = GridY(X, Z) + S47Relief::Off(X, Z) + S47Relief::HillLift(X, Z);
+	double Y = GridY(X, Z);
+	// When the curved highway moves off X = 0 in Freeform, neutralize the legacy -0.45 m flat grid trench under X = 0
+	// so driving/walking across the old straight corridor meets natural graded desert matching the embankment skirt.
+	const double DeltaY = RoadProfileDeltaY(X, Z);
+	if (LivingRoadsEnabled() && FMath::Abs(X) < HWY.Flat)
+	{
+		const double CurveWeight = Smooth(0.5, 4.0, FMath::Abs(HighwayCenterX(Z)));
+		if (CurveWeight > 1e-6)
+		{
+			const double TrenchFill = (1.0 - Smooth(11.0, HWY.Flat, FMath::Abs(X))) * CurveWeight;
+			Y = FMath::Lerp(Y, HLow(X, Z) - DeltaY, TrenchFill);
+		}
+	}
+	Y += DeltaY + S47Relief::Off(X, Z) + S47Relief::HillLift(X, Z);
 	// CALICHE-GROUND: a site's pad, its banks and its cuts (S47GroundEdits), on the desert alone and only while the relief is on.
 	if (bEdits) Y = S47GroundEdits::Apply(X, Z, Y);
 	if (Ax <= HWY.Margin) Y = FMath::Max(Y, HLow(X, Z) + DropY(Ax, HWY.Flat, HWY.Margin));
@@ -286,7 +464,17 @@ double SurfaceWith(double X, double Z, bool bEdits)
 double SurfaceY(double X, double Z) { return SurfaceWith(X, Z, true); }
 double NaturalY(double X, double Z) { return SurfaceWith(X, Z, false); }
 
-double RanchZ(double X) { return 196 + (X - 15) * 0.012 + FMath::Sin(X * 0.021) * 1.2; }
+double RanchZ(double X)
+{
+	double Z = 196 + (X - 15) * 0.012 + FMath::Sin(X * 0.021) * 1.2;
+	if (LivingRoadsEnabled() && X > 26.0 && X < 115.0)
+	{
+		// Keep X=15 farm lamp and X=21 ranch gate (193.2..200.0) untouched; curve gently east of the gate.
+		const double Env = Smooth(26.0, 42.0, X) * (1.0 - Smooth(98.0, 115.0, X));
+		Z += 3.8 * FMath::Sin((X - 26.0) / 89.0 * UE_DOUBLE_PI * 2.0) * Env;
+	}
+	return Z;
+}
 
 bool OnRanchRoad(double X, double Z)
 {

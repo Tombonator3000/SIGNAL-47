@@ -81,16 +81,27 @@ public:
 	/** A failing fluorescent tube at time T (seconds): about 1 with a faint hum, and every eleven
 	 *  seconds a stutter of a little over half a second, dark and lit by turns. */
 	static float TubeAt(double T);
+	/** L-08 (s47.look.TubePhase): one lamp's tube at time T. The failing one is TubeAt itself; each of the
+	 *  others hums on its own phase and rate with a faint slow pulse (never below 0.95, never above 1). */
+	static float TubeLampAt(double T, bool bFailing, int32 LampIndex);
 
 	/** A prop's door used (its "door" use id, S47Caliche's gasDoor): opened or shut. False when no
 	 *  prop has that door (the exported thing answers as before). */
 	static bool UseDoor(const FString& Use);
 	static bool IsDoorOpen(const FString& Use);
+	static void RebaseCountyDoors(const FVector& ShiftUE);
 	/** A story-opened swing (a prop's "swing", by prop id: patrolCarDoor) shut by the player with
 	 *  the use key. It eases closed and stays shut until the story hides its open node again. */
 	static bool ShutSwing(const FString& PropId);
 	static bool IsSwingOpen(const FString& PropId);
 	/** Retarget the existing deputy car, story swing and beacon to inspected source parts. */
+	/** LAMP-LIFT-20261125 (F10 "Lamps (lift)"): bForce lights every patrol car's bar whatever its story switch (false: as the story has
+	 *  it); returns where the first car with a bar stands (Unreal), false when none is placed. */
+	static bool ForceBeacons(bool bForce, FVector& OutCarUE);
+	/** FX-LOOSE-20261125 (F10 "Sheriff's car lights"): the first patrol car with a bar: its body (the component the story moves with the
+	 *  town's car node), the middle of the bar between its two lenses (Unreal; the body's place 1.5 m up when it has none), and whether the
+	 *  body is drawn now. False when none is placed. */
+	static bool PatrolBar(UStaticMeshComponent*& OutCar, FVector& OutBarUE, bool& bOutShown);
 	static bool RetargetPatrolCar(UStaticMesh* Body,UStaticMesh* Door,const FVector& HingeThree);
 
 	/** The floor a prop lays down there (its "floors": a building one walks into, its steps), NaN
@@ -105,9 +116,24 @@ public:
 	/** GAS-STATION-LIFT-01: how lit a lit prop is now (its "lit": the flood slot's power times the photocell, 0 when off, dark by day
 	 *  or in a power cut); -1 when no lit prop has that id or it has not been stepped yet. */
 	static float LitLevel(const FString& Id);
+	/** Switch a fixture circuit independently of the physical mesh and the flood/time-of-day driver. */
+	static bool SetLitPower(const FString& Id, bool bPowered);
+	static void SetLitLampMask(const FString& Id, uint32 Off, bool bGlow);
+	/** GAS-EXPOSURE-20261123: a lit prop's look over its file's values, kept until set again: its glowing materials' emissive times
+	 *  Glow, and for each of its lamps what Lamp makes of the lamp's place and the way it shines (the model's own Unreal terms: cm and
+	 *  a unit vector) and its file colour: a gain on its lumens and the colour it shines (both left as given: the file's). Glow 1 with
+	 *  every lamp left as given is the file exactly. Drawn from the prop's next step; nothing is allocated. False when no lit prop has
+	 *  that id. GAS-COOL-20261123: GlowTint, per channel over the emissive (and the file's emissive_tint); white is the file's. */
+	static bool SetLitLook(const FString& Id, float Glow, const FLinearColor& GlowTint, TFunctionRef<void(const FVector& At, const FVector& Facing, const FLinearColor& FileColour, float& Gain, FLinearColor& Colour)> Lamp);
 	static int32 PlacedNode(const FString& Id);
 	/** A native building's own floor or ramp (S47EastWing); bFirst takes precedence over existing floors. */
 	static void AddFloor(double MinX, double MaxX, double MinZ, double MaxZ, double Y0, double Y1, const FString& Axis, bool bFirst, const FString& Tag = FString());
+	/** TOWN-REMODEL-20261118: a placed prop taken out of the world for good (the old 1420 AM station while the rebuilt one stands):
+	 *  it and what hangs on it out of sight and out of the way of the eye, its blocks, zones and door out of the walk, its lamps gone.
+	 *  Its floors stay (a native building's own, laid first, lie over them). Once for a prop. */
+	static void RetireProp(const FString& Id);
+	/** How many floors lie there with that tag (TOWN-REMODEL-20261118: whether a native building's floors survived a rebuild of the props). */
+	static int32 FloorCount(const FString& Tag);
 	/** Every floor laid down with that tag (a site seated again). */
 	static void RemoveFloors(const FString& Tag);
 
@@ -140,6 +166,10 @@ private:
 		TWeakObjectPtr<UStaticMeshComponent> Lens[2];
 		TWeakObjectPtr<class UMaterialInstanceDynamic> Mid[2];
 		TWeakObjectPtr<class USpotLightComponent> Light[2];
+		// LAMP-LIFT-20261125 (s47.look.LampLift): a soft halo on each lens and a low wash under each half, made the first time they are wanted
+		TWeakObjectPtr<class UMaterialBillboardComponent> Halo[2];
+		TWeakObjectPtr<class UMaterialInstanceDynamic> HaloMid[2];
+		TWeakObjectPtr<class UPointLightComponent> Wash[2];
 		bool bLit = false;
 		double T = 0;
 	};
@@ -150,10 +180,22 @@ private:
 		TWeakObjectPtr<UStaticMeshComponent> Comp;
 		int32 Node = -1, Set = -1, Slot = -1;
 		float Gain = 1.f, K = -1.f;
+		float GlowGain = 1.f; // SetLitLook's, over the file's
+		FLinearColor GlowTint = FLinearColor::White; // SetLitLook's (GAS-COOL-20261123), per channel over the file's
+		bool bDirty = false;  // SetLitLook changed a gain: the next step writes them all
+		bool bPowered = true, bGlow = true;
+		int32 FailingLamp = -1; // L-08: the flickering lamp whose starter fails (the others hum steadily), -1 none
+		uint32 LampsOff = 0;
 		double T = 0;
 		struct FGlow { TWeakObjectPtr<class UMaterialInstanceDynamic> Mid; FLinearColor Factor = FLinearColor::Black; bool bFlicker = false; };
 		TArray<FGlow> Glows;
-		struct FLamp { TWeakObjectPtr<class URectLightComponent> Light; float Lumens = 0.f, Flicker = 0.f; };
+		struct FLamp
+		{
+			TWeakObjectPtr<class URectLightComponent> Light;
+			float Lumens = 0.f, Flicker = 0.f;
+			float Gain = 1.f; // SetLitLook's, over the file's lumens
+			FLinearColor FileColour = FLinearColor::White, Colour = FLinearColor::White; // the file's, and the one it shines now
+		};
 		TArray<FLamp> Lamps;
 	};
 	TArray<FLit> Lits;
@@ -193,6 +235,7 @@ private:
 	void AddSwing(UStaticMeshComponent* C, const TSharedPtr<FJsonObject>& Swing);
 	void AddBeacon(UStaticMeshComponent* Car, const TSharedPtr<FJsonObject>& Beacon);
 	void UpdateBeacon(FBeacon& B, float Dt);
+	void LiftBeacon(FBeacon& B); // LAMP-LIFT-20261125
 	void AddLit(UStaticMeshComponent* C, int32 Node, const TSharedPtr<FJsonObject>& Lit);
 	void UpdateLit(FLit& L, float Dt);
 	bool Shown(int32 Node) const;

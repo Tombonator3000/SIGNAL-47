@@ -11,6 +11,7 @@
 #include "S47Main.h"
 #include "S47MotelNight.h"
 #include "S47Night.h"
+#include "S47NightTally.h"
 #include "S47Office.h"
 #include "S47Rhythm.h"
 #include "S47ScriptPlayer.h"
@@ -22,7 +23,13 @@
 bool S47SaroSave::InStation(const US47Main* M)
 {
 	if (!M || !M->Web || !M->Player || M->Web->Area() != TEXT("saro") || (M->World && M->World->bDriving)) return false;
-	const FVector P = M->Player->Pos;
+	if (M->Player->OnLadderOrDeck()) return false; // LADDERS-20261126: up on the roof over the control room is not inside it
+	return InStationAt(M, M->Player->Pos);
+}
+
+bool S47SaroSave::InStationAt(const US47Main* M, const FVector& P)
+{
+	if (!M || !M->Web || M->Web->Area() != TEXT("saro")) return false;
 	// the control room and the annex (as FS47FieldRadio::CbAtHand and FS47IndoorDread::InSaroBuilding have them), and the photo lab
 	for (const TCHAR* Zone : { TEXT("room.bounds"), TEXT("annex.zone.southDoor"), TEXT("annex.zone.corridor"), TEXT("annex.zone.recordsDoor"), TEXT("annex.zone.records"), TEXT("yard.zone.lab") })
 	{
@@ -110,6 +117,8 @@ FString S47SaroSave::Danger(const US47Main* M)
 		const FS47RhythmEvent* E = Now.Busy.IsNone() ? nullptr : M->Rhythm->Data().Find(Now.Busy);
 		if (E && E->Level >= ES47RhythmLevel::Presence) return Now.Busy.ToString() + TEXT(" under way");
 	}
+	// NIGHT-TALLY-20261203: a non-light loud act in progress holds saving (lights in the sky may still be filed through).
+	if (S47NightTally::BusyNonLight()) return TEXT("a loud act under way");
 	return FString();
 }
 

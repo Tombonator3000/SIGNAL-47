@@ -19,7 +19,7 @@ Koordinatene nedenfor er Three-rommets X/Z i meter. Road-world har X +8000; i SA
 | Stengt port, midtpunkt | 21 / 196,584213 | 8021 / 196,584213 | −3 / 496,584213 |
 | ALDERETE-postkasse | 9,6 / 191,975485 | 8009,6 / 191,975485 | −14,4 / 491,975485 |
 
-Originalene finnes i [roadPlaces.ts](../../../web/src/drive/roadPlaces.ts) og [roadProps.ts](../../../web/src/drive/roadProps.ts), bevart som historiske kilder. Unreal bruker [S47RoadTerrain](../../../unreal/Signal47/Source/Signal47/Private/S47RoadTerrain.cpp), [S47World](../../../unreal/Signal47/Source/Signal47/Private/S47World.cpp) og de opprinnelige eksporterte meshene. Prosjektbiblioteket ble søkt først; generelle FBX-/Unreal-treff ga ingen ferdig løsning med verifisert kompatibilitet. Prosjektets eksisterende indeksdeling og sammenhengende landskap brukes.
+Originalene finnes i [roadPlaces.ts](https://github.com/Tombonator3000/SIGNAL-47/blob/22addd5e02ae42b17793e53fcabedb57b43fa24b/web/src/drive/roadPlaces.ts) og [roadProps.ts](https://github.com/Tombonator3000/SIGNAL-47/blob/22addd5e02ae42b17793e53fcabedb57b43fa24b/web/src/drive/roadProps.ts), bevart som historiske kilder. Unreal bruker [S47RoadTerrain](../../../unreal/Signal47/Source/Signal47/Private/S47RoadTerrain.cpp), [S47World](../../../unreal/Signal47/Source/Signal47/Private/S47World.cpp) og de opprinnelige eksporterte meshene. Prosjektbiblioteket ble søkt først; generelle FBX-/Unreal-treff ga ingen ferdig løsning med verifisert kompatibilitet. Prosjektets eksisterende indeksdeling og sammenhengende landskap brukes.
 
 ## Faktisk negativ baseline R2
 

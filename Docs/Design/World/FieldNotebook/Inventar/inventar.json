@@ -1,0 +1,479 @@
+{
+  "notebook": {
+    "name": "Notebook",
+    "group": "OnMe",
+    "png": "Ikoner/notebook.png",
+    "art_name": "field_notebook_notebook"
+  },
+  "jacket": {
+    "name": "SARO jacket",
+    "group": "OnMe",
+    "png": "Ikoner/jacket.png",
+    "art_name": "field_notebook_jacket"
+  },
+  "papers": {
+    "name": "Papers",
+    "group": "OnMe",
+    "png": "Ikoner/papers.png",
+    "art_name": "field_notebook_papers"
+  },
+  "station_keys": {
+    "name": "Station keys",
+    "group": "OnMe",
+    "png": "Ikoner/station_keys.png",
+    "art_name": "field_notebook_station_keys"
+  },
+  "camera": {
+    "name": "Field camera",
+    "group": "OnMe",
+    "png": "Ikoner/camera.png",
+    "art_name": "field_notebook_camera"
+  },
+  "kit:film": {
+    "name": "Fast film and a better lens",
+    "group": "OnMe",
+    "png": "Ikoner/kit_film.png",
+    "art_name": "field_notebook_kit_film"
+  },
+  "kit:night_camera": {
+    "name": "Image intensifier",
+    "group": "OnMe",
+    "png": "Ikoner/kit_night_camera.png",
+    "art_name": "field_notebook_kit_night_camera"
+  },
+  "kit:zoom_lens": {
+    "name": "135 mm telephoto",
+    "group": "OnMe",
+    "png": "Ikoner/kit_zoom_lens.png",
+    "art_name": "field_notebook_kit_zoom_lens"
+  },
+  "kit:flash": {
+    "name": "Flash unit",
+    "group": "OnMe",
+    "png": "Ikoner/kit_flash.png",
+    "art_name": "field_notebook_kit_flash"
+  },
+  "flashlight": {
+    "name": "Flashlight",
+    "group": "OnMe",
+    "png": "Ikoner/flashlight.png",
+    "art_name": "field_notebook_flashlight"
+  },
+  "walkie": {
+    "name": "Field radio",
+    "group": "OnMe",
+    "png": "Ikoner/walkie.png",
+    "art_name": "field_notebook_walkie"
+  },
+  "geiger": {
+    "name": "Geiger counter",
+    "group": "OnMe",
+    "png": "Ikoner/geiger.png",
+    "art_name": "field_notebook_geiger"
+  },
+  "kit:magnetometer": {
+    "name": "Survey magnetometer",
+    "group": "OnMe",
+    "png": "Ikoner/kit_magnetometer.png",
+    "art_name": "field_notebook_kit_magnetometer"
+  },
+  "recorder": {
+    "name": "Field recorder",
+    "group": "OnMe",
+    "png": "Ikoner/recorder.png",
+    "art_name": "field_notebook_recorder"
+  },
+  "kit:field_recorder": {
+    "name": "Better field recorder",
+    "group": "OnMe",
+    "png": "Ikoner/kit_field_recorder.png",
+    "art_name": "field_notebook_kit_field_recorder"
+  },
+  "stones": {
+    "name": "Stones",
+    "group": "OnMe",
+    "png": "Ikoner/stones.png",
+    "art_name": "field_notebook_stones"
+  },
+  "cigarettes": {
+    "name": "Cigarettes",
+    "group": "OnMe",
+    "png": "Ikoner/cigarettes.png",
+    "art_name": "field_notebook_cigarettes"
+  },
+  "lighter": {
+    "name": "Lighter",
+    "group": "OnMe",
+    "png": "Ikoner/lighter.png",
+    "art_name": "field_notebook_lighter"
+  },
+  "nickel": {
+    "name": "A nickel",
+    "group": "OnMe",
+    "png": "Ikoner/nickel.png",
+    "art_name": "field_notebook_nickel"
+  },
+  "reel": {
+    "name": "Reel 047",
+    "group": "OnMe",
+    "png": "Ikoner/reel.png",
+    "art_name": "field_notebook_reel"
+  },
+  "parcel": {
+    "name": "Paid parcel",
+    "group": "OnMe",
+    "png": "Ikoner/parcel.png",
+    "art_name": "field_notebook_parcel"
+  },
+  "left": {
+    "name": "Not on me",
+    "group": "OnMe",
+    "png": "Ikoner/left.png",
+    "art_name": "field_notebook_left"
+  },
+  "jars": {
+    "name": "Sample jars",
+    "group": "FieldCase",
+    "png": "Ikoner/jars.png",
+    "art_name": "field_notebook_jars"
+  },
+  "bags": {
+    "name": "Sample bags",
+    "group": "FieldCase",
+    "png": "Ikoner/bags.png",
+    "art_name": "field_notebook_bags"
+  },
+  "casts_setting": {
+    "name": "Setting casts",
+    "group": "FieldCase",
+    "png": "Ikoner/casts_setting.png",
+    "art_name": "field_notebook_casts_setting"
+  },
+  "casts": {
+    "name": "Plaster casts",
+    "group": "FieldCase",
+    "png": "Ikoner/casts.png",
+    "art_name": "field_notebook_casts"
+  },
+  "plaster": {
+    "name": "Casting plaster",
+    "group": "FieldCase",
+    "png": "Ikoner/plaster.png",
+    "art_name": "field_notebook_plaster"
+  },
+  "flagging": {
+    "name": "Flagging tape",
+    "group": "FieldCase",
+    "png": "Ikoner/flagging.png",
+    "art_name": "field_notebook_flagging"
+  },
+  "gloves": {
+    "name": "Work gloves",
+    "group": "FieldCase",
+    "png": "Ikoner/gloves.png",
+    "art_name": "field_notebook_gloves"
+  },
+  "jar": {
+    "name": "Empty jars",
+    "group": "FieldCase",
+    "png": "Ikoner/jars_spare.png",
+    "art_name": "field_notebook_jars_spare",
+    "same_art_as": "jars_spare"
+  },
+  "truck_keys": {
+    "name": "Truck keys",
+    "group": "Truck",
+    "png": "Ikoner/truck_keys.png",
+    "art_name": "field_notebook_truck_keys"
+  },
+  "vehicle_fuel": {
+    "name": "Vehicle fuel",
+    "group": "Truck",
+    "png": "Ikoner/vehicle_fuel.png",
+    "art_name": "field_notebook_vehicle_fuel"
+  },
+  "load": {
+    "name": "In the truck",
+    "group": "Truck",
+    "png": "Ikoner/load.png",
+    "art_name": "field_notebook_load"
+  },
+  "spare": {
+    "name": "Spare wheel",
+    "group": "Truck",
+    "png": "Ikoner/spare.png",
+    "art_name": "field_notebook_spare"
+  },
+  "water": {
+    "name": "Cans of radiator water",
+    "group": "Truck",
+    "png": "Ikoner/water.png",
+    "art_name": "field_notebook_water"
+  },
+  "rope": {
+    "name": "Tow rope and come-along",
+    "group": "Truck",
+    "png": "Ikoner/rope.png",
+    "art_name": "field_notebook_rope"
+  },
+  "wire": {
+    "name": "Fence wire",
+    "group": "Truck",
+    "png": "Ikoner/wire.png",
+    "art_name": "field_notebook_wire"
+  },
+  "thermos": {
+    "name": "Thermos",
+    "group": "Truck",
+    "png": "Ikoner/thermos.png",
+    "art_name": "field_notebook_thermos"
+  },
+  "parcel_loaded": {
+    "name": "Paid parcel",
+    "group": "Truck",
+    "png": "Ikoner/parcel.png",
+    "art_name": "field_notebook_parcel",
+    "same_art_as": "parcel"
+  },
+  "kit:truck_tires": {
+    "name": "Mud-and-sand tires",
+    "group": "Truck",
+    "png": "Ikoner/kit_truck_tires.png",
+    "art_name": "field_notebook_kit_truck_tires"
+  },
+  "kit:truck_rack": {
+    "name": "Bed rack and tie-downs",
+    "group": "Truck",
+    "png": "Ikoner/kit_truck_rack.png",
+    "art_name": "field_notebook_kit_truck_rack"
+  },
+  "kit:truck_tank": {
+    "name": "Auxiliary tank",
+    "group": "Truck",
+    "png": "Ikoner/kit_truck_tank.png",
+    "art_name": "field_notebook_kit_truck_tank"
+  },
+  "kit:truck_engine": {
+    "name": "Engine rebuild",
+    "group": "Truck",
+    "png": "Ikoner/kit_truck_engine.png",
+    "art_name": "field_notebook_kit_truck_engine"
+  },
+  "kit:truck_lamps": {
+    "name": "Driving lamps",
+    "group": "Truck",
+    "png": "Ikoner/kit_truck_lamps.png",
+    "art_name": "field_notebook_kit_truck_lamps"
+  },
+  "kit:truck_lightbar": {
+    "name": "Roof light bar",
+    "group": "Truck",
+    "png": "Ikoner/kit_truck_lightbar.png",
+    "art_name": "field_notebook_kit_truck_lightbar"
+  },
+  "kit:spotlight": {
+    "name": "Roof spotlight",
+    "group": "Truck",
+    "png": "Ikoner/kit_spotlight.png",
+    "art_name": "field_notebook_kit_spotlight"
+  },
+  "kit:rdf": {
+    "name": "Direction finder loop",
+    "group": "Truck",
+    "png": "Ikoner/kit_rdf.png",
+    "art_name": "field_notebook_kit_rdf"
+  },
+  "kit:cot": {
+    "name": "Field cot",
+    "group": "Truck",
+    "png": "Ikoner/kit_cot.png",
+    "art_name": "field_notebook_kit_cot"
+  },
+  "budget": {
+    "name": "Operating budget",
+    "group": "Saro",
+    "png": "Ikoner/budget.png",
+    "art_name": "field_notebook_budget"
+  },
+  "jars_bench": {
+    "name": "Jars for the bench",
+    "group": "Saro",
+    "png": "Ikoner/jars_bench.png",
+    "art_name": "field_notebook_jars_bench"
+  },
+  "casts_in": {
+    "name": "Casts to shelve",
+    "group": "Saro",
+    "png": "Ikoner/casts.png",
+    "art_name": "field_notebook_casts",
+    "same_art_as": "casts"
+  },
+  "casts_shelf": {
+    "name": "Casts on the shelf",
+    "group": "Saro",
+    "png": "Ikoner/casts_shelf.png",
+    "art_name": "field_notebook_casts_shelf"
+  },
+  "jars_spare": {
+    "name": "Empty jars in stores",
+    "group": "Saro",
+    "png": "Ikoner/jars_spare.png",
+    "art_name": "field_notebook_jars_spare"
+  },
+  "fuse": {
+    "name": "Control fuses",
+    "group": "Saro",
+    "png": "Ikoner/fuse.png",
+    "art_name": "field_notebook_fuse"
+  },
+  "relay": {
+    "name": "Compatible relays",
+    "group": "Saro",
+    "png": "Ikoner/relay.png",
+    "art_name": "field_notebook_relay"
+  },
+  "donor": {
+    "name": "Donor controllers",
+    "group": "Saro",
+    "png": "Ikoner/donor.png",
+    "art_name": "field_notebook_donor"
+  },
+  "drive_motor": {
+    "name": "Antenna drive motors",
+    "group": "Saro",
+    "png": "Ikoner/drive_motor.png",
+    "art_name": "field_notebook_drive_motor"
+  },
+  "splice_kit": {
+    "name": "Feed-cable splices",
+    "group": "Saro",
+    "png": "Ikoner/splice_kit.png",
+    "art_name": "field_notebook_splice_kit"
+  },
+  "tubes": {
+    "name": "Fluorescent tubes",
+    "group": "Saro",
+    "png": "Ikoner/tubes.png",
+    "art_name": "field_notebook_tubes"
+  },
+  "fuel": {
+    "name": "Fuel cans",
+    "group": "Saro",
+    "png": "Ikoner/fuel.png",
+    "art_name": "field_notebook_fuel"
+  },
+  "film": {
+    "name": "Film stock",
+    "group": "Saro",
+    "png": "Ikoner/film.png",
+    "art_name": "field_notebook_film"
+  },
+  "trail_camera": {
+    "name": "Trail camera",
+    "group": "Saro",
+    "png": "Ikoner/trail_camera.png",
+    "art_name": "field_notebook_trail_camera"
+  },
+  "trail_film": {
+    "name": "Trail camera film",
+    "group": "Saro",
+    "png": "Ikoner/trail_film.png",
+    "art_name": "field_notebook_trail_film"
+  },
+  "recorder_donor": {
+    "name": "Used field recorders",
+    "group": "Saro",
+    "png": "Ikoner/recorder_donor.png",
+    "art_name": "field_notebook_recorder_donor"
+  },
+  "cell": {
+    "name": "Dry cells",
+    "group": "Saro",
+    "png": "Ikoner/cell.png",
+    "art_name": "field_notebook_cell"
+  },
+  "foil": {
+    "name": "Shielding foil",
+    "group": "Saro",
+    "png": "Ikoner/foil.png",
+    "art_name": "field_notebook_foil"
+  },
+  "battery": {
+    "name": "Batteries",
+    "group": "Saro",
+    "png": "Ikoner/battery.png",
+    "art_name": "field_notebook_battery"
+  },
+  "salt": {
+    "name": "Salt lick blocks",
+    "group": "Saro",
+    "png": "Ikoner/salt.png",
+    "art_name": "field_notebook_salt"
+  },
+  "feed": {
+    "name": "Sacks of range cubes",
+    "group": "Saro",
+    "png": "Ikoner/feed.png",
+    "art_name": "field_notebook_feed"
+  },
+  "fragment": {
+    "name": "Field samples",
+    "group": "Saro",
+    "png": "Ikoner/fragment.png",
+    "art_name": "field_notebook_fragment"
+  },
+  "archived_fragment": {
+    "name": "Archived samples",
+    "group": "Saro",
+    "png": "Ikoner/archived_fragment.png",
+    "art_name": "field_notebook_archived_fragment"
+  },
+  "kit:geiger_tube": {
+    "name": "Geiger-Muller tube",
+    "group": "Saro",
+    "png": "Ikoner/kit_geiger_tube.png",
+    "art_name": "field_notebook_kit_geiger_tube"
+  },
+  "fieldlogger": {
+    "name": "Field logger",
+    "group": "Saro",
+    "png": "Ikoner/fieldlogger.png",
+    "art_name": "field_notebook_fieldlogger"
+  },
+  "kit:logger2": {
+    "name": "Second field logger",
+    "group": "Saro",
+    "png": "Ikoner/kit_logger2.png",
+    "art_name": "field_notebook_kit_logger2"
+  },
+  "kit:alarm": {
+    "name": "Yard lights and alarm horn",
+    "group": "Saro",
+    "png": "Ikoner/kit_alarm.png",
+    "art_name": "field_notebook_kit_alarm"
+  },
+  "kit:array_alarm": {
+    "name": "Trip wires along the antenna field",
+    "group": "Saro",
+    "png": "Ikoner/kit_array_alarm.png",
+    "art_name": "field_notebook_kit_array_alarm"
+  },
+  "kit:transfer": {
+    "name": "Automatic transfer switch",
+    "group": "Saro",
+    "png": "Ikoner/kit_transfer.png",
+    "art_name": "field_notebook_kit_transfer"
+  },
+  "generator": {
+    "name": "Backup generator",
+    "group": "Saro",
+    "png": "Ikoner/generator.png",
+    "art_name": "field_notebook_generator"
+  },
+  "cup": {
+    "name": "Coffee mug",
+    "group": "Saro",
+    "png": "Ikoner/cup.png",
+    "art_name": "field_notebook_cup"
+  }
+}

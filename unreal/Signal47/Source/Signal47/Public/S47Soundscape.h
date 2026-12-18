@@ -64,6 +64,31 @@ public:
 	static double CattleHeard(const FVector2D& Road, bool bHerdUneasy);
 	static bool SelfTest(TArray<FString>& Lines);
 
+	/** SOUND-MOOD-20261203 (s47.audio.DeadAir, sound audit 5): silence as a beat by itself. Once or twice a week from week 2 (night 8),
+	 *  at a seed-drawn hour between 22:30 and 03:30 (FS47Happenings::NightHour terms, 22.5 to 27.5), everything drops to nothing for
+	 *  6 to 15 s (US47Audio::DeadAir) and nothing comes of it. Not on a night the dread ledger bars (S47Dread30::FLedger::Barred: the
+	 *  authored nights, a taking and the night after, the big nights, the finale), not while anything real is near or the night is
+	 *  hushed, under speech, in the truck, while a dread beat is playing out, or within DeadAirLate hours of its planned hour (then it
+	 *  is lost for that night). While it holds it keeps the ledger's slot (no signature beat lands in it or the half minute after);
+	 *  anything real arriving, speech or the receiver breaks it off at once. Only armed when its hour is crossed in play (a Continue
+	 *  loaded past it never replays it). Slots: 0 or 1 within the week. Pure: the plan for a seed. */
+	struct FDeadAirSlot { int32 Night = 0; double Hour = 0, Seconds = 0; };
+	static TArray<FDeadAirSlot> DeadAirWeek(int32 Seed, int32 Week);
+	static TOptional<FDeadAirSlot> DeadAirOn(int32 Seed, int32 Night);
+	static constexpr double DeadAirLate = 2.0, DeadAirAfter = 30.0;
+	bool InDeadAir() const { return DeadAirLeft > 0; }
+	int32 DeadAirs() const { return DeadAirCount; }
+	static bool DeadAirSelfTest(TArray<FString>& Lines);
+	/** HORROR-CRIT3-20261203 (s47.audio.DeadAirBeat, default 1; horror critique 3 change 9): from week 3 a dead air that runs its course
+	 *  ends with one beat, the Hive's motif's fourth (S47HiveMark::Beats: a quarter tone low), a soft thud DeadAirBeatM behind the
+	 *  player, DeadAirBeatLead s before the world comes back: the Hive's silence answers, the crypt ids' quiet never does. Week 2 as
+	 *  before (nothing after); broken off by something real: nothing. 0: as before. */
+	static bool DeadAirBeatOn();
+	static bool DeadAirBeatNow(bool bOn, int32 Week, double LeftBefore, double LeftAfter);
+	static FVector BehindOf(const FVector& Ear, const FVector& Forward, double Metres); // three.js, y up: on the ground plane, behind
+	static float DeadAirBeatRate(); // the motif's fourth as a playback rate
+	static constexpr double DeadAirBeatLead = .5, DeadAirBeatM = 3.;
+
 private:
 	US47Main* M = nullptr;
 	bool bHooked = false, bHush = false, bLog = false, bLogChecked = false;
@@ -81,6 +106,12 @@ private:
 	FVector Here(const FVector2D& RoadAt, double Up) const;
 	double HourNow() const;
 	void StepHush(double Dt);
+	// SOUND-MOOD-20261203: the dead air (seconds left of it, and of the ledger's hold after), the nights it has come on
+	double DeadAirLeft = 0, DeadAirHold = 0;
+	int32 DeadAirWk = 0; // HORROR-CRIT3-20261203: the week of the dead air now running
+	int32 DeadAirCount = 0;
+	TSet<int32> DeadAirDone, DeadAirArmed; // (armed: its hour seen ahead in play, so a Continue past it never replays it)
+	void StepDeadAir(double Dt);
 	void StepVoices(double Dt, double Hour);
 	bool Moo(const FVector& Listener, const FVector& Where, double Gain);
 };

@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47Rumble.h"
 class US47Main;
 
 // N1110 (N1110-1 and N1110-2, Tom 10 November: "søker man litt for mye et punkt på himmelen eller plager noen Aliens for mye får man
@@ -61,6 +62,18 @@ class US47Main;
 //               the same: inside with power it holds and goes.
 //   sabotage    follows the one most bothered (PickSabFor): the small ones tamper with the lamp or the truck, the tall one takes the
 //               mains; otherwise the draw. Never the kind before, never what cannot be done.
+// FELT-0212 (Tom 2 Dec: «mye skjer, men merkes ikke»; audit 2: attention never shown, and punished somewhere else later). s47.attention.Felt
+// (1): where it is earned it is felt, and where it costs it is named.
+//   on site      what the player earns by their own deeds out there (the stare, the lamp, closing in, going back, a photograph) is counted
+//                for the place they are at (the nearest place on the list, else "out there"). At FeltAt1, FeltAt2 and FeltAt3 of it, once
+//                each a stay, the place answers (FeltStep), each step stronger, all before the first warning: a hiss swells on the set
+//                and the night dips (FS47Omen, as a sign near); then the lamp browns out, the wind and the crickets drop, the breath
+//                comes (FS47Stress), the pad rumbles and the thought «I've been at this too long»; then a far sound out of the dark,
+//                the view starts and the thought that something is looking back. Nothing is a number.
+//   the cost     when the warning, the sabotage or the visit comes (at SARO or wherever), once a night, the place most was earned at
+//                (TieBackPlace, falling as the number does) is named: a thought and a line in the field records, «It followed me back
+//                from <place>.» (FollowedLine). Saved under "earned" (optional; an older save has none).
+// 0: none of it, as before.
 // Saved under "attention" (all keys optional; an older save starts at nothing; "kinds": {"small", "low", "tall", "lights"}, optional, an
 // older save's are 0). Nothing of a visit under way is saved.
 class SIGNAL47_API FS47Attention
@@ -87,7 +100,18 @@ public:
  static constexpr double GenPerSec=.03,GenWordAfter=20,FeederNear=14;
  // 0 calm, 1 warnings, 2 sabotage, 3 a visit.
  static int32 TierOf(double Score);
+ // HORROR-MORE-20261130 (s47.horror.AttentionFloor): the tier with Score measured above that switch's own part of Night's floor
+ // (S47WeekCurve::HorrorLift); LiveLift: that part on the night the game's attention last stepped (0 with no game), for callers with
+ // only a score (S47LoopLedger::HotFrame, the haul road's provocation).
+ static int32 TierAt(double Score,int32 Night);
+ static double LiveLift();
+ // INTEG-FIX-20261201: the visit measured above that part too (VisitAt with the switch off), as the warnings and sabotage are.
+ static double VisitLevel(int32 Night);
  static double Fall(double Score,double GameSeconds);
+ // LOOP-ATTN-20261124 (s47.loop.WeekAttention, S47WeekCurve.h): the fall at PerDay a game day; and what Night's fall and floor are.
+ static double Fall(double Score,double GameSeconds,double PerDay);
+ static double FallPerDayOn(int32 Night);
+ static double FloorOn(int32 Night);
  // What a held stare adds over Dt, HeldFor seconds into it.
  static double StareGain(double HeldFor,double Dt,bool bCamera);
  // What walking into the same fresh marks adds, the Nth time that night (1: the first, nothing).
@@ -142,12 +166,20 @@ public:
  struct FVisitor{int32 Who=0;bool bScary=false;EKind Lead=EKind::Num;};
  static FVisitor VisitorFor(const double* Of,double Total,bool bMay,double NightHour);
  static FString VisitScript(const FVisitor& V); // attention_visit, or attention_visit_low / _tall
+ // T16-14 (s47.look.OutsideShafts, S47OutsideLight.h): a visit held off with the lights on looks in at the windows first. Out over the
+ // station, beyond a window of the room the player is in, the massive light of 7 November (FS47OutsideLight, as when being taken, but the
+ // lamps left on): it comes on in ShaftsIn seconds, its shafts sweep through the rooms' haze and over the player for ShaftsFor while the
+ // lamps hold, then it lifts away over ShaftsLift as the held visit's own script says it goes. Gone out to it, or the power gone, it is
+ // that outcome at once (the light over the yard, or the light that comes in). No way in from any window: as before, it only holds.
+ // Nothing of it is saved. ShaftsK: its strength T seconds in, LiftT seconds into the lift (below 0: not lifting), pure.
+ static constexpr double ShaftsIn=2.5,ShaftsFor=11,ShaftsLift=4;
+ static double ShaftsK(double T,double LiftT);
  // The sabotage by who leads (Small: the lamp or the truck; Tall: the mains at SARO), else PickSab; never Last, only what Can allows.
  static ESab PickSabFor(EKind Lead,bool bAtSaro,int32 Seed,int32 Turn,ESab Last,TFunctionRef<bool(ESab)> Can);
 
  // ---- read, and the developer's ----
  double Score() const{return Value;}
- int32 Tier() const{return TierOf(Value);}
+ int32 Tier() const; // HORROR-MORE-20261130: TierAt(Value, the night)
  ESab Sabotage() const{return Sab;}
  // POWER-CHOICE-20261112: the feeder's lockout standing now is this sabotage's (FeederSabotaged).
  bool FeederFault() const;
@@ -155,22 +187,54 @@ public:
  int32 Warnings() const{return WarnCount;}
  int32 Sabotages() const{return SabCount;}
  int32 Visits() const{return VisitCount;}
+ // N-33: the night of the last visit's start (0: none yet)
+ int32 LastVisitNightOf() const{return VisitNight;}
+ // AGENDA-W3W4-20261125: how the last visit at SARO ended (not saved: Gone before any this session)
+ EOutcome LastVisitOutcome() const{return LastOutcome;}
  FString Status() const;
+ // TOM-1127-22 (s47.spine.Weeks24, S47SpineWeek1.h): night 16's row on TONIGHT/NOW (be at the station from 23:30; empty: none, or it came).
+ FString SpineRow(double Clock) const;
+ // INTEG-FIX-20261201: night 16's certain sabotage is still to come on Night (a rest at SARO wakes for it, FS47FreeformSession::StoryRest).
+ bool SpineSabPending(int32 Night) const;
+ // INTEG-FIX-20261201: a rest from From to To (world clock) that skipped night 16's window with the sabotage not come: the relay is
+ // taken now, as at 04:00 with nobody at SARO, and the morning slip follows (Spine16). True when it was applied.
+ bool SpineSabSkipped(double From,double To);
  // Points to the one number, and to Kind's (Num: none known).
  void Add(double Points,const TCHAR* Why,EKind Kind=EKind::Num);
+ // SCEN-CAIRN-20261121: a quiet that counts, as GameSeconds of the clock would (the one number and each kind's fall as by themselves).
+ void Ease(double GameSeconds){if(GameSeconds>0)FallBy(GameSeconds);}
+ // SCEN-CE5-20261121 (S47Exposed.h): the exposed night holds the one number and Kind's at Floor or more, and nothing falls, until the
+ // game clock UntilClock (06:00 of that night). Asked again every frame of it by the happenings (not saved here: FS47Exposed is).
+ void Hold(double Floor,EKind Kind,double UntilClock);
+ bool Held(double Clock) const{return Clock<HoldUntil;}
  double KindScore(EKind K) const{return K<EKind::Num?Kinds[int32(K)]:0.;}
  EKind Lead() const{return LeadOf(Kinds);}
  bool VisitScary() const{return Visit!=EVisit::None&&bScary;}
- // STORY steg 6, the morning act (SC11): a visit at SARO now, for the story (FS47StoryDirector's start beat "attention_visit"), past the
- // score, its hours and the draw; a Story night only, at SARO on foot, no visit or taking under way. False with why.
- bool StartForStory(FString& Why);
  void TestSet(double Score){Value=FMath::Clamp(Score,0.,Top);CapKinds();}
  static bool SelfTest(TArray<FString>& Lines);
+ // ---- FELT-0212 (s47.attention.Felt), pure ----
+ static constexpr double FeltAt1=2.5,FeltAt2=6,FeltAt3=11,TieBackMin=2,FeltGap=2.5;
+ static bool FeltOn();
+ static int32 FeltStep(double SiteGain);
+ static FString FollowedLine(const FString& Place);
+ static FString TieBackPlace(const TMap<FString,double>& By);
+ int32 FeltSteps() const{return SiteStep;}
+ // HORROR-LADDER-20261202 (S47Rumble.h, S47Felt): a teaching line said once in a save (S47Felt::FirstTime): true the first time for
+ // Key, kept and saved under "feltSaid" (optional; an older save has said none).
+ bool FeltSayOnce(const FString& Key){if(Key.IsEmpty()||FeltSaid.Contains(Key))return false;FeltSaid.Add(Key);return true;}
+ // HORROR-LADDER-20261202: the place's ladder, pure. The step felt for SiteGain with the marks times AtScale (week 3 on: 0.8).
+ static int32 FeltStepScaled(double SiteGain,double AtScale);
+ bool FeltHushing() const{return HushStepIn>=0;}
 private:
  enum class EVisit : uint8 { None, Coming, Taking };
  US47Main* M=nullptr;
  double Value=0,LastClock=-1;
+ double HoldUntil=-1,HoldFloor=0;EKind HoldKind=EKind::Num; // SCEN-CE5-20261121
+ void ApplyHold();
  int32 WarnNight=0,WarnCount=0,SabNight=0,SabCount=0,VisitNight=0,VisitCount=0,TakenBefore=0;
+ // TOM-1127-22 (s47.spine.Weeks24): night 16's sabotage came with nobody at SARO (1), and its slip the next morning was read (2). Saved "spine16".
+ int32 Spine16=0;
+ EOutcome LastOutcome=EOutcome::Gone; // AGENDA-W3W4-20261125
  ESab Sab=ESab::None,LastSab=ESab::None; // LastSab: the kind before, so it is not drawn twice in a row (saved as lastSab, optional)
  bool bSabB=false;
  bool bBaseline=false,bDev=false,bTruckArmed=false,bLinesAdded=false;
@@ -190,7 +254,15 @@ private:
  double Kinds[KindN]={0,0,0,0};
  bool bScary=false;EKind VisitLead=EKind::Num;int32 SignsDone=0;
  void CapKinds(){for(double& K:Kinds)K=FMath::Clamp(K,0.,Value);}
- void FallBy(double GameSeconds){Value=Fall(Value,GameSeconds);for(double& K:Kinds)K=Fall(K,GameSeconds);CapKinds();}
+ // LOOP-ATTN-20261124: the night the fall is at (its week's rate, FallPerDayOn; 0: week 1's), and the night the week's floor was last
+ // said in the log (not saved).
+ int32 FallNight=0,FloorNight=0;
+ void FallBy(double GameSeconds);
+ void StepFloor(int32 Night);
+ // LOOP-ATTN-20261124 (s47.loop.LookedBackOnce): the full "they looked back" line said (saved "lookedBack"), and the week the full or a
+ // short line was last said (saved "lookedBackWeek"); an older save's per-night records say it was (LoudWarn).
+ bool bLookedFull=false;int32 LookedWeek=0;
+ void LoudWarn(int32 Night);
  bool DangerFree() const;
  void StepScarySigns();
  // What has been counted already: anomalous cards recorded, photo claims. Saved, so a Continue does not count them again.
@@ -201,9 +273,13 @@ private:
  void TakeBaseline();
  void Gains(double Dt);
  void StepWarn(double Dt,double Hour,int32 Night);
+ // HORROR-MORE-20261130: WarnAt and TellAt measured above s47.horror.AttentionFloor's own part of Night's floor (S47WeekCurve::HorrorLift).
+ static double WarnLevel(int32 Night);
+ static double TellLevel(int32 Night);
  void StepTell(double Hour,int32 Night);
  void StepHint(double Hour,int32 Day);
  void StepSabotage(double Dt,double Hour,int32 Night,int32 Day);
+ void StepSpineSlip(double Hour,int32 Night); // TOM-1127-22: night 16's slip the morning after
  void StepVisitDraw(double Dt,double Hour,int32 Night,int32 Day);
  void StepVisit(double Dt);
  bool Play(const FString& Id) const;
@@ -215,6 +291,29 @@ private:
  // bChoose: who comes by the kinds (VisitorFor); false (the story's): the small ones' visit as before.
  void BeginVisit(bool bChoose=true);
  void EndVisit(EOutcome O,bool bTaken);
+ // T16-14: the held visit's look in at the windows (ShaftsK). ShaftT below 0: none; ShaftLiftT below 0: not lifting yet.
+ TSharedPtr<class FS47OutsideLight> Shafts;
+ double ShaftT=-1,ShaftLiftT=-1,ShaftAir=0,ShaftFind=0,ShaftCheck=0; // ShaftCheck: the outcome asked again from this ShaftT
+ FVector ShaftFrom=FVector::ZeroVector,ShaftFoundAt=FVector::ZeroVector;
+ bool bShaftTried=false;
+ bool ShaftsLook();   // true while the look holds the visit before its outcome
+ bool BeginShafts();
+ void StepShafts(double Dt);
+ void EndShafts();
  bool AtSaro() const;
  void AddDevLines();
+ // FELT-0212 (s47.attention.Felt): the place the player is at (its title, else "out there"; asked every half second), what was
+ // earned there this stay, the steps felt, the wait between two; what was earned by place (falls with the number; saved "earned");
+ // the night the cost was last named.
+ FString SitePlace;double SiteGain=0,SiteTellWait=0,SiteAsk=0;int32 SiteStep=0,SiteNight=0,TiedNight=0;
+ TMap<FString,double> EarnedBy;
+ bool bOnSiteDeed=false; // set while Gains adds the player's own deeds out there
+ void StepFelt(double Dt,int32 Night,double Hour);
+ void FeltTell(int32 Step);
+ // HORROR-LADDER-20261202 (s47.felt.*): tonight's shape (S47Felt::FPlan), the hush before the last step (seconds left; -1 none),
+ // the teaching lines said in this save
+ S47Felt::FPlan SitePlan;double HushStepIn=-1;
+ TSet<FString> FeltSaid;
+ void TieBack(const TCHAR* What);
+ FString TieLine;double TieIn=-1; // said a few seconds after the cost's own first beat
 };

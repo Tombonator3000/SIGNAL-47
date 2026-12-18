@@ -1,4 +1,5 @@
 #include "S47Lookdev.h"
+#include "S47OfficeAudit.h"
 #include "S47Main.h"
 #include "S47Web.h"
 #include "S47SaroLegacyCleanup.h"
@@ -29,6 +30,7 @@ namespace
   TWeakObjectPtr<UStaticMeshComponent> Component;
   TWeakObjectPtr<UMaterialInterface> Applied;
   int32 Slot=0, Rule=0;
+  TWeakObjectPtr<UMaterialInterface> Original;
  };
  struct FState
  {
@@ -112,11 +114,30 @@ void Update(US47Main* Main,double Dt)
     auto* Replacement=UMaterialInstanceDynamic::Create(R.Loaded.Get(),C);
     if (auto* Instance=Cast<UMaterialInstance>(Current)) Replacement->CopyInterpParameters(Instance);
     C->SetMaterial(Slot,Replacement);
-    S.Bindings.Add({C,Replacement,Slot,RI});
+    S.Bindings.Add({C,Replacement,Slot,RI,Current});
     break;
    }
   }
  }
+}
+bool MatchesSlot(const AS47Web* W, const UStaticMeshComponent* C, int32 Slot, const UMaterialInterface* Original)
+{
+ if (!W || !C || !Original || !C->GetStaticMesh() || Slot<0 || Slot>=C->GetNumMaterials()) return false;
+ const auto* Current=C->GetMaterial(Slot);
+ const auto* S=States.Find(W);
+ if (!S || !Enabled()) return Current==Original;
+ for (const auto& B:S->Bindings)
+ {
+  if (B.Component.Get()!=C || B.Slot!=Slot) continue;
+  if (B.Original.Get()!=Original || B.Applied.Get()!=Current || !S->Rules.IsValidIndex(B.Rule)) return false;
+  const auto& R=S->Rules[B.Rule];
+  const auto* MID=Cast<UMaterialInstanceDynamic>(Current);
+  if (!MID || MID->GetOuter()!=C || !R.Loaded.IsValid() || MID->Parent.Get()!=R.Loaded.Get() ||
+      R.Loaded->GetPathName()!=R.Replacement || Original->GetPathName()!=R.Source) return false;
+  const FString MeshPath=S47SaroLegacyCleanup::SourceAssetPath(C->GetStaticMesh());
+  return R.MeshPrefixes.ContainsByPredicate([&](const FString& Prefix){ return MeshPath.StartsWith(Prefix); });
+ }
+ return Current==Original;
 }
 TSharedPtr<FJsonObject> Readback(const AS47Web* W)
 {

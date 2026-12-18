@@ -1,6 +1,6 @@
 # Dokumentkatalog
 
-**Status: Gjeldende** · **Gjelder:** dokumentkartet. **Sist kontrollert:** 28. oktober 2026. [Start her](README.md).
+**Status: Gjeldende** · **Gjelder:** dokumentkartet. **Sist kontrollert:** 12. desember 2026. [Start her](README.md).
 
 Katalogen skiller gjeldende styring fra planer, referanser, bevis og erstattet historikk. Originalpakker beholder sine historiske tekster og kontrollsummer; statusen her forklarer deres rolle i dag. Kilders gamle «current»/«installed»-tekst beskriver sitt dokumenterte tidspunkt. [Maskinlesbart flytte-/hashkart](Archive/document-map.json).
 
@@ -10,6 +10,7 @@ Katalogen skiller gjeldende styring fra planer, referanser, bevis og erstattet h
 
 | Dokument | Tidligere plassering når flyttet |
 | --- | --- |
+| [Active/Guides/VEDLIKEHOLD.md](Active/Guides/VEDLIKEHOLD.md) |  |
 | [AGENTS.md](AGENTS.md) |  |
 | [DECISIONS.md](Active/DECISIONS.md) |  |
 | [README.md](Active/README.md) |  |
@@ -34,6 +35,7 @@ Katalogen skiller gjeldende styring fra planer, referanser, bevis og erstattet h
 
 | Dokument | Tidligere plassering når flyttet |
 | --- | --- |
+| [Archive/STATUS_til_0.9.331.md](Archive/STATUS_til_0.9.331.md) | Del av Active/STATUS.md |
 | [FOUND_FOOTAGE_FORSLAG.md](Design/Proposals/FOUND_FOOTAGE_FORSLAG.md) | `unreal/FOUND_FOOTAGE_FORSLAG.md` |
 | [FILM_LOOKS.md](Active/Guides/FILM_LOOKS.md) | `unreal/FILM_LOOKS.md` |
 | [GAMEPAD.md](Active/Guides/GAMEPAD.md) | `unreal/GAMEPAD.md` |

@@ -2,6 +2,7 @@
 #include "S47Audio.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
+#include "S47InvasionChip.h"
 #include "S47FxPass.h"
 #include "S47Main.h"
 #include "S47Score.h"
@@ -18,6 +19,8 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraComponent.h"
+#include "CoreGlobals.h"
+#include "UObject/GarbageCollection.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Invasion, Log, All);
 
@@ -31,6 +34,8 @@ namespace S47InvasionLocal
 }
 
 FS47InvasionStage::~FS47InvasionStage() { Stop(); }
+
+bool FS47InvasionStage::ChipClearJingle() const { return Chip && Chip->ClearJingleOn(); }
 
 uint8 FS47InvasionStage::DevWeatherOf(S47DevWaves::EWeather W)
 {
@@ -88,8 +93,12 @@ void FS47InvasionStage::Begin(const FVector& ArenaThree)
 {
  Stop();
  Arena = ArenaThree;
+ RainCover = S47RainCover::FState();
  bBegun = true; Age = 0; NextBolt = 4; CraftK = 0; Spin = 0; WaveNow = 0; CueNow.Empty(); WeatherNow = S47DevWaves::EWeather::Num;
  Build();
+ // INVASION-CHIP-20261126: the SID music and the 8-bit layers, read now (nothing with s47.invasion.Chip 0)
+ Chip = MakeShared<FS47InvasionChip>();
+ if (M && M->Audio) Chip->Load(M->Audio.Get());
  UE_LOG(LogS47Invasion, Display, TEXT("S47: invasion stage: begun at %.1f %.1f (craft %s, the craft's system %s, rain %s)"), Arena.X, Arena.Z,
   Hull.IsValid() ? TEXT("on") : TEXT("off"), UfoFx.IsValid() ? TEXT("NS_S47_Ufo") : TEXT("lights only"), RainFx.IsValid() ? TEXT("NS_S47_Rain") : TEXT("the weather's own"));
 }
@@ -191,6 +200,7 @@ void FS47InvasionStage::Step(double Dt, int32 Wave, S47DevWaves::EPhase Phase, d
  StepCraft(Dt, Phase, BannerLeft);
  StepStorm(Dt, FeetThree);
  StepMist(FeetThree);
+ if (Chip) Chip->Step(Dt, Phase, Wave, BannerLeft, Progress);
  StepScore(Phase, BannerLeft, Progress, Wave);
 }
 
@@ -268,24 +278,35 @@ void FS47InvasionStage::Bolt(const FVector& FeetThree)
  }
 }
 
+bool FS47InvasionStage::RainFxActive() const
+{
+ const UNiagaraComponent* C = RainFx.Get();
+ return C && C->IsActive();
+}
+
 void FS47InvasionStage::StepStorm(double Dt, const FVector& FeetThree)
 {
  using namespace S47InvasionLocal;
  const bool bStorm = WeatherNow == S47DevWaves::EWeather::Storm;
  const bool bCalm = M->Flow && M->Flow->bCalmFlash;
- // the rain round the player
+ // the rain round the player (SHOWER-RAIN-20261125: Claim, so the weather's shower rain stands aside while the storm rains)
+ if (bStorm) S47RainCover::Claim();
  if (UNiagaraComponent* C = RainFx.Get())
  {
   const S47FxPass::FRain R = S47FxPass::RainRates(bStorm ? .85 : 0., S47FxPass::Tier(M));
   if (bStorm && !C->IsActive()) C->Activate(true);
   if (C->IsActive())
   {
-   C->SetWorldLocation(S47Three::ToUE(FeetThree));
+   // RAIN-INDOOR-20261124: in the sky-open columns round the player only, faded out in SARO's rooms (S47RainCover)
    const S47Weather::FLive& L = S47Weather::Live();
-   S47FxPass::Apply(C, S47FxPass::RainFrame(R, FVector(L.DirX, L.DirZ, 0) * 260. * FMath::Max(.3, L.Wind), FMath::Max(Flash, .1)));
+   S47RainCover::Drive(RainCover, M, C, FeetThree, Dt, R.Cpu, R.Gpu, R.Splash, FVector(L.DirX, L.DirZ, 0) * 260. * FMath::Max(.3, L.Wind), FMath::Max(FMath::Max(Flash, .1), TestRainLit));
    if (!bStorm && R.Cpu == 0 && R.Gpu == 0) C->DeactivateImmediate();
   }
  }
+ // D209-TESTFIX: with NS_S47_Rain not loaded (S47FxPass::Has false: "fx pass ... NS_S47_Rain absent", seen in -game runs of the
+ // editor build) there is no component to drive, but the cover is still measured in a storm, so the state -S47RainShots reads (and
+ // the rain as soon as the system loads) follows the roofs and the rooms. Nothing is drawn; with RainOcclusion 0 Step only sets alpha 1.
+ else if (bStorm && M->Player) S47RainCover::Step(RainCover, M, FeetThree, Dt);
  // the lightning: a strike every few seconds (with Calm flashes rarer, and its light softer)
  if (bStorm)
  {
@@ -334,7 +355,9 @@ void FS47InvasionStage::StepMist(const FVector& FeetThree)
 
 void FS47InvasionStage::StepScore(S47DevWaves::EPhase Phase, double BannerLeft, double Progress, int32 Wave)
 {
- FS47Score::InvasionDuck = ScoreLevel(Phase, BannerLeft, Progress);
+ // INVASION-CHIP-20261126: while the SID music plays, the old score stands back to nothing (still owned, so the night's own
+ // score does not come in under it)
+ FS47Score::InvasionDuck = Chip && Chip->MusicOn() ? 0. : ScoreLevel(Phase, BannerLeft, Progress);
  if (!M || !M->Score) return;
  // INVASION-MUSIC-20261116: the cue of the moment, from INVASION's own pool (its piece when staged, else one of the night's)
  const FString Want = CueFor(Phase, Wave);
@@ -354,10 +377,15 @@ void FS47InvasionStage::Stop()
  bBegun = false;
  FS47Sky::InvasionLift = 1; FS47Sky::InvasionFlash = 0;
  FS47Score::InvasionDuck = 1;
- if (bOwned && M && M->Score) M->Score->Own(FString());
+ const bool bLive = !IsEngineExitRequested() && !IsGarbageCollecting() && IsValid(M) && !M->HasAnyFlags(RF_BeginDestroyed | RF_FinishDestroyed);
+ if (bLive)
+ {
+  if (bOwned && M->Score.IsValid()) M->Score->Own(FString());
+  if (M->Freeform && M->Freeform->Weather) M->Freeform->Weather->Dev(FS47WeatherLive::EDev::None, 0);
+  for (int32 I = Parts.Num() - 1; I >= 0; --I) if (USceneComponent* C = Parts[I].Get(); IsValid(C)) C->DestroyComponent();
+ }
  bOwned = false;
- if (M && M->Freeform && M->Freeform->Weather) M->Freeform->Weather->Dev(FS47WeatherLive::EDev::None, 0);
- for (int32 I = Parts.Num() - 1; I >= 0; --I) if (USceneComponent* C = Parts[I].Get()) C->DestroyComponent();
+ Chip.Reset();
  Parts.Reset(); RimLights.Reset(); BoltFx.Reset(); MistFx.Reset(); Bolts.Reset();
  Hull.Reset(); Beam.Reset(); BoltLight.Reset(); UfoFx.Reset(); RainFx.Reset();
  UE_LOG(LogS47Invasion, Display, TEXT("S47: invasion stage: over, the night and the weather as they were"));
@@ -400,5 +428,6 @@ bool FS47InvasionStage::SelfTest(TArray<FString>& Lines)
  // the craft comes down between the waves only
  Check(CraftDown(EPhase::Fight, 0) == 0 && CraftDown(EPhase::Banner, BannerSeconds * .5) > .9 && CraftDown(EPhase::Banner, .05) < .1 && CraftDown(EPhase::Banner, BannerSeconds) < .05,
   TEXT("the craft comes down over the arena between the waves, and is up and away before the next one comes"));
+ bOk &= FS47InvasionChip::SelfTest(Lines); // INVASION-CHIP-20261126
  return bOk;
 }

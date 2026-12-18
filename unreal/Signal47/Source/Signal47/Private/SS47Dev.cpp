@@ -21,7 +21,7 @@ namespace
 			{ TEXT("RUN AND TIME"), { TEXT("Run the night"), TEXT("Time"), TEXT("Director scripts") } },
 			{ TEXT("THE STATION"), { TEXT("Director:"), TEXT("Television"), TEXT("SARO"), TEXT("Station"), TEXT("Generator"), TEXT("First start"), TEXT("Screens") } },
 			{ TEXT("ALIENS AND DANGER"), { TEXT("Aliens"), TEXT("Roswell"), TEXT("Indoors:"), TEXT("Marks and visits"), TEXT("Highway"), TEXT("Taken:"), TEXT("Afterwards"), TEXT("UFO encounters"), TEXT("Eye glint"), TEXT("Tripo new"), TEXT("Dread sound"), TEXT("No line of their own") } },
-			{ TEXT("SKY AND LIGHTS"), { TEXT("Sky"), TEXT("UFO formations"), TEXT("Tripo craft"), TEXT("Massive light"), TEXT("Lights over"), TEXT("Low lights"), TEXT("Reach and skies"), TEXT("Moon") } },
+			{ TEXT("SKY AND LIGHTS"), { TEXT("Sky"), TEXT("UFO formations"), TEXT("Tripo craft"), TEXT("Massive light"), TEXT("Lights over"), TEXT("Low lights"), TEXT("Reach and skies"), TEXT("Moon"), TEXT("Lamps") } },
 			{ TEXT("NIGHT EVENTS"), { TEXT("Night events"), TEXT("Unease"), TEXT("First big night"), TEXT("Week case"), TEXT("Late cases") } },
 			{ TEXT("TOWN AND PLACES"), { TEXT("Places out"), TEXT("Anywhere:"), TEXT("What the shops"), TEXT("Town"), TEXT("Visitors"), TEXT("Motel"), TEXT("Farm"), TEXT("Mail:") } },
 			{ TEXT("CASES AND PAPERWORK"), { TEXT("Reyes:"), TEXT("Ward"), TEXT("Map and night log"), TEXT("Tape"), TEXT("Case board"), TEXT("Enlarger"), TEXT("Answer"), TEXT("Economy"), TEXT("Evidence dossier") } },
@@ -291,7 +291,7 @@ void SS47Dev::RebuildLines()
 			Group = D.Group;
 			LineBox->AddSlot().AutoHeight().Padding(Pad(0, i ? 12 : 0, 0, 2))[SNew(STextBlock).Text(FText::FromString(Group.ToUpper())).Font(Term(20, 2)).ColorAndOpacity(AmberDim())];
 		}
-		TSharedRef<SWidget> Row = SNew(SS47MenuItem).Label(D.Label).Px(26).Spacing(1).Pad(FMargin(12, 0, 14, 0)).bArrow(true)
+		TSharedRef<SWidget> Row = SNew(SS47MenuItem).Label(D.bLocked ? D.Label + TEXT(" (needs a test run)") : D.Label).Usable(!D.bLocked).Px(26).Spacing(1).Pad(FMargin(12, 0, 14, 0)).bArrow(true)
 			.Selected_Lambda([this, i] { return Pane == 1 && LineSel == i; })
 			.OnHover([this, i] { LineSel = i; Pane = 1; })
 			.OnClick([this, i] { LineSel = i; Pane = 1; Choose(); });

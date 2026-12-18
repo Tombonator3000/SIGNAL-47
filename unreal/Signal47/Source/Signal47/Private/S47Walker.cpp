@@ -1,5 +1,6 @@
 #include "S47Walker.h"
 #include "S47Handling.h"
+#include "S47MidnightShift.h"
 
 #include "Camera/CameraComponent.h"
 #include "Engine/GameViewportClient.h"
@@ -16,6 +17,7 @@
 #include "S47SubstationDetail.h"
 #include "S47Startup.h"
 #include "S47Main.h"
+#include "S47World.h"
 #include "S47Freeform.h"
 #include "S47FreeformWorld.h"
 #include "S47Audio.h"
@@ -26,6 +28,7 @@
 #include "S47Night.h"
 #include "S47Flashlight.h"
 #include "SS47ScreenView.h"
+#include "S47Ladders.h"
 
 using namespace S47Three;
 
@@ -94,6 +97,7 @@ AS47Walker::AS47Walker()
 void AS47Walker::Place(double X, double Z, double InYaw)
 {
 	// Player.place: the eye level drops onto the floor at once
+	if (Ladders) Ladders->Release(); // (LADDERS-20261126: put down somewhere, off any ladder and its deck)
 	Pos = FVector(X, 0, Z);
 	FloorY = FloorAt(X, Z);
 	FreeFromColliders(1.5); // (put down inside furniture, e.g. beside the OPS chair: out to the nearest free point)
@@ -105,6 +109,7 @@ void AS47Walker::Place(double X, double Z, double InYaw)
 	// (put down somewhere: on its feet, not in the air, and standing)
 	bAir = false; Lift = LiftV = 0; LandT = -1;
 	bCrouch = false; CrouchK = 0; bHideLock = false; HideK = 0;
+	Bank = FS47WalkBank(); // (SLOPE-STOP-20261123: not slipping)
 }
 
 void AS47Walker::SetCrouch(bool bOn)
@@ -148,6 +153,7 @@ bool AS47Walker::Inside(double MinX, double MaxX, double MinZ, double MaxZ, doub
 
 bool AS47Walker::Walkable(double X, double Z) const
 {
+	if (Ladders && Ladders->OnDeck()) return Ladders->DeckWalkable(X, Z, Radius); // LADDERS-20261126: up there, the deck and its edges only
 	if (!Web.IsValid()) return true;
 	for (const FS47Rect& B : Web->Zones()) if (B.bEnabled && Inside(B.MinX, B.MaxX, B.MinZ, B.MaxZ, X, Z)) return true;
 	// (and the area's open land, and the ground round the truck in its own area)
@@ -165,6 +171,16 @@ void AS47Walker::Resolve(bool bX, double Old)
 	double& Axis=bX?Pos.X:Pos.Z;
 	const double Requested=Axis;
 	if (Requested==Old) return;
+	// LADDERS-20261126: on a deck (the loft, the roof) its edges and posts hold, as far as they let the step go; the building's
+	// colliders under it are not up there
+	if (Ladders && Ladders->OnDeck())
+	{
+		if (Walkable(Pos.X,Pos.Z)) return;
+		double Good=Old,Bad=Requested;
+		for (int32 I=0;I<10;++I){const double Mid=(Good+Bad)*.5;Axis=Mid;if(Walkable(Pos.X,Pos.Z))Good=Mid;else Bad=Mid;}
+		Axis=Good;
+		return;
+	}
 	auto ClipZone=[&]()
 	{
 		if (Walkable(Pos.X,Pos.Z)) return;
@@ -241,7 +257,7 @@ bool AS47Walker::FreeFromColliders(double MaxMove)
 	// OPS-CHAIR-20261115: never stay inside a collider (a panel closed, a place put down, a wedge between chair and desk).
 	// The office keeps its own recovery (FS47Office::RecoverRestoredChairPose), so only a non-office collider starts this;
 	// the free point is still clear of every collider and walkable. Nothing moves when the player is already free.
-	if (!Web.IsValid()) return false;
+	if (!Web.IsValid() || OnLadderOrDeck()) return false; // (LADDERS-20261126: over the building's colliders, not in them)
 	const double R = Radius, E = 1e-6, Clr = .002;
 	const bool bTruck = TruckBox && TruckBox->Area == Web->Area();
 	const bool bPersonal = PersonalCarBox && PersonalCarBox->Area == Web->Area();
@@ -298,24 +314,49 @@ bool AS47Walker::InTruck(double X, double Z) const
 
 double AS47Walker::FloorAt(double X, double Z) const
 {
+	// LADDERS-20261126: on a deck its own floor
+	if (Ladders) { double Y; if (Ladders->DeckFloor(X, Z, Y)) return Y; }
+	return FloorFrom(X, Z, FloorY, 4.0);
+}
+
+double AS47Walker::GroundAt(double X, double Z, double FromY) const { return FloorFrom(X, Z, FromY, 8.0); }
+
+bool AS47Walker::OnLadder() const { return Ladders && Ladders->Attached(); }
+bool AS47Walker::OnLadderOrDeck() const { return Ladders && Ladders->Engaged(); }
+bool AS47Walker::OnRoof() const { return Ladders && Ladders->Outside(); }
+
+void AS47Walker::Drop(double Height)
+{
+	bAir = true; Lift = FMath::Max(0.0, Height); LiftV = 0; AirT = 0; Top = Lift; LandT = -1;
+	UE_LOG(LogS47Walker, Display, TEXT("S47: dropping %.2f m at %.2f %.2f onto %.3f"), Lift, Pos.X, Pos.Z, FloorY);
+}
+
+void AS47Walker::SavePoint(double& X, double& Z, double& Y) const
+{
+	X = Pos.X; Z = Pos.Z; Y = FloorY;
+	if (Ladders) Ladders->SafeSpot(X, Z, Y);
+}
+
+double AS47Walker::FloorFrom(double X, double Z, double RefY, double Reach) const
+{
 	// The narrow gravel shoulder uses the same measured triangles as its rendered surface.
 	{ double Y; if (S47SubstationDetail::FloorAt(X, Z, Y)) return Y; }
 	// a prop's own floor first (Unreal only: the gas station one walks into, S47Props), then the open
 	// land's ground (US47World), then Player.floor, supplied by World.enter for SARO and Caliche
-	{ const double Y = AS47Props::FloorAt(X, Z, FloorY); if (!FMath::IsNaN(Y)) return Y; }
+	{ const double Y = AS47Props::FloorAt(X, Z, RefY); if (!FMath::IsNaN(Y)) return Y; }
 	if (LandFloor) { const double Y = LandFloor(X, Z); if (!FMath::IsNaN(Y)) return Y; }
 	if (Floor) { const double Y = Floor(X, Z); if (!FMath::IsNaN(Y)) return Y; }
 	// the highest surface under the player, up to a stair step over the current floor (a desk
 	// or a crate is higher: the web version's floor is a height per area, not the furniture)
 	FHitResult Hit;
 	FCollisionQueryParams P(SCENE_QUERY_STAT(S47Floor), true, this);
-	const FVector From = ToUE(X, FloorY + 0.3, Z), To = ToUE(X, FloorY - 4.0, Z);
+	const FVector From = ToUE(X, RefY + 0.3, Z), To = ToUE(X, RefY - Reach, Z);
 	if (GetWorld() && GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, P)) return Hit.ImpactPoint.Z / 100.0;
 	// (Unreal only) Only a test stands in the drive's own area: it has no land and no floor of its own. On Freeform's relief one Place
 	// can be metres from the last floor, past this reach, and the floor would stay where it was: the eye 9 cm off the ground or under it.
 	if (S47Relief::Active() && Web.IsValid() && Web->Area() == TEXT("road") && GetWorld()
-		&& GetWorld()->LineTraceSingleByChannel(Hit, ToUE(X, FloorY + 50.0, Z), ToUE(X, FloorY - 50.0, Z), ECC_Visibility, P)) return Hit.ImpactPoint.Z / 100.0;
-	return FloorY;
+		&& GetWorld()->LineTraceSingleByChannel(Hit, ToUE(X, RefY + 50.0, Z), ToUE(X, RefY - 50.0, Z), ECC_Visibility, P)) return Hit.ImpactPoint.Z / 100.0;
+	return RefY;
 }
 
 FVector AS47Walker::EyeUE() const { return Camera->GetComponentLocation(); }
@@ -395,11 +436,21 @@ void AS47Walker::Tick(float DeltaSeconds)
 	// the camera held by something else (the truck's cab): its eye, no walking and no picking
 	FS47View View;
 	bCameraHeld = CameraOverride && CameraOverride(Dt, VehicleMove, FVector2D(LookX, LookY), View);
+	// N-93: the moving cab's lit glass washes out with MegaLights, including with the front-layer feature disabled.
+	// Scope the fallback to the eye camera so the graphics preference and other views keep their normal lighting.
+	const US47Main* CabMain = bCameraHeld ? US47Main::Get(this) : nullptr;
+	const bool bCabLighting = CabMain && CabMain->World && CabMain->World->bDriving;
+	if (Camera->PostProcessSettings.bOverride_bMegaLights != bCabLighting)
+	{
+		Camera->PostProcessSettings.bOverride_bMegaLights = bCabLighting;
+		Camera->PostProcessSettings.bMegaLights = false;
+		UE_LOG(LogS47Walker, Display, TEXT("S47: N-93 cab camera lighting: %s"), bCabLighting ? TEXT("standard") : TEXT("graphics preference"));
+	}
 	if (bCameraHeld)
 	{
 		if (bAir) Land(true); // (no jump goes on in the truck)
 		bCrouch = false; CrouchK = 0; bHideLock = false; HideK = 0; // (nor keeping low)
-		if (US47Main* CabMain = US47Main::Get(this); CabMain && CabMain->Audio) CabMain->Audio->StepScale = 1.f;
+		if (US47Main* AudioMain = US47Main::Get(this); AudioMain && AudioMain->Audio) AudioMain->Audio->StepScale = 1.f;
 		SetActorLocationAndRotation(ToUE(View.Eye), CameraRotation(View.Yaw, View.Pitch, View.Roll));
 		// D45-20261110 (D45-19): the cab or the screen holds the camera: no chest offset, the lens fades out
 		const float CabBodyFov = StepBodycam(Dt, true, 0, 0, 0, false, false);
@@ -410,9 +461,40 @@ void AS47Walker::Tick(float DeltaSeconds)
 		return;
 	}
 	bool bChestRun = false, bChestStep = false; // D45-20261110 (D45-19): for the chest camera's sway
+	// LADDERS-20261126 (S47Ladders.h): on a ladder the climb holds the walker: the look turns the head, Forward and Back climb, Jump lets go
+	bool bLooked = false;
+	// (s47.play.Ladders 0: nothing of it runs, unless the player is still up there)
+	const bool bLadders = FS47Ladders::Enabled() || (Ladders && Ladders->Engaged());
+	if (bLadders)
+	{
+		if (!Ladders) Ladders = MakeShared<FS47Ladders>();
+		Ladders->Refresh(*this);
+	}
+	if (bLadders && Ladders->Attached())
+	{
+		if (bAir) Land(true);
+		bCrouch = false; CrouchK = 0; bHideLock = false; HideK = 0; Lift = 0; Bank = FS47WalkBank();
+		if (PC && bInput) Look(LookX * LookFine, LookY * LookFine);
+		bLooked = true;
+		const bool bLetGo = PC && bInput && S47Keys::Pressed(PC, TEXT("jump")) && (!CanJump || CanJump());
+		FVector ClimbEye = FVector::ZeroVector;
+		if (Ladders->Step(*this, Dt, (PC && bInput) ? -Mz : 0.0, bLetGo, ClimbEye))
+		{
+			if (US47Main* LadderMain = US47Main::Get(this); LadderMain && LadderMain->Audio) LadderMain->Audio->StepScale = 1.f;
+			Shake = FMath::Max(0.0, Shake - Dt * 1.4);
+			SetActorLocationAndRotation(ToUE(ClimbEye), CameraRotation(Yaw, Pitch, 0));
+			const float LadderBodyFov = StepBodycam(Dt, false, (PC && bInput) ? LookX * LookFine : 0.0, (PC && bInput) ? LookY * LookFine : 0.0, 0, false, false);
+			FVector2D LadderSize(16, 9);
+			if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(LadderSize);
+			Camera->SetFieldOfView(HorizontalFov(Fov * FovScale * LadderBodyFov, float(LadderSize.X / FMath::Max(1.0, LadderSize.Y))));
+			if (Web.IsValid()) Web->SetPlayerEye(ToUE(ClimbEye));
+			return; // (nothing is picked from a ladder)
+		}
+		// let go or stepped off this frame: the walker goes on as itself, its look already taken
+	}
 	if (PC && bInput)
 	{
-		Look(LookX * LookFine, LookY * LookFine);
+		if (!bLooked) Look(LookX * LookFine, LookY * LookFine);
 		const bool bRun = S47Keys::Down(PC, TEXT("run")) || (TestMove && bTestRun);
 		if (bHideLock) { Mx = 0; Mz = 0; } // N1110: under a table, still (S47Hide.h)
 		bChestRun = bRun && !bCrouch && Mx * Mx + Mz * Mz > 0.01;
@@ -427,9 +509,24 @@ void AS47Walker::Tick(float DeltaSeconds)
 		// Alderete's stue; below 10 fps the walk slows down instead of jumping.
 		const double MoveDt = FMath::Min(Dt, 0.1);
 		const double Vx = (Mx * C + Mz * S) * Sp * MoveDt, Vz = (-Mx * S + Mz * C) * Sp * MoveDt;
+		// SLOPE-STOP-20261123 (s47.drive.SlopeFeel 2): towards a bank too steep to climb the walk slows over its last metres, and where it
+		// cannot go on it slips back a little with a dip of the eye and a scuffed step, then tries again; without a bank, as before
+		const double Asked = FMath::Sqrt(Vx * Vx + Vz * Vz);
+		const double BankDist = BankAhead && Asked > 1e-9 && !bAir ? BankAhead(Pos.X, Pos.Z, Vx / Asked, Vz / Asked) : 1e9;
+		const double BankK = Bank.Pace(BankDist);
 		const FVector Before = Pos;
-		MoveBy(Vx,Vz);
+		MoveBy(Vx * BankK, Vz * BankK);
 		const double Moved = FMath::Sqrt(FMath::Square(Pos.X - Before.X) + FMath::Square(Pos.Z - Before.Z));
+		if (Bank.Stepped(BankDist, Asked * BankK, Moved))
+		{
+			BankBack = FVector2D(-Vx / Asked, -Vz / Asked);
+			LandT = 0; LandK = 0.6;
+			bChestStep = true;
+			if (OnStep) OnStep();
+			UE_LOG(LogS47Walker, Display, TEXT("S47: slipped at the foot of a bank too steep to climb at %.2f %.2f"), Pos.X, Pos.Z);
+		}
+		if (const double Back = Bank.Slip(MoveDt); Back > 0) MoveBy(BankBack.X * Back, BankBack.Y * Back);
+		if (!bHideLock && bLadders && Ladders) Ladders->WalkInto(*this, Mx, Mz); // LADDERS-20261126: walking into a ladder facing it takes hold
 		// (no bob and no footsteps in the air)
 		if (Moved > 0.0005 && !bAir)
 		{
@@ -485,11 +582,53 @@ void AS47Walker::Tick(float DeltaSeconds)
 	FVector2D Size(16, 9);
 	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
 	Camera->SetFieldOfView(HorizontalFov(Fov * FovScale * BodyFov * FMath::Clamp(ViewFovK, 0.2f, 1.5f), float(Size.X / FMath::Max(1.0, Size.Y))));
-	if (Web.IsValid()) Web->SetPlayerEye(ToUE(EyeThree));
+	if (Web.IsValid())
+	{
+		FVector PlayerEyeUE = ToUE(EyeThree);
+		if (const US47Main* TitleMain = US47Main::Get(this); TitleMain && TitleMain->Mode == US47Main::EMode::Title)
+		{
+			const APlayerController* ViewPC = PC ? PC : (GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr);
+			if (const AActor* ViewTarget = ViewPC ? ViewPC->GetViewTarget() : nullptr; ViewTarget && ViewTarget != this)
+			{
+				PlayerEyeUE = ViewTarget->GetActorLocation();
+			}
+		}
+		Web->SetPlayerEye(PlayerEyeUE);
+	}
 
 	// Interaction.update: what the line of sight picks, within its range, with something to offer
 	if (!bInput || !Inter.IsValid()) return;
+	if (const US47Main* Main = US47Main::Get(this); Main && Main->Midnight)
+	{
+		if (PC)
+		{
+			const bool Click=PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
+			const bool Trigger=S47Gamepad::Pressed(EKeys::Gamepad_RightTrigger);
+			if(PC->WasInputKeyJustPressed(EKeys::One) || S47Gamepad::Pressed(EKeys::Gamepad_DPad_Left))
+				if(Main->Midnight->SelectBelt(false)) return;
+			if(PC->WasInputKeyJustPressed(EKeys::Two) || S47Gamepad::Pressed(EKeys::Gamepad_DPad_Right))
+				if(Main->Midnight->SelectBelt(true)) return;
+			if ((PC->WasInputKeyJustPressed(EKeys::R) || S47Gamepad::Pressed(EKeys::Gamepad_LeftShoulder)) && Main->Midnight->Reload()) return;
+			if (PC->WasInputKeyJustPressed(EKeys::U) && Main->Midnight->ToggleUvFilter()) return;
+			if ((Click || Trigger) && Main->Midnight->Fire()) return;
+			if (OnUse && (S47Keys::Pressed(PC,TEXT("use")) || Click)) OnUse(Main->Midnight->UseGateId()); // EASY-USE: held or not
+		}
+		return;
+	}
 	Focused = Inter->Update(Camera->GetComponentLocation(), Camera->GetForwardVector());
+ if(US47Main* M=US47Main::Get(this); M && M->IsFreeform() && M->Freeform && M->Freeform->Field
+  && !M->Freeform->Field->CalicheRearPrompt().IsEmpty())
+  Focused=TEXT("ff:caliche-rear");
+	// LADDERS-20261126: a ladder that leads somewhere, looked at within reach (its prompt and its Use through the interaction list)
+	if (bLadders && Ladders)
+	{
+		Ladders->Register(*this, Inter.Get());
+		if (Focused.IsEmpty() && !Inter->Holds.ContainsByPredicate([](const TFunction<bool()>& H){return H&&H();}))
+		{
+			const FVector F = Camera->GetForwardVector();
+			Focused = Ladders->Aim(*this, ToThree(Camera->GetComponentLocation()), FVector(F.X, F.Z, F.Y));
+		}
+	}
 	// A held parcel stays usable when looking at clear ground. Existing object
 	// interactions (cargo rack, bench, doors) continue to take priority.
 	if (Focused.IsEmpty() && !Inter->Holds.ContainsByPredicate([](const TFunction<bool()>& H){return H&&H();})) if (US47Main* M=US47Main::Get(this); M&&M->IsFreeform()&&M->Freeform&&M->Freeform->Field&&M->Freeform->Field->ParcelStage()==2) Focused=TEXT("ff:carry");
@@ -500,6 +639,13 @@ void AS47Walker::Tick(float DeltaSeconds)
 		OnUse(Focused);
 	}
 }
+
+namespace S47SneakLocal
+{
+	// S47: sneak.Stare always enabled (cvar burned in)
+}
+bool S47Sneak::StareOn() { return true; }
+bool S47Sneak::ScenOn() { return true; }
 
 bool S47Sneak::SelfTest(TArray<FString>& Lines)
 {
@@ -528,6 +674,43 @@ bool S47Sneak::SelfTest(TArray<FString>& Lines)
 			&& FMath::IsNearlyEqual(Clock - Start, 45.0, 0.05) && FigureShift(-1, 1, false) == 0.0 && FigureShift(0.1, 0, false) == 0.0,
 			TEXT("the figure on the open ground waits about twice as long for a player low with the lamp off; standing or lit, as before"));
 		Check(FigureWait(Waits, 1, false) < 300.0 - 20.0, TEXT("low and dark it still comes in the end: all its waits stay inside its 300 s"));
+	}
+	// PHOTO-SNEAK-20261130 (2): s47.sneak.Stare
+	Check(StareOn(), TEXT("PHOTO-SNEAK: s47.sneak.Stare is 1 as shipped (Tom 30 Nov)"));
+	Check(LowAndDark(1, false) && !LowAndDark(1, true) && !LowAndDark(0.3, false) && LowAndDark(2, false) && !LowAndDark(std::numeric_limits<double>::quiet_NaN(), false),
+		TEXT("PHOTO-SNEAK (2): low and dark is crouched (or hidden) with the lamp off"));
+	Check(FigureLookFor(1, false, true) == StareSeconds && StareSeconds == 2.0 && FigureLookFor(1, true, true) == 0.6 && FigureLookFor(0, false, true) == 0.6 && FigureLookFor(1, false, false) == 0.6,
+		TEXT("PHOTO-SNEAK (2): the figure on the open ground stands 2 s of being seen low and dark (Stare 1); standing, lit, or Stare 0, 0.6 s as before"));
+	Check(GlimpseLookFor(1, false, true) == 2.0 && GlimpseLookFor(1, false, false) == 1.15 && GlimpseLookFor(0, false, true) == 1.15
+		&& !ZoomScares(1, false, true) && ZoomScares(1, false, false) && ZoomScares(1, true, true) && ZoomScares(0, false, true)
+		&& GlimpseCapFor(1, false, true) == 24.0 && GlimpseCapFor(1, false, false) == 12.0 && GlimpseCapFor(0, false, true) == 12.0,
+		TEXT("PHOTO-SNEAK (2): a small one at a window, low and dark: 2 s of being looked at, the long lens does not send it off, up to 24 s; otherwise 1.15 s, the lens, 12 s as before"));
+	// SCEN-SNEAK-20261201: s47.scen.Sneak, the scenario figures' share of the shared eyes and ears.
+	Check(ScenOn(), TEXT("SCEN-SNEAK: s47.scen.Sneak is 1 as shipped"));
+	{
+		const double Creep = 1.9 * Pace, NaN = std::numeric_limits<double>::quiet_NaN();
+		const double Low = ScenSeen(1, false, Creep, true);
+		Check(FMath::IsNearlyEqual(Low, SightReach(1) / SightReach(0)) && Low > 0.5 && Low < 0.7 && ScenSeen(0, false, 0, true) == 1.0
+			&& ScenSeen(1, true, Creep, true) == 1.0 && ScenSeen(1, false, 2.0, true) == 1.0 && ScenSeen(1, false, NaN, true) == 1.0
+			&& ScenSeen(1, false, Creep, false) == 1.0 && ScenSeen(2, false, 0, true) == ScenSeenMin && ScenSeen(NaN, false, 0, true) == 1.0,
+			TEXT("SCEN-SNEAK: a scenario figure makes out a player crouched with the lamp off at a creep as the small ones' eyes do (SightReach, 0.6), never under half; standing, lit, faster than a creep, or s47.scen.Sneak 0: 1, as before"));
+		const double Heard = ScenHeard(1, Creep, true);
+		Check(FMath::IsNearlyEqual(Heard, StepReach(Creep, 1) / StepReach(Creep, 0)) && Heard < 0.5 && Heard >= ScenHeardMin && ScenHeard(0, 1.9, true) == 1.0
+			&& ScenHeard(1, Creep, false) == 1.0 && ScenHeard(1, 0, true) == 1.0,
+			TEXT("SCEN-SNEAK: and hears its feet as the shared ears do (StepReach, 0.4); standing still, standing up, or the rule off: as before"));
+		Check(ScenNearM(25, 1.0) == 25.0 && ScenNearM(25, NaN) == 25.0 && ScenNearM(25, Low) < 25.0 && ScenNearM(25, 0.01) == 25 * ScenHeardMin
+			&& ScenNoticeDt(0.1, 1.0) == 0.1 && ScenNoticeDt(0.1, Low) < 0.1 && ScenNoticeDt(0.1, Low) > 0.0,
+			TEXT("SCEN-SNEAK: a share of 1 leaves a scenario's distance and time to the bit; low and dark it notices nearer and later"));
+	}
+	// SNEAK-REST-20261204: s47.scen.SneakRest (A, B, D) ships on, and the feet's pace it reads is the player's own
+	{
+		FFeetPace F;
+		F.Step(FVector2D(0, 0), 0.1, true);
+		for (int32 I = 1; I <= 30; ++I) F.Step(FVector2D(0.095 * I, 0), 0.1, true);
+		const double Creep = F.Mps;
+		const double Gone = F.Step(FVector2D(5, 5), 0.1, false);
+		Check(RestOn() && FMath::Abs(Creep - 0.95) < 0.05 && ScenSeen(1, false, Creep, true) < 0.7 && FMath::IsFinite(Gone) && F.Was.X > 1e8,
+			*FString::Printf(TEXT("SNEAK-REST: s47.scen.SneakRest is 1 as shipped; a creep measures %.2f m/s, so a crouched dark player at it is made out at %.2f"), Creep, ScenSeen(1, false, Creep, true)));
 	}
 	Check(EyeDrop > 0.4 && EyeDrop < 0.8 && Pace > 0.3 && Pace < 0.8 && StepGain > 0.1 && StepGain < 0.6 && StepEvery < 0.8,
 		TEXT("low: the eye about sixty centimetres down, half pace, softer and shorter steps"));

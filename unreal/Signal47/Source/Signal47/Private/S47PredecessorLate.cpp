@@ -17,8 +17,10 @@
 // MinuteLine and RakedLine) have out in the world, and the rest of Reyes's trail after wagon 23:
 //   THE EMPTY POST      somebody in Caliche gone from their post (FS47Townsfolk): their place in town, where a telephone or a radio
 //                       goes on to nobody, and the station's receiver log of that night, which the printer at the rack runs off by
-//                       itself. Nobody gone between day 15 and 20, and nobody for a week: the night's events take somebody, in the
-//                       morning, while the player is at the station (FS47Townsfolk::Vanish).
+//                       itself. LATE-CASES (Tom 22 November, A6 (3): "nei"): nobody is made to go. Somebody goes only as the night's
+//                       events take them (FS47Townsfolk::Step) or from F10; nobody gone between day 15 and 20, no case. (The old
+//                       rule, s47.late.ForcedPost 1: nobody gone then and nobody for a week, the night took somebody, in the
+//                       morning, while the player was at the station, FS47Townsfolk::Vanish.)
 //   THE PRINTED MINUTE  the Socorro Sky Watch (FS47Visitors' van) sends the station its bulletin: something at ten to one on the third
 //                       night from the postmark, to be seen from the cairn. At that minute the receiver has a burst; the chart keeps
 //                       it, and the cairn has something too, for a day and a half.
@@ -96,21 +98,7 @@ void FS47Predecessor::StepLatePost(int32 Today,double Hour)
  const int32 Line=FS47FreeformCases::PostLine;
  const FString Who=LateAway();
  const auto* K=F.CaseFile().Get(Line);const bool bOpen=K&&K->bOpen;
- // Nobody gone in the third week and nobody for a week before it: the night's events take somebody from their post, found in the
- // morning, while the player is at the station and not on the street to see it.
- if(Who.IsEmpty()&&!bOpen&&LatePostDay==0&&Today>=PostFrom&&Today<=PostUntil&&Today-LateAwayDay>=AwayRest&&Hour>=8&&Hour<12&&F.Townsfolk&&F.RulesLive()&&M->Web&&M->Web->Area()==TEXT("saro"))
- {
-  const TArray<FString>& People=FS47Townsfolk::People();
-  if(People.IsEmpty())return;
-  const FString Pick=People[int32((uint32(F.Seed())>>3)+uint32(Today))%People.Num()];
-  if(F.Townsfolk->Vanish(Pick,FS47Townsfolk::WorksAt(Pick)))
-  {
-   LatePostDay=LateAwayDay=Today;
-   UE_LOG(LogTemp,Display,TEXT("S47: late: nobody gone from Caliche in the third week: the night took %s, day %d"),*Pick,Today);
-   M->RequestAutosave();
-  }
-  return;
- }
+ // LATE-CASES A6 (3): nobody is made to vanish from their post in Caliche without an event.
  const FS47EventPlace* P=!Who.IsEmpty()&&!bOpen&&F.EventPlaces?F.EventPlaces->Find(FS47Townsfolk::WorksAt(Who)):nullptr;
  const FString Sound=P&&P->Has(ES47PlaceTrait::Phone)?TEXT("phoneRing"):TEXT("radio_static");
  FVector Door=FVector::ZeroVector;
@@ -163,7 +151,7 @@ void FS47Predecessor::StepLateMinute(int32 Today)
    FVector Spot=FVector::ZeroVector;const bool bHere=F.EventPlaces->AtNow(P->Id,Spot);
    const double D=bHere?F.EventPlaces->DistanceFromPlayer(*P):-1;
    if(!bHere||D<0||D>CairnHear)return;
-   if(!bCairnHeard&&M->Audio){bCairnHeard=true;FS47Sound O;O.Gain=.5f;O.At=Spot+FVector(0,1.5,0);M->Audio->Sfx(TEXT("gust"),O);}
+   if(!bCairnHeard&&M->Audio){bCairnHeard=true;FS47Sound O;O.Gain=.5f;O.At=Spot+FVector(0,1.5,0);O.Dest=TEXT("outdoor");M->Audio->Sfx(TEXT("gust"),O); /* (INDOOR-QUIET-20261120) */}
    if(D<CairnReach&&!(M->World&&M->World->bDriving))LateKeep(Line,1,TEXT("Wind on the rise, whistling in the stacked stones of the cairn."));
   }
 }

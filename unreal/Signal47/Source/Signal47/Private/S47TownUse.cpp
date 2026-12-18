@@ -1,5 +1,13 @@
 #include "S47TownUse.h"
+#if WITH_EDITOR
+#include "S47TownLevel.h"
+#include "Engine/World.h"
+#endif
+#include "S47TownRemodel.h"
+#include "S47TrailCamera.h"
 #include "S47Album.h"
+#include "S47PhotoGaze.h"
+#include "S47Audio.h"
 #include "S47CalicheAccess.h"
 #include "S47EventPlaces.h"
 #include "S47Freeform.h"
@@ -14,12 +22,13 @@
 #include "S47Night.h"
 #include "S47OpenLand.h"
 #include "S47Places.h"
+#include "S47Predecessor.h"
 #include "S47RadioTips.h"
 #include "S47Outfit.h"
 #include "S47RoomDecor.h"
 #include "S47Three.h"
-#include "S47StoryDirector.h"
 #include "S47TownDay.h"
+#include "S47GearEdge.h"
 #include "S47Townsfolk.h"
 #include "S47Visitors.h"
 #include "S47UI.h"
@@ -53,7 +62,7 @@ namespace S47TownUseLocal
 			{ TEXT("cell"), 3, TEXT("For the flashlight, and the bench.") } };
 		return W;
 	}
-	// TOWN-SHOPS-20261114 (Tom: the feed store and the hardware merged, "kjøpe mest mulig i byen"): CALICHE FEED & HARDWARE. The field
+	// TOWN-SHOPS-20261114 (Tom: the feed store and the hardware merged, "kjøpe mest mulig i byen"): CALICHE FEED & SEED. The field
 	// supplies first (each about a week's use), then the truck's and the ranch's. Fuses and foil as at the gas station counter.
 	const TArray<FWare>& FeedWares()
 	{
@@ -72,7 +81,10 @@ namespace S47TownUseLocal
 			{ TEXT("rope"), 12, TEXT("Hook it to a fence post and crank. Gets a truck out of sand a lot quicker than a spade, and it lasts.") },
 			{ TEXT("wire"), 4, TEXT("Run it out from a trip camera and it'll catch what crosses a good thirty yards off.") },
 			{ TEXT("salt"), 3, TEXT("Set it out at a place on the land. In the morning, see what came to it.") },
-			{ TEXT("feed"), 6, TEXT("Range cubes: the same, and more comes to them.") } };
+			{ TEXT("feed"), 6, TEXT("Range cubes: the same, and more comes to them.") },
+			// TRAIL-CAM-20261114 (FS47TrailCamera): the game camera the deer hunters strap to a post, and its film. One camera to a customer.
+			{ TEXT("trail_camera"), 24, TEXT("A game camera in a steel box: 35 mm, a flash and an infrared trip. Strap it to a post out on the land, facing the way in, and it takes what walks past by night. Takes one roll of trail film a setting.") },
+			{ TEXT("trail_film"), 3, TEXT("Trail camera film: a twelve-exposure roll with a fresh pair of cells, good for three nights. Develop it like any film.") } };
 		return W;
 	}
 	const TArray<FWare>& SouvenirWares()
@@ -91,6 +103,16 @@ namespace S47TownUseLocal
 		TEXT("He drives you out in his own station wagon with the air on high. The fence where the rancher found the foil, he says (it is a fence). The arroyo where the bodies were laid out (it is an arroyo). The rock that was scorched (he has painted the scorch back on since)."),
 		TEXT("Two hours in the wagon, with a tape of his own voice playing the parts he gets tired of saying. Mostly fence lines and a cattle guard. He stops for a long time at a place where nothing is and says nothing, and that part is not on the tape."),
 		TEXT("He has a pointer from a schoolroom and uses it out the window. Most of it is the book's story, told well. At the turnaround he gets out and stands with his back to you, looking a long while at nothing in particular.") };
+	// TOWN-USE-20261123: following a player through the three counters (burned in).
+	bool WhoIsIn() { return true; }
+	bool Felt() { return true; }
+	// A paper sound of the game's own (no new recordings): the receipt, the slot.
+	void Paper(US47Main* M, const TCHAR* Name, float Gain)
+	{
+		if (!Felt() || !M || !M->Audio) return;
+		FS47Sound S; S.Gain = Gain; S.Rate = FMath::FRandRange(.95f, 1.05f);
+		M->Audio->Sfx(Name, S);
+	}
 	bool CleanWords(const FString& Said, FString& Bad)
 	{
 		FString Word;
@@ -119,7 +141,7 @@ FString FS47TownUse::HoursOf(const FString& Counter)
 FString FS47TownUse::TitleOf(const FString& Counter)
 {
 	// TOWN-SHOPS-20261114: the feed store took in the hardware; the old FEED & SEED is still painted over the dock, and the town calls it that.
-	return Counter == S47TownUseLocal::Radio ? TEXT("1420 AM") : Counter == S47TownUseLocal::Feed ? TEXT("CALICHE FEED & HARDWARE") : Counter == S47TownUseLocal::Souvenir ? TEXT("SOUVENIRS") : TEXT("");
+	return Counter == S47TownUseLocal::Radio ? TEXT("1420 AM") : Counter == S47TownUseLocal::Feed ? TEXT("CALICHE FEED & SEED / HARDWARE COUNTER") : Counter == S47TownUseLocal::Souvenir ? TEXT("SOUVENIRS") : TEXT("");
 }
 
 const TArray<FS47TownUse::FTourSite>& FS47TownUse::SaucerMap()
@@ -205,8 +227,12 @@ void FS47TownUse::Begin(const S47J::FObj& Saved)
 		}
 	}
 	if (!M || !IsValid(M->Web.Get())) return;
-	if (Scene.Get() != M->Web.Get()) { bBuilt = false; Props.Reset(); }
-	Scene = M->Web;
+	if (Scene.Get() != M->Web.Get())
+	{
+		if (Scene.IsValid()) SetPropsShown(false);
+		bBuilt = false; Props.Reset(); LureParts.Reset(); Spaceman.Reset(); PrintParts.Reset(); PrintWords.Reset();
+		Scene = M->Web;
+	}
 	if (Build()) SetPropsShown(true);
 }
 
@@ -221,9 +247,85 @@ void FS47TownUse::Step(double Dt)
 {
 	(void)Dt;
 	if (!M || !M->IsFreeform() || !IsValid(M->Web.Get())) return;
-	if (Scene.Get() != M->Web.Get()) { Scene = M->Web; bBuilt = false; Props.Reset(); LureParts.Reset(); Spaceman.Reset(); PrintParts.Reset(); }
+	if (Scene.Get() != M->Web.Get())
+	{
+		if (Scene.IsValid()) SetPropsShown(false);
+		bBuilt = false; Props.Reset(); LureParts.Reset(); Spaceman.Reset(); PrintParts.Reset(); PrintWords.Reset();
+		Scene = M->Web;
+	}
 	if (!bBuilt && Build()) SetPropsShown(true);
 	if (!bBuilt || !bLive || !M->Freeform) return;
+#if WITH_EDITOR
+	// One read-only sample per Web, after Enter has exposed the actual road. No camera or player movement.
+	if (InTown() && FParse::Param(FCommandLine::Get(), TEXT("Board955"))
+		&& FParse::Param(FCommandLine::Get(), TEXT("S47TickerLiveTest")) && FParse::Param(FCommandLine::Get(), TEXT("S47FreeformTest"))
+		&& FParse::Param(FCommandLine::Get(), TEXT("unattended")))
+	{
+		static TWeakObjectPtr<AS47Web> Measured;
+		AS47Web* W = Scene.Get();
+		if (W && W != Measured.Get())
+		{
+			Measured = W;
+			TOptional<double> X;
+			FVector Stand, Face, Anchor, Normal;
+			const FVector Center(802365., 202973., 594.2167);
+			const bool Bound = W->TownLevel && W->TownLevel->ReadRadioBoard(X) && X.IsSet() && FMath::Abs(X.GetValue()-3.65)<.00001
+				&& S47TownRemodel::Point(TEXT("radio"), TEXT("radio_board"), Stand, &Face)
+				&& S47TownRemodel::Anchor(TEXT("radio"), TEXT("radio_board"), Anchor, Normal)
+				&& S47Three::ToUE(Stand).Equals(Center+FVector(0,82,-150),.002)
+				&& S47Three::ToUE(Face).Equals(Center,.002) && S47Three::ToUE(Anchor).Equals(Center-FVector(0,0,1),.002)
+				&& Normal.Equals(FVector(0,0,1),.00001);
+			UStaticMeshComponent* Board = nullptr;
+			UTextRenderComponent* Lettering = nullptr;
+			int32 Boards = 0, Labels = 0;
+			TInlineComponentArray<UPrimitiveComponent*> Parts(W);
+			for (auto* P : Parts)
+			{
+				if (!IsValid(P) || !P->IsRegistered()) continue;
+				if (W->UsableAt(P)==TEXT("ff:town:radio")) { ++Boards; Board=Cast<UStaticMeshComponent>(P); }
+				if (auto* T=Cast<UTextRenderComponent>(P); T && T->Text.ToString()==TEXT("1420 AM\nTIPS & REQUESTS"))
+				{ ++Labels; Lettering=T; }
+			}
+			const auto Drawn = [W](UPrimitiveComponent* P)
+			{
+				return IsValid(P) && P->GetOwner()==W && !W->IsHidden() && P->IsVisible() && !P->bHiddenInGame && P->bRenderInMainPass;
+			};
+			const bool Solid = Boards==1 && Drawn(Board) && Board->GetStaticMesh() && Board->GetMaterial(0)
+				&& Board->GetComponentTransform().Equals(FTransform(FQuat::Identity,Center,FVector(.95,.03,.75)),.002)
+				&& Board->GetCollisionEnabled()==ECollisionEnabled::QueryOnly;
+			const bool Words = Labels==1 && Drawn(Lettering) && Lettering->GetComponentLocation().Equals(Center+FVector(0,2,20),.002)
+				&& Lettering->GetForwardVector().Equals(FVector(0,1,0),.00001) && Lettering->GetCollisionEnabled()==ECollisionEnabled::NoCollision;
+			auto Edge = [&](double Offset, bool Expected)
+			{
+				// Parallel rays at the midpoints of the gained and vacated 5 cm strips.
+				const FVector From=Center+FVector(Offset,82,0), To=Center+FVector(Offset,-5,0);
+				const FCollisionQueryParams Q(SCENE_QUERY_STAT(S47RadioBoard955),true);
+				FHitResult Use, Sight, Direct;
+				auto* World=W->GetWorld();
+				if (!World || !IsValid(M->Inter) || !Board) return false;
+				const bool Hit=World->LineTraceSingleByChannel(Use,From,To,ECC_GameTraceChannel1,Q);
+				const bool View=World->LineTraceSingleByChannel(Sight,From,To,ECC_Visibility,Q);
+				const bool OnBoard=Board->LineTraceComponent(Direct,From,To,Q);
+				const FString Pick=M->Inter->Pick(From,To-From);
+				UE_LOG(LogS47TownUse,Display,TEXT("ED955 edge=%.1f use=%s sight=%s direct=%d pick=%s"), Offset,
+					*GetNameSafe(Use.GetComponent()),*GetNameSafe(Sight.GetComponent()),int32(OnBoard),*Pick);
+				if (!Expected) return !Hit && !OnBoard && Sight.GetComponent()!=Board && Pick!=TEXT("ff:town:radio");
+				return Hit && View && OnBoard && Use.GetComponent()==Board && Sight.GetComponent()==Board
+					&& Pick==TEXT("ff:town:radio") && FMath::Abs(Use.Distance-80.5)<.1;
+			};
+			const bool Gained=Edge(45.,true), Vacated=Edge(-50.,false);
+			if (Bound && Solid && Words && Gained && Vacated)
+			{
+				UE_LOG(LogS47TownUse,Display,TEXT("ED955 PASS X=365 board=1 words=1 gained=1 vacated=1"));
+			}
+			else
+			{
+				UE_LOG(LogS47TownUse,Error,TEXT("ED955 FAIL bound=%d board=%d words=%d gained=%d vacated=%d"),
+					int32(Bound),int32(Solid),int32(Words),int32(Gained),int32(Vacated));
+			}
+		}
+	}
+#endif
 	WitnessIn -= Dt;
 	if (WitnessIn <= 0) { WitnessIn = 2; StepWitness(); }
 	StepThings();
@@ -357,14 +459,34 @@ FVector FS47TownUse::CounterPoint(const FString& Counter) const
 	// stand on the Feed & Seed's floor by the loading door, clear of its crates (CalicheAccess Feed: counter x 7981.6 to 7982.33, z
 	// 2195.4 to 2200.1); a card standing on the souvenir shop's own cash counter (Tools/calichestreet/souvenir/build_souvenir.py:
 	// CashCounterTop at Blender 1.80, -2.72, top 1.20 m; world x = 8025 + Blender y, z = 2064 + Blender x).
+	// TOWN-REMODEL-20261118: in a rebuilt building the board hangs where its contract has it (1420 AM: what the radio_board use spot
+	// looks at, on the reception's wall; the Feed & Seed: the price_board anchor by its counter).
+	{
+		FVector At, Face;
+		if (Counter == S47TownUseLocal::Radio && S47TownRemodel::Point(TEXT("radio"), TEXT("radio_board"), At, &Face)) return Face;
+		if (Counter == S47TownUseLocal::Feed && S47TownRemodel::Anchor(TEXT("feed"), TEXT("price_board"), At, Face)) return At;
+	}
 	if (Counter == S47TownUseLocal::Radio) return FVector(8027.30, 4.497 + 1.55, 2031.6);
 	if (Counter == S47TownUseLocal::Feed)
 	{
 		const double F = S47CalicheAccess::FloorAt(7983.9, 2198.6);
 		return FVector(7983.9, (FMath::IsFinite(F) ? F : 11.3256) + 1.38, 2198.6);
 	}
-	const double F = S47CalicheAccess::FloorAt(8021.6, 2065.2);
-	return FVector(8022.2, (FMath::IsFinite(F) ? F : 4.9528) + 1.2, 2064.5);
+	FVector ShopMove;
+	S47CalicheAccess::SouvenirOffset(M ? M->Web.Get() : nullptr, ShopMove);
+	const double F = S47CalicheAccess::FloorAt(8021.6, 2065.2 + ShopMove.Z);
+	return FVector(8022.2, (FMath::IsFinite(F) ? F : 4.9528) + 1.2, 2064.5) + ShopMove;
+}
+
+// The way a counter's board faces (three-space x, z): the old lobby's cork board west toward the door, the Feed & Seed's east; in a
+// rebuilt building (TOWN-REMODEL-20261118) out from the wall it hangs on, square to the building.
+static FVector2D S47TownUseBoardFacing(const FString& Counter)
+{
+	FVector At, Face;
+	FVector2D N = Counter == S47TownUseLocal::Radio ? FVector2D(-1, 0) : FVector2D(1, 0);
+	if (Counter == S47TownUseLocal::Radio && S47TownRemodel::Point(TEXT("radio"), TEXT("radio_board"), At, &Face)) N = FVector2D(At.X - Face.X, At.Z - Face.Z);
+	else if (Counter == S47TownUseLocal::Feed && S47TownRemodel::Anchor(TEXT("feed"), TEXT("price_board"), At, Face)) N = FVector2D(Face.X, Face.Z);
+	return FMath::Abs(N.Y) > FMath::Abs(N.X) ? FVector2D(0, N.Y < 0 ? -1 : 1) : FVector2D(N.X < 0 ? -1 : 1, 0);
 }
 
 bool FS47TownUse::Build()
@@ -373,6 +495,10 @@ bool FS47TownUse::Build()
 	if (bBuilt) return true;
 	if (!M || !IsValid(M->Web.Get()) || !IsValid(M->Inter)) return false;
 	AS47Web* W = M->Web.Get();
+	// TOWN-REMODEL-20261118: after S47CalicheAccess::Init of this world, whichever runs first: the boards hang where a rebuilt
+	// building's contract has them, and that is known only then. (A world whose town layer never starts: built anyway, after a while.)
+	if (!S47TownRemodel::InitDone(W) && ++RemodelWaits < 600) return false;
+	RemodelWaits = 0;
 	const int32 Root = W->Handle(TEXT("world.legs.road.area.group"));
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	UMaterialInterface* Lit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
@@ -409,18 +535,23 @@ bool FS47TownUse::Build()
 	// 1420 AM: a cork board on the lobby's east end wall, facing the door (west: Unreal yaw 180).
 	{
 		const FVector At = CounterPoint(Radio);
-		Part(TEXT("S47TownRadioBoard"), At, FVector(.03, .75, .95), 0x9a7a52, Radio);
-		Words(TEXT("S47TownRadioWords"), TEXT("1420 AM\nTIPS & REQUESTS"), At + FVector(-.02, .2, 0), 180, .085, Ink);
+		const FVector2D N = S47TownUseBoardFacing(Radio);
+		Part(TEXT("S47TownRadioBoard"), At, N.X != 0 ? FVector(.03, .75, .95) : FVector(.95, .75, .03), 0x9a7a52, Radio);
+		Words(TEXT("S47TownRadioWords"), TEXT("1420 AM\nTIPS & REQUESTS"), At + FVector(N.X * .02, .2, N.Y * .02), FMath::RadiansToDegrees(FMath::Atan2(N.Y, N.X)), .085, Ink);
 	}
 	// Feed & Seed: a post and a board on the floor between the counter and the front wall, readable from the door and the counter.
 	{
 		const FVector Board = CounterPoint(Feed);
 		Part(TEXT("S47TownFeedPost"), FVector(Board.X, Board.Y - .69, Board.Z), FVector(.06, 1.38, .06), 0x4a3b2c, Feed);
-		Part(TEXT("S47TownFeedBoard"), Board, FVector(.03, .45, .62), 0x2b2a27, Feed);
-		Words(TEXT("S47TownFeedWordsE"), TEXT("FEED & HARDWARE\nASK HERE"), Board + FVector(.02, 0, 0), 0, .068, Chalk);
-		Words(TEXT("S47TownFeedWordsW"), TEXT("FEED & HARDWARE\nASK HERE"), Board + FVector(-.02, 0, 0), 180, .068, Chalk);
+		const FVector2D N = S47TownUseBoardFacing(Feed);
+		const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(N.Y, N.X));
+		Part(TEXT("S47TownFeedBoard"), Board, N.X != 0 ? FVector(.03, .45, .62) : FVector(.62, .45, .03), 0x2b2a27, Feed);
+		Words(TEXT("S47TownFeedWordsE"), TEXT("FEED & SEED\nHARDWARE COUNTER"), Board + FVector(N.X * .02, 0, N.Y * .02), Yaw, .068, Chalk);
+		Words(TEXT("S47TownFeedWordsW"), TEXT("FEED & SEED\nHARDWARE COUNTER"), Board + FVector(-N.X * .02, 0, -N.Y * .02), Yaw + 180, .068, Chalk);
 	}
+	const bool bShopHere = !S47CalicheAccess::SouvenirRejected(W);
 	// Souvenirs: a card standing on the shop's own cash counter, toward the door and the window (west: Unreal yaw 180).
+	if (bShopHere)
 	{
 		const FVector Top = CounterPoint(Souvenir);
 		Part(TEXT("S47TownSouvenirSign"), FVector(Top.X, Top.Y + .19, Top.Z), FVector(.03, .36, .6), 0x2b2a27, Souvenir);
@@ -454,11 +585,18 @@ bool FS47TownUse::Build()
 	{
 		if (!Guard.IsValid() || !bLive || !M || !M->IsFreeform()) return FString();
 		const bool bOpen = OpenAt(Counter, Hour());
-		const FString Name = Counter == S47TownUseLocal::Radio ? TEXT("1420 AM / tips and requests") : Counter == S47TownUseLocal::Feed ? TEXT("Feed & Hardware / the counter") : TEXT("Souvenirs / the counter");
-		return bOpen ? Name : Name + TEXT(" (closed)");
+		const FString Name = Counter == S47TownUseLocal::Radio ? TEXT("1420 AM / tips and requests") : Counter == S47TownUseLocal::Feed ? TEXT("Feed & Seed / the hardware counter") : TEXT("Souvenirs / the counter");
+		// TOWN-USE-20261123 (s47.townuse.Felt): a call-back about a tip of yours waits on Earl's spike
+		const bool bNote = bOpen && Counter == S47TownUseLocal::Radio && S47TownUseLocal::Felt() && M->Freeform && M->Freeform->Tips && M->Freeform->Tips->NotesWaiting();
+		// (and after closing, while the souvenir man is still out front: knock)
+		static const FString Man(TEXT("souvenir_man"));
+		const bool bOutFront = !bOpen && Counter == S47TownUseLocal::Souvenir && S47TownUseLocal::WhoIsIn() && !(M->Freeform && M->Freeform->Townsfolk && M->Freeform->Townsfolk->Away(Man))
+			&& S47TownDay::SpotNow(Man) == TEXT("souv.evening");
+		return bOpen ? (bNote ? Name + TEXT(" / a note for you on the spike") : Name) : bOutFront ? Name + TEXT(" (closed: he is out front, knock)") : Name + TEXT(" (closed)");
 	};
 	for (const FString& Counter : { FString(Radio), FString(Feed), FString(Souvenir) })
 	{
+		if (!bShopHere && Counter == Souvenir) continue;
 		FS47Interactable I; I.Id = UseId(Counter); I.Range = 2.8;
 		if (const int32* Node = FirstNode.Find(Counter)) I.Object = W->ObjAt(*Node);
 		I.Label = [Label, Counter] { return Label(Counter); };
@@ -505,30 +643,36 @@ bool FS47TownUse::Build()
 		// Not on any one area's root: the truck is in every area.
 		Bit(TEXT("S47TownSpacemanBody"), Cyl, 0x8d918b, -1, Spaceman)->SetWorldScale3D(FVector(.035, .035, .07));
 		Bit(TEXT("S47TownSpacemanHead"), Ball, 0x8d918b, -1, Spaceman)->SetWorldScale3D(FVector(.05, .045, .055));
-		// The souvenir shop's window, inside the glass on the right as one looks in from the street (build_souvenir.py: window x -2.8
-		// to -.6, world z = 2064 + Blender x; the glass at world x 8020.24, the room from 8020.63): framed, black, three lights in it.
-		const double Floor = [] { const double Fl = S47CalicheAccess::FloorAt(8021.6, 2065.2); return FMath::IsFinite(Fl) ? Fl : 4.9528; }();
-		const auto Pane = [&](const FString& Name, const FVector& At, const FVector& Size, uint32 Hex)
+		if (bShopHere)
 		{
-			UStaticMeshComponent* C = Bit(Name, Cube, Hex, Root, PrintParts);
-			C->SetWorldLocation(S47Three::ToUE(At)); C->SetWorldScale3D(FVector(Size.X, Size.Z, Size.Y));
-		};
-		Pane(TEXT("S47TownPrintFrame"), FVector(8020.74, Floor + 1.75, 2062.95), FVector(.02, .30, .38), 0x3b2a1c);
-		Pane(TEXT("S47TownPrintPhoto"), FVector(8020.725, Floor + 1.75, 2062.95), FVector(.012, .24, .32), 0x09090b);
-		Pane(TEXT("S47TownPrintLight0"), FVector(8020.716, Floor + 1.80, 2062.87), FVector(.006, .026, .026), 0xf2efe4);
-		Pane(TEXT("S47TownPrintLight1"), FVector(8020.716, Floor + 1.82, 2062.95), FVector(.006, .03, .03), 0xf2efe4);
-		Pane(TEXT("S47TownPrintLight2"), FVector(8020.716, Floor + 1.78, 2063.04), FVector(.006, .022, .022), 0xf2efe4);
-		Pane(TEXT("S47TownPrintCard"), FVector(8020.73, Floor + 1.555, 2062.95), FVector(.01, .07, .34), 0xe9e2cc);
-		UTextRenderComponent* T = NewObject<UTextRenderComponent>(W, TEXT("S47TownPrintWords"));
-		T->SetMobility(EComponentMobility::Movable); T->SetupAttachment(W->GetRootComponent());
-		T->SetText(FText::FromString(TEXT("LIGHTS OVER THE FLATS\nTAKEN BY A SARO EMPLOYEE"))); T->SetWorldSize(1.9f); T->SetHorizontalAlignment(EHTA_Center); T->SetVerticalAlignment(EVRTA_TextCenter);
-		T->SetTextRenderColor(Ink); T->SetCollisionEnabled(ECollisionEnabled::NoCollision); T->SetCastShadow(false); T->RegisterComponent(); T->SetHiddenInGame(true);
-		T->SetWorldLocationAndRotation(S47Three::ToUE(FVector(8020.72, Floor + 1.555, 2062.95)), FRotator(0, 180, 0));
-		W->AdoptNode(T, Root, T->GetName());
-		PrintWords = T;
+			// The souvenir shop's window, inside the glass on the right as one looks in from the street (build_souvenir.py: window x -2.8
+			// to -.6, world z = 2064 + Blender x; the glass at world x 8020.24, the room from 8020.63): framed, black, three lights in it.
+			FVector ShopMove;
+			S47CalicheAccess::SouvenirOffset(W, ShopMove);
+			const double Fl = S47CalicheAccess::FloorAt(8021.6, 2065.2 + ShopMove.Z);
+			const double Floor = FMath::IsFinite(Fl) ? Fl : 4.9528;
+			const auto Pane = [&](const FString& Name, const FVector& At, const FVector& Size, uint32 Hex)
+			{
+				UStaticMeshComponent* C = Bit(Name, Cube, Hex, Root, PrintParts);
+				C->SetWorldLocation(S47Three::ToUE(At + ShopMove)); C->SetWorldScale3D(FVector(Size.X, Size.Z, Size.Y));
+			};
+			Pane(TEXT("S47TownPrintFrame"), FVector(8020.74, Floor + 1.75, 2062.95), FVector(.02, .30, .38), 0x3b2a1c);
+			Pane(TEXT("S47TownPrintPhoto"), FVector(8020.725, Floor + 1.75, 2062.95), FVector(.012, .24, .32), 0x09090b);
+			Pane(TEXT("S47TownPrintLight0"), FVector(8020.716, Floor + 1.80, 2062.87), FVector(.006, .026, .026), 0xf2efe4);
+			Pane(TEXT("S47TownPrintLight1"), FVector(8020.716, Floor + 1.82, 2062.95), FVector(.006, .03, .03), 0xf2efe4);
+			Pane(TEXT("S47TownPrintLight2"), FVector(8020.716, Floor + 1.78, 2063.04), FVector(.006, .022, .022), 0xf2efe4);
+			Pane(TEXT("S47TownPrintCard"), FVector(8020.73, Floor + 1.555, 2062.95), FVector(.01, .07, .34), 0xe9e2cc);
+			UTextRenderComponent* T = NewObject<UTextRenderComponent>(W, TEXT("S47TownPrintWords"));
+			T->SetMobility(EComponentMobility::Movable); T->SetupAttachment(W->GetRootComponent());
+			T->SetText(FText::FromString(TEXT("LIGHTS OVER THE FLATS\nTAKEN BY A SARO EMPLOYEE"))); T->SetWorldSize(1.9f); T->SetHorizontalAlignment(EHTA_Center); T->SetVerticalAlignment(EVRTA_TextCenter);
+			T->SetTextRenderColor(Ink); T->SetCollisionEnabled(ECollisionEnabled::NoCollision); T->SetCastShadow(false); T->RegisterComponent(); T->SetHiddenInGame(true);
+			T->SetWorldLocationAndRotation(S47Three::ToUE(FVector(8020.72, Floor + 1.555, 2062.95) + ShopMove), FRotator(0, 180, 0));
+			W->AdoptNode(T, Root, T->GetName());
+			PrintWords = T;
+		}
 	}
 	bBuilt = true;
-	UE_LOG(LogS47TownUse, Display, TEXT("S47: town counters ready: 1420 AM lobby board, Feed & Seed stand, souvenir counter (%d parts)"), Props.Num());
+	UE_LOG(LogS47TownUse, Display, TEXT("S47: town counters ready: 1420 AM lobby board, Feed & Seed stand%s (%d parts)"), bShopHere ? TEXT(", souvenir counter") : TEXT(""), Props.Num());
 	return true;
 }
 
@@ -555,13 +699,20 @@ void FS47TownUse::BasketRows(const FString& Counter, const TArray<FWare>& Wares,
 {
 	if (BasketAt != Counter) { Basket.Reset(); BasketAt = Counter; }
 	int32 Total = 0, Items = 0;
-	for (const auto& Pair : Basket) Items += Pair.Value;
+	// PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand): parts and the small things used by hand go in the pouch; only the rest is a parcel
+	const bool bSplit = S47PartsAtHand::On();
+	for (const auto& Pair : Basket) if (!S47PartsAtHand::CounterToPouch(Pair.Key)) Items += Pair.Value;
 	// M7 (Tom, 9 November): a parcel is what the truck's rack takes (FS47Outfit: eight items, twenty with the bed rack)
 	const int32 Room = M->Freeform->Field ? M->Freeform->Field->ParcelRoom() : FS47Outfit::StockLoad;
+	bool bHeldBack = false;
 	for (const FWare& Ware : Wares)
 	{
 		const FString Id = Ware.Id;
+		// GEAR-EDGE-20261124 (s47.loop.KitFromWeek2): the trail camera and its film, plaster, jars and flagging from day 8
+		if (S47GearEdge::HeldBack(Id, M->Freeform->Day())) { bHeldBack = true; Basket.Remove(Id); continue; }
 		const int32 Count = Basket.FindRef(Id), Have = M->Freeform->InventoryCount(Id), Units = FS47FreeformWorld::SupplyUnits(Id);
+		// TRAIL-CAM-20261114: one trail camera owned at a time
+		const int32 Most = Id == TEXT("trail_camera") ? FS47TrailCamera::MostOwned : 99;
 		Total += Count * Ware.Price;
 		// TOWN-SHOPS-20261114: a carton of jars is six jars in the stock, a bag of plaster two casts
 		const FString HaveWords = Id == TEXT("jar") ? FString::Printf(TEXT("At SARO: %d empty jars."), Have) : Id == TEXT("plaster") ? FString::Printf(TEXT("At SARO: plaster for %d casts."), Have) : Id == TEXT("bags") ? FString::Printf(TEXT("At SARO: %d bags."), Have) : FString::Printf(TEXT("At SARO: %d."), Have);
@@ -569,11 +720,13 @@ void FS47TownUse::BasketRows(const FString& Counter, const TArray<FWare>& Wares,
 			S47Kit::Col({ S47Kit::Text(FString::Printf(TEXT("%s / $%d"), *FS47FreeformWorld::SupplyTitle(Id), Ware.Price)), S47Kit::Small(FString::Printf(TEXT("%s %s"), Ware.For, *HaveWords)) }, 2.f),
 			S47Kit::Row({ S47Kit::Button(TEXT("-"), [this, Id, Reopen] { if (int32* N = Basket.Find(Id)) { if (--*N <= 0) Basket.Remove(Id); } Reopen(); }, false, Count > 0),
 				S47Kit::Text(FString::Printf(TEXT("  %d  "), Count)),
-				S47Kit::Button(TEXT("+"), [this, Id, Reopen] { int32& N = Basket.FindOrAdd(Id); N = FMath::Min(N + 1, 9); Reopen(); }, false, Count < 9 && Have + (Count + 1) * Units <= 99 && Items < Room) }),
+				S47Kit::Button(TEXT("+"), [this, Id, Reopen] { int32& N = Basket.FindOrAdd(Id); N = FMath::Min(N + 1, 9); Reopen(); }, false, Count < 9 && Have + (Count + 1) * Units <= Most && (Items < Room || S47PartsAtHand::CounterToPouch(Id))) }),
 			.72f, .28f));
 	}
+	if (bHeldBack) Rows.Add(S47Kit::Small(FString::Printf(TEXT("Sample jars, plaster, flagging and the trail camera come in on the truck from Socorro: on the shelf from day %d."), S47GearEdge::Week2Day)));
 	if (Items >= Room) Rows.Add(S47Kit::Small(FString::Printf(TEXT("That is all the truck's rack takes in one parcel: %d items.%s"), Room, Room < FS47Outfit::RackLoad ? TEXT(" A bed rack (OPS stores list) takes more.") : TEXT(""))));
-	const bool bHands = M->Freeform->Field && M->Freeform->Field->ParcelStage() == 0;
+	const bool bHands = (M->Freeform->Field && M->Freeform->Field->ParcelStage() == 0) || (bSplit && Items == 0); // (PARTS-AT-HAND: no parcel asked)
+	if (bSplit) Rows.Add(S47Kit::Small(TEXT("Parts and the small things used by hand go straight in your pouch as you pay; the rest makes one parcel.")));
 	if (!bHands) Rows.Add(S47Kit::Small(TEXT("You already have a parcel out. Load it in the truck or unpack it at SARO's receiving table first; one parcel at a time.")));
 	Rows.Add(S47Kit::Button(Total > 0 ? FString::Printf(TEXT("Pay $%d and take the parcel / budget $%d"), Total, M->Freeform->Budget()) : FString(TEXT("Nothing in the basket")),
 		[this, Counter, Wares] { if (Pay(Counter, Wares) && M && M->UI) M->UI->Close(); }, true, Total > 0 && bHands && M->Freeform->Budget() >= Total));
@@ -590,21 +743,33 @@ bool FS47TownUse::Pay(const FString& Counter, const TArray<FWare>& Wares)
 		Total += Ware->Price * Pair.Value;
 	}
 	FS47FreeformWorld& Field = *M->Freeform->Field;
+	// PARTS-AT-HAND-20261124 (s47.loop.PartsAtHand): what is used by hand goes in the pouch as it is paid for; the rest is the parcel
+	const bool bSplit = S47PartsAtHand::On();
+	TMap<FString, int32> ToPouch, Parcel;
+	for (const auto& Pair : Basket) (S47PartsAtHand::CounterToPouch(Pair.Key) ? ToPouch : Parcel).Add(Pair.Key, Pair.Value);
 	int32 Items = 0;
-	for (const auto& Pair : Basket) Items += Pair.Value;
+	for (const auto& Pair : Parcel) Items += Pair.Value;
 	if (Items > Field.ParcelRoom()) { if (M->UI) M->UI->Toast(FString::Printf(TEXT("The truck's rack takes %d items in one parcel."), Field.ParcelRoom()), 4); return false; }
-	if (Field.ParcelStage() != 0 || (M->World && M->World->bDriving)) { if (M->UI) M->UI->Toast(TEXT("One parcel at a time: load or unpack the one you have first."), 4); return false; }
+	if ((!Parcel.IsEmpty() && Field.ParcelStage() != 0) || (M->World && M->World->bDriving)) { if (M->UI) M->UI->Toast(TEXT("One parcel at a time: load or unpack the one you have first."), 4); return false; }
+	for (const auto& Pair : ToPouch) if (Field.InventoryCount(Pair.Key) + Pair.Value * FS47FreeformWorld::SupplyUnits(Pair.Key) > 99) { if (M->UI) M->UI->Toast(TEXT("Your pouch and SARO's stores already hold 99 of that supply, the limit."), 4); return false; }
 	if (!M->Freeform->Spend(Total)) { if (M->UI) M->UI->Toast(M->Freeform->FeedbackText(), 4); return false; }
-	const FString Where = Counter == S47TownUseLocal::Radio ? TEXT("1420 AM") : Counter == S47TownUseLocal::Feed ? TEXT("the Feed & Hardware") : TEXT("the souvenir shop");
-	if (!Field.TakePostedParcel(Basket, CounterPoint(Counter), FString::Printf(TEXT("Parcel from %s carried. Load it in the truck, then unpack it at SARO's GARAGE RECEIVING table into stock."), *Where)))
+	const FString Where = Counter == S47TownUseLocal::Radio ? TEXT("1420 AM") : Counter == S47TownUseLocal::Feed ? TEXT("the Feed & Seed") : TEXT("the souvenir shop");
+	if (!Parcel.IsEmpty() && !Field.TakePostedParcel(Parcel, CounterPoint(Counter), bSplit ? FString::Printf(TEXT("Parcel from %s carried. Load it in the truck, or open it anywhere from parcel handling."), *Where)
+		: FString::Printf(TEXT("Parcel from %s carried. Load it in the truck, then unpack it at SARO's GARAGE RECEIVING table into stock."), *Where)))
 	{
 		// Handed back in cash: a refund is not earnings, and never goes to the requisition (FS47FreeformSession::Refund).
 		M->Freeform->Refund(Total);
 		if (M->UI) M->UI->Toast(TEXT("The parcel could not be handed over here. Nothing was charged."), 4);
 		return false;
 	}
-	UE_LOG(LogS47TownUse, Display, TEXT("S47: town: paid $%d at %s for %d kinds of supply"), Total, *Counter, Basket.Num());
-	if (M->UI) M->UI->Toast(FString::Printf(TEXT("Paid $%d. The parcel is in your hands: load it in the truck and unpack it at SARO."), Total), 5);
+	TArray<FString> InPouch;
+	for (const auto& Pair : ToPouch) { Field.AddItem(Pair.Key, Pair.Value * FS47FreeformWorld::SupplyUnits(Pair.Key)); InPouch.Add(FString::Printf(TEXT("%d x %s"), Pair.Value, *FS47FreeformWorld::SupplyTitle(Pair.Key))); }
+	UE_LOG(LogS47TownUse, Display, TEXT("S47: town: paid $%d at %s for %d kinds of supply (%d into the pouch)"), Total, *Counter, Basket.Num(), ToPouch.Num());
+	if (M->UI) M->UI->Toast(!bSplit ? FString::Printf(TEXT("Paid $%d. The parcel is in your hands: load it in the truck and unpack it at SARO."), Total)
+		: Parcel.IsEmpty() ? FString::Printf(TEXT("Paid $%d. In your pouch: %s."), Total, *FString::Join(InPouch, TEXT(", ")))
+		: InPouch.IsEmpty() ? FString::Printf(TEXT("Paid $%d. The parcel is in your hands: load it in the truck, or open it anywhere."), Total)
+		: FString::Printf(TEXT("Paid $%d. In your pouch: %s. The rest is in a parcel in your hands."), Total, *FString::Join(InPouch, TEXT(", "))), 5);
+	S47TownUseLocal::Paper(M, TEXT("paper1"), .5f); // TOWN-USE-20261123: the receipt torn out of the book
 	Basket.Reset();
 	M->RequestAutosave();
 	return true;
@@ -612,14 +777,17 @@ bool FS47TownUse::Pay(const FString& Counter, const TArray<FWare>& Wares)
 
 // ---------- 1420 AM ----------
 
-FString FS47TownUse::TipRows(TArray<TSharedRef<SWidget>>& Rows, bool bPhone)
+FString FS47TownUse::TipRows(TArray<TSharedRef<SWidget>>& Rows, bool bPhone, bool bTape)
 {
 	FS47FreeformSession& F = *M->Freeform;
 	FS47RadioTips* Tips = F.Tips.Get();
 	if (!Tips) return FString();
 	const FString Notes = Tips->TakeNotes();
 	// Earl's words in double quotes, the caller's in single ones inside them (critics, round 3: no quotes inside quotes of the same kind).
-	if (!Notes.IsEmpty()) Rows.Add(S47Kit::Paper(bPhone ? TEXT("Before you can get a word in, Earl says: \"") + Notes.Replace(TEXT("\n\n"), TEXT(" And another. ")) + TEXT("\"") : TEXT("A note on the spike with your name on it:\n\n") + Notes + TEXT("\n\nE.")));
+	// (TOWN-USE-20261123: on his machine, what he left for SARO is a second message on the tape)
+	if (!Notes.IsEmpty()) Rows.Add(S47Kit::Paper(bTape ? TEXT("Before the tone, a second message, taped for SARO in the same voice: \"") + Notes.Replace(TEXT("\n\n"), TEXT(" And another. ")) + TEXT("\"")
+		: bPhone ? TEXT("Before you can get a word in, Earl says: \"") + Notes.Replace(TEXT("\n\n"), TEXT(" And another. ")) + TEXT("\"") : TEXT("A note on the spike with your name on it:\n\n") + Notes + TEXT("\n\nE.")));
+	if (!Notes.IsEmpty() && !bPhone) S47TownUseLocal::Paper(M, TEXT("paper0"), .4f);
 	Rows.Add(S47Kit::Section(TEXT("A TIP FOR THE AIR"), TEXT("one a day")));
 	// What the player can tell of: places found on the land, and places where something went on in the last three nights.
 	TArray<TPair<FString, FString>> Can;
@@ -635,10 +803,11 @@ FString FS47TownUse::TipRows(TArray<TSharedRef<SWidget>>& Rows, bool bPhone)
 		for (int32 I = 0; I < FMath::Min(Can.Num(), 8); ++I)
 		{
 			const FString Id = Can[I].Key, Title = Can[I].Value;
-			Rows.Add(S47Kit::Button(FString::Printf(TEXT("Something going on out by %s"), *Title), [this, Id, Title, bPhone]
+			Rows.Add(S47Kit::Button(FString::Printf(TEXT("Something going on out by %s"), *Title), [this, Id, Title, bPhone, bTape]
 			{
 				if (!M || !M->Freeform || !M->Freeform->Tips || !M->Freeform->Tips->Give(Id)) return;
-				if (M->UI) { M->UI->Close(); M->UI->Toast(bPhone ? TEXT("\"Got it. Tonight, if the phones let me.\" Earl hangs up first.") : TEXT("Into the slot. Earl reads them out at night, on 1420."), 5); }
+				if (M->UI) { M->UI->Close(); M->UI->Toast(bTape ? TEXT("On Earl's tape, after the tone. He plays the tape back before the show and reads what is on it on 1420.") : bPhone ? TEXT("\"Got it. Tonight, if the phones let me.\" Earl hangs up first.") : TEXT("Into the slot. Earl reads them out at night, on 1420."), 5); }
+				S47TownUseLocal::Paper(M, bPhone ? TEXT("click") : TEXT("paper0"), bPhone ? .35f : .45f); // TOWN-USE-20261123: the slot, or the receiver put down
 			}));
 		}
 	}
@@ -662,15 +831,28 @@ void FS47TownUse::OpenRadio(bool bPhone)
 		M->UI->Open(S47Kit::Shell(M->UI, TEXT("1420 AM / LOBBY"), S47Kit::Col(Rows), 760));
 		return;
 	}
-	Rows.Add(S47Kit::Paper(bPhone ? TEXT("The request line rings a long time. Then Earl, eating something: \"Fourteen-twenty, you're on. No, you're not. Go ahead.\"")
-		: TEXT("1420 AM. A cork board by the studio glass: lost dogs, a hay baler for sale, the church supper. A slot in a box marked TIPS & REQUESTS, and a card: USED RADIO PARTS & BATTERIES, ASK EARL.")));
+	// TOWN-USE-20261123 (s47.townuse.WhoIsIn): who is at 1420 now, by Earl's own day (S47TownDay::EarlIn: in the studio's chair); with
+	// no day running, Earl at any hour as before. Away from it the request line is his machine, the lobby's studio dark.
+	bool bEarl = true;
+	if (WhoIsIn()) { bool bIn = false; if (S47TownDay::EarlIn(bIn)) bEarl = bIn; }
+	const bool bTape = bPhone && !bEarl;
+	Rows.Add(S47Kit::Paper(bTape ? FString::Printf(TEXT("The request line rings four times and a machine picks up: Earl's own voice, taped, the board humming under it. \"Fourteen-twenty. The Night Line's on at %s. Leave your tip after the tone and I'll read it on the air.\""), S47TownDay::EarlNightLine() ? TEXT("eight") : TEXT("midnight"))
+		: bPhone ? FString(TEXT("The request line rings a long time. Then Earl, eating something: \"Fourteen-twenty, you're on. No, you're not. Go ahead.\""))
+		: FString(TEXT("1420 AM. A cork board by the studio glass: lost dogs, a hay baler for sale, the church supper. A slot in a box marked TIPS & REQUESTS, and a card: USED RADIO PARTS & BATTERIES, ASK EARL."))));
+	if (!bPhone && WhoIsIn())
+		Rows.Add(S47Kit::Text(bEarl ? TEXT("Through the studio glass Earl, headphones on, lifts two fingers off the board without looking up. A record is going round.")
+			: TEXT("The studio is dark behind the glass, his chair pushed in. The parts shelf is on the honor system: a coffee can on it, PAY HERE. E.")));
 	// CHAIN-5B-20261109: on the request line at night, once a night, what a caller told Earl about tonight (FS47Happenings::WordOfTonight).
-	if (bPhone && M->Freeform->Happenings) { const FString Word = M->Freeform->Happenings->WordOfTonight(TEXT("earl")); if (!Word.IsEmpty()) Rows.Add(S47Kit::Paper(Word)); }
-	TipRows(Rows, bPhone);
+	// (TOWN-USE-20261123: Earl's own word, so only from Earl: never from the tape)
+	if (bPhone && !bTape && M->Freeform->Happenings) { const FString Word = M->Freeform->Happenings->WordOfTonight(TEXT("earl")); if (!Word.IsEmpty()) Rows.Add(S47Kit::Paper(Word)); }
+	if (bTape) S47TownUseLocal::Paper(M, TEXT("click"), .3f); // the machine picking up
+	TipRows(Rows, bPhone, bTape);
 	if (!bPhone)
 	{
 		Rows.Add(S47Kit::Section(TEXT("USED RADIO PARTS AND BATTERIES")));
 		BasketRows(Radio, RadioWares(), Rows, [this] { OpenRadio(false); });
+		// SARO-WALLS-20261127 (s47.saro.WallFinds): the night line's card from the lobby's stack, for a wall at SARO
+		if (M->Freeform->Decor) M->Freeform->Decor->ShopRows(Radio, Rows, [this] { OpenRadio(false); });
 	}
 	Rows.Add(S47Kit::Button(bPhone ? TEXT("Hang up") : TEXT("Leave"), [this] { if (M && M->UI) M->UI->Close(); }));
 	M->UI->Open(S47Kit::Shell(M->UI, bPhone ? TEXT("1420 AM / REQUEST LINE") : TEXT("1420 AM / LOBBY"), S47Kit::Col(Rows), 860));
@@ -685,19 +867,21 @@ void FS47TownUse::OpenFeed()
 	TArray<TSharedRef<SWidget>> Rows;
 	if (!OpenAt(Feed, Hour()))
 	{
-		Rows.Add(S47Kit::Paper(FString::Printf(TEXT("CALICHE FEED & HARDWARE. Nobody behind the counter. The hours are painted on the door: %s. Under them, in chalk: RING THE BELL IN CALVING."), *HoursOf(Feed).ToUpper())));
+		Rows.Add(S47Kit::Paper(FString::Printf(TEXT("CALICHE FEED & SEED. Nobody behind the counter. The hours are painted on the door: %s. Under them, in chalk: RING THE BELL IN CALVING."), *HoursOf(Feed).ToUpper())));
 		M->UI->Open(S47Kit::Shell(M->UI, TitleOf(Feed), S47Kit::Col(Rows), 760));
 		return;
 	}
-	Rows.Add(S47Kit::Paper(TEXT("CALICHE FEED & HARDWARE. FEED & SEED is still painted over the dock; the hardware came in from the closed store on the Plaza. Range cubes on a pallet, salt blocks stacked like bricks, rolls of wire, canning jars by the case, a pegboard of gloves and flagging, sacks of plaster by the door. The man behind the counter writes every sale in a receipt book with a carpenter's pencil and asks after the weather out your way.")));
+	Rows.Add(S47Kit::Paper(TEXT("CALICHE FEED & SEED, painted over the dock as it always was; the hardware counter came in from the closed store on the Plaza. Range cubes on a pallet, salt blocks stacked like bricks, rolls of wire, canning jars by the case, a pegboard of gloves and flagging, sacks of plaster by the door. The man behind the counter writes every sale in a receipt book with a carpenter's pencil and asks after the weather out your way.")));
 	// NPC-DAY-FOLLOW-20261109: Eloy Baca's noon in town (S47TownDay::EloyAt), unless he is gone or it is a Story night.
-	if (M->Freeform->Visitors && !M->Freeform->Visitors->BacaGone() && !FS47StoryDirector::Of(M) && S47TownDay::EloyAt(Hour()) == TEXT("feed"))
+	if (M->Freeform->Visitors && !M->Freeform->Visitors->BacaGone() && S47TownDay::EloyAt(Hour()) == TEXT("feed"))
 	{
 		Rows.Add(S47Kit::Text(TEXT("An old man in a pressed shirt at the end of the counter, a sack of range cubes on his shoulder, arguing the price. Eloy Baca, from under the east rim.")));
 		const TSharedPtr<FS47Visitors> Visitors = M->Freeform->Visitors;
 		Rows.Add(S47Kit::Button(TEXT("Walk out with Eloy Baca"), [Visitors] { if (Visitors) Visitors->OpenBaca(true); }));
 	}
 	BasketRows(Feed, FeedWares(), Rows, [this] { OpenFeed(); });
+	// ROOM-DECOR-20261106-03 (s47.room.Decor): the comet poster by the register, for a frame at SARO
+	if (M->Freeform->Decor) M->Freeform->Decor->ShopRows(Feed, Rows, [this] { OpenFeed(); });
 	Rows.Add(S47Kit::Small(TEXT("He sells spades, jacks and lug wrenches too. SARO's set rides behind your seat already. A lantern takes the same cells.")));
 	Rows.Add(S47Kit::Button(TEXT("Leave"), [this] { if (M && M->UI) M->UI->Close(); }));
 	M->UI->Open(S47Kit::Shell(M->UI, TitleOf(Feed), S47Kit::Col(Rows), 900));
@@ -796,7 +980,7 @@ void FS47TownUse::SellRows(TArray<TSharedRef<SWidget>>& Rows)
 		if (F.Director) for (const auto& O : F.Director->Observations()) bRecord |= O.PhotoId == S.Id;
 		FOffer O; O.Id = S.Id; O.Pay = PrintValue(S, bRecord, O.Why);
 		if (O.Pay <= 0) continue;
-		O.Caption = (S.Place.IsEmpty() ? FString() : S.Place + TEXT(": ")) + S.Text;
+		O.Caption = (S.Place.IsEmpty() ? FString() : S.Place + TEXT(": ")) + S47PhotoGaze::PrintCaption(S);
 		Offers.Add(O);
 	}
 	Offers.Sort([](const FOffer& A, const FOffer& B) { return A.Pay > B.Pay; });
@@ -815,17 +999,31 @@ void FS47TownUse::OpenSouvenir()
 	if (!M || !M->UI || !M->Freeform) return;
 	FS47FreeformSession& F = *M->Freeform;
 	TArray<TSharedRef<SWidget>> Rows;
-	if (!OpenAt(Souvenir, Hour()))
+	const bool bGone = F.Townsfolk && F.Townsfolk->Away(TEXT("souvenir_man"));
+	// TOWN-USE-20261123 (s47.townuse.WhoIsIn): where his own day has him (S47TownDay). After closing, while he is still out front with a
+	// smoke (CALICHE-HOMELIFE's souv.evening), the card's OR KNOCK lets you in; later, knocking is heard up the street.
+	const FString Spot = WhoIsIn() && !bGone ? S47TownDay::SpotNow(TEXT("souvenir_man")) : FString();
+	const bool bAfter = !OpenAt(Souvenir, Hour()) && Spot == TEXT("souv.evening");
+	if (!OpenAt(Souvenir, Hour()) && !bAfter)
 	{
 		Rows.Add(S47Kit::Paper(FString::Printf(TEXT("SAUCER CRASH 1947. CLOSED. The hours on the card in the door: %s. Under them, in pen: OR KNOCK."), *HoursOf(Souvenir).ToUpper())));
+		if (Spot.StartsWith(TEXT("sleep.")))
+			Rows.Add(S47Kit::Text(TEXT("You knock anyway. Nothing. Whoever wrote OR KNOCK is home in bed.")));
+		else if (Spot.StartsWith(TEXT("home.")) && Hour() >= 12)
+			Rows.Add(S47Kit::Text(TEXT("You knock anyway. Up the street a porch light comes on at the third house on the east side, and a man in a hat looks out a long while. Then the light goes off again.")));
+		else if (Spot.StartsWith(TEXT("home.")))
+			Rows.Add(S47Kit::Text(TEXT("You knock anyway. Nobody yet. The clock over the register, through the glass, says it is not ten.")));
 		M->UI->Open(S47Kit::Shell(M->UI, TEXT("SAUCER CRASH 1947"), S47Kit::Col(Rows), 760));
 		return;
 	}
-	const bool bGone = F.Townsfolk && F.Townsfolk->Away(TEXT("souvenir_man"));
 	Rows.Add(S47Kit::Paper(bGone ? TEXT("SAUCER CRASH 1947. Postcards on a wire rack, rubber spacemen in a bin, a hand-drawn map under the glass. His hat is on its hook behind the counter, and he is not under it.")
+		: bAfter ? TEXT("SAUCER CRASH 1947. He was out front with a smoke and lets you in himself: \"For the dishes, five minutes.\" He puts the light on behind the counter and keeps his hat on.")
+		: Spot == TEXT("souv.stoop") ? TEXT("SAUCER CRASH 1947. Postcards on a wire rack, rubber spacemen in a bin, a hand-drawn map under the glass. The bell over the door goes, and the man from the stoop comes in after you, pinching out his cigarette, in the same hat.")
 		: TEXT("SAUCER CRASH 1947. Postcards on a wire rack, rubber spacemen in a bin, a hand-drawn map under the glass. The man from the stoop is behind the counter in the daytime, in the same hat.")));
 	// His one thing today, or who minds the register while he is gone (S47Townsfolk).
 	if (F.Townsfolk) { const FString Said = F.Townsfolk->CounterLine(TEXT("souvenir_man")); if (!Said.IsEmpty()) Rows.Add(S47Kit::Text(Said)); }
+	// ROOM6-FREEFORM-20261122 (A9, s47.motel.Room6): after night 21, the key Reyes left on this counter, until it is taken.
+	if (F.Predecessor) F.Predecessor->Room6ShopRows(Rows, bGone, [this] { OpenSouvenir(); });
 	// The map of saucer sites: once.
 	if (!bMap)
 		Rows.Add(S47Kit::Two(S47Kit::Small(TEXT("A map of the saucer sites, drawn by hand. Some of them are out there. He will not say which.")),
@@ -845,6 +1043,8 @@ void FS47TownUse::OpenSouvenir()
 		S47Kit::Button(TEXT("Five postcards / $1"), [this] { if (M->Freeform->Spend(1)) { Postcards += 5; Note(TEXT("postcard")); M->RequestAutosave(); } OpenSouvenir(); }, false, F.Budget() >= 1), .7f, .3f));
 	Rows.Add(S47Kit::Two(S47Kit::Small(Seen(TEXT("spaceman")) ? TEXT("The rubber spaceman rides on your dash now, by the compass. People notice.") : TEXT("A rubber spaceman with a suction cup, gray, big eyes. For the dash.")),
 		S47Kit::Button(TEXT("A rubber spaceman / $3"), [this] { if (M->Freeform->Spend(3)) Note(TEXT("spaceman")); OpenSouvenir(); }, false, !Seen(TEXT("spaceman")) && F.Budget() >= 3), .7f, .3f));
+	// ROOM-DECOR-20261106-03 (s47.room.Decor): the Plaza's one-sheets for the frames at SARO, and a nodding spaceman for its shelf
+	if (F.Decor) F.Decor->ShopRows(Souvenir, Rows, [this] { OpenSouvenir(); });
 	Rows.Add(S47Kit::Section(TEXT("FILM")));
 	BasketRows(Souvenir, SouvenirWares(), Rows, [this] { OpenSouvenir(); });
 	SellRows(Rows);
@@ -1001,7 +1201,7 @@ bool FS47TownUse::SelfTest(TArray<FString>& Lines)
 	using namespace S47TownUseLocal;
 	bool bAll = true;
 	const auto Check = [&](bool bOk, const FString& What) { bAll &= bOk; Lines.Add(FString(bOk ? TEXT("PASS ") : TEXT("FAIL ")) + TEXT("town use: ") + What); };
-	Check(TitleOf(Feed) == TEXT("CALICHE FEED & HARDWARE") && HoursOf(Feed) == TEXT("7 AM to 6 PM") && OpenAt(Feed, 7) && !OpenAt(Feed, 18) && OpenAt(Souvenir, 10) && !OpenAt(Souvenir, 9.9) && OpenAt(Radio, 22.5) && !OpenAt(Radio, 2), TEXT("the feed store keeps ranch hours, the souvenir man tourist ones, the lobby is shut in the small hours"));
+	Check(TitleOf(Feed) == TEXT("CALICHE FEED & SEED / HARDWARE COUNTER") && HoursOf(Feed) == TEXT("7 AM to 6 PM") && OpenAt(Feed, 7) && !OpenAt(Feed, 18) && OpenAt(Souvenir, 10) && !OpenAt(Souvenir, 9.9) && OpenAt(Radio, 22.5) && !OpenAt(Radio, 2), TEXT("the feed store keeps ranch hours, the souvenir man tourist ones, the lobby is shut in the small hours"));
 	bool bSupplies = true; FString Off;
 	for (const FString& C : { FString(Radio), FString(Feed), FString(Souvenir) })
 		for (const FWare& Wr : WaresOf(C)) if (FS47FreeformWorld::ShopPrice(Wr.Id) <= 0 || Wr.Price <= 0 || Wr.Price > 40) { bSupplies = false; Off = Wr.Id; }
@@ -1015,7 +1215,7 @@ bool FS47TownUse::SelfTest(TArray<FString>& Lines)
 		for (const TCHAR* Need : { TEXT("jar"), TEXT("plaster"), TEXT("flagging"), TEXT("bags"), TEXT("gloves"), TEXT("fuse"), TEXT("foil"), TEXT("rope") }) bField &= FeedIds.Contains(Need);
 		int32 FieldWeek = 0; for (const FWare& Wr : FeedWares()) if (FString(Wr.Id) == TEXT("jar") || FString(Wr.Id) == TEXT("plaster") || FString(Wr.Id) == TEXT("gloves")) FieldWeek += Wr.Price;
 		Check(bField && FieldWeek <= 12 && FS47FreeformWorld::SupplyUnits(TEXT("jar")) == 6 && FS47FreeformWorld::SupplyUnits(TEXT("plaster")) == 2,
-			FString::Printf(TEXT("TOWN-SHOPS: Feed & Hardware sells jars (six), plaster (two casts), flagging, bags, gloves, fuses, foil and rope; a week's jars, plaster and gloves $%d"), FieldWeek));
+			FString::Printf(TEXT("TOWN-SHOPS: Feed & Seed sells jars (six), plaster (two casts), flagging, bags, gloves, fuses, foil and rope; a week's jars, plaster and gloves $%d"), FieldWeek));
 	}
 	// The saucer map: real places are FS47Places', the nonsense ones are on the land and nowhere near anything.
 	int32 Real = 0, Bunk = 0; bool bMapOk = true;

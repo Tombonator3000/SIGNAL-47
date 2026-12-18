@@ -26,6 +26,11 @@ namespace S47Mirrors
 	/** The Options switch (US47Flow keeps it in the settings file as "vehicleMirrors"). */
 	SIGNAL47_API void SetEnabled(bool bOn);
 	SIGNAL47_API bool Enabled();
+	/** MIRROR-OPTION-20261126: Settings > Graphics > Mirror quality (FS47GraphicsSettings::Mirrors, set by AS47Web::ApplyGraphicsSettings):
+	 *  0 Low (no shadows in the captures, at most one capture every other frame), 1 Standard (no shadows), 2 Full (the old capture).
+	 *  s47.perf.MirrorLite / s47.perf.MirrorEveryOther 1 force their cut on as dev overrides. */
+	SIGNAL47_API void SetQuality(int32 InTier);
+	SIGNAL47_API int32 Quality();
 }
 
 class SIGNAL47_API FS47Mirrors
@@ -48,7 +53,6 @@ public:
 	/** Mirror I's render target (made the first time the mirrors go live). */
 	UTextureRenderTarget2D* Target(int32 I) const;
 	/** Whether mirror I uses the model's own MI_JeepMirrorGlass_* slot (else the fallback plane). */
-	bool UsesModelGlass(int32 I) const;
 
 	static bool SelfTest(TArray<FString>& Lines);
 
@@ -65,6 +69,7 @@ private:
 		TStrongObjectPtr<USceneCaptureComponent2D> Capture;
 		double Last = -1;                              // FPlatformTime of its last capture
 		bool bImage = false;                           // captured since it went live
+		int32 Lite = 0;                                // the s47.perf.MirrorLite set this capture has (0: as registered)
 	};
 	FGlass Glass[Count];
 	TArray<TWeakObjectPtr<UPrimitiveComponent>> Hidden;    // never in any mirror: our own planes
@@ -72,7 +77,9 @@ private:
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Made;     // our fallback planes and the rear mirror's backing
 	TWeakObjectPtr<AS47Web> Web;
 	FVector Aim[Count];                                    // truck-local glass normals the view is worked from
-	FDelegateHandle Tick;
+	FDelegateHandle Tick, TearDown;
+	bool bReleased = false;
+	void Release();
 	uint64 FedFrame = 0;
 	int32 CaptureCount = 0;
 	bool bLive = false;

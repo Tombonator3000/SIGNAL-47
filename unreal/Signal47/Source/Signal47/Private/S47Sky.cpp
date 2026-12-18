@@ -1,4 +1,7 @@
 #include "S47Sky.h"
+#include "S47CountyMap.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -33,6 +36,7 @@ namespace
 	TAutoConsoleVariable<float> CvMoonGain(TEXT("s47.moon.Gain"), .7f, TEXT("The textured moon's brightness at night (the painted disc of 8 November was 4: one white blot)."));
 	TAutoConsoleVariable<float> CvMoonDayGain(TEXT("s47.moon.DayGain"), .55f, TEXT("The textured moon's brightness by day, over the sky."));
 	TAutoConsoleVariable<float> CvMoonEarth(TEXT("s47.moon.Earth"), .035f, TEXT("Earthshine on the moon's dark side at a new crescent, of its lit side."));
+	bool bNightSunFixForTest = true;
 
 	UStaticMeshComponent* Part(AS47Web* W, USceneComponent* Under, UStaticMesh* Mesh, UMaterialInterface* Mat, int32 SortPriority)
 	{
@@ -55,6 +59,7 @@ FS47Sky::FDevMoon FS47Sky::DevMoon;
 FS47Sky::FStrikeSky FS47Sky::Strike;
 double FS47Sky::InvasionLift = 1, FS47Sky::InvasionFlash = 0;
 double FS47Sky::FreeformLift = 1; // INVASION-HUD-20261116: Freeform's night minimum (S47Sky.h)
+double FS47Sky::FloorDipNow = 0, FS47Sky::FloorDipTo = 1; // LIGHT-EYE-20261203 s47.night.FloorDip (S47Sky.h)
 FVector FS47Sky::InvasionFlashDir = FVector(0, 1, 0);
 
 FVector S47SkyDir(double Az, double El)
@@ -63,16 +68,51 @@ FVector S47SkyDir(double Az, double El)
 	return FVector(FMath::Sin(Az * DEG) * FMath::Cos(El * DEG), FMath::Sin(El * DEG), -FMath::Cos(Az * DEG) * FMath::Cos(El * DEG));
 }
 
-double S47CalicheVisualWeight(const FVector& EyeThree)
+static double TownLightFalloff(double D)
 {
-	static const bool bLegacy = FParse::Param(FCommandLine::Get(), TEXT("S47LegacyCalicheConcept")) || FParse::Param(FCommandLine::Get(), TEXT("S47LegacyCalicheStreet")) || FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"));
+	static const bool bLegacy = FParse::Param(FCommandLine::Get(), TEXT("S47LegacyCalicheStreet")) || FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"));
 	if (bLegacy) return 0;
-	const double D = FVector2D(EyeThree.X - 8000, EyeThree.Z - 2050).Size();
 	// Nature extends through the town outskirts. Keep its authored escarpments
 	// fully active there, so the old mesa ring cannot reappear through them.
 	static const bool bNature = !FParse::Param(FCommandLine::Get(), TEXT("S47CalicheNatureOff")) &&
 		FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("CalicheStreet/Nature/nature-placement.json"));
 	return bNature ? 1 - Smooth01((D - 420) / 480) : 1 - Smooth01((D - 120) / 480);
+}
+
+double S47CalicheVisualWeight(const FVector& EyeThree)
+{
+	return TownLightFalloff(FVector2D(EyeThree.X - 8000, EyeThree.Z - 2050).Size());
+}
+
+double S47CountyMap::TownLightWeight(const AS47Web* Web, const FVector& EyeThree)
+{
+	// Lighting only. Keep HighwayMapEye's geometry and collision coordinates unchanged.
+	check(IsInGameThread());
+	if (!Web) return 0.;
+	const UWorld* Scene = Web->GetWorld();
+	static TWeakObjectPtr<const UWorld> LastScene;
+	static TWeakObjectPtr<AActor> Cross;
+	static bool bCounty = false;
+	if (Scene && Scene != LastScene.Get())
+	{
+		LastScene = Scene;
+		Cross.Reset();
+		bCounty = IsCountyE(Scene);
+		if (bCounty && Scene->PersistentLevel)
+		{
+			for (AActor* Actor : Scene->PersistentLevel->Actors)
+			{
+				if (!IsValid(Actor) || !Actor->ActorHasTag(TEXT("Caliche6B.Road_TownCross"))) continue;
+				if (Cross.IsValid()) { Cross.Reset(); break; }
+				Cross = Actor;
+			}
+			if (!Cross.IsValid()) UE_LOG(LogTemp, Error, TEXT("S47 County lighting needs exactly one TownCross"));
+		}
+	}
+	if (!Scene || !bCounty) return S47CalicheVisualWeight(Web->HighwayMapEye(EyeThree));
+	if (!Cross.IsValid()) return 0.;
+	const FVector Offset = EyeThree - S47Three::ToThree(Cross->GetActorLocation());
+	return TownLightFalloff(FVector2D(Offset.X, Offset.Z).Size());
 }
 
 double S47StarHoleAt(double Clock, double From)
@@ -441,33 +481,6 @@ int32 FS47Sky::ShowerSlotsVisible() const
 	return N;
 }
 
-int32 FS47Sky::PassageSlotsVisible() const
-{
-	int32 N = 0;
-	for (const TWeakObjectPtr<UStaticMeshComponent>& C : PassComps) N += C.IsValid() && C->IsVisible();
-	return N;
-}
-
-double FS47Sky::PassageLongest() const
-{
-	double Top = -1;
-	if (!PassageActive()) return Top;
-	for (const FPassMet& P : PassageSchedule())
-	{
-		const double T = PassageT - P.At;
-		if ((!bPassageLow || P.bLow) && T >= 0 && T <= P.Dur) Top = FMath::Max(Top, T / P.Dur);
-	}
-	return Top;
-}
-
-FString FS47Sky::PassageDebug() const
-{
-	for (const TWeakObjectPtr<UStaticMeshComponent>& C : PassComps)
-		if (C.IsValid() && C->IsVisible())
-			return FString::Printf(TEXT("%s bounds origin %s radius %.1f boundsScale %.1f rendered %d"), *C->GetName(), *C->Bounds.Origin.ToString(), C->Bounds.SphereRadius, C->BoundsScale, C->WasRecentlyRendered(.2f));
-	return TEXT("no strip drawn");
-}
-
 bool FS47Sky::PassageSelfTest(TArray<FString>& Lines)
 {
 	bool bOk = true;
@@ -634,9 +647,13 @@ double FS47Sky::StarDimAtSunElev(double ElDeg)
 
 void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 {
-	const double S = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400.0, 86400.0);
-	ClockOfDay = S;
-	PureSkyWeight = PureSkyWeightAt(Clock);
+	const double Real = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400.0, 86400.0);
+	ClockOfDay = Real;
+	// ATMOS-20261119 (Tom: «la solnedgang gå litt saktere»): the light's own clock (LightClock): the same as the game's except
+	// 16:30-18:48, where the afternoon runs a little ahead and the low sun, sunset and its rose go slower. The stars (SunElevNow,
+	// StarDimming), the star hole, the comet and the clouds keep the game's clock; from 18:48 the two are one again.
+	const double S = LightClock(Real, DuskStretchMin);
+	PureSkyWeight = PureSkyWeightAt(S);
 	const double K = S > 12 * 3600 ? 0 : Clamp01((S - (4 * 3600 + 40 * 60)) / (50 * 60));
 	const double D = FMath::Pow(K, 1.6) * DawnLift;
 	Dawn = D;
@@ -651,12 +668,23 @@ void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 	// otherwise reads 18:00 as dark twilight despite the sun still being 4.53 degrees up.
 	const double EveningK = S > 12 * 3600 ? Clamp01(((19 * 3600 + 7 * 60) - S) / (67 * 60)) : 0;
 	Evening = FMath::Pow(EveningK * EveningK * (3 - 2 * EveningK), 1.4);
+	// (Tom 19 Nov: «antydning til stjerne som kommer frem gradvis er bra»: the stars' fade-in follows the light's clock, so the first
+	// faint ones show through the late rose and the blue of the stretched dusk; from 18:58 the light is the clock, the night as before)
+	EveningStars = Evening;
+	// (the game's own dark: the evening and the day plateau on the game's clock, for the rules that ask whether it is dark)
+	{
+		const double KG = Real > 12 * 3600 ? Clamp01(((19 * 3600 + 7 * 60) - Real) / (67 * 60)) : 0;
+		const double EveningGame = FMath::Pow(KG * KG * (3 - 2 * KG), 1.4);
+		const double MiddayGame = Smooth01((Real - (5 * 3600 + 40 * 60)) / (20 * 60)) * (1 - Smooth01((Real - 17 * 3600) / 3600));
+		const double Base = FMath::Max(D, EveningGame);
+		DaylightGame = Base + (1.0 - Base) * MiddayGame;
+	}
 	// from 02:15, where the dishes point (it fades with the stars at dawn, by itself)
 	HoleK = S47StarHoleAt(Clock, HoleFrom);
 	// (FX-01: the passage's time is Life's, SetPassageTime; the clock never starts or spends it)
 	CloudCover = CloudCoverAt(Clock); Cirrus = CirrusAt(Clock);
 	// (a chapter that sets the sun's height has its own light on the ground, approved as it is)
-	Twilight = SunElevDeg.IsSet() ? 0 : TwilightAt(Clock);
+	Twilight = SunElevDeg.IsSet() ? 0 : TwilightAt(S);
 	const FLinearColor A(0.043f, 0.059f, 0.098f), B(0.19f, 0.2f, 0.25f);
 	FogColor = A + (B - A) * float(D * 0.8);
 	// the sun: azimuth 79 degrees, rising about 0.18 degrees a minute; its upper limb reaches
@@ -665,6 +693,7 @@ void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 	SunDir = FVector(FMath::Sin(Az) * FMath::Cos(El), FMath::Sin(El), -FMath::Cos(Az) * FMath::Cos(El));
 	Sun = S > 12 * 3600 ? 0 : SunElevDeg.IsSet() ? 1 : Clamp01((S - (5 * 3600 + 26 * 60)) / 240) * DawnLift;
 	// the sun's height for the stars: a set chapter height, else the morning's line, and after noon the evening's (sunset 18:27)
+	// (on the light's clock: the stars' fade-in follows the stretched dusk; it is the game's clock again from 18:58)
 	SunElevNow = SunElevDeg.IsSet() ? *SunElevDeg : S > 12 * 3600 ? FMath::Min(60.0, -0.33 + ((18 * 3600 + 27 * 60) - S) / 60 * 0.18) : El * 180 / UE_DOUBLE_PI;
 	if (!SunElevDeg.IsSet() && Midday > 0) SunElevNow = FMath::Max(SunElevNow, 5.0 * Midday);
 	if (Evening > 0)
@@ -679,6 +708,10 @@ void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 		const FLinearColor Haze = FMath::Lerp(FLinearColor(.34f, .26f, .24f), FLinearColor(.48f, .25f, .12f), Amber);
 		FogColor = A + (Haze - A) * float(Evening * 0.8);
 	}
+	// N51-CLOUD-NIGHT-20261205: the night's sun is under the western horizon until midnight, as it set
+	// (the same line as the evening's above, so 19:07 joins without a step); the morning's line from 00:00 is untouched.
+	if (!SunElevDeg.IsSet() && S > 12 * 3600 && Evening <= 0 && Midday <= 0 && bNightSunFixForTest)
+		SunDir = S47SkyDir(281, -0.33 + ((18 * 3600 + 27 * 60) - S) / 60 * 0.18);
 	if (Midday > 0)
 	{
 		// A modest April/New Mexico solar approximation: north maps to -Z in three,
@@ -700,6 +733,21 @@ void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 		// haze too; this blend is zero throughout the documented dawn and evening fades.
 		FogColor = FogColor + (FLinearColor(0.30f, 0.40f, 0.55f) - FogColor) * float(Midday);
 	}
+}
+
+double FS47Sky::LightClock(double Clock, double StretchMin)
+{
+	const double S = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400.0, 86400.0);
+	if (!(StretchMin > 0)) return S;
+	// ATMOS2-20261119 (Tom: «spesielt litt rosatoner som dette jeg vil skal vare litt lengre»): the light lags behind the clock. From
+	// 18:20, as the sun goes under the mesas, it slows through sunset and the rose afterglow until it is A minutes behind at 18:56;
+	// then it catches up through the deep blue (at most about 1.75 times as fast) and is the clock again at 19:20, before the full
+	// night sky (the stars' fade-in follows the light; the full sky is the same from 19:20 and Tom's 20:00 rule is the game's clock).
+	// With A 12: the rose (the light's sun +.6 to -5 degrees) lasts 42 game minutes, not 32; the deep blue to 19:20 is shorter.
+	const double A = FMath::Min(StretchMin, 15.0) * 60;
+	constexpr double From = 18 * 3600 + 20 * 60, Peak = 18 * 3600 + 56 * 60, To = 19 * 3600 + 20 * 60;
+	if (S <= From || S >= To) return S;
+	return S - (S < Peak ? A * Smooth01((S - From) / (Peak - From)) : A * (1 - Smooth01((S - Peak) / (To - Peak))));
 }
 
 double FS47Sky::PureSkyWeightAt(double Clock)
@@ -756,6 +804,18 @@ bool FS47Sky::MoonWorld(FVector& Out) const
 {
 	if (!MoonComp.IsValid() || !MoonComp->IsVisible()) return false;
 	Out = MoonComp->GetComponentLocation();
+	return true;
+}
+
+bool FS47Sky::MoonWorldDir(FVector& Out) const
+{
+	FVector At;
+	if (!MoonWorld(At)) return false;
+	// (the group stands at the eye: the disc's place from the group is the way to it, the group's yaw with it)
+	const USceneComponent* Group = MoonComp->GetAttachParent();
+	const FVector To = At - (Group ? Group->GetComponentLocation() : FVector::ZeroVector);
+	if (To.SizeSquared() < 1.0) return false;
+	Out = To.GetSafeNormal();
 	return true;
 }
 
@@ -835,6 +895,12 @@ void FS47Sky::Update(double Dt, double T)
 		}
 		return;
 	}
+	static const bool bProdViews = FParse::Param(FCommandLine::Get(), TEXT("S47ProductionViews"));
+	if (bProdViews)
+	{
+		Flash = 0; FlashT = 0; Restrikes = 0;
+		return;
+	}
 	NextFlash -= Dt;
 	const double Rate = LightningRate();
 	if (NextFlash <= 0 && Rate < QuietRate)
@@ -879,6 +945,9 @@ void FS47Sky::Update(double Dt, double T)
 	}
 	else Flash = 0;
 }
+
+void FS47Sky::SetNightSunFixForTest(bool bOn) { bNightSunFixForTest = bOn; }
+bool FS47Sky::NightSunFixForTest() { return bNightSunFixForTest; }
 
 double FS47Sky::LightningRate()
 {
@@ -1337,7 +1406,7 @@ void FS47Sky::Draw(const FVector& Eye, double Yaw)
 		D->SetVectorParameterValue(TEXT("HoleDir"), Holes);
 		D->SetVectorParameterValue(TEXT("HoleR"), HoleRad);
 		D->SetScalarParameterValue(TEXT("Hole"), float(HoleK));
-		D->SetScalarParameterValue(TEXT("ConceptBlend"), FMath::Max(float(S47CalicheVisualWeight(W->HighwayMapEye(Eye))), GoldenSky));
+		D->SetScalarParameterValue(TEXT("ConceptBlend"), FMath::Max(float(S47CountyMap::TownLightWeight(W, Eye)), GoldenSky));
 	};
 	auto Sunny = [&](UMaterialInstanceDynamic* D)
 	{
@@ -1345,7 +1414,7 @@ void FS47Sky::Draw(const FVector& Eye, double Yaw)
 		D->SetScalarParameterValue(TEXT("Yaw"), float(Yaw));
 		D->SetScalarParameterValue(TEXT("Dawn"), float(Daylight()));
 		D->SetScalarParameterValue(TEXT("Sun"), float(Sun * SunVeil));
-		D->SetScalarParameterValue(TEXT("ConceptBlend"), FMath::Max(float(S47CalicheVisualWeight(W->HighwayMapEye(Eye))), GoldenSky));
+		D->SetScalarParameterValue(TEXT("ConceptBlend"), FMath::Max(float(S47CountyMap::TownLightWeight(W, Eye)), GoldenSky));
 		D->SetVectorParameterValue(TEXT("SunDir"), V4(SunDir));
 		for (int32 k = 0; k < 3; ++k) D->SetVectorParameterValue(*FString::Printf(TEXT("Glow%d"), k), FLinearColor(float(Glow[k].X), float(Glow[k].Y), float(Glow[k].Z), float(Glow[k].W)));
 	};
@@ -1353,15 +1422,22 @@ void FS47Sky::Draw(const FVector& Eye, double Yaw)
 	{
 		Sunny(D); Common(D);
 		D->SetScalarParameterValue(TEXT("Flash"), float(Flash));
-		D->SetScalarParameterValue(TEXT("ConceptBlend"), FMath::Max(float(S47CalicheVisualWeight(W->HighwayMapEye(Eye))), GoldenSky));
+		D->SetScalarParameterValue(TEXT("ConceptBlend"), FMath::Max(float(S47CountyMap::TownLightWeight(W, Eye)), GoldenSky));
 		D->SetScalarParameterValue(TEXT("Midday"), float(Midday));
 		D->SetVectorParameterValue(TEXT("FlashDir"), V4(FlashDir));
 	}
 	Common(StarsMid.Get());
 	if (UMaterialInstanceDynamic* D = StarsMid.Get())
 	{
-		D->SetScalarParameterValue(TEXT("Dawn"), float(FMath::Max3(StarDimming(), FMath::Clamp(FinaleStarDim, 0., 1.), MoonStarDim)));
-		D->SetScalarParameterValue(TEXT("PR"), float(FMath::Clamp(FinaleStarScale, .2, 1.)));
+		// Desert pinpoint stars worldwide (Etappe 4): uniform soft radial falloff & ACES attenuation across SARO, highway, and Caliche.
+		const double CalicheStarW = W ? S47CountyMap::TownLightWeight(W, Eye) : 0.;
+		const double BaseDawn = FMath::Max(FMath::Max3(StarDimming(), FMath::Clamp(FinaleStarDim, 0., 1.), MoonStarDim), FMath::Clamp(MenuStarDim, 0., .6));
+		const double DawnOut = FMath::Max(BaseDawn, FMath::Lerp(0.30, 0.46, CalicheStarW));
+		const double BasePR = FMath::Clamp(FinaleStarScale, .2, 1.);
+		const double PROut = FMath::Min(BasePR, 0.34);
+		D->SetScalarParameterValue(TEXT("ConceptBlend"), 1.0f);
+		D->SetScalarParameterValue(TEXT("Dawn"), float(DawnOut));
+		D->SetScalarParameterValue(TEXT("PR"), float(PROut));
 	}
 	// Keep native capability separate from this private material's fallback-weather blend.
 	// Low has no native layer: raising Vol toward 1 fades its painted cloud alternative.
@@ -1506,7 +1582,8 @@ void FS47Sky::Draw(const FVector& Eye, double Yaw)
 	const FS47WebNode* BackdropNode = W->Node(ConceptBackdropNode);
 	const UStaticMeshComponent* Backdrop = BackdropNode ? Cast<UStaticMeshComponent>(BackdropNode->Comp.Get()) : nullptr;
 	const bool bBackdropReady = Backdrop && Backdrop->GetStaticMesh() && Backdrop->IsVisible() && !Backdrop->bHiddenInGame;
-	const bool bReplaceLegacy = bBackdropReady && (W->HighwayLandscapeReady() || S47CalicheVisualWeight(W->HighwayMapEye(Eye)) > .999);
+	const bool bCounty = S47CountyMap::IsCountyE(W->GetWorld());
+	const bool bReplaceLegacy = bCounty || (bBackdropReady && (W->HighwayLandscapeReady() || S47CountyMap::TownLightWeight(W, Eye) > .999));
 	if (bReplaceLegacy != bConceptLegacyMesasHidden)
 	{
 		for (const TPair<int32, bool>& Entry : ConceptLegacyMesas) W->SetVisible(Entry.Key, Entry.Value && !bReplaceLegacy);
@@ -1522,6 +1599,6 @@ void FS47Sky::Draw(const FVector& Eye, double Yaw)
 	}
 	// The painted horizon's flat dark mesas (backdrop.ts) only fade near town, by ConceptBlend. With Freeform's real range up
 	// they would stand black behind it everywhere else.
-	const bool bBandNow = BandVisible && !S47FreeformTerrain::RangeMid(W);
+	const bool bBandNow = !bCounty && BandVisible && !S47FreeformTerrain::RangeMid(W);
 	if (BandComp.IsValid() && BandComp->IsVisible() != bBandNow) BandComp->SetVisibility(bBandNow);
 }

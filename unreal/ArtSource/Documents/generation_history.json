@@ -26,7 +26,7 @@
     },
     {
       "id": "E15",
-      "repo_path": "web/src/assets/art/docs/photo_1947_master.jpg",
+      "repo_path": "unreal/ArtSource/ScreenArt/docs/photo_1947_master.jpg",
       "sha256": "0f52790c147be04b8cc7572356683310dcbd1fcf056364b445d8185b2ee96a8a",
       "use_nb": "Støttebilde for komposisjon med crop B-relasjoner. Generert nytolkning, ikke en pikselidentisk beskjæring."
     }

@@ -10,7 +10,7 @@
       "profile_name": "Klaus Kinski – sint parodi (Fitzcarraldo)",
       "kind": "clone",
       "reference_sha256": "819b62b345935529d7a7b23ed8986363e16ae3fadebbe5393cdbc593d1dd6571",
-      "source_provenance": "web/production/kinski/provenance.json",
+      "source_provenance": "unreal/AudioSource/provenance/kinski/provenance.json",
       "basis_nb": "Toms uttrykkelige valg: eksisterende godkjent Kinski-profil med samme innstillinger som Kinski-korpuset. Dale er bare fjernstemme (telefon, walkie, radio).",
       "deprecated_for_new_lines": true,
       "deprecated_nb": "Utfaset for nye replikker, Tom 9. november ca. 13:45: profilen er en klone av den ekte Klaus Kinskis stemme fra et dokumentarklipp. Dale får en egen, oppdiktet stemme (profil dale). Story-bankene bruker profilen dale fra 9. november (DALE-STORY-SWAP): pack.json sier voice_profile dale, og takene kommer fra DaleVoice. De 56 gamle takene ligger urørt i ~/.cache/signal47-eveningshift/takes (Content-kopiene flyttet til kinski-retired-from-content) til Tom har lyttet; generate.py lager ingen ny take med denne profilen uten --allow-deprecated. Profilen slettes ikke; det avgjør Tom."
@@ -21,7 +21,7 @@
       "profile_name": "SIGNAL 47 fictional woman caller (synthetic CC0 cast)",
       "kind": "clone",
       "reference_sha256": "822d78c5181ea0bd72da74815e8d8ff59e4cc9a1063638c38c478f6388a731f4",
-      "source_provenance": "web/production/radiocast/provenance.json (role woman: Kyutai voice-donations/Selfie.wav, CC0-1.0)",
+      "source_provenance": "unreal/AudioSource/provenance/radiocast/provenance.json (role woman: Kyutai voice-donations/Selfie.wav, CC0-1.0)",
       "basis_nb": "Ingen eksisterende servitriseprofil finnes. Den eneste kvinnestemmen som ikke er en navngitt karakter (Bacall er Nora). Profilen brukes ellers av en anonym innringer i Earls sending (8 korte klipp); ikke en navngitt rolle. Registeret (målt median F0 ca. 193 Hz) passer en voksen kvinnestemme, men alder, kjønn og rolleprestasjon er ikke lyttekontrollert.",
       "rejected_alternatives_nb": "c5964307 (Bacall) er Nora. demo0001 er VoiceStudios medfølgende demostemme uten dokumentert kildegrunnlag i prosjektet."
     },
@@ -31,9 +31,9 @@
       "profile_name": "SIGNAL 47 fictional old caller (synthetic CC0 cast)",
       "kind": "clone",
       "reference_sha256": "e3a941093326680aef4ec886d8bfddeca682efe55623493ac4be3a55306e38f6",
-      "source_provenance": "web/production/radiocast/provenance.json (role old: Kyutai voice-donations/oldNerd.wav, CC0-1.0)",
-      "basis_nb": "Ingen eksisterende profil for vanlig lokal kveldsvert. Ikke Earl (494881fc, Art Bell) og ikke Kinski. Valgt fordi referansen er en lett, munter hverdagsprat ('very cozy, a great day to hack') og profilen bare brukes av én anonym innringer i tre klipp hos Earl. Mannlig register (målt median F0 ca. 102 Hz) er ikke verifisert kjønn/alder.",
-      "rejected_alternatives_nb": "494881fc er Earl/Art Bell. 1e28f816 er 1947-nyhetsoppleseren i hendelsen; samme stemme som 1986-vert kunne leses som et hint. 1a160d70 brukes i flere innringerklipp (8) og har et svært dypt register (ca. 85 Hz). Ensemblestemmene (Stanton, Stack, Lynch, Price, Serling) er navngitte roller. demo0001 mangler dokumentert kildegrunnlag."
+      "source_provenance": "unreal/AudioSource/provenance/radiocast/provenance.json (role old: Kyutai voice-donations/oldNerd.wav, CC0-1.0)",
+      "basis_nb": "Ingen eksisterende profil for vanlig lokal kveldsvert. Ikke Earl og ikke Kinski. Valgt fordi referansen er en lett, munter hverdagsprat ('very cozy, a great day to hack') og profilen bare brukes av én anonym innringer i tre klipp hos Earl. Mannlig register (målt median F0 ca. 102 Hz) er ikke verifisert kjønn/alder.",
+      "rejected_alternatives_nb": "Earls profil er en annen. 1e28f816 er 1947-nyhetsoppleseren i hendelsen; samme stemme som 1986-vert kunne leses som et hint. 1a160d70 brukes i flere innringerklipp (8) og har et svært dypt register (ca. 85 Hz). Ensemblestemmene (Stanton, Stack, Lynch, Price, Serling) er navngitte roller. demo0001 mangler dokumentert kildegrunnlag."
     },
     "dale": {
       "actors": ["DALE"],

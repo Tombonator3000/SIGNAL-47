@@ -1,4 +1,6 @@
 #include "S47Visitors.h"
+#include "S47CaseTokens.h"
+#include "S47FreeformCases.h"
 #include "S47Drive.h"
 #include "S47EventPlaces.h"
 #include "S47FarmWorld.h"
@@ -17,7 +19,6 @@
 #include "S47RoadTerrain.h"
 #include "S47Three.h"
 #include "S47TownSites.h"
-#include "S47StoryDirector.h"
 #include "S47TownDay.h"
 #include "S47Townsfolk.h"
 #include "S47UI.h"
@@ -121,13 +122,26 @@ bool FS47Visitors::Cleared(const FString& Place, int32 Night) const
 	return Visits.ContainsByPredicate([&](const FVisit& V) { return V.Place == Place && V.Night == Night && !V.bLooked && Now >= V.Start; });
 }
 
+FString FS47Visitors::HeldPlace() const
+{
+	if (!M || !M->Freeform) return FString();
+	return HeldPlaceAt(M->Freeform->Clock());
+}
+
+FString FS47Visitors::HeldPlaceAt(double Now) const
+{
+	for (const FVisit& V : Visits) if (S47CaseTokens::HeldPending(V.Night, V.Start, Now, V.bLooked, V.bGone)) return V.Place;
+	return FString();
+}
+
 bool FS47Visitors::RakedRecently(int32 Nights) const
 {
 	if (!M || !M->Freeform) return false;
 	const double Now = M->Freeform->Clock();
 	const int32 Tonight = FS47FreeformSession::NightOf(Now);
 	// Gone by late morning (StepMilitary), whether or not a Continue has kept bGone.
-	return Visits.ContainsByPredicate([&](const FVisit& V) { return !V.bLooked && (V.bGone || Now > V.Start + 5 * 3600.) && Tonight - V.Night <= Nights; });
+	// (CASE-TOKENS-20261202: a held team's ground is not raked before they have come)
+	return Visits.ContainsByPredicate([&](const FVisit& V) { return !V.bLooked && (V.bGone || Now > V.Start + 5 * 3600.) && !(S47CaseTokens::IsHeld(V.Night, V.Start) && Now < V.Start) && Tonight - V.Night <= Nights; });
 }
 
 void FS47Visitors::RakeAt(const FString& Place, int32 Night, double RoadX, double RoadZ)
@@ -192,7 +206,7 @@ TArray<FBox2D> FS47Visitors::SolidNear(const FString& Area, const FVector2D& Roa
 {
 	TArray<FBox2D> Out;
 	const double W2 = Within * Within;
-	for (const FBox2D& B : S47TownSites::SolidFootprints()) if (B.ComputeSquaredDistanceToPoint(Road) < W2) Out.Add(B);
+	for (const FBox2D& B : S47TownSites::SolidFootprints(M ? M->Web.Get() : nullptr)) if (B.ComputeSquaredDistanceToPoint(Road) < W2) Out.Add(B);
 	if (!M || !IsValid(M->Web.Get())) return Out;
 	// Whatever the walker cannot walk through here (Caliche's walls, SARO's, the farm's, a parked car), in road-local terms.
 	for (const FS47Rect& R : M->Web->CollidersMutable(Area))
@@ -245,6 +259,8 @@ void FS47Visitors::Begin(const S47J::FObj& Saved)
 			if (!V || V->Type != EJson::Object || Visits.Num() >= 64) continue;
 			const auto O = V->AsObject(); FVisit X;
 			X.Place = S47J::Str(O, TEXT("place")).Left(64); X.Night = S47J::Int(O, TEXT("night")); X.Start = S47J::Num(O, TEXT("start")); X.bLooked = S47J::Bool(O, TEXT("looked")); X.bGone = true; // a Continue finds them gone
+			// CASE-TOKENS-20261202: a team held a day is still to come after a Continue (StepMilitary sends it off as it would have)
+			if (S47CaseTokens::IsHeld(X.Night, X.Start)) X.bGone = false;
 			const TArray<double> Rake = S47J::Nums(O, TEXT("rake"));
 			if (Rake.Num() == 2 && FMath::IsFinite(Rake[0]) && FMath::IsFinite(Rake[1]) && FMath::Abs(Rake[0]) < 1e5 && FMath::Abs(Rake[1]) < 1e5) { X.RakeX = Rake[0]; X.RakeZ = Rake[1]; X.bRake = true; }
 			if (!X.Place.IsEmpty() && X.Night > 0) Visits.Add(X);
@@ -568,6 +584,8 @@ void FS47Visitors::Step(double Dt)
 	ShowVan();
 	StepMilitary(Dt);
 	PlaceRaked();
+	// CASE-TOKENS-20261202: the held day's word, once no panel (a rest, a talk) is open
+	if (!HeldToastText.IsEmpty() && M->UI && !M->ModalOpen()) { M->UI->Toast(HeldToastText, 6); HeldToastText.Empty(); }
 	StepIn -= Dt;
 	if (StepIn > 0) return;
 	StepIn = 5;
@@ -589,7 +607,11 @@ void FS47Visitors::Step(double Dt)
 void FS47Visitors::Settle(int32 Night)
 {
 	FS47FreeformSession& F = *M->Freeform;
-	if (Night > BacaCheckedNight && BacaBack == 0 && F.EventPlaces->LastNight(TEXT("baca")) == Night && FS47NightRhythm::Roll(F.Seed(), Night, 0x42414341u) < .34f)
+	// NPC-DAY-FOLLOW-20261123 (s47.town.TakenByPlan): only if he was there at the hour it came (S47TownDay::EloyAt: at noon he is at the
+	// Feed & Seed counter in town); an older save's use, with no hour kept, by the night as before
+	const double UsedAt = F.EventPlaces->LastClock(TEXT("baca"));
+	const bool bHome = UsedAt < 0 || !FS47Townsfolk::TakenByPlan() || S47TownDay::EloyAt(FMath::Fmod(UsedAt, 86400.) / 3600.) == TEXT("baca");
+	if (Night > BacaCheckedNight && BacaBack == 0 && bHome && F.EventPlaces->LastNight(TEXT("baca")) == Night && FS47NightRhythm::Roll(F.Seed(), Night, 0x42414341u) < .34f)
 	{
 		UE_LOG(LogS47Visitors, Display, TEXT("S47: visitors: night %d settled: Baca taken"), Night);
 		VanishBaca();
@@ -614,8 +636,23 @@ void FS47Visitors::Settle(int32 Night)
 	{
 		FVisit V;
 		if (F.EventPlaces->LastNight(P.Id) != Night || !Big(F.EventPlaces->LastKind(P.Id)) || !MilitaryAfter(F.Seed(), Night, P.Id, bKnown, F.Clock(), V)) continue;
+		// CASE-TOKENS-20261202: never a second team where one held a day is still to come (two mornings running, raked and untouched)
+		if (Visits.ContainsByPredicate([&](const FVisit& X) { return X.Place == P.Id && X.Night != Night && S47CaseTokens::HeldPending(X.Night, X.Start, F.Clock(), X.bLooked, X.bGone); })) continue;
 		// The player already standing at it before they come: nothing to take before it is seen.
+		// CASE-TOKENS-20261202 (s47.case.Tokens, access.rakedGround after its reply): the county holds them a day, so the ground stays as
+		// the night left it one day more, and the station is told where.
+		bool bHeld = false;
+		if (S47CaseTokens::Live(F, S47CaseTokens::RakedGround))
+		{
+			V.Start = S47CaseTokens::HeldStart(V.Start); V.bGone = F.Clock() > V.Start + 5 * 3600.;
+			bHeld = !V.bGone;
+		}
 		V.bLooked = !V.bGone && F.EventPlaces->DistanceFromPlayer(P) >= 0 && F.EventPlaces->DistanceFromPlayer(P) < 60 && F.Clock() < V.Start;
+		if (bHeld && !V.bLooked)
+		{
+			if (F.Places && FS47Places::Def(P.Id) && !F.Places->Found(P.Id)) F.Places->Hear(P.Id);
+			HeldToastText = S47CaseTokens::HeldToast(P.Title); // (one a catch-up: the last night's; put up by Step)
+		}
 		Visits.RemoveAll([&V](const FVisit& X) { return X.Place == V.Place && X.Night == V.Night; });
 		Visits.Add(V);
 		while (Visits.Num() > 32) Visits.RemoveAt(0);
@@ -854,6 +891,14 @@ FS47Visitors::FTale FS47Visitors::Tale(int32 Day) const
 	if (!M || !M->Freeform) return T;
 	const FS47FreeformSession& F = *M->Freeform;
 	const int32 Night = FS47FreeformSession::NightOf(F.Clock());
+	// CASE-TOKENS-20261202 (s47.case.Tokens, access.visitors): once the visitors' case is concluded he says what he saw on SARO's road,
+	// as it was (the case's hidden cause), before anything else.
+	if (S47CaseTokens::Live(F, S47CaseTokens::Visitors) && !BacaTold.Contains(S47CaseTokens::BacaWitnessKey))
+	{
+		const FS47FreeformCases::FCase* Case = F.CaseFile().Get(S47CaseTokens::LineOf(S47CaseTokens::Visitors));
+		T.Key = S47CaseTokens::BacaWitnessKey; T.Text = S47CaseTokens::BacaWitness(Case ? Case->Truth : 0); T.bTrue = true;
+		return T;
+	}
 	// Something lately: lights he saw, or says he did, and as often as not puts somewhere else or on another night. Only lights (what
 	// one sees from a porch miles off), and never the motel's nights, which are its own.
 	if (F.EventPlaces)
@@ -912,7 +957,7 @@ void FS47Visitors::OpenBaca(bool bInTown)
 	FS47FreeformSession& F = *M->Freeform;
 	TArray<TSharedRef<SWidget>> Rows;
 	// NPC-DAY-FOLLOW-20261109: at noon he is in town. Not on a Story night (its night is the story's own).
-	const bool bNoon = !BacaGone() && !FS47StoryDirector::Of(M) && S47TownDay::EloyAt(Hour()) == TEXT("feed");
+	const bool bNoon = !BacaGone() && S47TownDay::EloyAt(Hour()) == TEXT("feed");
 	if (bInTown && !bNoon) return;
 	if (!bInTown && bNoon)
 	{
@@ -946,7 +991,9 @@ void FS47Visitors::OpenBaca(bool bInTown)
 	else Rows.Add(S47Kit::Paper(BacaTold.IsEmpty() ? TEXT("An old man in a pressed shirt comes to the screen door before you knock. \"You're from the dishes. Sit down. I've been waiting for one of you to come out here for four years.\"")
 		: TEXT("He is at the screen door before you knock. \"Sit down. The coffee's on.\"")));
 	FString Said = BacaLast;
-	if (BacaDay != F.Day() || BacaLast.IsEmpty())
+	// CASE-TOKENS-20261202: the witness does not wait for tomorrow's visit
+	const bool bWitness = S47CaseTokens::Live(F, S47CaseTokens::Visitors) && !BacaTold.Contains(S47CaseTokens::BacaWitnessKey);
+	if (BacaDay != F.Day() || BacaLast.IsEmpty() || bWitness)
 	{
 		const FTale T = Tale(F.Day());
 		Said = T.Text; BacaLast = T.Text; BacaDay = F.Day(); BacaTold.Add(T.Key);
@@ -1152,6 +1199,14 @@ bool FS47Visitors::SelfTest(TArray<FString>& Lines)
 		FS47Visitors B(nullptr); B.Begin(S47J::Read(S47J::Write(A.Save())));
 		Check(B.BacaGone() && B.Has(TEXT("let_in")) && B.Cleared(TEXT("farm"), 4) && !B.Cleared(TEXT("farm"), 5) && B.Visits.Num() == 1 && B.Visits[0].bRake && FMath::IsNearlyEqual(B.Visits[0].RakeX, 66.5) && S47J::Write(B.Save()) == S47J::Write(A.Save()),
 			TEXT("Baca gone, the van's answer, the military's morning and where they raked survive a Continue"));
+		// CASE-TOKENS-20261202: a team held a day survives a Continue still to come, its place reserved until first light, then not
+		{
+			FS47Visitors H(nullptr); FVisit Hv; Hv.Place = TEXT("shack"); Hv.Night = 9; Hv.Start = S47CaseTokens::HeldStart(9 * 86400. + 6 * 3600.); H.Visits.Add(Hv);
+			FS47Visitors H2(nullptr); H2.Begin(S47J::Read(S47J::Write(H.Save())));
+			const double Before = 9 * 86400. + 12 * 3600.;
+			Check(H2.Visits.Num() == 1 && !H2.Visits[0].bGone && H2.HeldPlaceAt(Before) == TEXT("shack") && H2.HeldPlaceAt(Hv.Start + 60).IsEmpty() && S47J::Write(H2.Save()) == S47J::Write(H.Save()),
+				TEXT("a recovery team held a day is still to come after a Continue, its place held until they come"));
+		}
 		FS47Visitors None(nullptr); None.Begin(nullptr);
 		Check(None.Save()->Values.Num() == 0, TEXT("an older save has had no visitors and writes nothing"));
 	}

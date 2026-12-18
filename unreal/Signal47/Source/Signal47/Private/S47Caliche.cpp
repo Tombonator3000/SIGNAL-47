@@ -1,10 +1,9 @@
 // story/caliche.ts: Caliche's street, its people and the copies in Reyes's notebook.
 #include "S47Caliche.h"
 #include "S47CalicheAccess.h"
+#include "S47CalicheLift.h"
 #include "S47Freeform.h"
 #include "S47Predecessor.h"
-#include "S47Horror.h"
-#include "S47HorrorSC03.h"
 #include "S47Props.h"
 
 #include "S47ReadAloud.h"
@@ -13,19 +12,21 @@
 #include "S47Audio.h"
 #include "S47Image.h"
 #include "S47EarlDialogue.h"
-#include "S47Spine.h"
 #include "S47Timeline.h"
 #include "S47NpcDialogue.h"
 #include "S47Flow.h"
 #include "S47Inter.h"
 #include "S47Kit.h"
 #include "S47Main.h"
+#include "S47NpcTalk.h"
 #include "S47Seen.h"
 #include "S47Story.h"
 #include "S47Town.h"
 #include "S47TownDay.h"
+#include "S47TownHumour.h"
 #include "S47Townsfolk.h"
 #include "S47World.h"
+#include "S47CountyMap.h"
 #include "Widgets/SBoxPanel.h"
 
 namespace
@@ -228,6 +229,9 @@ namespace
 		const FString Spot = S47TownDay::SpotNow(TEXT("deputy"));
 		if (Spot.StartsWith(TEXT("diner."))) return TEXT("Locked. A card in the frame, in ballpoint: AT LUNCH. BACK BY 1.");
 		if (Spot == TEXT("patrol")) return TEXT("Locked. A card in the frame: OUT ON PATROL. EMERGENCIES CALL COUNTY DISPATCH.");
+		// NPC-DAY-FOLLOW-20261123 (s47.town.DeputyEvening): home and up, he answers his own door (S47TownDay::DoorLabel), and the card says where
+		FString Knock;
+		if (S47TownDay::DoorLabel(TEXT("H02"), Knock)) return TEXT("Locked. The hours on a card in the frame: 8 TO 5 WEEKDAYS, SATURDAY 9 TO 1. Under them, in pencil: AFTER HOURS, MY HOUSE ACROSS FROM THE PLAZA. KNOCK.");
 		return TEXT("Locked. The hours on a card in the frame: 8 TO 5 WEEKDAYS, SATURDAY 9 TO 1. AFTER HOURS CALL COUNTY DISPATCH.");
 	}
 	FString DayWindow()
@@ -259,7 +263,7 @@ FS47Caliche::FS47Caliche(US47Main* InM, FS47Town* InTown) : M(InM), Town(InTown)
 	EarlDialogue->SetEnabled(M->Flow ? M->Flow->bArtBell : true);
 	BindTown();
 }
-bool FS47Caliche::Here() const { return M->World && M->World->Area == TEXT("diner"); }
+bool FS47Caliche::Here() const { return M->World && (M->World->Area == TEXT("diner") || (M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld()) && M->World->Area == TEXT("saro"))); }
 double FS47Caliche::Day() const { return FMath::Fmod(FMath::Fmod(M->Story->Clock(), 86400.) + 86400., 86400.); }
 void FS47Caliche::Save() const { if (M->Mode == US47Main::EMode::Play) M->RequestAutosave(false); }
 void FS47Caliche::Once(const FString& Id, const FString& Text)
@@ -273,12 +277,18 @@ void FS47Caliche::BindTown()
 	auto Add = [this](const TCHAR* Id, TFunction<FString()> Label, TFunction<void()> Use, TFunction<FString()> Examine = {}, double Range = 2.6)
 	{
 		const FS47Obj Object = Town->Proxy(Id); if (!Object) return;
+		if (FCString::Strcmp(Id, TEXT("gasDoor")) == 0 && M && M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld()))
+		{
+			const int32 DoorNode = AS47Props::PlacedNode(TEXT("gasDoor"));
+			if (DoorNode >= 0) M->Web->MarkUsable(DoorNode, TEXT("town:gasDoor"));
+		}
 		FS47Interactable I; I.Id = FString(TEXT("town:")) + Id; I.Object = Object; I.Range = Range;
 		const FString AccessId(Id);
         I.Label = [this, Label, AccessId]
         {
          if (!Here()) return FString();
-         if(AccessId==TEXT("amDoor")&&!AS47Props::IsDoorOpen(TEXT("radioLobbyDoor")))return FString(TEXT("Open studio lobby door"));
+         // (TOWN-REMODEL-20261118: while the rebuilt station stands its street door is a room's door in S47CalicheAccess, not the old prop's)
+         if(AccessId==TEXT("amDoor")&&(S47CalicheAccess::HasDoor(TEXT("radioLobbyDoor"))?!S47CalicheAccess::IsOpen(TEXT("radioLobbyDoor")):!AS47Props::IsDoorOpen(TEXT("radioLobbyDoor"))))return FString(TEXT("Open studio lobby door"));
          if(S47CalicheAccess::HasDoor(AccessId))
          {
           if(!S47CalicheAccess::IsOpen(AccessId))return FString(TEXT("Open door"));
@@ -289,7 +299,8 @@ void FS47Caliche::BindTown()
         };
         I.Use = [this,Use=MoveTemp(Use),AccessId]
         {
-         if(AccessId==TEXT("amDoor")&&!AS47Props::IsDoorOpen(TEXT("radioLobbyDoor"))&&AS47Props::UseDoor(TEXT("radioLobbyDoor")))return;
+         if(AccessId==TEXT("amDoor")&&S47CalicheAccess::HasDoor(TEXT("radioLobbyDoor"))){if(!S47CalicheAccess::IsOpen(TEXT("radioLobbyDoor"))&&S47CalicheAccess::UseDoor(TEXT("radioLobbyDoor")))return;}
+         else if(AccessId==TEXT("amDoor")&&!AS47Props::IsDoorOpen(TEXT("radioLobbyDoor"))&&AS47Props::UseDoor(TEXT("radioLobbyDoor")))return;
          if(S47CalicheAccess::HasDoor(AccessId))
          {
           if(AccessId==TEXT("sheriffDoor")&&S47CalicheAccess::IsOpen(AccessId)&&Town->bDeputyIn){if(Use)Use();return;}
@@ -301,22 +312,25 @@ void FS47Caliche::BindTown()
 		I.ExamineRange = FMath::Max(8., Range + 2); M->Inter->Add(I);
 	};
 	auto Say = [this](const FString& T, double S = 3.6) -> TFunction<void()> { return [this, T, S] { M->UI->Toast(T, S); }; };
-	auto Flyer = [this]
+	// NPC-DAY-FOLLOW-20261123 (s47.town.EarlNightLine): Freeform's Night Line is Earl's from eight (S47NightLine), and the flyer says so.
+	const auto Hours = [this](bool bUpper) { const bool bEight = M->IsFreeform() && S47TownDay::EarlNightLine(); return bUpper ? FString(bEight ? TEXT("EIGHT TO FOUR") : TEXT("MIDNIGHT TO FOUR")) : FString(bEight ? TEXT("eight to four") : TEXT("midnight to four")); };
+	auto Flyer = [this, Hours]
 	{
-		Once(TEXT("flyer"), TEXT("Caliche, the gas station door: a flyer, SEEN LIGHTS? CALL THE NIGHT LINE, 1420 AM, midnight to four."));
+		Once(TEXT("flyer"), TEXT("Caliche, the gas station door: a flyer, SEEN LIGHTS? CALL THE NIGHT LINE, 1420 AM, ") + Hours(false) + TEXT("."));
 		// N1110 (Caliche history, approved by Tom 10 November): the cave tour leaflet in the rack by the door.
 		Once(TEXT("leaflet"), TEXT("Caliche, the gas station door: a rack with a leaflet. SEE THE BREATHER! Caliche's own cave, right under Main Street. Guided tours Saturday and Sunday, 10 to 3. Adults $3, children $1. Constant 54 degrees all year. The cave breathes in by day and out by night, as many caves do. On the rare day it does otherwise, the tour is canceled and your money is refunded. Ask at the Trujillo house. On the back: Please stay with your guide. Please do not call out names in the lower room. The echo is unusual. Flash pictures are allowed."));
 	};
 	// Unreal only (Tom, 23.10): the station is walked into now, its door (S47Props) opens; where the
 	// model is not there the door is locked as in the web version
-	Add(TEXT("gasDoor"), [] { return AS47Props::IsDoorOpen(TEXT("gasDoor")) ? TEXT("Close the door") : TEXT("Gas station door"); }, [this, Flyer] { if (AS47Props::UseDoor(TEXT("gasDoor"))) { Flyer(); return; } M->UI->Toast(TEXT("Locked, with a night window and a bell. The attendant looks up, sees you are not a car, and goes back to his magazine. Taped inside the glass: SEEN LIGHTS? CALL THE NIGHT LINE."), 5.4); Flyer(); }, [Flyer] { Flyer(); return TEXT("SEEN LIGHTS? CALL THE NIGHT LINE. 1420 AM, MIDNIGHT TO FOUR. Typed, copied, and copied again."); });
-	Add(TEXT("gasWindow"), [] { return TEXT("Night window"); }, [this] { Talk(TEXT("attendant")); }, [] { return TEXT("Oil cans in rows, a calendar still on April, the register. Behind the counter a man in a pressed shirt turns a page. He has not looked at the clock once."); });
-	Add(TEXT("pumps"), [] { return TEXT("Pumps"); }, Say(TEXT("Regular, 89.9. It has come down all spring. The nozzles are padlocked for the night."), 3.8), [] { return TEXT("Two pumps on a concrete island. The counters stand at zero."); });
-	// SC03 (revision 3): the report and the missing-person call go through FS47Horror's world call;
-	// a ringing night call keeps its own answer first.
-	Add(TEXT("payphone"), [this] { return Town->bRinging ? TEXT("Answer the payphone") : (M->Horror && M->Horror->SC03Live() && !M->Horror->SC03->CallScenes().IsEmpty()) ? TEXT("Call the county dispatcher") : TEXT("Payphone"); }, [this] { if (Town->bRinging) { if (Town->OnAnswer) Town->OnAnswer(); return; } if (M->Horror && M->Horror->Use(TEXT("town:payphone"))) return; M->UI->Toast(M->TownSeen.Contains(TEXT("nickel")) ? TEXT("A dial tone. The coin return is empty now.") : TEXT("A dial tone, and under it something like wind. Nobody to call at this hour."), 3.6); }, [] { return TEXT("A payphone on a post, a phone book on a chain with half its pages gone."); });
-	Add(TEXT("gasSign"), [] { return TEXT("Sign"); }, Say(TEXT("GAS. DIESEL. No brand, just the words."), 2.8), {}, 3);
-	Add(TEXT("paper"), [this] { return Town->bPaperIn ? FString(TEXT("Newspapers")) : FString(); }, [this] { if (!Town->bPaperIn) return; M->UI->Toast(TEXT("The Pecos Valley Sentinel, Monday, April 14, 1986, still in its twine. NICKLAUS, 46, WINS MASTERS. Dropped from a car that did not stop."), 5); Once(TEXT("paper"), TEXT("Caliche: the Pecos Valley Sentinel dropped at the gas station before five. Monday, April 14, 1986.")); }, [this] { return Town->bPaperIn ? FString(TEXT("NICKLAUS, 46, WINS MASTERS. Under the fold, smaller: County to grade the old Roswell road this summer.")) : FString(); });
+	Add(TEXT("gasDoor"), [] { return AS47Props::IsDoorOpen(TEXT("gasDoor")) ? TEXT("Close the door") : TEXT("Gas station door"); }, [this, Flyer] { if (AS47Props::UseDoor(TEXT("gasDoor"))) { Flyer(); return; } M->UI->Toast(TEXT("Locked, with a night window and a bell. The attendant looks up, sees you are not a car, and goes back to his magazine. Taped inside the glass: SEEN LIGHTS? CALL THE NIGHT LINE."), 5.4); Flyer(); }, [Flyer, Hours] { Flyer(); return TEXT("SEEN LIGHTS? CALL THE NIGHT LINE. 1420 AM, ") + Hours(true) + TEXT(". Typed, copied, and copied again."); });
+	Add(TEXT("gasWindow"), [] { return TEXT("Night window"); }, [this] { if (M->IsFreeform() && S47NpcTalk::AwayFromPost(TEXT("attendant"))) { M->UI->Toast(TEXT("The night window is shut and the stool behind it is empty."), 3.2); return; } S47CalicheLift::OpenPaySash(20.0); /* SIGNS-20261208: the knock raises the shop front's pay sash a hand's width */ Talk(TEXT("attendant")); }, [] { return TEXT("Oil cans in rows, a calendar still on April, the register. Behind the counter a man in a pressed shirt turns a page. He has not looked at the clock once."); });
+	// SIGNS-20261208: REGULAR's price as the pole sign has it today (89.9 before the import or with s47.look.GasModels.StationSigns 0)
+	Add(TEXT("pumps"), [] { return TEXT("Pumps"); }, [this] { M->UI->Toast(S47CalicheLift::PumpsUse(), 3.8); }, [] { return TEXT("Two pumps on a concrete island. The counters stand at zero."); });
+	// A ringing night call keeps its own answer first. (STORY-OUT-20261123: Story's SC03 report and missing-person call went with FS47Horror.)
+	Add(TEXT("payphone"), [this] { return Town->bRinging ? TEXT("Answer the payphone") : TEXT("Payphone"); }, [this] { if (Town->bRinging) { if (Town->OnAnswer) Town->OnAnswer(); return; } M->UI->Toast(M->TownSeen.Contains(TEXT("nickel")) ? TEXT("A dial tone. The coin return is empty now.") : TEXT("A dial tone, and under it something like wind. Nobody to call at this hour."), 3.6); }, [] { return TEXT("A payphone on a post, a phone book on a chain with half its pages gone."); });
+	// SIGNS-20261208: the MESA pole sign with the day's prices and board when it shows, the old GAS / DIESEL words when it does not
+	Add(TEXT("gasSign"), [] { return TEXT("Sign"); }, [this] { const FString Words = S47CalicheLift::PoleSignUse(); M->UI->Toast(Words, Words.Len() > 60 ? 5.0 : 2.8); }, {}, 3);
+	Add(TEXT("paper"), [this] { return Town->bPaperIn ? FString(TEXT("Newspapers")) : FString(); }, [this] { if (!Town->bPaperIn) return; M->UI->Toast(TEXT("The Pecos Valley Sentinel, Monday, April 14, 1986, still in its twine. VETERAN, 46, WINS MASTERS. Dropped from a car that did not stop."), 5); Once(TEXT("paper"), TEXT("Caliche: the Pecos Valley Sentinel dropped at the gas station before five. Monday, April 14, 1986.")); }, [this] { return Town->bPaperIn ? FString(TEXT("VETERAN, 46, WINS MASTERS. Under the fold, smaller: County to grade the old Roswell road this summer.")) : FString(); });
 	auto Map = [this] { Once(TEXT("pins"), TEXT("Caliche, the sheriff's substation: a county map on the wall, stuck with pins. Most are scattered. Two rows run straight, one east along the old road, one west into the empty part of the map.")); };
 	Add(TEXT("sheriffWindow"), [] { return TEXT("Window"); }, [this, Map] { const FString Day = Town->bDeputyIn ? DayWindow() : FString(); M->UI->Toast(!Day.IsEmpty() ? Day : Town->bDeputyIn ? FString(TEXT("A county map on the wall, stuck with pins: red, blue, yellow. Most are scattered. Two rows are not. The deputy at the desk looks up at you, and back at the map.")) : FString(TEXT("The office is dark. Through the bars you can still make out the map and its pins, and two rows of them running straight.")), 5.2); Map(); }, [Map] { Map(); return TEXT("One row of pins runs out east along the old road. The other runs west, off the highway, into country with nothing drawn on it."); });
 	Add(TEXT("sheriffDoor"), [this] { return Town->bDeputyIn ? TEXT("Knock") : TEXT("Door"); }, [this] { if (Town->bDeputyIn) { Talk(TEXT("deputy")); return; } const FString Card = M->IsFreeform() ? DayDoorCard() : FString(); M->UI->Toast(Card.IsEmpty() ? FString(TEXT("Locked. A card in the frame, in ballpoint: BACK SOON.")) : Card, Card.IsEmpty() ? 3.6 : 4.6); }, [this] { if (Town->bDeputyIn) return FString(TEXT("COUNTY SHERIFF, SUBSTATION. A light under the door, and a radio turned low.")); return M->IsFreeform() ? DayDoorCard().Replace(TEXT("Locked. "), TEXT("")) : FString(); });
@@ -332,7 +346,7 @@ void FS47Caliche::BindTown()
 	}, [this, Patrol]
 	{
 		if (Town->bCarOut && Patrol->bLooked && AS47Props::ShutSwing(TEXT("patrolCarDoor"))) { Patrol->bShut = true; M->UI->Toast(TEXT("You push the driver's door shut. The engine keeps running. Nobody comes back for it."), 4.2); return; }
-		M->UI->Toast(Town->bCarOut ? (Patrol->bShut ? TEXT("The engine is running. The driver's door is shut now, the keys in it, his hat on the seat. Nobody.") : TEXT("The engine is running. The driver's door hangs open with the keys in it, his hat on the seat, the radio on the dash turned all the way down. Nobody.")) : TEXT("The deputy's car. A clipboard on the passenger seat, a thermos, a county map folded small."), Town->bCarOut ? 5.6 : 3.8);
+		M->UI->Toast(Town->bCarOut ? (Patrol->bShut ? TEXT("The engine is running. The driver's door is shut now, the keys in it, his hat on the seat. Nobody.") : TEXT("The engine is running. The driver's door hangs open with the keys in it, his hat on the seat, the radio on the dash turned all the way down. Nobody.")) : S47TownHumour::FlatNow() ? TEXT("The deputy's car, down at one corner on a flat. The jack and the spare are out on the ground beside it, and nobody is doing anything with either.") : TEXT("The deputy's car. A clipboard on the passenger seat, a thermos, a county map folded small."), Town->bCarOut ? 5.6 : 3.8);
 		if (Town->bCarOut) Patrol->bLooked = true;
 	}, [this] { return Town->bCarOut ? FString(TEXT("No footprints going off the shoulder that you can see. The exhaust hangs in the cold, straight up.")) : Town->bDeputyIn ? FString(TEXT("The hood is still warm. Pins in a cigar box on the dash.")) : FString(); });
 	Add(TEXT("laundromat"), [] { return TEXT("Laundromat"); }, Say(TEXT("Six washers, one tube light, nobody. One machine is running.")), [] { return TEXT("The one machine turns, stops, turns. There is no basket on the bench and no one waiting."); });
@@ -340,10 +354,13 @@ void FS47Caliche::BindTown()
 	Add(TEXT("cinema"), [] { return TEXT("The Plaza"); }, Say(TEXT("Closed. The doors are chained. The posters behind the glass have faded to the same blue."), 3.8), [] { return TEXT("A box office with its blind down, and a card: CLOSED."); });
 	Add(TEXT("marquee"), [] { return FString(); }, [] {}, [] { return TEXT("CLOSED. THANK YOU CALICHE. FOR 31 YEARS. A letter has fallen out of the last line."); }, 4);
 	Add(TEXT("feed"), [] { return TEXT("Feed store"); }, Say(TEXT("FEED & SEED. Sacks on a pallet on the dock, a bulb over the door with moths around it.")), {}, 3);
-	auto OnAir = [this] { return S47Timeline::LocalOnAir(Day()); };
-	auto EarlHere = [this] { return S47Timeline::EarlOnDuty(Day()); };
-	Add(TEXT("studio"), [] { return TEXT("Studio window"); }, [this, OnAir] { if (Day() >= 18 * 3600) { M->UI->Toast(TEXT("The evening DJ at the microphone. A record plays. The red ON AIR light is on; Earl starts the Night Line at midnight."), 4.6); return; } M->UI->Toast(OnAir() ? TEXT("The Night Line, through the glass: the host at the microphone with his headphones on, the red ON AIR light. He does not look up.") : TEXT("The studio is empty and the red light is off. Through the wall, the carrier: a hum with nothing in it."), 4.6); }, [OnAir] { return OnAir() ? TEXT("Reels turning on the deck behind him. A coffee can of pencils, a phone with its line light blinking.") : TEXT("His chair pushed back. The phone's line light still blinking."); });
-	Add(TEXT("amDoor"), [this, EarlHere] { if (M->Spine) { const FString L = M->Spine->Label(TEXT("amDoor")); if (!L.IsEmpty()) return L; } return FString(EarlHere() ? TEXT("Buzzer") : TEXT("Door")); }, [this, EarlHere] { if (EarlHere()) Talk(TEXT("host")); else if (Day() >= 18 * 3600) M->UI->Toast(TEXT("The evening DJ waves from behind the glass. A card: NIGHT LINE / EARL / MIDNIGHT TO FOUR."), 4.2); else M->UI->Toast(TEXT("1420 AM. A buzzer and a card: STUDIO IN USE, PLEASE WAIT. Nobody comes. Through the door, the carrier."), 4.2); });
+	// NPC-DAY-FOLLOW-20261123: in Freeform with the town's day running, Earl is where his own day has him (S47TownDay::EarlIn) and the
+	// Night Line is his, from eight with s47.town.EarlNightLine: no evening DJ before him there.
+	const auto DayEarl = [this](bool& bIn) { return M->IsFreeform() && S47TownDay::EarlIn(bIn); };
+	auto OnAir = [this, DayEarl] { bool bIn = false; return DayEarl(bIn) ? bIn : S47Timeline::LocalOnAir(Day()); };
+	auto EarlHere = [this, DayEarl] { bool bIn = false; return DayEarl(bIn) ? bIn : S47Timeline::EarlOnDuty(Day()); };
+	Add(TEXT("studio"), [] { return TEXT("Studio window"); }, [this, OnAir, DayEarl] { bool bDayIn = false; if (!DayEarl(bDayIn) && Day() >= 18 * 3600) { M->UI->Toast(TEXT("The evening DJ at the microphone. A record plays. The red ON AIR light is on; Earl starts the Night Line at midnight."), 4.6); return; } M->UI->Toast(OnAir() ? TEXT("The Night Line, through the glass: the host at the microphone with his headphones on, the red ON AIR light. He does not look up.") : TEXT("The studio is empty and the red light is off. Through the wall, the carrier: a hum with nothing in it."), 4.6); }, [OnAir] { return OnAir() ? TEXT("Reels turning on the deck behind him. A coffee can of pencils, a phone with its line light blinking.") : TEXT("His chair pushed back. The phone's line light still blinking."); });
+	Add(TEXT("amDoor"), [this, EarlHere] { return FString(EarlHere() ? TEXT("Buzzer") : TEXT("Door")); }, [this, EarlHere, DayEarl, Hours] { bool bDayIn = false; if (EarlHere()) Talk(TEXT("host")); else if (DayEarl(bDayIn)) M->UI->Toast(TEXT("1420 AM. A buzzer and a card: NIGHT LINE / EARL / ") + Hours(true) + TEXT(". Nobody comes. Through the door, the carrier."), 4.2); else if (Day() >= 18 * 3600) M->UI->Toast(TEXT("The evening DJ waves from behind the glass. A card: NIGHT LINE / EARL / MIDNIGHT TO FOUR."), 4.2); else M->UI->Toast(TEXT("1420 AM. A buzzer and a card: STUDIO IN USE, PLEASE WAIT. Nobody comes. Through the door, the carrier."), 4.2); });
 	Add(TEXT("souvenir"), [] { return TEXT("Shop window"); }, [this] { M->UI->Toast(M->TownSeen.Contains(TEXT("ev:cutout")) && !Town->bCutoutOut ? TEXT("The cardboard alien is back in the window. There is dew on it, and grit from the road along its feet.") : TEXT("A cardboard alien, life size if they come in that size. A rubber mask. Bags of crumpled foil, a dollar each: GENUINE DEBRIS."), 4.6); }, [] { return TEXT("The foil has been crumpled by hand. There is a price sticker on the alien too."); });
 	Add(TEXT("souvenirSign"), [] { return TEXT("Sign"); }, Say(TEXT("SAUCER CRASH 1947. TOURS. ASK INSIDE. Painted by hand, and painted over at least once."), 3.8), {}, 3.4);
 	Add(TEXT("souvenirDoor"), [] { return TEXT("Door"); }, Say(TEXT("CLOSED. The hours are on a card faded white."), 3));
@@ -393,8 +410,11 @@ void FS47Caliche::Refresh()
 		if (const TSharedPtr<FS47ReadAloud> D = M->UI ? M->UI->DescriptionReader() : nullptr) D->Stop();
 	}
 	const bool bEarl = Who == TEXT("host") && EarlDialogue->Enabled() && Lines.ContainsByPredicate([](const FS47TalkLine& L) { return L.Who == TEXT("EARL"); });
-	// (VOICE-OUT-3, Tom 9 November 2026: the souvenir man's voice was the lynch clone, now gone; his lines are text)
-	const FString Voice = Who == TEXT("attendant") ? TEXT("stanton") : Who == TEXT("deputy") ? TEXT("stack") : TEXT("");
+	// (VOICE-OUT-3, Tom 9 November 2026: the souvenir man's voice was the lynch clone, now gone; his lines are text.
+	// VOICE-CLONES-20261122, Tom 22 November: the attendant's stanton and the deputy's stack were clones too; their lines are text.
+	// VOICE-DESIGNED-20261123: the townsfolk's own designed voices (bank townvoices): the role is the person's id when
+	// FS47NpcDialogue::CharacterSpeakers has it (deputy, attendant, radio_woman, souvenir_man); Earl keeps his own.)
+	const FString Voice = FS47NpcDialogue::CharacterSpeakers().Contains(Who) ? Who : FString();
 	const bool bCharacter = !Voice.IsEmpty() && NpcDialogue->Enabled() && !FS47NpcDialogue::CharacterLines(Voice, Lines).IsEmpty();
 	const TArray<FS47TalkLine> Speech = Lines;
 	Body->ClearChildren();
@@ -507,7 +527,6 @@ bool FS47Caliche::SelfTest(TArray<FString>& Out)
  Check(S47Timeline::DeputyOnDuty(-6 * 3600) && !S47Timeline::DeputyOnDuty(3 * 3600) && S47Timeline::DeputyOnDuty(DEPUTY_IN), TEXT("evening timeline: deputy working in evening, patrol 02:45 to 04:30"));
  Check(S47Timeline::ApproachClock(S47Timeline::Finale - 80, S47Timeline::Finale - 18, false) == S47Timeline::Finale - 47 && S47Timeline::ApproachClock(S47Timeline::Finale - 47, S47Timeline::Finale - 90, false) == S47Timeline::Finale - 47, TEXT("evening timeline: slow approach reserves exact CB time and reversing never rewinds"));
  Check(S47Timeline::ResidualText(TEXT("02:13:47 / 02:14"), true) == TEXT("00:13:47 / 00:14") && S47Timeline::ResidualText(TEXT("02:17:00 / 02:17:47"), true) == TEXT("02:17:00 / 02:17:47"), TEXT("evening timeline: no change to 1947 timing record"));
- bOk &= AS47Story::TimelineSelfTest(Out);
  bOk &= FS47EarlDialogue::SelfTest(Out);
 	return bOk;
 }

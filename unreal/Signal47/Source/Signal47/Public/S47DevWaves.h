@@ -1,6 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47AlienAI.h"
+#include "S47AlienInPlay.h"
+#include "InputCoreTypes.h"
 
 class US47Main;
 class AS47Walker;
@@ -285,8 +287,8 @@ class SIGNAL47_API FS47DevWaves
 {
 public:
  // INVASION-20261116: the title's look for INVASION ("bodycam" unless chosen otherwise on the title; S47Picture ids), and the
- // flow's hook that puts a look on the screen ("": the player's own look back). The lock (Tom: a bonus to be unlocked later;
- // open now, no rule yet).
+ // flow's hook that puts a look on the screen ("": the player's own look back). The lock: set by the title from
+ // S47Unlocks::InvasionOpenNow() (LOOP-R12A-20261117: Ward's assessment read, or s47.invasion.Lock=0 in development).
  static FString& Look();
  static TFunction<void(const FString&)>& LookHook();
  static bool bInvasionUnlocked;
@@ -301,12 +303,27 @@ public:
  bool Running() const { return Round.Phase!=S47DevWaves::EPhase::Off; }
  // The shooter runs in this game: asked by what must wait (the session's Held, OneAtATime, the Director, the rhythm, the taking, saving).
  static bool On(const US47Main* InM);
+ // PADALL-20261201: the shooter runs in any game (the pad's LB layer stands aside: LB is the flash)
+ static bool AnyOn();
  // -S47DevWaves=auto on the command line: a developer run that starts the shooter by itself with a bot at the trigger, for pictures.
- static bool AutoWanted();
  // D76-MENU (Tom 16 Nov): the title's WAVES (DEV) in this process: the next night started starts the shooter as -S47DevWaves=play
  // would (a person at the keys, no bot), once it is in the player's hands at SARO. False takes the wish back (the title).
  static void PlayNow(bool bWant);
  static bool SelfTest(TArray<FString>& Lines);
+ // ALIEN-INPLAY-20261120 (S47AlienInPlay.h): an encounter of the figures' brain in a normal Freeform night is under way for this game,
+ // and its bodies in plain view (S47AlienInPlay::Live, PhotoBodies).
+ static bool InPlayOn(const US47Main* InM);
+ // INVASION-PAD-20261124: while INVASION runs, a key of the game's own action that INVASION uses for something else (the pad's X
+ // reloads, its D-pad left and right change the gun, its LB is the flash; the camera's key is the flash) or that has no place in it
+ // (the field camera, the walkie) is not the game's: the HUD's key loop asks before it answers one.
+ static bool TakesKey(const US47Main* InM,FName Action,const FKey& Key);
+ // INVASION-TOAST-20261124: Freeform's own lines (its tasks, its guidance, its gear) are not put up while INVASION runs; INVASION's
+ // own are, said inside an FSpeaks. US47UI::Toast asks.
+ static bool HoldsToast(const US47Main* InM);
+ // INV-SNEAK-20261202 (S47InvasionSneak.h): the gun's lamp put out with the light key (s47.inv.Sneak).
+ bool GunLampDark() const;
+ struct FSpeaks { FSpeaks(); ~FSpeaks(); };
+ static void InPlayPhotoBodies(const US47Main* InM,TArray<S47AlienInPlay::FPhotoBody>& Out);
 private:
  US47Main* M=nullptr;
  S47DevWaves::FRound Round;
@@ -331,6 +348,27 @@ private:
  void StartWatch();
  void StopWatch();
  void StepWatch(double Dt);
+ // ---- ALIEN-INPLAY-20261120: the same watchers in a normal Freeform night (S47AlienInPlay.h): the gate once a second, one encounter
+ // a night (the forewarning, the bodies out of sight, the brain), and what it leaves (the record, their attention, the rest) ----
+ bool bInPlay=false,bPlayHalfSaid=false;
+ S47AlienInPlay::EPhase PlayPhase=S47AlienInPlay::EPhase::Idle;
+ S47AlienInPlay::FOutcome PlayOut,PlayLast;
+ int32 PlayNight=0,PlayCapNight=0,PlaySeed=0,PlayOpenNight=0,PlayEver=0;
+ double PlayT=0,PlayGateWait=0,PlayOpenFor=0,PlayAttention0=0,PlayLastPoints=0,PlaySignWait=0;
+ FVector PlayWarnAt=FVector::ZeroVector,PlayFrom=FVector::ZeroVector;
+ FString PlayWhy,PlayArea,PlayLastKey;
+ TArray<S47AlienAI::FSpawnSpot> PlaySpots; // where each came out, as the rules judged it
+ S47AlienAI::FSpawnSpot LastSpot;          // Spawn's last: the spot as judged
+ FS47DevWaveBody* LastBody=nullptr;        // Spawn's last: the body put out
+ TSharedPtr<struct FS47AlienInPlayTest> PlayTest; // -S47AlienInPlayTest
+ S47AlienInPlay::FGate ReadPlayGate() const;
+ FString PlayBusy() const;
+ void PostPlaySign(const FVector& At,bool bComing,double Seconds) const;
+ void StepPlayGate(double Dt);
+ void BeginInPlay(const S47AlienInPlay::FVerdict& V,const S47AlienInPlay::FGate& G);
+ void StepPlay(double Dt);
+ void EndInPlay(const TCHAR* Why,bool bConsequence);
+ void StepPlayTest(double Dt);
  void DrawDebug(const FS47DevWaveBody& B) const;
  S47DevWaves::FSpread Spread;
  // ---- what is given back ----
@@ -354,8 +392,20 @@ private:
  int32 BodySerial=0, SpawnSerial=0;
  double SpawnWait=0, SpawnDry=0;
  FS47DevWaveBody* Take(S47DevWaves::EKind Want);
- bool Spawn(TOptional<S47DevWaves::EKind> Kind=TOptional<S47DevWaves::EKind>(),double Near=0);
+ // (At: put out exactly there, asked by -S47InvasionPathTest; else where PickSpot says)
+ bool Spawn(TOptional<S47DevWaves::EKind> Kind=TOptional<S47DevWaves::EKind>(),double Near=0,const FVector* At=nullptr);
+ // Where one may come out now (never near, in view, seen or indoors: S47AlienAI::SpawnOk); bGate: the arena's ways in may say so.
+ bool PickSpot(double Near,bool bGate,FVector& Out,S47AlienAI::FSpawnSpot& OutSpot);
  void StepBody(FS47DevWaveBody& B,double Dt);
+ // INVASION-PATH-20261124 (S47AlienPath.h; s47.invasion.Pathing): the grid of the arena's walk, read a slice a frame; where a
+ // body heads over it (false: no way known, as before this step); its step, kept out of walls and off the others; one held too long
+ // taken out and put in again at a way in, out of sight; the log and the lines of s47.invasion.PathDebug; -S47InvasionPathTest.
+ TSharedPtr<struct FS47InvasionPathing> Pathing;
+ void StepPathing(double Dt);
+ bool PathSteer(FS47DevWaveBody& B,const S47AlienAI::FIntent& I,const FVector2D& Player,const FVector2D& GoalAt,bool bGoal,double StopM,double Dt,double& Head,double& WantPace);
+ double PathMove(FS47DevWaveBody& B,double Head,double Moved,double Dt);
+ bool Relocate(FS47DevWaveBody& B);
+ void StepPathTest(double Dt);
  bool PathClear(const FS47DevWaveBody& B,double Heading) const;
  void Show(FS47DevWaveBody& B,bool bShow,double Dt) const;
  void PutAway(FS47DevWaveBody& B) const;

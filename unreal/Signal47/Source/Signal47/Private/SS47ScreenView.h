@@ -4,6 +4,7 @@
 #include "InputCoreTypes.h"
 #include "Input/Reply.h"
 #include "S47Walker.h"
+#include "Styling/SlateBrush.h"
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/WeakObjectPtrTemplates.h"
 #include "Widgets/SCompoundWidget.h"
@@ -13,6 +14,7 @@ class AS47Walker;
 class FSlateVirtualUserHandle;
 class FWidgetPath;
 class FWidgetRenderer;
+class SImage;
 class SVirtualWindow;
 class UTextureRenderTarget2D;
 
@@ -26,14 +28,24 @@ class UTextureRenderTarget2D;
 // step back; the modal closes when the camera is back. Without the room (no such screen in the
 // export, no walker) the content stands over the game in the web version's beige bezel instead.
 // (THE BLACK MAP draws its room's screens into render targets the same way, BlackMapRoom.cpp.)
+// A further physical CRT can supply its own active glass material; SARO screens use the web scene.
+struct FS47MountedCrt
+{
+	FVector Centre, Across, Up;
+	FVector2D Size;
+	TFunction<void(UTextureRenderTarget2D*)> SetPicture;
+};
+
 class SS47ScreenView : public SCompoundWidget
 {
 public:
-	SLATE_BEGIN_ARGS(SS47ScreenView) : _Screen(1), _Web(nullptr), _Walker(nullptr), _bUseLeaves(true) {}
+	SLATE_BEGIN_ARGS(SS47ScreenView) : _Screen(1), _Web(nullptr), _Walker(nullptr), _bUseLeaves(true), _bReadablePicture(false) {}
+		SLATE_ARGUMENT(TOptional<FS47MountedCrt>, MountedGlass)
 		SLATE_ARGUMENT(int32, Screen)             // AS47Web's CRTs: 0 left, 1 centre, 2 right, 3 ops
 		SLATE_ARGUMENT(AS47Web*, Web)
 		SLATE_ARGUMENT(AS47Walker*, Walker)
 		SLATE_ARGUMENT(bool, bUseLeaves)          // E steps back too (not where E is typed)
+		SLATE_ARGUMENT(bool, bReadablePicture)    // show the same CRT page directly after the camera reaches the glass
 		SLATE_ARGUMENT(TFunction<void()>, OnLeft) // the camera is back: close the modal
 	SLATE_END_ARGS()
 	void Construct(const FArguments& InArgs);
@@ -41,13 +53,16 @@ public:
 
 	/** What the screen shows, and the widget that has the keys first. bOwnKeyRow (RX-LOOK-20261113): the content has its own row
 	 *  of keys (the receiver's frame), so the glass's line of hints is left out and the content has its height. */
-	void SetScreen(const TSharedRef<SWidget>& Content, const TSharedPtr<SWidget>& KeysTo, bool bOwnKeyRow = false);
+	void SetScreen(const TSharedRef<SWidget>& Content, const TSharedPtr<SWidget>& KeysTo, bool bOwnKeyRow = false, TFunction<void()> PageBack = {});
 	/** The content's room on the glass (Slate units) with and without the line of hints, for a screen that sizes itself to it. */
 	static constexpr float HintRoom = 32.f;
 	static float ContentHigh(bool bOwnKeyRow) { return Units * .75f * (1.f - 2.f * ContentInset) - (bOwnKeyRow ? 0.f : HintRoom); }
 	/** Step back from the screen (the content's own close). */
 	void Leave();
 	bool OnGlass() const { return bWorld; }
+#if !UE_BUILD_SHIPPING
+	bool TypeAtForTest(const SWidget& Field,const FString& Value);
+#endif
 	/** OPS-READ-20261117: a paper read from this screen lies over it (FS47ScreenUnder). Parked, it lets go of the pointer and its held
 	 *  buttons and takes no keys; back from under the paper, its leave keys wait a moment (a held key's repeat, the key that put the
 	 *  paper down) before they step back. */
@@ -66,6 +81,8 @@ public:
 	static constexpr float ContentInset = .042f;
 	static bool PictureContains(const FVector2D& Pixel);
 	static bool AnyWorldScreenActive();
+	/** SCREEN-TALL-20261117: a screen in the room has the camera at its glass and stays there (not on the way up or back, no paper over it). */
+	static bool AnyWorldScreenSettled();
 	/** The camera's turn towards the glass, the glass's pixels and the steps' easing. */
 	static bool SelfTest(TArray<FString>& Lines);
 
@@ -74,6 +91,7 @@ public:
 	virtual FReply OnFocusReceived(const FGeometry& MyGeometry, const FFocusEvent& InFocusEvent) override;
 	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
 	virtual FReply OnKeyUp(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
+	virtual FReply OnAnalogValueChanged(const FGeometry& G, const FAnalogInputEvent& E) override;
 	virtual FReply OnKeyChar(const FGeometry& MyGeometry, const FCharacterEvent& InCharacterEvent) override;
 	virtual FReply OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnMouseButtonUp(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
@@ -89,15 +107,22 @@ private:
 	struct FEye { FVector Eye = FVector::ZeroVector; double Yaw = 0, Pitch = 0; };
 	uint64 DrawFrames=0;
 	int64 RefocusAfter = -1; // a new page's key target: given the keys once the picture has been drawn after this frame (-1: none waiting)
+	// PT159-INPUT-20261121: the key that had the keys on the page before (its place among KeepKeys keys), for the same page built again
+	int32 KeepKey = -1, KeepKeys = 0;
 	bool Refocus() const { return RefocusAfter >= 0 && int64(DrawFrames) > RefocusAfter; }
  int32 Screen = 1;
+	TFunction<void(UTextureRenderTarget2D*)> MountedPicture;
+	void BindPicture(UTextureRenderTarget2D* Picture);
 	TWeakObjectPtr<AS47Web> Web;
 	TWeakObjectPtr<AS47Walker> Walker;
 	bool bUseLeaves = true, bWorld = false, bLeaving = false, bLeft = false, bStarted = false, bForwarding = false, bKeysLogged = false;
 	bool bCountedActive = false;
+	bool bCountedSettled = false;
+	void CountSettled(bool bOn);
 	bool bParked = false;
 	double LeaveGraceUntil = 0; // (SetParked(false)): until then, or a key's release, a leave key does nothing
 	TFunction<void()> OnLeft;
+	TFunction<void()> OnPageBack;
 	// the glass: its centre, the way it faces (to the eye), its right and up as the picture runs, its size (cm)
 	FVector Centre = FVector::ZeroVector, Normal = FVector::ForwardVector, Right = FVector::RightVector, Up = FVector::UpVector;
 	FVector2D Size = FVector2D(37, 28);
@@ -110,6 +135,10 @@ private:
 	TSharedPtr<FSlateVirtualUserHandle> User;
 	FWidgetRenderer* Renderer = nullptr;
 	TStrongObjectPtr<UTextureRenderTarget2D> Target;
+	FVector2D RasterSize = FVector2D(PicW, PicH);
+	FSlateBrush ReadableBrush;
+	TSharedPtr<SImage> ReadableImage;
+	bool bReadablePicture = false;
 	FVector2D Last = FVector2D(-1, -1);
 	TSet<FKey> Held;
 	// D48-20261110 (D46-21): the real pointer kept inside the window while a screen is on the glass, and the virtual pointer carried along
@@ -124,6 +153,8 @@ private:
 	bool KeysInside() const;
 	void FocusInside();
 	void FitEyeToViewport();
+	bool ReadablePictureVisible() const;
+	bool RasterContains(const FVector2D& Px) const;
 	/** The pointer on the glass, in the picture's pixels; false off the glass (or no ray). */
 	bool ToPicture(const FGeometry& G, const FVector2D& ScreenPos, FVector2D& Px) const;
 	FWidgetPath PathAt(const FVector2D& Px) const;

@@ -167,6 +167,35 @@ void FS47Herd::SetStare(int32 Cow, const FVector& TowardWorld)
  if(Cow>=0)StareAt=TowardWorld-(Group?Group.LocalToWorld(FVector::ZeroVector):ModeOffset);
 }
 
+bool FS47Herd::FaceOn() { return true; }
+FVector FS47Herd::FaceWay(int32 Mode, const FVector& Body, const FVector& At)
+{
+	if (Mode == 0) return FVector::ZeroVector;
+	const FVector Flat = FVector(At.X - Body.X, 0, At.Z - Body.Z).GetSafeNormal();
+	return Mode > 0 ? Flat : -Flat;
+}
+int32 FS47Herd::FaceFor(bool bOn, double AlarmK, bool bCryptidQuiet, bool bLureAhead)
+{
+	if (!bOn || AlarmK > .05) return 0;
+	return bCryptidQuiet ? -1 : bLureAhead ? 1 : 0;
+}
+void FS47Herd::SetFace(int32 Mode, const FVector& TowardWorld)
+{
+	if (!S47FarmWorld::Enabled(M)) Mode = 0;
+	Mode = FMath::Clamp(Mode, -1, 1);
+	if (Mode != 0 && Offsets.Num() != Count()) return; // not yet living: try again next step
+	if (Mode != Face)
+	{
+		// Let go gently, as the starer does: the way back to their own wandering runs through the drift that follows a fright.
+		if (Face != 0 && FaceHold.Num() == Count() && Fled.Num() == Count())
+			for (int32 I = 0; I < Count(); ++I) { bool bWalk = false; FVector Heading; Fled[I] = FaceHold[I] - WanderAt(I, LastT, bWalk, Heading); }
+		if (Mode != 0 && Face == 0) FaceHold = Offsets;
+		if (Mode == 0) FaceHold.Reset();
+		Face = Mode;
+	}
+	if (Mode != 0) FaceAt = TowardWorld - (Group ? Group.LocalToWorld(FVector::ZeroVector) : ModeOffset);
+}
+
 void FS47Herd::SetAlarm(double K, const FVector& FromWorld)
 {
  Alarm=FMath::Clamp(K,0.,1.);
@@ -197,7 +226,7 @@ void FS47Herd::ClearLife()
   const FVector P(COWS[I][0],Ys[I],COWS[I][1]);const FVector Base=Group?Group.LocalToWorld(P):P+ModeOffset;
   if(FVector2D::Distance(FVector2D(Base.X,Base.Z),FVector2D(ColliderAt[I].X,ColliderAt[I].Z))>.001)MoveObstacle(ColliderAt[I],Base,I==Missing?0:S47Herd::COW_R);
  }
- ColliderAt.Reset();Fled.Reset();Offsets.Reset();Yaws.Reset();Alarm=0;Stare=-1;
+ ColliderAt.Reset();Fled.Reset();Offsets.Reset();Yaws.Reset();Alarm=0;Stare=-1;Face=0;FaceHold.Reset();
 }
 
 // Herd.pose: body and head matrices in road-local terms.
@@ -222,7 +251,8 @@ void FS47Herd::Pose(int32 I, double T)
 		const FVector Wander = WanderAt(I, T, bWalk, Heading);
 		const FVector Fear = Fled.IsValidIndex(I) ? Fled[I] : FVector::ZeroVector;
 		const bool bStare = I == Stare && Alarm <= .05 && Offsets.IsValidIndex(I);
-		FVector Off = bStare ? StareHold : Wander + Fear;
+		const bool bFace = !bStare && Face != 0 && Alarm <= .05 && FaceHold.IsValidIndex(I); // HIVE-NEXT-20261203
+		FVector Off = bStare ? StareHold : bFace ? FaceHold[I] : Wander + Fear;
 		// The highway has no fence left in Freeform: whatever frightens it, a cow stays in the farm's own pen (S47FarmWorld Fence, x 30..80, z 215..265).
 		Off.X = FMath::Clamp(Off.X, FMath::Min(0., 31 - (X + ModeOffset.X)), FMath::Max(0., 79 - (X + ModeOffset.X)));
 		Off.Z = FMath::Clamp(Off.Z, FMath::Min(0., 216 - (Z + ModeOffset.Z)), FMath::Max(0., 264 - (Z + ModeOffset.Z)));
@@ -254,6 +284,13 @@ void FS47Herd::Pose(int32 I, double T)
 			// Quite still, head up, towards the marks.
 			Heading = (FVector(StareAt.X, 0, StareAt.Z) - FVector(BodyP.X, 0, BodyP.Z)).GetSafeNormal();
 			Pitch = .12; Turn = 0;
+		}
+		else if (bFace)
+		{
+			// HIVE-NEXT-20261203: all still at once: heads up toward the lure's place, or low with their backs to the quiet
+			const FVector FaceDir = FaceWay(Face, BodyP, FaceAt);
+			if (!FaceDir.IsNearlyZero()) Heading = FaceDir;
+			Pitch = Face > 0 ? .12 : -.35; Turn = 0;
 		}
 		else if (bWalk)
 		{
@@ -512,6 +549,15 @@ bool FS47Herd::SelfTest(TArray<FString>& Lines)
   FVector At;All&=Farm.CowAt(I,At)&&FMath::IsNearlyEqual(At.X,COWS[I][0]+92)&&FMath::IsNearlyEqual(At.Z,COWS[I][1]-316)&&FMath::IsNearlyEqual(At.Y,Farm.BodyP.Y+1.1);
  }
  Check(All&&FMath::IsNearlyEqual(Farm.Middle().X,55.)&&FMath::IsNearlyEqual(Farm.Middle().Z,240.),TEXT("all nine relocated cattle/photo centres and pasture middle use the same road offset and local terrain"));
+ // HIVE-NEXT-20261203: backs to a cryptid's quiet, faces to the Hive's lure; fright first; Story's herd never turns
+ {
+  const FVector Body(0,0,0),At(10,3,0);
+  bool bFace=FaceWay(1,Body,At).Equals(FVector(1,0,0),1e-9)&&FaceWay(-1,Body,At).Equals(FVector(-1,0,0),1e-9)&&FaceWay(0,Body,At).IsZero();
+  bFace&=FaceFor(true,0,true,true)==-1&&FaceFor(true,0,false,true)==1&&FaceFor(true,0,false,false)==0&&FaceFor(true,.6,true,true)==0&&FaceFor(false,0,true,true)==0;
+  FS47Herd Story(nullptr,FString(),TEXT("road"));Story.SetFace(-1,FVector(5,0,5));
+  bFace&=Story.FaceMode()==0;
+  Check(bFace,TEXT("the herd turns its back to a cryptid's quiet and faces the Hive's lure before its act; fright first; never outside Freeform"));
+ }
 	H.BeamPos = FVector4(0, 0, 0, 1); H.BeamDir = FVector(0, 0, -1);
 	Check(FMath::Abs(H.BeamAt(FVector(0, 0, -50)) - 0.7) < 1e-12 && H.BeamAt(FVector(0, 0, 50)) == 0, TEXT("exact cone and 2500 metre-squared beam falloff"));
 	return bOk;

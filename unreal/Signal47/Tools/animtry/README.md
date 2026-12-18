@@ -18,6 +18,14 @@ Lisens: Tom 12. november: fri til bruk, laget av en privatperson på Epic-innhol
 - Målt i spillet (side, 8 m): plantet fot flytter seg 0,0–1,4 cm i jevn gange (Tripo-gangen 0,1–0,75 cm); første steg fra stillstand 4,3 cm (Tripo 4,7 cm). Spillets egen plantefeil 0,00 cm (Tripo 1,58 cm). Hoftehøyde 89,6–95,6 cm i gange.
 - Ikke gjort: `run` er 6,2 m/s i klippet (sprint, ikke jogg) og er ikke sett; `sit` er ikke sett (deputy sitter ikke; prøv på patron). Idle står med malens forskjøvne føtter og litt lut (10°).
 
+## Død og treff i Night Shift (DEATHANIM, 8. desember 2026)
+
+Tom 8. desember: ja til død- og treffklippene fra Free100 på kundefigurene; skutte kropper blir liggende og kan bæres ut. `import_deaths.sh` (gjennom q.py) tar Epics `Anims/Death` (6) og `Anims/Rifle/HitReact` (8) inn i `Content/Licensed/Free100/Mannequins/Anims` via et kasserbart prosjekt, og `retarget.py` med `S47_ANIMTRY_SELECTION=selection-deaths.json` lager IK-rigg, retargeter og ti klipp for hver av de åtte Tripo-rollene: `A_F100_<rolle>_death_{back,front1,front2,front3,left,right}` og `_hit_{light,medium,heavy,back}`. Rapporter: `verification-deaths.json`, `retarget-report-deaths.json`.
+
+- Dødsklippene er det første sekundet av et fall som malen gir videre til en ragdoll: kroppen vakler 1,3–2,1 m og har hoftene ~85 cm oppe til slutt. Spillet (`S47MidnightDeathAnim`) spiller derfor støtet (0,5 s, halv forflytning), velter kroppen om føttene ned på gulvet (0,62 s) og lar lemmene falle inn i en liggestilling laget av figurens egen hvilestilling. Ingen beinmidte går under gulvet, og kroppen settes ned på gulvet når den lander.
+- Begge settene starter i geværgrep (hendene 40–50 cm foran hoftene). De spilles som endring fra sitt første bilde oppå stillingen figuren står i, aldri som stillingen selv.
+- Kjør på nytt: `S47_DEATHS_STEP=retarget S47_ANIMTRY_FORCE=1` (klippene), `S47_DEATHS_STEP=verify` (bare målingene).
+
 ## Kilden
 
 `~/Assets/signal47-free/_inbox/free100animations-20261111/` har zip-fila, `unpacked/` (pakket ut med `python3 -I` og stikontroll, ingenting kjørt) og `CATALOG.md`/`catalog.json` (alle 222 animasjons- og meshpakker, hva de er og om de passer 1986).

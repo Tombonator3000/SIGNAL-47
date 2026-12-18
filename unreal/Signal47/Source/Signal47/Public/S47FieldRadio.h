@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47EncounterSound.h"
+#include "S47AlienVoice.h"
 #include "S47Obj.h"
 
 class US47Main;
@@ -19,7 +20,7 @@ public:
  void Step(double Dt);
  // DREAD-20261110: one bought hit for something first seen (FS47EncounterSound::EScare by number); silent without the files.
  // bAudition: F10, whatever was heard last. And the ground held up for a few seconds, to hear it alone (F10).
- bool Scare(int32 Kind,double Strength=1.,bool bAudition=false);
+ bool Scare(int32 Kind,double Strength=1.,bool bAudition=false,bool bVacuum=false); // SOUND-CONTENT-20261202: bVacuum, the silence first (nothing on screen synced)
  void DreadAudition(double Low,double High,double Secs){AuditionLow=Low;AuditionHigh=High;AuditionFor=Secs;}
  S47J::FObj Save() const;
  bool Owned() const { return bOwned; }
@@ -29,7 +30,7 @@ public:
  // channel 1; a voice too broken to make out comes on any. DALE-WIRE-20261109: in Freeform a line of Dale's with a take in the
  // "dale" bank (FS47DaleVoice, looked up whole before the set breaks it up) is heard in his own voice instead of the set's chatter,
  // and its caption follows his measured speech; without one it is as before.
- bool Message(const FString& Text,bool bDeskToo=false);
+ bool Message(const FString& Text,bool bDeskToo=false,TFunction<void()> OnHeard=nullptr);
  bool OnDesk() const { return !bOwned && !bLeftOut && bAvailable && !bUnsupported && Chan==1; }
  // FIX-20261110 (Tom, point 8): in Freeform the set lies on the dresser in the hall inside the visitor entrance (Config/Props/
  // saro.json "hallDresser"), the first thing a new operator sees; in Story, or in a build without that model, on the control room desk.
@@ -75,10 +76,15 @@ public:
  // words, on channel 1, and never read out on the CB. While he is busy or the set is off his channel it waits for him (HeldTips).
  // ANYWHERE-20261108: OnHeard, once, when Dale has really said it on the set (never when it waits too long and is let go).
  static void Report(US47Main* M, const FString& Tip, TFunction<void()> OnHeard = nullptr);
+ // Leads with their own retry window wait with their source until the walkie can deliver them.
+ bool TryLeadMessage(const FString& Text,TFunction<void()> OnHeard);
+ bool TryReportLead(const FString& Tip,TFunction<void()> OnHeard);
  // CB-TRUCK-20261109 (Tom, 9 November: «CB: er det mer logisk at den bare er i bilen?», yes): the CB is the set hung under the
  // truck's dash, its microphone on a hook. Only with the player sitting in the truck can it be heard or used; nowhere else, not at
  // SARO. The walkie is Dale's and goes on as it was.
  static bool CbAtHand(const US47Main* M);
+ // TRUCK-SWITCHES-20261118: the CB's switch heard in the cab (a click; on: the squelch's breath and tail).
+ static void CbSwitchSound(US47Main* M,bool bOn);
  // On foot in the SARO building (the control room and the annex): where the array's monitor and Dale's desk are. What CbAtHand
  // also meant before CB-TRUCK-20261109.
  static bool InSaroBuilding(const US47Main* M);
@@ -87,6 +93,12 @@ public:
  // How long a report waits for Dale before it is let go, in seconds of play.
  static constexpr double HeldTipSeconds=240;
  int32 TipsWaiting() const { return HeldTips.Num(); }
+ // EVENTS-WAIT-20261127 (S47EventsWait.h): call-throughs waiting for Dale's last task to be reached or lapse, and passed on tonight.
+ int32 CallsWaiting() const { return Queued.Num(); }
+ int32 CallsTonight() const { return CallsCount; }
+ // Whether a call-through sent now would wait or be let go (S47EventsWait::CallFate): M1-REACH holds a short-lived thing back
+ // instead of having it told after it is over. False with the switch off.
+ bool CallWouldWait();
  // A call on the CB with its sound and the HUD's CB line. False when it is busy or there is no sound: nothing was said. OnBegun:
  // once, as its first line comes (a call cut off before that never began).
  static bool CbSay(US47Main* M, const TArray<FString>& Lines, const FString& Voice, TFunction<void()> OnBegun = nullptr);
@@ -98,6 +110,9 @@ public:
  bool LeftOut() const { return bLeftOut; }
  // In hand, not left out, on his channel: a DALE line said now is heard (Message would take it). CRIT9-20261109.
  bool HearsDale() const { return bOwned && !bLeftOut && Chan==1; }
+ // FELT-WEEK1-REST-20261114 (5), critics 14 Nov: the set in hand, or lying on the desk while the player is on foot inside SARO (the
+ // big night's own test, S47BigNight): a tip Dale passes on (the windmill, the mine, the swings) is heard from either.
+ bool CarriedOrDesk(const US47Main* InM) const { return (bOwned && !bLeftOut) || (OnDesk() && InSaroBuilding(InM)); }
  // LOOP-R13B-20261117: Dale's bench is empty before the big night (FS47Happenings::DaleHushedForBig). His chatter asks
  // HearsDaleNow (the night watch's held note, S47FreeformSources; the tube remark, S47Calm); the missions' and discoveries' lines,
  // which are needed, still go through Message as before (FS47Predecessor::StepDale's own hush keeps his hail).
@@ -105,7 +120,12 @@ public:
  bool HearsDaleNow() const { return HearsDale() && !DaleSilent(); }
  // Something said, out of the air at this place, with no radio involved.
  void Talk(const FVector& At);
- struct FPresence { FVector At=FVector::ZeroVector; bool bActive=false,bVisible=false,bHunting=false; };
+ struct FPresence { FVector At=FVector::ZeroVector; bool bActive=false,bVisible=false,bHunting=false; ES47Appearance Who=ES47Appearance::Num; };
+ // ALIEN-VOICES-20261118: the bodies' own voices (S47AlienVoice), read only for tests and F10.
+ const FS47AlienVoices& AlienVoicesNow() const { return AlienVoices; }
+ // What the voices hear this frame: every presence above with its appearance, and those the set and the music do not count
+ // (the door, the one outside in the chase, the errand, the Tall One at the screen: they keep their own music and rules).
+ TArray<FS47AlienVoices::FBody> AlienBodies(const TArray<FPresence>& Near) const;
  // Reach: nothing at or beyond this many metres. Story's set hears them at the default; the Freeform set further off.
  static double Proximity(const FVector& Eye,const FPresence& In,double Reach=18.);
  static constexpr double FreeformReach=48.;
@@ -127,9 +147,17 @@ public:
  // Freeform only, while it is carried and in use: the player talking on it, Dale's voice or a line coming over it, or the set just
  // touched (a call, an answer, a turn of the channel). Not while it only hails: it is reached for when it is answered.
  bool UpInView() const;
+ // N-71 (s47.body.SelfSource): up because the player raised it (a touch, a hold), not a line or the air coming in.
+ bool RaisedByPlayer() const { return bOwned && !bLeftOut && !bUnsupported && (HoldUp>0 || SinceTouch<HeldUpAfterTouch); }
+ // N-71: nothing of Dale's or the air's on the set now or in the last Seconds: his voice, a hail, a send, a caption, a line, a burst,
+ // and his line heard on channel 1 (HearsDaleNow with a line inside the window).
+ bool QuietOfLines(double Seconds) const { return !DaleSpeaking() && HailLeft<=0 && TxLeft<=0 && !bCaption && SinceMessage>=Seconds && SinceLoud>=Seconds && !(HearsDaleNow() && SinceMessage<Seconds); }
  static constexpr double HeldUpAfterTouch=4.,HeldUpAfterLine=5.;
  // F10 (Visible gear): held up for this long, as if just touched.
  void DevHoldUp(double Seconds){HoldUp=FMath::Max(0.,Seconds);}
+ // OUT-AIRS-20261204 (s47.signal.OutAirs, S47Crosstalk::OutAir): something keys across the carried set for Seconds: its squelch held
+ // open (the tail at the end), the set up in view. The keying itself is the caller's (on the effects bus, as Pattern's). False: not carried.
+ bool OpenBurst(double Seconds);
  // Signal strength for the HUD's wave while the line is up for its own reason, 0 to 1: what the set is hearing, distance from the
  // mast and low ground as much as anything near, and never steady, so that it cannot be read as a meter.
  double Strength() const { return StrengthNow; }
@@ -167,6 +195,25 @@ public:
  FString MusicMood(double& Severity) const;
  // How near anything real is, as the Freeform set hears it (its 48 m and what FS47GearFlicker says), 0 to 1. 0 outside Freeform's reach.
  double Approach() const { return RealNear; }
+ // WALKIE-CHANNELS-20261118: what else is on channels 2 and 3, in FS47RadioTips' words. Channel 2, the district's service band: on a
+ // turn to it, and now and then while it is left there, an exchange of the co-op, the road crew, the sheriff's dispatch or the water
+ // district (one line, or a call and its answer), none twice in a night; the wagon's carrier (FS47Predecessor::ServiceBand) still comes
+ // first. Channel 3, nobody's: at most one almost-voice a night, rare before night 5, never while the CE-5 pattern is listened for
+ // (their lights, the window after a SEND BACK, keys being pressed), never with Dale on the air or hailing.
+ struct FAir
+ {
+  int32 Night=-1; TArray<int32> Band; bool bNobody=false;
+  void Tonight(int32 N){if(N!=Night){Night=N;Band.Reset();bNobody=false;}}
+ };
+ static int32 BandExchanges();
+ static TArray<int32> BandExchange(int32 Group);   // its lines in FS47RadioTips::ServiceBandTalk, in order
+ static int32 NextBand(const TArray<int32>& Heard,uint32 Roll); // INDEX_NONE: every exchange heard tonight
+ static double NobodysChance(int32 Night);
+ static bool NobodysMay(int32 Night,bool bHeardTonight,bool bCe5,bool bDaleOn,float Roll);
+ // Saved with the set ("air"): tonight's night, its exchanges heard and whether nobody's has spoken, and the almost-voices heard
+ // this game. Text, so an older save (none) loads as a night with nothing heard. Bad text: nothing heard.
+ static FString AirText(const FAir& Air,const TArray<int32>& Nobody);
+ static FAir AirFrom(const FString& Text,TArray<int32>& Nobody);
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
@@ -182,10 +229,13 @@ private:
  TWeakObjectPtr<UBoxComponent> Hit;
  TArray<TWeakObjectPtr<class UStaticMeshComponent>> Copies;
  FS47EncounterSound Sound;
+ FS47AlienVoices AlienVoices;
+ double BleedIn=20.;
  // DALE-WIRE-20261109: his takes on channel 1, made when first needed, and his caption, held for his first word.
  TSharedPtr<FS47DaleVoice> Voice;
  bool bCaption=false,bCaptionAll=false;
  FString CaptionLine;
+ TFunction<void()> CaptionHeard;
  double CaptionStart=0,CaptionEnd=0,CaptionReading=0;
  void StepCaption();
  bool bOwned=false,bUnsupported=false,bAvailable=false,bLeftOut=false;
@@ -212,7 +262,20 @@ private:
  // Reports Dale could not pass on yet (busy, or no walkie on his channel). Said by him as soon as he can.
  struct FHeldTip { FString Tip; double Age=0; TFunction<void()> OnHeard; };
  TArray<FHeldTip> HeldTips;
- bool Deliver(const FString& Tip);
+ bool CanDeliverLead() const;
+ void CountDeliveredCall();
+ bool Deliver(const FString& Tip,TFunction<void()> OnHeard=nullptr);
+ // EVENTS-WAIT-20261127: one Dale task at a time. Queued: call-throughs that wait (Clock: when they came in, game seconds); CallsNight
+ // and CallsCount: the night counted and how many he passed on in it; LastCallClock: the last one passed on; QueueLook: seconds to
+ // the next look at his task (the player's place is read once a second). Not saved.
+ struct FQueuedCall { FString Tip; TFunction<void()> OnHeard; double Clock=0; };
+ TArray<FQueuedCall> Queued;
+ int32 CallsNight=0,CallsCount=0;
+ double LastCallClock=-1e9,QueueLook=0;
+ bool bTaskWasOpen=false;
+ bool TaskOpenNow();
+ void CountCallNight(double Clock);
+ void StepQueue(double Dt);
  bool bKeysBound=false,bBandPending=false; // bBandPending: Then is only the look at the service band, and goes if the channel turns on
  void BindKeys();
  void StepHand(double Dt);
@@ -220,8 +283,30 @@ private:
  void Answer();
  void EndHail(bool bHeardGiveUp);
  void KeyUp(const FString& Says);
+ // WALKIE-NOISE-20261124 (S47WalkieNoise.h): the set keyed (bCall) or Dale's voice out of it: a noise where the player is, and with
+ // something near enough to hear it, its cues. Loud: S47Noise's loudness.
+ void WalkieNoise(double Loud,bool bCall);
+ bool bNoiseThought=false;
+ // WALKIE-CE5-20261118 (Tom: «Kanal 3: 5. grad også svarer»): on channel 3 while their lights are seen, or within the window after a
+ // SEND BACK (FS47FreeformSession::WalkieListens), each press of the walkie key is one key-click of a pattern; a pause of SignalGap
+ // ends it, and the session decides (AnswerWalkie): something may come up on the channel with the same count of clicks in a
+ // carrier and a voice-like hiss under it (Pattern). Fewer than SignalMin keys, or not now: the set's ordinary reply.
+ int32 Ch3Keys=0;double Ch3Idle=0;
+ bool Ce5Listens(FString* Place=nullptr,bool* bLights=nullptr) const;
+ void EndKeys();
+ void Pattern(int32 Keys);
  // The service band's open carrier: heard, and the band's own reading of it.
  void Carrier(const FString& OnBand);
+ // WALKIE-CHANNELS-20261118 (above): tonight's, the session's almost-voices heard (none again until all have been), and the wait on 2 or 3.
+ FAir Air; TArray<int32> NobodyHeard;
+ double OffIdle=0,OffNext=40;
+ bool bIdleCarrier=true; // left on 2 near the wagon: its carrier and the band's traffic in turn
+ // Nothing else on the air: Dale not speaking, hailing or captioned, no CB call going.
+ bool OffAirFree() const;
+ void StepOffChannels(double Dt);
+ bool TryBand();
+ void Band(int32 Group,int32 Part);
+ bool TryNobodys(bool bTurned);
  FString ChannelLine() const;
  bool Build();
  TArray<FPresence> Nearby() const;

@@ -4,6 +4,7 @@
 #include "S47Three.h"
 #include "S47Web.h"
 #include "Components/StaticMeshComponent.h"
+#include "S47Neon.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include <limits>
 
@@ -19,13 +20,6 @@ FS47Diner::FS47Diner(US47Main* InM) : M(InM)
 FS47Obj FS47Diner::Obj(const FString& Id) const { return M && M->Web ? M->Web->Obj(TEXT("world.diner.objs.") + Id) : FS47Obj(); }
 FS47Obj FS47Diner::Proxy(const FString& Id) const { return M && M->Web ? M->Web->Obj(TEXT("world.diner.proxies.") + Id) : FS47Obj(); }
 
-void FS47Diner::SetSurfaceArt(UTexture* Booth, UTexture* Wall)
-{
-	if (!M || !M->Web) return;
-	M->Web->Material(TEXT("world.diner.m.vinyl")).SetMap(Booth);
-	M->Web->Material(TEXT("world.diner.m.panel")).SetMap(Wall);
-}
-
 // Diner.ts setSignLit: the same two neon slots and the shared sign paint.
 void FS47Diner::SetSignLit(bool bOn)
 {
@@ -39,7 +33,8 @@ void FS47Diner::SetSignLit(bool bOn)
 void FS47Diner::BindAuthoredLighting()
 {
 	if (!M || !M->Web || !M->Web->MesaDinerReady()) return;
-	auto Bind = [this](UStaticMeshComponent* C) {
+	UStaticMeshComponent* SignComp = nullptr;
+	auto Bind = [this, &SignComp](UStaticMeshComponent* C) {
 		if (!C) return;
 		for (int32 I = 0; I < C->GetNumMaterials(); ++I)
 		{
@@ -49,19 +44,21 @@ void FS47Diner::BindAuthoredLighting()
 			FLinearColor Base;
 			if (!Kind || !Material->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("EmissiveFactor")), Base)) continue;
 			FAuthoredGlow G; G.Mid = C->CreateDynamicMaterialInstance(I, Material); G.Base = Base; G.Kind = Kind; AuthoredGlows.Add(G);
+			if (Kind <= 2) SignComp = C;
 		}
 	};
+	// The old kit's parts that stay (prop:mesa*): the neon sign's red and cyan glow. (REFACTOR-C-20261119: the old kit's tubes and
+	// pendants went with its interior and fixtures; V2's below are the diner's only ones.)
 	Group.Traverse([this, &Bind](FS47Obj O) {
 		const FS47WebNode* N = M->Web->Node(O.I);
 		Bind(N && N->Name.StartsWith(TEXT("prop:mesa")) ? Cast<UStaticMeshComponent>(N->Comp.Get()) : nullptr);
 	});
-	// MESA-DINER-V2-20261115: V2's tube diffusers under its ceiling (S47MesaDinerV2::Apply) glow with today's tubes.
-	if (M->Web->MesaDinerV2())
+	// MESA-DINER-V2-20261115: V2's tube diffusers under its ceiling (S47MesaDinerV2::Apply) glow with the tubes' slots.
 	{
 		TArray<UStaticMeshComponent*> Comps; M->Web->GetComponents(Comps);
 		for (UStaticMeshComponent* C : Comps) if (C->GetName().StartsWith(TEXT("MesaDinerV2_TubeDiffuser"))) Bind(C);
-		// MESA-DINER-V2-DRESSING: its milk-glass pendants, plafonds, jukebox uprights and D02 lamp (M_Mesa_PendantGlow) glow as today's
-		// pendants do, on today's warm pendant slot; no new light sources (the tubes and the hatch strip light the rooms)
+		// MESA-DINER-V2-DRESSING: its milk-glass pendants, plafonds, jukebox uprights and D02 lamp (M_Mesa_PendantGlow) glow on the
+		// warm pendant slot; no new light sources (the tubes and the hatch strip light the rooms)
 		for (UStaticMeshComponent* C : Comps) if (C->GetName().StartsWith(TEXT("MesaDinerV2_Dress"))) Bind(C);
 	}
 	// The original two state-controlled pools now meet the actual taller neon. Their existing
@@ -71,6 +68,30 @@ void FS47Diner::BindAuthoredLighting()
 		FVector P; float Width; FLinearColor Color;
 		if (M->Web->FloodPool(Flood, Slot, P, Width, Color))
 			M->Web->SetFloodPool(Flood, Slot, Group.LocalToWorld(FVector(3.35, Slot == 0 ? 4.8 : 3.65, 6.8)), Width, Color);
+	}
+	// NEON-20261119: a halo for each colour: the red over, the cyan under (where their pools hang), as wide as the sign
+	if (SignComp)
+	{
+		const FBox Box = SignComp->Bounds.GetBox();
+		const double Wide = FMath::Max(Box.GetSize().X, Box.GetSize().Y);
+		for (int32 Slot = 0; Slot < 2; ++Slot)
+		{
+			FVector P; float Width; FLinearColor Color;
+			if (!M->Web->FloodPool(Flood, Slot, P, Width, Color)) continue;
+			const FVector At = S47Three::ToUE(P);
+			S47Neon::FSign& S = NeonHalo[Slot];
+			S.Destroy();
+			S.Name = Slot == 0 ? TEXT("diner_red") : TEXT("diner_cyan");
+			// (the pool hangs 0.7 m out in front of the sign's face, local x 3.35 against the face's 2.65: the face's middle is behind it)
+			const FVector Face = S47Three::ToUE(Group.LocalToWorld(FVector(2.65, Slot == 0 ? 4.8 : 3.65, 6.8)));
+			FVector Out = At - Face; Out.Z = 0; Out = Out.GetSafeNormal(); if (Out.IsNearlyZero()) Out = FVector::ForwardVector;
+			S.Centre = Face + Out * 20.;
+			S.Normal = Out; S.Size = FVector2D(Wide * .85 + 80, Box.GetSize().Z * .45 + 80);
+			const float Pk = FMath::Max3(Color.R, Color.G, Color.B);
+			S.Colour = Pk > 1e-4f ? Color / Pk : (Slot == 0 ? FLinearColor::Red : FLinearColor(0, 1, 1)); S.Colour.A = 1;
+			S.HaloShare = 1; S.SpillLumens = 0; S.bTwoSided = false; S.bBillboard = false;
+			S.Make(M->Web);
+		}
 	}
 	ApplyAuthoredLighting();
 }
@@ -84,7 +105,8 @@ void FS47Diner::ApplyAuthoredLighting()
 		const float Nominal = G.Kind == 1 ? 8.f : G.Kind == 2 ? 4.f : G.Kind == 3 ? 4.5f : 4.f;
 		float K = FMath::Clamp(M->Web->FloodPool(Flood, Slot).A / Nominal, 0.f, 2.f);
 		if (G.Kind <= 2 && !bSignLit) K = 0;
-		D->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Base * K);
+		// NEON-20261119: the red and cyan as neon (their pools carry the tubes' shimmer and stutter, so K has them)
+		D->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Kind <= 2 ? S47Neon::Tone(G.Base * K, false) : G.Base * K);
 	}
 }
 
@@ -136,15 +158,56 @@ void FS47Diner::Neon(int32 Out, const TArray<int32>& Slots, double Reach, double
 void FS47Diner::Update(double Dt, double T)
 {
 	(void)Dt; if (!M || !M->Web) return;
+	// NEON-20261119: the red holds; the cyan is a worn tube that now and then stutters (S47Neon; 1 with s47.neon 0)
+	NeonTube[0] = S47Neon::TubeAt(S47Neon::ETube::Steady, T, 0x5ed1);
+	NeonTube[1] = S47Neon::TubeAt(S47Neon::ETube::Worn, T, 0xc7a2);
 	if (bSignLit)
 	{
-		M->Web->SetFlood(Flood, 0, float(8 * (0.965 + 0.035 * FMath::Sin(T * 7.3))));
-		M->Web->SetFlood(Flood, 1, float(4 * (0.985 + 0.015 * FMath::Sin(T * 4.7))));
+		M->Web->SetFlood(Flood, 0, float(8 * (0.965 + 0.035 * FMath::Sin(T * 7.3)) * NeonTube[0]));
+		M->Web->SetFlood(Flood, 1, float(4 * (0.985 + 0.015 * FMath::Sin(T * 4.7)) * NeonTube[1]));
 	}
 	const double K = 0.98 + 0.02 * FMath::Sin(T * 8.1) * FMath::Sin(T * 0.9);
 	M->Web->SetFlood(Flood, 3, float(4.5 * K));
 	M->Web->Material(TEXT("world.diner.m.tube")).SetEmissive(S47Three::Hex(0xddeaff), float(0.75 * K));
 	ApplyAuthoredLighting();
+	DriveNeonHalos();
+}
+
+void FS47Diner::NeonStep(double T, bool bHere)
+{
+	if (!M || !M->Web) return;
+	if (!S47Neon::On() || !bHere)
+	{
+		// (off: the sign as Freeform had it, SetSignLit's 8 and 4, put back once; the halos out)
+		if (bNeonStepped) { bNeonStepped = false; M->Web->SetFlood(Flood, 0, bSignLit ? 8 : 0); M->Web->SetFlood(Flood, 1, bSignLit ? 4 : 0); SignGlows(false); }
+		for (S47Neon::FSign& S : NeonHalo) S.Drive(0);
+		return;
+	}
+	if (!bNeonStepped) UE_LOG(LogTemp, Display, TEXT("S47: neon diner: Freeform step on, %d authored glows (%d of the sign)"), AuthoredGlows.Num(), AuthoredGlows.FilterByPredicate([](const FAuthoredGlow& G) { return G.Kind <= 2; }).Num());
+	bNeonStepped = true;
+	NeonTube[0] = S47Neon::TubeAt(S47Neon::ETube::Steady, T, 0x5ed1);
+	NeonTube[1] = S47Neon::TubeAt(S47Neon::ETube::Worn, T, 0xc7a2);
+	M->Web->SetFlood(Flood, 0, bSignLit ? float(8 * NeonTube[0]) : 0.f);
+	M->Web->SetFlood(Flood, 1, bSignLit ? float(4 * NeonTube[1]) : 0.f);
+	SignGlows(true);
+	DriveNeonHalos();
+}
+
+// (the sign alone, as ApplyAuthoredLighting has it: Freeform keeps its tubes' and pendants' glows as it set them)
+void FS47Diner::SignGlows(bool bNeon)
+{
+	for (const FAuthoredGlow& G : AuthoredGlows) if (UMaterialInstanceDynamic* D = G.Mid.Get(); D && G.Kind <= 2)
+	{
+		const FLinearColor C = G.Base * FMath::Clamp(M->Web->FloodPool(Flood, G.Kind - 1).A / (G.Kind == 1 ? 8.f : 4.f), 0.f, 2.f) * (bSignLit ? 1.f : 0.f);
+		D->SetVectorParameterValue(TEXT("EmissiveFactor"), bNeon ? S47Neon::Tone(C, false) : C);
+	}
+}
+
+void FS47Diner::DriveNeonHalos()
+{
+	const double Dark = M->Web->ExteriorDaylightMask(M->Web->FloodSet(TEXT("town")), 1);
+	for (int32 Slot = 0; Slot < 2; ++Slot)
+		NeonHalo[Slot].Drive(bSignLit ? FMath::Clamp(M->Web->FloodPool(Flood, Slot).A / (Slot == 0 ? 8.f : 4.f), 0.f, 1.f) : 0., Dark);
 }
 
 bool FS47Diner::SelfTest(TArray<FString>& Lines)

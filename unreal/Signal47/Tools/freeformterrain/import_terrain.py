@@ -2,7 +2,7 @@
 
 S47_FF_ROOT = the folder with mesh/*.glb; S47_FF_REPORT = the JSON to write. Same import path as the
 exported web geometry (a GLB by AssetImportTask), so the frame and pivot are those of g873 and g4.
-Touches nothing outside /Game/FreeformTerrain. Run by run_import.py under the production lease.
+Stages a private candidate only. Run by run_import.py under the production lease.
 """
 import json
 import os
@@ -14,6 +14,7 @@ import unreal
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import import_ground_relief as MAT
+import run_import as guard
 
 DEST = '/Game/FreeformTerrain'
 E = unreal.EditorAssetLibrary
@@ -32,37 +33,27 @@ def bounds(mesh):
 
 def import_one(root, name, mat, out):
     path = DEST + '/' + name
-    if E.does_asset_exist(path):
-        if E.get_metadata_tag(E.load_asset(path), 'S47Owner') != MAT.OWNER:
-            raise RuntimeError('not owned: ' + path)
-        if not E.delete_asset(path):
-            raise RuntimeError('could not replace ' + path)
     work = DEST + '/_import_' + name
-    if E.does_directory_exist(work):
-        E.delete_directory(work)
+    if E.does_asset_exist(path) or E.does_directory_exist(work):
+        raise RuntimeError('Occupied import destination: ' + path)
     task = unreal.AssetImportTask()
     task.set_editor_property('filename', str(root / 'mesh' / (name + '.glb')))
     task.set_editor_property('destination_path', work)
-    task.set_editor_property('replace_existing', True)
+    task.set_editor_property('replace_existing', False)
     task.set_editor_property('automated', True)
-    task.set_editor_property('save', True)
+    task.set_editor_property('save', False)
     T.import_asset_tasks([task])
-    made = E.list_assets(work, recursive=True)
-    out['imported_assets'] = [str(a) for a in made]
-    source = None
-    for a in made:
-        loaded = E.load_asset(a)
-        if isinstance(loaded, unreal.StaticMesh):
-            source = a.split('.')[0]
-    if source is None:
-        raise RuntimeError('No static mesh from ' + name + ': ' + str(made))
-    mesh = E.load_asset(source)
-    # the slot is ours; the GLB's placeholder material goes with the import folder
-    mesh.set_material(0, mat)
-    if not E.rename_asset(source, path):
-        raise RuntimeError('could not move mesh to ' + path)
-    mesh = E.load_asset(path)
-    E.delete_directory(work)
+    made = list(task.get_objects())
+    out['imported_assets'] = [a.get_path_name() for a in made]
+    if not made or any(not p.startswith(work + '/') for p in out['imported_assets']):
+        raise RuntimeError('Unexpected import path: ' + name)
+    source, = [a for a in made if isinstance(a, unreal.StaticMesh)]
+    if source.get_name() != name or E.does_asset_exist(path):
+        raise RuntimeError('Unexpected mesh or occupied destination: ' + path)
+    source.set_material(0, mat)
+    mesh = T.duplicate_asset(name, DEST, source)
+    if not mesh or mesh == source or mesh.get_path_name() != path + '.' + name or mesh.get_material(0) != mat:
+        raise RuntimeError('Invalid terrain duplicate: ' + name)
     return mesh
 
 
@@ -124,6 +115,13 @@ def configure(mesh, out, collision_mesh):
 
 
 def readback(mesh, out):
+    collision = mesh.get_editor_property('complex_collision_mesh')
+    setup = mesh.get_editor_property('body_setup')
+    out['path'] = mesh.get_path_name()
+    out['collision_mesh'] = collision.get_path_name() if collision else None
+    out['complex'] = bool(setup and setup.get_editor_property('collision_trace_flag') ==
+                          unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+    out['nanite'] = mesh.get_editor_property('nanite_settings').enabled
     out['uv_channels'] = S.get_num_uv_channels(mesh, 0) if hasattr(S, 'get_num_uv_channels') else None
     out['bounds_cm'] = bounds(mesh)
     out['slots'] = [str(s.get_editor_property('material_interface').get_path_name()) if s.get_editor_property('material_interface') else None for s in mesh.get_editor_property('static_materials')]
@@ -174,14 +172,42 @@ def readback(mesh, out):
 def main():
     root = Path(os.environ['S47_FF_ROOT'])
     path = Path(os.environ['S47_FF_REPORT'])
+    content = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()))
+    dest = content / 'FreeformTerrain'
+    if (path.name != 'import.json' or path.resolve() != path or os.path.lexists(path)
+            or path.is_relative_to(content.parent) or dest.resolve() != dest):
+        raise RuntimeError('Unsafe report or terrain path')
+    here = Path(__file__).resolve().parent
+    if (Path(guard.__file__).resolve() != here / 'run_import.py'
+            or Path(MAT.__file__).resolve() != here / 'import_ground_relief.py'
+            or '-run=pythonscript' not in unreal.SystemLibrary.get_command_line().lower().split()):
+        raise RuntimeError('Use run_import.py in a fresh commandlet')
+    only = os.environ['S47_FF_ONLY']
+    if (root.resolve() != root or path.parent.parent != root / 'report'
+            or MAT.DEST != DEST or MAT.NAME + '.uasset' != guard.MATERIAL
+            or tuple(name for name, _ in MAT.GROUND_TEXTURES) != guard.TEXTURES):
+        raise RuntimeError('Unexpected terrain input or texture list')
+    guard.check_mounts(content, path.parent, only)
     report = {'status': 'RUNNING'}
     try:
-        only = os.environ.get('S47_FF_ONLY', '')
-        # (with S47_FF_ONLY the material stands as it is, and so does everything without that word in its name)
+        selected = [n for n in MESHES if not only or n == 'SM_FF_Ground_' + only]
+        expected = {name + '.uasset' for n in selected for name in (n, COLLISION[n])}
+        if expected != {n for n in guard.candidates(only) if n.startswith('SM_')}:
+            raise RuntimeError('Incorrect terrain selection')
+        for visual in selected:
+            for name in (visual, COLLISION[visual]):
+                if (not (root / 'mesh' / (name + '.glb')).is_file() or E.does_asset_exist(DEST + '/' + name)
+                        or E.does_directory_exist(DEST + '/_import_' + name) or os.path.lexists(dest / ('_import_' + name))
+                        or any(dest.glob(name + '.*'))):
+                    raise RuntimeError('Missing source or occupied destination: ' + name)
+        if not only and E.list_assets(DEST, recursive=True):
+            raise RuntimeError('Existing terrain assets protected')
         mat = E.load_asset(MAT.DEST + '/' + MAT.NAME) if only else MAT.main(report)
+        if not mat or mat.get_path_name() != MAT.DEST + '/' + MAT.NAME + '.' + MAT.NAME:
+            raise RuntimeError('Missing ground material')
         report['meshes'] = {}
         for name, old in MESHES.items():
-            if only and only not in name:
+            if name not in selected:
                 continue
             out = report['meshes'].setdefault(name, {})
             col_out = report['meshes'].setdefault(COLLISION[name], {})
@@ -190,18 +216,21 @@ def main():
             mesh = import_one(root, name, mat, out)
             configure(mesh, out, collision_mesh)
             readback(mesh, out)
+            readback(collision_mesh, col_out)
+            guard.validate_pair(name, report['meshes'])
             ref = E.load_asset(old)
             if ref is not None:
                 out['old_mesh'] = old
                 out['old_bounds_cm'] = bounds(ref)
                 out['old_triangles_lod0'] = ref.get_num_triangles(0)
-            path.write_text(json.dumps(report, indent=1, default=str) + '\n')
         report['assets'] = [str(a) for a in E.list_assets(DEST, recursive=True)]
-        report['status'] = 'PASS_FREEFORM_TERRAIN'
+        guard.export_candidate(root, path.parent, dest, only)
+        report['status'] = 'STAGED'
     except Exception:
         report['status'] = 'FAIL'
         report['error'] = traceback.format_exc()
-    path.write_text(json.dumps(report, indent=1, default=str) + '\n')
+    with path.open('x') as out:
+        json.dump(report, out, indent=1, default=str, allow_nan=False)
 
 
 if os.environ.get('S47_FF_APPLY') == '1':

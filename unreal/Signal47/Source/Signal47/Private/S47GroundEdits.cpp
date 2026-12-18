@@ -152,17 +152,78 @@ TArray<FBox2D> ClearBoxes()
 	return Out;
 }
 
-bool Baked(const FString& Id)
+namespace
 {
-	if (!S47Relief::Active()) return false;
-	FReadScopeLock R(Lock);
+	// Pad order affects the transition banks. A basement is defined by its floor
+	// height as well as the opening. Compare the entire proposal before calling Set.
+	bool MatchesLayout(const FSiteEdits& Installed, TConstArrayView<FPad> Pads, TConstArrayView<FCut> Cuts, bool bStrict, double StrictTolerance = .0001)
+	{
+		if (Pads.Num() != Installed.Pads.Num() || Cuts.Num() != Installed.Cuts.Num()) return false;
+		// Authored terrain metadata stores four decimal places (metres and degrees).
+		const auto Same = [bStrict, StrictTolerance](double A, double B) { return FMath::Abs(A - B) <= (bStrict ? StrictTolerance : .02); };
+		const auto SameRect = [&](const FRect& A, const FRect& B)
+		{
+			if (!bStrict) return Near(A, B);
+			return Same(A.X, B.X) && Same(A.Z, B.Z) && Same(A.HalfX, B.HalfX) && Same(A.HalfZ, B.HalfZ) && Same(A.Yaw, B.Yaw);
+		};
+		for (int32 I = 0; I < Pads.Num(); ++I)
+		{
+			const FPad& A = Pads[I];
+			const FPad& B = Installed.Pads[I];
+			if (!SameRect(A.R, B.R) || !Same(A.Y, B.Y) || !Same(A.Bank, B.Bank)) return false;
+		}
+		for (int32 I = 0; I < Cuts.Num(); ++I)
+			if (!SameRect(Cuts[I].R, Installed.Cuts[I].R) || !Same(Cuts[I].Y, Installed.Cuts[I].Y)) return false;
+		return true;
+	}
+}
+
+bool BakedLayout(const FString& Id, TConstArrayView<FPad> Pads, TConstArrayView<FCut> Cuts, bool& bMissing, bool bStrict)
+{
+	FWriteScopeLock W(Lock);
+	ReadBaked();
+	const FSiteEdits* Site = BakedSites.FindByPredicate([&Id](const FSiteEdits& E) { return E.Id == Id; });
+	bMissing = Site == nullptr;
+	return Site && MatchesLayout(*Site, Pads, Cuts, bStrict);
+}
+
+bool BakedMesaDiner(double DeltaYcm, bool& bMissing)
+{
+	bMissing = false;
+	if (DeltaYcm != 0. && DeltaYcm != 10.) return false;
+
+	// S47MesaDinerV2::OutWalks, grown by three steps. The installed site uses
+	// road metres at four decimals. The east walk precedes the rear landing.
+	const double Shift = DeltaYcm * .01;
+	const FPad Walks[] = {
+		{{-23.45, 1988.975 + Shift, 7.4, 1.975, 0.}, 4.259, 1.5},
+		{{-29.45, 1994.7 + Shift, 1.4, 3.75, 0.}, 4.259, 1.5}
+	};
+	FWriteScopeLock W(Lock);
+	ReadBaked();
+	const FSiteEdits* Site = BakedSites.FindByPredicate([](const FSiteEdits& E) { return E.Id == TEXT("mesaDinerV2"); });
+	bMissing = Site == nullptr;
+	return Site && MatchesLayout(*Site, MakeArrayView(Walks), {}, true, 1.e-8);
+}
+
+bool BakedSinglePad(const FString& Id, const FPad& Pad, bool& bMissing, bool bStrict)
+{
+	return BakedLayout(Id, MakeArrayView(&Pad, 1), {}, bMissing, bStrict);
+}
+
+bool BakedMatch(const FString& Id)
+{
+	// ReadBaked may populate BakedSites on the first call, including before any town load.
+	FWriteScopeLock W(Lock);
 	ReadBaked();
 	const FSiteEdits* Mine = Sites.FindByPredicate([&Id](const FSiteEdits& S) { return S.Id == Id; });
 	const FSiteEdits* Theirs = BakedSites.FindByPredicate([&Id](const FSiteEdits& S) { return S.Id == Id; });
-	if (!Mine || !Theirs || Mine->Pads.Num() != Theirs->Pads.Num() || Mine->Cuts.Num() != Theirs->Cuts.Num()) return false;
-	for (int32 I = 0; I < Mine->Pads.Num(); ++I) if (!Near(Mine->Pads[I].R, Theirs->Pads[I].R) || FMath::Abs(Mine->Pads[I].Y - Theirs->Pads[I].Y) > .02 || FMath::Abs(Mine->Pads[I].Bank - Theirs->Pads[I].Bank) > .02) return false;
-	for (int32 I = 0; I < Mine->Cuts.Num(); ++I) if (!Near(Mine->Cuts[I].R, Theirs->Cuts[I].R)) return false;
-	return true;
+	return Mine && Theirs && MatchesLayout(*Theirs, Mine->Pads, Mine->Cuts, false);
+}
+
+bool Baked(const FString& Id)
+{
+	return S47Relief::Active() && BakedMatch(Id);
 }
 
 FString Json()
@@ -197,6 +258,27 @@ bool SelfTest(TArray<FString>& Lines)
 		const bool bIn = Clears(-900, -900), bOut = Clears(-890, -900), bLand = Apply(-900, -900, 7.5) == 7.5;
 		SetBare(TEXT("selftest"), {});
 		Check((bIn == bOn) && !bOut && bLand && !Clears(-900, -900), TEXT("bare ground keeps plants off its rectangle (with the relief on), leaves the land's height alone and goes when taken away"));
+	}
+	{
+		// A main pad, yard and cellar, with independent errors on each.
+		FSiteEdits Installed;
+		Installed.Pads = { {{38.5,2244.,16.5,17.,0.},10.9095,5.}, {{31.5,2268.,11.5,7.,0.},10.9095,3.} };
+		Installed.Cuts = { {{40.8,2245.5,13.8,15.5,0.},8.1295} };
+		auto Pads = Installed.Pads;
+		auto Cuts = Installed.Cuts;
+		Pads[0].Y += .00004;
+		Check(MatchesLayout(Installed, Pads, Cuts, true), TEXT("complete site accepts metadata rounding"));
+		Cuts[0].Y += .1;
+		Check(!MatchesLayout(Installed, Pads, Cuts, true) && !MatchesLayout(Installed, Pads, Cuts, false),
+			TEXT("old basement height rejected even with the right opening"));
+		Cuts = Installed.Cuts;
+		Pads[1].R.X += .005;
+		Check(!MatchesLayout(Installed, Pads, Cuts, true) && MatchesLayout(Installed, Pads, Cuts, false),
+			TEXT("edited yard requires strict matching, legacy seating keeps its tolerance"));
+		Pads = Installed.Pads;
+		Check(!MatchesLayout(Installed, Pads, {}, true), TEXT("missing cut rejected"));
+		Pads[0].Bank += .01;
+		Check(!MatchesLayout(Installed, Pads, Cuts, true), TEXT("stale terrain bank rejected"));
 	}
 	// (the list as it stands is whatever the sites gave: measured, not changed)
 	const bool bWas = S47Relief::Active();

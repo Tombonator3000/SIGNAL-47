@@ -54,6 +54,10 @@ void FS47FreeformTest::StepRescueJourney(double Dt)
   const FVector Gap=Target-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
   M->Player->Yaw=FMath::Atan2(-Gap.X,-Gap.Z);M->Player->Pitch=FMath::Atan2(Gap.Y,FVector2D(Gap.X,Gap.Z).Size());
  };
+ // M1-TRUCKNEAR-20261122 (3e6207273, s47.m1.TruckNear on by default): the parked Jeep's ordinary drive is worded "Get in / SARO service
+ // work" now ("Drive / SARO service work" with the cvar at 0). Both are the ordinary drive (US47World::TruckChoice's last Freeform choice);
+ // the help it gives instead (tank empty, truck in trouble, load parcel, the district's tag) never says "SARO service work".
+ auto OrdinaryDrive=[](const FString& Label){return Label.Contains(TEXT("SARO service work"));};
  auto Click=[&](const FString& Label)
  {
   TArray<TSharedRef<SButton>> Found;
@@ -110,7 +114,7 @@ void FS47FreeformTest::StepRescueJourney(double Dt)
   if(Garage()<.95)return;
   if(!Check(F.PowerFault()&&!F.HasPowerForReactiveLight(),TEXT("hand chain raised the door with the station still dark")))return;
   const auto Choice=Wd->TruckChoice(TEXT("saro"));
-  if(!Check(Choice.Label.Contains(TEXT("Drive"))&&bool(Choice.Use),TEXT("the fuelled Jeep offers an ordinary drive")))return;
+  if(!Check(OrdinaryDrive(Choice.Label)&&bool(Choice.Use),TEXT("the fuelled Jeep offers an ordinary drive: ")+Choice.Label))return;
   Choice.Use();Go(4);return;
  }
  if(Stage==4)
@@ -138,7 +142,9 @@ void FS47FreeformTest::StepRescueJourney(double Dt)
  {
   if(Wd->bBusy)return;
   if(!Check(AS47Props::IsDoorOpen(TEXT("gasDoor")),TEXT("shop door opens for a player after hours")))return;
-  M->Player->Place(7981.8,2068.8,0);AimAt(W.InteractionPoint(TEXT("ff:shop")));Go(8,.4);return;
+  // Stand on the customer side of the active till, within reach of its parcel.
+  const FVector Counter=W.InteractionPoint(TEXT("ff:shop"));
+  M->Player->Place(Counter.X,Counter.Z-1.3,0);AimAt(Counter);Go(8,.4);return;
  }
  if(Stage==8)
  {
@@ -186,7 +192,7 @@ void FS47FreeformTest::StepRescueJourney(double Dt)
   F.Director->Stop();M->UI->Close(true);
   if(!Check(W.ParcelStage()==3&&W.HasVehicleFuel(),TEXT("loaded parcel and low tank survive disk and Flow")))return;
   const auto Choice=Wd->TruckChoice(M->Web->Area());
-  if(!Check(Choice.Label.Contains(TEXT("Drive"))&&bool(Choice.Use),TEXT("a tank with fuel left still offers the drive")))return;
+  if(!Check(OrdinaryDrive(Choice.Label)&&bool(Choice.Use),TEXT("a tank with fuel left still offers the drive: ")+Choice.Label))return;
   Choice.Use();Go(14);return;
  }
  if(Stage==14)

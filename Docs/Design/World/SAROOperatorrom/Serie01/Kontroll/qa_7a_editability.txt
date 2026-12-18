@@ -1,0 +1,24 @@
+# 7A Isolert redigeringsprøve i Unreal Engine 5.9.0
+
+- **Dato / tidspunkt:** 2026-12-17 08:11 CET
+- **Verktøy:** `/home/tom/.local/opt/UnrealEngine-5.9.0/Engine/Binaries/Linux/UnrealEditor-Cmd`
+- **Skript:** `/home/tom/.gemini/antigravity/brain/1fff4a87-6bec-4de9-ab65-267ff5368c24/scratch/test_7a_editability.py`
+- **Midlertidig isolert kart:** `/Game/Temp7A/Map_7A_EditTest_<ts>` (slettet etter prøve; ingen endringer i repoets `Content/Signal47/Maps/` `.umap`-filer)
+
+## Hva som ble testet
+1. Opprettet isolert nivå `/Game/Temp7A/Map_7A_EditTest_1765955455`.
+2. Plasserte navngitt/tagget `StaticMeshActor` (`S47_7A_TestCube`) med `/Engine/BasicShapes/Cube.Cube`, materialoverstyring `/Game/Lived/Control/Materials/M_Lived_Ceramic.M_Lived_Ceramic` og kollisjon `QUERY_AND_PHYSICS`.
+3. Plasserte `PointLight` (`S47_7A_TestLight`) med lysstyrke `425.0`.
+4. Flyttet kuben `+15.0 cm` opp (`Z = 50.0 -> 65.0 cm`), lagret nivået (`save_current_level()`), lastet ut til `/Game/Signal47/Maps/CalicheCounty_Main`, og lastet tilbake det lagrede nivået.
+5. Kontrollerte antall aktører med tagg (null duplikater), transform (`Z = 65.00`), materialspor 0, lysstyrke og kollisjon.
+
+## Råutskrift
+```text
+LogPython: S47_7A_EDITABILITY_PASS z=65.00 mat=/Game/Lived/Control/Materials/M_Lived_Ceramic.M_Lived_Ceramic intensity=425.0 col=<CollisionEnabled.QUERY_AND_PHYSICS: 3> dup_cubes=0 dup_lights=0
+LogPython: S47_7A_CLEANUP_OK
+LogInit: Display: Success - 0 error(s), 1 warning(s)
+```
+
+## Status
+- **7A (isolert redigering + lagring + gjenåpning uten duplikater):** PASS
+- **Original.sha256 (alle 6 beskyttede `.umap`-filer):** 6/6 OK (`Signal47.uproject` har forventet UE5.9-oppdatert `EngineAssociation`)

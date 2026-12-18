@@ -1,0 +1,17 @@
+exit_light (SIGNAL / 47, Caliche Night Shift, model wave 5), 8 December 2026
+
+Everything in this folder and everything the build writes to ~/scratch-bm/night-20261207/lift/exit_light/out (the FBX
+files, the T_CalicheLift_* maps, the label sheets in out/work, the .blend and the previews) is the project's own
+procedural work, made from the numbers in the spec file by kit.py, sheet.py, the paint script and the build script.
+
+No outside files are used: no textures, no models, no photographs, nothing from other games and nothing from
+bought libraries. No Poly Haven or ambientCG file was downloaded. The owner's photograph and the game captures were
+looked at as references only.
+
+Text in the textures is rasterised with the Liberation fonts installed on the machine (Liberation Sans, Sans
+Narrow and Mono 2.x, SIL Open Font License 1.1, /usr/share/fonts/truetype/liberation). The font files themselves
+are not copied into the project or the game. Maker names (TRU-BEACON, TALLYMAN Time Recorder Co.) and all people's
+names on the cards are invented; no real brand, logo or trade dress is copied.
+
+Tools: Blender 5.2.2 LTS (GPL; the output is not covered by Blender's licence), numpy as shipped with it, and
+Pillow 13 (MIT-CMU) with numpy from the shared venv at ~/scratch-bm/night-20261207/lift/cooler_wall/venv.

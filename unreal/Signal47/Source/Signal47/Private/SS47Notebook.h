@@ -8,8 +8,12 @@
 
 class SBox;
 class SScrollBox;
+class UTexture2D;
+struct FSlateBrush;
+struct FS47NbArt; // FIELDNOTEBOOK-ART-20261118: the notebook's pictures (SS47Notebook.cpp), or none
 class SS47FieldMap;
 struct FS47ReadingAction;
+namespace S47NbUnease { struct FLook; } // NOTEBOOK-NOW-20261122 (S47NotebookUnease.h)
 
 // The journal (ui/UI.ts notebook) as the approved mockup has it (mock/notebook.html): a leather
 // notebook open over the blurred game, two lined pages on a spiral, and coloured paper tabs down
@@ -55,9 +59,25 @@ public:
 	// DO FIRST, TONIGHT, WHEN YOU CAN, DONE TONIGHT (empty for the next step, which has the red arrow).
 	static FString OpenOn(const FS47NbExtras& Ex, const FString& Last);
 	static FString NowHead(const FString& Group);
+	// NOTEBOOK-R2-20261119 (critic round 2, «new since last look»): an EVENTS line's key among S47TonightNote::Seen()'s keys (session
+	// only, like NOW's NEW: the night log saves no read state). A game begun or loaded counts its events seen at first (US47Flow).
+	static FString EventKey(const FS47NbEvent& E);
 
 private:
 	TWeakObjectPtr<US47UI> UI;
+	// FIELDNOTEBOOK-ART-20261118 (Docs/Design/World/FieldNotebook): the book, paper, tabs, sheets and Kit drawings when they are
+	// staged (Tools/webexport/fieldnotebook_art.py), loaded once a session; each one missing leaves its flat drawing. The tests set
+	// ArtOverride to pictures of their own.
+	TSharedPtr<const FS47NbArt> Art;
+	static TSharedPtr<const FS47NbArt> ArtOverride;
+	// NOTEBOOK-NOW-20261122 (Tom 22 November, A16 b; S47NotebookUnease.h): the book's unease as it opened: the coffee rings and the
+	// margin's pencil under the pages, the hand's tremor, the false starts on NOW. Clean in week 1, in Story and with
+	// s47.notebook.Unease 0. (A16 a, the note to self at the top of NOW, is drawn in Build from NOW's next row.)
+	TSharedPtr<const S47NbUnease::FLook> Unease;
+	const FSlateBrush* TabBrush(const FString& Id, const FLinearColor& Paper) const; // the tab's sheet: dark blue when it is the open one
+	FLinearColor TabTint(const FString& Id) const;
+	UTexture2D* KitPicture(const FS47KitItem& K, bool* bIcon = nullptr) const;     // its drawing by stable id, else the old kit drawing
+	TSharedRef<SWidget> NbTape(float W, float H, float Deg) const;                  // a strip of tape (the picture, or the flat strip)
 	FString Tab = TEXT("tasks");
 	TArray<FString> Order;       // the tabs this notebook has, top to bottom
 	TFunction<void()> OnBoard;
@@ -71,17 +91,28 @@ private:
 	int32 EvKind = INDEX_NONE, EvPhrase = INDEX_NONE; // D48-20261110 (D46-19): the entry being made on the EVENTS page
 	FString EvDone;
 	bool bShowHistory = false;
+	int32 WhatShown = 0; // NOTEBOOK-20261118: the lines of WHAT the THEM page drew last (the kinds and places met), for the tests
 	void FilterDocuments(const FString& Query);
 	void FilterWork();
 	// PT-NOTEBOOK-20261109 (Freeform): NOW's rows, each a line of the note (X.Now) or, under an open fold, one of the work items (the job
 	// cards, the cases waiting); the night each paper belongs to (its "DAY n" stamp, or the one before it), newest night first.
 	// TOM-DONE-20261117 (Tom, d98: DONE TONIGHT shrunk): Done > 0 is the one struck line «Done tonight: N» standing for the night's done
 	// lines while the history is hidden (Show history lists them in full)
-	struct FNowRow { int32 Line = INDEX_NONE, Item = INDEX_NONE, Done = 0; };
+	// NOTEBOOK-R2-20261119 (critic round 2: NOW one instruction): More > 0 is the one line «+N more» standing for YOUR OWN TIME and the
+	// OPEN MATTERS while they are folded (OpenFolds "more"); Enter opens them under it
+	struct FNowRow { int32 Line = INDEX_NONE, Item = INDEX_NONE, Done = 0, More = 0; };
 	TArray<FNowRow> NowRows;
 	TSet<FString> OpenFolds;
 	TMap<FString, int32> DocNight;
 	void FilterNow();
+	static bool Foldable(const FS47NbNowLine& N); // NOTEBOOK-R2-20261119: a NOW line folded under «+N more» (not pinned, not new)
+	// NOTEBOOK-R2-20261119: what a tab has that has not been looked at: papers and findings unread (the saved read marks, X.EntryRead),
+	// EVENTS lines not seen this session; the side tab KNOWLEDGE counts its findings and events
+	int32 Unread(const FString& TabId) const;
+	bool EventSeen(const FS47NbEvent& E) const;
+	void MarkEventsSeen();
+	bool bEvForm = false;        // NOTEBOOK-R2-20261119: EVENTS' record form open on the right page (+ LOG / Enter); otherwise the log
+	TArray<bool> KitNeeds;       // NOTEBOOK-R2-20261119: the grouped kit's lines that need the player now, sorted first
 	bool IsNow() const { return X.bNow && Tab == TEXT("tasks"); }
 	const FS47NbWorkItem* ChosenWork() const; // NOW: the work item of the chosen row, if it has one
 	FS47NbExtras X;
@@ -105,8 +136,10 @@ private:
 	bool KitGrouped() const;     // INVENTORY-VIEW-20261114: the kit page as Freeform's groups (a line each), not the drawings
 	int32 Chosen() const { const int32* S = Sel.Find(Tab); return S ? *S : 0; }
 	void Choose(int32 I);
+	void ScrollToChosen(bool bAnimate);
 	void Activate();             // Enter: what the chosen entry opens
 	FString MainTab() const;
+	TArray<TPair<FString, const TCHAR*>> Sections() const;
 	void Section(int32 Dir);
 	void RevealHint();
 	bool PinChosen();            // TASKS-TEN-20261113 (change 10): F2 / RS on a NOW row: pin it ("this is what I am doing"), again to take it off
@@ -127,5 +160,6 @@ private:
 	void CloseBig();
 	FString DiscardLabel() const;
 	void DiscardBig();
+	bool PinBig(); // PHOTO-WALL-20261124
 	bool bDiscardArmed = false;
 };

@@ -1,27 +1,39 @@
 #include "S47Happenings.h"
+#include "S47TextFix.h"
 #include "S47Audio.h"
 #include "S47CB.h"
 #include "S47Drive.h"
 #include "S47FarmSite.h"
+#include "S47FarmAnchors.h"
+#include "S47Gaze.h"
+#include "S47Glimpses.h"
+#include "S47Seen.h"
 #include "S47EventPlaces.h"
 #include "S47FieldRadio.h"
+#include "S47ArrayShot.h"
+#include "S47Glance.h"
 #include "S47Flow.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Keys.h"
+#include "S47LoopWeek1.h"
+#include "S47Dossier.h"
 #include "S47Kit.h"
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47NightRhythm.h"
+#include "S47NightTally.h"
 #include "S47Omen.h"
 #include "S47OpenLand.h"
+#include "S47OutsideLight.h"
 #include "S47Places.h"
 #include "S47Radio.h"
 #include "S47Rhythm.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
 #include "S47SaroKnows.h"
+#include "S47SaroSave.h"
 #include "S47ScriptPlayer.h"
 #include "S47Story.h"
 #include "S47Taken.h"
@@ -31,10 +43,15 @@
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47SpineWeek1.h"
+#include "S47EventsWait.h"
 #include "S47World.h"
 #include "S47WeekCase.h"
 #include "S47SkyVisitors.h"
 #include "S47Three.h"
+#include "S47FxLift.h"
+#include "S47FxPass.h"
+#include "NiagaraComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -43,6 +60,7 @@
 #include "CoreGlobals.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "S47CraftBody.h" // UFO-BODIES-20261203
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47BigNight,Log,All);
 
@@ -288,11 +306,18 @@ namespace S47Big
 // a row of long soft ellipses along its axis turned to the eye about that axis, a glow over the horizon and one up in the sky are
 // big faint ones turned to the eye, and real lights light the ground under it. Laid out here, pure (three's metres from its foot,
 // y up), so that the self test can count the parts and measure their shapes.
+// S47: story.BigNightFixed burned in (always enabled)
+bool FS47Happenings::BigFixedOn(){return true;}
+// TOM-1127-23 (review): the fixed round's night overrides calm, so the round is never held to 04:30 or lost for a calm night.
+bool FS47NightRhythm::BigFixedNotCalm(int32 Night)
+{
+ if(!FS47Happenings::BigFixedOn())return false;
+ for(int32 R=1;R<FS47Happenings::BigRounds;++R)if(Night==FS47Happenings::BigFixedNight(R))return true;
+ return false;
+}
 namespace S47BigLook
 {
- TAutoConsoleVariable<float> CvGlow(TEXT("s47.bignight.Glow"),1.f,TEXT("The big night's glow: brightness of every soft part, times this. 0 hides them (the lights stay)."));
- TAutoConsoleVariable<float> CvLamp(TEXT("s47.bignight.Lamp"),1.f,TEXT("The big night's glow: strength of the lights on the ground under it, times this."));
- enum ERole:uint8{Horizon=1,Sky,Shaft,Foot,Point,Trail,Head,Flash};
+ enum ERole:uint8{Horizon=1,Sky,Shaft,Foot,Point,Trail,Head,Flash,Contour}; // Contour: BIGNIGHT-CONTOUR-20261204, the formation over the outline
  struct FSprite{FVector At=FVector::ZeroVector,Axis=FVector::ZeroVector;double W=1,H=1,Bright=0;FLinearColor Colour=FLinearColor::White;int32 Id=0;uint8 Role=0;};
  struct FLamps{double FootK=0,UpK=0;FVector UpAt=FVector::ZeroVector;};
  constexpr int32 MostSprites=40,RisePoints=9;
@@ -408,6 +433,112 @@ namespace S47BigLook
  FVector HorizonOffset(int32 Var){TArray<FSprite> S;FLamps L;Layout(Var,.5,1,0,FVector(0,0,-1),S,L);for(const FSprite& P:S)if(P.Role==Horizon)return P.At;return FVector(1e9);}
 }
 
+// BIGNIGHT-CONTOUR-20261204 (RANKING N-08; KRITIKK 3 and threshold 2.3: no awe in weeks one and two, the big night "far"). On the big
+// night's rounds 1 and 2 (nights 13 and 16, s47.story.BigNightFixed: neither the nights nor the hours are touched), once its height would
+// come (HoldAt), the formation first lays itself low along a known outline in front of the player: Lights small lights in a line along
+// the skyline, MinM to MaxM off where the player stands, within ConeDeg of the view (the mesa south-west of the Alderete place,
+// S47FarmAnchors::MesaCached, or the land out past the night's own place, the one nearest the middle of the view; else straight ahead
+// AheadM off), each light UpM over the outline as the eye sees it (the land's height along the line from the eye, and past it, then a
+// trace for what the land's sum does not know: the mesa faces). It comes up slowly in view (the far light's rule, S47AnchorActs
+// FarLightS: InS), glides a little along the line, a pulse running down it, and holds there until the player has looked at it SeenS
+// (S47Gaze: within 15 degrees with a clear line, counted as the watcher counts) or WaitS have gone; then it withdraws: gathers, rises
+// and goes toward the night's place over OutS, fading, and the night's own shape comes there as before. One gaze line
+// ("bignight:contour") and one log line ("S47: big night: formation over mesa 1.4 km, gaze seen 6.0s"). At the wheel, or with no ground
+// in the area shown: as before. s47.bignight.Contour 1: rounds 1 and 2; 2: every round (F10's pictures); 0: exactly as before.
+namespace S47BigContour
+{
+ TAutoConsoleVariable<int32> CvContour(TEXT("s47.bignight.Contour"),1,TEXT("BIGNIGHT-CONTOUR-20261204 (RANKING N-08): 1 on the big night's rounds 1 and 2 (nights 13 and 16) the formation first lies low along a known outline (the mesa, the land out past the night's place, else straight ahead) 1 to 2 km off in front of the player, comes up slowly, and holds until looked at 5 s (S47Gaze) or 40 s pass; then it withdraws toward the place and the shape comes there as before. 2: every round (F10 pictures). 0: exactly as before."));
+ constexpr double MinM=1000,MaxM=2000,AheadM=1500,ConeDeg=60,UpM=22,SeenS=5,WaitS=40,InS=3,OutS=6;
+ constexpr double SpacingM=24,DriftM=12,CoreM=11,HaloM=38,RiseM=150,SlackM=25,NearBlockM=300,RaiseStepM=10,PastM=400;
+ constexpr int32 Lights=7,Samples=48,RaiseSteps=25;
+ constexpr double GazeBright=.3; // the gaze is counted only once the middle light is this bright
+ enum class EPhase:uint8{None,Hold,Out,Done};
+ struct FAct{EPhase Phase=EPhase::None;double Held=0,Out=0,Seen=0;};
+ struct FCand{FVector At=FVector::ZeroVector;FString Id,Name;};
+ bool On(){return CvContour.GetValueOnAnyThread()>0;}
+ // This round has it: 1 rounds 1 and 2 (nights 13 and 16 with the fixed nights); 2 every round; 0 none.
+ // BIGNIGHT-CONTOUR-FIRST-20261205: First (s47.bignight.ContourFirst) adds round 0, the week-one big night, with Contour 1.
+ bool Applies(int32 Cv,int32 Round,int32 First=0){return Cv>=2||(Cv==1&&(Round==1||Round==2||(Round==0&&First>0)));}
+ bool Up(const FAct& A){return A.Phase==EPhase::Hold||A.Phase==EPhase::Out;}
+ FVector Flat(const FVector& V){return FVector(V.X,0,V.Z);}
+ // On the line from the feet toward At, MinM to MaxM off (flat); At's own height kept.
+ FVector Keep(const FVector& Feet,const FVector& At)
+ {
+  const FVector D=Flat(At-Feet);const double L=D.Size();
+  if(L<1)return FVector(Feet.X,At.Y,Feet.Z-MinM);
+  const double K=FMath::Clamp(L,MinM,MaxM);
+  return FVector(Feet.X+D.X/L*K,At.Y,Feet.Z+D.Z/L*K);
+ }
+ // Degrees between the flat view and the flat line from the feet to At (180 when either has no length).
+ double OffView(const FVector& Feet,const FVector& Fwd,const FVector& At)
+ {
+  const FVector F=Flat(Fwd).GetSafeNormal(),D=Flat(At-Feet).GetSafeNormal();
+  if(F.IsNearlyZero()||D.IsNearlyZero())return 180;
+  return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(F,D),-1.,1.)));
+ }
+ // The candidate within ConeDeg of the flat view nearest its middle (the first of equals); INDEX_NONE: none.
+ int32 Pick(const FVector& Feet,const FVector& Fwd,TArrayView<const FCand> C)
+ {
+  int32 Best=INDEX_NONE;double BestOff=ConeDeg+1e-6;
+  for(int32 I=0;I<C.Num();++I){const double O=OffView(Feet,Fwd,C[I].At);if(O<BestOff){Best=I;BestOff=O;}}
+  return Best;
+ }
+ // BIGNIGHT-CONTOUR-FIRST-20261205: the preferred candidate (the night's place, whose bearing Dale gives) when it lies within the cone, else the old pick.
+ int32 PickPrefer(const FVector& Feet,const FVector& Fwd,TArrayView<const FCand> C,int32 Prefer)
+ {
+  if(C.IsValidIndex(Prefer)&&OffView(Feet,Fwd,C[Prefer].At)<=ConeDeg)return Prefer;
+  return Pick(Feet,Fwd,C);
+ }
+ FVector Ahead(const FVector& Feet,const FVector& Fwd){FVector F=Flat(Fwd).GetSafeNormal();if(F.IsNearlyZero())F=FVector(0,0,-1);return Feet+F*AheadM;}
+ // Over the outline as the eye sees it: the steepest line from the eye over the land (Ground: distance along the line, height there;
+ // nearer and farther than the light both), carried to Dist, and UpM more. No land: the eye's height and UpM.
+ double SkyY(double EyeY,double Dist,TArrayView<const FVector2D> Ground)
+ {
+  double Slope=-1e9;
+  for(const FVector2D& G:Ground)if(G.X>=1)Slope=FMath::Max(Slope,(G.Y-EyeY)/G.X);
+  return (Slope>-1e8?EyeY+Slope*Dist:EyeY)+UpM;
+ }
+ // The act's clock: holding, it counts Held and takes the gaze's seconds; seen SeenS (and held as long) or WaitS gone: out; out OutS: done.
+ void Step(FAct& A,double Dt,double SeenSecs)
+ {
+  if(A.Phase==EPhase::Hold){A.Held+=Dt;A.Seen=SeenSecs;if((A.Seen>=SeenS&&A.Held>=SeenS)||A.Held>=WaitS)A.Phase=EPhase::Out;}
+  else if(A.Phase==EPhase::Out){A.Out+=Dt;if(A.Out>=OutS)A.Phase=EPhase::Done;}
+ }
+ // Light I of Base (each one's own place over the outline) at Time: where, and how bright (0 to 1). Along: flat, along the line; To:
+ // where it withdraws to. Holding: up slowly over InS, gliding along, a pulse down the line. Out: gathers to the middle, rises, goes
+ // toward To, fading. Done or none: 0.
+ void Light(const FAct& A,int32 I,TArrayView<const FVector> Base,const FVector& Along,const FVector& To,double Time,FVector& Out,double& Bright)
+ {
+  Out=Base.IsValidIndex(I)?Base[I]:FVector::ZeroVector;Bright=0;
+  if(!Up(A)||!Base.IsValidIndex(I))return;
+  const FVector Mid=Base[Base.Num()/2];
+  const double Drift=FMath::Sin(Time*.21)*DriftM;
+  Out+=Along*Drift+FVector(0,FMath::Sin(Time*.9+I*1.3)*1.5,0);
+  Bright=S47Big::Smooth(0,InS,A.Held)*(.72+.28*FMath::Max(0.,FMath::Sin(Time*2.2-I*.9)));
+  if(A.Phase==EPhase::Out)
+  {
+   const double U=S47Big::Smooth(0,OutS,A.Out);
+   Out=FMath::Lerp(Out,Mid+Along*Drift,.75*U)+(To-Mid)*(U*U)+FVector(0,RiseM*U,0);
+   Bright*=1-U;
+  }
+ }
+ // Its soft parts, appended to Out (their places from Ground, as the shape's own): a small bright core and a wide soft glow a light.
+ void Sprites(const FAct& A,TArrayView<const FVector> Base,const FVector& Along,const FVector& To,double Time,const FVector& Ground,TArray<S47BigLook::FSprite>& Out)
+ {
+  const FLinearColor White(1.f,1.f,1.f),Warm(1.f,.93f,.80f),Pale(.80f,.87f,1.f);
+  for(int32 I=0;I<Base.Num();++I)
+  {
+   FVector P;double B=0;Light(A,I,Base,Along,To,Time,P,B);
+   if(B<=1e-3)continue;
+   Out.Add(S47BigLook::Face(S47BigLook::Contour,P-Ground,CoreM,CoreM,1.6*B,I%3?Warm:White,400+I));
+   Out.Add(S47BigLook::Face(S47BigLook::Contour,P-Ground,HaloM,HaloM*.7,.16*B,Pale,420+I));
+  }
+ }
+ // A core (not a halo): the parts the Niagara lift puts its glow on.
+ bool Core(const S47BigLook::FSprite& S){return S.Role==S47BigLook::Contour&&S.W<=CoreM+.5;}
+}
+namespace BC=S47BigContour;
+
 // The big night's own state while it is on and just after, not saved: the wait for the eyes, the words to come, what is drawn.
 struct FS47Happenings::FBigNow
 {
@@ -418,8 +549,123 @@ struct FS47Happenings::FBigNow
  TWeakObjectPtr<AS47Web> Web;
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Planes;TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Mids;
  TWeakObjectPtr<UPointLightComponent> FootLight,UpLight;
+ // FX-LIFT-SKY-20261125 (s47.fx.BigNightLift): NS_S47_Glow on its head, points, foot and flash, a hazed lamp at its foot when near,
+ // and NS_S47_Smoke for the dust at its foot (made once, per web)
+ TSharedPtr<FS47FxGlowPool> Lift;
+ // UFO-BODIES-20261203 (s47.craft.Bodies): the dark body at its head (the fall) or over the rising lights; made the first time it is drawn
+ TSharedPtr<FS47CraftBody> Body;
+ TWeakObjectPtr<UNiagaraComponent> LiftDust;
+ bool bLiftDustTried=false;
  bool bShown=false;
+ TArray<uint8> Roles; // LOOP-WEEK1-20261120: each plane's part as last drawn (S47BigLook::ERole), 0 when hidden; for the camera
+ // T16-14 (s47.look.OutsideShafts): its light at SARO's windows, seen from inside: the massive light far out that way (DrawBig).
+ // ShaftFind: the game time (M->T) before which no new way in is looked for.
+ TSharedPtr<FS47OutsideLight> Shafts;
+ FVector ShaftFrom=FVector::ZeroVector,ShaftFoundAt=FVector::ZeroVector;
+ bool bShaftWay=false,bShaftIn=false;
+ double ShaftFind=0,ShaftInAt=-1; // ShaftInAt: when bShaftIn (S47SaroSave::InStation) was last asked, twice a second at most
+ // BIGNIGHT-CONTOUR-20261204 (s47.bignight.Contour): the formation over the outline, its gaze, where its lights stand (the scene of
+ // ContourArea), the line along, its candidate's id and name and how far off it was put
+ S47BigContour::FAct Contour;
+ S47Gaze::FWatcher ContourGaze;
+ S47Gaze::FSampled ContourSight; // GAZE-RATE-20261205 (s47.perf.GazeRate): its sight drawn 10 times a second, held between
+ TArray<FVector> ContourAt;
+ FVector ContourAlong=FVector(1,0,0);
+ FString ContourId,ContourName,ContourArea;
+ double ContourKm=0;
+ bool bContourTried=false;
+ // Puts it over the outline in front of the player (false: no ground or no player; the night goes on as before)
+ bool ContourBegin(FS47Happenings& H,const FVector& Ground);
+ void ContourEnd(const TCHAR* Why);
 };
+
+// BIGNIGHT-CONTOUR-20261204: over the outline in front of the player (S47BigContour above). The mesa's Stage and the night's own place
+// are read only (S47FarmAnchors::MesaCached, WorldOf); each light's height from the land along the line from the eye (S47RoadTerrain's
+// sum through WorldOf), then raised by a trace (S47Gaze::ClearToWhy) while something past NearBlockM from the eye hides the middle one.
+bool FS47Happenings::FBigNow::ContourBegin(FS47Happenings& H,const FVector& Ground)
+{
+ US47Main* Mn=H.M;
+ if(!Mn||!Mn->Night||!Mn->Web||!Mn->Player)return false;
+ const double T0=FPlatformTime::Seconds(); // N-47 (s47.perf.ActStart): the cost of this start, logged with -S47TimeLog
+ const FS47Cam Cam=Mn->Night->GlimpseIn(true).Cam;
+ const FVector Feet(Mn->Player->Pos.X,Mn->Player->FloorY,Mn->Player->Pos.Z);
+ TArray<BC::FCand> C;
+ const S47FarmAnchors::FAnchor& Mesa=S47FarmAnchors::MesaCached();
+ FVector MesaAt;
+ if(Mesa.bStage&&H.WorldOf(Mesa.StageX,Mesa.StageZ,MesaAt))C.Add({MesaAt,TEXT("mesa"),TEXT("the mesa")});
+ C.Add({Ground,TEXT("place"),H.BigSpoken()});
+ // Round 0 (the first big night): Dale gives the place's bearing, so the lights go there when it is in view (else the old pick).
+ const int32 I=H.BigRound==0?BC::PickPrefer(Feet,Cam.Forward,C,C.Num()-1):BC::Pick(Feet,Cam.Forward,C);
+ const FVector Far=I!=INDEX_NONE?C[I].At:BC::Ahead(Feet,Cam.Forward);
+ const FVector Mid=BC::Keep(Feet,Far);
+ const FVector Dir=BC::Flat(Mid-Feet).GetSafeNormal();
+ if(Dir.IsNearlyZero())return false;
+ ContourId=I!=INDEX_NONE?C[I].Id:FString(TEXT("ahead"));
+ ContourName=I!=INDEX_NONE?C[I].Name:FString(TEXT("the land ahead"));
+ ContourAlong=FVector(-Dir.Z,0,Dir.X);
+ const double Reach=FMath::Max(BC::Flat(Far-Feet).Size(),BC::Flat(Mid-Feet).Size())+BC::PastM;
+ ContourAt.Reset();
+ for(int32 K=0;K<BC::Lights;++K)
+ {
+  const FVector P=Mid+ContourAlong*((K-(BC::Lights-1)*.5)*BC::SpacingM);
+  const FVector Line=BC::Flat(P-Cam.Pos);
+  const FVector U=Line.GetSafeNormal();
+  TArray<FVector2D,TInlineAllocator<BC::Samples>> Land;
+  for(int32 J=1;J<=BC::Samples;++J)
+  {
+   const double S=Reach*J/BC::Samples;
+   double Rx=0,Rz=0;FVector W;
+   // (the land only: what is nearer than NearBlockM is the yard, its roofs and the player's own floor, never the outline)
+   if(S>=BC::NearBlockM&&H.RoadOfWorld(Cam.Pos+U*S,Rx,Rz)&&H.WorldOf(Rx,Rz,W))Land.Add(FVector2D(S,W.Y));
+  }
+  ContourAt.Add(FVector(P.X,BC::SkyY(Cam.Pos.Y,Line.Size(),Land),P.Z));
+ }
+ // What the land's sum does not know (a mesa's face, a hill made as a mesh): raised while it hides the middle light from the eye.
+ // Never cleared in RaiseSteps (something that is not land, all the way up): left where the land put it.
+ double Raise=0;bool bCleared=false;
+ for(int32 K=0;K<=BC::RaiseSteps&&!bCleared;++K)
+ {
+  S47Gaze::FBlock Why;
+  Why.bNoText=S47Gaze::ActStartOn(); // (N-47: only bBlocked and FromEyeM are read here: the part's name is not built for each of up to 26 blocked lines)
+  const FVector At=ContourAt[BC::Lights/2]+FVector(0,K*BC::RaiseStepM,0);
+  if(S47Gaze::ClearToWhy(Mn->Web.Get(),S47Three::ToUE(Cam.Pos),S47Three::ToUE(At),TArrayView<UPrimitiveComponent* const>(),BC::SlackM*100.,&Why)||!Why.bBlocked||Why.FromEyeM<BC::NearBlockM){bCleared=true;Raise=K*BC::RaiseStepM;}
+ }
+ for(FVector& P:ContourAt)P.Y+=Raise;
+ ContourArea=Mn->Web->Area();
+ ContourKm=BC::Flat(Mid-Feet).Size()/1000.;
+ Contour=BC::FAct();Contour.Phase=BC::EPhase::Hold;
+ ContourGaze.Begin(TEXT("bignight:contour"),TEXT("big_night"),ContourId,H.BigNight);ContourSight.Reset(); // (GAZE-RATE-20261205: drawn afresh)
+ S47Gaze::LogActStart(TEXT("bignight"),(FPlatformTime::Seconds()-T0)*1000.);
+ UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: formation shows over %s (%s), %.1f km off, %.0f m over the eye (raised %.0f m for the outline), %.0f degrees off the view"),
+  *ContourId,*ContourName,ContourKm,ContourAt[BC::Lights/2].Y-Cam.Pos.Y,Raise,BC::OffView(Feet,Cam.Forward,Mid));
+ return true;
+}
+void FS47Happenings::FBigNow::ContourEnd(const TCHAR* Why)
+{
+ if(ContourGaze.bActive)ContourGaze.End();
+ if(S47BigContour::Up(Contour))
+ {
+  Contour.Phase=S47BigContour::EPhase::Done;
+  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: formation over %s put away (%s)"),*ContourId,Why);
+ }
+}
+bool FS47Happenings::BigContourAt(FVector& Out) const
+{
+ if(!BigNow||!S47BigContour::Up(BigNow->Contour)||BigNow->ContourAt.Num()==0)return false;
+ Out=BigNow->ContourAt[BigNow->ContourAt.Num()/2];
+ return true;
+}
+FString FS47Happenings::BigContourState() const
+{
+ const int32 Cv=S47BigContour::CvContour.GetValueOnGameThread();
+ if(!BigNow||!BigNow->bContourTried)return FString::Printf(TEXT("contour: not tried (s47.bignight.Contour %d, round %d)"),Cv,BigRound);
+ const FBigNow& B=*BigNow;
+ using S47BigContour::EPhase;
+ const TCHAR* Ph=B.Contour.Phase==EPhase::Hold?TEXT("holding"):B.Contour.Phase==EPhase::Out?TEXT("withdrawing"):B.Contour.Phase==EPhase::Done?TEXT("done"):TEXT("none (no ground)");
+ const double Secs=B.ContourGaze.Secs;
+ return FString::Printf(TEXT("contour: over %s %.1f km, %s, gaze %s %.1fs, held %.1fs (s47.bignight.Contour %d, round %d)"),*B.ContourId,B.ContourKm,Ph,
+  Secs>=S47BigContour::SeenS?TEXT("seen"):TEXT("short of"),Secs,B.Contour.Held,Cv,BigRound);
+}
 
 // ---------------------------------------------------------------- the plan
 FS47Happenings::FBigPlan FS47Happenings::BigPlanFor(int32 Seed)
@@ -432,13 +678,14 @@ FS47Happenings::FBigPlan FS47Happenings::BigPlanFor(int32 Seed)
  P.Variant=FMath::Clamp(int32(FS47NightRhythm::Roll(Seed,0,S47Big::SaltVar)*3.f),0,2);
  return P;
 }
-FS47Happenings::FBigPlan FS47Happenings::BigPlanAt(int32 Seed,int32 Round,const TArray<int32>& Had)
+FS47Happenings::FBigPlan FS47Happenings::BigPlanAt(int32 Seed,int32 Round,const TArray<int32>& Had,bool bFixed)
 {
  if(Round<=0)return BigPlanFor(Seed);
  // CHAIN-4-20261109: weeks two and three, after two as the first (fully met, an authored night), on a night of its window.
  const int32 R=FMath::Min(Round,BigRounds-1);
  FBigPlan P;
  P.Night=S47Big::RoundFrom[R]+FMath::Clamp(int32(FS47NightRhythm::Roll(Seed,R,S47Big::SaltNight)*S47Big::RoundSpan),0,S47Big::RoundSpan-1);
+ if(bFixed)P.Night=BigFixedNight(R); // TOM-1127-23: Tom's nights (the roll above is still drawn, so the hour and shape are the same)
  P.Hour=26.1+1.5*double(FS47NightRhythm::Roll(Seed,R,S47Big::SaltHour));
  if(P.Hour>=26.33&&P.Hour<26.67)P.Hour+=.5;
  // A shape not had yet; all had (F10 ran one twice), any but the last.
@@ -447,8 +694,14 @@ FS47Happenings::FBigPlan FS47Happenings::BigPlanAt(int32 Seed,int32 Round,const 
  P.Variant=Left[FMath::Clamp(int32(FS47NightRhythm::Roll(Seed,R,S47Big::SaltVar)*Left.Num()),0,Left.Num()-1)];
  return P;
 }
-int32 FS47Happenings::BigRoundNight(int32 Planned,int32 Round,int32 PrevNight)
+int32 FS47Happenings::BigDaysAfterFor(int32 Round,int32 Night,bool bFixed)
 {
+ if(!bFixed||Round+1>=BigRounds||Night<=0)return BigDaysAfter;
+ return FMath::Clamp(BigFixedNight(Round+1)-Night-1,0,BigDaysAfter);
+}
+int32 FS47Happenings::BigRoundNight(int32 Planned,int32 Round,int32 PrevNight,bool bFixed)
+{
+ if(bFixed&&Round>0)return BigFixedNight(FMath::Min(Round,BigRounds-1)); // TOM-1127-23
  if(Round<=0||PrevNight<=0)return Planned;
  const int32 From=S47Big::RoundFrom[FMath::Min(Round,BigRounds-1)],Hi=From+S47Big::RoundSpan-1;
  // StepBigDue puts the last round by on the fourth day after it: the next comes on that day's night at the earliest.
@@ -465,12 +718,15 @@ FS47Happenings::FBigPlan FS47Happenings::BigPlan() const
  {
   TArray<int32> Had;for(const FBigPast& Was:BigPast)if(Was.Night>0)Had.Add(Was.Var);
   if(BigNight>0&&Round>BigRound)Had.Add(BigVar);
-  FBigPlan Q=BigPlanAt(F?F->Seed():47,Round,Had);
+  // TOM-1127-23 (s47.story.BigNightFixed): Tom's night, as it is (not moved off a calm night or the last one's days after, which
+  // BigDaysAfterFor keeps short of it); a session that came in after it with the round still to come keeps the old window.
+  if(BigFixedOn()&&BigFixedLate!=Round)return BigPlanAt(F?F->Seed():47,Round,Had,true);
+  FBigPlan Q=BigPlanAt(F?F->Seed():47,Round,Had,false);
   // LOOP-R8B-20261117: never inside the last round's days after (the one that came, or the one put by).
   const int32 Prev=BigNight>0&&Round>BigRound?BigNight:!BigPast.IsEmpty()?BigPast.Last().Night:0;
   const int32 From=S47Big::RoundFrom[FMath::Min(Round,BigRounds-1)],Hi=From+S47Big::RoundSpan-1;
-  const int32 Lo=BigRoundNight(From,Round,Prev),Span=Lo>Hi?1:Hi-Lo+1;
-  Q.Night=BigRoundNight(Q.Night,Round,Prev);
+  const int32 Lo=BigRoundNight(From,Round,Prev,false),Span=Lo>Hi?1:Hi-Lo+1;
+  Q.Night=BigRoundNight(Q.Night,Round,Prev,false);
   for(int32 K=0;K<Span-1&&F&&F->QuietNight(Q.Night);++K)Q.Night=Lo+(Q.Night-Lo+1)%Span;
   return Q;
  }
@@ -519,8 +775,9 @@ FString FS47Happenings::BigSpoken() const{return Spoken(BigTitle.IsEmpty()?FStri
 void FS47Happenings::ResetBig()
 {
  BigNight=0;BigVar=-1;BigSerial=0;BigDaleAt=0;BigClock=0;BigAz=0;BigEl=3;BigX=BigZ=0;BigTry=BigFollowTry=BigFlick=BigDaleIn=0;
- BigPlace.Empty();BigTitle.Empty();BigFollow.Reset();BigDaleLines.Reset();BigRound=0;BigPast.Reset();
- if(BigNow){BigNow->Says.Reset();BigNow->Hold=S47Big::FHold();BigNow->LastAge=0;}
+ BigPlace.Empty();BigTitle.Empty();BigFollow.Reset();BigDaleLines.Reset();BigRound=0;BigPast.Reset();BigFixedAsked=BigFixedLate=-1;
+ if(BigNow){BigNow->Says.Reset();BigNow->Hold=S47Big::FHold();BigNow->LastAge=0;
+  BigNow->Contour=S47BigContour::FAct();BigNow->ContourGaze=S47Gaze::FWatcher();BigNow->ContourSight.Reset();BigNow->bContourTried=false;BigNow->ContourAt.Reset();BigNow->ContourKm=0;} // BIGNIGHT-CONTOUR-20261204 (dropped quietly)
  bBigSawNight=false;bBigPower=false;bBigMotors=false;bBigDimmed=false;bBigToneOn=false;bBigDevNatural=false;bBigSlept=false;BigSoon=-1;BigLastClock=-1;
 }
 void FS47Happenings::LoadBig(const S47J::FObj& O)
@@ -532,7 +789,9 @@ void FS47Happenings::LoadBig(const S47J::FObj& O)
  if(!FMath::IsFinite(BigX)||!FMath::IsFinite(BigZ)||FMath::Abs(BigX)>1e5||FMath::Abs(BigZ)>1e5){BigX=BigZ=0;}
  BigPlace=S47J::Str(O,TEXT("place")).Left(64);BigTitle=S47J::Str(O,TEXT("title")).Left(120);
  bBigSawNight=S47J::Bool(O,TEXT("saw"));
- static const TCHAR* const Known[]={TEXT("array"),TEXT("dale"),TEXT("slip"),TEXT("hail"),TEXT("missed"),TEXT("radio"),TEXT("cb"),TEXT("seen"),TEXT("felt"),TEXT("trace"),TEXT("unseen"),TEXT("forced"),TEXT("turned")};
+ static const TCHAR* const Known[]={TEXT("array"),TEXT("dale"),TEXT("slip"),TEXT("hail"),TEXT("missed"),TEXT("radio"),TEXT("cb"),TEXT("seen"),TEXT("felt"),TEXT("trace"),TEXT("unseen"),TEXT("forced"),TEXT("turned"),
+  TEXT("rx"),TEXT("rxslip"),TEXT("photo"), // LOOP-WEEK1-20261120: the receiver's take, its slip printed, a frame of it on the roll
+  TEXT("afterslip")}; // TOM-1127-22 (s47.spine.Week1b): the slip about the marks missed, read
  for(const FString& W:S47J::Strs(O,TEXT("follow")))for(const TCHAR* K:Known)if(W==K)BigFollow.Add(W);
  // A hail out when it was saved is not out any more.
  BigFollow.Remove(TEXT("hail"));
@@ -629,12 +888,19 @@ bool FS47Happenings::BeginBig(const FString& Variant,bool bForced,FString& Why)
  Now=FActive();Now.Id=TEXT("big_night");Now.Variant=BigVariantName(BigVar);Now.Place=BigPlace;Now.Title=BigTitle;Now.X=BigX;Now.Z=BigZ;Now.Yaw=BigAz;
  Now.Len=S47Big::Len;Now.bForced=bForced;Now.Serial=Serial+1;Now.Clock=F->Clock();
  BigFlick=0;
+ // Etappe 4D: milepælsnetter (BigNight 13/16/25) reserverer S47NightTally eksklusivt.
+ if(!bForced)
+ {
+  S47LoudSlots::TookOwn(S47LoudSlots::ESys::Spine,Night,TEXT("big_night"));
+  S47NightTally::Keep(S47LoudSlots::ESys::Spine,Night,TEXT("big_night"),true,S47Big::Len+120.);
+ }
  // The night goes quiet first, from the place's direction: crickets, birds, the gear starting to feel it.
  FVector Ground;const bool bHere=WorldOf(BigX,BigZ,Ground);
  S47HapOmen::Forewarn(M,TEXT("happen:big_night"),Eye(),bHere?&Ground:nullptr,180,.55,40);
  // BIGNIGHT-SEEN-20261109: what stands out there is soft light drawn where the player is (DrawBig), not a prop built per area; its
  // wait for the eyes and its words start afresh.
- {FBigNow& B=BigState();B.Hold=S47Big::FHold();B.LastAge=0;B.bSee=B.bNudge=B.bCb=B.bRadio=B.bAfter=B.bUp=false;B.Says.Reset();B.FreeAt=0;}
+ {FBigNow& B=BigState();B.Hold=S47Big::FHold();B.LastAge=0;B.bSee=B.bNudge=B.bCb=B.bRadio=B.bAfter=B.bUp=false;B.Says.Reset();B.FreeAt=0;
+  B.ContourEnd(TEXT("a new night"));B.Contour=S47BigContour::FAct();B.bContourTried=false;B.ContourAt.Reset();B.ContourKm=0;} // BIGNIGHT-CONTOUR-20261204
  if(US47Audio* A=M->Audio.Get())
  {
   A->HoldRoomTone(.25f,.6f);bBigToneOn=true;
@@ -662,7 +928,11 @@ void FS47Happenings::BigTurnArray(bool bSnap)
   if(bSnap)W->SnapDish(I,BigAz,BigEl);
   if(W->PointDish(I,BigAz,BigEl,bSnap?9.:3.5))++Turned;
  }
- if(!bSnap&&Turned>0&&M->Audio&&!bBigMotors){M->Audio->StartMotors();bBigMotors=true;}
+ if(!bSnap&&Turned>0&&M->Audio&&!bBigMotors){M->Audio->StartMotors(TEXT("bigNight"));bBigMotors=true;}
+ // GLANCE-20261130 (TOM-1127-21, s47.cam.Glance): the big night's turn seen happen: the view to the array (by now mostly the cue: taught
+ // on the first night's turn); from inside away from the control room's windows the cue only.
+ if(!bSnap&&Turned>0&&M->Player)
+  FS47Glance::Of(M).Request(FS47ArrayShot::TARGET,ES47GlanceKind::ArrayTurn,TEXT("the big night's array turn"),!FS47FieldRadio::InSaroBuilding(M)||FS47ArrayShot::InControlRoom(M->Player->Pos));
  if(Turned>0)BigFollow.Add(TEXT("turned"));
  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: %d dishes on remote %s %.0f, %.0f up"),Turned,bSnap?TEXT("found at"):TEXT("turn to"),BigAz,BigEl);
 }
@@ -677,18 +947,21 @@ void FS47Happenings::BigRecordArray(bool bWasThere)
  if(!F->HasFinding(Key))
   F->RecordEvidence(Key,FString::Printf(TEXT("At %s every antenna on remote turned by itself, all together, to about %03.0f degrees and %.0f up, low on the horizon, and stayed there. Nothing on the command log. The printer ran one line by itself: ALL CHANNELS OVER RANGE."),*S47Big::Clock(BigClock),BigAz,BigEl));
  if(M->UI)M->UI->Toast(bWasThere?FString::Printf(TEXT("ARRAY / Every antenna on remote has turned by itself to %03.0f, %.0f up. Nothing on the command log. The bearing is on your map (%s)."),BigAz,BigEl,*S47Keys::MapSaid())
+  :S47Manus1On()?FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up. Nothing on the command log. On the printer's strip, one line by itself at %s: ALL CHANNELS OVER RANGE. The bearing is on your map (%s)."),BigAz,BigEl,*S47Big::Clock(BigClock),*S47Keys::MapSaid()) // MANUS-20261129: the command log said plainly, not who did it
   :FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up. Nobody commanded it. On the printer's strip, one line by itself at %s: ALL CHANNELS OVER RANGE. The bearing is on your map (%s)."),BigAz,BigEl,*S47Big::Clock(BigClock),*S47Keys::MapSaid()),8);
  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: the array's record kept (%s)"),bWasThere?TEXT("there when it turned"):TEXT("found the morning after"));
  M->RequestAutosave();
 }
 void FS47Happenings::EndBigEffects()
 {
+ if(S47NightTally::Owns(S47LoudSlots::ESys::Spine,TEXT("big_night")))S47NightTally::End(S47LoudSlots::ESys::Spine,TEXT("big_night"),TEXT("big night over"));
  if(IsEngineExitRequested()||GExitPurge||!IsValid(M)){bBigPower=bBigMotors=bBigDimmed=bBigToneOn=false;return;}
  if(bBigPower&&IsValid(M->SaroNight)&&M->SaroNight->Power)M->SaroNight->Power->Restore();
- if(bBigMotors&&IsValid(M->Audio))M->Audio->StopMotors();
+ if(bBigMotors&&IsValid(M->Audio))M->Audio->StopMotors(TEXT("bigNight"));
  if(bBigDimmed&&IsValid(M->World))M->World->Trouble.Dim=1;
  if(bBigToneOn&&IsValid(M->Audio)){M->Audio->HoldRoomTone(1.f,.8f);M->Audio->Stop(TEXT("hapBigTone"),.3f);}
  bBigPower=bBigMotors=bBigDimmed=bBigToneOn=false;
+ if(BigNow)BigNow->ContourEnd(TEXT("the night's end")); // BIGNIGHT-CONTOUR-20261204: its gaze line, if it still held
  if(IsValid(M->Web.Get())&&!IsGarbageCollecting())
  {
   HideBigLook();
@@ -712,7 +985,52 @@ void FS47Happenings::StepBig(double Dt)
  const FVector Over=Ground+FVector(0,160,0);
  const bool bLooking=bHere&&!B.Hold.bReleased&&B.LastAge>=Flick&&SeenLit(Over,16000,GazeDeg,LitOwn,nullptr);
  const bool bWasHeld=!B.Hold.bReleased;
- const double Age=StepHold(B.Hold,Now.Age,Dt,bLooking),Was=B.LastAge;
+ // BIGNIGHT-CONTOUR-20261204 (s47.bignight.Contour): on rounds 1 and 2, as its height would come, the formation lies over the outline in
+ // front of the player first; the night's own age waits at HoldAt (as for the eyes) until it has been looked at SeenS or WaitS went,
+ // and has withdrawn; then its height comes. Away from the area, or none put there: the wait for the eyes as before. Not begun once the
+ // wait for the eyes has already run HoldMost (a late arrival: its height comes as before, never a second long wait on top).
+ if(!B.bContourTried&&bWasHeld&&B.Hold.Held<HoldMost&&Now.Age-B.Hold.Held>=HoldAt&&bHere&&!bDrive&&S47BigContour::Applies(S47BigContour::CvContour.GetValueOnGameThread(),BigRound,1))
+ {
+  B.bContourTried=true;
+  if(!B.ContourBegin(*this,Ground))UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: no formation over an outline (no player or ground), the wait for the eyes as before"));
+ }
+ if(S47BigContour::Up(B.Contour)&&(!bHere||Area!=B.ContourArea))B.ContourEnd(TEXT("the player left the area"));
+ double ContourAge=-1;
+ if(S47BigContour::Up(B.Contour))
+ {
+  using S47BigContour::EPhase;
+  // Into the truck while it holds: the hold ends there and it withdraws (never a fixed light paced by the cab)
+  if(B.Contour.Phase==EPhase::Hold&&bDrive)B.Contour.Phase=EPhase::Out;
+  if(B.Contour.Phase==EPhase::Hold&&M->Night)
+  {
+   const FS47Cam Cam=M->Night->GlimpseIn(true).Cam;
+   TArray<FVector,TInlineAllocator<3>> Pts;
+   double MidBright=0;
+   for(const int32 K:{S47BigContour::Lights/2,0,S47BigContour::Lights-1}){FVector P;double Br=0;S47BigContour::Light(B.Contour,K,B.ContourAt,B.ContourAlong,Over,M->T,P,Br);Pts.Add(P);if(K==S47BigContour::Lights/2)MidBright=Br;}
+   const AS47Web* Wb=M->Web.Get();
+   // (counted only once it is bright enough to be seen: the slow coming up is not looked at)
+   if(MidBright>S47BigContour::GazeBright){
+   // GAZE-RATE-20261205 (s47.perf.GazeRate): the 2 km traces drawn 10 times a second, the seconds counted every frame
+   if(B.ContourSight.Due(Dt))B.ContourSight.Keep(S47Gaze::Sees(Cam.Pos,Cam.Forward,Pts,S47Gaze::GlanceDeg,S47BigContour::MaxM+S47BigContour::PastM+500.,
+    [Wb](const FVector& From,const FVector& To){return S47Gaze::ClearTo(Wb,S47Three::ToUE(From),S47Three::ToUE(To),TArrayView<UPrimitiveComponent* const>(),S47BigContour::SlackM*100.);}));
+   B.ContourGaze.Tick(Dt,B.ContourSight.Last);
+   }
+   else B.ContourSight.Reset();
+  }
+  else B.ContourSight.Reset();
+  S47BigContour::Step(B.Contour,Dt,B.ContourGaze.Secs);
+  if(B.ContourGaze.bActive&&B.Contour.Phase==EPhase::Out)
+  {
+   const double Secs=B.ContourGaze.Secs;
+   B.ContourGaze.End();
+   UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: formation over %s %.1f km, gaze %s %.1fs, held %.1fs%s: withdraws toward %s"),*B.ContourId,B.ContourKm,
+    Secs>=S47BigContour::SeenS?TEXT("seen"):TEXT("not seen"),Secs,B.Contour.Held,bDrive?TEXT(", into the truck"):TEXT(""),*BigTitle);
+  }
+  ContourAge=Now.Age-B.Hold.Held;
+  if(ContourAge>HoldAt){B.Hold.Held+=ContourAge-HoldAt;ContourAge=HoldAt;}
+  if(B.Contour.Phase==EPhase::Done)B.Hold.bReleased=true;
+ }
+ const double Age=ContourAge>=0?ContourAge:StepHold(B.Hold,Now.Age,Dt,bLooking),Was=B.LastAge;
  B.LastAge=Age;
  Now.Len=S47Big::Len+B.Hold.Held;
  if(bWasHeld&&B.Hold.bReleased)UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: its height comes, %s after %.1f s of waiting (looked at it %.1f s)"),B.Hold.Held>=HoldMost?TEXT("unlooked for"):TEXT("looked for"),B.Hold.Held,B.Hold.Gaze);
@@ -775,10 +1093,12 @@ void FS47Happenings::StepBig(double Dt)
  if(bDrive&&Age>=Turn&&Age<Climax&&M->T>=BigFlick){BigFlick=M->T+FMath::FRandRange(3.f,6.f);FS47TroubleOpts O;O.Count=2.;O.Per=.3;M->World->Trouble.Start(ES47Trouble::Blink,O);}
  if(Crossed(Flick+1.5)&&bHere&&M->UI)M->UI->Alert(Fill(AlertGlow,Place,BigAz,DirectionFrom(Eye(),Ground)),6);
  if(Crossed(Turn))BigTurnArray(false);
- if(bBigMotors&&Age>Turn+3&&M->Web&&!M->Web->DishesMoving()){if(A)A->StopMotors();bBigMotors=false;}
+ // LOOP-WEEK1-20261120 (s47.loop.Week1): the choice, said as the array turns: the receiver's take at SARO, the camera's frame outside
+ if(Crossed(Turn+4)&&S47LoopWeek1::On()&&M->UI)M->UI->Toast(S47LoopWeek1::BigPrompt(bSaro),8);
+ if(bBigMotors&&Age>Turn+3&&M->Web&&!M->Web->DishesMoving()){if(A)A->StopMotors(TEXT("bigNight"));bBigMotors=false;}
  // Dale, as the array turns: where to look. Then, while it waits for the eyes and nobody looks, once more.
  if(Crossed(Turn+2.5)&&!B.bSee){B.bSee=true;QueueBig(0,{Dale(Fill(DaleFor(BigRound,DSee),Place,BigAz))},FString(),0,25);}
- if(!B.Hold.bReleased&&!B.bNudge&&B.Hold.Held>=14&&!bLooking){B.bNudge=true;QueueBig(0,{Dale(Fill(DaleFor(BigRound,DNudge),Place,BigAz,S47Hap::Compass(BigAz)))},FString(),0,20);}
+ if(!B.Hold.bReleased&&!B.bNudge&&B.Hold.Held>=14&&!bLooking&&B.Contour.Phase==S47BigContour::EPhase::None){B.bNudge=true;QueueBig(0,{Dale(Fill(DaleFor(BigRound,DNudge),Place,BigAz,S47Hap::Compass(BigAz)))},FString(),0,20);}
  if(Crossed(Climax))
  {
   B.bUp=true;
@@ -798,6 +1118,7 @@ void FS47Happenings::StepBig(double Dt)
   }
  }
  // Out there, in that direction: the shape of tonight, in soft light, and the glow over its horizon before it (DrawBig).
+ if(BigNight>0&&!Now.bForced)S47NightTally::Keep(S47LoudSlots::ESys::Spine,BigNight,TEXT("big_night"),true,FMath::Max(60.,S47Big::Len-Age+60.));
  DrawBig(Age,Ground,bHere);
  if(bHere&&Age>=Climax&&Age<ClimaxEnd&&!BigFollow.Contains(TEXT("seen")))
  {
@@ -823,7 +1144,7 @@ void FS47Happenings::StepBig(double Dt)
   const double Late=ClimaxEnd+FMath::Clamp(Dist/340.,1.5,8.)-(BigVar==1?6.:0.);
   if(Crossed(Late)&&A)
   {
-   if(BigVar==2){FS47Sound G;G.Gain=.4f;G.Rate=.7f;A->Sfx(TEXT("gust"),G);}
+   if(BigVar==2){FS47Sound G;G.Gain=.4f;G.Rate=.7f;G.Dest=TEXT("outdoor");A->Sfx(TEXT("gust"),G);} // (INDOOR-QUIET-20261120)
    else
    {
     A->Boom(BigVar==1?.85f:.5f);
@@ -864,6 +1185,7 @@ void FS47Happenings::StepBig(double Dt)
    QueueBig(0,{Dale(Fill(DaleFor(BigRound,DWard),Place,BigAz))},FString(),8,100);
    if(FSite* S=SiteOf(TEXT("bigmark")))S->bKnown=true;
   }
+  BigOutcomes(); // LOOP-WEEK1-20261120: the take kept at the receiver and its slip, the frame on the roll noted
   M->RequestAutosave();
  }
  if(Age>=S47Big::Len)
@@ -880,7 +1202,18 @@ double FS47Happenings::BigHeldFor() const{return BigNow?BigNow->Hold.Held:0.;}
 bool FS47Happenings::BigCameUp() const{return BigNow&&BigNow->bUp;}
 void FS47Happenings::HideBigLook()
 {
- if(!BigNow||!BigNow->bShown)return;
+ if(!BigNow)return;
+ // T16-14: its light at SARO's windows goes with it (and what that held of the renderer comes back)
+ if(BigNow->Shafts&&BigNow->Shafts->Shown()&&!IsEngineExitRequested()&&!GExitPurge&&!IsGarbageCollecting()){BigNow->Shafts->Hide();BigNow->Shafts->SetAir(0,FVector::ZeroVector,FLinearColor::White,true);}
+ BigNow->bShaftWay=false;BigNow->bShaftIn=false;BigNow->ShaftInAt=-1;
+ // FX-LIFT-SKY-20261125: its glows and dust go with it
+ if(!IsEngineExitRequested()&&!GExitPurge&&!IsGarbageCollecting())
+ {
+  if(BigNow->Lift)BigNow->Lift->Hide();
+  if(UNiagaraComponent* D=BigNow->LiftDust.Get())if(D->IsActive())D->DeactivateImmediate();
+  if(BigNow->Body)BigNow->Body->Hide(); // UFO-BODIES-20261203
+ }
+ if(!BigNow->bShown)return;
  BigNow->bShown=false;
  if(IsEngineExitRequested()||GExitPurge||IsGarbageCollecting())return;
  for(const TWeakObjectPtr<UStaticMeshComponent>& C:BigNow->Planes)if(UStaticMeshComponent* P=C.Get())P->SetVisibility(false);
@@ -894,13 +1227,15 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
  FBigNow& B=BigState();
  AS47Web* W=M&&M->Web?M->Web.Get():nullptr;
  if(!bHere||!IsValid(W)||!W->IsLoaded()||IsEngineExitRequested()||IsGarbageCollecting()||Age<Flick||Age>=ClimaxEnd+8){HideBigLook();return;}
- if(B.Web.Get()!=W){B.Planes.Reset();B.Mids.Reset();B.FootLight.Reset();B.UpLight.Reset();B.Web=W;B.bShown=false;}
+ if(B.Web.Get()!=W){B.Planes.Reset();B.Mids.Reset();B.Roles.Reset();B.FootLight.Reset();B.UpLight.Reset();B.Web=W;B.bShown=false;B.Lift.Reset();B.LiftDust.Reset();B.bLiftDustTried=false;}
  const double T=(Age-Climax)/(ClimaxEnd-Climax);
  const double Pre=Smooth(Flick,HoldAt,Age)*(1-Smooth(Climax,ClimaxEnd,Age));
  const FVector EyeAt=Eye();
  const int32 Var=FMath::Clamp(BigVar,0,2);
  TArray<S47BigLook::FSprite> Spr;S47BigLook::FLamps L;
  S47BigLook::Layout(Var,T,Pre,M->T,S47Big::Level(Ground-EyeAt),Spr,L);
+ // BIGNIGHT-CONTOUR-20261204: the formation over the outline, while it holds and withdraws (none otherwise: as before)
+ if(S47BigContour::Up(B.Contour))S47BigContour::Sprites(B.Contour,B.ContourAt,B.ContourAlong,Ground+FVector(0,160,0),M->T,Ground,Spr);
  const int32 Want=FMath::Min(Spr.Num(),S47BigLook::MostSprites);
  if(B.Planes.Num()<Want)
  {
@@ -927,10 +1262,12 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
   Lc->SetVisibility(false);Lc->RegisterComponent();*Slot=Lc;
  }
  B.bShown=true;
- const float K=FMath::Max(0.f,S47BigLook::CvGlow.GetValueOnGameThread());
+ const float K=1.f;
  const FVector EyeUE=S47Three::ToUE(EyeAt);
+ if(B.Roles.Num()!=B.Planes.Num())B.Roles.SetNumZeroed(B.Planes.Num());
  for(int32 I=0;I<B.Planes.Num();++I)
  {
+  B.Roles[I]=0;
   UStaticMeshComponent* C=B.Planes[I].Get();UMaterialInstanceDynamic* Mid=B.Mids.IsValidIndex(I)?B.Mids[I].Get():nullptr;
   if(!C||!Mid)continue;
   if(I>=Want||K<=0||Spr[I].Bright<=1e-4){C->SetVisibility(false);continue;}
@@ -948,14 +1285,121 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
   Mid->SetVectorParameterValue(TEXT("Color"),FLinearColor(float(S.Colour.R*G.X),float(S.Colour.G*G.Y),float(S.Colour.B*G.Z),1.f));
   Mid->SetScalarParameterValue(TEXT("Brightness"),float(S.Bright*K));
   C->SetVisibility(true);
+  B.Roles[I]=S.Role;
  }
  // The ground under it and the land round it lit: the light's own colour, unsteady.
- const float LK=FMath::Max(0.f,S47BigLook::CvLamp.GetValueOnGameThread());
+ const float LK=1.f;
  const double Flick2=.85+.15*FMath::Sin(M->T*9.1)*FMath::Sin(M->T*3.7);
  const FLinearColor Col=Var==2?S47Three::Hex(0xfff0d2):S47Three::Hex(0xdfe8ff);
  const float FootLm=Var==1?120000000.f:Var==0?80000000.f:30000000.f;
  if(UPointLightComponent* Lc=B.FootLight.Get()){Lc->SetWorldLocation(S47Three::ToUE(Ground+FVector(0,30,0)));Lc->SetLightColor(Col);Lc->SetIntensity(float(FootLm*FMath::Clamp(L.FootK,0.,1.5)*Flick2*LK));Lc->SetVisibility(L.FootK>.001);}
  if(UPointLightComponent* Lc=B.UpLight.Get()){Lc->SetWorldLocation(S47Three::ToUE(Ground+L.UpAt));Lc->SetLightColor(Col);Lc->SetIntensity(float(20000000.f*FMath::Clamp(L.UpK,0.,1.)*Flick2*LK));Lc->SetVisibility(L.UpK>.001);}
+ // UFO-BODIES-20261203 (s47.craft.Bodies 1): the fall's head (variant 1) leads with a dark body, its glow at the belly, along the way
+ // it comes; the rising lights (variant 2) go up under one, thirty metres over their middle. The shaft (variant 0) has none. The
+ // sprites, lamps, times and the eyes' wait are as before. 0: no body.
+ {
+  const S47BigLook::FSprite* Head=nullptr;bool bPoints=false;
+  for(const S47BigLook::FSprite& S:Spr){if(!Head&&S.Role==S47BigLook::Head)Head=&S;bPoints|=S.Role==S47BigLook::Point;}
+  if(S47CraftBody::On()&&K>0&&((Var==1&&Head)||(Var==2&&bPoints)))
+  {
+   if(!B.Body)B.Body=MakeShared<FS47CraftBody>();
+   FS47CraftBody::FFrame Bf;Bf.SizeM=40;Bf.Seconds=M->T;Bf.Lamp=Var==2?S47Three::Hex(0xfff0d2):S47Three::Hex(0xdfe8ff);
+   FVector Fwd(1,0,0);
+   // (the lights it must keep clear of: the head's bright 30 m core, or every rising point at its sprite's half width; the faint
+   // 130 m tint round the head is air, not a light)
+   if(Var==1)
+   {
+    Bf.CentreUE=S47Three::ToUE(Ground+Head->At);
+    if(!Head->Axis.IsNearlyZero())Fwd=-Head->Axis;else for(const S47BigLook::FSprite& S:Spr)if(S.Role==S47BigLook::Trail){Fwd=-S.Axis;break;}
+    Bf.BankDeg=8;
+    for(const S47BigLook::FSprite& S:Spr)if(S.Role==S47BigLook::Head&&S.W<=60)Bf.Lights.Add(FVector4(S47Three::ToUE(Ground+S.At),FMath::Max(S.W,S.H)*50.));
+   }
+   else
+   {
+    Bf.CentreUE=S47Three::ToUE(Ground+L.UpAt);
+    for(const S47BigLook::FSprite& S:Spr)if(S.Role==S47BigLook::Point)Bf.Lights.Add(FVector4(S47Three::ToUE(Ground+S.At),FMath::Max(S.W,S.H)*50.));
+   }
+   Bf.ClearM=1.;
+   Bf.ForwardUE=S47Three::DirToUE(Fwd);
+   B.Body->Show(W,uint32(BigVar*7919+BigNight*31+BigSerial),Bf);
+  }
+  else if(B.Body)B.Body->Hide();
+ }
+ // FX-LIFT-SKY-20261125 (s47.fx.BigNightLift; 0 exactly as before): the drone lights' look on its bright parts. Its soft planes stay (they
+ // are the shaft and the glow over the horizon); a glow on each head, point, foot and flash (at most twelve), sized from the part; within
+ // 300 m of its foot a lamp with volumetric scattering (the fog asked to reach it), within 900 m its dust (NS_S47_Smoke).
+ if(S47FxLift::BigNightLiftOn()&&K>0)
+ {
+  if(!B.Lift)B.Lift=MakeShared<FS47FxGlowPool>();
+  const bool bLowFx=W->GetGraphicsSettings().Effects==0,bCalm=M->Flow&&M->Flow->bCalmFlash;
+  const double FootDist=FVector::Dist(S47Three::ToUE(Ground),EyeUE)/100.;
+  if(B.Lift->Build(W,S47FxLift::MaxGlows,1,TEXT("S47BigGlowFx")))
+  {
+   B.Lift->Begin();
+   int32 Slot=0;bool bLamp=false;
+   for(const S47BigLook::FSprite& S:Spr)
+   {
+    if(Slot>=B.Lift->Num())break;
+    if(S.Bright<=1e-3||(S.Role!=S47BigLook::Head&&S.Role!=S47BigLook::Point&&S.Role!=S47BigLook::Foot&&S.Role!=S47BigLook::Flash&&!S47BigContour::Core(S)))continue;
+    const FVector AtUE=S47Three::ToUE(Ground+S.At);
+    const double Dist=FVector::Dist(AtUE,EyeUE)/100.;
+    S47FxLift::FGlow G;
+    G.SizeCm=FMath::Min(S.W,S.H)*100.*.45;
+    G.Brightness=FMath::Clamp(S.Bright*K*.6,0.,1.6);
+    G.Rays=S.Role==S47BigLook::Head||S.Role==S47BigLook::Point||S47BigContour::Core(S)?3.:0.;
+    G.Motes=Dist<S47FxLift::MotesM?8.:0.;
+    // the foot's lamp: one, by the ground it lights (its candela many times a sky light's: this is the massive light)
+    const double LampK=!bLamp&&S.Role==S47BigLook::Foot?20.*S47FxLift::NearK(FootDist)*FMath::Clamp(L.FootK,0.,1.):0.;
+    bLamp|=LampK>0;
+    B.Lift->Put(Slot++,AtUE,S.Colour,G,S.Id*1.7+(bCalm?0.:M->T*.35),Dist,LampK,bLowFx,bCalm);
+   }
+   B.Lift->End();
+  }
+  if(!B.bLiftDustTried){B.bLiftDustTried=true;B.LiftDust=S47FxPass::Make(W,W->GetRootComponent(),S47FxPass::Smoke,TEXT("S47BigFootDust"));}
+  if(UNiagaraComponent* D=B.LiftDust.Get())
+  {
+   const S47FxPass::FSmoke Sm=S47FxLift::BigDust(1.-FMath::Clamp((FootDist-500.)/400.,0.,1.),L.FootK,S47FxPass::Tier(M),Col);
+   if(Sm.Rate>.01f){D->SetWorldLocation(S47Three::ToUE(Ground+FVector(0,2,0)));S47FxPass::Apply(D,S47FxPass::SmokeFrame(Sm));if(!D->IsActive())D->Activate(true);}
+   else if(D->IsActive())D->DeactivateImmediate();
+  }
+ }
+ else
+ {
+  if(B.Lift)B.Lift->Hide();
+  if(UNiagaraComponent* D=B.LiftDust.Get())if(D->IsActive())D->DeactivateImmediate();
+ }
+ // T16-14 (s47.look.OutsideShafts): seen from inside SARO, the light of it comes in at the windows that face it, near level across the
+ // rooms and through their haze, while SARO's own lamps are out under it: the massive light outside (FS47OutsideLight, the 7 November
+ // rig) far out that way, with nothing drawn out there, its strength the ground light's own (the horizon's faint glow while it waits
+ // for the eyes, which is also which way to look). Its own power runs its own course: the rig puts out no lamp and cuts nothing.
+ {
+  constexpr double ShaftFar=60;
+  const float ShaftK=FS47OutsideLight::OutsideShafts();
+  const bool bMine=B.Shafts.IsValid()&&B.Shafts->Shown();
+  // (inside SARO, asked twice a second: the station's zones are looked up by name)
+  if(ShaftK>0.f&&L.FootK>0.&&(B.ShaftInAt<0||M->T-B.ShaftInAt>=.5||M->T<B.ShaftInAt)){B.ShaftInAt=M->T;B.bShaftIn=S47SaroSave::InStation(M);}
+  const bool bIn=ShaftK>0.f&&M->Player&&B.bShaftIn&&(bMine||!FS47OutsideLight::AnyShown());
+  const double Way=bIn?FMath::Clamp(L.FootK*(Var==2?.7:1.),0.,1.3)*ShaftK*Flick2:0.;
+  const FVector Chest=M->Player?FVector(M->Player->Pos.X,M->Player->FloorY+1.25,M->Player->Pos.Z):FVector::ZeroVector;
+  if(Way>.004&&(!B.bShaftWay||FVector::Dist(Chest,B.ShaftFoundAt)>5.)&&M->T>=B.ShaftFind)
+  {
+   // The windows that face it, nearest its bearing first; a new look no oftener than every two seconds as they walk.
+   B.ShaftFind=M->T+2.;
+   FVector From;
+   if(FS47OutsideLight::FindWayInToward(M,Chest,S47Big::Level(Ground-EyeAt),70.,ShaftFar,From)){B.ShaftFrom=From;B.ShaftFoundAt=Chest;B.bShaftWay=true;}
+  }
+  if(Way>.004&&B.bShaftWay)
+  {
+   if(!B.Shafts)B.Shafts=MakeShared<FS47OutsideLight>(M);
+   FS47OutsideLight::FFrame Frame;
+   Frame.Aim=Chest;Frame.From=B.ShaftFrom;Frame.Color=Col;Frame.Seconds=Age;Frame.bKeepLamps=true;Frame.bNoCore=true;
+   // As bright at the glass from out there as the rig is from 20 m (s47.flood.Candelas is for 20).
+   Frame.K=Way*FMath::Square(FVector::Dist(B.ShaftFrom,Chest)/20.);
+   B.Shafts->Show(Frame);
+   B.Shafts->SetAir(FMath::Clamp(L.FootK*4.,0.,1.)*FMath::Min(1.f,ShaftK),Chest-FVector(0,.15,0),FLinearColor(.9f,.9f,.92f),true);
+  }
+  else if(bMine){B.Shafts->Hide();B.Shafts->SetAir(0,FVector::ZeroVector,FLinearColor::White,true);}
+ }
 }
 void FS47Happenings::QueueBig(int32 Kind,const TArray<FString>& Lines,const FString& Voice,double In,double Within)
 {
@@ -1044,9 +1488,17 @@ void FS47Happenings::StepBigDue()
  // nights stay as they were. A real game, and -S47NormalJourney, have it.
  if(M->Flow&&M->Flow->bDevRun&&!bBigDevNatural)return;
  // CHAIN-4: the round that came waits out its three days after (1420 talks of it to the third); one that never could, at once.
- if(BigNight!=0){if(BigNight>0&&F->Day()<=BigNight+BigDaysAfter)return;BigNextRound();}
- const FBigPlan P=BigPlan();
+ if(BigNight!=0){if(BigNight>0&&F->Day()<=BigNight+BigDaysAfterFor(BigRound,BigNight))return;BigNextRound();} // TOM-1127-23: short of the next fixed night
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ // TOM-1127-23: the first time this session asks about a round, whether it came in after that round's fixed night (an older save
+ // from the old windows): then that round keeps its old window, so nothing is had as slept through that this game never planned.
+ if(BigRound>0&&BigFixedAsked!=BigRound)
+ {
+  BigFixedAsked=BigRound;
+  BigFixedLate=BigFixedOn()&&Night>BigFixedNight(BigRound)?BigRound:-1;
+  if(BigFixedLate>=0)UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: round %d's night %d (s47.story.BigNightFixed) is past at night %d with the round still to come: an older game, its old window kept"),BigRound,BigFixedNight(BigRound),Night);
+ }
+ const FBigPlan P=BigPlan();
  const double H=HourOfNight(F->Clock());
  // Seen in this game before its night is over: from now on it cannot be lost, only slept through.
  if(Night<P.Night){bBigSawNight=true;return;}
@@ -1062,7 +1514,7 @@ void FS47Happenings::StepBigDue()
  // Woken on its night (FS47FreeformDirector::DrawForNight) after one: it comes soon after the waking, not at an hour slept through again.
  if(bJump&&H>=25.&&H<28.5){BigSoon=FMath::Max(26.05,H+.04);UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: awake at %s on its night, so it comes soon"),*S47Hap::ClockText(F->Clock()));}
  if(bJump)bBigSlept=true;else if(H>=25.)bBigSlept=false;
- if(H>=29.){BigUnseen(P.Night,bBigSlept);return;}
+ if(H>=BigCloseHour){BigUnseen(P.Night,bBigSlept);return;}
  double From=P.Hour;if(BigSoon>0)From=FMath::Min(From,BigSoon);
  if(S47Big::StoryWindow(From))From=26.67;
  // (CRIT6-20261109: nor on top of a director script; it waits for the script's end)
@@ -1084,6 +1536,7 @@ void FS47Happenings::StepBigAfter()
 {
  // Its words from the night itself, one at a time, during it and just after (BIGNIGHT-SEEN-20261109).
  SayBig();
+ StepAftermath(); // TOM-1127-22 (s47.spine.Week1b)
  if(BigNight<=0||!M||!M->Freeform||BigLive())return;
  auto* F=M->Freeform.Get();
  // Cut short by a Continue before its records: it was felt at least.
@@ -1104,6 +1557,8 @@ void FS47Happenings::StepBigAfter()
  }
  if(Paced<BigFollowTry)return;
  BigFollowTry=Paced+2;
+ // LOOP-WEEK1-20261120: a take begun and cut short by a Continue before the printer ran still prints; a frame of it is noted
+ BigOutcomes();
  // The array where it went: found there on the first visit to SARO before the evening after, if nobody saw it turn.
  if(!BigFollow.Contains(TEXT("array")))
  {
@@ -1149,7 +1604,9 @@ void FS47Happenings::StepBigAfter()
  }
  // 1420, in the program's own turn with the truck's radio on it: Freeform's 1420 is on the air from midnight to four, so the nights
  // after (from the next one to the third).
- if(!BigFollow.Contains(TEXT("radio"))&&Day>BigNight&&Day<=BigNight+3&&M->CarRadio&&M->CarRadio->Live()&&M->CarRadio->Station==TEXT("caliche")&&M->Radio&&M->Story)
+ const bool bListeningCaliche=(M->CarRadio&&M->CarRadio->Live()&&M->CarRadio->Station==TEXT("caliche"))
+  ||(M->Radio&&M->Radio->Receivers.ContainsByPredicate([](const TSharedPtr<FS47Receiver>& R){return R&&R->Live()&&R->Station==TEXT("caliche");}));
+ if(!BigFollow.Contains(TEXT("radio"))&&Day>BigNight&&Day<=BigNight+3&&bListeningCaliche&&M->Radio&&M->Story)
  {
   const auto* St=M->Radio->Stations.Find(TEXT("caliche"));
   if(St&&St->IsValid())
@@ -1213,6 +1670,16 @@ void FS47Happenings::UseBig()
  auto* F=M->Freeform.Get();
  const int32 V=FMath::Max(0,BigVariantOf(S->Variant));
  const S47Big::FWords& W=S47Big::Words[V];
+ // TOM-1127-22 (s47.spine.Week1b): missed at the aftermath's dawn, the cattle have been over it: nothing to record, no lead out of it.
+ if(S->MissedAt>=0&&S47SpineWeek1::On())
+ {
+  TArray<S47Kit::FW> Trodden;
+  Trodden.Add(S47Kit::Text(S47SpineWeek1::AftermathTrodden()));
+  Deed(FString::Printf(TEXT("You walked out to the trodden ground past %s."),*S->Title));
+  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: the mark looked at after it was missed: trodden in"));
+  M->UI->Open(S47Kit::Shell(M->UI,W.Title,S47Kit::Col(Trodden),760));
+  return;
+ }
  const bool bFirst=!S->bFound;S->bFound=true;S->bKnown=true;
  FString Page=W.Mark;
  // The thread out of it: somewhere nobody has told the player of yet.
@@ -1233,6 +1700,180 @@ void FS47Happenings::UseBig()
  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: the mark (%s) looked at%s"),*S->Variant,bFirst?TEXT(", first time"):TEXT(""));
  M->UI->Open(S47Kit::Shell(M->UI,W.Title,S47Kit::Col(Rows),760));
  M->RequestAutosave();
+}
+
+// ---------------------------------------------------------------- TOM-1127-22 (s47.spine.Week1b, S47SpineWeek1.h): the aftermath
+// The night after the first big night (3, or 4 when it came on 3) its marks are the night's lead: a written row points there
+// (AftermathRow, TONIGHT/NOW) and they wait (they last a week anyway). Not looked at by that night's dawn, they are missed, as a
+// reported place is (S47EventsWait): pencilled "marks, missed" on the map until the next evening, the ground trodden in when the
+// player does go (UseBig), and the next morning a slip by the phone at SARO says so.
+FString FS47Happenings::AftermathRow(double Clock) const
+{
+ const FSite* S=SiteOf(TEXT("bigmark"));
+ const int32 First=BigHappened();
+ if(!S||First<=0||S->Night!=First||!M||!M->Freeform||!M->Freeform->RulesLive()||M->Freeform->InTutorial())return FString();
+ if(!S47SpineWeek1::AftermathOpen(S47SpineWeek1::On(),S->Night,FS47FreeformSession::NightOf(Clock),S->bFound,S->MissedAt>=0))return FString();
+ return S47SpineWeek1::AftermathRow(S->Title);
+}
+void FS47Happenings::StepAftermath()
+{
+ if(!S47SpineWeek1::On()||!M||!M->Freeform||BigRound!=0)return;
+ auto* F=M->Freeform.Get();
+ if(!F->RulesLive()||F->InTutorial())return;
+ FSite* S=SiteOf(TEXT("bigmark"));
+ const int32 First=BigHappened();
+ if(!S||First<=0||S->Night!=First)return;
+ const double Clock=F->Clock();
+ if(S->MissedAt<0&&S47SpineWeek1::AftermathMissed(true,S->Night,Clock,S->bFound))
+ {
+  S->MissedAt=Clock;S->bDone=true;S->Until=Clock+S47EventsWait::MissedKeepS;
+  UE_LOG(LogS47BigNight,Display,TEXT("S47: spine night %d: the big night's marks at %s not looked at by dawn: missed, trodden in"),S47SpineWeek1::AftermathNight(S->Night),*S->Title);
+  M->RequestAutosave();
+ }
+ // The morning after: the slip by the phone, read at the station indoors, while the marks are still pencilled on the map.
+ if(S->MissedAt<0||BigFollow.Contains(TEXT("afterslip"))||Clock>=S->Until||S47Hap::HourOf(Clock)<S47SpineWeek1::SlipHour)return;
+ if(!M->UI||M->ModalOpen()||!M->Web||M->Web->Area()!=TEXT("saro")||Outdoors())return;
+ // TOM-1127-22 review: after the week case's hook of the day (story day 4), and never over Dale on the set
+ if(F->WeekCase&&(F->WeekCase->HookPending()||F->WeekCase->DaleTalking()))return;
+ if(!BigDaleLines.IsEmpty()||(M->FieldRadio.IsValid()&&(M->FieldRadio->DaleSpeaking()||M->FieldRadio->Hailing())))return;
+ M->UI->Toast(S47SpineWeek1::AftermathMissSlip(S->Title),11);
+ BigFollow.Add(TEXT("afterslip"));
+ UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: the slip about the missed marks read"));
+ M->RequestAutosave();
+}
+
+// ---------------------------------------------------------------- LOOP-WEEK1-20261120: what the player did while it stood
+bool FS47Happenings::BigTakeWindow(double Age,bool bTaken,bool bAtSaro)
+{
+ // From the array's turn (it is on the thing by itself) until the lights come back; once a night; only at the station.
+ return bAtSaro&&!bTaken&&FMath::IsFinite(Age)&&Age>=S47Big::Turn&&Age<S47Big::Back;
+}
+bool FS47Happenings::BigPhotoRole(uint8 Role)
+{
+ // The shape itself, never the wide glows over the horizon and up the sky (any frame that way would have them).
+ namespace L=S47BigLook;
+ return Role==L::Shaft||Role==L::Foot||Role==L::Point||Role==L::Trail||Role==L::Head||Role==L::Flash;
+}
+bool FS47Happenings::BigPhotoClaim(const FString& ClaimId,int32 Night)
+{
+ if(Night<=0)return false;
+ const FString Key=FString::Printf(TEXT("strange.bigglow.n%d"),Night);
+ return ClaimId==Key||ClaimId.StartsWith(Key+TEXT("."));
+}
+bool FS47Happenings::BigTakeOpen() const
+{
+ if(!S47LoopWeek1::On()||!BigLive()||!BigNow||!M||!IsValid(M->Web.Get()))return false;
+ return BigTakeWindow(BigNow->LastAge,BigFollow.Contains(TEXT("rx")),M->Web->Area()==TEXT("saro"));
+}
+bool FS47Happenings::BigTakeNow(FString& Said)
+{
+ if(!BigTakeOpen())return false;
+ BigFollow.Add(TEXT("rx"));
+ if(US47Audio* A=M->Audio.Get())
+ {
+  // the receiver's relays and its record tone, under the night's own noise
+  for(int32 K=0;K<4;++K)A->Beep(K%2?980.f:1320.f,.06f,.08f,.09f*K,TEXT("square"));
+  A->Sfx(TEXT("rack_switch"),FS47Sound{.Gain=.6f});
+ }
+ Said=FString::Printf(TEXT("RECEIVER / RECORDING WHAT THE ARRAY HEARS. Every dish on remote is on %03.0f by itself. The take runs until the lights come back, and its bearing prints with it."),BigAz);
+ UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: the receiver keeps a take of it (age %.1f)"),BigNow?BigNow->LastAge:0.);
+ if(M)M->RequestAutosave();
+ return true;
+}
+bool FS47Happenings::BigPhotoSubject(FBox& OutBox,TArray<const UPrimitiveComponent*>& OutParts) const
+{
+ OutBox=FBox(ForceInit);OutParts.Reset();
+ if(!S47LoopWeek1::On()||!BigLive()||!BigNow||!BigNow->bShown||!BigNow->bUp)return false;
+ if(BigNow->LastAge<S47Big::Climax||BigNow->LastAge>=S47Big::ClimaxEnd)return false;
+ for(int32 I=0;I<BigNow->Planes.Num();++I)
+ {
+  const UStaticMeshComponent* C=BigNow->Planes[I].Get();
+  if(!IsValid(C)||!C->IsRegistered()||!C->IsVisible()||!BigNow->Roles.IsValidIndex(I)||!BigPhotoRole(BigNow->Roles[I]))continue;
+  OutBox+=C->Bounds.GetBox();OutParts.Add(C);
+ }
+ return OutBox.IsValid&&OutParts.Num()>0;
+}
+bool FS47Happenings::BigPhotoKept() const
+{
+ if(BigFollow.Contains(TEXT("photo")))return true;
+ const FS47FreeformDirector* D=M&&M->Freeform?M->Freeform->Director.Get():nullptr;
+ if(!D||BigNight<=0)return false;
+ for(const FS47FreeformDirector::FPhotoClaim& C:D->PhotoClaims())if(BigPhotoClaim(C.Id,BigNight))return true;
+ return false;
+}
+void FS47Happenings::BigOutcomes()
+{
+ if(!S47LoopWeek1::On()||!M||!M->Freeform||BigNight<=0)return;
+ auto* F=M->Freeform.Get();
+ if(!BigFollow.Contains(TEXT("photo"))&&BigPhotoKept())
+ {
+  BigFollow.Add(TEXT("photo"));
+  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: a frame of it is on the roll (night %d)"),BigNight);
+ }
+ if(!BigFollow.Contains(TEXT("rx"))||BigFollow.Contains(TEXT("rxslip")))return;
+ BigFollow.Add(TEXT("rxslip"));
+ const FString Key=FString::Printf(TEXT("big_take_d%d"),BigNight);
+ if(!F->HasFinding(Key))
+  F->RecordEvidence(Key,FString::Printf(TEXT("At %s the receiver kept a take with every dish on remote turned by itself to about %03.0f degrees, %.0f up: every channel over range for nine seconds, and under it a line that matches no source on the list. On the reel."),*S47Big::Clock(BigClock),BigAz,BigEl));
+ // field money for the take, once a night of it, under the week's allowance (EarnSide's own toast says the sum)
+ const int32 Paid=F->EarnFieldFor(S47LoopWeek1::BigTakePay,TEXT("array take"),FString::Printf(TEXT("big.n%d"),BigNight),TEXT("take"));
+ const bool bSlip=F->Places.IsValid()&&F->Places->BigTakeFix(BigX,BigZ,BigTitle);
+ if(M->UI)M->UI->Toast(bSlip?FString(TEXT("RECEIVER / The take is on the reel. Its bearing slip is on the OPS printer, as narrow as the array makes it: the circle on your map is small."))
+  :FString(TEXT("RECEIVER / The take is on the reel.")),8);
+ UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: the take kept, $%d paid, slip %d"),Paid,bSlip?1:0);
+ M->RequestAutosave();
+}
+FString FS47Happenings::BigSheet(int32 Night) const
+{
+ if(!S47LoopWeek1::On()||BigNight<=0||Night!=BigNight)return FString();
+ return S47LoopWeek1::BigSheetText(BigFollow.Contains(TEXT("rx")),BigPhotoKept(),BigFollow.Contains(TEXT("seen")),BigFollow.Contains(TEXT("unseen")));
+}
+bool FS47Happenings::BigOutcomeSelfTest(TArray<FString>& Lines)
+{
+ bool OK=true;
+ const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s LOOP-WEEK1 big night: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
+ {
+  // the receiver's window: from the turn to the lights coming back, at SARO, once
+  namespace Bg=S47Big;
+  const bool bIn=BigTakeWindow(Bg::Turn,false,true)&&BigTakeWindow(Bg::Climax,false,true)&&BigTakeWindow(Bg::Back-.01,false,true);
+  const bool bOut=!BigTakeWindow(Bg::Turn-.01,false,true)&&!BigTakeWindow(Bg::Back,false,true)&&!BigTakeWindow(Bg::Climax,true,true)&&!BigTakeWindow(Bg::Climax,false,false)&&!BigTakeWindow(FMath::Sqrt(-1.),false,true);
+  Check(bIn&&bOut,TEXT("RECORD keeps a take from the array's turn until the lights come back, at SARO only, once"));
+ }
+ {
+  // the camera: the shape, never the glows; its claim by the night
+  namespace L=S47BigLook;
+  const bool bRoles=BigPhotoRole(L::Shaft)&&BigPhotoRole(L::Point)&&BigPhotoRole(L::Head)&&BigPhotoRole(L::Flash)&&BigPhotoRole(L::Foot)&&BigPhotoRole(L::Trail)&&!BigPhotoRole(L::Horizon)&&!BigPhotoRole(L::Sky)&&!BigPhotoRole(0);
+  const bool bClaim=BigPhotoClaim(TEXT("strange.bigglow.n3"),3)&&!BigPhotoClaim(TEXT("strange.bigglow.n3"),2)&&!BigPhotoClaim(TEXT("strange.bigglow.n31"),3)&&!BigPhotoClaim(TEXT("strange.bigmark.n3"),3)&&!BigPhotoClaim(TEXT("strange.bigglow.n0"),0);
+  const bool bPays=FS47FreeformDirector::StrangeGroupOf(TEXT("bigglow_column"))==TEXT("bigglow")&&FS47FreeformDirector::PhotoReward(TEXT("strange.bigglow.n3"),.3)>0;
+  Check(bRoles&&bClaim&&bPays,TEXT("a frame of the shape while it stands (not the glow over the horizon) is the night's big light claim, paid at OPS"));
+ }
+ {
+  // what followed survives a Continue: the take, its slip, the frame
+  FS47Happenings H(nullptr);H.ResetBig();
+  H.BigNight=3;H.BigVar=0;H.BigAz=112;H.BigEl=4;H.BigTitle=TEXT("the dry lake");H.bBigSawNight=true;
+  for(const TCHAR* K:{TEXT("rx"),TEXT("rxslip"),TEXT("photo"),TEXT("seen")})H.BigFollow.Add(K);
+  FS47Happenings L(nullptr);L.ResetBig();L.LoadBig(H.SaveBig());
+  FS47Happenings Old(nullptr);Old.ResetBig();
+  {auto O=H.SaveBig();O->RemoveField(TEXT("follow"));Old.LoadBig(O);}
+  Check(L.BigHas(TEXT("rx"))&&L.BigHas(TEXT("rxslip"))&&L.BigHas(TEXT("photo"))&&L.BigHas(TEXT("seen"))&&!Old.BigHas(TEXT("rx"))&&!Old.BigHas(TEXT("photo")),
+   TEXT("the take, its slip and the frame are saved with what followed; an older save has none of them"));
+  // the morning sheet, with the switch as it stands (on by default)
+  const FString Sheet=L.BigSheet(3);
+  Check(L.BigSheet(2).IsEmpty()&&(S47LoopWeek1::On()?Sheet.Contains(TEXT("take"))&&Sheet.Contains(TEXT("frame")):Sheet.IsEmpty()),TEXT("the morning sheet names the big night's outcome on its own night only"));
+ }
+ {
+  // the four outcomes in words: which it was, and what the other would have given
+  const FString Take=S47LoopWeek1::BigSheetText(true,false,true,false),Photo=S47LoopWeek1::BigSheetText(false,true,true,false);
+  const FString Both=S47LoopWeek1::BigSheetText(true,true,true,false),Seen=S47LoopWeek1::BigSheetText(false,false,true,false);
+  const FString Felt=S47LoopWeek1::BigSheetText(false,false,false,false),Slept=S47LoopWeek1::BigSheetText(false,false,false,true);
+  const bool bWhich=Take.Contains(TEXT("kept a take"))&&Take.Contains(TEXT("camera"))&&Photo.Contains(TEXT("frame of it"))&&Photo.Contains(TEXT("The receiver was idle when it peaked."))
+   &&Both.Contains(TEXT("Both"))&&Seen.Contains(TEXT("seen with your own eyes"))&&Seen.Contains(TEXT("The receiver was idle when it peaked"))&&Seen.Contains(TEXT("frame"))
+   &&Felt.Contains(TEXT("felt"))&&Slept.Contains(TEXT("slept"));
+  TArray<FString> All={Take,Photo,Both,Seen,Felt,Slept,S47LoopWeek1::BigPrompt(true),S47LoopWeek1::BigPrompt(false)};
+  bool bClean=true;for(const FString& T:All)bClean&=S47Hap::Clean(T)&&!T.Contains(TEXT("47"));
+  Check(bWhich&&bClean&&S47Dossier::LintWords(All).IsEmpty(),TEXT("the sheet says which (take, frame, both, seen, felt, slept) and what the other would have given, in plain words"));
+ }
+ return OK;
 }
 
 // ---------------------------------------------------------------- self-test
@@ -1290,9 +1931,10 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
   int32 Bad=0,Close=0,Same=0,Var1[3]={0,0,0},Var2[3]={0,0,0},Var4[3]={0,0,0},B13=0,Hit=0,Spaced=0;bool bSameSeed=true;
   for(int32 Seed=1;Seed<=2000;++Seed)
   {
-   const FBigPlan A=BigPlanFor(Seed),B=BigPlanAt(Seed,1,{A.Variant});
-   FBigPlan C=BigPlanAt(Seed,2,{A.Variant,B.Variant});C.Night=BigRoundNight(C.Night,2,B.Night);
-   FBigPlan Fourth=BigPlanAt(Seed,3,{A.Variant,B.Variant,C.Variant});Fourth.Night=BigRoundNight(Fourth.Night,3,C.Night);
+   // (TOM-1127-23: the old windows, s47.story.BigNightFixed 0; the fixed nights below)
+   const FBigPlan A=BigPlanFor(Seed),B=BigPlanAt(Seed,1,{A.Variant},false);
+   FBigPlan C=BigPlanAt(Seed,2,{A.Variant,B.Variant},false);C.Night=BigRoundNight(C.Night,2,B.Night,false);
+   FBigPlan Fourth=BigPlanAt(Seed,3,{A.Variant,B.Variant,C.Variant},false);Fourth.Night=BigRoundNight(Fourth.Night,3,C.Night,false);
    // LOOP-R8B-20261117: week two's round on 13 or 14, or its days after reaching them.
    // R8D-20261117 (review): counted, not assumed: the round's night or one of its days after on 13 or 14, and the third round only
    // after those days are over
@@ -1311,12 +1953,57 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
    if(B.Night<=A.Night+3||C.Night<=B.Night+3||Fourth.Night<=C.Night+3)++Close;
    if(A.Variant==B.Variant||A.Variant==C.Variant||B.Variant==C.Variant||Fourth.Variant==C.Variant)++Same;
    ++Var1[FMath::Clamp(B.Variant,0,2)];++Var2[FMath::Clamp(C.Variant,0,2)];++Var4[FMath::Clamp(Fourth.Variant,0,2)];
-   const FBigPlan D=BigPlanAt(Seed,1,{A.Variant});bSameSeed&=D.Night==B.Night&&D.Hour==B.Hour&&D.Variant==B.Variant;
+   const FBigPlan D=BigPlanAt(Seed,1,{A.Variant},false);bSameSeed&=D.Night==B.Night&&D.Hour==B.Hour&&D.Variant==B.Variant;
   }
   Check(Bad==0&&Close==0&&bSameSeed,TEXT("CHAIN-4: four big nights a month: nights 2 to 3, 11 to 14 (LOOP-R8B), 16 to 19 and 23 to 26 (M7), after two, apart by more than their days after, never on Ward's Monday, the week's case or the finale"));
   Check(Hit==2000&&Spaced==2000&&B13>700&&B13<1300,FString::Printf(TEXT("LOOP-R8B: week two's round comes on night 13 or 14 in %d of 2000 games; it or its days after are on 13 or 14 in %d, and the next round waits them out in %d"),B13,Hit,Spaced));
   // Moved out of the last one's days after, and never out of its window while there is room in it.
-  Check(BigRoundNight(16,2,14)==18&&BigRoundNight(19,2,14)==19&&BigRoundNight(16,2,12)==16&&BigRoundNight(12,1,3)==12&&BigRoundNight(17,2,0)==17&&BigRoundNight(2,0,0)==2,TEXT("LOOP-R8B: a round planned inside the last one's days after waits them out, inside its own window"));
+  Check(BigRoundNight(16,2,14,false)==18&&BigRoundNight(19,2,14,false)==19&&BigRoundNight(16,2,12,false)==16&&BigRoundNight(12,1,3,false)==12&&BigRoundNight(17,2,0,false)==17&&BigRoundNight(2,0,0,false)==2,TEXT("LOOP-R8B: a round planned inside the last one's days after waits them out, inside its own window"));
+  // TOM-1127-23 (s47.story.BigNightFixed 1): rounds 1 to 3 on nights 13, 16 and 25 for every seed, the hour and shape as the old
+  // windows draw them; never on a week's case (5, 12, 18, 26; the seed's own CaseNightFor), night 17, Ward's Monday or the finale's
+  // nights; each round put by before the next one's night (round 1's days after two, so round 2 can come on 16); never moved.
+  {
+   int32 BadFixed=0;
+   for(int32 Seed=1;Seed<=2000;++Seed)
+   {
+    const FBigPlan A=BigPlanFor(Seed);
+    const FBigPlan Bo=BigPlanAt(Seed,1,{A.Variant},false),Bf=BigPlanAt(Seed,1,{A.Variant},true);
+    const FBigPlan Co=BigPlanAt(Seed,2,{A.Variant,Bo.Variant},false),Cf=BigPlanAt(Seed,2,{A.Variant,Bf.Variant},true);
+    const FBigPlan Do=BigPlanAt(Seed,3,{A.Variant,Bo.Variant,Co.Variant},false),Df=BigPlanAt(Seed,3,{A.Variant,Bf.Variant,Cf.Variant},true);
+    if(Bf.Night!=13||Cf.Night!=16||Df.Night!=25)++BadFixed;
+    if(Bf.Hour!=Bo.Hour||Bf.Variant!=Bo.Variant||Cf.Hour!=Co.Hour||Cf.Variant!=Co.Variant||Df.Hour!=Do.Hour||Df.Variant!=Do.Variant)++BadFixed;
+    if(BigRoundNight(Bo.Night,1,A.Night,true)!=13||BigRoundNight(Co.Night,2,13,true)!=16||BigRoundNight(Do.Night,3,16,true)!=25||BigRoundNight(A.Night,0,0,true)!=A.Night)++BadFixed;
+    for(const FBigPlan& P:{Bf,Cf,Df})
+     if(P.Night==5||P.Night==12||P.Night==18||P.Night==26||P.Night==17||P.Night==FS47WeekCase::CaseNightFor(A.Night)||P.Night%7==1||P.Night>=27||P.Hour<26.||P.Hour>=28.)++BadFixed;
+    if(A.Night+BigDaysAfterFor(0,A.Night,true)>=13||13+BigDaysAfterFor(1,13,true)>=16||16+BigDaysAfterFor(2,16,true)>=25)++BadFixed;
+   }
+   const bool bAfter=BigDaysAfterFor(1,13,true)==2&&BigDaysAfterFor(2,16,true)==3&&BigDaysAfterFor(0,3,true)==3&&BigDaysAfterFor(3,25,true)==3&&BigDaysAfterFor(1,13,false)==3&&BigDaysAfterFor(1,14,true)==1;
+   Check(BadFixed==0&&bAfter&&BigFixedNight(1)==13&&BigFixedNight(2)==16&&BigFixedNight(3)==25&&BigFixedNight(0)==0,
+    FString::Printf(TEXT("TOM-1127-23: s47.story.BigNightFixed: rounds 1 to 3 on nights 13, 16 and 25 (2000 seeds, %d wrong), off the week's cases, night 17, Mondays and the finale; round 1's days after two, so round 2 comes on 16; 0 = the old windows"),BadFixed));
+   // In a game: the plan follows the switch; a session that came in after the round's fixed night (an older save) keeps the old window.
+   if(BigFixedOn())
+   {
+    S47J::FObj Had=S47J::New();S47J::Set(Had,TEXT("night"),2);S47J::Set(Had,TEXT("variant"),1);S47J::Set(Had,TEXT("saw"),true);
+    FS47Happenings G(nullptr);G.ResetBig();G.LoadBig(Had);G.BigNextRound();
+    const int32 Fixed=G.BigPlan().Night;
+    G.BigFixedLate=1;const int32 Old=G.BigPlan().Night;
+    G.ResetBig();
+    // review: a fixed round's night is never calm (FS47NightRhythm::Quiet, so FS47FreeformSession::QuietNight and the rhythm's calm
+    // refusals agree), though the seed's raw roll would have made some of them calm; the nights around keep their own roll.
+    int32 CalmFixed=0,RawCalm=0;
+    // (the seed's raw roll as FS47NightRhythm::RawQuiet draws it: HORROR-MORE-20261130, RawQuietWith with s47.horror.Calm's share)
+    const auto Raw=[](int32 Sd,int32 N){return FS47NightRhythm::RawQuietWith(FS47NightRhythm::FewerCalm(),Sd,N);};
+    for(int32 Seed=1;Seed<=2000;++Seed)for(int32 R=1;R<BigRounds;++R)
+    {
+     const int32 N=BigFixedNight(R);
+     CalmFixed+=FS47NightRhythm::Quiet(Seed,N)?1:0;
+     RawCalm+=Raw(Seed,N)&&!Raw(Seed,N-1)?1:0;
+    }
+    Check(CalmFixed==0&&RawCalm>0&&FS47NightRhythm::BigFixedNotCalm(13)&&FS47NightRhythm::BigFixedNotCalm(16)&&FS47NightRhythm::BigFixedNotCalm(25)&&!FS47NightRhythm::BigFixedNotCalm(14)&&!FS47NightRhythm::BigFixedNotCalm(2),
+     FString::Printf(TEXT("TOM-1127-23 (review): no fixed big night is calm or refused for calm (2000 seeds: %d calm; %d would have been by the roll alone)"),CalmFixed,RawCalm));
+    Check(Fixed==13&&Old>=11&&Old<=14&&G.BigFixedLate==-1&&G.BigFixedAsked==-1,FString::Printf(TEXT("TOM-1127-23: in a game round 1 is planned on night 13; an older game already past it keeps its old window (night %d)"),Old));
+   }
+  }
   Check(Same==0&&Var1[0]>300&&Var1[1]>300&&Var1[2]>300&&Var2[0]>300&&Var2[1]>300&&Var2[2]>300&&Var4[0]>300&&Var4[1]>300&&Var4[2]>300,FString::Printf(TEXT("CHAIN-4: three shapes, never one twice in the first three, the fourth never the third's (week two column %d fall %d rise %d, week three %d %d %d, week four %d %d %d of 2000)"),Var1[0],Var1[1],Var1[2],Var2[0],Var2[1],Var2[2],Var4[0],Var4[1],Var4[2]));
   // The places: from SARO by the seed, the event places' own draw, never one already used.
   FS47EventPlaces E(nullptr);double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
@@ -1501,6 +2188,54 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
   bool bSaid=AzWords(175)==TEXT("one-seven-five")&&AzWords(8)==TEXT("zero-zero-eight")&&Miles(1500)==TEXT("about a mile")&&Miles(2018)==TEXT("a mile and a half")&&Miles(3300)==TEXT("about two miles");
   for(int32 Az=0;Az<360;++Az)bSaid&=!AzWords(S47Hap::Bearing(Az)).Contains(TEXT("four-seven"));
   Check(bSaid,TEXT("BIGNIGHT-SEEN: the bearing is said digit by digit (175: one-seven-five), never as Story's number, and the distance in miles"));
+ }
+ {
+  // BIGNIGHT-CONTOUR-20261204 (s47.bignight.Contour): the formation over the outline, in named parts
+   Check(BC::Applies(1,1)&&BC::Applies(1,2)&&!BC::Applies(1,0)&&!BC::Applies(1,3)&&BC::Applies(1,0,1)&&!BC::Applies(1,0,0)&&!BC::Applies(1,3,1)&&!BC::Applies(0,0,1)&&BC::Applies(1,1,0)&&!BC::Applies(0,1)&&!BC::Applies(0,2)&&BC::Applies(2,0)&&BC::Applies(2,3)&&BigFixedNight(1)==13&&BigFixedNight(2)==16&&!BC::Up(BC::FAct()),
+   TEXT("BIGNIGHT-CONTOUR rounds: 1 on rounds 1 and 2 (nights 13 and 16), round 0 only with ContourFirst 1, not round 3; 2 every round; 0 none (the wait for the eyes as before)"));
+  const FVector Feet(100,5,200);
+  {
+   const TArray<BC::FCand> Cs={{Feet+FVector(0,0,-1500),TEXT("a"),TEXT("a")},{Feet+FVector(1500,0,0),TEXT("b"),TEXT("b")}};
+   const FVector Fwd(0,0,-1); // the first is dead ahead, the second 90 degrees off
+   Check(BC::PickPrefer(Feet,Fwd,Cs,1)==BC::Pick(Feet,Fwd,Cs)&&BC::PickPrefer(Feet,Fwd,Cs,1)==0&&BC::PickPrefer(Feet,FVector(1,0,-1),Cs,1)==1&&BC::PickPrefer(Feet,FVector(1,0,-1),Cs,0)==0,
+    TEXT("BIGNIGHT-CONTOUR-FIRST pick: round 0 prefers the night's place when in the cone, else the old pick"));
+  }
+  const FVector Near=BC::Keep(Feet,Feet+FVector(400,0,0)),Far=BC::Keep(Feet,Feet+FVector(0,0,-5000)),Mid=BC::Keep(Feet,Feet+FVector(900,0,1200));
+  Check(FMath::IsNearlyEqual(BC::Flat(Near-Feet).Size(),BC::MinM,.01)&&FMath::IsNearlyEqual(BC::Flat(Far-Feet).Size(),BC::MaxM,.01)&&FMath::IsNearlyEqual(BC::Flat(Mid-Feet).Size(),1500.,.01)&&Near.X>Feet.X&&Far.Z<Feet.Z,
+   TEXT("BIGNIGHT-CONTOUR distance: put 1 to 2 km from the player on the line to the outline, its way kept"));
+  const FVector Fwd(0,0,-1);
+  TArray<BC::FCand> C;C.Add({Feet+FVector(0,0,1500),TEXT("behind"),FString()});C.Add({Feet+FVector(1200,0,-1200),TEXT("side"),FString()});C.Add({Feet+FVector(-300,0,-1800),TEXT("front"),FString()});
+  TArray<BC::FCand> Back;Back.Add(C[0]);
+  Check(BC::Pick(Feet,Fwd,C)==2&&BC::Pick(Feet,Fwd,Back)==INDEX_NONE&&BC::Pick(Feet,FVector(1,0,-1),C)==1&&FMath::IsNearlyEqual(BC::Flat(BC::Ahead(Feet,Fwd)-Feet).Size(),BC::AheadM,.01)&&BC::OffView(Feet,Fwd,BC::Ahead(Feet,Fwd))<.01,
+   TEXT("BIGNIGHT-CONTOUR pick: the outline nearest the middle of the view within 60 degrees, never one behind; none: straight ahead 1.5 km"));
+  TArray<FVector2D> Flatland;for(int32 J=1;J<=40;++J)Flatland.Add(FVector2D(J*50.,0));
+  TArray<FVector2D> Ridge=Flatland;Ridge[15].Y=60; // 800 m off, 60 m up
+  const double YF=BC::SkyY(1.7,1500,Flatland),YR=BC::SkyY(1.7,1500,Ridge),OverRidge=1.7+(60-1.7)/800.*1500.;
+  Check(YF>=BC::UpM&&YF<BC::UpM+2&&FMath::IsNearlyEqual(YR,OverRidge+BC::UpM,.01)&&FMath::IsNearlyEqual(BC::SkyY(1.7,1500,TArray<FVector2D>()),1.7+BC::UpM,1e-6),
+   FString::Printf(TEXT("BIGNIGHT-CONTOUR height: %.0f m over the outline as the eye sees it: over flat land just over the ground (%.1f m), behind a ridge over the ridge's line (%.1f m)"),BC::UpM,YF,YR));
+  const auto Run=[](double LookFrom,double& OutAt,double& DoneAt)
+  {
+   BC::FAct A;A.Phase=BC::EPhase::Hold;double T=0,Seen=0;OutAt=DoneAt=-1;
+   for(int32 I=0;I<2000&&DoneAt<0;++I){T+=.1;if(T>=LookFrom)Seen+=.1;const BC::EPhase W=A.Phase;BC::Step(A,.1,Seen);if(W==BC::EPhase::Hold&&A.Phase==BC::EPhase::Out)OutAt=T;if(A.Phase==BC::EPhase::Done)DoneAt=T;}
+  };
+  double O1=0,D1=0,O2=0,D2=0,O3=0,D3=0;Run(0,O1,D1);Run(1e9,O2,D2);Run(12,O3,D3);
+  Check(O1>=BC::SeenS-.05&&O1<BC::SeenS+.35&&O3>=12+BC::SeenS-.05&&O3<12+BC::SeenS+.35&&FMath::Abs(O2-BC::WaitS)<.25&&FMath::Abs(D1-O1-BC::OutS)<.25&&D2>O2&&D3>O3,
+   FString::Printf(TEXT("BIGNIGHT-CONTOUR hold: looked at from the start it holds %.0f s and withdraws (at %.1f s); looked at from 12 s, %.0f s after (at %.1f s); never: %.0f s (%.1f); withdrawing %.0f s"),BC::SeenS,O1,BC::SeenS,O3,BC::WaitS,O2,BC::OutS));
+  TArray<FVector> Base;for(int32 K=0;K<BC::Lights;++K)Base.Add(FVector(1000+(K-BC::Lights/2)*BC::SpacingM,40,-1500));
+  const FVector Along(1,0,0),To(3000,160,-3000),Ground(3000,0,-3000);
+  BC::FAct A;A.Phase=BC::EPhase::Hold;
+  TArray<S47BigLook::FSprite> S0,S1,S2,S3,S4;
+  BC::Sprites(A,Base,Along,To,0,Ground,S0);
+  A.Held=BC::InS;BC::Sprites(A,Base,Along,To,0,Ground,S1);
+  A.Phase=BC::EPhase::Out;A.Out=BC::OutS*.5;BC::Sprites(A,Base,Along,To,0,Ground,S2);
+  A.Out=BC::OutS;BC::Sprites(A,Base,Along,To,0,Ground,S3);
+  A.Phase=BC::EPhase::Done;BC::Sprites(A,Base,Along,To,0,Ground,S4);
+  bool bLine=S1.Num()==2*BC::Lights,bGoes=S2.Num()==2*BC::Lights;double MinX=1e9,MaxX=-1e9;int32 Cores=0;
+  for(const S47BigLook::FSprite& S:S1){const FVector P=S.At+Ground;bLine&=FMath::Abs(P.Y-40)<2.5&&FMath::Abs(P.Z+1500)<1e-6&&S.Role==S47BigLook::Contour&&S.Bright>0;MinX=FMath::Min(MinX,P.X);MaxX=FMath::Max(MaxX,P.X);Cores+=BC::Core(S);}
+  for(const S47BigLook::FSprite& S:S2)bGoes&=(S.At+Ground).Y>40+BC::RiseM*.3;
+  const double Wide=FMath::RadiansToDegrees(FMath::Atan2((BC::Lights-1)*BC::SpacingM,BC::MaxM)),Dot=FMath::RadiansToDegrees(FMath::Atan2(BC::CoreM,BC::MaxM)),Halo=FMath::RadiansToDegrees(FMath::Atan2(BC::HaloM,BC::MaxM));
+  Check(S0.Num()==0&&bLine&&Cores==BC::Lights&&MaxX-MinX>=(BC::Lights-1)*BC::SpacingM-1&&bGoes&&S3.Num()==0&&S4.Num()==0&&Wide>=3.&&Dot>=.25&&2*BC::Lights+2<=S47BigLook::MostSprites&&BC::Lights<=S47FxLift::MaxGlows,
+   FString::Printf(TEXT("BIGNIGHT-CONTOUR look: %d lights in a line along the outline, %.1f degrees wide at 2 km (each core %.2f, its glow %.2f degrees); up slowly in view (the far light's rule), rising and going as it withdraws, gone after"),BC::Lights,Wide,Dot,Halo));
  }
  return OK;
 }

@@ -59,8 +59,6 @@ public:
 	void CurveStep(double Dt);
 	void SeenStep();
 	void SeenSync();
-	// ch3.freeShot: a frame close to the ninth goes into the free album.
-	bool FreeShot() const;
 	void ResetTown();
 	void ResetCutouts();
 	void ResetPastureTv();

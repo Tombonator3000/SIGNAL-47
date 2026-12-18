@@ -2,12 +2,23 @@
 
 Denne fila gjelder alt under `unreal/`. For denne mappa erstatter den Unity-reglene i rotens `AGENTS.md`. Les `README.md`, `../Docs/Active/STATUS.md`, `../Docs/Active/TODO.md`, `../Docs/Active/DECISIONS.md`, `../Docs/Active/Guides/PORTERING.md` og de siste oppføringene i `log.md` før du starter, og kontroller faktisk Git-status.
 
-- Unreal-utgaven er spillet (Toms beslutning 22. oktober 2026). `web/` er historisk referanse og endres ikke.
+- Unreal-utgaven er spillet (Toms beslutning 22. oktober 2026). Nettutgaven (`web/`) ble fjernet fra repoet 18. november 2026 (Tom); den finnes bare i Git-historikken (siste tre med hele `web/`: `22addd5e0`).
 - `Unity/` er arkiv og referanse. Modellene der leses av importskriptet, men ingenting i `Unity/` redigeres.
-- Repoet er offentlig. Kjøpte eller lisensierte assets legges ikke inn. Modellene i `Unity/Assets/Signal47/Art` er egne (Blender) eller CC0 (Poly Haven); se `web/THIRD_PARTY_NOTICES.md` og manifestene ved siden av modellene.
-- Unreal: logikken er portert fra `web/src` (se `PORTERING.md`). Nye forbedringer (lys, modeller, mekanikk) er ønsket; når noe avviker fra nettversjonen, si det i en kort kommentar. Verdenen bygges fra eksporten i `Tools/webexport`, men kan byttes ut eller forbedres der Tom ber om det. Binærfiler (uasset) går gjennom Git LFS. Binaries, Intermediate, Saved, DerivedDataCache og de genererte mappene under Content (`Web`, `WebData`, `Audio`, `Licensed`) committes aldri.
+- Repoet er offentlig. Kjøpte eller lisensierte assets legges ikke inn. Modellene i `Unity/Assets/Signal47/Art` er egne (Blender) eller CC0 (Poly Haven); se `unreal/THIRD_PARTY_NOTICES.md` (flyttet fra `web/`) og manifestene ved siden av modellene.
+- Unreal: logikken er portert fra nettversjonens `web/src` (se `PORTERING.md`; kildekommentarene `// web/src/...` peker til Git-historikken). Lyd- og bildekildene spillet fortsatt importerer ligger i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`. Nye forbedringer (lys, modeller, mekanikk) er ønsket; når noe avviker fra nettversjonen, si det i en kort kommentar. Verdenen bygges fra eksporten i `Tools/webexport`, men kan byttes ut eller forbedres der Tom ber om det. Binærfiler (uasset) går gjennom Git LFS. Binaries, Intermediate, Saved, DerivedDataCache og de genererte mappene under Content (`Web`, `WebData`, `Audio`, `Licensed`) committes aldri.
 - Bygg ikke editor-målet mens editoren er åpen.
 - Test etter risiko, bestemt av Tom 28. oktober 2026, skjerpet 30. oktober: under utvikling er fart og iterasjon viktigere enn bevis. Én tung jobb om gangen og ingen tester samtidig med Toms spilløkt.
+
+## Enkelhet, typer og lint
+
+Samme regel gjelder for kode skrevet av mennesker og med KI. Forfatteren leser hele diffen og prøver den berørte spillreisen.
+
+- Utfordre hver abstraksjon i den berørte flyten. Behold et lag bare når det eier data eller regler som faktisk trengs. Samle dupliserte regler og data med samme eier.
+- Bruk `enum class` for navngitte spilltilstander og tydelige typer for ID-er og verdier med ulike roller. Når tilstandene har ulike data, bruk en diskriminert union som `TVariant` med ett navngitt struct per alternativ. Dekk alle alternativer eksplisitt. Valider tall og strenger ved grensene mot lagring, UI og nett.
+- Ved en forenkling måles kodelinjer og beslutningspunkter før og etter i samme funksjonelle omfang. Sikt mot halvparten til en firedel når flyten har betydelig duplisering. Ta med kode som flyttes eller erstattes. Behold lesbare linjer og målrettede prøver av eksisterende atferd, og oppgi oppnådd reduksjon.
+- Kjør `bash Tools/mergegate/syntaxcheck.sh . <base>` fra reporoten med endringene i Git-diffen. Den eksisterende Unreal-gaten kjører sjekken før bygg. Ufullstendige enum-switcher på endrede linjer feiler lint, også med `default`. Gå manuelt gjennom brukerne når en enum eller variant utvides, særlig kode utenfor diffen. Manglende verktøy eller responsfiler gir en hoppet over kontroll, som oppgis ved levering.
+
+[GitHub om gjennomgang av KI-generert kode](https://docs.github.com/en/copilot/tutorials/review-ai-generated-code) · [Google om design og kompleksitet i kodegjennomgang](https://google.github.io/eng-practices/review/reviewer/looking-for.html) · [Clang om enum-switcher](https://clang.llvm.org/docs/DiagnosticsReference.html#wswitch-enum).
 
 ## Gjenbruk først, bestemt av Tom 31. oktober 2026
 
@@ -39,7 +50,7 @@ Tom: «Alt for mye testing, nå mer iterering, forenkle og ta tunge tester helle
 
 Logg kort: hva, gren, resultat, i én til tre linjer i `log.md` eller overleveringen. Ingen egne leveringsrapporter under `Docs/Evidence/` for vanlig arbeid; bare for installasjon og release. Når noe feiler: rett det og gå videre, uten å bevare og dokumentere hvert mislykket forsøk. Det som fortsatt gjelder: Saved og personlige lagringer røres ikke, ingen offentlig release eller endring av repoets synlighet uten Tom, kjøpte og lisensierte assets holdes utenfor Git.
 
-- Kanon fra `web/memory.md` gjelder: 1420.405 MHz, 47 sekunder, 27 antenner, az 026. Spilltekst på engelsk (New Mexico, 1986). Dokumenter og logg på norsk, uten emoji og uten tankestrek.
+- Kanon fra nettversjonens `web/memory.md` (Git-historikken) gjelder: 1420.405 MHz, 47 sekunder, 27 antenner, az 026. Spilltekst på engelsk (New Mexico, 1986). Dokumenter og logg på norsk, uten emoji og uten tankestrek.
 - Felles oppgaveliste og arbeidsdeling med Codex: `OPPGAVER.md`.
 - Logg vesentlige resultater i `log.md` med dato og klokkeslett (Europe/Oslo). Oppdater berørt hovedfil i `../Docs/Active/`; `memory.md` og `todo.md` er korte pekere og skal ikke fylles med nye kopier. `OPPGAVER.md` er bare koordinering/eierskap. Følg `../Docs/AGENTS.md` for kategorier, statusmerking og lenkekontroll.
 

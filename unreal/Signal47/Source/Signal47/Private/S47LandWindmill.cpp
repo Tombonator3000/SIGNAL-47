@@ -114,6 +114,12 @@ namespace S47LandWindmillLocal
   Mill.Tank=Make(W,R,TEXT("Tank"),Name(TEXT("Tank")),true);
   Mill.Float=Make(W,Mill.Tank.Get(),TEXT("Float"),Name(TEXT("Float")),false);
   Mill.Water=Make(W,Mill.Tank.Get(),TEXT("Water"),Name(TEXT("Water")),false,false);
+  // LAND-PLACES2-20261126: mirror-smooth black tank water for the moon glint.
+  if(auto* C=Mill.Water.Get())
+  {
+   if(UMaterialInterface* Mat=C->GetMaterial(0))if(UMaterialInstanceDynamic* Mid=UMaterialInstanceDynamic::Create(Mat,C))
+   {Mid->SetScalarParameterValue(TEXT("Roughness"),.003f);Mid->SetScalarParameterValue(TEXT("Specular"),1.f);Mid->SetVectorParameterValue(TEXT("Color"),FLinearColor(.002f,.003f,.003f,1.f));C->SetMaterial(0,Mid);}
+  }
   if(!Mill.bFarm)
   {
    Mill.Page=Make(W,Mill.Housing.Get(),TEXT("Page"),Name(TEXT("Page")),true,false);

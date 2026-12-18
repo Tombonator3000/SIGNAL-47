@@ -1,6 +1,9 @@
 #include "S47Audio.h"
+#include "S47ArrayWork.h"
+#include "S47FreeformWorld.h"
 #include "S47Freeform.h"
 #include "S47GearFlicker.h"
+#include "S47SelfSource.h"
 #include "S47FreeformDirector.h"
 #include "S47Aftermath.h"
 #include "S47FreeformTerminal.h"
@@ -23,7 +26,23 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "SS47ScreenView.h"
 #include "S47UiSound.h"
+#include "S47SignalInstrument.h"
+#include "S47WebAudio.h"
 
+bool FS47FreeformSession::TrackPeak(){return true;}
+FS47FreeformSession::FProbeLevel FS47FreeformSession::ProbeLevel(float Near,bool bPeak)
+{
+ // D45-20261110: low and slow far off, higher and quicker as the pointer closes in. TRACK-PEAK-20261124: the level rises with the
+ // cube of the nearness (flat far off, steep over the last few degrees), a hiss under the tick thins as it closes in, and on the
+ // source the tick is louder, longer and even (the plot keeps it going for a moment, S47FreeformTerminal::SetProbeHold).
+ FProbeLevel O;const float N=FMath::IsFinite(Near)?FMath::Clamp(Near,0.f,1.f):0.f;
+ O.Gap=FMath::Lerp(.46,.07,FMath::Pow(double(N),1.6));
+ if(N>=1.f){O.Freq=1480.f;O.Dur=bPeak?.040f:.022f;O.Gain=bPeak?.085f:.030f;O.Gap=bPeak?.11:.07;return O;}
+ O.Freq=FMath::Lerp(420.f,1350.f,N);O.Dur=.016f;
+ O.Gain=bPeak?.012f+.046f*N*N*N:FMath::Lerp(.016f,.028f,N);
+ O.Hiss=bPeak?FMath::Lerp(.022f,.008f,N):0.f;
+ return O;
+}
 bool FS47FreeformSession::TerminalOnGlass()const
 {const auto View=TerminalView.Pin();return ActiveTerminal>=0&&View.IsValid()&&View->OnGlass()&&M&&M->ModalOpen();}
 bool FS47FreeformSession::TerminalWindowRendered()const
@@ -51,11 +70,20 @@ namespace
  }
  // D45-20261110 (Tom: a sound that says you are getting closer): the tracking plot's search tick, Near 0 far off to 1 on the
  // source. Low and slow far off, higher as the pointer closes in (the plot quickens it); as quiet as a key's detent.
+ // TRACK-PEAK-20261124: the levels are FS47FreeformSession::ProbeLevel's (the same numbers at s47.rx.TrackPeak 0 as before).
  void TerminalProbe(US47Audio* A,float Near)
  {
   if(!IsValid(A))return;
-  if(Near>=1.f){A->Beep(1480.f,.022f,.030f,0,TEXT("square"));return;}                 // on the source: a steady fast tick
-  A->Beep(FMath::Lerp(420.f,1350.f,Near),.016f,FMath::Lerp(.016f,.028f,Near),0,TEXT("square"));
+  const auto L=FS47FreeformSession::ProbeLevel(Near,FS47FreeformSession::TrackPeak());
+  A->Beep(L.Freq,L.Dur,L.Gain,0,TEXT("square"));
+  // the band's hiss under the tick, a short grain of the shared noise through a band-pass: it thins out as the + closes in
+  if(L.Hiss>0.f&&A->Ctx.IsValid()&&A->SfxBus.IsValid()&&A->NoiseBuffer().IsValid())
+  {
+   FS47AudioContext::FBatch Batch(*A->Ctx);const double T=A->Ctx->CurrentTime();
+   auto N=A->NoiseSrc(false,false);auto Bp=A->Ctx->CreateBiquadFilter();Bp->SetType(TEXT("bandpass"));Bp->Frequency.SetValue(2600);Bp->Q.SetValue(.8);
+   auto G=A->Ctx->CreateGain();G->Gain.SetValueAtTime(0,T);G->Gain.LinearRampToValueAtTime(L.Hiss,T+.006);G->Gain.LinearRampToValueAtTime(0,T+.07);
+   N->Connect(Bp);Bp->Connect(G);G->Connect(A->SfxBus);N->Start(T);N->Stop(T+.09);
+  }
  }
  // A page written to the glass: the short chatter of characters arriving down the line.
  void TerminalPage(US47Audio* A,const FString& Title)
@@ -65,7 +93,8 @@ namespace
   for(int32 K=0;K<7;++K){H=H*1664525u+1013904223u;A->Beep(900.f+float((H>>16)%1200),.014f,.030f,.028f*K,TEXT("square"));}
  }
 }
-float FS47FreeformSession::ScreenInterference()const{return FMath::Max(SkyLevel(),M&&M->Gear?float(FMath::Clamp(M->Gear->Level(),0.,1.)):0.f);}
+// N-71 (s47.body.SelfSource): the control room's monitors roll as the player passes them the nights after a taking (0 otherwise)
+float FS47FreeformSession::ScreenInterference()const{return FMath::Max3(SkyLevel(),M&&M->Gear?float(FMath::Clamp(M->Gear->Level(),0.,1.)):0.f,float(S47SelfSource::Screens()));}
 FS47FreeformSession::FTerminalIdle FS47FreeformSession::TerminalIdle(int32 Screen)const
 {
  FTerminalIdle I;if(!Active()||!M||!M->Story||!M->Web)return I;
@@ -114,6 +143,7 @@ bool FS47FreeformSession::TerminalBegin(int32 Screen,const FString& Title)
  S47FreeformTerminal::SetCalm([Main]{return Main.IsValid()&&Main->Flow&&Main->Flow->bCalmFlash;}); // RX-TABS-DUE-20261113: the due tab is held, not pulsed
  S47FreeformTerminal::SetProbeSound([Main](float Near){if(Main.IsValid())TerminalProbe(Main->Audio,Near);});
  S47FreeformTerminal::SetNearness([Main](FVector2D AzEl){return Main.IsValid()&&Main->Freeform?Main->Freeform->AimNearness(AzEl):0.;});
+ S47FreeformTerminal::SetProbeHold(TrackPeak()?2.4:0.,ProbeLevel(1.f,true).Gap); // TRACK-PEAK-20261124
  if(!bSame)
  {
   // The set is taken over: the relay behind the glass goes, the coil thumps. D45-20261110: the picture does not open from a
@@ -121,6 +151,7 @@ bool FS47FreeformSession::TerminalBegin(int32 Screen,const FString& Title)
   if(M->Audio){M->Audio->Play(TEXT("rack_switch"),.34f);M->Audio->Beep(58.f,.42f,.060f,.02f,TEXT("sine"));M->Audio->Beep(116.f,.26f,.026f,.02f,TEXT("sine"));}
  }
  if(Screen>=0&&Screen<4)LastPage[Screen]=Title; // N1110 PC-WORLD-DISPLAY-04
+ if(!bSame||Title!=TerminalTitle)++TerminalPageEpoch; // HORROR-CRIT4-20261203 (s47.hive.OpsType): a page opened anew, not a rebuild
  if(Title!=TerminalTitle){TerminalPage(M->Audio,Title);TerminalTitle=Title;}
  return true;
 }
@@ -138,6 +169,7 @@ void FS47FreeformSession::TerminalShow(int32 Screen,TSharedRef<SWidget> Content,
  {
   if(IsEngineExitRequested()||!Owner.IsValid()||Owner->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)||Owner->Freeform.Get()!=this)return;
   if(Owner->Audio){Owner->Audio->ReceiverMonitorOff();Owner->Audio->Play(TEXT("click"),.26f,FVector::ZeroVector,.8f);Owner->Audio->Beep(660.f,.05f,.03f,.02f,TEXT("square"));}
+  S47SignalInstrument::Unheard();
   S47FreeformTerminal::SetSound(nullptr);S47FreeformTerminal::SetProbeSound(nullptr);S47FreeformTerminal::SetNearness(nullptr);TerminalTitle.Reset();
   TerminalView.Reset();ActiveTerminal=-1;bTelemetry=false;Changed();
  });
@@ -197,7 +229,7 @@ TArray<FString> FS47FreeformSession::TerminalLines(int32 Screen)const
  if(Screen==0)
  {
   int32 Remote=0;for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishRemoteAvailable(I))++Remote;
-  L={TEXT("SARO ARRAY / STATUS"),FString::Printf(TEXT("REMOTE %02d / %02d"),Remote,M->Web->DishCount()),!bPowerFault?TEXT("FEEDER / SUPPLY NORMAL"):HasPower()?TEXT("FEEDER FAULT / ON GENERATOR"):TEXT("SUPPLY LOST / NO POWER"),Field&&Field->HasArrayFault()?Field->ServiceDishId()+TEXT(" / NEEDS REPAIR"):TEXT("ARRAY / NO FAULT"),MaintenanceLine(),TEXT("REPAIRS: MOVEMENT TEST FIRST")};if(!PageLine.IsEmpty())L.Add(PageLine); // D45-20261110: the open faults and the next one, from across the room
+  L={TEXT("SARO ARRAY / STATUS"),FString::Printf(TEXT("REMOTE %02d / %02d"),Remote,M->Web->DishCount()),!bPowerFault?TEXT("FEEDER / SUPPLY NORMAL"):HasPower()?TEXT("FEEDER FAULT / ON GENERATOR"):TEXT("SUPPLY LOST / NO POWER"),Field&&Field->AlarmLive()?(int64(FPlatformTime::Seconds()*2.)%2==0?TEXT("ALARM / ")+Field->AlarmDishes().Last()+TEXT(" STOPPED"):FString(TEXT(" "))):Field&&Field->HasArrayFault()?Field->ServiceDishId()+TEXT(" / NEEDS REPAIR"):TEXT("ARRAY / NO FAULT"),MaintenanceLine(),TEXT("REPAIRS: MOVEMENT TEST FIRST")};if(!PageLine.IsEmpty())L.Add(PageLine); // D45-20261110: the open faults and the next one, from across the room
  }
  else if(Screen==1)
  {

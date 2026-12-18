@@ -2,7 +2,7 @@
 
 namespace
 {
- constexpr int32 MaxPoints = 96, MaxSeeds = 32, MaxSeedChecks = 64, MaxCornerChecks = 256;
+ constexpr int32 MaxPoints = 192, MaxSeeds = 64, MaxSeedChecks = 96, MaxCornerChecks = 256;
  constexpr double InfiniteCost = 1e100;
 
  bool NavFinite(const FVector2D& P) { return FMath::IsFinite(P.X) && FMath::IsFinite(P.Y); }
@@ -57,6 +57,19 @@ namespace
   if (A.Score != B.Score) return A.Score < B.Score;
   return A.At.X != B.At.X ? A.At.X < B.At.X : A.At.Y < B.At.Y;
  }
+}
+
+bool FS47ThreatNavigation::SegmentClear(const FVector2D& A, const FVector2D& B, const TArray<FS47Rect>& Blocks, double Clearance)
+{
+ return NavFinite(A) && NavFinite(B) && FMath::IsFinite(Clearance) && NavClear(A, B, Blocks, Clearance);
+}
+
+bool FS47ThreatNavigation::SegmentClearOnGrid(const FVector2D& A, const FVector2D& B, const TArray<FS47Rect>& Blocks, double Clearance, double Grid)
+{
+ if(!FMath::IsFinite(Grid) || Grid<=0. || Grid>=Clearance) return false;
+ // Rectangles are axis-aligned. Each rounded coordinate can differ from the true
+ // wall contact by half a grid cell. Move the closed edge just outside that range.
+ return SegmentClear(A,B,Blocks,Clearance-Grid*.5-UE_DOUBLE_SMALL_NUMBER);
 }
 
 TArray<FVector2D> FS47ThreatNavigation::FindPath(const FVector2D& From, const FVector2D& To,
@@ -219,6 +232,36 @@ bool FS47ThreatNavigation::SelfTest(TArray<FString>& Lines)
  Blocks[0].bEnabled = true; Blocks[0].MinX = 1; Blocks[0].MaxX = -1;
  Check(FindPath(Start, Goal, NoSeeds, Blocks, .3, Domain).IsEmpty(), TEXT("malformed enabled bounds fail closed"));
 
+ // PLAY-31-19 (s47.alien.RampFoot; the ramp's foot at SARO's visitor entrance, its north rail's west end): a straight leg whose points
+ // 0.2 m apart each lie outside a rail's rect grown by the body's radius, as MoveAllowed tests them, can still cut that grown rect's corner
+ // between two of them, where the body's own small steps are refused. SegmentClear sees the whole leg.
+ {
+  const FS47Rect Rail = Box(-10.55, -6.6, 6.4, 6.7);
+  const double R = .22;
+  const FVector2D LegA(-11.05, 6.48), LegB(-10.55, 5.98); // (it cuts the grown rect's south-west corner, -10.77 6.18, between two samples)
+  bool bSamplesOut = true;
+  const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(LegA, LegB) / .20));
+  for (int32 I = 0; I <= Steps; ++I) bSamplesOut &= !NavContains(Rail, FMath::Lerp(LegA, LegB, double(I) / Steps), R);
+  bool bDense = true;
+  for (int32 I = 0; I <= 400; ++I) bDense &= !NavContains(Rail, FMath::Lerp(LegA, LegB, I / 400.), R);
+  const TArray<FS47Rect> RailOnly = {Rail};
+  Check(bSamplesOut && !bDense && !SegmentClear(LegA, LegB, RailOnly, R),
+   TEXT("a leg whose 0.2 m points clear a rail's grown rect but which cuts its corner between them is not clear"));
+  Check(SegmentClear(FVector2D(-11.2, 6.1), FVector2D(-6.0, 6.1), RailOnly, R) && SegmentClear(FVector2D(-10.9, 7.2), FVector2D(-10.9, 5.6), RailOnly, R),
+   TEXT("legs that keep a body's radius off the rail all along are clear, along it and across its end"));
+  Check(!SegmentClear(FVector2D(-11.2, 7.2), FVector2D(-9.0, 5.6), RailOnly, R) && SegmentClear(FVector2D(-11.2, 7.2), FVector2D(-11.2, 7.2), RailOnly, R),
+   TEXT("a leg through the rail is not clear; a still point off it is"));
+ }
+
+ // The guest stands flush with the east face. These are the actual
+ // millimetre-serialized poses, rather than unrounded navigation coordinates.
+ const TArray<FS47Rect> Door={Box(0.,1.0005,0.,2.)};
+ const FVector2D Contact(1.270,1.);
+ Check(SegmentClearOnGrid(Contact,{1.270,1.2},Door,.27,.001) &&
+       SegmentClearOnGrid(Contact,{1.40,1.2},Door,.27,.001) &&
+       !SegmentClearOnGrid(Contact,{1.269,1.2},Door,.27,.001) &&
+       !SegmentClearOnGrid(Contact,{-.4,1.2},Door,.27,.001),
+       TEXT("Replicated clerk can slide along and leave a wall after rounding; entry and crossing stay blocked"));
  const FS47Rect Native = Box(-1, 1, -2, 2);
  auto NativeClear = [&Native, &Domain](const FVector2D& A, const FVector2D& B)
  { return Domain(A, B) && !NavTouches(A, B, Native, .3); };
@@ -228,5 +271,36 @@ bool FS47ThreatNavigation::SelfTest(TArray<FString>& Lines)
  const TArray<FS47Rect> NativeBlocks = {Native};
  Check(ViaSeeds.Num() >= 3 && Safe(Start, Goal, ViaSeeds, NativeBlocks, .3),
   TEXT("measured passage seeds obey additional world-adapter collision checks on every edge"));
+
+ // Regression: dense colliders + > 32 closer seeds must not truncate late high-score detour corners or seeds.
+ {
+  const FVector2D DenseStart(-5, 0), DenseGoal(5, 0);
+  TArray<FS47Rect> DenseBlocks;
+  for (int32 Ix = 0; Ix < 6; ++Ix)
+   for (int32 Iy = 0; Iy < 5; ++Iy)
+   {
+    const double Cx = -2.75 + 1.1 * Ix, Cy = -4.0 + 1.1 * Iy;
+    DenseBlocks.Add(Box(Cx - .1, Cx + .1, Cy - .1, Cy + .1));
+   }
+  TArray<FVector2D> DenseSeeds;
+  for (int32 Ix = 0; Ix < 9; ++Ix)
+   for (int32 Iy = 0; Iy < 4; ++Iy)
+    DenseSeeds.Add(FVector2D(-2.4 + .6 * Ix, 1.0 + .35 * Iy));
+  TArray<FS47Rect> CornerBlocks = DenseBlocks;
+  CornerBlocks.Add(Box(3.4, 3.8, -9.0, 4.8));
+  const TArray<FVector2D> LateCornerPath = FindPath(DenseStart, DenseGoal, DenseSeeds, CornerBlocks, .2, Domain);
+  Check(LateCornerPath.Num() >= 3 && Safe(DenseStart, DenseGoal, LateCornerPath, CornerBlocks, .2),
+   TEXT("dense colliders and >32 closer seeds still retain late high-score corridor corners"));
+
+  const FS47Rect LateWall = Box(3.5, 3.7, -9.0, 4.0);
+  auto LateWallClear = [&LateWall, &Domain](const FVector2D& A, const FVector2D& B)
+  { return Domain(A, B) && !NavTouches(A, B, LateWall, .2); };
+  DenseSeeds.Add(FVector2D(3.6, 5.8));
+  const TArray<FVector2D> LateSeedPath = FindPath(DenseStart, DenseGoal, DenseSeeds, DenseBlocks, .2, LateWallClear);
+  TArray<FS47Rect> CombinedBlocks = DenseBlocks;
+  CombinedBlocks.Add(LateWall);
+  Check(LateSeedPath.Num() >= 2 && Safe(DenseStart, DenseGoal, LateSeedPath, CombinedBlocks, .2),
+   TEXT("more than 32 closer seeds still retain a late high-score detour seed"));
+ }
  return Good;
 }

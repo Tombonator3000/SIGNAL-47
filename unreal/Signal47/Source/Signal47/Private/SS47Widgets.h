@@ -4,6 +4,7 @@
 #include "Fonts/SlateFontInfo.h"
 #include "S47Docs.h"
 #include "S47MessageQueue.h"
+#include "S47PhotoLoop.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/SLeafWidget.h"
 
@@ -67,25 +68,32 @@ public:
 		SLATE_ATTRIBUTE(bool, ShowAim)
 	SLATE_END_ARGS()
 	void Construct(const FArguments& InArgs);
+	virtual ~SS47Hud();
 	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override;
 
 	// MSG-ONE-20261109: every line goes through one queue (FS47MessageQueue): one caption at a time at the foot, a plain line beside it
 	// small in the corner. Pri: an FS47MessageQueue::EPri, or -1 to tell it from the words (FS47MessageQueue::Classify).
-	void Toast(const FString& Text, float Secs, TFunction<double()> Clock = {}, int32 Pri = -1);
+	void Toast(const FString& Text, float Secs, TFunction<double()> Clock = {}, int32 Pri = -1, bool bOnce = false, FName EventId = NAME_None, FS47MessageQueue::EPurpose Purpose = FS47MessageQueue::EPurpose::Auto); // bOnce: FS47MessageQueue::Push's (REVIEW2-20261124)
 	void ClearToasts();
+	void LogTextAuditSummary(const TCHAR* Reason = TEXT("end"));
 	// UI-20261112 (Tom): the location card, typed out bottom left (S47LocationCards). False while one is still up.
 	bool LocationCard(const FString& Line1, const FString& Line2, const FString& Line3);
 	void Fade(bool bOn, const FString& Text);
 	bool IsFaded() const { return bFadeOn; }
+	// The trip can release input before the last visible fade frame.
+	bool IsClearForRoutePhoto() const { return !bFadeOn && FadeAlpha == 0.f && FlashT == 0.f; }
 	// UI.ts: the objective line (top left), a closer look's words (under the crosshair), the
 	// amber seconds clock, the field camera's viewfinder and its shutter
 	void Objective(const FString& Text);
 	void Examine(const FString& Text) { ExamineText = Text; }
 	void ClockSeconds(const FString& Text) { SecondsText = Text; }
-	struct FViewfinder { bool bOn = false; FSlateRect Rect; FString Frame, Status, Free, Hint; bool bOk = false, bFreeOk = false; };
+	struct FViewfinder { bool bOn = false; FSlateRect Rect; FString Frame, Status, Free, Hint; bool bOk = false, bFreeOk = false; FS47LiveFinder Live; };
 	void Viewfinder(const FViewfinder& V) { Vf = V; }
-	void ShutterFlash() { FlashT = 0.28f; }
+	const FViewfinder& ViewfinderNow() const { return Vf; } // FELT-SHOTS-20261204 (-S47FeltShots): what the finder draws now, read only
+	// FELT-0212 (s47.photo.ShutterFeel): Kind 1 a frame that caught something, 2 a hot one: a longer hold that goes white; 0 the black
+	// third of a second as before
+	void ShutterFlash(int32 Kind = 0) { FlashKind = Kind; FlashDur = Kind > 0 ? (Kind > 1 ? 0.5f : 0.42f) : 0.28f; FlashT = FlashDur; }
 	/** A line written into the notebook (AS47Story::Note): the NOTED slip, bottom left, in turn. */
 	void Noted(const FString& Text);
 	/** SAVE-SARO-20261108: LOG FILED, a small stamp over the gauges for a few seconds (S47HudGauges::FiledAlpha). */
@@ -100,14 +108,27 @@ public:
 	bool bAtLine = false;
 	// LOOP-R7A-20261117: the clock the toasts and the location card run on (US47UI's held toasts count the same time)
 	bool ToastsRun() const { return Playing() && !ModalOpen(); }
+	// TOM-1127-22: no plain line on screen or waiting: a one-time slip put up now is seen, not paced away behind another
+	bool ToastsQuiet() const { return ToastsRun() && Queue.Waiting() == 0 && Queue.ShowingCount(FS47MessageQueue::ELane::Hint) == 0; }
 
 private:
 	// what is on screen of the queue's lines: the one each lane shows, and the ones fading out (Id: the queue's; bCorner: a plain line
 	// beside a caption, small in the corner)
 	// UI-20261112 (Tom): GoSecs: how long it takes to go (a thought longer, as it drifts off); Way: the way a thought drifts as it
 	// goes, degrees (S47Thoughts::DriftAngle), a new one each time (LastWay: the last one given)
-	struct FToast { FString Text, Who, Line; int32 Id = 0, Slot = 0; bool bHint = false, bCorner = false, bThought = false; float In = 0.f, Out = -1.f, GoSecs = 0.6f, Way = 0.f; };
+	struct FToast { FString Text, Who, Line; int32 Id = 0, Slot = 0, Rev = 0; bool bHint = false, bCorner = false, bThought = false; float In = 0.f, Out = -1.f, GoSecs = 0.6f, Way = 0.f; FName EventId = NAME_None; FS47MessageQueue::EPurpose Purpose = FS47MessageQueue::EPurpose::Auto; FS47MessageQueue::EPri Pri = FS47MessageQueue::EPri::Hint; double CreatedAt = 0., ShownFrom = -1.; };
 	TArray<TSharedRef<FToast>> Toasts;
+	struct FTextAudit
+	{
+		int32 AutoWords = 0, SpeechWords = 0, DangerWords = 0;
+		double AutoVisSecs = 0., SpeechVisSecs = 0., DangerVisSecs = 0.;
+		int32 ObjectiveChanges = 0, LocationCards = 0, NotedSlips = 0, PromptChanges = 0;
+		int32 SameBoxOverlaps = 0, FadeOverlaps = 0, MaxConcurrent = 0;
+		FString LastPrompt, LastAlt;
+		bool bSummaryLogged = false;
+	} TextAudit;
+	bool bWasModalOpen = false;
+	void AuditEvent(const TCHAR* Kind, FName EventId, FS47MessageQueue::EPurpose Purpose, int32 Pri, double CreatedAt, double VisFrom, double VisTo, const FString& Where, const FString& Text, int32 Overlaps);
 	TSharedPtr<SVerticalBox> ToastBox, CornerBox, ThoughtBox;
 	double LastWay = 200.;
 	// UI-20261112 (Tom): the location card bottom left (S47LocationCards): its lines, seconds since it began (-1: none), the letters
@@ -118,6 +139,9 @@ private:
 	void PaintPlaceCard(const FGeometry& G, FSlateWindowElementList& Out, int32 Layer) const;
 	FS47MessageQueue Queue;
 	void SyncToasts();
+	// TOAST-PACING-20261124: seconds of play since the last "S47: toasts: ..." summary (every ten minutes)
+	double ToastSummaryPlay = 0;
+	void StepToastPacing(float Dt);
 	TUniquePtr<FSlateBrush> WhiteBrush;
 	TAttribute<FText> PromptAttr, AltAttr, ClockAttr;
 	TAttribute<bool> ShowPromptAttr, ShowAimAttr;
@@ -137,6 +161,8 @@ private:
 	TSharedPtr<class SHorizontalBox> HintRow;
 	FViewfinder Vf;
 	float FlashT = 0.f;
+	float FlashDur = 0.28f; int32 FlashKind = 0; // FELT-0212
+	void PaintLiveFinder(const FGeometry& G, FSlateWindowElementList& Out, int32 Layer, const FSlateRect& R) const; // FELT-0212
 	// the NOTED slips: the one showing (its time on screen) and the ones waiting
 	TArray<FString> Slips;
 	float SlipT = -1.f;
@@ -186,8 +212,6 @@ public:
 
 	static bool SelfTest(TArray<FString>& Lines);
 	float DocumentTextScale() const { return TextScale; }
-	float DocumentScrollOffset() const;
-	float DocumentScrollEnd() const;
 
 private:
 	TFunction<void()> OnClose;
@@ -264,6 +288,8 @@ public:
 	virtual FReply OnFocusReceived(const FGeometry& MyGeometry, const FFocusEvent& InFocusEvent) override;
 	/** The command line (the screen view gives it the keys). */
 	TSharedPtr<SWidget> Line() const;
+	/** TUNE-SHOTS-20261203: a command run as if typed and entered (AS47HUD::OpenOps's RunFirst, the picture test's SHOW LOG). */
+	void RunCommand(const FString& Cmd) { Exec(Cmd); }
 
 	virtual FReply OnPreviewKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
 	static bool SelfTest(TArray<FString>& Lines);

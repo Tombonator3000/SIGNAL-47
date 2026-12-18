@@ -3,13 +3,14 @@
   "scope": "Actual prepared GLB only; native/render acceptance separate",
   "source_file": "geo_003.glb",
   "source_sha256": "fd60fa957655d289cd05909020f2f39f85e8a8e9692f3c402d9418f9b3d1a5f9",
-  "manifest_sha256": "69fcf95db3adf8eff76274f59b03f94e662936a147f1ee7389630c1a8a0925c9",
+  "manifest_sha256": "c3d2f57a140bb28d83ae10d45ece8d80c40c2515e7c4923f6c9d49674eb04326",
   "source_triangles": 1712,
-  "removed_triangles": 488,
-  "retained_triangles": 1224,
+  "removed_triangles": 490,
+  "retained_triangles": 1222,
   "removed_by_plane": {
     "south": 246,
-    "north": 242
+    "north": 242,
+    "doorway": 2
   },
   "source_attribute_buffer_prefix_byte_identical": true,
   "retained_triangle_index_order_identical": true,
@@ -42,7 +43,16 @@
       5.512
     ],
     "z_tolerance_m": 0.0001,
-    "selection": "Every triangle vertex must lie on ONE matching wing-wall plane; other site walls/roof/plinth/ground stain geometry is retained."
+    "selection": "Every triangle vertex must lie on ONE matching wing-wall plane; or on the visitor entrance wall plane inside its opening, reaching under its head (SARO-DOOR-20261203); other site walls/roof/plinth/ground stain geometry is retained.",
+    "doorways": [
+      [
+        "x",
+        -6.312,
+        5.22,
+        6.18,
+        2.12
+      ]
+    ]
   },
-  "preserved": "Original normals/UV/color/position buffer bytes, triangle order and material slot; all1224 unrelated stain triangles; no hierarchy/collider/story changes."
+  "preserved": "Original normals/UV/color/position buffer bytes, triangle order and material slot; all1222 unrelated stain triangles; no hierarchy/collider/story changes."
 }

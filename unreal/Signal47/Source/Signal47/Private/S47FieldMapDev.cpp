@@ -18,6 +18,7 @@
 #include "S47Enlarger.h"
 #include "S47Darkroom.h"
 #include "S47WardReport.h"
+#include "S47WardPhoto.h"
 #include "S47Answer.h"
 #include "S47Weather.h"
 #include "S47Flashlight.h"
@@ -398,6 +399,26 @@ void FS47DevFreeform::AddMapLog(FS47DevEvents& E)
 		Pictured(TEXT("ward"), 1.f);
 		Tell(bSent && TrustAfter <= TrustBefore - 2, FString::Printf(TEXT("Week %d: trust %d to %d, %d found out"), Week, TrustBefore, TrustAfter, Fs->WardReport->CaughtCount()));
 	});
+	// WARD-BEST-PHOTO-20261122 (S47WardPhoto.h): her reply now, reading the best of the prints there are (s47.photo.WardReads)
+	E.AddFreeform(WardGroup, TEXT("Ward report: her reply now, reading the week's best print"), TEXT("this week's report telexed whole if it is not, read by her office now whatever the hour; her reply with the best of the week's prints developed so far (or her line for none), opened; again: read anew, trust untouched"), [this, Pictured]
+	{
+		FS47FreeformSession* Fs = Session();
+		if (!Fs || !Fs->WardReport) { Tell(false, TEXT("no weekly report in this run")); return; }
+		const int32 TrustBefore = Fs->WardReport->Trust();
+		FString Page;
+		const int32 Week = Fs->WardReport->DevReplyNow(Page);
+		const FS47WardReport::FReport* Rep = Week > 0 ? Fs->WardReport->Reports().FindByPredicate([Week](const FS47WardReport::FReport& X) { return X.Week == Week; }) : nullptr;
+		if (M && M->UI && !Page.IsEmpty())
+		{
+			FS47Doc D;
+			D.Id = FString::Printf(TEXT("telex-wardreport-%d"), Week); D.Title = FString::Printf(TEXT("Dr. Ward's office: your weekly report, week %d"), Week);
+			D.Kind = TEXT("telex"); D.Stamp = TEXT("TELEX / READ"); D.Page = Page; D.Transcript = Page;
+			M->UI->Document(D);
+		}
+		Pictured(TEXT("ward"), 1.f);
+		Tell(Week > 0 && Rep, Week > 0 && Rep ? FString::Printf(TEXT("Week %d: best print %s, trust %d to %d%s"), Week, Rep->Photo.IsEmpty() ? TEXT("none") : *Rep->Photo, TrustBefore, Fs->WardReport->Trust(),
+			S47WardPhoto::On() ? TEXT("") : TEXT(" (s47.photo.WardReads 0: no reading)")) : FString(TEXT("no report to read this week")));
+	});
 
 	// ---- the array held off schedule, and the answer (ANSWER-20261108) ----
 	static const TCHAR* const AnswerGroup = TEXT("Answer (M3)");
@@ -526,6 +547,30 @@ void FS47DevFreeform::AddMapLog(FS47DevEvents& E)
 			const bool bOk = Fs && Fs->NightLog && Fs->NightLog->DevTypeNow();
 			Pictured(TEXT("log"));
 			Tell(bOk, bOk ? TEXT("Tonight's night log, typed now") : TEXT("no night log in this run"));
+		});
+	});
+	// SEEN-OUTSIDE-20261205 (N-69, s47.log.SeenFromOutside)
+	E.AddFreeform(MapGroup, TEXT("Night log: your light seen from outside, typed now"), TEXT("a made-up stand (23:14, 11 min, 3.2 km at 254, went dark) goes on tonight's sheet under SEEN AND HEARD and Ward's remark names it; log 'S47: night log: the player on the sheet as a sighting'"), [this, Pictured]
+	{
+		FStage Stage; Stage.From = 23; Stage.To = 5.5;
+		Go(Stage, [this, Pictured]
+		{
+			FS47FreeformSession* Fs = Session();
+			const bool bOk = Fs && Fs->NightLog && FS47NightLog::SeenOutsideOn() && Fs->NightLog->DevTypeSeenOutside();
+			Pictured(TEXT("seenoutside"));
+			Tell(bOk, bOk ? TEXT("Tonight's sheet with your own light on it, typed now") : TEXT("no night log in this run, or s47.log.SeenFromOutside is 0"));
+		});
+	});
+	// DARK-NIGHT-20261205 (N-76, s47.log.DarkNight)
+	E.AddFreeform(MapGroup, TEXT("Night log: a dark night, typed now"), TEXT("a made-up dark night (lamp 12 s, 41 min out, lost at 01:12, 254) puts the miss line on tonight's sheet under SEEN AND HEARD and Ward's remark asks about it; log 'S47: night log: the player went unseen'"), [this, Pictured]
+	{
+		FStage Stage; Stage.From = 23; Stage.To = 5.5;
+		Go(Stage, [this, Pictured]
+		{
+			FS47FreeformSession* Fs = Session();
+			const bool bOk = Fs && Fs->NightLog && FS47NightLog::DarkOn() && Fs->NightLog->DevTypeMissed();
+			Pictured(TEXT("darknight"));
+			Tell(bOk, bOk ? TEXT("Tonight's sheet with the miss line on it, typed now") : TEXT("no night log in this run, or s47.log.DarkNight is 0"));
 		});
 	});
 	E.AddFreeform(MapGroup, TEXT("Night log: telex the last sheet to Dr. Ward, on to 08:40"), TEXT("sent from OPS, initialed by her office after it opens; the sheet with her line on it"), [this, Pictured]

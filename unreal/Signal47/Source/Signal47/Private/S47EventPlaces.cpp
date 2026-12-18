@@ -1,4 +1,6 @@
 #include "S47EventPlaces.h"
+#include "S47CaseTokens.h"
+#include "S47AlienAgenda.h"
 #include "S47CalicheAccess.h"
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
@@ -56,12 +58,12 @@ namespace S47EventPlacesLocal
    // people there, so no "light in an empty house" is lit in them (critics, round 8).
    {TEXT("h02"),TEXT("the deputy's house across from the Plaza"),TEXT("caliche"),18,2154,24.5,2153.6,TEXT("H02"),TEXT(""),Town|Indoors|Door|Window|People,8,24},
    {TEXT("h03"),TEXT("the souvenir man's house on the east side"),TEXT("caliche"),19,2188,25,2188.4,TEXT("H03"),TEXT(""),Town|Indoors|Door|Window|People,8,24},
-   {TEXT("h04"),TEXT("the cook's house at the south end of town"),TEXT("caliche"),-13,2238,-19,2237.6,TEXT("H04"),TEXT(""),Town|Indoors|Door|Window|People,8,24},
+   {TEXT("h04"),TEXT("the last house at the south end of town"),TEXT("caliche"),-13,2238,-19,2237.6,TEXT("H04"),TEXT(""),Town|Indoors|Door|Window|People,8,24},
    // CALICHE-HOMES (S47CalicheNewHomes): the homes of the ones who had none, lived in (S47TownDay). The trailer has no room to go into.
    {TEXT("h05"),TEXT("the waitress's house across from the substation"),TEXT("caliche"),18.5,2115.9,24.5,2115.9,TEXT("H05"),TEXT(""),Town|Indoors|Door|Window|People,8,24},
    {TEXT("h06"),TEXT("the night DJ's house at the south end of the east side"),TEXT("caliche"),18,2207.4,24,2207.4,TEXT("H06"),TEXT(""),Town|Indoors|Door|Window|People,8,24},
    {TEXT("h07"),TEXT("the radio woman's house south of the feed store"),TEXT("caliche"),-13,2227.4,-19,2227.4,TEXT("H07"),TEXT(""),Town|Indoors|Door|Window|People,8,24},
-   {TEXT("h08"),TEXT("the trailer past the cook's house"),TEXT("caliche"),-21,2254.5,-26.4,2254.5,TEXT(""),TEXT(""),Town|People|Open,8,22},
+   {TEXT("h08"),TEXT("the trailer past the last house"),TEXT("caliche"),-21,2254.5,-26.4,2254.5,TEXT(""),TEXT(""),Town|People|Open,8,22},
    {TEXT("diner"),TEXT("the Mesa Diner"),TEXT("diner"),-6,2004,-14,2000,TEXT(""),TEXT(""),Indoors|Window|Phone|People|Road|Lot,14,26},
    // The other station, at the end of its track: measured from its gate below.
    {TEXT("station01"),TEXT("STATION 01"),TEXT("station"),0,0,0,0,TEXT(""),TEXT(""),Far|Open|Lot|Road,20,22},
@@ -132,6 +134,8 @@ void FS47EventPlaces::Begin(const S47J::FObj& Saved)
  {
   const S47J::FObj* O=nullptr;if(!Pair.Value.IsValid()||!Pair.Value->TryGetObject(O)||!O)continue;
   FUse Use;Use.Night=FMath::Clamp(S47J::Int(*O,TEXT("night")),0,100000);Use.Count=FMath::Clamp(S47J::Int(*O,TEXT("count")),0,100000);Use.Kind=S47J::Str(*O,TEXT("kind")).Left(64);
+  // NPC-DAY-FOLLOW-20261123: the clock it was used at; an older save has none (-1: FS47Townsfolk goes by the night alone, as before)
+  Use.Clock=S47J::Num(*O,TEXT("clock"),-1.);if(!FMath::IsFinite(Use.Clock)||Use.Clock<0||Use.Clock>1e9)Use.Clock=-1;
   if(Use.Night>0)Uses.Add(FString(*Pair.Key).Left(64),Use);
  }
 }
@@ -142,7 +146,7 @@ S47J::FObj FS47EventPlaces::Save() const
  if(Uses.IsEmpty())return O;
  auto U=S47J::New();
  TArray<FString> Keys;Uses.GetKeys(Keys);Keys.Sort();
- for(const FString& K:Keys){const FUse& Use=Uses[K];auto E=S47J::New();S47J::Set(E,TEXT("night"),Use.Night);S47J::Set(E,TEXT("count"),Use.Count);if(!Use.Kind.IsEmpty())S47J::Set(E,TEXT("kind"),Use.Kind);S47J::Set(U,*K,E);}
+ for(const FString& K:Keys){const FUse& Use=Uses[K];auto E=S47J::New();S47J::Set(E,TEXT("night"),Use.Night);S47J::Set(E,TEXT("count"),Use.Count);if(!Use.Kind.IsEmpty())S47J::Set(E,TEXT("kind"),Use.Kind);if(Use.Clock>=0)S47J::Set(E,TEXT("clock"),FMath::RoundToDouble(Use.Clock));S47J::Set(U,*K,E);}
  S47J::Set(O,TEXT("used"),U);
  return O;
 }
@@ -157,6 +161,8 @@ const TArray<FS47EventPlace>& FS47EventPlaces::All() const
   for(const FSeed& S:Seeds())List.Add(Make(S));
   // M4's temporary boxes (S47TownSites): the trailer park, the school, the Grange hall, from the one table there.
   List.Append(S47TownSites::EventPlaces());
+  HallIndex = List.IndexOfByPredicate([](const FS47EventPlace& P){ return P.Id == TEXT("grange"); });
+  SchoolIndex = List.IndexOfByPredicate([](const FS47EventPlace& P){ return P.Id == TEXT("school"); });
   {FS47EventPlace C;if(Cemetery(C))List.Add(C);}
   // The motel's lot and STATION 01's gate are their own terms' numbers: on the land's here.
   if(FS47EventPlace* Motel=List.FindByPredicate([](const FS47EventPlace& P){return P.Id==TEXT("motel");}))
@@ -172,6 +178,37 @@ const TArray<FS47EventPlace>& FS47EventPlaces::All() const
   }
  }
  Refine();
+ // The catalogue can predate Web. Resolve both sites before returning a filtered view.
+ if (M)
+ {
+  const auto* Scene = IsValid(M->Web.Get()) ? M->Web.Get() : nullptr;
+  const auto RefreshSite = [&](int32 Index)
+  {
+   if (!List.IsValidIndex(Index)) return true;
+   FS47EventPlace& Place = List[Index];
+   const auto* Site = S47TownSites::Find(Place.Id, Scene);
+   if (!Site) return false;
+   const auto At = S47TownSites::ToRoad(*Site, Site->PlaceX, Site->PlaceZ);
+   const auto In = S47TownSites::ToRoad(*Site, Site->EntryX, Site->EntryZ);
+   Place.X = At.X; Place.Z = At.Y; Place.EntryX = In.X; Place.EntryZ = In.Y;
+   return true;
+  };
+  const bool bHall = RefreshSite(HallIndex);
+  const bool bSchool = RefreshSite(SchoolIndex);
+  if (!bHall || !bSchool)
+  {
+   auto& View = bHall ? WithoutSchool : (bSchool ? WithoutHall : WithoutBoth);
+   View.Reserve(List.Max());
+   for (int32 I = 0, J = 0; I < List.Num(); ++I)
+   {
+    if ((!bHall && I == HallIndex) || (!bSchool && I == SchoolIndex)) continue;
+    if (J == View.Num()) View.Add(List[I]);
+    else View[J] = List[I];
+    ++J;
+   }
+   return View;
+  }
+ }
  return List;
 }
 
@@ -330,27 +367,9 @@ bool FS47EventPlaces::Fits(const FS47EventPlace& P,const FS47PlaceNeed& Need) co
 
 TArray<FString> FS47EventPlaces::MissionHeld(int32 Night) const
 {
- return M&&M->Freeform&&M->Freeform->Director?M->Freeform->Director->MissionPlaces(Night):TArray<FString>();
-}
-
-TArray<const FS47EventPlace*> FS47EventPlaces::Matching(const FS47PlaceNeed& Asked) const
-{
- FS47PlaceNeed Need=Asked;Need.Skip.Append(MissionHeld(M&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):1));
- TArray<const FS47EventPlace*> Out;
- FVector2D At;const bool bPlayer=PlayerRoad(At);
- const FString Here=M&&M->Web?M->Web->Area():FString();
- for(const FS47EventPlace& P:All())
- {
-  if(!Fits(P,Need))continue;
-  if(Need.bSameArea&&!S47EventPlacesLocal::SameLand(Here,AreaOf(P)))continue;
-  if(Need.bOtherArea&&!Here.IsEmpty()&&S47EventPlacesLocal::SameLand(Here,AreaOf(P)))continue;
-  if(bPlayer)
-  {
-   const double D=FVector2D::Distance(At,FVector2D(P.X,P.Z));
-   if((Need.MinM>0&&D<Need.MinM)||(Need.MaxM>0&&D>Need.MaxM))continue;
-  }
-  Out.Add(&P);
- }
+ TArray<FString> Out=M&&M->Freeform&&M->Freeform->Director?M->Freeform->Director->MissionPlaces(Night):TArray<FString>();
+ // CASE-TOKENS-20261202 (s47.case.Tokens): nothing new where a recovery team held a day is still to come
+ if(M&&M->Freeform)for(const FString& P:S47CaseTokens::HeldTonight(*M->Freeform))Out.AddUnique(P);
  return Out;
 }
 
@@ -364,6 +383,9 @@ float FS47EventPlaces::Weight(const FS47EventPlace& P,const FS47PlaceNeed& Need,
   W*=Ago<=0?.05f:Ago==1?.25f:Ago==2?.5f:Ago==3?.75f:1.f;
   W/=1.f+.1f*float(FMath::Min(U->Count,10));
  }
+ // ALIEN-AGENDA-20261124: over weeks one to three the land's events close in on the save's place from 1947, in Retrieve they are drawn
+ // there (S47AlienAgenda::TrailWeight; 1 with s47.alien.Agenda 0 and after night 30's leaving). Every place that fits keeps its chance.
+ if(M&&M->Freeform)W*=S47AlienAgenda::TrailWeight(S47AlienAgenda::TrailOf(M->Freeform->Seed()),P.X,P.Z,Night);
  if(Player.ContainsNaN())return W;
  const FVector2D To=FVector2D(P.X,P.Z)-Player;const double D=To.Size();
  if(bFar)return W*(D>1500?1.3f:1.f);
@@ -427,6 +449,7 @@ void FS47EventPlaces::Used(const FString& Id,const FString& Kind)
  if(Id.IsEmpty()||!Find(Id))return;
  const int32 Night=M&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):1;
  FUse& U=Uses.FindOrAdd(Id);U.Night=Night;U.Count=FMath::Min(U.Count+1,100000);U.Kind=Kind.Left(64);
+ U.Clock=M&&M->Freeform?M->Freeform->Clock():-1.; // NPC-DAY-FOLLOW-20261123
  if(M)M->RequestAutosave();
 }
 
@@ -482,6 +505,13 @@ bool FS47EventPlaces::SelfTest(TArray<FString>& Lines)
  FS47EventPlaces S(nullptr);FS47EventPlaces::FUse U;U.Night=4;U.Count=2;U.Kind=TEXT("town_lights");S.Uses.Add(TEXT("church"),U);
  FS47EventPlaces R(nullptr);R.Begin(S47J::Read(S47J::Write(S.Save())));
  Check(R.LastNight(TEXT("church"))==4&&R.TimesUsed(TEXT("church"))==2&&R.PickFor(N,5,4,At,FVector2D::ZeroVector).Id==S.PickFor(N,5,4,At,FVector2D::ZeroVector).Id,TEXT("event places: what was used survives Continue, and the draw after it is the same"));
+ // NPC-DAY-FOLLOW-20261123: the hour a place was used survives a Continue (FS47Townsfolk asks who was there then); a save from before has none
+ {
+  FS47EventPlaces Kept(nullptr);FS47EventPlaces::FUse KeptUse;KeptUse.Night=4;KeptUse.Count=1;KeptUse.Clock=3.*86400.+2*3600.+17;Kept.Uses.Add(TEXT("h02"),KeptUse);Kept.Uses.Add(TEXT("church"),U);
+  FS47EventPlaces KeptBack(nullptr);KeptBack.Begin(S47J::Read(S47J::Write(Kept.Save())));
+  Check(FMath::IsNearlyEqual(KeptBack.LastClock(TEXT("h02")),KeptUse.Clock,.5)&&KeptBack.LastClock(TEXT("church"))<0&&KeptBack.LastClock(TEXT("gas"))<0&&KeptBack.LastNight(TEXT("h02"))==4,
+   TEXT("event places: the hour a place was used survives a Continue; one saved before the hour was kept has none"));
+ }
  // A need nothing fits gives nothing, not the farm.
  FS47PlaceNeed None;None.Kind=TEXT("selftest");None.All=ES47PlaceTrait::Door|ES47PlaceTrait::Array;
  Check(!C.PickFor(None,47,3,At,FVector2D::ZeroVector).IsSet(),TEXT("event places: a need nothing fits draws nothing"));

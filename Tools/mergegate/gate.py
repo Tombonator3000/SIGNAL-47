@@ -11,6 +11,7 @@ FREEZE_GLOB = os.path.join(HOME, 'scratch-bm', 'Signal47-day-20261106', 'd*', 'f
 Q = os.path.join(HOME, '.claude/skills/signal47-nattskift/scripts/q.py')
 DEFAULT_INTO = 'claude/freeform-20261112'
 ORDER = ['build', 'self', 'rx', 'evidence', 'regress']
+QUICK_ORDER = ['build', 'self']
 FIRST_FAIL_LINES = 5
 
 
@@ -130,15 +131,16 @@ def probe_command(rule, repo, userdir, extra_args=None):
     pd = os.path.join(repo, 'unreal', 'Signal47')
     if rule['kind'] == 'build':
         return ['python3', Q, 'bash', os.path.join(pd, 'Scripts', 'build-editor.sh')]
-    ue = os.environ.get('UE_ROOT', os.path.join(HOME, '.local/opt/UnrealEngine-5.8.4')) + '/Engine/Binaries/Linux/UnrealEditor'
+    ue = (os.environ.get('UE_ROOT') or os.path.join(HOME, '.local/opt/UnrealEngine-5.9.0')) + '/Engine/Binaries/Linux/UnrealEditor'
     args = (extra_args if extra_args is not None else rule['args']).split()
     return (['python3', Q, 'timeout', str(int(rule['timeout_min']) * 60), ue, os.path.join(pd, 'Signal47.uproject'),
              '-game', '-UserDir=' + userdir] + args +
             ['-unattended', '-windowed', '-ResX=1600', '-ResY=900', '-log'])
 
 
-def build_plan(checks, extras):
-    plan = [(n, checks[n], None) for n in ORDER if n in checks]
+def build_plan(checks, extras, quick=False):
+    order = QUICK_ORDER if quick else ORDER
+    plan = [(n, checks[n], None) for n in order]
     for e in extras:
         parts = e.split(':', 2)
         if len(parts) != 3:
@@ -149,15 +151,83 @@ def build_plan(checks, extras):
     return plan
 
 
+def report_error(name, text, report):
+    """Sammenlign bare spillets egne kontrollinjer med resultatet for denne kjøringen."""
+    prefix = r'^(?:\[[0-9.:-]+\]\[ *[0-9]+\])?LogTemp: Display: '
+    if not isinstance(report, dict) or report.get('status') != 'PASS':
+        return 'mangler bestått sluttrapport'
+    rows = report.get('evidence')
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        return 'ugyldig bevisliste'
+    evidence = name == 'evidence'
+    checks = [r for r in rows if not (evidence and 'crossPoint' in r and 'check' not in r)]
+    if not checks or report.get('checks') != len(checks) or any(
+            r.get('pass') is not True or not isinstance(r.get('check'), str)
+            or type(r.get('stage')) is not int for r in checks):
+        return 'mangler kontroll eller har feil i resultatfilen'
+    if checks[0]['stage'] != 0:
+        return 'første kontroll mangler'
+    if evidence:
+        points = [r['crossPoint'] for r in rows if 'crossPoint' in r]
+        if report.get('crossPointsObserved') != 5 or points != list(range(5)):
+            return 'ufullstendig kryssmåling'
+        if checks[-1]['stage'] != 77 or report.get('stage') != 78 or report.get('ordinaryContinues', 0) != 1:
+            return 'ufullstendig bevisreise'
+        if len(re.findall(prefix + r'S47 Evidence PASS stage', text, re.M)) != 1:
+            return 'mangler entydig sluttrapport for bevisreisen'
+        finish = r'S47 Evidence PASS stage78 checks' + str(len(checks)) + r' walked'
+        body = r'S47 Evidence PASS: (.*)$'
+        expected = [r['check'] for r in checks]
+    else:
+        scope, last = {'rx': ('internal-control-native', 84), 'regress': ('full', 31)}[name]
+        if report.get('scope') != scope or checks[-1]['stage'] != last:
+            return 'forkortet prøve eller feil sluttsteg'
+        finish = r'S47 Freeform result PASS:'
+        body = r'S47 Freeform PASS stage(\d+): (.*)$'
+        expected = [(str(r['stage']), r['check']) for r in checks]
+    end = list(re.finditer(prefix + finish, text, re.M))
+    lines = list(re.finditer(prefix + body, text, re.M))
+    if len(end) != 1 or not lines or lines[-1].end() >= end[0].start():
+        return 'mangler entydig sluttlinje etter siste kontroll'
+    direct = [m.group(1) if evidence else m.groups() for m in lines]
+    if direct != expected:
+        return 'resultatfil og direkte kontrollinjer er ulike'
+
+
 def run_probe(name, rule, repo, extra_args, logdir, stamp):
     log = os.path.join(logdir, name + '.log')
-    cmd = probe_command(rule, repo, '/tmp/s47-mergegate-%s-%s' % (name, stamp), extra_args)
+    userdir = '/tmp/s47-mergegate-%s-%s' % (name, stamp)
+    cmd = probe_command(rule, repo, userdir, extra_args)
+    folder = 'FreeformEvidenceTest' if name == 'evidence' else 'FreeformTest'
+    report = os.path.join(userdir, 'Saved', folder, 'result.json')
+    existing = os.path.lexists(report)
     t0 = time.time()
     with open(log, 'w') as f:
-        rc = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT).returncode
+        rc = 0
+        if rule['kind'] != 'build':
+            pd = os.path.join(repo, 'unreal', 'Signal47')
+            validator = os.path.join(pd, 'Scripts', 'check_engine.py')
+            root = os.environ.get('UE_ROOT') or os.path.join(HOME, '.local/opt/UnrealEngine-5.9.0')
+            # Guard output cannot count as gameplay evidence.
+            with open(os.devnull, "w") as quiet:
+                rc = subprocess.run([sys.executable, '-IB', validator, os.path.join(pd, 'Signal47.uproject'), root],
+                                    stdout=quiet, stderr=f).returncode
+        if not rc:
+            rc = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT).returncode
     with open(log, errors='replace') as f:
         text = f.read()
     res = judge(rule, text, rc)
+    if name in ('rx', 'regress', 'evidence') and res['verdict'] == 'PASS':
+        try:
+            if existing or os.path.islink(report):
+                raise ValueError('gammel resultatfil eller lenke')
+            with open(report, encoding='utf-8-sig') as f:
+                reason = report_error(name, text, json.load(f))
+        except (ValueError, OSError) as exc:
+            reason = str(exc)
+        if reason:
+            res['verdict'] = 'FAIL'
+            res['why'].append(reason)
     res.update(name=name, seconds=round(time.time() - t0, 1), log=log)
     return res
 
@@ -188,7 +258,7 @@ def cmd_merge(a):
     today = datetime.date.today().isoformat()
     stamp = time.strftime('%H%M%S')
     d = os.path.join(OUT, '%s-%s' % (today, a.branch.replace('/', '_')))
-    plan = build_plan(load_checks(), a.extra or [])
+    plan = build_plan(load_checks(), a.extra or [], quick=getattr(a, 'quick', False))
     rep = {'branch': a.branch, 'into': a.into, 'date': today, 'result': 'NEKTET', 'reason': '', 'probes': [],
            'pass': 0, 'fail': 0, 'head_before': None, 'merge_commit': None, 'reset': False, 'pushed': False}
 
@@ -235,7 +305,26 @@ def cmd_merge(a):
     rep['merge_commit'] = merge_commit
     os.makedirs(os.path.join(d, 'logs'), exist_ok=True)
     stop = time.time() + a.budget_min * 60 if a.budget_min else None
+    # Kjør kompilatorsyntaks og lint før det fulle bygget.
+    pre = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'syntaxcheck.sh')
+    if os.path.exists(pre) and not getattr(a, 'no_syntax', False):
+        t0 = time.time()
+        print('syntax   starter (%s)' % time.strftime('%H:%M:%S'), flush=True)
+        sr = subprocess.run(['bash', pre, repo, head], capture_output=True, text=True)
+        verdict = {0: 'PASS', 2: 'SKIP'}.get(sr.returncode, 'FAIL')
+        print('syntax   %s (%ds)' % (verdict, time.time() - t0), flush=True)
+        if verdict == 'SKIP':
+            print(sr.stdout.strip(), flush=True)
+        if verdict == 'FAIL':
+            lines = [l for l in sr.stdout.splitlines() if 'error' in l or l.startswith('FAIL')][:12]
+            print('\n'.join(lines), flush=True)
+            for n2, _r, _e in plan:
+                rep['probes'].append({'name': n2, 'verdict': 'FAIL', 'pass_count': 0, 'fail_count': len(lines), 'fail_lines': lines,
+                                      'why': ['syntakssjekken feilet før bygget' if n2 == 'build' else 'ikke kjørt: syntakssjekken feilet'],
+                                      'rc': 1, 'seconds': 0, 'log': ''})
+            plan = []
     for n, rule, ea in plan:
+        print('%-9s starter (%s)' % (n, time.strftime('%H:%M:%S')), flush=True)
         if stop and time.time() > stop:
             rep['probes'].append({'name': n, 'verdict': 'FAIL', 'pass_count': 0, 'fail_count': 0, 'fail_lines': [],
                                   'why': ['--budget-min brukt, ikke kjørt'], 'rc': None, 'seconds': 0, 'log': ''})
@@ -290,6 +379,8 @@ def main(argv=None):
     sub = p.add_subparsers(dest='cmd', required=True)
     m = sub.add_parser('merge')
     m.add_argument('branch')
+    m.add_argument('--no-syntax', action='store_true', help='hopp over Clang-syntaks og lint før bygget')
+    m.add_argument('-q', '--quick', action='store_true', help='rask gate: bare syntaks, build og self (standard for vanlig utvikling)')
     m.add_argument('--into', default=DEFAULT_INTO)
     m.add_argument('--repo', default=os.path.join(HOME, 'SIGNAL-47'))
     m.add_argument('--extra', action='append', help='navn:args:pass-regex')

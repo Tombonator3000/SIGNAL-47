@@ -1,8 +1,8 @@
 # SIGNAL / 47: samlet game bible
 
-**Status:** Gjeldende design. **Gjelder:** Unreal-utgaven, Story og Freeform. **Sist kontrollert:** 6. november 2026.
+**Status:** Gjeldende design. **Gjelder:** Unreal-utgavens grunnspill (Freeform). **Identitet, modus og historiekilder kontrollert:** 2. desember 2026.
 
-Dette er den samlede, redigerbare hovedbibelen for spillets identitet, verden, gameplay, historie og skrekk. Den samler og samordner tidligere designbibel, gameplayplaner, historieversjoner og Toms nye UFO-/gårdsretning. Hele historien og slutten røpes. Spilltekst er engelsk; dokumentasjon er norsk.
+Dette er den samlede, redigerbare hovedbibelen for spillets identitet, verden, gameplay, historie og skrekk. Den samler og samordner tidligere designbibel, gameplayplaner, historieversjoner og Toms nye UFO-/gårdsretning. Inneholder spoilere. [UFO-historien over 30 netter](World/UFOHistorie30/README.md) fører dagens fortellerforløp. Detaljverdier og eldre forslag i denne bibelen må leses sammen med nyere vedtak. Spilltekst er engelsk; dokumentasjon er norsk.
 
 **Les dette som design, ikke som leveringsstatus.** Et beskrevet rom, en hendelse eller en spillerhandling kan fortsatt mangle i spillet. [STATUS](../Active/STATUS.md) avgjør hva som er integrert, prøvd og installert. [TODO](../Active/TODO.md) er eneste aktive arbeidsliste. [DECISIONS](../Active/DECISIONS.md) fører vedtak. Bibelen erstatter de spredte dokumentenes rolle som selvstendige designfasiter; fullstendige produksjonskilder og historiske originaler er bevart i kildekartet bakerst.
 
@@ -17,18 +17,18 @@ Dette er den samlede, redigerbare hovedbibelen for spillets identitet, verden, g
 7. [Verden, steder og reiser](#verden-steder-og-reiser)
 8. [Visuell retning og atmosfære](#visuell-retning-og-atmosfære)
 9. [Grensesnitt, foto, lyd og personlig tilhørighet](#grensesnitt-foto-lyd-og-personlig-tilhørighet)
-10. [Story: én sammenhengende natt og én avslutning](#story-én-sammenhengende-natt-og-én-avslutning)
+10. [Historisk manus: tidligere Story-modus](#story-én-sammenhengende-natt-og-én-avslutning)
 11. [Inspirasjon og research](#inspirasjon-og-research)
 12. [Prioritering og spillerprøve](#prioritering-og-spillerprøve)
 13. [Kildekart og bevarte detaljkilder](#kildekart-og-bevarte-detaljkilder)
 
 ## Identitet og faste premisser
 
-Spilleren er Reyes, nattevakt ved radioobservatoriet SARO i New Mexico våren 1986. Troverdig arbeid, reiser og småbyliv bygger tilhørighet. Merkelige registreringer, lys, fotografier, vitner og fysiske besøk gjør den kjente verden utrygg. Spilleren kan observere noe stort og vakkert, bli nysgjerrig, føle ubehag og til slutt måtte løpe eller gjemme seg.
+Spilleren er den nye nattoperatøren ved radioobservatoriet SARO utenfor Caliche i New Mexico våren 1986. Reyes er den forsvunne forgjengeren. **Sjanger:** Førstepersons UFO-etterforskning og skrekk i en åpen ørkenverden, med jobbsimulering, sniking og lett overlevelse. Troverdig arbeid, reiser og småbyliv bygger tilhørighet. Merkelige registreringer, lys, fotografier, vitner og fysiske besøk gjør den kjente verden utrygg. Spilleren kan observere noe stort og vakkert, bli nysgjerrig, føle ubehag og til slutt måtte løpe eller gjemme seg.
 
 **Spillerfantasi:** Jeg driver et ekte observatorium, men oppdager og undersøker selv det som ikke stemmer. Opplevelsen av å være ute i felt og komme tilbake med noe ukjent er like viktig som konklusjonen.
 
-**Hovedløkken:** oppdag noe → dokumenter → velg en oppfølging → undersøk fysisk → sammenlign og bevar → lær noe som endrer neste handling. Ved fare: les situasjonen → velg observasjon, dekning eller flukt → behold det du faktisk sikret → få ro til å forstå opplevelsen.
+**Hovedløkken:** driv SARO → oppdag et avvik eller et spor → velg en feltundersøkelse → sikre bevis → analyser eller rapporter → bruk funnet til å velge neste handling. Ved fare: les situasjonen → velg observasjon, dekning eller flukt → behold det du faktisk sikret → få ro til å forstå opplevelsen.
 
 Faste premisser:
 
@@ -38,24 +38,11 @@ Faste premisser:
 - Ingen våpen- eller ammunisjonsøkonomi. Utstyr, observasjon, avstand, dører, skjul, kjøring og flukt bærer handlingene.
 - Vanlige forklaringer kan være riktige. Et dokumentert uforklart avvik fastslår ikke automatisk alien, art eller hensikt. Direkte fysiske møter får samtidig være tydelige og skremmende; alt trenger ikke bortforklares.
 
-### To moduser i samme verden
+### Grunnspill og bonusmodus
 
-| Modus | Spillerreise | Tid og slutt |
-| --- | --- | --- |
-| Story | Forfattet natt med Reyes, Dale, Ortiz, Nora, Tomás, Ward og en bestemt bevisreise. | 13. april kl.18:00 til 14. april 1986 kl.05:29:47. Én fast finale. |
-| Freeform | Vedvarende døgn, observatoriedrift, feltundersøkelser, lokale mysterier og sjeldne nærkontakter. | Egne lagringer og progresjon, uten Story-finalen. |
+**Freeform** er grunnspillet. `NEW GAME` starter en ny nattoperatør i en åpen verden med observatoriedrift, frie undersøkelser og en fortellerbue over 30 netter. Spor etter Reyes og Mara Ortiz leder inn i mysteriet. Wards vurdering og avreisen natt 30 avslutter månedsbuen. Etter rulleteksten kan spilleren fortsette i samme lagring. Se [gjeldende fortellerforløp](World/UFOHistorie30/README.md) og [vedtakene](../Active/DECISIONS.md).
 
-Systemer og steder kan deles. Freeform skal ikke utløse Storys bortføring av Ortiz, avsløre slutten som en tilfeldig belønning eller endre Storys faste tidsramme. Gårdsforløpet med mulig tapt tid er ny Freeform-retning.
-
-### Konflikter som denne samlingen avklarer
-
-- Story bruker den godkjente tidslinjen fra 29. oktober: signal/strømbrudd rundt 00:13, trafotur 01:35 og første egentlige alienmøte rundt 02:00. Eldre beskrivelser av tre møter før midnatt gjelder ikke.
-- Fire forfattede jaktsekvenser beholdes: SC02, SC04, SC08 og SC11. Det gamle bilmøtet i SC04 og den svarte figuren som egen obligatorisk historieregel er kuttet. Senere figurkonsepter er ikke automatisk en gjeninnføring av scenene.
-- SC05 er et eget scenario etter SC04. Residualen ble oppdaget tidligere; den nye plasseringen skal ikke sende klokken tilbake til midnatt.
-- SC11 foregår 05:00 til 05:10 med fjernark kommer fra 05:04 og sikres etter faktisk ferdig utskrift. Eldre 03:56-/04:04-tabeller er historiske kontrollgrunnlag og må avstemmes før gjenbruk, ikke kopieres som nye tidsstempler.
-- SC12 bruker tre kilde-ID-er og første grensetid med Wards tilbakeføring, ikke full diktering av måletabeller. Patruljearket bærer veiopplysningen. Den kuttede talende sjåførrollen gjeninnføres ikke gjennom en gammel bibeltekst.
-- Toms nye ønske om bortføring og tapt tid gjelder Freeform-gårdsforløpet. Storys regel om ingen nye tilfeldige tidshopp og den faste finalen beholdes.
-- Gamle statussetninger i designkilder er datert historikk. Dagens RF-feltlogger er lokal elektrisk støymåling, ikke en ferdig fjernlydopptaker eller et instrument som beviser nærkontakt.
+**INVASION** er bonusmodusen. Den separate, tidligere Story-modusen er utfaset. SC01–SC13 er historisk manusgrunnlag.
 
 ## Spillerens handlinger og bevis
 
@@ -64,7 +51,7 @@ Systemer og steder kan deles. Freeform skal ikke utløse Storys bortføring av O
 | Stasjon | Spillerhandling og mening |
 | --- | --- |
 | OPS | Velg arbeid, aktivt fokus og neste kontroll. Sammenstill sikrede kilder, registrer resultat og finn arkivhistorikk. |
-| Tracking | Velg kilde og pointing; følg faktisk antennebevegelse og stabilisering. En foreslått direkte markørvariant i Freeform gir respons på faktisk innretting; Story beholder sin betjening. |
+| Tracking | Velg kilde og pointing; følg faktisk antennebevegelse og stabilisering. En foreslått direkte markørvariant gir respons på faktisk innretting. |
 | Receiver | Still frekvens, gain og båndbredde, lytt og ta et reelt opptak. |
 | Status-PC | Les faktisk antenneretning, driftstilstand og kommandologg. |
 | Båndpult | Spill original og kontroll, lytt, spol og marker relevante intervaller. |
@@ -222,6 +209,8 @@ Ikke alle glimt blir arbeidsordrer. Nysgjerrigheten kommer før forsøkskortet. 
 
 Et fenomen kan observeres fra SARO, passere et område ved motellet og etterlate et mulig spor ved gården. Dette er samme hendelse med sammenhengende tid, sted og forløp. Spilleren kan se den direkte, høre om den etterpå, finne sporet på et vanlig ærend eller oppdage relevant kontekst i et tidligere foto.
 
+Etter et loggført møte ved Alderete-låven kan spilleren høre Earl undre seg over en lyd på 1420 AM neste kveld. Ved nattluken kan den ansatte fortelle om en kunde som så lys. De kjenner hver sin del av historien. Spilleren avgjør om de to utsagnene hører sammen.
+
 En uteblitt direkte observasjon må derfor ikke gjøre hele saken verdiløs. Fysiske etterspor og vitner kan finnes senere når forløpet tilsier det. De skal ikke automatisk tilskrives samme årsak bare fordi de kom samme natt. Ett rykte gjentatt av tre personer er heller ikke tre uavhengige vitner.
 
 | Sted | Særpreg | Spillerhandling |
@@ -232,15 +221,15 @@ En uteblitt direkte observasjon må derfor ikke gjøre hele saken verdiløs. Fys
 | Alderete | Beite, dyr, spor, et forlatt gårdshus og fare i terrenget. | Undersøk ute og inne, fotografer, følg lyd og velg om du blir eller flykter. |
 | Vei/ørken | Lav passering, lys bak et høydedrag, mulig landingssted. | Stans trygt, velg utsiktspunkt, gå ut eller kjør videre. |
 
-Alle steder kan bidra; få steder trenger å være dramatiske samtidig. Dinerens og Rom 6s Story-pauser skal fortsatt være reell trygghet. Freeform-motellets rolle er ny innholdsutvidelse, ikke en påstand om ferdige åpne interiører.
+Alle steder kan bidra; få steder trenger å være dramatiske samtidig. Se [gjeldende fortellerforløp](World/UFOHistorie30/README.md) for motellets rolle og rom 6.
 
 ### Nærpassering og to hendelsesfamilier langs hovedveien
 
 **Nærpassering:** Fjerne lys kan bli en lav, fysisk passering. Form og størrelse avdekkes kort gjennom motlys, dis og lys som treffer terreng og bil, før fartøyet drar videre. En større form kan fortsatt være mørk; ikke erstatt all avstand og bevegelse med maksimal bloom.
 
-**Sheriffen følger UFO-en:** Et lys beveger seg langs en eksisterende veistrekning og en patruljebil følger. Reyes kan kjøre etter for bedre utsyn, stoppe ved veikanten eller la hendelsen passere. Lyset kan holde posisjon, passere lavt over/ved bilene og stige bak et høydedrag; politibilen bremser på et egnet sted. Begge bruker faktisk bane, veihøyde, klaring og hindringer. Ingen teleportert patruljebil foran spilleren og ingen uendelig venting på at Reyes skal komme etter. En kort 30 til 60 sekunders prøve var forslag i notatet fra 2. november; varighet/fart balanseres mot virkelig rute.
+**Sheriffen følger UFO-en:** Et lys beveger seg langs en eksisterende veistrekning og en patruljebil følger. Spilleren kan kjøre etter for bedre utsyn, stoppe ved veikanten eller la hendelsen passere. Lyset kan holde posisjon, passere lavt over/ved bilene og stige bak et høydedrag; politibilen bremser på et egnet sted. Begge bruker faktisk bane, veihøyde, klaring og hindringer. Ingen teleportert patruljebil foran spilleren og ingen uendelig venting på at Reyes skal komme etter. En kort 30 til 60 sekunders prøve var forslag i notatet fra 2. november; varighet/fart balanseres mot virkelig rute.
 
-**UFO-en følger Reyes:** En egen variant lar fartøyet følge bilen og avsøke veien. Motoren virker, og spilleren kan bryte sikt ved terreng eller et solid bygg etter et forståelig varsel. En lyskjegle på veien er ikke alene en fysisk skjermingsregel. Både stans, videre kjøring og avkjørsel vurderes mot faktisk sikt og reaksjonsmargin. Vellykket flukt gir ro og oppheves ikke av tvungen bortføring. Hendelsen skal kunne avsluttes uten at alle dens faser ble observert.
+**UFO-en følger spilleren:** En egen variant lar fartøyet følge bilen og avsøke veien. Motoren virker, og spilleren kan bryte sikt ved terreng eller et solid bygg etter et forståelig varsel. En lyskjegle på veien er ikke alene en fysisk skjermingsregel. Både stans, videre kjøring og avkjørsel vurderes mot faktisk sikt og reaksjonsmargin. Vellykket flukt gir ro og oppheves ikke av tvungen bortføring. Hendelsen skal kunne avsluttes uten at alle dens faser ble observert.
 
 Disse eksisterende/planlagte familiene samordnes med UFO-01 og samme hendelsesregissør. Faktisk installasjons- og spillerakseptstatus leses i STATUS/TODO; 2. november-notatets forslagstatus beskriver tidspunktet det ble skrevet. Storys vitnebortføring, Freeforms spillerbortføring og den faste finalen beholder egne utfall, selv om de deler lysspråk. [Bevart regi fra 2. november](Proposals/UFO_REGI_2026-11-02.md).
 
@@ -297,7 +286,7 @@ Normaltilstanden etableres først: løst beslag, vind i åpningene, fjern trafik
 
 Lydkilder skal ha romlig årsak. En lyd bak en vegg oppfører seg forskjellig fra noe i rommet. En fremmed silhuett kan ses kort gjennom en åpning før resten av kroppen avdekkes. En dør eller et vindu kan registrere berøring. Ikke bruk en løpende blanding av alle effektene; få endringer med pauser gir plass til forventning.
 
-Et kjent lydfragment kan gjentas uendret og trekke spilleren mot en feil forståelse. Ikke gi Tomás eller andre avtrykk nye intelligente svar som motsier Story-reglene. Et nytt gårdsopptak trenger egen kildeidentitet og funksjon.
+Et kjent lydfragment kan gjentas uendret og trekke spilleren mot en feil forståelse. Ikke gi Tomás eller andre avtrykk nye intelligente svar som kilden ikke kan bære. Et nytt gårdsopptak trenger egen kildeidentitet og funksjon.
 
 ### Fase 5: noe reagerer
 
@@ -312,7 +301,7 @@ Spillerens handling påvirker det konkrete forløpet: avstand, eksponering i vin
 | Tidlig retur | Sikrer et oversiktsfoto eller ett spor og forlater området. | Delvis sak beholdes, med en mulig senere oppfølging. Ingen skjult feilmelding for å velge trygghet. |
 | Rolig observasjon | Holder avstand, finner dekning og dokumenterer uten å eskalere situasjonen. | Mer sammenheng i observasjonen, men ikke nødvendigvis et nærbilde eller sikker forklaring. |
 | Flukt | Leser varselet, velger en reell dør/rute og kommer seg til vei eller bil. | Gjennomført flukt respekteres; ikke etterfølgende tvungen fangst for å sikre scenens slutt. |
-| Bortføring | Et mulig, varslet kontaktforløp lykkes etter at retrett var mulig. Kort lys-/sansebrudd og gjenoppvåkning. | Dokumenterbar tapt tid, bevart sikret arbeid og videre spill. Ingen automatisk Story-finale. |
+| Bortføring | Et mulig, varslet kontaktforløp lykkes etter at retrett var mulig. Kort lys-/sansebrudd og gjenoppvåkning. | Dokumenterbar tapt tid, bevart sikret arbeid og videre spill. Følg grunnspillets bortføringsregler. |
 
 En eventuell rednings- eller personvariant er senere innhold. Første sak kan fungere med spiller, tomt hus, dyr og fysisk tilstedeværelse uten nye talende NPC-er.
 
@@ -347,7 +336,7 @@ Produksjonsregler:
 5. Døgnskifte, butikkvinduer, drift, strøm, batteri og aktive forsøk må avregnes konsistent. Ikke fabriker måledekning, vitnesamtaler eller observasjoner i tidsrommet spilleren var borte. Behov for ny kontroll forklares uten at all tidligere fremgang slettes.
 6. Tidsforskjellen dokumenteres gjennom tilgjengelige kilder før den tolkes: egen klokke, en uavhengig logg eller vitneopplysning kan ha forskjellig presisjon. Spilleren vet at et gap finnes, ikke automatisk hva som fylte det.
 7. Etterpå gis ro og tid til oppfølging. Ingen ny jakt eller ny bortføring umiddelbart ved oppvåkning.
-8. Storys faste hendelser og 47-sekundersfinale får ingen slike tilfeldige tidshopp. Gamle lagringer migreres uten å miste tidligere originaler eller få retroaktive krav.
+8. Bruk [gjeldende bortføringsregler](World/UFOHistorie30/09_JAKT_OG_BORTFORING.md) for nattgrenser, varsler og hvile.
 
 Fangst i en vanlig jakt kan fortsatt gi lokal gjenopptakelse etter modusvalget. Bortføring med tidsfølge er en egen hendelsesvariant, ikke automatisk konsekvens av alle kollisjoner med en alien.
 
@@ -372,14 +361,14 @@ Reiser gir forventning, orientering og ro. Et ærend kan kombineres med film, dr
 | SARO hovedbygg | Kontrollrom, gang, service, fotolab, arkiv og Dales kontor. | Sammenlign instrumentdata og feltfunn; lær normaltilstanden før noe bryter den. |
 | Antennefeltet | 27 antenner, serviceveier, skap og tekniske fundamenter. | Faktisk bevegelse, retning og vedlikehold; lys og figurer kan observeres mellom konstruksjonene. |
 | Caliche Junction | Servicested og strømteknisk område. | T01 og fysisk kontroll; høyspenningsgjerde er en tydelig grense, ikke en skjult obligatorisk fluktrute. |
-| Mesa Diner | Kaffe, mennesker, båser, disk og nattarbeid. | Trygg sammenstilling og varsling i Story; vitner og lokale opplysninger i Freeform. |
+| Mesa Diner | Kaffe, mennesker, båser, disk og nattarbeid. | Vitner og lokale opplysninger. |
 | Bensinstasjonen | Forsyninger, REGULAR-pumpe, telefon og lesbar parkering. | Samle ærender, møte mennesker og få lokale tips. |
 | Sheriff/dispatch | Offentlig front og faktisk meldingsmottak. | Bevar skillet mellom egen observasjon, rapportert utsagn og politiets kunnskap. |
 | 1420 AM | Lokal radiostasjon med studio og eldre opptak. | Kildekontroll av radio og bånd. 1420 AM er ikke observatoriets 1420.405 MHz. |
-| Sierra Motor Court | Resepsjon, parkering, sammenhengende overdekket gangvei og rom 6. | Story gir Nora en rolig samtale. Freeform kan bruke reisende vitner, lys og observasjoner fra gårdsrommet. |
+| Sierra Motor Court | Resepsjon, parkering, sammenhengende overdekket gangvei og rom 6. | Reisende vitner, lys og observasjoner fra gårdsrommet. Rom 6 inngår i sporet etter Reyes. |
 | Alderete-gården | Kjørbar/gangbar adkomst, beite, gjerder, trau og kuer. | Feltobservasjoner og etterspor. Det forlatte huset får sitt eget ubehagelige forløp uten å omskrive hele gårdens hverdagsbruk. |
 | STATION 01 | Feltbygning, transit, oppstilling, betongfot, lampe, kabel og mottaker. | Undersøk flyttet referanse og kabelbrudd; oppretthold forskjellen mellom lokal kontroll og SARO-data. |
-| Gammel Roswell-vei | Milemerker, avkjørsler og et stadig mer isolert landskap. | C krysser ved 8.15 miles; kurérmålet ved 10.4 er et annet punkt. Story-finalen avbryter overleveringsreisen. |
+| Gammel Roswell-vei | Milemerker, avkjørsler og et stadig mer isolert landskap. | Milemerkene kan brukes til å orientere seg ved feltundersøkelser. |
 
 Suvenirbutikk, vaskeri, kino, fôrbutikk og kirke gir forskjellige fasader, hverdagslyder og mulige observasjoner. Et tegnet interiør åpner ikke automatisk bygget for spilling. Hvilke nye rom som faktisk skal være tilgjengelige avgjøres etter en konkret spillerrolle og fungerende adgang.
 
@@ -395,7 +384,7 @@ Fotolabens oppgave er både håndverk og avsløring. Kamera og reservefilm finne
 
 ### Østfløyens romprogram
 
-**Vedtatt funksjon:** Østfløyen er testlab, delelager, kalibrering/reparasjon og garasje/verksted. Den er tilgjengelig i Freeform og låst i Story, med samme utside. Jeepen skal kunne kjøres inn og losses. Utstyrsfunksjonene fordeles etter hva rommene faktisk brukes til.
+**Vedtatt funksjon:** Østfløyen er testlab, delelager, kalibrering/reparasjon og garasje/verksted. Østfløyen er tilgjengelig i grunnspillet. Jeepen skal kunne kjøres inn og losses. Utstyrsfunksjonene fordeles etter hva rommene faktisk brukes til.
 
 | Rom | Innhold | Spillerens handling |
 | --- | --- | --- |
@@ -481,11 +470,17 @@ Feltkameraet er et filmkamera. Søkerrammen viser det faktiske utsnittet, og bil
 
 Et godt foto kan vise sammenheng, bevegelse, målestokk eller en detalj. Bildet kan også være et minne eller en estetisk belønning. Analyse kan tydeliggjøre det som finnes i originalen, men skal ikke trylle frem lesbare detaljer som ikke ble fanget. Et dårlig print kan lages på nytt fra negativet.
 
-Albumet skal la spilleren se egne bilder. Eventuell kasting i Freeform krever et tydelig bekreftet valg og må ikke ødelegge aktive saker, feltnotater, nødvendige originaler eller opphengte bilder. Story beholder sine nødvendige foto. Å kaste et bilde gir ikke filmeksponeringen tilbake.
+Albumet skal la spilleren se egne bilder. Eventuell kasting i Freeform krever et tydelig bekreftet valg og må ikke ødelegge aktive saker, feltnotater, nødvendige originaler eller opphengte bilder. Å kaste et bilde gir ikke filmeksponeringen tilbake.
 
 **Avtalt første dekoromfang:** Fire faste rammer på kontrollrommets vestvegg i Freeform kan få egne fremkalte bilder. Bildet kan henges opp, flyttes eller tas ned, og valget lagres. Saksoriginalen skal beholde sin identitet selv når en presentasjonskopi brukes som dekor.
 
 **Videre forslag:** Kjøpte eller funne plakater og gjenstander kan gjøre andre rom personlige. De trenger bestemte kilder, plassering, lagring og en håndtering som ikke blokkerer arbeidsflater, dører eller fluktruter. Fri dekorering av alle rom er ikke automatisk del av første omfang.
+
+### Like viktig å høre som å se
+
+Lyd og grafikk har lik prioritet. Når operatøren slår av strømmen, kan vifta gå noen omdreininger til. I stillheten blir skrittene ute ved gjerdet hørbare. Spilleren kan gå til vinduet, følge sporet eller bli ved mottakeren. Et avvik på instrumentet eller et avtrykk i støvet skal også kunne lede en spiller som ikke hører skrittene.
+
+Gi hvert sted en normal lyd spilleren kan lære. La avviket komme fra samme sted og samme hendelse som signalet, lyset og senere funn. En radio som skurrer kan fortelle at noe er nær. Den skal ikke avsløre om det er farlig. Prøv først med bildet skjult, så med lyden av. [Lydregi gjennom måneden](World/AudioDirector/LYDREGI.md) knytter dette til natt 4 og den 47 sekunder lange avreisen.
 
 ### Lydens roller
 
@@ -508,6 +503,8 @@ VHS-/found-footage-uttrykk kan ligge over opplevelsen som en valgt estetikk. Et 
 Kildegrunnlag: [modusplanen](Story/SARO_STORY_FREEFORM.md), [saksløkken](Gameplay/FREEFORM_CASE_LOOP.md), [found-footage-forslaget](Proposals/FOUND_FOOTAGE_FORSLAG.md) og gjeldende UI-, lyd-, album- og dekorbestillinger i [TODO](../Active/TODO.md). Løpende implementerings- og installasjonsstatus føres bare i [STATUS](../Active/STATUS.md).
 
 ## Story: én sammenhengende natt og én avslutning
+
+> **Status: Erstattet som spillmodus.** Dette kapitlet bevarer manusgrunnlaget for tidligere Story og den faste aprilfinalen. Rollen som Reyes og SC01–SC13 hører til det manuset. Dagens grunnspill følger [30-nettersbuen](World/UFOHistorie30/README.md).
 
 **Gjelder:** Story i Unreal. Dette kapitlet samler ønsket spillerreise og løsningslogikk; det er ikke en rapport om implementert, testet eller installert innhold.
 

@@ -32,6 +32,19 @@ class SIGNAL47_API US47SaroSeamTools : public UBlueprintFunctionLibrary
 {
  GENERATED_BODY()
 public:
+#if WITH_EDITOR
+ UFUNCTION(BlueprintCallable, Category="Signal47|Authoring")
+ static FString ReadRenderSection(UStaticMesh* Mesh, int32 Section, TArray<FVector>& Vertices,
+                                  TArray<int32>& Indices, TArray<FVector2D>& UV0);
+
+ UFUNCTION(BlueprintCallable, Category="Signal47|Authoring")
+ static FString ReadRenderBasis(UStaticMesh* Mesh, int32 LodIndex, int32& NumVertices,
+                                int32& ZeroNormal, int32& ZeroTangent, int32& ZeroBinormal, int32& BadTangent);
+
+ // Shift in thousandths of a centimetre. Does not save the asset or touch the original.
+ UFUNCTION(BlueprintCallable, Category="Signal47|Authoring")
+ static FString FitDeskCable(UStaticMesh* Source, UStaticMesh* Variant, int32 Shift, bool bVerifyOnly);
+#endif
  UFUNCTION(BlueprintCallable, Category="Signal47|Authoring")
  static FString Prepare(UStaticMesh* SourceRoad, UStaticMesh* SourceGround, UStaticMesh* Underlay,
                         UStaticMesh* Road, UStaticMesh* Ground, bool bVerifyOnly);

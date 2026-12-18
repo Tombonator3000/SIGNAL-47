@@ -18,7 +18,6 @@ namespace S47Startup
 	bool Blocking();
 	bool Ready();
 	double Elapsed();
-	double SecondsSinceReady();
 	// WINDOWED-CLICK-20261116: Slate grants a mouse capture only while it believes the application is active
 	// (FSlateApplication::ProcessReply). A button clicks on the up only while it holds that capture, so with a stale
 	// «inactive» (SDL/Wayland focus out with three monitors, a window remap after the windowed resize, or the gate's
@@ -28,4 +27,7 @@ namespace S47Startup
 	// One line: window position, size, client size, DPI, application scale, active, viewport capture and lock
 	// mode, the cursor's captor and position. At the title, after the windowed resize and at each test click.
 	void LogPointerState(const TCHAR* Where);
+	// LAG-STARTUP-20261126 (s47.startup.StepLog, log only): one line for a startup step that took at least 50 ms since the last
+	// mark, "S47: startup step <Name> 1.234 s (process 12.34 s)". Game thread; nothing runs differently.
+	void Mark(const TCHAR* Name);
 }

@@ -2,6 +2,15 @@
 #include "S47TripoCreature.h"
 #include "Components/PoseableMeshComponent.h"
 
+bool S47SneakFear::On() { return true; }
+double S47SneakFear::Pace() { return .8; }
+double S47SneakFear::Stride() { return .6; }
+double S47SneakFear::LowCm() { return 6.; }
+double S47SneakFear::Flatten() { return .8; }
+double S47SneakFear::Hands() { return .7; }
+bool S47SneakFear::Look() { return true; }
+bool S47SneakFear::Startle() { return true; }
+
 namespace
 {
  double Ease(double X) { X=FMath::Clamp(X,0.,1.); return X*X*(3.-2.*X); }
@@ -28,6 +37,14 @@ FS47RoswellContacts FS47RoswellMotion::Apply(FS47TripoCreature& R,const FS47Rosw
   Clip.Stand=ES47Clip::Listen;
   // A curious body hurrying along upright is walking, whatever its crouch says; a quiet one sneaks.
   Clip.Move=In.Mode==ES47RoswellMotion::Run?ES47Clip::Run:In.Mode==ES47RoswellMotion::Stalk&&In.SpeedMps<.95?ES47Clip::Sneak:ES47Clip::Walk;
+  // ROSWELL-SNEAK-20261106-09 (S47SneakFear): afraid, as its owner asks; each part as its console variable has it.
+  if (In.Fear>0)
+  {
+   Clip.Fear.Weight=FMath::Clamp(In.Fear,0.,1.); Clip.Fear.Stride=S47SneakFear::Stride(); Clip.Fear.LowCm=S47SneakFear::LowCm();
+   Clip.Fear.Flatten=S47SneakFear::Flatten(); Clip.Fear.Hands=S47SneakFear::Hands();
+   Clip.Fear.StartleAge=In.StartleAge; Clip.Fear.bStartleLamp=In.bStartleLamp; Clip.Fear.bFreeze=In.bFreeze;
+   Clip.Fear.bSnapLook=In.bSnapLook;
+  }
   R.PlayClips(Clip);
   if (R.Contacts.bValid)
   {

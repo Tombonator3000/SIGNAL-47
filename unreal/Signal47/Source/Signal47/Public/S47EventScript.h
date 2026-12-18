@@ -40,6 +40,9 @@ class FS47CameraMoment;
 //            put it a few seconds before the sight, as the warning. Heard on the night's own bed only (FS47Ambience::Hush).
 //   tube     N1110 (PLAY-31-34): tube N (2 or 3) of the control room's ceiling tubes sparks and dies for good in this game (saved, kept through
 //            Continue and a change of area; the working light, tubes 0 and 1, is never touched). Not kept in an F10 run.
+//   cmd      EVENT-VOCAB-20261204: cmd, one world command (S47WorldCmd.h): "<kind>[:<id>] <verb> [duration] [intensity] [seed]",
+//            e.g. "room:control off", "town:lamps pulse", "door:exitDoor lock"; words ({...}) filled. light (town, lamp), show and hide
+//            go through the same dispatcher and keep their names.
 //   camera_snap  N1110: the view snaps toward pos/point and closes in to fov degrees over in seconds, holds hold seconds and eases
 //            back over out (FS47CameraMoment); shake 0 to 1 as it lands; scare: a bought hit with it (soft, hard, braam, swell).
 // Story only (STORY-ON-FREEFORM-01, step 4; Content/Director/Story/beats, S47StoryDirector.h): Freeform's lint (Lint) refuses them,
@@ -57,14 +60,14 @@ class FS47CameraMoment;
 //              screen goes black, the end cards play (SS47Ending: the title, the credits, the 1947 photograph), the Story is marked
 //              completed for the title (FS47SaveStore::MarkStoryCompleted) and the game returns to it (US47Flow::StoryNightEnd)
 // Any beat: "if": conditions that must hold when its time comes (else it is left out); "wait": conditions it waits for, at most
-// "max" seconds (else it is left out). Conditions are the scripted events' (S47Script::CondKinds), and in_saro, area;
+// "max" seconds (else it is left out). Conditions are the scripted events' (S47Script::CondKinds), and in_saro, area, cow_in_view;
 // in the story store also story_flag and no_story_flag ({"if":"story_flag","flag":"<id>"}).
 // Gates (all optional): from_day, to_day, hours [from, to] (clock hours, from > to past midnight), tier (hint, glimpse, full: the
 // least the night's tier must allow at that hour, S47NightTiers), early, areas (the scene's area names), odds (0 to 1, the game's
 // seed, the same each night it is asked), if (conditions). Asked by the night's happenings (FS47Happenings::StartEvent) before the
 // rhythm, never for an F10 start.
 
-enum class ES47Beat : uint8 { Sound, Tone, Printer, Light, Tv, Line, Thought, Toast, Evidence, Map, Prop, Show, Hide, Shake, CameraSnap, Silence, Tube, Flag, Start, Clock, Objective, Scene, Shot, Telex, End, Count };
+enum class ES47Beat : uint8 { Sound, Tone, Printer, Light, Tv, Line, Thought, Toast, Evidence, Map, Prop, Show, Hide, Shake, CameraSnap, Silence, Tube, Flag, Start, Clock, Objective, Scene, Shot, Telex, End, Cmd, Count };
 
 struct FS47Beat
 {
@@ -86,10 +89,11 @@ struct FS47Beat
  int32 Tube=-1;                 // N1110: the tube beat's index into the control room's ceiling tubes (2 to 7)
  int32 Next=0;                  // N1110: or, instead of a tube, how many of the next still-working ones go out (1 to 6): {"beat":"tube","next":2}
  // STORY-ON-FREEFORM-01 (step 4), the story-only beats: flag's id and set; start's script or happening; clock's at_least as the
- // night's hour (8 to 32, FS47StoryDirector::ParseFrom; below zero: not given or not HH:MM).
+ // night's hour (8 to 32, S47EventScript::ParseNightHour; below zero: not given or not HH:MM).
  FString Flag,Script,Happening;
  FString Event; // step 6: start's Freeform Director event (director.json), started for the story (FS47FreeformDirector::StartForStory)
  bool bSet=true;
+ FString Cmd; // EVENT-VOCAB-20261204: the cmd beat's world command, "<kind>[:<id>] <verb> [duration] [intensity] [seed]" (S47WorldCmd.h)
  bool bForce=false; // step 6 (night act): "force": true, start's happening is started for the story (FS47Happenings::StartForStory)
  double AtLeast=-1;
  TArray<FS47ScriptCond> If,Wait;
@@ -123,7 +127,14 @@ struct FS47EventCtx
  TMap<FString,FString> Words;
  TMap<FString,FVector> Points;
  bool bNoSnap=false;          // N1110: a camera_snap beat is left out (the sting too): not the hour for it yet
+ // PHOTO-OWN-20261120 (S47PhotoOwn.h): a camera_snap beat keeps its sting and leaves the view to the player. Set by the runner for the
+ // four photo moments while s47.photo.OwnFind is 1.
+ bool bOwnFind=false;
  bool bKeep=true;             // what it records is kept (an F10 run in a real game keeps nothing)
+ // CALMGATE-20261117 (Tom, d98: "inside SARO: SOMETHING AT THE FENCE. JUST A COW"): the script's place (its areas and its indoors /
+ // outdoors conditions, not its hours nor cow_in_view: PlaceHolds) is asked again before each sound, tone, thought, line and toast;
+ // when it no longer holds (the player went inside between the beats) the run ends there, quietly. FS47Calm's false alarms set it.
+ bool bKeepGates=false;
 };
 
 namespace S47EventScript
@@ -138,14 +149,38 @@ namespace S47EventScript
  // Freeform's: a story-only beat or condition is refused by name (it plays only from the story store).
  SIGNAL47_API TArray<FString> Lint(const FS47EventScript& S,TArray<FString>* Warnings=nullptr);
  // STORY-ON-FREEFORM-01 (step 4): the story store's (FS47StoryDirector): the same checks, the story-only beats and conditions allowed,
- // and the player's text by FS47StoryDirector::LintStory in place of S47Script::LintText.
+ // and the player's text by S47EventScript::LintStoryText in place of S47Script::LintText.
  SIGNAL47_API TArray<FString> LintStory(const FS47EventScript& S,TArray<FString>* Warnings=nullptr);
  SIGNAL47_API bool StoryOnlyBeat(ES47Beat B);
+ // G2-20261119 (from FS47StoryDirector and FS47StoryScene, removed with Story mode): "HH:MM" to the night's hour (8 to 32; before 08:00
+ // counts as after midnight), a story flag's id (1 to MaxFlagIdLen of a-z, 0-9 and _), and the story text's own check (empty when fine).
+ constexpr int32 MaxStoryText=600,MaxFlagIdLen=48;
+ SIGNAL47_API bool ParseNightHour(const FString& Text,double& OutHour);
+ SIGNAL47_API bool ValidFlagId(const FString& Id);
+ SIGNAL47_API TArray<FString> LintStoryText(const FString& Text);
  SIGNAL47_API bool StoryOnlyCond(const FString& If);
  // {word} by the words; unknown ones are left as written.
  SIGNAL47_API FString Fill(const FString& Text,const TMap<FString,FString>& Words);
  // Pure: whether the gates hold. Roll: this game's 0 to 1 for this event and night (odds); Area: the scene's area.
  SIGNAL47_API bool GatesHold(const FS47EventGates& G,const FS47ScriptNow& Now,const FString& Area,double Roll,FString& Why,TFunction<bool(const FS47ScriptCond&)> Extra=nullptr);
+ // CALMGATE-20261117: pure, the gates of the player's place alone: the areas and the "if" conditions (GatesHold asks them last).
+ SIGNAL47_API bool HereHolds(const FS47EventGates& G,const FS47ScriptNow& Now,const FString& Area,FString& Why,TFunction<bool(const FS47ScriptCond&)> Extra=nullptr);
+ // CALMGATE-20261117: pure, the place alone as a started run asks it again: the areas and the indoors / outdoors conditions.
+ SIGNAL47_API bool PlaceHolds(const FS47EventGates& G,const FS47ScriptNow& Now,const FString& Area,FString& Why);
+ // CALMGATE-20261117: pure, whether a run that keeps its gates (FS47EventCtx::bKeepGates) ends before this beat: something heard or
+ // told (sound, tone, thought, line, toast) where its place no longer holds.
+ SIGNAL47_API bool EndsQuietly(ES47Beat Do,bool bKeepGates,bool bPlaceHolds);
+ // CALMGATE-20261117: the condition cow_in_view: a cow of the Alderete herd (S47Herd: in the player's area, not away, not lifted)
+ // within CowViewM metres of the eye with nothing in between. The herd never comes near SARO's yard: in Freeform it grazes the
+ // Alderete pasture (road-local COWS + FS47FarmWorld::HerdOffset: SARO x 15 to 42, z 522 to 559, some 540 m from the building), and
+ // the farm yard's west edge (x 83) is 40 to 70 m from the nearest cows, so 80 m reaches them from the yard and the pasture fence.
+ // The sight line runs from the eye to a metre over her back (above the wire and the posts she leans on, 1.2 to 1.4 m), so the
+ // fence never hides her; a building, the barn or a rise of the ground does. Pure: CowInView, with Clear(From, To) the sight line;
+ // Where: the nearest cow seen (the alarm's sounds come from her).
+ constexpr double CowViewM=80;
+ SIGNAL47_API bool CowInView(const FVector& Eye,const TArray<FVector>& Cows,double MostM,TFunctionRef<bool(const FVector&,const FVector&)> Clear,FVector* Where=nullptr);
+ SIGNAL47_API bool CowInViewNow(US47Main* M,FVector* Where=nullptr);
+ SIGNAL47_API FVector CowSightTarget(const FVector& Cow);
  // The events whose code plays its script, and the words and points each gives (besides clock, day and night).
  SIGNAL47_API const TArray<FString>& Wired();
  SIGNAL47_API const TArray<FString>& WordsOf(const FString& Id);
@@ -212,5 +247,6 @@ private:
  bool Advance(FRun& R,double Dt);
  void Fire(const FS47Beat& B,const FRun& R);
  bool Holds(const TArray<FS47ScriptCond>& Conds) const;
+ bool PlaceHoldsNow(const FS47EventGates& G,FString& Why) const; // CALMGATE-20261117: PlaceHolds, the player's place now
  bool PosOf(const FS47Beat& B,const FRun& R,FVector& Out) const;
 };

@@ -105,8 +105,15 @@ public:
 	void SetCarrier(float Level, float PitchOffset, float StaticLevel);
 	void SignalFrame(float Clarity, float Level); // the time is main.ts's t (US47Main::T)
 	void SignalOff();
-	void StartMotors();
-	void StopMotors();
+	// PT-DISHMOTOR-20261117: the made motor (a 58 Hz saw at 0.16 times Level) is asked for by name: Who's level, the loudest heard,
+	// stopped when nobody wants it (StopMotors(nullptr): a reset, everyone's). MotorScene: the scenes' level, about the generator's
+	// near level (0.032 RMS against its 0.033; at 1 it was 0.0845). MotorWanted and MotorStepWorth are pure (Freeform's SelfTest).
+	static constexpr double MotorScene = 0.38, MotorStep = 0.01;
+	void StartMotors(const TCHAR* Who, double Level = MotorScene);
+	void MotorLevel(const TCHAR* Who, double Level);
+	void StopMotors(const TCHAR* Who = nullptr);
+	static double MotorWanted(const TMap<FString, double>& Want);
+	static bool MotorStepWorth(double From, double To);
 	void Boom(float Strength = 1.f, TSharedPtr<FS47AudioNode> Dest = nullptr, float When = 0.f);
 	void HoldRoomTone(float Level, float Tau = 0.1f);
 	void StartRoomTone();
@@ -117,6 +124,10 @@ public:
 	// ---------- core/Audio.ts by its own names, positions in three.js terms ----------
 	TSharedPtr<FS47AudioContext> Ctx;
 	TSharedPtr<FS47GainNode> Master, SfxBus, Music, Amb, RadioBus; // master, sfx, music, amb, radioBus
+	// INDOOR-QUIET-20261120: the outdoor bus (Dest "outdoor", into sfx through its own low-pass) and thunder's level, both turned down
+	// by the building the listener is in (S47IndoorAudio::Apply)
+	TSharedPtr<FS47GainNode> OutdoorBus, ThunderIndoor;
+	TSharedPtr<FS47BiquadFilterNode> OutdoorLp;
 	TMap<FString, TSharedPtr<FS47AudioBuffer>> Buf;
 	float Volume = 0.8f;
 	bool bReady = false;
@@ -163,7 +174,7 @@ public:
 	void AmRadioThree(TOptional<FVector> At); // amRadio(at | null)
 	bool RadioOn() const { return Am.Out.IsValid(); }
 	FVector AmRadioPosition() const { return Am.At; }
-	void Beep(float Freq = 1200.f, float Dur = 0.08f, float Gain = 0.12f, float When = 0.f, const FString& Type = TEXT("square"));
+	void Beep(float Freq = 1200.f, float Dur = 0.08f, float Gain = 0.12f, float When = 0.f, const FString& Type = TEXT("square"), TSharedPtr<FS47AudioNode> Dest = nullptr); // FIRSTHOUR-20261122: Dest (the truck radio's speaker, RadioIn); unset: the effects bus as before
 	void HoldThunder(float Level);
 	void Thunder(float Strength = 0.6f);
 	void Gasp(float When = 0.f);
@@ -175,11 +186,22 @@ public:
 	TOptional<FS47CallTimeline> PhoneCall(const TArray<FS47PhoneCue>& Lines, float Lead = 0.3f, float Gap = 0.45f);
 	TSharedPtr<FS47AudioBuffer> LineBuffer(const FString& By, const FString& Text) const;
 	void StopPhoneCalls();
-	float Dial(const FString& Number);       // seconds the dialling takes
-	float Ringback(int32 Times, float Start = 0.f); // seconds
+	// NUMBER-CALL-20261117: Dest (default the effects bus) and Made (the oscillators, so that a hang-up can stop them) for a call on the handset
+	float Dial(const FString& Number, float Start = 0.f, TSharedPtr<FS47AudioNode> Dest = nullptr, TArray<TSharedPtr<FS47ScheduledSourceNode>>* Made = nullptr); // seconds the dialling takes (from now, Start included)
+	float Ringback(int32 Times, float Start = 0.f, TSharedPtr<FS47AudioNode> Dest = nullptr, TArray<TSharedPtr<FS47ScheduledSourceNode>>* Made = nullptr); // seconds
 	void Hum(const FString& Key, const FVector& At, float Gain = 0.05f, float Base = 60.f);
 	void StopHums();
 	void HumLevel(float K, float Tau = 0.08f);
+	// EASTWING-SOUND-20261120: one hum's own level (a tube's hum follows its flicker level K; a fridge's compressor cycles), under HumLevel's K.
+	void HumGainTo(const FString& Key, float Gain, float Tau = 0.08f);
+	float HumGainOf(const FString& Key) const { const float* G = HumGain.Find(Key); return G ? *G : -1.f; }
+	// The yard's building (the east wing): how far shut in the listener is (FS47Ambience::SetEnclosure), and the room's own sound: two
+	// small tanks of echoes off the walls on everything the effects bus carries (steps, doors, switches, whatever is in the room),
+	// a short hard one and a longer one, each at its send. Both 0: the open air, as before.
+	void SetEnclosure(float Shut, float Tau = 0.35f);
+	void SetRoomVerb(float Short, float Long, float Tau = 0.25f);
+	float RoomVerbShort() const { return VerbWant[0]; }
+	float RoomVerbLong() const { return VerbWant[1]; }
 	float HumHeld() const { return HumK; }
 	void RelayClack(const FVector& At, bool bThrough);
 	void Contactor(const FVector& At, float Gain = 1.f);
@@ -210,6 +232,86 @@ public:
 	void NightLife(float Dt, const FVector& At, double Clock = 0.0);
 	void Far(const FString& Name, const FVector& At, float Gain, float Rate = 1.f);
 	void DuckAll(float Seconds);
+
+	// ---------- SOUND-SPACE-20261202: space and silence (sound audit, slice A) ----------
+	// s47.audio.PreScareVacuum: the breath before a scare. The effects, the ambience and the music are pulled to VacuumDb (-30 dB)
+	// for Seconds (held to 1.2..2.5 s), then the effects are back at once and Hit is called (it plays the scare into the silence);
+	// the ambience and the music come back slowly after it. Returns the seconds until Hit. Off: no vacuum, Hit at once, 0 returned.
+	// A scare's hit is the caller's (S47EncounterSound, the night's scenes): call this instead of DuckAll, or before the hit.
+	float Vacuum(float Seconds, TFunction<void()> Hit = nullptr);
+	static float VacuumSeconds(float Asked);
+	static constexpr float VacuumDb = -30.f;
+	bool InVacuum() const;
+	// s47.audio.HushIndoors: the safety bed. Room tone (SARO's and each building's, S47RoomTone), the hums (the cabinets, the east
+	// wing's tubes and fridge) pass through SafeAmb / SafeSfx (unity gain while nothing is near). A deep hush of the night
+	// (FS47Ambience::Hush at or under SafetyDeep, the soundscape's "something is near", a visit at the door, the tape's hole) takes
+	// them down with it: indoors the room's hum stops dead, which is the warning. Off: they never move (as before).
+	TSharedPtr<FS47GainNode> SafeAmb, SafeSfx;
+	static constexpr double SafetyDeep = 0.05;
+	static bool SafetyHushWanted(double Secs, double Level, bool bOn);
+	void SafetyHush(double Secs, double Level, double Tau, double BackTau);
+	float SafetyLevel() const { return SafeAmb.IsValid() ? float(SafeAmb->Gain.Value()) : 1.f; }
+	// s47.audio.RoomVerb: each of SARO's rooms (and the farm's barn) its own tail on the same two tanks SetRoomVerb has: the sends,
+	// the tanks' size (delay lengths) and how bright the walls are. The larger of this and the east wing's SetRoomVerb is heard.
+	struct FRoomVerb { float Short = 0.f, Long = 0.f, Size = 1.f, Bright = 1.f; };
+	static FRoomVerb RoomVerbFor(const FString& Room); // "control", "corridor", "toilet", "records", "office", "lab", "motel", "barn", "saro"; else none
+	// (taken once the listener has been in the room RoomDwell seconds; bNow: at once)
+	void SetRoomVerbFor(const FString& Room, float Tau = 0.4f, bool bNow = false);
+	static constexpr double RoomDwell = 0.5, VerbSwapSeconds = 0.3;
+	const FString& RoomVerbRoom() const { return VerbRoomName; }
+	// s47.audio.LowBeepBody: a sine beep under 80 Hz (a heartbeat) gets its 2nd and 3rd harmonics and a short low thump, so small
+	// speakers (a TV, a laptop) carry it. Pure: whether this beep gets the body.
+	static bool BeepBody(float Freq, const FString& Type, bool bOn);
+	// s47.audio.CabSpace: the truck's cab is its own muffled space ("cab", S47Main): placed sounds further than CabNear from the ears
+	// go through the outdoor bus at CabInterior (S47IndoorAudio); what is on or in the truck (a knock on the roof) stays clean.
+	static constexpr double CabInterior = 0.75, CabNear = 3.5;
+	static bool CabMuffles(const FString& InSpace, bool bOn, bool bPlaced, bool bDefaultDest, double DistToEar);
+	// the cab's middle (three-space), set each frame while driving (S47IndoorAudio); unset: the distance is from the ears
+	void SetCabCentre(TOptional<FVector> At) { CabCentre = At; }
+	// the cvars (game thread)
+	static bool HushIndoorsOn();
+	static bool PreScareVacuumOn();
+	static bool RearShadeOn();
+	static bool RoomVerbOn();
+	static bool CabSpaceOn();
+	static bool LowBeepBodyOn();
+	const FString& SpaceNow() const { return Space; }
+	FVector EarAt() const { return Ear; }
+	static bool SpaceSelfTest(TArray<FString>& Lines);
+
+	// ---------- SOUND-MOOD-20261203: walls, dead air, the mix (sound audit items 1, 5, 10; S47Obstruct.cpp) ----------
+	// s47.audio.Obstruct: every placed sound (a panner made by Panner/Spatial, not the outdoor bus) gets a low-pass and a gain after its
+	// panner. Two line traces from the ears to it (straight, and 35 cm higher, over the furniture but under a door's lintel), re-tested every
+	// ObstructRetest seconds, at most ObstructTracesPerTick traces a frame, cached per source: both blocked, it is behind a wall (800 Hz,
+	// -8 dB); one blocked, something is in the way (3.5 kHz, -3 dB); none, open (no filter). Glided, never a click. A door shut has its
+	// collision in the way; an open one has swung out of it. Off: no chain at all (the old graph).
+	struct FObstructLook { float Cut = 24000.f; float Gain = 1.f; };
+	static FObstructLook ObstructFor(int32 RaysBlocked); // 0 open, 1 partly, 2 behind a wall
+	static constexpr int32 ObstructTracesPerTick = 8;
+	static constexpr double ObstructRetest = 0.2, ObstructReach = 40.0, ObstructNear = 1.0, ObstructEndSlack = 0.6, ObstructRise = 0.35, ObstructTau = 0.07;
+	int32 ObstructLive() const { return Obs.Num(); }
+	// s47.audio.DeadAir: the world's beds (ambience, room tone, hums, tubes, the outdoor bus, music; never the radio bus: speech) through two gates
+	// (AirAmb, AirSfx) that a dead air pulls to nothing for Seconds; the player's own steps and breath (the effects bus) stay.
+	// FS47Soundscape plans and asks for it (S47Soundscape.cpp). Off: the gates never move (unity: the old mix).
+	TSharedPtr<FS47GainNode> AirAmb, AirSfx;
+	void DeadAir(double Seconds);
+	void EndDeadAir(double Tau = 0.4);
+	bool InDeadAir() const;
+	static constexpr double DeadAirMin = 6.0, DeadAirMax = 15.0, DeadAirDown = 0.05, DeadAirBack = 1.2;
+	// speech now (a phone call, the truck's radio talking, the radio voice): no dead air, and the mix keeps the ambience under it
+	bool SpeechNow() const;
+	// s47.audio.DynMix: the ambience ducked by loud effects (a sidechain from the levels Sfx and Boom already know) and held a little
+	// under speech. (The master has no compressor; the workshop beds' one, -12 dB 8:1 with a 30 dB knee, hardly acts under 0 dBFS
+	// and is left as it is: the self test shows its curve.)
+	TSharedPtr<FS47GainNode> AmbDuck;
+	static double DuckDbFor(double PeakAtEar); // 0 under DuckFrom, then down to -DuckMost dB
+	static constexpr double DuckFrom = 0.25, DuckMost = 6.0, DuckSpeechDb = -3.0;
+	void DuckAmb(double Db, double Hold);
+	static bool ObstructOn();
+	static bool DeadAirOn();
+	static bool DynMixOn();
+	static bool MoodSelfTest(TArray<FString>& Lines);
+	static bool ShadeCutOk(); // the rear shade's rules (pure)
 	void Shutter(const FString& Dest = FString(), float When = 0.f); // Dest: '' or 'radio'
 	void Shutter(TSharedPtr<FS47AudioNode> Dest, float When = 0.f);
 	void Servo(float Secs, TOptional<FVector> At = {});
@@ -230,6 +332,15 @@ public:
 	bool SoundMixPlaying(const FString& Key) const { return SoundMixes.Contains(Key); }
 	TSharedPtr<FS47AudioBuffer> SoundSource(const FString& Name) const
 	{ const FS47MixAsset* A = SoundBank.Find(Name); return A ? A->Buffer : nullptr; }
+	// NOYT-ALL-20261130 (s47.audio.NoYtAll, default 1): the bank's YouTube-made sources are never loaded or played; CC0/public-domain
+	// clips stand in (hum0, contactor0, nasa_saturn_bizarre), the title tape uses its synthetic fallback and the modem is made in code.
+	static bool NoYtAll();
+	static bool IsYtBankName(const FString& Name);                          // the one table of YouTube-made bank sources
+	static const TArray<FString>& YtBankNames();
+	static void NoYtSubstitute(TMap<FString, FS47MixAsset>& Bank);          // replaces contact/fluorescent_* with CC0 clips (or removes them)
+	static bool NoYtDropsRecipe(const FS47MixRecipe& Recipe, const TMap<FString, FS47MixAsset>& Bank);
+	static void NoYtFixRecipe(FS47MixRecipe& Recipe);
+	static bool NoYtSelfTest(TArray<FString>& Lines);
 	bool PlaySoundMix(const FString& Key, const FString& Recipe, ES47SoundUse Use,
 		TArray<FString>& Errors, TSharedPtr<FS47AudioNode> Destination = nullptr);
 	void SoundMixFrame(const FString& Key, double Clarity, double Interference, double Activity, double T);
@@ -259,7 +370,6 @@ public:
 	void EngineTyres(const FString& Surface, float Speed);       // each frame: rolling noise, gravel crunch, dirt rumble, wind (tyres)
 	void EngineCough(float K);                                   // a misfire's dull pop in the exhaust (cough)
 	void EngineCrank(float Secs);                                // the starter turning the dead engine over (crank)
-	void EngineSolenoid(const TArray<float>& Secs, float K);     // the key on a dead truck: solenoid clicks (solenoid)
 	void EngineRattle(float Speed);                              // a cattle guard under both axles (rattle)
 	void EngineThump(float Speed);                               // a knock against a post or a fence (thump)
 	void EngineStop(float After);                                // the truck's own layers fade and stop (stop)
@@ -294,6 +404,10 @@ private:
 	TSharedPtr<FS47GainNode> TransferWalls;        // quieter when the listener is not in the control room
 	TSharedPtr<FS47BiquadFilterNode> TransferLp;   // and duller
 	bool bTransferHere = false;
+	TSharedPtr<FS47GainNode> TransferSynthOut;                       // NOYT-ALL-20261130: the made modem handshake (no bank recording)
+	TArray<TSharedPtr<FS47ScheduledSourceNode>> TransferSynth;
+	void StartTransferSynth(const TSharedPtr<FS47AudioNode>& Dest, double Seconds);
+	void StopTransferSynth(float Fade);
 	double TransferOutSince = -1;                  // T16-09: when the listener left the control room with the modem on
 	void StepTransferWalls(const FVector& Eye);
 public:
@@ -322,12 +436,53 @@ private:
 	TSharedPtr<FS47SignalVoice> Signal;
 	TSharedPtr<FS47GainNode> RoomTone, ToneHold, ThunderBus;
 	struct FMotor { TSharedPtr<FS47GainNode> Gain; TSharedPtr<FS47OscillatorNode> Osc; } Motor;
+	TMap<FString, double> MotorWant; double MotorNow = -1; void ApplyMotors();
 	struct FAm { FVector At=FVector::ZeroVector; TSharedPtr<FS47GainNode> Out, MusicGain, Hiss; TFunction<void()> Stop; } Am;
 	struct FTv { TSharedPtr<FS47BufferSourceNode> Src; TSharedPtr<FS47GainNode> Gain; } Tv;
 	struct FPhoneSession { TArray<TSharedPtr<FS47ScheduledSourceNode>> Sources; TArray<TSharedPtr<FS47AudioNode>> Nodes; };
 	TSharedPtr<FPhoneSession> PhoneSession;
 	TMap<FString, TSharedPtr<FS47GainNode>> Hums;
 	TMap<FString, float> HumGain;
+	TSharedPtr<FS47GainNode> VerbSend[2]; float VerbWant[2] = { 0.f, 0.f }; // EASTWING-SOUND-20261120
+	// SOUND-SPACE-20261202: the tanks' parts (their size and brightness are the room's), the room's own sends, and what is applied
+	TSharedPtr<FS47DelayNode> VerbDelay[2][4]; TSharedPtr<FS47BiquadFilterNode> VerbLp[2][4]; TSharedPtr<FS47GainNode> VerbFeed[2][4], VerbWet[2][4];
+	double VerbSizeNow = 1.0, VerbBrightNow = 1.0, VerbPendingSince = 0.0; bool bVerbSwapping = false; FString VerbPendingRoom;
+	void VerbShapeWanted(double& Size, double& Bright) const;
+	void FinishVerbSwap();
+	float VerbRoom[2] = { 0.f, 0.f }, VerbApplied[2] = { 0.f, 0.f }; FRoomVerb VerbShape; FString VerbRoomName;
+	void BuildVerb();
+	void ApplyVerb(float Tau);
+	FVector Ear = FVector::ZeroVector;
+	TOptional<FVector> CabCentre;
+	double VacuumUntil = -1.0; uint32 VacuumSerial = 0;
+	TArray<TFunction<void()>> VacuumHits;   // the hits waiting for the vacuum's end
+	bool bSilenced = false; double DuckUntil = -1.0; // what Silence and DuckAll hold the buses at (a vacuum's end goes back to it)
+	double BusWant(int32 Bus) const;         // 0 effects, 1 ambience, 2 music
+	void EndVacuum(uint32 Serial);
+	int8 BeepBodyTest = -1; // the self test's override of s47.audio.LowBeepBody (-1: the cvar)
+	// SOUND-MOOD-20261203 (S47Obstruct.cpp): the placed sounds' wall chains, and how they are tested
+	struct FObs
+	{
+		TWeakPtr<FS47PannerNode> P; TWeakPtr<FS47BiquadFilterNode> Lp; TWeakPtr<FS47GainNode> G;
+		FVector At = FVector::ZeroVector; double Next = 0.0; int8 Rays = 0;
+	};
+	TArray<FObs> Obs;
+	int32 ObsCursor = 0, ObsBudget = ObstructTracesPerTick;
+	double ObsClock = 0.0;
+	int8 ObstructTest = -1;                                             // the self test's override of s47.audio.Obstruct
+	TFunction<int32(const FVector& Ear, const FVector& At)> ObstructProbe; // the self test's walls (unset: the world's traces)
+	int32 ProbeRays(const FVector& At);                                 // 0..2 rays blocked; -1 not tested (no world, too near or far)
+	void AttachObstruct(const TSharedRef<FS47PannerNode>& P, const FVector& At, TSharedPtr<FS47AudioNode>& Dest);
+	void ApplyObstruct(FObs& O, int32 Rays, bool bNow);
+	void StepObstruct(double Dt);
+	double DeadUntil = -1.0, AmbDuckUntil = -1.0, AmbDuckDb = 0.0, SpeechDuckIn = 0.0;
+	struct FPeak { TWeakPtr<FS47AudioBuffer> Buf; float Peak = 0.f; };
+	TMap<const FS47AudioBuffer*, FPeak> PeakOf; // (checked against the weak pointer: an address reused is measured again)
+	float BufferPeak(const TSharedPtr<FS47AudioBuffer>& B);
+	void DuckForSfx(const TSharedPtr<FS47AudioBuffer>& B, const FS47Sound& O);
+	friend class FS47EastWingSound;
+	friend class FS47FreeformInWorldTest; // Inspect the live Freeform graph without changing the mix.
+	friend struct FS47IndoorAudioTestAccess; // INDOOR-QUIET-20261120: its self test sounds an offline audio (S47IndoorAudio.cpp)
 	TMap<FString, TArray<TSharedPtr<FS47OscillatorNode>>> HumSources;
 	TArray<double> ThunderEnds; // FREE-SFX-20261117: when the recorded rolls sounding now end (at most two at once)
 	TMap<FString, TSharedPtr<FS47BufferSourceNode>> HumRecorded; // FREE-SFX-20261117: Hum's recorded fallback (Raw/night/hum0)

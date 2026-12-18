@@ -51,6 +51,15 @@ namespace S47Theme
 	SIGNAL47_API FSlateFontInfo Type(float Px, float Spacing = 0.f);  // Special Elite
 	SIGNAL47_API FSlateFontInfo Hand(float Px, float Spacing = 0.f);  // Reenie Beanie
 
+	// ---------- the game's shown title (TOM-0112-20261201, Tom 1 Dec: «Tittelen blir signal/47 SARO») ----------
+	// SIGNAL / 47: SARO where the title is one line of words; where the logo is drawn as words, SARO is a line of its own under it.
+	// s47.ui.TitleSaro 0: SIGNAL / 47 alone, as before. Only what the player reads: the project, module, files and saves keep their names.
+	SIGNAL47_API bool TitleSaro();
+	SIGNAL47_API FString GameTitleWith(bool bSaro);   // "SIGNAL / 47: SARO" or "SIGNAL / 47"
+	SIGNAL47_API FString GameTitle();                 // GameTitleWith(TitleSaro())
+	SIGNAL47_API FString TitleSubWith(bool bSaro);    // "SARO" or empty
+	SIGNAL47_API FString TitleSub();                  // TitleSubWith(TitleSaro())
+
 	// ---------- brushes and painting ----------
 	SIGNAL47_API const FSlateBrush* White();
 	// a box: fill, a line round it (width in Slate units), rounded corners; kept for the session
@@ -148,7 +157,7 @@ namespace S47Theme
 class SIGNAL47_API SS47MenuItem : public SCompoundWidget
 {
 public:
-	SLATE_BEGIN_ARGS(SS47MenuItem) : _Px(42.f), _MetaPx(22.f), _Spacing(2.f), _Pad(FMargin(18, 4)), _bArrow(false), _Selected(false), _Usable(true) {}
+	SLATE_BEGIN_ARGS(SS47MenuItem) : _Px(42.f), _MetaPx(22.f), _Spacing(2.f), _Pad(FMargin(18, 4)), _bArrow(false), _bSlim(false), _Selected(false), _Usable(true) {}
 		SLATE_ARGUMENT(FString, Label)
 		SLATE_ATTRIBUTE(FString, Meta)
 		SLATE_ARGUMENT(float, Px)
@@ -156,6 +165,7 @@ public:
 		SLATE_ARGUMENT(float, Spacing)
 		SLATE_ARGUMENT(FMargin, Pad)              // mockup pixels, inside the 3 px rule
 		SLATE_ARGUMENT(bool, bArrow)
+		SLATE_ARGUMENT(bool, bSlim)               // MENU-V2-20261127: selected is a thin rule, a small triangle and warm words (no band); Pad.Left makes room
 		SLATE_ARGUMENT(TOptional<FLinearColor>, Color) // at rest (unset: paper at .82)
 		SLATE_ATTRIBUTE(bool, Selected)
 		SLATE_ATTRIBUTE(bool, Usable)
@@ -171,7 +181,7 @@ public:
 private:
 	TAttribute<bool> Selected, Usable;
 	TFunction<void()> OnHover, OnClick;
-	bool bArrow = false, bPressed = false;
+	bool bArrow = false, bPressed = false, bSlim = false;
 	TSharedPtr<STextBlock> LabelText;
 };
 
@@ -214,12 +224,19 @@ namespace S47Theme
 	// .scan: the tape's lines and faint UI-time wear over menus (HitTestInvisible)
 	// Shared live picture/accessibility choices; no world clock or audio is touched.
 	SIGNAL47_API void SetTapeComfort(float Strength, bool bStill);
-	SIGNAL47_API TSharedRef<SWidget> Scanlines(float Alpha = 0.18f);
+	SIGNAL47_API TSharedRef<SWidget> Scanlines(float Alpha = 0.18f, bool bWear = true);
+	// MENU-V2-20261127: true when the tape may move (its wear strength above 0 and still pictures off)
+	SIGNAL47_API bool TapeMoves();
 	// .frame: the terminal's panel, with its shadow; the content inside
 	SIGNAL47_API TSharedRef<SWidget> Frame(TSharedRef<SWidget> Content);
 	// A menu that is the UI's modal keeps the keys: closing the one before it gives the focus back to
 	// the game's viewport (FInputModeGameOnly) after the new one has taken it. Called from its Tick.
+	// PT160 (playtest d160: pause -> LOAD -> Esc back to the pause menu, and then Esc, Enter and the pad's B did nothing): the test is
+	// the keyboard's own Slate user (the one keys and the pad's keys are sent to), not "any user": a virtual user (a screen's) still
+	// held the menu while the keyboard's focus had gone to the viewport, so the menu never took it back.
 	SIGNAL47_API void KeepFocus(const TSharedRef<SWidget>& Menu);
+	// true when the keyboard's Slate user has its focus on Root or on something inside it (the keys go there)
+	SIGNAL47_API bool HoldsKeys(const TSharedRef<SWidget>& Root);
 	// a scroll box's bar: a thin amber thumb, no track
 	SIGNAL47_API const struct FScrollBarStyle* ScrollStyle();
 	// CSS cursor: grab / grabbing. Linux and Windows load Slate's grab hands from the engine's

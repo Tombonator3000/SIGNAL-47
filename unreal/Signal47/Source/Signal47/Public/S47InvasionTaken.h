@@ -84,6 +84,7 @@ private:
  float ViewFov=1.f;
  bool bLayer=false, bUnderHud=false;
  TFunction<bool(double, double&, double&, float&)> PrevLayer;
+ const void* PrevLayerOwner=nullptr; // GLANCE-20261130: AS47Walker::ViewLayerOwner, given back with the layer
  FVector Feet=FVector::ZeroVector;
  TUniquePtr<FS47UfoPresentation> Craft;
  TSharedPtr<SWidget> Screen;

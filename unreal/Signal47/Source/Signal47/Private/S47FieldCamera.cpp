@@ -13,6 +13,7 @@
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "S47CameraKit.h"
 #include "S47Canvas.h"
+#include "S47Cryptid.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47HUD.h"
@@ -25,6 +26,7 @@
 #include "SS47Widgets.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FieldCamera, Log, All);
+namespace S47FieldCameraCryptid { void OneLess(const US47FieldCamera& Cam, UWorld* World, TArray<FColor>& Px, int32 W, int32 H); } // CRYPTID-QUIET-20261203 (end of file)
 
 // ---------- Photo ----------
 
@@ -236,16 +238,18 @@ bool US47FieldCamera::Render(int32 RW, int32 RH, TArray<FColor>& Out, bool bFlas
 	UMaterialParameterCollection* Env = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Web/Base/MPC_Web.MPC_Web"));
 	UMaterialParameterCollectionInstance* E = Env ? World->GetParameterCollectionInstance(Env) : nullptr;
 	float ToneK = 1.75f, Vhs = 0.f;
+	const bool bNightGlass = M && M->IsFreeform() && M->Freeform && M->Freeform->HasKit(TEXT("night_camera"))
+		&& (FMath::Fmod(M->Freeform->Clock(), 86400.0) >= 19 * 3600.0 || FMath::Fmod(M->Freeform->Clock(), 86400.0) < 6 * 3600.0);
 	if (E)
 	{
 		E->GetScalarParameterValue(TEXT("ToneK"), ToneK);
 		E->GetScalarParameterValue(TEXT("Vhs"), Vhs);
 		// M7 (Tom, 9 November): the image intensifier on the lens (FS47Openings "night_camera") sees far more in the dark; by day it is off
-		const bool bNightGlass = M && M->IsFreeform() && M->Freeform && M->Freeform->HasKit(TEXT("night_camera"))
-			&& (FMath::Fmod(M->Freeform->Clock(), 86400.0) >= 19 * 3600.0 || FMath::Fmod(M->Freeform->Clock(), 86400.0) < 6 * 3600.0);
 		E->SetScalarParameterValue(TEXT("ToneK"), ToneK * (bNightGlass ? 3.6f : 1.9f)); // long exposure: the film sees more than the eye
 		E->SetScalarParameterValue(TEXT("Vhs"), 0.f);
 	}
+	C->PostProcessSettings.bOverride_AutoExposureBias = true;
+	C->PostProcessSettings.AutoExposureBias = (M && M->Web ? M->Web->CurrentAutoExposureEV() : 0.8f) + FMath::Log2(bNightGlass ? 3.6f : 1.9f);
 	// (CaptureScene sends the world's pending updates first: the echo shown, the exposure raised)
 	if (OnExposure) OnExposure(true);
 	// CAMERA-UPGRADES-20261116: the flash, for this one exposure: a point light just ahead of the lens, at full strength
@@ -255,6 +259,7 @@ bool US47FieldCamera::Render(int32 RW, int32 RH, TArray<FColor>& Out, bool bFlas
 		Fl->SetWorldLocation(PhotoLoc + PhotoRot.Vector() * 40.);
 		Fl->SetIntensity(float(S47CameraKit::FlashCandela)); Fl->SetVisibility(true);
 	}
+	{ extern bool S47CloudsQualityOn(); if (S47CloudsQualityOn()) C->bCameraCutThisFrame = true; } // CLOUD-DOTS-20261203: no old cloud history in the frame
 	C->CaptureScene();
 	if (Fl) FlashScreen = 1; // (dies away on screen in StepFlash)
 	if (OnExposure) OnExposure(false);
@@ -282,6 +287,7 @@ bool US47FieldCamera::Expose(const FS47ExposeOptions& O, TArray<FColor>& OutPrin
 		Raw.Init(FColor(0, 0, 0, 255), PHOTO_W * PHOTO_H);
 	}
 	if (O.Post) O.Post(Raw, PHOTO_W, PHOTO_H);
+	S47FieldCameraCryptid::OneLess(*this, M && M->Web ? M->Web->GetWorld() : nullptr, Raw, PHOTO_W, PHOTO_H); // CRYPTID-QUIET-20261203
 	MakePrint(Raw, O.Caption, O.Time, O.Seed, OutPrint);
 	return bOk;
 }
@@ -317,6 +323,7 @@ FS47Snap US47FieldCamera::Snap(const FS47SnapOptions& O)
 		if (!bOk || S.Px.Num() != S.W * S.H) S.Px.Init(FColor(0, 0, 0, 255), S.W * S.H);
 		if (O.Post) O.Post(S.Px, S.W, S.H);
 	}
+	{ UWorld* const CryWorld = M && M->Web ? M->Web->GetWorld() : nullptr; S47FieldCameraCryptid::OneLess(*this, CryWorld, S.Px, S.W, S.H); S47FieldCameraCryptid::OneLess(*this, CryWorld, S.Neg, S.NegW, S.NegH); } // CRYPTID-QUIET-20261203
 	S.Mean = FilmLook(S.Px, S.W, S.H, O.Seed);
 	return S;
 }
@@ -624,4 +631,48 @@ bool US47FieldCamera::SelfTest(TArray<FString>& Lines)
 		Check(F->InFrame(FVector(9.5, 9.0, -42), 0.22, 0.78, 0.23, 0.78) && !F->InFrame(FVector(9.5, 9.0, -42), 0.36, 0.62, 0.30, 0.65), TEXT("inFrame with Unity's y from the bottom"));
 	}
 	return bOk;
+}
+
+// CRYPTID-QUIET-20261203 (S47Cryptid, TOTAL-PAKKE 7.4 point 5 and 8 item 10): the photograph's one less. Where a cryptid's body stands in the
+// frame (S47Cryptid::Bodies, the lens's own projection) the film took nothing: a black, unexposed patch a little wider than the figure, soft
+// and a touch uneven at the edge as a fault in the film is, under the film look's grain (and in the negative, so the enlarger finds it too).
+// The frame's number and its data back are as they are. s47.cryptid.Quiet 0, or nothing of theirs out: nothing.
+namespace S47FieldCameraCryptid
+{
+	// a body the frame blacks out: near enough, in front of the lens, and the lens sees its chest (a figure behind a wall or a hill leaves
+	// the wall as it is)
+	bool Patched(const US47FieldCamera& Cam, UWorld* World, const FVector& Foot, FS47Projection& Low, FS47Projection& High)
+	{
+		const FVector Lens = S47Three::ToThree(Cam.PhotoLoc);
+		if (FVector::Distance(Foot, Lens) > S47Cryptid::PhotoM) return false;
+		Low = Cam.Project(Foot); High = Cam.Project(Foot + FVector(0, 1.9, 0));
+		if (!Low.bFront || !High.bFront) return false;
+		return S47Cryptid::LensSees(World, Cam.PhotoLoc, S47Three::ToUE(Foot + FVector(0, 1.2, 0)));
+	}
+	void OneLess(const US47FieldCamera& Cam, UWorld* World, TArray<FColor>& Px, int32 W, int32 H)
+	{
+		if (W <= 0 || H <= 0 || Px.Num() != W * H || !S47Cryptid::On()) return;
+		TArray<FVector> Feet;
+		if (S47Cryptid::Bodies(Feet) <= 0) return;
+		for (const FVector& Foot : Feet)
+		{
+			FS47Projection Low, High;
+			if (!Patched(Cam, World, Foot, Low, High)) continue;
+			S47Cryptid::Gap(Px, W, H, (Low.U + High.U) * 0.5, High.V, Low.V, uint32(FMath::RoundToInt(Foot.X * 7.0 + Foot.Z * 13.0)) ^ 0x4f4e454cu);
+		}
+	}
+}
+// HIVE-NEXT-20261203 (S47Cryptid.h): the frame's patch over a subject: it is not photographed (no claim, no night's tag, no grade)
+bool S47Cryptid::PhotoHides(const US47FieldCamera& Cam, UWorld* World, const FVector& Subject)
+{
+	if (!On()) return false;
+	TArray<FVector> Feet;
+	if (Bodies(Feet) <= 0) return false;
+	for (const FVector& Foot : Feet)
+	{
+		if (!Covers(Foot, Subject)) continue;
+		FS47Projection Low, High;
+		if (S47FieldCameraCryptid::Patched(Cam, World, Foot, Low, High)) return true;
+	}
+	return false;
 }

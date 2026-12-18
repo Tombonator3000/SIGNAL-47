@@ -19,6 +19,9 @@
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 
+// Shared with the two receivers and ambience in S47Main.cpp.
+namespace S47CountyAudio { FName Zone(const US47Main* Main); }
+
 namespace S47Score
 {
 	const TMap<FString, FS47ScoreTrack> TRACKS = {
@@ -128,7 +131,7 @@ namespace S47Score
 	};
 	bool MediaPresent(const FString& WebName)
 	{
-		return IFileManager::Get().FileExists(*(FPaths::ProjectContentDir() / TEXT("Audio/Raw/media") / FPaths::ChangeExtension(WebName, TEXT("wav"))));
+		return !FS47MediaSource::Resolve(WebName).IsEmpty(); // AUDIO-SIZE-20261119: the Ogg or the WAVE
 	}
 	FString MediaOr(const FString& WebName, const FString& Fallback) { return MediaPresent(WebName) ? WebName : Fallback; }
 }
@@ -186,8 +189,6 @@ void FS47Score::SetStems(bool bOn, double InTension)
 	// (with the stems switched off while a piece plays as stems, all of them come back in: it is the mix again)
 	if (Stems && !bPaused) Stems->Step(bStemsOn ? Tension : 0.);
 }
-
-int32 FS47Score::StemsPlaying() const { return Stems.IsValid() ? Stems->Num() : 0; }
 
 FString FS47Score::PlayingFile() const
 {
@@ -328,8 +329,16 @@ void FS47Score::Update(double Dt, const FString& InWant, bool bHeld)
 		if (M && M->Audio)
 		{
 			for (const TCHAR* Key : { TEXT("nasa_earth_chorus"), TEXT("nasa_cassini_jupiter"), TEXT("space_nebula") })
-				Cosmic->AddReference(M->Audio->SoundSource(Key));
+				Cosmic->AddReference(M->Audio->SoundSource(Key), Key);
 		}
+	}
+	// COSMIC-MIX2-20261126: the far astronaut voice (s47.audio.CosmicMix2; absent clips: the mix without it), read once per node and
+	// outside the render lock (LoadVoices reads and decodes first, then hands the buffers over under its own batch); also when the
+	// console variable is turned on later.
+	if (Cosmic && !Cosmic->VoicesTried() && FS47CosmicAmbient::Mix2On())
+	{
+		const int32 Voices = Cosmic->LoadVoices();
+		UE_LOG(LogTemp, Display, TEXT("S47: score: cosmic mix2, %d astronaut radio clips"), Voices);
 	}
 	// D76-RECEIVER (Tom, d76: "musikken skal ikke kuttes helt ved mottaker-PC-en"): the texture was held silent whenever the
 	// receiver's monitor was on; in Freeform it now takes the same duck as the score there (Story's monitor still holds it all).
@@ -408,6 +417,9 @@ void FS47Score::Update(double Dt, const FString& InWant, bool bHeld)
 	Begin(Next, Pick(Next), bUrgent ? 2.0 : 4.0);
 }
 
+// TOMTEST-20261125: Intro Drive on the radio only (S47Score.h)
+bool S47Score::IntroDriveRadioOnly() { return true; }
+
 // Score.pick: not the one just played, and the one heard longest ago.
 FString FS47Score::Pick(const FString& Cue) const
 {
@@ -420,7 +432,7 @@ FString FS47Score::Pick(const FString& Cue) const
 	if (!Found || Found->IsEmpty()) return FString();
 	// MUSIC-20261113: an optional piece is in the pool only while its file is there
 	TArray<FString> List;
-	for (const FString& K : *Found) if (Present(K)) List.Add(K);
+	for (const FString& K : *Found) if (Present(K) && !(K == S47Score::IntroDriveId && S47Score::IntroDriveRadioOnly())) List.Add(K);
 	if (List.IsEmpty()) return FString();
 	// MUSIC-SNEAK: the piece for the moment rather than the oldest: something near, or holding one's breath
 	if (Cue == S47Score::SneakCue)
@@ -437,7 +449,9 @@ FString FS47Score::Pick(const FString& Cue) const
 		TArray<FString> Fit = List;
 		const double Clock = M && M->IsFreeform() && M->Freeform ? M->Freeform->Clock() : -1;
 		const double Hour = HourNow ? HourNow() : Clock >= 0 ? FMath::Fmod(Clock, 86400.) / 3600. : -1;
-		const bool bMotel = AtMotelNow ? AtMotelNow() : M && M->World && M->Player && M->World->Area == TEXT("saro") && M->World->AtMotel(M->Player->Pos);
+		const FName County = S47CountyAudio::Zone(M);
+		const bool bMotel = AtMotelNow ? AtMotelNow() : !County.IsNone() ? County == TEXT("motel")
+			: M && M->World && M->Player && M->World->Area == TEXT("saro") && M->World->AtMotel(M->Player->Pos);
 		FitPool(Fit, Cue, AfterNight(), Hour, bMotel, FMath::FRand());
 		if (!Fit.IsEmpty()) List = MoveTemp(Fit);
 	}
@@ -686,7 +700,6 @@ FString FS47Score::MusicWant() const
 {
 	if (!M || !M->World) return FString();
 	const bool Free = M->IsFreeform();
-	if (!Free && M->Story && M->Story->ChapterKey == TEXT("ch6")) return FString();
 	const FVector P = M->Player ? M->Player->Pos : FVector::ZeroVector;
 	const double Clock = Free && M->Freeform ? M->Freeform->Clock() : M->Story ? M->Story->Clock() : 0;
 	const double Hour = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400, 86400.0) / 3600;
@@ -698,16 +711,19 @@ FString FS47Score::MusicWant() const
 	const bool bToilet = S47SaroToilet::MusicNear(M);
 	const bool bHeard = bHeardSet || bToilet;
 	const double Low = LowNow ? LowNow() : M->Player ? M->Player->Sneak() : 0.;
-	const bool bAtMotel = M->World->Area == TEXT("saro") && M->World->AtMotel(P);
-	if ((Low >= .5 || bToilet) && SneakPlace(M->World->bDriving, M->World->Area, M->Space, bAtMotel, Hour, bHeard) && (Present(S47Score::SneakStill) || Present(S47Score::SneakNear) || Present(S47Score::SneakBreath)))
+	const FName County = S47CountyAudio::Zone(M);
+	const FString Area = County.IsNone() ? M->World->Area : County.ToString();
+	const bool bAtMotel = County.IsNone() ? Area == TEXT("saro") && M->World->AtMotel(P) : County == TEXT("motel");
+	if ((Low >= .5 || bToilet) && SneakPlace(M->World->bDriving, Area, M->Space, bAtMotel, Hour, bHeard) && (Present(S47Score::SneakStill) || Present(S47Score::SneakNear) || Present(S47Score::SneakBreath)))
 		return S47Score::SneakCue;
 	if (bHeardSet) return RequestedMood;
 	if (M->World->bDriving) return TEXT("drive");
-	if (M->World->Area == TEXT("station01")) return TEXT("tension");
-	if (M->World->Area == TEXT("room6")) return TEXT("motel");
+	if (Area == TEXT("station01")) return TEXT("tension");
+	if (Area == TEXT("room6")) return TEXT("motel");
 	if (bAtMotel) return TEXT("motel");
 	// The town keeps its own musical identity, also during Freeform mornings.
-	if (M->World->Area == TEXT("diner")) return M->World->RoadStopAt(P) ? TEXT("eerie") : TEXT("town");
+	if (County == TEXT("stop") && M->Space == TEXT("yard")) return TEXT("eerie");
+	if (Area == TEXT("diner")) return County.IsNone() && M->World->RoadStopAt(P) ? TEXT("eerie") : TEXT("town");
 	if (Hour >= 5 && Hour < 12) return TEXT("dawn");
 	return M->Space == TEXT("yard") ? TEXT("night") : TEXT("eerie");
 }
@@ -780,8 +796,10 @@ bool FS47Score::MusicHeld() const
 	// The processor owns this listening space. TAPE A keeps SARO quiet after its answer,
 	// including Continue; its canonical night fact is already saved by Story/Flow.
 	// The motel shares the SARO area, and driving has its own score: neither is held here.
-	const bool bSaroListening = M->World && M->World->Area == TEXT("saro") && !M->World->bDriving
-		&& !(M->Player && M->World->AtMotel(M->Player->Pos));
+	const FName County = S47CountyAudio::Zone(M);
+	const bool bSaroListening = M->World && !M->World->bDriving && (County.IsNone()
+		? M->World->Area == TEXT("saro") && !(M->Player && M->World->AtMotel(M->Player->Pos))
+		: County == TEXT("saro"));
 	const bool bDecoderHeld = Game && bSaroListening && ((!Free && Game->Night().bTapeA)
 		|| (Game->Decoder && (Game->Decoder->Playing() || Game->Decoder->Answering())));
 	const bool bFreeformListening = Free && M->Freeform && M->Freeform->AudioPlaying();
@@ -797,7 +815,7 @@ bool FS47Score::MusicHeld() const
 		|| On(Held.TruckBRacing) || On(Held.MorningBusy));
 	return bDecoderHeld || bFreeformListening || bTakenHeld || bReferenceListening || bStoryHeld
 		|| (!Free && M->Audio && M->Audio->ReceiverMonitorOn())
-		|| (M->Audio && M->Audio->RadioOn() && M->Space != TEXT("yard")) || M->bRadioHeard
+		|| ((County.IsNone() || bSaroListening) && M->Audio && M->Audio->RadioOn() && M->Space != TEXT("yard")) || M->bRadioHeard
 		|| (M->Audio && M->Audio->Night && M->Audio->Night->Breathing().IsSet());
 }
 
@@ -1195,15 +1213,15 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 	}
 	// Optional content-backed checks use the real imported recording through the context, with
 	// half a second rendered in total. Import-free self tests keep the checks above unchanged.
-	const FString MediaPath = FPaths::ProjectContentDir() / TEXT("Audio/Raw/media/music/neon.wav");
+	const FString MediaPath = FS47MediaSource::Resolve(TEXT("music/neon.mp3")); // AUDIO-SIZE-20261119: the Ogg or the WAVE
 	{
 		// (which of the optional sets runs on this machine, said once: a run without the private recordings passes on fewer checks)
-		const bool bNeon = IFileManager::Get().FileExists(*MediaPath);
-		const bool bOld = bNeon && IFileManager::Get().FileExists(*(FPaths::ProjectContentDir() / TEXT("Audio/Raw/media/music/the_old_ones.wav")));
+		const bool bNeon = !MediaPath.IsEmpty();
+		const bool bOld = bNeon && !FS47MediaSource::Resolve(TEXT("music/the_old_ones.mp3")).IsEmpty();
 		Lines.Add(FString::Printf(TEXT("INFO score: recording checks run here: %s"),
 			bOld ? TEXT("neon.wav and the two-deck set with the_old_ones.wav") : bNeon ? TEXT("neon.wav only (no the_old_ones.wav)") : TEXT("none (no neon.wav)")));
 	}
-	if (IFileManager::Get().FileExists(*MediaPath))
+	if (!MediaPath.IsEmpty())
 	{
 		const TSharedRef<FS47AudioContext> MediaCtx = FS47AudioContext::Make();
 		FS47Score Recorded(nullptr, MediaCtx, MediaCtx->Destination);
@@ -1237,8 +1255,8 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 			Check(Replacement.IsValid() && Replacement != Old && Recorded.El == Replacement && Recorded.Playing == TEXT("drive") && !Recorded.bFading && Recorded.Rest == 6, TEXT("a stale fade cannot stop the replacement piece or replace its quiet"));
 		}
 		// Actual two-deck streaming, not just a gain estimate. Optional when music is imported.
-		const FString ActionPath = FPaths::ProjectContentDir() / TEXT("Audio/Raw/media/music/the_old_ones.wav");
-		if (IFileManager::Get().FileExists(*ActionPath) && Recorded.El && Recorded.Gain)
+		const FString ActionPath = FS47MediaSource::Resolve(TEXT("music/the_old_ones.mp3"));
+		if (!ActionPath.IsEmpty() && Recorded.El && Recorded.Gain)
 		{
 			Recorded.Gain->Gain.CancelScheduledValues(MediaCtx->CurrentTime()); Recorded.Gain->Gain.SetValue(0.36);
 			Recorded.Start(TEXT("action"), TEXT("oldOnes"));

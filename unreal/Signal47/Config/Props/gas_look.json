@@ -16,18 +16,149 @@
  "priority": 10,
  "material": "/Game/Signal47/Look/M_StationLook.M_StationLook",
  "exterior": {
-  "_doc": "The forecourt's own, much milder grade: a sphere round the canopy (centre: town metres from the station's pivot; radius_m) with a wide blend (blend_m) so no edge is ever seen; priority one under the shop's box, above the global volume. bloom is not overridden here. Off unless enabled.",
+  "_doc": "The forecourt's own, much milder grade: a sphere round the canopy (centre: town metres from the station's pivot; radius_m) with a blend (blend_m); priority one under the shop's box, above the global volume. bloom is not overridden here. Off unless enabled. LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja»): drawn at last with s47.look.PPForecourt 1 (its sphere given a query-only body that answers no channel; 0: as before, never drawn since UE 5.8). Looked at again now that it draws: the warm gain and the lifted black (about 12 of 255) follow Tom's target_exterior and stay; sky_keep added (M_StationLook's SkyKeep, as the shop's: without it the lifted black and the warm gain would grey and yellow the star sky); radius_m 42 -> 24 and blend_m 28 -> 8 (out to 70 m it graded 1420 AM across the street and the sheriff's office; 32 m keeps it on the forecourt and the road); vignette 0.32 -> 0.2 (it swung the frame's corners as one drove through).",
   "enabled": true,
   "centre": [6.4, 0.0, -9.9],
-  "radius_m": 42,
-  "blend_m": 28,
+  "radius_m": 24,
+  "blend_m": 8,
   "saturation": 0.88,
   "contrast": 0.94,
   "gain": [1.0, 0.94, 0.82],
   "offset_shadows": [0.008, 0.008, 0.007],
   "gain_highlights": [0.95, 0.95, 0.95],
   "grain": 0.25,
-  "vignette": 0.32,
+  "vignette": 0.2,
+  "sky_keep": 1000,
   "material": "/Game/Signal47/Look/M_StationLook.M_StationLook"
+ },
+ "exposure": {
+  "_doc": "GAS-EXPOSURE-20261123 (GAS-STATION-LIFT-01: the room overexposed against Tom's targets, ~/scratch-bm/refs/gas-station-20261111/tom-target-20261111): the shop brought down by its own light, not the camera. The game's exposure is left as it is (a bias in the shop's volume would dim the star sky seen through the window with the room; FILMLOOK_OPPSKRIFT: a room too bright is fixed with its lamps). lamps: the ceiling tubes' lumens (town.json gasInsideTubes' lamps in the shop's room shining down) times this; tube_colour: the colour they shine (the file's [1, 0.88, 0.64] was more orange than the tubes' own glow; the targets' tubes are near white, the warmth is in the tiles and the panelling); glow: the tubes' own emissive (all of gasInsideTubes, the bay's too, one material); cooler: the back wall cooler's glow (the station model's M_CoolerLit) and its lamp. The bay's lamps, the storefront's spill on the pavement and every outside light keep their values. s47.look.GasExposure 0..1 (0: the shop exactly as before) and .Lamps, .Colour, .Glow 0..1 each. Read when the station is built; every key optional (the code's defaults are these).",
+  "lamps": 0.6,
+  "tube_colour": [1.0, 0.94, 0.78],
+  "glow": 0.4,
+  "cooler": 0.62
+ },
+ "cool": {
+  "_doc": "GAS-COOL-20261123 (GAS-STATION-LIFT-02: d184's tubes and ceiling still warm yellow-orange against Tom's targets, the ceiling by the tubes blown, the before and after pictures nearly alike). Two findings: the camera's exposure is manual and fixed (no eye adaptation brightens the room back); and the shop's grade above has never drawn in UE 5.8 (a bounded volume whose box has no collision is never found by the engine: d184's shop pictures hold pure 0 and 255, which this grade cannot write). s47.look.GasCool 0..1 (0: exactly as d184) and .Light, .Grade 0..1 each. tube_colour: the colour every ceiling tube of gasInsideTubes shines (the shop's and the bay's; the cooler and the storefront's spill keep theirs): cool white fluorescent as daylight film sees it, near white with the mercury green; the exposure block's lumens stay. glow_tint: per channel over the tubes' own glow (town.json's emissive_tint [1, 0.94, 0.74] times this is about [0.92, 1.0, 0.96]). The rest is the shop's grade, drawn through the look material on the shop's box (now given a query-only body that answers no channel): the room's own fixed exposure trim after the tone pass (gain, warm in the mids as daylight film under tubes and old paint; gain_highlights, a neutral shoulder: white about 210 of 255, nothing blown), lifted blacks, less colour and contrast, a little grain and vignette. Fitted on d184's two pictures against the two targets (their middle and 95th percentile within a few units). sky_keep: M_StationLook's SkyKeep (over 0.5 leaves the sky dome exactly as it came in; large so the sky is kept across the box's whole soft edge, where Unreal blends the parameters from the material's 0). No exposure bias: it would dim the star sky through the window. Read when the station is built; every key optional (the code's defaults are these).",
+  "tube_colour": [0.96, 0.99, 0.91],
+  "glow_tint": [0.92, 1.064, 1.297],
+  "saturation": 0.94,
+  "contrast": 1.07,
+  "gamma": [0.94, 0.95, 0.96],
+  "gain": [0.95, 0.94, 0.92],
+  "offset_shadows": [0.020, 0.019, 0.018],
+  "gain_highlights": [0.90, 0.90, 0.90],
+  "grain": 0.35,
+  "grain_size": 1.5,
+  "vignette": 0.15,
+  "sky_keep": 1000
+ },
+ "photo": {
+  "shop": {
+   "_doc": "PHOTO-20261207 L-01, L-02, L-05, L-09 (S47StationLook FPhoto): the shop's own lights toward a real 1986 night photograph. tube_glow: the tubes' own emissive over exposure.glow (PHOTO-R3: 0.4 x 7.5 = 3.0 of town.json's, legal up to 6.0 of it, i.e. tube_glow up to 15, under s47.look.GasPhoto.TubeGlow; without it the old guard, exposure.glow 1 or under; the bay's two tubes share the material, falloff.tube_gi keeps their glow out of Lumen's bounce); halo_share, halo_size_m, halo_step_m: M_WebGlow halos along each ceiling tube of the shop (share of the tubes' emissive as drawn, width, spacing; the game's tonemapper draws no bloom); ceiling_cd, ceiling_reach_m: a shadowless point 30 cm under each tube lighting the ceiling round it. fixtures: each ceiling tube of the shop a tube-sized source (long side long_scale of town.json's, at least long_min_cm, never over it; short side at most short_cm), barn degrees, lumens a factor (a tighter source lights less of the room); tints: lamp index in town.json gasInsideTubes to a factor over the colour drawn (green stays on top, red and blue within .08). spill.gain: the storefront's two lamps on the pavement, shining the tubes' colour. cooler: the cooler's glow and lamp over exposure.cooler (0.62 x 1.6 = 0.99). Each drawn at s47.look.GasPhoto times .TubeGlow, .Fixtures, .Spill, .Cooler; 0: exactly d312. Read when the station is built; every key optional (the code's defaults are these).",
+   "tube_glow": 7.5,
+   "halo_share": 0.025,
+   "halo_size_m": 0.3,
+   "halo_step_m": 0.6,
+   "ceiling_cd": 0.25,
+   "ceiling_reach_m": 0.9,
+   "fixtures": {
+    "long_scale": 0.5,
+    "long_min_cm": 120,
+    "short_cm": 16,
+    "barn": 60,
+    "lumens": 1.3,
+    "tints": { "2": [1.0, 0.972, 1.012], "5": [0.985, 1.0, 0.97] }
+   },
+   "spill": { "gain": 0.30 },
+   "cooler": 1.0,
+   "falloff": {
+    "_doc": "PHOTO-R3 (round 3, s47.look.GasPhoto.Falloff; 0: exactly round 2): the room too evenly bright against the 1986 photo. reach_scale: each shop ceiling tube's attenuation radius times this (town.json's 5.5 to 7.5 m filled the 9.6 x 11.6 m room; shorter: pools under the tubes, darker far walls and corners), never under 1.5 m nor over the file's; reach_m: lamp index (town.json gasInsideTubes) to metres, over reach_scale; indirect: the shop tubes' and the cooler lamp's Lumen bounce (IndirectLightingIntensity) times this (the even fill on the walls); barn_length_cm: the shop tubes' barn doors' depth (S47Props' 10 cm; deeper cuts the grazing light on the walls and the upper wall); cooler_reach_scale: the cooler's lamp (3.3 x 1.7 m, shining across the room) reaches this of its 5.5 m; tube_gi: false takes gasInsideTubes out of Lumen's scene, so the tubes' raised emissive (tube_glow) lights nothing by bounce and the bay's two tubes, which share the material, light the bay no more than before.",
+    "reach_scale": 0.75,
+    "reach_m": {},
+    "indirect": 0.55,
+    "barn_length_cm": 25,
+    "cooler_reach_scale": 0.62,
+    "tube_gi": false
+   },
+   "grade": {
+    "_doc": "PHOTO-R3 (s47.look.GasPhoto.Grade; 0: the cool grade exactly): the shop's drawn grade (cool) with its contrast and gamma times these; gamma under 1 darkens the mids (walls) and leaves white and black. Self-test through FS47Look86::Shade: black at least 5/255, white at most 235/255 and neutral, no warmer than the cool grade's white. 1.02 / 0.90: black 7 6 5, white 227 225 220, 18% grey 46 -> 38.",
+    "contrast": 1.02,
+    "gamma": 0.95
+   },
+   "specular": {
+    "_doc": "PHOTO-R3 (s47.look.GasPhoto.Specular; 0: 1 each, as before): the lights' own SpecularScale: tubes for the shop's ceiling tubes and their ceiling spots, cooler for the cooler's lamp. Against the blown highlight on the waxed floor (kjoel); the floor's own F0 is photo.surfaces.floor.specular.",
+    "tubes": 0.45,
+    "cooler": 0.35
+   }
+  },
+  "exterior": {
+   "_doc": "LOOK-PLAN L-04 and L-07 (S47StationExterior): the forecourt and the roadside sign as a 1986 night photograph. s47.look.GasPhoto (master) times .Canopy / .Neon, 0..1; 0: exactly as d312. canopy (town.json gasCanopyTubes, lamps in file order: 0 main tube, 1 shop-side strip, 2 soft fill over the whole canopy, 3 shop-side fill): colour the light's colour at 1 (warm white instead of sodium [1, .68, .36]); keep_luminance: lumens times luma(file colour)/luma(colour) so it is not simply brighter; gains per lamp over the file's lumens; barn and barn_length per lamp (degrees, cm; -1 keeps the file's); haze_scale: each lamp's own volumetric scattering times this (global fog and fog pockets untouched); glow_tint: the tubes' glow per channel over town.json's emissive_tint. neon (town.json gasSignFaces): face_gain and face_reach_m for its two face lights; canopy_side_reach_m (PHOTO-R3): the face light shining toward the canopy reaches no further (at 7 m its red took the canopy's near end fascia, 3.5 m away; under 3.4 m it stops short); red and blue: two faint unshadowed washes under GAS and DIESEL, facing down the pole (at: the sign model's three metres; size m; lumens; reach_m; colour); flutter_depth: the DIESEL tube's occasional faint stutter; panel_glow and panel_tint: the price board's backlight dimmed and yellowed. Read when the forecourt's props are first seen; every key optional (the code's defaults are these values).",
+   "canopy": {
+    "colour": [1.0, 0.88, 0.7],
+    "keep_luminance": true,
+    "gains": [1.8, 0.28, 0.45, 0.25],
+    "barn": [60, -1, -1, 70],
+    "barn_length": [50, -1, -1, 30],
+    "haze_scale": 0.5,
+    "glow_tint": [1.0, 1.107, 1.333]
+   },
+   "neon": {
+    "face_gain": 2.5,
+    "face_reach_m": 7,
+    "canopy_side_reach_m": 3.0,
+    "red": {
+     "at": [1.456, 6.6, -22.907],
+     "size": [0.5, 2.2],
+     "lumens": 35,
+     "reach_m": 4,
+     "colour": [1.0, 0.2, 0.12]
+    },
+    "blue": {
+     "at": [1.456, 6.1, -22.907],
+     "size": [0.5, 2.2],
+     "lumens": 35,
+     "reach_m": 4,
+     "colour": [0.04, 0.24, 1.0]
+    },
+    "flutter_depth": 0.35,
+    "panel_glow": 0.55,
+    "panel_tint": [1.0, 0.92, 0.7]
+   }
+  },
+  "surfaces": {
+   "_doc": "GAS-PHOTO-20261207 L-03 and L-06 (S47StationSurfaces): the shop's surfaces on the station model by its imported glTF materials' parameters (MI_Default_Opaque_DS: BaseColorFactor, RoughnessFactor, NormalScale, <Map>Texture_OffsetScale). Each value is a factor over the imported one: tint per channel over BaseColorFactor, roughness over RoughnessFactor (under 1: sheen), normal_scale over NormalScale, uv_scale over the texture transform's scale (over 1: finer grain), specular over SpecularFactor (PHOTO-R3, KHR_materials_specular in M_Default; under 1 a lower F0, against the blown floor highlight; the log says whether the slot has it). slot: the material's name without M_. floor (M_Vinyl): s47.look.GasPhoto.Floor; wood (panel M_WoodPanel, top M_WoodTop), laminate (M_Laminate), ceiling (M_Ceiling): s47.look.GasPhoto.Surfaces, the uv_scale alone under s47.look.GasPhoto.Surfaces.Grain; all times s47.look.GasPhoto. 0: the imported material on the slot, exactly d312. Read once when the station is first seen; every key optional (the code's defaults are these).",
+   "floor": {
+    "slot": "Vinyl",
+    "tint": [0.7, 0.72, 0.64],
+    "roughness": 0.56,
+    "normal_scale": 1.6,
+    "specular": 0.48
+   },
+   "wood": {
+    "panel": {
+     "slot": "WoodPanel",
+     "tint": [0.84, 0.88, 0.95],
+     "roughness": 0.58,
+     "uv_scale": 1.6
+    },
+    "top": {
+     "slot": "WoodTop",
+     "tint": [0.86, 0.9, 0.96],
+     "roughness": 0.85,
+     "uv_scale": 2.0
+    }
+   },
+   "laminate": {
+    "slot": "Laminate",
+    "tint": [0.97, 0.96, 0.93],
+    "roughness": 0.7
+   },
+   "ceiling": {
+    "slot": "Ceiling",
+    "tint": [0.92, 0.89, 0.80],
+    "normal_scale": 2.0
+   }
+  }
  }
 }

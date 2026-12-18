@@ -4,8 +4,11 @@
 #include "S47Audio.h"
 
 #include "Sound/SoundBase.h"
+#include "HAL/IConsoleManager.h"
 
 #include "S47Ambience.h"
+#include "S47Cryptid.h"
+#include "S47DogReal.h"
 #include "S47SignalVoice.h"
 #include "S47UiSound.h"
 
@@ -13,6 +16,20 @@ namespace
 {
 	using FBatch = FS47AudioContext::FBatch;
 	constexpr double Pi = 3.14159265358979323846;
+
+	// SOUND-SPACE-20261202 (sound audit slice A): space and silence. Each 1 by default; 0 is the old behaviour.
+	TAutoConsoleVariable<int32> CvHushIndoors(TEXT("s47.audio.HushIndoors"), 1,
+		TEXT("SOUND-SPACE-20261202: 1 (default) a deep hush of the night (something near, a visit, the tape's hole) also stops the room tone, the hums, the fridge and the tubes: indoors the safety bed goes dead. 0: only the desert outside hushes (as before)."));
+	TAutoConsoleVariable<int32> CvPreScareVacuum(TEXT("s47.audio.PreScareVacuum"), 1,
+		TEXT("SOUND-SPACE-20261202: 1 (default) US47Audio::Vacuum pulls effects, ambience and music to -30 dB for 1.2-2.5 s and fires the scare into the silence. 0: no vacuum, the hit at once (as before)."));
+	TAutoConsoleVariable<int32> CvRearShade(TEXT("s47.audio.RearShade"), 1,
+		TEXT("SOUND-SPACE-20261202: 1 (default) placed sounds behind the listener are low-passed toward 2.5 kHz, and the air takes the top off far ones. 0: the plain equal-power panner (as before)."));
+	TAutoConsoleVariable<int32> CvRoomVerb(TEXT("s47.audio.RoomVerb"), 1,
+		TEXT("SOUND-SPACE-20261202: 1 (default) each SARO room (control room, corridor, tiled toilet, records, office, photo lab) and the farm's barn has its own echo. 0: only the east wing has one (as before)."));
+	TAutoConsoleVariable<int32> CvCabSpace(TEXT("s47.audio.CabSpace"), 1,
+		TEXT("SOUND-SPACE-20261202: 1 (default) the truck's cab is its own muffled space: sounds placed outside it come through the body, dull; a knock on the roof stays clean. 0: the cab is the photo lab's space (as before)."));
+	TAutoConsoleVariable<int32> CvLowBeepBody(TEXT("s47.audio.LowBeepBody"), 1,
+		TEXT("SOUND-SPACE-20261202: 1 (default) a sine beep under 80 Hz (the heartbeat) gets its 2nd and 3rd harmonics and a short low thump, so TV and laptop speakers carry it. 0: the bare sine (as before)."));
 
 	/** A bought sound's level against the one it stands in for, at the same call: the files are cut
 	 *  to match, but a click that would clip at the old level, or a crackle, is raised here. */
@@ -37,6 +54,8 @@ namespace
 			{ TEXT("dirt"), { Five(TEXT("Gravel")), 0.16f, 0.88f, 3800.f } },
 			{ TEXT("wood"), { Five(TEXT("Wood")), 0.17f, 1.0f, 5000.f } },
 			{ TEXT("carpet"), { Five(TEXT("Carpet")), 0.15f, 0.95f, 2200.f } },
+			// EASTWING-SOUND-20261120: the test lab's sheet vinyl over the slab: the concrete takes, softer and duller (no click of grit)
+			{ TEXT("vinyl"), { Five(TEXT("Concrete")), 0.12f, 1.02f, 2600.f } },
 		};
 		const FSteps* S = M.Find(Surface);
 		return S ? *S : M[TEXT("concrete")];
@@ -54,6 +73,13 @@ namespace
 	}
 }
 
+bool US47Audio::HushIndoorsOn() { return CvHushIndoors.GetValueOnGameThread() != 0; }
+bool US47Audio::PreScareVacuumOn() { return CvPreScareVacuum.GetValueOnGameThread() != 0; }
+bool US47Audio::RearShadeOn() { return CvRearShade.GetValueOnGameThread() != 0; }
+bool US47Audio::RoomVerbOn() { return CvRoomVerb.GetValueOnGameThread() != 0; }
+bool US47Audio::CabSpaceOn() { return CvCabSpace.GetValueOnGameThread() != 0; }
+bool US47Audio::LowBeepBodyOn() { return CvLowBeepBody.GetValueOnGameThread() != 0; }
+
 bool US47Audio::BoughtSfx() const
 {
 	for (const TPair<FString, TSharedPtr<FS47AudioBuffer>>& B : Buf) if (B.Key.StartsWith(TEXT("lic:"))) return true;
@@ -69,12 +95,13 @@ TSharedPtr<FS47AudioBuffer> US47Audio::CharacterBuffer(const FString& Voice, con
 }
 
 void US47Audio::SetVolume(float V) { Volume = V; if (Master.IsValid()) Master->Gain.SetValue(V); }
-void US47Audio::SetMusic(float V) { MusicLevel = V; if (Music.IsValid()) Music->Gain.SetValue(V); }
+void US47Audio::SetMusic(float V) { MusicLevel = V; if (Music.IsValid() && !InVacuum()) Music->Gain.SetValue(V); } // (in a vacuum: taken at its end)
 void US47Audio::SetRadio(float V) { RadioLevel = V; if (RadioBus.IsValid()) RadioBus->Gain.SetValue(V); }
 
 void US47Audio::Listener(const FVector& P, const FVector& F, const FVector& U)
 {
 	if (!Ctx.IsValid() || !Ctx->Listener.IsValid()) return;
+	Ear = P; // SOUND-SPACE-20261202: where the ears are (the cab's own sounds are the ones near them)
 	FBatch Batch(*Ctx);
 	FS47AudioListener& L = *Ctx->Listener;
 	const double T = Ctx->CurrentTime();
@@ -88,13 +115,18 @@ TSharedRef<FS47PannerNode> US47Audio::Panner(const FVector& Pos, double Ref, TSh
 	auto P = Ctx->CreatePanner();
 	P->PanningModel = TEXT("equalpower"); P->DistanceModel = ES47DistanceModel::Inverse; P->RefDistance = Ref; P->RolloffFactor = 1.2; P->MaxDistance = 60;
 	P->SetPosition(Pos.X, Pos.Y, Pos.Z);
-	P->Connect(Node(Dest, SfxBus));
+	TSharedPtr<FS47AudioNode> To = Node(Dest, SfxBus);
+	// SOUND-MOOD-20261203 (s47.audio.Obstruct): a wall between the ears and it; not the outdoor bus (the building already muffles that)
+	if ((ObstructTest >= 0 ? ObstructTest != 0 : ObstructOn()) && To.Get() != static_cast<FS47AudioNode*>(OutdoorBus.Get())) AttachObstruct(P, Pos, To);
+	P->Connect(To);
 	return P;
 }
 
 FS47Play US47Audio::Sfx(const FString& Name, const FS47Sound& O)
 {
 	TSharedPtr<FS47AudioBuffer> B = Buf.FindRef(Name);
+	// DOG-REAL-20261123: dog0 and dog1 are real recordings (s47.audio.DogReal 0: the old synthesised pair)
+	if (Name.Len() == 4 && Name.StartsWith(TEXT("dog"))) if (TSharedPtr<FS47AudioBuffer> Real = S47DogReal::For(Buf, Name)) B = Real;
 	// FREE-SFX-20261117: metalTap, which no index has (it fell silent), is a recorded tap on metal (Raw/night/metaltap<n>, Freesound 364785, CC0)
 	if (!B.IsValid() && Name == TEXT("metalTap")) B = FS47Ambience::NightClip(TEXT("metaltap"));
 	// and a night:<prefix> name (Recorded) resolves on its own, also from a tape saved before a load (FS47Tape replays the names it heard);
@@ -115,8 +147,15 @@ FS47Play US47Audio::Sfx(const FString& Name, const FS47Sound& O)
 	if (O.Lp > 0.f) { Filter = Ctx->CreateBiquadFilter(); Filter->SetType(TEXT("lowpass")); Filter->Frequency.SetValue(O.Lp); Src->Connect(Filter); Filter->Connect(G); }
 	else Src->Connect(G);
 	const TSharedPtr<FS47AudioNode> Dest = Node(O.DestNode, BusNamed(O.Dest));
-	G->Connect(Dest.IsValid() ? Dest : O.At ? TSharedPtr<FS47AudioNode>(Panner(*O.At)) : TSharedPtr<FS47AudioNode>(SfxBus));
+	// INDOOR-QUIET-20261120: an outdoor sound with a place keeps its place, through the outdoor bus
+	if (O.At && Dest.IsValid() && !O.DestNode.IsValid() && O.Dest == TEXT("outdoor")) G->Connect(Panner(*O.At, 1.2, Dest));
+	// SOUND-SPACE-20261202 (s47.audio.CabSpace): in the cab a sound placed outside it is heard through the body (the outdoor bus at
+	// the cab's interior); what is on the truck itself, near the ears (a knock on the roof), stays clean
+	// (measured from the cab's middle when the truck is known, so the bonnet and the bed are the truck's own; else from the ears)
+	else if (OutdoorBus.IsValid() && CabMuffles(Space, CabSpaceOn(), O.At.IsSet(), !Dest.IsValid(), O.At ? FVector::Dist(*O.At, CabCentre.Get(Ear)) : 0.0)) G->Connect(Panner(*O.At, 1.2, OutdoorBus));
+	else G->Connect(Dest.IsValid() ? Dest : O.At ? TSharedPtr<FS47AudioNode>(Panner(*O.At)) : TSharedPtr<FS47AudioNode>(SfxBus));
 	Src->Start(Ctx->CurrentTime() + O.When, O.From, O.Dur ? *O.Dur : -1.0);
+	if (DynMixOn()) DuckForSfx(B, O); // SOUND-MOOD-20261203: a loud effect takes the ambience down under it
 	return { Src, G, Filter };
 }
 
@@ -198,7 +237,7 @@ void US47Audio::StartRoomTone()
 	if (!Ctx.IsValid() || RoomTone.IsValid()) return;
 	FBatch Batch(*Ctx);
 	auto G = Ctx->CreateGain(); G->Gain.SetValue(0.0);
-	ToneHold = Ctx->CreateGain(); G->Connect(ToneHold); ToneHold->Connect(Amb);
+	ToneHold = Ctx->CreateGain(); G->Connect(ToneHold); ToneHold->Connect(Node(SafeAmb, Amb)); // (SOUND-SPACE-20261202: the safety bed)
 	auto N = NoiseSrc(true); auto Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(420);
 	auto Ng = Ctx->CreateGain(); Ng->Gain.SetValue(0.22); N->Connect(Lp); Lp->Connect(Ng); Ng->Connect(G); N->Start();
 	auto HumO = Ctx->CreateOscillator(); HumO->Frequency.SetValue(60); auto Hg = Ctx->CreateGain(); Hg->Gain.SetValue(0.035); HumO->Connect(Hg); Hg->Connect(G); HumO->Start();
@@ -261,7 +300,7 @@ TSharedPtr<FS47AudioNode> US47Audio::Spatial(const FVector& At, float Ref, TShar
 {
 	if (!Ctx.IsValid()) return nullptr;
 	FBatch Batch(*Ctx);
-	return Panner(At, Ref, Dest);
+	return Panner(At, Ref, Node(Dest, AirSfx)); // (SOUND-MOOD-20261203: a placed bed, through the dead air's gate)
 }
 
 // ---------- the radio on the filing cabinets ----------
@@ -353,7 +392,7 @@ void US47Audio::SetCarrier(float Level, float PitchOffset, float StaticLevel)
 	Carrier.Stat->Gain.SetTargetAtTime(StaticLevel, T, 0.08);
 }
 
-void US47Audio::Beep(float Freq, float Dur, float Gain, float When, const FString& Type)
+void US47Audio::Beep(float Freq, float Dur, float Gain, float When, const FString& Type, TSharedPtr<FS47AudioNode> Dest)
 {
 	if (!Ctx.IsValid()) return;
 	FBatch Batch(*Ctx);
@@ -361,7 +400,25 @@ void US47Audio::Beep(float Freq, float Dur, float Gain, float When, const FStrin
 	auto O = Ctx->CreateOscillator(); O->SetType(Type); O->Frequency.SetValue(Freq);
 	auto G = Ctx->CreateGain(); G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(Gain, T + 0.005); G->Gain.SetValueAtTime(Gain, T + Dur); G->Gain.LinearRampToValueAtTime(0, T + Dur + 0.02);
 	auto Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(3000);
-	O->Connect(Lp); Lp->Connect(G); G->Connect(SfxBus); O->Start(T); O->Stop(T + Dur + 0.05);
+	O->Connect(Lp); Lp->Connect(G); G->Connect(Node(Dest, SfxBus)); O->Start(T); O->Stop(T + Dur + 0.05); // FIRSTHOUR-20261122: Dest, else the effects bus
+	if (!BeepBody(Freq, Type, BeepBodyTest >= 0 ? BeepBodyTest > 0 : LowBeepBodyOn())) return;
+	// SOUND-SPACE-20261202 (s47.audio.LowBeepBody): a heartbeat at 46 Hz is below what a TV or a laptop can play. Its 2nd and 3rd
+	// harmonics under the same envelope (the ear hears the missing fundamental from them) and a short low-passed thump of noise
+	// at its start (the chest's knock), so it is heard on any speaker and still felt on a big one.
+	for (const TPair<double, double>& H : { TPair<double, double>(2.0, 0.55), TPair<double, double>(3.0, 0.32) })
+	{
+		auto Ho = Ctx->CreateOscillator(); Ho->Frequency.SetValue(Freq * H.Key);
+		auto Hg = Ctx->CreateGain(); Hg->Gain.SetValue(H.Value);
+		Ho->Connect(Hg); Hg->Connect(Lp); Ho->Start(T); Ho->Stop(T + Dur + 0.05);
+	}
+	auto N = NoiseSrc(true, false); auto Nl = Ctx->CreateBiquadFilter(); Nl->SetType(TEXT("lowpass")); Nl->Frequency.SetValue(320);
+	auto Ng = Ctx->CreateGain(); Ng->Gain.SetValueAtTime(0, T); Ng->Gain.LinearRampToValueAtTime(Gain * 1.4, T + 0.004); Ng->Gain.ExponentialRampToValueAtTime(FMath::Max(1e-4f, Gain * 0.002f), T + FMath::Min(0.11, Dur + 0.04));
+	N->Connect(Nl); Nl->Connect(Ng); Ng->Connect(Node(Dest, SfxBus)); N->Start(T, FMath::FRand() * 2.0); N->Stop(T + Dur + 0.12);
+}
+
+bool US47Audio::BeepBody(float Freq, const FString& Type, bool bOn)
+{
+	return bOn && FMath::IsFinite(Freq) && Freq > 0.f && Freq < 80.f && (Type.IsEmpty() || Type == TEXT("sine"));
 }
 
 void US47Audio::Boom(float Strength, TSharedPtr<FS47AudioNode> Dest, float When)
@@ -370,6 +427,7 @@ void US47Audio::Boom(float Strength, TSharedPtr<FS47AudioNode> Dest, float When)
 	FBatch Batch(*Ctx);
 	const double T = Ctx->CurrentTime() + When;
 	const TSharedPtr<FS47AudioNode> Out = Node(Dest, SfxBus);
+	if (DynMixOn() && !Dest.IsValid()) DuckAmb(DuckDbFor(0.5 * FMath::Clamp(Strength, 0.f, 2.f)), 1.6 + When); // SOUND-MOOD-20261203
 	auto O = Ctx->CreateOscillator(); O->SetType(TEXT("sine"));
 	O->Frequency.SetValueAtTime(70, T); O->Frequency.ExponentialRampToValueAtTime(24, T + 1.6);
 	auto G = Ctx->CreateGain(); G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(0.9 * Strength, T + 0.02); G->Gain.ExponentialRampToValueAtTime(0.001, T + 2.6);
@@ -397,7 +455,7 @@ void US47Audio::Thunder(float Strength)
 	if (!Ctx.IsValid()) return;
 	FBatch Batch(*Ctx);
 	const double T = Ctx->CurrentTime();
-	if (!ThunderBus.IsValid()) { ThunderBus = Ctx->CreateGain(); ThunderBus->Connect(Amb); }
+	if (!ThunderBus.IsValid()) { ThunderBus = Ctx->CreateGain(); ThunderBus->Connect(ThunderIndoor.IsValid() ? ThunderIndoor : Amb); } // INDOOR-QUIET-20261120: faint indoors
 	const TSharedPtr<FS47GainNode> Bus = ThunderBus;
 	// FREE-SFX-20261117: distant rolling thunder, recorded (Freesound 572443, CC0: Raw/night/thunder<n>), no louder than the made rolls
 	ThunderEnds.RemoveAll([T](double End) { return End <= T; });
@@ -497,29 +555,68 @@ double US47Audio::FutureCall()
 	return 4.3;
 }
 
-void US47Audio::StartMotors()
+// PT-DISHMOTOR-20261117: one made motor, many who want it (Freeform's equipment, the big night, the first day, the work, Story, the
+// array's return): each asks its own level, the voice plays the loudest asked, and it stops only when nobody wants it.
+double US47Audio::MotorWanted(const TMap<FString, double>& Want)
 {
-	if (!Ctx.IsValid() || Motor.Osc.IsValid()) return;
-	FBatch Batch(*Ctx);
-	auto Osc = Ctx->CreateOscillator(); Osc->SetType(TEXT("sawtooth")); Osc->Frequency.SetValue(46);
-	auto Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(240);
-	auto Gain = Ctx->CreateGain(); Gain->Gain.SetValue(0);
-	Osc->Connect(Lp); Lp->Connect(Gain); Gain->Connect(Amb); Osc->Start();
-	const double T = Ctx->CurrentTime();
-	Gain->Gain.SetTargetAtTime(0.16, T, 0.8);
-	Osc->Frequency.SetTargetAtTime(58, T, 2);
-	Motor = { Gain, Osc };
+	double L = 0;
+	for (const TPair<FString, double>& W : Want) L = FMath::Max(L, W.Value);
+	return L;
 }
 
-void US47Audio::StopMotors()
+bool US47Audio::MotorStepWorth(double From, double To) { return From < 0 || FMath::Abs(To - From) > MotorStep; }
+
+void US47Audio::StartMotors(const TCHAR* Who, double Level)
 {
-	if (!Motor.Osc.IsValid() || !Ctx.IsValid()) return;
+	if (!Who) return;
+	MotorWant.Add(Who, FMath::IsFinite(Level) ? FMath::Clamp(Level, 0.0, 1.0) : 0.0);
+	ApplyMotors();
+}
+
+void US47Audio::MotorLevel(const TCHAR* Who, double Level)
+{
+	if (!Who || !MotorWant.Contains(Who) || !FMath::IsFinite(Level)) return;
+	MotorWant[Who] = FMath::Clamp(Level, 0.0, 1.0);
+	ApplyMotors();
+}
+
+void US47Audio::StopMotors(const TCHAR* Who)
+{
+	if (Who) MotorWant.Remove(Who); else MotorWant.Reset(); // unset: a reset, everyone's
+	ApplyMotors();
+}
+
+void US47Audio::ApplyMotors()
+{
+	if (!Ctx.IsValid()) return;
+	if (MotorWant.IsEmpty())
+	{
+		if (!Motor.Osc.IsValid()) return;
+		FBatch Batch(*Ctx);
+		const double T = Ctx->CurrentTime();
+		Motor.Gain->Gain.SetTargetAtTime(0, T, 0.6);
+		Motor.Osc->Frequency.SetTargetAtTime(30, T, 0.8);
+		Motor.Osc->Stop(T + 4);
+		Motor = FMotor(); MotorNow = -1;
+		return;
+	}
+	const double L = MotorWanted(MotorWant);
 	FBatch Batch(*Ctx);
 	const double T = Ctx->CurrentTime();
-	Motor.Gain->Gain.SetTargetAtTime(0, T, 0.6);
-	Motor.Osc->Frequency.SetTargetAtTime(30, T, 0.8);
-	Motor.Osc->Stop(T + 4);
-	Motor = FMotor();
+	if (!Motor.Osc.IsValid())
+	{
+		auto Osc = Ctx->CreateOscillator(); Osc->SetType(TEXT("sawtooth")); Osc->Frequency.SetValue(46);
+		auto Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(240);
+		auto Gain = Ctx->CreateGain(); Gain->Gain.SetValue(0);
+		Osc->Connect(Lp); Lp->Connect(Gain); Gain->Connect(Amb); Osc->Start();
+		Gain->Gain.SetTargetAtTime(0.16 * L, T, 0.8);
+		Osc->Frequency.SetTargetAtTime(58, T, 2);
+		Motor = { Gain, Osc }; MotorNow = L;
+		return;
+	}
+	if (!MotorStepWorth(MotorNow, L)) return; // only a change worth hearing is scheduled
+	Motor.Gain->Gain.SetTargetAtTime(0.16 * L, T, 0.25);
+	MotorNow = L;
 }
 
 // An ordinary phone call on the handset: line hiss for `secs`, a click at each end.
@@ -622,13 +719,14 @@ void US47Audio::StopPhoneCalls()
 }
 
 // Touch-tone dialling. Returns how long it takes.
-float US47Audio::Dial(const FString& Number)
+float US47Audio::Dial(const FString& Number, float Start, TSharedPtr<FS47AudioNode> Dest, TArray<TSharedPtr<FS47ScheduledSourceNode>>* Made)
 {
-	if (!Ctx.IsValid()) return 1.5f;
+	if (!Ctx.IsValid()) return Start + 1.5f;
 	FBatch Batch(*Ctx);
 	static const int32 Rows[] = { 697, 770, 852, 941 }, Cols[] = { 1209, 1336, 1477 };
 	const FString Keys = TEXT("123456789*0#");
-	double When = 0.25;
+	const TSharedPtr<FS47AudioNode> Out = Node(Dest, SfxBus);
+	double When = Start + 0.25;
 	for (const TCHAR Ch : Number)
 	{
 		int32 K = INDEX_NONE;
@@ -639,7 +737,8 @@ float US47Audio::Dial(const FString& Number)
 			auto O = Ctx->CreateOscillator(); O->Frequency.SetValue(F);
 			auto G = Ctx->CreateGain();
 			G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(0.05, T + 0.01); G->Gain.SetValueAtTime(0.05, T + 0.09); G->Gain.LinearRampToValueAtTime(0, T + 0.1);
-			O->Connect(G); G->Connect(SfxBus); O->Start(T); O->Stop(T + 0.12);
+			O->Connect(G); G->Connect(Out); O->Start(T); O->Stop(T + 0.12);
+			if (Made) Made->Add(O);
 		}
 		When += 0.16;
 	}
@@ -647,10 +746,11 @@ float US47Audio::Dial(const FString& Number)
 }
 
 // North American ringback in the earpiece: 440 and 480 Hz together, on for 1.6 s.
-float US47Audio::Ringback(int32 Times, float Start)
+float US47Audio::Ringback(int32 Times, float Start, TSharedPtr<FS47AudioNode> Dest, TArray<TSharedPtr<FS47ScheduledSourceNode>>* Made)
 {
 	if (!Ctx.IsValid()) return Start + Times * 3.2f;
 	FBatch Batch(*Ctx);
+	const TSharedPtr<FS47AudioNode> Out = Node(Dest, SfxBus);
 	for (int32 I = 0; I < Times; ++I)
 	{
 		const double T = Ctx->CurrentTime() + Start + I * 3.2;
@@ -659,7 +759,8 @@ float US47Audio::Ringback(int32 Times, float Start)
 			auto O = Ctx->CreateOscillator(); O->Frequency.SetValue(F);
 			auto G = Ctx->CreateGain();
 			G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(0.04, T + 0.03); G->Gain.SetValueAtTime(0.04, T + 1.6); G->Gain.LinearRampToValueAtTime(0, T + 1.65);
-			O->Connect(G); G->Connect(SfxBus); O->Start(T); O->Stop(T + 1.7);
+			O->Connect(G); G->Connect(Out); O->Start(T); O->Stop(T + 1.7);
+			if (Made) Made->Add(O);
 		}
 	}
 	return Start + Times * 3.2f;
@@ -675,10 +776,10 @@ void US47Audio::Hum(const FString& Key, const FVector& At, float Gain, float Bas
 	HumGain.Add(Key, Gain);
 	auto Out = Ctx->CreateGain(); Out->Gain.SetValue(0);
 	auto Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(900);
-	Out->Connect(Lp); Lp->Connect(Panner(At, 1.0));
+	Out->Connect(Lp); Lp->Connect(Panner(At, 1.0, SafeSfx)); // (SOUND-SPACE-20261202: the safety bed; unset: the effects bus)
 	const FString MixKey = TEXT("equipment:hum:") + Key;
 	TArray<FString> Errors;
-	if (PlaySoundMix(MixKey, TEXT("electrical_hum"), ES47SoundUse::Equipment, Errors, Out))
+	if (!FS47Ambience::NoYtHum() && PlaySoundMix(MixKey, TEXT("electrical_hum"), ES47SoundUse::Equipment, Errors, Out)) // NOYT-HUM-20261127: not the YouTube-made bank hum
 	{
 		SoundMixFrame(MixKey, 0, 0, 1, Ctx->CurrentTime());
 	}
@@ -719,6 +820,159 @@ void US47Audio::StopHums()
 		Ctx->SetTimeout(1.8, [Out, Sources, Held] { for (const auto& O : Sources) { O->Stop(); O->Disconnect(); } if (Held.IsValid()) { Held->Stop(); Held->Disconnect(); } Out->Disconnect(); });
 	}
 	Hums.Empty(); HumGain.Empty(); HumSources.Empty(); HumRecorded.Empty();
+}
+
+void US47Audio::HumGainTo(const FString& Key, float Gain, float Tau)
+{
+	float* Held = HumGain.Find(Key);
+	const TSharedPtr<FS47GainNode> Out = Hums.FindRef(Key);
+	if (!Held || !Out.IsValid() || !Ctx.IsValid()) return;
+	Gain = FMath::IsFinite(Gain) ? FMath::Clamp(Gain, 0.f, 1.f) : 0;
+	if (FMath::Abs(Gain - *Held) < 1e-4f) return;
+	*Held = Gain;
+	FBatch Batch(*Ctx);
+	Out->Gain.SetTargetAtTime(Gain * HumK, Ctx->CurrentTime(), FMath::Clamp(Tau, 0.001f, 5.f));
+}
+
+void US47Audio::SetEnclosure(float Shut, float Tau) { if (Night.IsValid()) Night->SetEnclosure(Shut, Tau); }
+
+void US47Audio::SetRoomVerb(float Short, float Long, float Tau)
+{
+	if (!Ctx.IsValid() || !SfxBus.IsValid() || !Master.IsValid()) return;
+	VerbWant[0] = FMath::IsFinite(Short) ? FMath::Clamp(Short, 0.f, 0.8f) : 0.f;
+	VerbWant[1] = FMath::IsFinite(Long) ? FMath::Clamp(Long, 0.f, 0.8f) : 0.f;
+	ApplyVerb(Tau);
+}
+
+void US47Audio::BuildVerb()
+{
+	// Each tank: four echoes at lengths with no common measure, each fed back through a low-pass (the walls take the top first), the
+	// left and right ears given different ones. Short: a concrete room a few metres across, gone in a quarter second. Long: the
+	// garage, about a second. FS47Ambience::Echo's loop, four times over.
+	struct FTank { double Delay[4]; double Feed, Cut; };
+	static const FTank Tanks[2] = { { { 0.0137, 0.0211, 0.0317, 0.0461 }, 0.18, 1050 }, { { 0.0277, 0.0389, 0.0523, 0.0673 }, 0.32, 780 } };
+	for (int32 K = 0; K < 2; ++K)
+	{
+		VerbSend[K] = Ctx->CreateGain(); VerbSend[K]->Gain.SetValue(0); SfxBus->Connect(VerbSend[K]);
+		for (int32 I = 0; I < 4; ++I)
+		{
+			auto D = Ctx->CreateDelay(0.2); D->DelayTime.SetValue(Tanks[K].Delay[I]);
+			auto L = Ctx->CreateBiquadFilter(); L->SetType(TEXT("lowpass")); L->Frequency.SetValue(Tanks[K].Cut);
+			auto F = Ctx->CreateGain(); F->Gain.SetValue(Tanks[K].Feed);
+			auto P = Ctx->CreateStereoPanner(); P->Pan.SetValue(I % 2 ? 0.7 : -0.7);
+			auto G = Ctx->CreateGain(); G->Gain.SetValue(0.15);
+			VerbSend[K]->Connect(D); D->Connect(L); L->Connect(F); F->Connect(D); L->Connect(G); G->Connect(P); P->Connect(Master);
+			VerbDelay[K][I] = D; VerbLp[K][I] = L; VerbFeed[K][I] = F; VerbWet[K][I] = G;
+		}
+	}
+}
+
+namespace
+{
+	const double VerbDelays[2][4] = { { 0.0137, 0.0211, 0.0317, 0.0461 }, { 0.0277, 0.0389, 0.0523, 0.0673 } }, VerbCuts[2] = { 1050, 780 }, VerbFeeds[2] = { 0.18, 0.32 };
+}
+
+void US47Audio::VerbShapeWanted(double& Size, double& Bright) const
+{
+	// the room's size and brightness while its sends are the ones heard; else the tanks as they were built
+	const bool bRoomHeard = VerbRoom[0] + VerbRoom[1] > VerbWant[0] + VerbWant[1];
+	Size = bRoomHeard ? FMath::Clamp(double(VerbShape.Size), 0.5, 2.5) : 1.0;
+	Bright = bRoomHeard ? FMath::Clamp(double(VerbShape.Bright), 0.3, 2.5) : 1.0;
+}
+
+void US47Audio::ApplyVerb(float Tau)
+{
+	// SOUND-SPACE-20261202: the louder of the east wing's sends and the room's
+	// CRYPTID-QUIET-20261203 (S47Cryptid::Frame sets it again when it moves): near a cryptid the room's echo goes, the sound dies in the mouth
+	const float CryDry = float(1.0 - FMath::Clamp(S47Cryptid::Here(), 0.0, 1.0));
+	const float Want[2] = { FMath::Max(VerbWant[0], VerbRoom[0]) * CryDry, FMath::Max(VerbWant[1], VerbRoom[1]) * CryDry };
+	if (!VerbSend[0].IsValid() && Want[0] <= 0.f && Want[1] <= 0.f) return; // never built in the open air
+	FBatch Batch(*Ctx);
+	if (!VerbSend[0].IsValid()) BuildVerb();
+	if (bVerbSwapping) return; // (the sends come back when the tanks have their new shape)
+	const double T = Ctx->CurrentTime(), TauC = FMath::Clamp(FMath::IsFinite(Tau) ? Tau : 0.25f, 0.01f, 5.f);
+	double Size = 1, Bright = 1;
+	VerbShapeWanted(Size, Bright);
+	if (FMath::Abs(Size - VerbSizeNow) > 1e-3 || FMath::Abs(Bright - VerbBrightNow) > 1e-3)
+	{
+		// A new shape is never glided inside the loops (a sliding delay in feedback warbles): the sends, the feedback and the wet
+		// outputs go to nothing, the loops empty, the tanks take their new lengths at once, and everything comes back.
+		bVerbSwapping = true;
+		for (int32 K = 0; K < 2; ++K)
+		{
+			VerbSend[K]->Gain.CancelAndHoldAtTime(T); VerbSend[K]->Gain.SetTargetAtTime(0, T, 0.03); VerbApplied[K] = 0.f;
+			for (int32 I = 0; I < 4; ++I)
+			{
+				if (VerbFeed[K][I].IsValid()) { VerbFeed[K][I]->Gain.CancelAndHoldAtTime(T); VerbFeed[K][I]->Gain.SetTargetAtTime(0, T, 0.03); }
+				if (VerbWet[K][I].IsValid()) { VerbWet[K][I]->Gain.CancelAndHoldAtTime(T); VerbWet[K][I]->Gain.SetTargetAtTime(0, T, 0.03); }
+			}
+		}
+		TWeakObjectPtr<US47Audio> Self(this);
+		Ctx->SetTimeout(VerbSwapSeconds, [Self] { if (Self.IsValid()) Self->FinishVerbSwap(); });
+		return;
+	}
+	for (int32 K = 0; K < 2; ++K) if (Want[K] != VerbApplied[K]) { VerbApplied[K] = Want[K]; VerbSend[K]->Gain.CancelAndHoldAtTime(T); VerbSend[K]->Gain.SetTargetAtTime(Want[K], T, TauC); }
+}
+
+void US47Audio::FinishVerbSwap()
+{
+	bVerbSwapping = false;
+	if (!Ctx.IsValid() || !VerbSend[0].IsValid()) return;
+	{
+		FBatch Batch(*Ctx);
+		const double T = Ctx->CurrentTime();
+		double Size = 1, Bright = 1;
+		VerbShapeWanted(Size, Bright);
+		for (int32 K = 0; K < 2; ++K) for (int32 I = 0; I < 4; ++I)
+		{
+			if (VerbDelay[K][I].IsValid()) { VerbDelay[K][I]->DelayTime.CancelScheduledValues(T); VerbDelay[K][I]->DelayTime.SetValueAtTime(FMath::Min(0.19, VerbDelays[K][I] * Size), T); }
+			if (VerbLp[K][I].IsValid()) { VerbLp[K][I]->Frequency.CancelScheduledValues(T); VerbLp[K][I]->Frequency.SetValueAtTime(FMath::Min(16000.0, VerbCuts[K] * Bright), T); }
+			if (VerbFeed[K][I].IsValid()) { VerbFeed[K][I]->Gain.CancelAndHoldAtTime(T); VerbFeed[K][I]->Gain.SetTargetAtTime(VerbFeeds[K], T, 0.02); }
+			if (VerbWet[K][I].IsValid()) { VerbWet[K][I]->Gain.CancelAndHoldAtTime(T); VerbWet[K][I]->Gain.SetTargetAtTime(0.15, T, 0.02); }
+		}
+		VerbSizeNow = Size; VerbBrightNow = Bright;
+		VerbApplied[0] = VerbApplied[1] = -1.f; // (the sends again, whatever they were)
+	}
+	ApplyVerb(0.2f);
+}
+
+US47Audio::FRoomVerb US47Audio::RoomVerbFor(const FString& Room)
+{
+	// Short: the hard early echo off near walls; Long: the room's tail; Size: the tanks' delays (1 as built); Bright: the walls' cut-off
+	struct FRow { const TCHAR* Room; FRoomVerb V; };
+	static const FRow Rows[] = {
+		{ TEXT("toilet"),   { 0.26f, 0.05f, 0.70f, 1.70f } }, // tile on every wall: small, bright and distinct from records
+		{ TEXT("corridor"), { 0.08f, 0.05f, 1.35f, 0.85f } }, // long hallway: subtle tail
+		{ TEXT("control"),  { 0.03f, 0.01f, 1.00f, 0.72f } }, // a big room full of racks: damped, no metallic ring
+		{ TEXT("records"),  { 0.02f, 0.00f, 0.85f, 0.55f } }, // paper and cardboard drink it: nearly dead
+		{ TEXT("office"),   { 0.06f, 0.01f, 0.80f, 0.80f } },
+		{ TEXT("lab"),      { 0.08f, 0.00f, 0.65f, 0.90f } }, // the photo lab: a cupboard
+		{ TEXT("motel"),    { 0.05f, 0.01f, 0.80f, 0.75f } },
+		{ TEXT("saro"),     { 0.03f, 0.01f, 1.00f, 0.72f } }, // SARO's other rooms
+		{ TEXT("barn"),     { 0.08f, 0.24f, 1.60f, 0.65f } }, // the farm's barn: tall, wooden, dark and long
+	};
+	for (const FRow& R : Rows) if (Room == R.Room) return R.V;
+	return FRoomVerb();
+}
+
+void US47Audio::SetRoomVerbFor(const FString& Room, float Tau, bool bNow)
+{
+	if (!Ctx.IsValid() || !SfxBus.IsValid() || !Master.IsValid()) return;
+	const FString Want = RoomVerbOn() ? Room : FString();
+	if (Want == VerbRoomName) { VerbPendingRoom = VerbRoomName; return; }
+	// a room is taken only once the listener has been in it RoomDwell (a doorway walked along does not flip the echo)
+	const double Now = Ctx->CurrentTime();
+	if (!bNow)
+	{
+		if (Want != VerbPendingRoom) { VerbPendingRoom = Want; VerbPendingSince = Now; return; }
+		if (Now - VerbPendingSince < RoomDwell) return;
+	}
+	VerbPendingRoom = Want;
+	VerbRoomName = Want;
+	const FRoomVerb V = RoomVerbFor(Want);
+	VerbRoom[0] = V.Short; VerbRoom[1] = V.Long;
+	if (V.Short + V.Long > 0.f) VerbShape = V;
+	ApplyVerb(Tau);
 }
 
 /** Every hum at k of its level (story/saroDark.ts: they die with the power and come back). */
@@ -1060,6 +1314,8 @@ void US47Audio::Silence(bool bOn)
 	if (!Ctx.IsValid()) return;
 	FBatch Batch(*Ctx);
 	const double T = Ctx->CurrentTime();
+	bSilenced = bOn; // (SOUND-SPACE-20261202: a vacuum's end restores to this)
+	if (!bOn && InVacuum()) return; // the vacuum lets them back at its end
 	SfxBus->Gain.SetTargetAtTime(bOn ? 0 : 1, T, bOn ? 0.04 : 0.3);
 	Amb->Gain.SetTargetAtTime(bOn ? 0 : 1, T, bOn ? 0.08 : 0.5);
 }
@@ -1072,7 +1328,8 @@ void US47Audio::SetSpace(const FString& InSpace)
 	if (!Ctx.IsValid()) return;
 	FBatch Batch(*Ctx);
 	const double T = Ctx->CurrentTime();
-	if (RoomTone.IsValid()) RoomTone->Gain.SetTargetAtTime(Space == TEXT("room") ? 0.5 : Space == TEXT("lab") ? 0.3 : 0.1, T, 0.7);
+	// (SOUND-SPACE-20261202: the cab has no hum of SARO's in it: only the engine, or nothing)
+	if (RoomTone.IsValid()) RoomTone->Gain.SetTargetAtTime(Space == TEXT("room") ? 0.5 : Space == TEXT("lab") ? 0.3 : Space == TEXT("cab") ? 0.0 : 0.1, T, 0.7);
 	if (Night.IsValid()) Night->SetSpace(Space);
 }
 
@@ -1083,6 +1340,9 @@ void US47Audio::StartNight()
 	if (!Ctx.IsValid() || Night.IsValid()) return;
 	Night = MakeShared<FS47Ambience>(Ctx.ToSharedRef(), Amb, Buf, Noise, Brown);
 	Night->SetSpace(Space);
+	// SOUND-SPACE-20261202 (s47.audio.HushIndoors): a deep hush of the night reaches the safety bed indoors too
+	TWeakObjectPtr<US47Audio> Self(this);
+	Night->OnHush = [Self](double Secs, double Level, double Tau, double BackTau) { if (Self.IsValid()) Self->SafetyHush(Secs, Level, Tau, BackTau); };
 }
 
 /** A step's recording and level for a surface, without playing it (story/nightEvents.ts). */
@@ -1101,7 +1361,7 @@ void US47Audio::Step(const FString& Surface)
 	const FSteps& S = STEPS(Surface);
 	// D45-20261110: Tom's Cosmos footsteps (eight walk takes per surface, levelled to the old set's peak) when they are
 	// in this build; tile has no take of its own and uses concrete a little brighter, as before.
-	const FString Kind = Surface == TEXT("tile") ? TEXT("concrete") : Surface;
+	const FString Kind = Surface == TEXT("tile") || Surface == TEXT("vinyl") ? TEXT("concrete") : Surface;
 	TArray<FString> Bought;
 	for (int32 I = 0; I < 8; ++I) { const FString Take = FString::Printf(TEXT("lic:step_%s_%d"), *Kind, I); if (Buf.Contains(Take)) Bought.Add(Take); }
 	const bool bBought = Bought.Num() > 1;
@@ -1125,14 +1385,105 @@ void US47Audio::DuckAll(float Seconds)
 	FBatch Batch(*Ctx);
 	const double T = Ctx->CurrentTime();
 	SfxBus->Gain.SetTargetAtTime(0, T, 0.3); Amb->Gain.SetTargetAtTime(0, T, 0.6);
+	DuckUntil = FMath::Max(DuckUntil, T + Seconds);
 	TWeakObjectPtr<US47Audio> Self(this);
 	Ctx->SetTimeout(Seconds, [Self]
 	{
 		if (!Self.IsValid() || !Self->Ctx.IsValid()) return;
+		if (Self->InVacuum()) return; // (SOUND-SPACE-20261202: the vacuum's end lets them back)
 		FBatch Later(*Self->Ctx);
 		const double T2 = Self->Ctx->CurrentTime();
 		Self->SfxBus->Gain.SetTargetAtTime(1, T2, 0.2); Self->Amb->Gain.SetTargetAtTime(1, T2, 0.5);
 	});
+}
+
+// ---------- SOUND-SPACE-20261202: the vacuum before a scare, the safety bed's hush ----------
+
+float US47Audio::VacuumSeconds(float Asked) { return FMath::Clamp(FMath::IsFinite(Asked) ? Asked : 1.6f, 1.2f, 2.5f); }
+
+bool US47Audio::InVacuum() const { return Ctx.IsValid() && VacuumUntil > Ctx->CurrentTime(); }
+
+double US47Audio::BusWant(int32 Bus) const
+{
+	// what the effects (0) and the ambience (1) are held at by Silence and DuckAll now; the music (2) at its own level
+	if (Bus == 2) return MusicLevel;
+	const bool bDucked = Ctx.IsValid() && DuckUntil > Ctx->CurrentTime();
+	return bSilenced || bDucked ? 0.0 : 1.0;
+}
+
+float US47Audio::Vacuum(float Seconds, TFunction<void()> Hit)
+{
+	if (!Ctx.IsValid() || !SfxBus.IsValid() || !Amb.IsValid() || !Music.IsValid() || !PreScareVacuumOn()) { if (Hit) Hit(); return 0.f; }
+	const float S = VacuumSeconds(Seconds);
+	const double Low = FMath::Pow(10.0, VacuumDb / 20.0);
+	const double T = Ctx->CurrentTime();
+	// a vacuum asked for during one extends it: one restore, and every hit asked for lands in the silence at its end
+	const bool bAlready = InVacuum();
+	const double End = bAlready ? FMath::Max(VacuumUntil, T + S) : T + S;
+	if (!bAlready)
+	{
+		// in: fast but not a click (the ear hears the air go out of the room); held until the end
+		FBatch Batch(*Ctx);
+		FS47GainNode* Buses[3] = { SfxBus.Get(), Amb.Get(), Music.Get() };
+		for (int32 K = 0; K < 3; ++K)
+		{
+			FS47AudioParam& P = Buses[K]->Gain;
+			P.CancelAndHoldAtTime(T);
+			P.SetTargetAtTime(BusWant(K) * Low, T, 0.12);
+		}
+	}
+	VacuumUntil = End;
+	if (Hit) VacuumHits.Add(MoveTemp(Hit));
+	const uint32 Serial = ++VacuumSerial;
+	TWeakObjectPtr<US47Audio> Self(this);
+	Ctx->SetTimeout(End - T, [Self, Serial] { if (Self.IsValid()) Self->EndVacuum(Serial); });
+	return float(End - T);
+}
+
+void US47Audio::EndVacuum(uint32 Serial)
+{
+	if (Serial != VacuumSerial) return; // (extended: the later one ends it)
+	VacuumUntil = -1.0;
+	TArray<TFunction<void()>> Hits = MoveTemp(VacuumHits);
+	VacuumHits.Reset();
+	if (Ctx.IsValid() && SfxBus.IsValid() && Amb.IsValid() && Music.IsValid())
+	{
+		// out: to what Silence and DuckAll want now and the music's level now; the effects at once for the hit, the ambience and
+		// the music slowly after it (the silence lingers round the scare)
+		FBatch Batch(*Ctx);
+		const double T = Ctx->CurrentTime();
+		struct FBack { FS47GainNode* G; double Want, Delay, Tau; };
+		const FBack Buses[3] = { { SfxBus.Get(), BusWant(0), 0.0, 0.006 }, { Amb.Get(), BusWant(1), 0.4, 1.4 }, { Music.Get(), BusWant(2), 0.8, 1.8 } };
+		for (const FBack& B : Buses) { B.G->Gain.CancelAndHoldAtTime(T); B.G->Gain.SetTargetAtTime(B.Want, T + B.Delay, B.Tau); }
+	}
+	for (TFunction<void()>& H : Hits) if (H) H();
+}
+
+bool US47Audio::SafetyHushWanted(double Secs, double Level, bool bOn)
+{
+	if (!bOn) return false;
+	if (Secs <= 0 && Level >= 1) return true; // the release: always let the bed back
+	return FMath::IsFinite(Level) && Level <= SafetyDeep && Secs > 0;
+}
+
+void US47Audio::SafetyHush(double Secs, double Level, double Tau, double BackTau)
+{
+	if (!Ctx.IsValid() || !SafeAmb.IsValid() || !SafeSfx.IsValid() || !SafetyHushWanted(Secs, Level, HushIndoorsOn())) return;
+	FBatch Batch(*Ctx);
+	const double T = Ctx->CurrentTime();
+	const double L = FMath::Clamp(Level, 0.0, 1.0), Down = FMath::Clamp(FMath::IsFinite(Tau) ? Tau : 0.1, 0.005, 5.0), Up = FMath::Clamp(FMath::IsFinite(BackTau) ? BackTau : 2.0, 0.05, 10.0);
+	for (FS47GainNode* G : { SafeAmb.Get(), SafeSfx.Get() })
+	{
+		G->Gain.CancelAndHoldAtTime(T);
+		G->Gain.SetTargetAtTime(L, T, Down);
+		// the bed comes back a little slower than the night (a fridge's compressor does not restart at once)
+		if (Secs > 0) G->Gain.SetTargetAtTime(1.0, T + Secs + 0.6, Up * 1.3);
+	}
+}
+
+bool US47Audio::CabMuffles(const FString& InSpace, bool bOn, bool bPlaced, bool bDefaultDest, double DistToEar)
+{
+	return bOn && bPlaced && bDefaultDest && InSpace == TEXT("cab") && FMath::IsFinite(DistToEar) && DistToEar > CabNear;
 }
 
 // Rangefinder shutter: two dry clicks, then the film advance lever. The same shutter can be
@@ -1230,7 +1581,250 @@ void US47Audio::EngineBus(float, float, float) {}
 void US47Audio::EngineTyres(const FString&, float) { NotYet(TEXT("engine tyres")); }
 void US47Audio::EngineCough(float) { NotYet(TEXT("engine cough")); }
 void US47Audio::EngineCrank(float) { NotYet(TEXT("engine crank")); }
-void US47Audio::EngineSolenoid(const TArray<float>&, float) { NotYet(TEXT("engine solenoid")); }
 void US47Audio::EngineRattle(float) { NotYet(TEXT("engine rattle")); }
 void US47Audio::EngineThump(float) { NotYet(TEXT("engine thump")); }
 void US47Audio::EngineStop(float) {}
+
+// ---------- SOUND-SPACE-20261202: the self test (offline renders) ----------
+
+bool US47Audio::SpaceSelfTest(TArray<FString>& Lines)
+{
+	bool bAll = true;
+	const auto Check = [&](bool bPass, const FString& Why) { Lines.Add(FString::Printf(TEXT("%s sound space: %s"), bPass ? TEXT("PASS") : TEXT("FAIL"), *Why)); bAll &= bPass; };
+	const auto Db = [](double A, double B) { return 20.0 * FMath::LogX(10.0, FMath::Max(A, 1e-12) / FMath::Max(B, 1e-12)); };
+	const auto White = [](FS47AudioContext& C, double Secs)
+	{
+		TSharedRef<FS47AudioBuffer> B = C.CreateBuffer(1, int32(Secs * C.SampleRate), C.SampleRate);
+		FRandomStream R(4711);
+		float* D = B->GetChannelData(0);
+		for (int32 I = 0; I < B->Length(); ++I) D[I] = R.FRandRange(-1.f, 1.f);
+		return TSharedPtr<FS47AudioBuffer>(B);
+	};
+	// ---- 3: the rear shade ----
+	{
+		Check(ShadeCutOk(), TEXT("rear shade: open ahead and near, 2.5 kHz straight behind, the air dulls far sounds"));
+		// white noise from 3 m ahead and from 3 m behind; the top octaves' energy (first difference) compared
+		const auto Hf = [&](const FVector& At, bool bShade)
+		{
+			TSharedRef<FS47AudioContext> C = FS47AudioContext::Make(48000.f);
+			auto Src = C->CreateBufferSource(); Src->Buffer = White(*C, 1.0); Src->bLoop = true;
+			auto P = C->CreatePanner(); P->bShade = bShade; P->DistanceModel = ES47DistanceModel::Inverse; P->RefDistance = 1.2; P->RolloffFactor = 1.2; P->MaxDistance = 60;
+			P->SetPosition(At.X, At.Y, At.Z);
+			Src->Connect(P); P->Connect(C->Destination); Src->Start(0);
+			TArray<float> Pcm; Pcm.SetNumZeroed(9600 * 2);
+			C->Render(Pcm.GetData(), 9600, 2);
+			double E = 0;
+			for (int32 J = 2400; J < 9600; ++J) { const double D = double(Pcm[J * 2]) - Pcm[(J - 1) * 2]; E += D * D; }
+			C->Close();
+			return FMath::Sqrt(E);
+		};
+		const double Front = Hf(FVector(0, 0, -3), true), Back = Hf(FVector(0, 0, 3), true);
+		const double FrontOld = Hf(FVector(0, 0, -3), false), BackOld = Hf(FVector(0, 0, 3), false);
+		Check(Db(Front, Back) >= 6.0, FString::Printf(TEXT("rear shade: a source behind has %.1f dB less top than the same ahead (at least 6)"), Db(Front, Back)));
+		Check(FMath::Abs(Db(FrontOld, BackOld)) < 0.1 && FMath::Abs(Db(Front, FrontOld)) < 0.5, TEXT("rear shade: off, behind sounds as ahead (the plain panner); on, ahead is untouched"));
+	}
+	US47Audio* A = NewObject<US47Audio>(GetTransientPackage());
+	A->Unlock(false, false);
+	if (!A->Ctx.IsValid()) { Check(false, TEXT("an offline audio")); return bAll; }
+	FS47AudioContext& C = *A->Ctx;
+	TArray<float> Pcm; Pcm.SetNumZeroed(4800 * 2);
+	// renders Secs in steps of 0.1 s (the timeouts run as the game's would); Keep: the left channel of it
+	const auto Run = [&](double Secs, TArray<float>* Keep)
+	{
+		for (double T = 0; T < Secs - 1e-9; T += 0.1)
+		{
+			C.Render(Pcm.GetData(), 4800, 2); C.Tick(0.1);
+			if (Keep) for (int32 J = 0; J < 4800; ++J) Keep->Add(Pcm[J * 2]);
+		}
+	};
+	const auto Rms = [&](double Secs) { TArray<float> K; Run(Secs, &K); double E = 0; for (float V : K) E += double(V) * V; return FMath::Sqrt(E / FMath::Max(1, K.Num())); };
+	A->Listener(FVector::ZeroVector, FVector(0, 0, -1), FVector(0, 1, 0));
+	// ---- 9: the low beep's body ----
+	{
+		Check(BeepBody(46.f, TEXT("sine"), true) && BeepBody(52.f, TEXT(""), true) && !BeepBody(46.f, TEXT("square"), true) && !BeepBody(120.f, TEXT("sine"), true) && !BeepBody(46.f, TEXT("sine"), false),
+			TEXT("low beep body: only a sine under 80 Hz, only with s47.audio.LowBeepBody"));
+		// the energy above 85 Hz (two second-order high-passes) of a 46 Hz heartbeat, with and without its body
+		const auto Above = [&](bool bBody)
+		{
+			A->BeepBodyTest = bBody ? 1 : 0;
+			Run(0.3, nullptr);
+			A->Beep(46.f, 0.18f, 0.3f, 0.f, TEXT("sine"));
+			TArray<float> K; Run(0.4, &K);
+			double Co[5]; FS47BiquadFilterNode::Coefficients(ES47BiquadType::Highpass, C.SampleRate, 85.0, 0.0, 0.0, 0.0, Co);
+			double E = 0;
+			for (int32 Pass = 0; Pass < 2; ++Pass)
+			{
+				double X1 = 0, X2 = 0, Y1 = 0, Y2 = 0;
+				for (float& V : K) { const double X = V, Y = Co[0] * X + Co[1] * X1 + Co[2] * X2 - Co[3] * Y1 - Co[4] * Y2; X2 = X1; X1 = X; Y2 = Y1; Y1 = Y; V = float(Y); }
+			}
+			for (float V : K) E += double(V) * V;
+			return FMath::Sqrt(E);
+		};
+		const double Bare = Above(false), Body = Above(true);
+		A->BeepBodyTest = -1;
+		Check(Db(Body, Bare) >= 10.0, FString::Printf(TEXT("low beep body: a 46 Hz heartbeat carries %.1f dB more above 85 Hz with its harmonics and thump (at least 10)"), Db(Body, Bare)));
+	}
+	// ---- 2: the vacuum ----
+	{
+		Check(FMath::IsNearlyEqual(VacuumSeconds(0.3f), 1.2f) && FMath::IsNearlyEqual(VacuumSeconds(9.f), 2.5f) && FMath::IsNearlyEqual(VacuumSeconds(1.8f), 1.8f), TEXT("vacuum: held to 1.2..2.5 s"));
+		// a tone on the effects bus and one on the ambience
+		TArray<TSharedPtr<FS47OscillatorNode>> Tones;
+		{
+			FBatch Batch(C);
+			for (int32 K = 0; K < 2; ++K)
+			{
+				auto O = C.CreateOscillator(); O->Frequency.SetValue(K ? 220.0 : 330.0); auto G = C.CreateGain(); G->Gain.SetValue(0.2);
+				O->Connect(G); G->Connect(K ? TSharedPtr<FS47AudioNode>(A->Amb) : TSharedPtr<FS47AudioNode>(A->SfxBus)); O->Start(C.CurrentTime());
+				Tones.Add(O);
+			}
+		}
+		const double Before = Rms(0.5);
+		int32 Hits = 0;
+		const float S = A->Vacuum(1.6f, [&Hits] { ++Hits; });
+		if (PreScareVacuumOn())
+		{
+			Run(0.8, nullptr);
+			const double During = Rms(0.6);
+			const bool bHeld = Hits == 0 && A->InVacuum();
+			Run(0.4, nullptr);
+			const double AfterSfx = A->SfxBus->Gain.Value();
+			Check(FMath::IsNearlyEqual(S, 1.6f) && Db(Before, During) >= 24.0, FString::Printf(TEXT("vacuum: the mix falls %.1f dB before the hit (at least 24)"), Db(Before, During)));
+			Check(bHeld && Hits == 1 && AfterSfx > 0.95 && !A->InVacuum(), TEXT("vacuum: the hit comes once at its end, into effects already back at full"));
+			Run(8.0, nullptr);
+			Check(A->Amb->Gain.Value() > 0.95 && FMath::IsNearlyEqual(A->Music->Gain.Value(), double(A->MusicLevel), 0.03), TEXT("vacuum: the ambience and the music come back after it"));
+			// a second vacuum during the first extends it: one end, both hits into the silence there
+			int32 H2 = 0;
+			A->Vacuum(1.5f, [&H2] { ++H2; }); Run(0.5, nullptr);
+			const float S2 = A->Vacuum(1.5f, [&H2] { ++H2; });
+			Run(1.2, nullptr); const int32 Mid = H2; const bool bStill = A->InVacuum(); Run(0.6, nullptr);
+			Check(FMath::IsNearlyEqual(S2, 1.5f, 0.02f) && Mid == 0 && bStill && H2 == 2 && !A->InVacuum(), TEXT("vacuum: a second one during the first extends it; both hits land once, at the one end"));
+			// Silence asked for in a vacuum holds after it; let go, everything comes back
+			Run(3.0, nullptr);
+			A->Vacuum(1.3f); Run(0.3, nullptr); A->Silence(true); Run(1.4, nullptr);
+			const double Held = A->SfxBus->Gain.Value();
+			A->Silence(false); Run(1.5, nullptr);
+			A->MusicLevel = 0.5f; A->Vacuum(1.2f); Run(0.4, nullptr); A->SetMusic(0.4f); Run(7.0, nullptr);
+			Check(Held < 0.01 && A->SfxBus->Gain.Value() > 0.9 && FMath::IsNearlyEqual(A->Music->Gain.Value(), 0.4, 0.03),
+				TEXT("vacuum: ends where Silence wants the buses, and the music at the level set during it"));
+		}
+		else Check(S == 0.f && Hits == 1, TEXT("vacuum off: the hit at once, nothing pulled (as before)"));
+		{ FBatch Batch(C); for (const TSharedPtr<FS47OscillatorNode>& O : Tones) O->Stop(C.CurrentTime()); }
+		Run(0.5, nullptr);
+	}
+	// ---- 1: the safety bed's hush ----
+	{
+		Check(SafetyHushWanted(4, 0.0, true) && SafetyHushWanted(180, 0.02, true) && !SafetyHushWanted(10, 0.08, true) && !SafetyHushWanted(4, 0.22, true) && SafetyHushWanted(0, 1, true) && !SafetyHushWanted(4, 0.0, false),
+			TEXT("hush indoors: only a deep hush (0.05 or less) or its release takes the safety bed; a phone call's 0.08 or the tape's 0.22 does not; off: never"));
+		A->StartRoomTone();
+		Run(5.0, nullptr);
+		const double Bed = Rms(0.5);
+		A->SafetyHush(4, 0.0, 0.07, 4);
+		Run(0.6, nullptr);
+		const double Hushed = Rms(0.5);
+		if (HushIndoorsOn())
+		{
+			Check(Bed > 1e-3 && Db(Bed, Hushed) >= 24.0, FString::Printf(TEXT("hush indoors: the room tone drops %.1f dB (at least 24)"), Db(Bed, Hushed)));
+			Run(25.0, nullptr);
+			const double Back = Rms(0.5);
+			Check(Db(Bed, Back) < 1.5, TEXT("hush indoors: the bed is back after the hush"));
+			A->StartNight();
+			A->Night->Hush(3, 0.0, 0.05, 2);
+			Run(0.5, nullptr);
+			const float Lv = A->SafetyLevel();
+			A->Night->Hush(0, 1, 0.1, 0.5);
+			Run(2.0, nullptr);
+			Check(Lv < 0.02 && A->SafetyLevel() > 0.9, TEXT("hush indoors: the night's own deep hush takes the bed (FS47Ambience::OnHush), its release lets it back"));
+		}
+		else Check(Db(Bed, Hushed) < 0.5, TEXT("hush indoors off: the room tone never moves (as before)"));
+	}
+	// ---- 7: the rooms' echoes ----
+	{
+		const FRoomVerb T = RoomVerbFor(TEXT("toilet")), Rc = RoomVerbFor(TEXT("records")), Br = RoomVerbFor(TEXT("barn")), Co = RoomVerbFor(TEXT("corridor")), No = RoomVerbFor(TEXT("street"));
+		Check(T.Short > Rc.Short && T.Bright > Rc.Bright && Br.Long > Co.Long && Co.Long > RoomVerbFor(TEXT("control")).Long && No.Short == 0.f && No.Long == 0.f,
+			TEXT("room verb: the tiled toilet rings bright, the records room is dead, the barn's tail is the longest, the corridor's longer than the control room's; elsewhere none"));
+		// the tail of a short click from 60 to 400 ms after it, in no room, the records room and the toilet
+		const auto Tail = [&](const TCHAR* Room)
+		{
+			A->VerbRoomName = TEXT("-"); A->SetRoomVerbFor(Room, 0.01f, true);
+			Run(1.0, nullptr);
+			A->Beep(2400.f, 0.004f, 0.5f, 0.f, TEXT("square"));
+			TArray<float> K; Run(0.5, &K);
+			double E = 0; for (int32 J = 2880; J < 19200 && J < K.Num(); ++J) E += double(K[J]) * K[J];
+			return FMath::Sqrt(E);
+		};
+		if (A->Night.IsValid()) { A->Night->Hush(60, 0.0, 0.01, 1); Run(0.3, nullptr); } // (the night's own sounds out of the tails)
+		FS47AudioParam& RoomGain = A->RoomTone->Gain; RoomGain.CancelAndHoldAtTime(C.CurrentTime()); RoomGain.SetValueAtTime(0, C.CurrentTime());
+		const double None = Tail(TEXT("")), Records = Tail(TEXT("records")), Toilet = Tail(TEXT("toilet"));
+		if (RoomVerbOn())
+		{
+			Check(Toilet > Records * 1.5 && Toilet > None * 3, FString::Printf(TEXT("room verb: the toilet's tail (%.3g) rings over the records room's (%.3g) and no room's (%.3g)"), Toilet, Records, None));
+			A->SetRoomVerb(0.1f, 0.5f); Run(0.6, nullptr);
+			Check(FMath::IsNearlyEqual(A->VerbApplied[0], T.Short) && FMath::IsNearlyEqual(A->VerbApplied[1], 0.5f), TEXT("room verb: the east wing's sends and the room's: the larger of each is heard"));
+			A->SetRoomVerb(0.f, 0.f); A->SetRoomVerbFor(TEXT(""), 0.4f, true); Run(0.6, nullptr);
+			Check(A->VerbApplied[0] == 0.f && A->VerbApplied[1] == 0.f && !A->bVerbSwapping, TEXT("room verb: out of every room, no echo"));
+			// a doorway walked along does not flip the echo: a room is taken after RoomDwell in it
+			A->SetRoomVerbFor(TEXT("corridor")); Run(0.2, nullptr); A->SetRoomVerbFor(TEXT("corridor"));
+			const bool bWaited = A->RoomVerbRoom().IsEmpty();
+			A->SetRoomVerbFor(TEXT("")); A->SetRoomVerbFor(TEXT("corridor")); Run(0.3, nullptr); A->SetRoomVerbFor(TEXT("corridor"));
+			const bool bRestarted = A->RoomVerbRoom().IsEmpty();
+			Run(0.3, nullptr); A->SetRoomVerbFor(TEXT("corridor"));
+			Check(bWaited && bRestarted && A->RoomVerbRoom() == TEXT("corridor"), TEXT("room verb: a room is taken only after half a second in it; stepping back out starts the wait again"));
+			// the new shape: the delays are set while the loops are empty, never glided in them
+			Run(0.1, nullptr);
+			const bool bQuietSwap = A->bVerbSwapping && A->VerbSend[0]->Gain.Value() < 0.05 && A->VerbFeed[1][0]->Gain.Value() < 0.05;
+			Run(0.5, nullptr);
+			Check(bQuietSwap && !A->bVerbSwapping && FMath::IsNearlyEqual(A->VerbDelay[1][3]->DelayTime.Value(), FMath::Min(0.19, 0.0673 * RoomVerbFor(TEXT("corridor")).Size), 1e-6)
+				&& A->VerbApplied[1] == RoomVerbFor(TEXT("corridor")).Long, TEXT("room verb: a new room's size is taken with the sends and the feedback at nothing, then the echo comes back"));
+			A->SetRoomVerbFor(TEXT(""), 0.4f, true); Run(0.6, nullptr);
+		}
+		else Check(A->VerbApplied[0] == 0.f && A->VerbApplied[1] == 0.f, TEXT("room verb off: no room gets an echo (as before)"));
+	}
+	// ---- 8: the cab ----
+	{
+		Check(CabMuffles(TEXT("cab"), true, true, true, 10) && !CabMuffles(TEXT("cab"), true, true, true, 1.2) && !CabMuffles(TEXT("lab"), true, true, true, 10)
+			&& !CabMuffles(TEXT("cab"), false, true, true, 10) && !CabMuffles(TEXT("cab"), true, false, true, 10) && !CabMuffles(TEXT("cab"), true, true, false, 10),
+			TEXT("cab: a placed sound outside the cab is muffled; a knock on the roof, an unplaced sound, a named bus or the cvar off is not"));
+		{
+			double Lc = 0, Cc = 0, Ll = 0, Cl = 0;
+			FS47Ambience::Through(TEXT("cab"), 0, Lc, Cc); FS47Ambience::Through(TEXT("lab"), 0, Ll, Cl);
+			Check(!FS47Ambience::FarLifeIn(TEXT("cab")) && !FS47Ambience::FarLifeIn(TEXT("lab")) && FS47Ambience::FarLifeIn(TEXT("yard")) && FS47Ambience::FarLifeIn(TEXT("room"))
+				&& Lc > Ll && Cc > Cl && Cc <= 1000.0, TEXT("cab: no far-off life while driving (cab as lab); the desert through the body duller than outside, less shut than the lab"));
+		}
+		A->Buf.Add(TEXT("t:white"), White(C, 1.0));
+		{
+			FBatch Batch(C);
+			A->OutdoorBus->Gain.SetValue(1.0 - CabInterior); A->OutdoorLp->Frequency.SetValue(20000.0 * FMath::Pow(380.0 / 20000.0, CabInterior));
+		}
+		const auto Heard = [&](const FString& Sp, const FVector& At)
+		{
+			A->Space = Sp;
+			Run(0.2, nullptr);
+			FS47Sound O; O.At = At; O.Gain = 0.4f; O.Dur = 0.4f;
+			A->Sfx(TEXT("t:white"), O);
+			return Rms(0.4);
+		};
+		const double YardFar = Heard(TEXT("yard"), FVector(0, 0, -9)), CabFar = Heard(TEXT("cab"), FVector(0, 0, -9));
+		const double YardRoof = Heard(TEXT("yard"), FVector(0, 0.9, 0.2)), CabRoof = Heard(TEXT("cab"), FVector(0, 0.9, 0.2));
+		// the tailgate, 4.6 m behind the ears but 2.6 m from the cab's middle: the truck's own body, clean
+		A->SetCabCentre(FVector(0, 0.3, 2.0));
+		const double YardGate = Heard(TEXT("yard"), FVector(0, 0.3, 4.6)), CabGate = Heard(TEXT("cab"), FVector(0, 0.3, 4.6)), CabFar2 = Heard(TEXT("cab"), FVector(0, 0, -9));
+		A->SetCabCentre({});
+		if (CabSpaceOn())
+		{
+			Check(Db(YardFar, CabFar) >= 10.0 && FMath::Abs(Db(YardRoof, CabRoof)) < 1.0, FString::Printf(TEXT("cab: a sound 9 m off is %.1f dB down through the body; the knock on the roof as loud as outside"), Db(YardFar, CabFar)));
+			Check(FMath::Abs(Db(YardGate, CabGate)) < 1.0 && Db(YardFar, CabFar2) >= 10.0, TEXT("cab: measured from the cab's middle, the tailgate is the truck's own (clean); 9 m out is still through the body"));
+		}
+		else Check(FMath::Abs(Db(YardFar, CabFar)) < 1.0, TEXT("cab off: nothing placed is muffled (as before)"));
+		A->Space = TEXT("room");
+	}
+	A->StopHums();
+	A->Ctx->Close();
+	return bAll;
+}
+
+bool US47Audio::ShadeCutOk()
+{
+	return FS47PannerNode::ShadeCut(0, 1) >= FS47PannerNode::OpenCut && FMath::IsNearlyEqual(FS47PannerNode::ShadeCut(1, 1), FS47PannerNode::RearCut, 1.0)
+		&& FS47PannerNode::ShadeCut(0.5, 1) < FS47PannerNode::ShadeCut(0.2, 1) && FS47PannerNode::ShadeCut(0, 200) < 3000.0 && FS47PannerNode::ShadeCut(0, 60) < FS47PannerNode::ShadeCut(0, 10)
+		&& FS47PannerNode::Behind(FVector(0, 0, 3), FVector::ZeroVector, FVector(0, 0, -1)) == 1.0 && FS47PannerNode::Behind(FVector(3, 0, 0), FVector::ZeroVector, FVector(0, 0, -1)) == 0.0;
+}

@@ -1,8 +1,15 @@
 #include "S47Freeform.h"
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74b): UNKNOWN 0
 #include "S47AlienKinds.h"
 #include "S47AnimalWarn.h"
+#include "S47EarlyJN.h"
 #include "S47Attention.h"
 #include "S47FieldRadio.h"
+#include "S47Grade.h"
+#include "S47Haulroad.h"
+#include "S47Pump.h"
+#include "S47RedHill.h"
+#include "S47Siege.h"
 #include "S47Taken.h"
 #include "S47FarmSite.h"
 #include "S47RuleBreak.h"
@@ -22,6 +29,7 @@
 #include "S47Story.h"
 #include "S47UI.h"
 #include "SS47FieldMap.h"
+#include "HAL/IConsoleManager.h"
 
 // EVIDENCE-DOSSIER-20261113 (-> M3, M4; Tom 13 November), slice 1: the session's part of the files of the unknown. What is in a
 // file is S47Dossier (pure); this puts a tag on a find where its source already knows which one it was, stamps it on the screen
@@ -48,7 +56,12 @@ bool FS47FreeformSession::TagEvidenceAt(const FString& Key,S47Dossier::EKind Kin
  const int32 FilesBefore=Unknowns.Order().Num();
  TArray<S47Dossier::EStage> Stages;
  for(int32 N=1;N<=FilesBefore;++N)Stages.Add(Unknowns.StageOfFile(N));
+ // DOSSIER-23-20261122: the pairs side by side and the files FILED before it, so that the stamp can say what this find did
+ const TArray<FIntPoint> PairsBefore=Unknowns.Beside();
+ TArray<bool> FiledBefore;
+ for(int32 N=1;N<=FilesBefore;++N)FiledBefore.Add(Unknowns.Filed(N));
  if(!Unknowns.Tag(Key,Kind,Type,Night>0?Night:DayNumber,Hour,Where))return false;
+ if(M)M->MarkSaveMilestone(TEXT("case piece")); // REVIEW2-20261124: a piece in a file is not left to wait out s47.save.MinGap
  const int32 Number=Unknowns.FileOf(Key);
  const bool bNewFile=Number>FilesBefore;
  const S47Dossier::EStage Before=bNewFile?S47Dossier::EStage::NoFile:Stages[Number-1],After=Unknowns.StageOfFile(Number);
@@ -76,9 +89,16 @@ bool FS47FreeformSession::TagEvidenceAt(const FString& Key,S47Dossier::EKind Kin
  }
  // The stamp: the file's number and the kind of evidence. Never which one it is, and never what was found.
  // Slice 3: by the player's name beside the number, once the file has one
- const FString Said=S47Dossier::StampOf(Unknowns.TitleOf(Number),Type,S47Dossier::PhotoKey(Key),bNewFile,After!=Before?After:S47Dossier::EStage::NoFile);
+ const FString Plain=S47Dossier::StampOf(Unknowns.TitleOf(Number),Type,S47Dossier::PhotoKey(Key),bNewFile,After!=Before?After:S47Dossier::EStage::NoFile);
+ // DOSSIER-23-20261122 (s47.dossier.LoudStamp): and what the find did, as it happens: the file it was put beside, a named file filed
+ TArray<FString> NowBeside;
+ for(const FIntPoint& Pair:Unknowns.Beside())
+  if((Pair.X==Number||Pair.Y==Number)&&!PairsBefore.Contains(Pair))NowBeside.Add(Unknowns.TitleOf(Pair.X==Number?Pair.Y:Pair.X));
+ const bool bFiledNow=Unknowns.Filed(Number)&&!(FiledBefore.IsValidIndex(Number-1)&&FiledBefore[Number-1]);
+ LastDossierStamp=S47Dossier::LoudStampOf(Plain,NowBeside,bFiledNow,S47Dossier::LoudStampOn(),S47Dossier::WardCountOn()); // WardCount 0: not "her review"
+ const FString& Said=LastDossierStamp;
  UE_LOG(LogTemp,Display,TEXT("S47: dossier: %s is %s in file %d (%s, opened by %s): %s"),*Key,S47Dossier::TypeId(Type),Number,S47Dossier::KindId(Kind),S47Dossier::KindId(Opener),*Said);
- if(M&&M->UI)M->UI->Toast(Said,5.f);
+ if(M&&M->UI&&!bHoldStamp)M->UI->Toast(Said,Said.Len()>Plain.Len()?7.f:5.f); // PHOTO-OWN-20261120: held at the shutter
  DossierPayFiled(); // slice 3: a named file brought to HABITS out there is FILED now
  return true;
 }
@@ -96,17 +116,30 @@ int32 FS47FreeformSession::DossierVisitFrom(const FS47RhythmData& Rules)
  for(const FS47RhythmWeek& Week:Rules.Weeks)if(Week.Danger>0.f){Danger=FMath::Max(1,Week.FromDay);break;}
  return FMath::Max(FMath::Min(From(TEXT("site_visit")),From(TEXT("field_visit"))),Danger);
 }
+// S47: dossier.PulsarTape burned in (always enabled)
+bool FS47FreeformSession::PulsarTapeOn(){return true;}
 void FS47FreeformSession::DossierHeardTake(int32 SigNight,const FString& JobId,int32 AlienKind,int32 TierCode,double Cursor)
 {
  // EVIDENCE-DOSSIER slice 2: the receiver's unusual take carries the night's visitor (S47AlienKinds). The table gives its tape to
  // the far two only (the near three are on the field tape): heard through at the receiver or the reel deck, past midnight's tier.
  if(!S47Dossier::TakeHeard(Cursor)||TierCode==int32(ES47Allowed::Hint)||JobId.IsEmpty())return;
- const S47Dossier::EKind Kind=AlienKind==int32(ES47AlienKind::Nordic)?S47Dossier::EKind::Silver:AlienKind==int32(ES47AlienKind::Cosmic)?S47Dossier::EKind::Shining:S47Dossier::EKind::None;
+ S47Dossier::EKind Kind=AlienKind==int32(ES47AlienKind::Nordic)?S47Dossier::EKind::Silver:AlienKind==int32(ES47AlienKind::Cosmic)?S47Dossier::EKind::Shining:S47Dossier::EKind::None;
+ // FELT-WEEK1-REST-20261114, Tom 30 Nov (DECISIONS): the pulsar card's unusual take feeds the files from week one, the near three too
+ // (s47.dossier.PulsarTape 1). The case board still opens in week two (s47.loop.CasesFromWeek2): this files tape, it ticks no case.
+ if(Kind==S47Dossier::EKind::None&&PulsarTapeOn())
+  if(const FJob* Card=Work.FindByPredicate([&JobId](const FJob& One){return One.Id==JobId;});Card&&Card->Slot==1)
+   Kind=AlienKind==int32(ES47AlienKind::Roswell)?S47Dossier::EKind::Small:AlienKind==int32(ES47AlienKind::Pale)?S47Dossier::EKind::Low
+    :AlienKind==int32(ES47AlienKind::Tall)?S47Dossier::EKind::Tall:S47Dossier::EKind::None;
  if(Kind==S47Dossier::EKind::None)return;
  const FString Key=TEXT("take_")+JobId;
  if(!Unknowns.HasTag(Key))TagEvidence(Key,Kind,S47Dossier::EType::Tape,SigNight,false);
  // FIELD-SOURCES-20261114 trinn 3: the take carries the source it was odd because of (FJob::SourceId)
  if(const FJob* Job=Work.FindByPredicate([&JobId](const FJob& One){return One.Id==JobId;});Job&&!Job->SourceId.IsEmpty())Unknowns.SetSource(Key,Job->SourceId);
+}
+bool FS47FreeformSession::TagPhotoClaimAt(const FString& ClaimId,int32 Hour,const FVector2D* Where)
+{
+ S47Dossier::EKind Kind=S47Dossier::EKind::None;int32 Night=0;
+ return S47Dossier::ClaimKind(ClaimId,Kind,Night)&&TagEvidenceAt(ClaimId,Kind,S47Dossier::EType::Shape,Night,FMath::Clamp(Hour,-1,23),Where);
 }
 bool FS47FreeformSession::TagPhotoClaim(const FString& ClaimId,bool bHere)
 {
@@ -147,6 +180,9 @@ void FS47FreeformSession::DossierTasks(TArray<FS47Task>& Out) const
   const FString Line=S47Dossier::HoursLineOf(Unknowns.TitleOf(Number),Unknowns.HoursOfFile(Number)); // slice 3: by its name too
   if(!Line.IsEmpty())Out.Add({Line,false});
  }
+ // FELT-WEEK1-REST-20261114 (6): the first pair a find ties together and not yet filed as one, by their names as the binder shows them
+ for(const FIntPoint& Pair:Unknowns.Beside())if(!Unknowns.Filed(Pair.X)&&!Unknowns.Filed(Pair.Y))
+ {Out.Add({S47Dossier::BesideTaskLine(Unknowns.TitleOf(Pair.X),Unknowns.TitleOf(Pair.Y)),false});break;}
 }
 void FS47FreeformSession::LoadDossier(const S47J::FObj& Saved)
 {
@@ -188,6 +224,22 @@ void FS47FreeformSession::BinderUnknowns(S47Binder::FSource& Src) const
  const TArray<S47Dossier::FFile> All=Unknowns.Files();
  const TArray<FIntPoint> Pairs=Unknowns.Beside();
  const int32 Tonight=NightOf(Clock());
+ Src.bNaming=S47Dossier::NamingOn(); // DOSSIER-23-20261122: s47.dossier.Naming 0, the divider is read only at the binder too (slice 2)
+ const bool bWard=S47Dossier::WardCountOn(); // DOSSIER-23-20261122: s47.dossier.WardCount 0, no sheet says a file filed goes to her review
+ // STUDY-20261205 (N-74b, s47.dossier.YouFile): UNKNOWN 0 ahead of the player's own, typed from the study log each time (never saved as text);
+ // never named, filed as one or counted (it is not one of Unknowns' files)
+ if(S47UfoTropes::YouShown())
+ {
+  const TArray<S47Dossier::FStudy>& Log=S47UfoTropes::Studies();
+  const S47Dossier::EStage Stage=S47Dossier::YouStage(Log);
+  if(Stage!=S47Dossier::EStage::NoFile)
+  {
+   S47Binder::FUnknownIn YouIn;YouIn.Number=0;YouIn.Title=S47Dossier::YouTitle();YouIn.Stage=S47Dossier::StageWord(Stage);YouIn.Body=S47Dossier::YouSheet(Log);
+   for(const S47Dossier::FStudy& One:Log)if(One.Night>0){YouIn.Opened=YouIn.Opened==0?One.Night:FMath::Min(YouIn.Opened,One.Night);YouIn.Latest=FMath::Max(YouIn.Latest,One.Night);}
+   YouIn.bAtMarks=Stage>=S47Dossier::EStage::Marks;YouIn.bNew=S47UfoTropes::YouNew();
+   Src.Unknowns.Add(MoveTemp(YouIn));
+  }
+ }
  for(const S47Dossier::FFile& File:All)
  {
   // The photographs in the file, by the print each claim stands on now (the album's own id, as the OPS receipt names it).
@@ -210,7 +262,7 @@ void FS47FreeformSession::BinderUnknowns(S47Binder::FSource& Src) const
   }
   for(const FString& SourceId:File.Sources){const FString Entry=SourceEntry(SourceId);if(!Entry.IsEmpty())Typed.Entries.Add(Entry);}
   S47Binder::FUnknownIn Sheet;Sheet.Number=File.Number;Sheet.Title=File.Title;Sheet.Stage=File.Stage;Sheet.Opened=File.Opened;Sheet.Latest=File.Latest;Sheet.bAtMarks=File.bAtMarks;
-  Sheet.Body=S47Dossier::Sheet(Typed,PhotoLines,Src.bAtBinder); // REVIEW (14 Nov): the reading copy says where a name is written
+  Sheet.Body=S47Dossier::Sheet(Typed,PhotoLines,Src.bAtBinder,Src.bNaming,bWard); // REVIEW (14 Nov): the reading copy says where a name is written
   // slice 3: its name and the suggestion; the files it could be filed as one with (those kept beside it first); what can come out again
   Sheet.Name=File.Name;Sheet.Suggest=S47Dossier::Suggest(File);Sheet.bFiled=File.bFiled;
   for(const bool bBeside:{true,false})for(const S47Dossier::FFile& Other:All)
@@ -227,6 +279,7 @@ void FS47FreeformSession::BinderUnknowns(S47Binder::FSource& Src) const
 // ---------- EVIDENCE-DOSSIER slice 3 (14 November): names, files filed as one, the allowance, the habits as thoughts ----------
 bool FS47FreeformSession::DossierName(int32 Number,const FString& Typed,FString& Words,bool bAt)
 {
+ if(!S47Dossier::NamingOn()){Words.Reset();return false;} // DOSSIER-23-20261122: s47.dossier.Naming 0, as in slice 2
  if(!bAt){Words=S47Dossier::AwayWords();return false;}
  if(!Unknowns.IsFile(Number)){Words.Reset();return false;}
  FString Clean,Why;
@@ -234,13 +287,14 @@ bool FS47FreeformSession::DossierName(int32 Number,const FString& Typed,FString&
  Unknowns.SetName(Number,Clean,DayNumber);
  Words=S47Dossier::NameSlip(Unknowns.TitleOf(Number));
  const int32 Paid=DossierPayFiled();
- if(Unknowns.Filed(Number))Words+=TEXT(" ")+S47Dossier::FiledWords(); // REVIEW (14 Nov, felt): it goes to Dr. Ward's review
+ if(Unknowns.Filed(Number))Words+=TEXT(" ")+S47Dossier::FiledWords(S47Dossier::WardCountOn()); // REVIEW (14 Nov, felt): it goes to Dr. Ward's review (WardCount 0: filed only)
  if(Paid>0)Words+=FString::Printf(TEXT(" $%d CREDITED."),Paid);
  UE_LOG(LogTemp,Display,TEXT("S47: dossier: file %d named '%s' (filed %d, paid %d)"),Number,*Clean,Unknowns.Filed(Number)?1:0,Paid);
  return true;
 }
 bool FS47FreeformSession::DossierFileAsOne(int32 A,int32 B,FString& Words,bool bAt)
 {
+ if(!S47Dossier::NamingOn()){Words.Reset();return false;} // DOSSIER-23-20261122: s47.dossier.Naming 0
  if(!bAt){Words=S47Dossier::AwayWords();return false;}
  const int32 Night=NightOf(Clock());
  if(!Unknowns.Merge(A,B,Night)){Words.Reset();return false;}
@@ -249,12 +303,13 @@ bool FS47FreeformSession::DossierFileAsOne(int32 A,int32 B,FString& Words,bool b
  UE_LOG(LogTemp,Display,TEXT("S47: dossier: file %d filed in file %d as one, night %d (%s; stage %s)"),From,Into,Night,Unknowns.WrongMerge(Into)?TEXT("not one kind"):TEXT("one kind"),S47Dossier::StageWord(Unknowns.StageOfFile(Into)));
  Words=S47Dossier::MergeSlip(Into,From);
  const int32 Paid=DossierPayFiled();
- if(Unknowns.Filed(Into))Words+=TEXT(" ")+S47Dossier::FiledWords();
+ if(Unknowns.Filed(Into))Words+=TEXT(" ")+S47Dossier::FiledWords(S47Dossier::WardCountOn());
  if(Paid>0)Words+=FString::Printf(TEXT(" $%d CREDITED."),Paid);
  return true;
 }
 bool FS47FreeformSession::DossierTakeOut(int32 Into,int32 From,FString& Words,bool bAt)
 {
+ if(!S47Dossier::NamingOn()){Words.Reset();return false;} // DOSSIER-23-20261122: s47.dossier.Naming 0
  if(!bAt){Words=S47Dossier::AwayWords();return false;}
  if(!Unknowns.TakeOut(Into,From,NightOf(Clock()))){Words.Reset();return false;}
  UE_LOG(LogTemp,Display,TEXT("S47: dossier: file %d taken out of file %d again"),From,Into);
@@ -273,12 +328,14 @@ bool FS47FreeformSession::DossierAct(const FString& Do,const FString& Typed,FStr
 int32 FS47FreeformSession::DossierPayFiled()
 {
  // The design (part 3, "Penger"): a file FILED gives the field allowance once, under the week's cap like all field money.
+ // DOSSIER-23-20261122: s47.dossier.FiledPay 0, as before: none; a file filed meanwhile is settled unpaid, so nothing is owed later.
+ const bool bPay=S47Dossier::FiledPayOn();
  int32 Paid=0;
  for(int32 Number=1;Number<=Unknowns.Order().Num();++Number)
  {
   if(!Unknowns.Filed(Number)||Unknowns.Paid(Number))continue;
   Unknowns.MarkPaid(Number);
-  Paid+=EarnSide(FiledAllowance,TEXT("dossier filed"));
+  if(bPay)Paid+=EarnSide(FiledAllowance,TEXT("dossier filed"));
  }
  return Paid;
 }
@@ -286,7 +343,8 @@ void FS47FreeformSession::DossierHabitStep()
 {
  FieldEvidenceStep(); // FIELD-SOURCES-20261114 trinn 3: the sample key, the light on the roll, the week's costs, Dr. Ward's replies
  // Once a game minute at most: out of the building, a file at HABITS whose dark hour is coming up comes to mind, once a night.
- if(!M||!RulesLive()||Unknowns.IsEmpty()||FMath::Abs(Clock()-HabitLastCheck)<60.)return;
+ // DOSSIER-23-20261122: s47.dossier.HabitThoughts 0, as before: no such thought
+ if(!M||!RulesLive()||Unknowns.IsEmpty()||!S47Dossier::HabitThoughtsOn()||FMath::Abs(Clock()-HabitLastCheck)<60.)return;
  HabitLastCheck=Clock();
  if(S47SaroSave::InStation(M))return;
  if(!HabitHourMay(Held(),(FarmSite&&FarmSite->VisitWantsGround())||(Attention&&Attention->Visiting()),M->FieldRadio.IsValid()&&M->FieldRadio->PresenceHunting(),Taken&&Taken->Busy()))return;
@@ -297,7 +355,7 @@ void FS47FreeformSession::DossierHabitStep()
 bool FS47FreeformSession::DossierHabitLamp(S47Dossier::EKind Near)
 {
  // The lamp raised near one whose answer to the lamp a file at HABITS holds: the habit in the player's own words, once a night.
- if(!M||Unknowns.IsEmpty())return false;
+ if(!M||Unknowns.IsEmpty()||!S47Dossier::HabitThoughtsOn())return false; // DOSSIER-23-20261122: s47.dossier.HabitThoughts
  const int32 Night=NightOf(Clock());
  const int32 Number=Unknowns.HabitLampFile(Near,HabitThought,Night);
  if(Number<1||!S47Thoughts::ThinkLine(M,S47Dossier::HabitLampThought(S47Dossier::Signature(Near,S47Dossier::EType::Lamp)),TEXT("habit-lamp")))return false;
@@ -364,14 +422,76 @@ FString FS47FreeformSession::TestFillDossier()
  Said+=bStamped?TEXT("The last one was stamped on the screen. "):TEXT("Filled before: nothing new. ");
  return Said+TEXT("Look: TAB, Knowledge, Who & what, the right-hand page; and the records binder, UNKNOWNS.");
 }
+FString FS47FreeformSession::TestFillLaterDossier()
+{
+ // F10 (DOSSIER-23-20261122): the five after the month (SCEN-DOSSIER-JN) as their scenarios leave them, each at a place of its own over
+ // two nights: its first two boxes the first night; its first box again (it ties by what the box holds), its third box (MARKS) and its
+ // fourth the second, so that each is a file of its own at MARKS (never HABITS, never Dr. Ward's count; the visor and the claws at the
+ // same water stay apart). The last one's third box goes the game's own way, so the stamp of a file reaching MARKS is on the screen.
+ // The working names are in what this says (the dev menu only).
+ using namespace S47Dossier;
+ const int32 First=FMath::Max(1,DayNumber-1);
+ struct FAt { EKind Kind; FVector2D Where; };
+ const FAt Five[]={{EKind::Visor,FVector2D(-265,1010)},{EKind::Claws,FVector2D(-240,1060)},{EKind::Siege,FVector2D(1800,-2600)},{EKind::RedMist,FVector2D(3100,900)},{EKind::Haul,FVector2D(-40,2900)}};
+ constexpr int32 FiveN=int32(UE_ARRAY_COUNT(Five));
+ bool bStamped=false;
+ for(int32 At=0;At<FiveN;++At)
+ {
+  const FAt& One=Five[At];
+  TArray<EType> Boxes;
+  for(int32 T=0;T<int32(EType::Count);++T)if(*S47Dossier::Signature(One.Kind,EType(T)))Boxes.Add(EType(T));
+  if(Boxes.Num()<3)continue;
+  const auto Key=[&One](EType Type,int32 Night){return FString::Printf(TEXT("dev-dossier-%s-%s-n%d"),S47Dossier::KindId(One.Kind),S47Dossier::TypeId(Type),Night);};
+  Unknowns.Tag(Key(Boxes[0],First),One.Kind,Boxes[0],First,23,&One.Where);Unknowns.Tag(Key(Boxes[1],First),One.Kind,Boxes[1],First,23,&One.Where);
+  Unknowns.Tag(Key(Boxes[0],First+1),One.Kind,Boxes[0],First+1,1,&One.Where); // seen again: the second night ties by what the box holds
+  if(At==FiveN-1)bStamped=TagEvidenceAt(Key(Boxes[2],First+1),One.Kind,Boxes[2],First+1,1,&One.Where); // three kinds, two nights: MARKS
+  else Unknowns.Tag(Key(Boxes[2],First+1),One.Kind,Boxes[2],First+1,1,&One.Where);
+  for(int32 B=3;B<Boxes.Num();++B)Unknowns.Tag(Key(Boxes[B],First+1),One.Kind,Boxes[B],First+1,1,&One.Where);
+ }
+ FString Said;
+ for(const S47Dossier::FFile& File:Unknowns.Files())
+ {
+  const EKind Opened=Unknowns.Order()[File.Number-1];
+  if(!S47Dossier::Later(Opened))continue;
+  Said+=FString::Printf(TEXT("%s (opened by %s) %s, %d %s; suggested \"%s\". "),*File.Named,S47Dossier::KindId(Opened),*File.Stage,File.Nights,File.Nights==1?TEXT("night"):TEXT("nights"),*S47Dossier::Suggest(File));
+ }
+ if(Said.IsEmpty())Said=TEXT("No file of the five after the month. ");
+ if(!S47Dossier::LaterOwn())Said+=TEXT("(s47.dossier.Later is 0: their scenarios would not file them so.) ");
+ Said+=bStamped?TEXT("The last one was stamped on the screen. "):TEXT("Filled before: nothing new. ");
+ return Said+TEXT("Look: TAB, Knowledge, Who & what; and the records binder, UNKNOWNS.");
+}
+FString FS47FreeformSession::TestCheckDossier()
+{
+ // F10 (DOSSIER-23-20261122): the files as they stand against their own rules (FS47Dossier::Audit), each line in the log, the FAILs
+ // on the screen; and how the switches stand. Reads only: nothing is tagged, named, filed or paid.
+ TArray<FString> Lines;
+ const int32 Failed=Unknowns.Audit(Lines,S47Dossier::FiledPayOn());
+ FString Bad;
+ for(const FString& Line:Lines)
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: F10 dossier check: %s"),*Line);
+  if(Line.StartsWith(TEXT("FAIL ")))Bad+=TEXT(" ")+Line;
+ }
+ const FString Switches=FString::Printf(TEXT("Switches: Naming %d, FiledPay %d, WardCount %d, HabitThoughts %d, LoudStamp %d, Later %d."),
+  S47Dossier::NamingOn()?1:0,S47Dossier::FiledPayOn()?1:0,S47Dossier::WardCountOn()?1:0,S47Dossier::HabitThoughtsOn()?1:0,S47Dossier::LoudStampOn()?1:0,S47Dossier::LaterOwn()?1:0);
+ UE_LOG(LogTemp,Display,TEXT("S47: F10 dossier check: %s"),*Switches);
+ const TArray<S47Dossier::FFile> All=Unknowns.Files();
+ int32 MarksN=0,HabitsN=0,FiledN=0;
+ for(const S47Dossier::FFile& File:All){MarksN+=File.bAtMarks?1:0;HabitsN+=Unknowns.StageOfFile(File.Number)==S47Dossier::EStage::Habits?1:0;FiledN+=File.bFiled?1:0;}
+ return FString::Printf(TEXT("Dossier check: %d PASS, %d FAIL. %d files, %d at MARKS or past it, %d at HABITS, %d FILED, %d pairs side by side; Dr. Ward's count %d (%d points%s). %s%s"),
+  Lines.Num()-Failed,Failed,All.Num(),MarksN,HabitsN,FiledN,Unknowns.Beside().Num(),Unknowns.KindsFiled(),S47Dossier::WardCountOn()?S47Dossier::WardPoints(Unknowns.KindsFiled()):0,
+  S47Dossier::WardCountOn()?TEXT(""):TEXT(", her count off"),*Switches,*Bad);
+}
 bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
 {
  bool bOk=true;
  const auto Check=[&bOk,&Lines](bool bGood,const TCHAR* Name){bOk&=bGood;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("EVIDENCE-DOSSIER: ")+Name);};
+ // STUDY-20261205 (N-74b): the player's own files only (Number 1 up), whether or not UNKNOWN 0 is in the binder of the game running
+ const auto Own=[](TArray<S47Binder::FUnknownIn> U){U.RemoveAll([](const S47Binder::FUnknownIn& X){return X.Number<1;});return U;};
  const S47Dossier::EKind Small=S47Dossier::EKind::Small,Low=S47Dossier::EKind::Low,Tall=S47Dossier::EKind::Tall,Silver=S47Dossier::EKind::Silver;
  const S47Dossier::EType Shape=S47Dossier::EType::Shape,Ground=S47Dossier::EType::Ground,Lamp=S47Dossier::EType::Lamp;
  FS47FreeformSession Old(nullptr);Old.Begin(nullptr);
- Check(Old.Unknowns.IsEmpty()&&!Old.Save()->HasField(TEXT("dossier"))&&Old.BinderSource().Unknowns.IsEmpty(),TEXT("a new game has no file of the unknown, and its record carries no dossier"));
+ Check(Old.Unknowns.IsEmpty()&&!Old.Save()->HasField(TEXT("dossier"))&&Own(Old.BinderSource().Unknowns).IsEmpty(),TEXT("a new game has no file of the unknown, and its record carries no dossier"));
  // What a game from before the dossier kept: the findings, and no tag on any of them.
  Old.RecordEvidence(TEXT("rule-still-held"),TEXT("A small one came near the place I stood. I had the lamp off and I kept still, and it looked past me."));
  Old.RecordEvidence(TEXT("road_tracks_d1"),S47RoadGlimpse::TracksRecord(true,TEXT("09:10"),true));
@@ -398,7 +518,7 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
   &&Fresh.TagPhotoClaim(TEXT("strange.nordic.n4"))&&!Fresh.TagPhotoClaim(TEXT("strange.nordic.n4"))&&!Fresh.TagPhotoClaim(TEXT("strange.shade.n4"))&&!Fresh.TagPhotoClaim(TEXT("strange.sky.n4"))
   &&!Fresh.TagEvidence(TEXT("mesa_visit"),S47Dossier::KindOfVisit(7),Shape);
  const S47J::FObj After=S47J::Read(S47J::Write(Fresh.Save()));
- const TArray<S47Binder::FUnknownIn> Sheets=Fresh.BinderSource().Unknowns;
+ const TArray<S47Binder::FUnknownIn> Sheets=Own(Fresh.BinderSource().Unknowns);
  Fresh.Stop();
  FS47FreeformSession Again(nullptr);Again.Begin(After);
  {
@@ -514,14 +634,14 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
   const bool bNamed=At.DossierName(1,TEXT(" Big   head "),Words,true)&&At.Unknowns.NameOf(1)==TEXT("Big head")&&Words.StartsWith(TEXT("WRITTEN ON THE FILE: UNKNOWN 1 (BIG HEAD)."))
    &&Words.Contains(FString::Printf(TEXT("$%d CREDITED"),int32(FiledAllowance)))&&Words.Contains(S47Dossier::FiledWords())&&At.Unknowns.Paid(1)&&At.Unknowns.Filed(1);
   const bool bOnce=At.DossierName(1,TEXT("Big head again"),Words,true)&&!Words.Contains(TEXT("CREDITED"))&&At.DossierPayFiled()==0;
-  const S47Binder::FSource Src=At.BinderSource();
+  S47Binder::FSource Src=At.BinderSource();Src.Unknowns=Own(Src.Unknowns);
   TArray<FS47Task> NoteLines;At.DossierTasks(NoteLines);
   const bool bShown=Src.Unknowns.Num()==2&&Src.Unknowns[0].Name==TEXT("Big head again")&&Src.Unknowns[0].bFiled&&Src.Unknowns[0].Suggest==TEXT("Big head, bare feet")&&Src.Unknowns[0].Others==TArray<int32>{2}
    &&Src.Unknowns[1].Suggest==TEXT("Folded one, in fours")&&Src.Unknowns[0].Body.StartsWith(TEXT("WORKING NAME  BIG HEAD AGAIN"))
    &&NoteLines.ContainsByPredicate([](const FS47Task& T){return T.Text.StartsWith(TEXT("UNKNOWN 1 (Big head again) / Logged so far at 02:00"));});
   Check(bAway&&bRefused&&bNamed&&bOnce&&bShown,TEXT("slice 3: a name is written on a file at the binder only, by the player's own words; a FILED file is paid once; the name is on the binder's sheet and tonight's hours line"));
   // a wrong one filed as one: nothing says so; it counts for nothing with Dr. Ward until it is taken out again that night, also after a Continue
-  const bool bMerged=At.DossierFileAsOne(2,1,Words,true)&&Words==S47Dossier::MergeSlip(1,2)&&At.Unknowns.WrongMerge(1)&&At.BinderSource().Unknowns.Num()==1&&At.BinderSource().Unknowns[0].TakeOut==TArray<int32>{2};
+  const bool bMerged=At.DossierFileAsOne(2,1,Words,true)&&Words==S47Dossier::MergeSlip(1,2)&&At.Unknowns.WrongMerge(1)&&Own(At.BinderSource().Unknowns).Num()==1&&Own(At.BinderSource().Unknowns)[0].TakeOut==TArray<int32>{2};
   const S47J::FObj Kept=S47J::Read(S47J::Write(At.Save()));
   At.Stop();
   FS47FreeformSession Back(nullptr);Back.Begin(Kept);
@@ -556,18 +676,181 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
   G.Figure=From(TEXT("figure_near"),10);G.RuleBreak=FS47RuleBreak::FromNight;G.HabitsFrom=DossierHabitsFrom(R);
   // the receiver's take is the far two's from the first night (the unusual take has no week gate), past midnight's tier
   G.Take=1;
-  bool bWeek1=true,bWeek4=true,bFar=true;int32 FirstMarks=99;FString Nights;
+  // SCEN-DOSSIER-JN-20261122: the five after the month from their own scenarios' first nights (SCEN-JN-EARLY-20261122: with s47.scen.EarlyJN
+  // the first night of each one's week in the month: J and M 8, K 15, L and N 22)
+  G.Visor=S47EarlyJN::FirstOpen(ES47Jn::Grade,FS47Grade::FirstNight);G.Claws=S47EarlyJN::FirstOpen(ES47Jn::Pump,FS47Pump::FirstNight);
+  G.Siege=S47EarlyJN::FirstOpen(ES47Jn::Siege,FS47Siege::FirstNight);G.RedMist=S47EarlyJN::FirstOpen(ES47Jn::RedHill,FS47RedHill::FirstNight);
+  G.Haul=S47EarlyJN::FirstOpen(ES47Jn::Haulroad,FS47Haulroad::FirstNight);
+  bool bWeek1=true,bWeek4=true,bFar=true,bLater=true;int32 FirstMarks=99;FString Nights;
   for(int32 K=0;K<int32(S47Dossier::EKind::Count);++K)
   {
    const S47Dossier::EKind Kind=S47Dossier::EKind(K);
    const int32 Marks=S47Dossier::Earliest(Kind,S47Dossier::EStage::Marks,G),Habits=S47Dossier::Earliest(Kind,S47Dossier::EStage::Habits,G);
    bWeek1&=Habits==0||Habits>7;
    if(Marks>0)FirstMarks=FMath::Min(FirstMarks,Marks);
+   if(S47Dossier::Later(Kind))
+   {
+    // nothing of them in the month; after it, MARKS and no further. SCEN-JN-EARLY-20261122: with s47.scen.EarlyJN 1 MARKS the night after
+    // the first of its week in the month (and that the earliest), still never HABITS
+    const int32 MarksAfter=S47Dossier::Earliest(Kind,S47Dossier::EStage::Marks,G,60);
+    const bool bEarlyJn=S47EarlyJN::Early();
+    bLater&=Habits==0&&S47Dossier::Earliest(Kind,S47Dossier::EStage::Habits,G,60)==0&&(bEarlyJn?Marks>0&&Marks<=30&&Marks==MarksAfter:Marks==0&&MarksAfter>30);
+    Nights+=FString::Printf(TEXT(" %s MARKS %d (%s);"),S47Dossier::KindId(Kind),MarksAfter,bEarlyJn?TEXT("its week in the month"):TEXT("after the month"));
+    continue;
+   }
    if(S47Dossier::StopsAtMarks(Kind))bFar&=Habits==0&&Marks>0;else bWeek4&=Habits>7&&Habits<=30;
    Nights+=FString::Printf(TEXT(" %s MARKS %d HABITS %d;"),S47Dossier::KindId(Kind),Marks,Habits);
   }
-  Check(G.HabitsFrom==8&&bWeek1&&bWeek4&&bFar&&FirstMarks<=14,*FString::Printf(TEXT("slice 2 pacing (%s): nothing at HABITS in week 1 (it waits for night %d), the near three can by week 4, the far two stop at MARKS, the first MARKS by night %d:%s"),
+  Check(G.HabitsFrom==8&&bWeek1&&bWeek4&&bFar&&bLater&&FirstMarks<=14,*FString::Printf(TEXT("slice 2 pacing (%s): nothing at HABITS in week 1 (it waits for night %d), the near three can by week 4, the far two stop at MARKS, the first MARKS by night %d, the five after the month only after it (s47.scen.EarlyJN 1: from their week in the month) and at MARKS at most:%s"),
    *Rules.Source(),G.HabitsFrom,FirstMarks,*Nights));
+ }
+ { // SCEN-DOSSIER-JN-20261122: the camera's claim of a Tripo figure and its scenario's finds go in that one's own file; an older claim stays
+  FS47FreeformSession Jn(nullptr);Jn.Begin(nullptr);
+  const S47Dossier::EKind Visor=S47Dossier::EKind::Visor;
+  const bool bOwn=Jn.TagPhotoClaim(TEXT("strange.visor.n33"),false)&&Jn.TagEvidence(TEXT("grade_tape_d33"),Visor,S47Dossier::EType::Tape,33,false)
+   &&Jn.TagPhotoClaim(TEXT("strange.roswell.n34"),false)&&Jn.Unknowns.FileOf(TEXT("grade_tape_d33"))==1&&Jn.Unknowns.FileOf(TEXT("strange.roswell.n34"))==2
+   &&Jn.Unknowns.NumberOf(Visor)==1&&Jn.Unknowns.NumberOf(Small)==2&&!Jn.TagEvidence(TEXT("grade_lamp_d33"),Visor,Lamp,33,false);
+  const S47J::FObj JnKept=S47J::Read(S47J::Write(Jn.Save()));
+  const TArray<S47Binder::FUnknownIn> JnSheets=Own(Jn.BinderSource().Unknowns);
+  Jn.Stop();
+  FS47FreeformSession JnBack(nullptr);JnBack.Begin(JnKept);
+  Check(bOwn&&JnSheets.Num()==2&&JnSheets[0].Stage==TEXT("OUTLINE")&&JnSheets[0].Body.Contains(S47Dossier::Note(Visor,S47Dossier::EType::Tape))&&JnSheets[0].Body.Contains(TEXT("THE FRAME IS NOT IN THE ALBUM"))
+   &&JnBack.Unknowns.NumberOf(Visor)==1&&JnBack.Unknowns.NumberOf(Small)==2&&JnBack.Unknowns.Tags().Num()==3,
+   TEXT("SCEN-DOSSIER-JN: the camera's claim of the figure with the visor and its scenario's tape go in that one's own file, an older claim under the small ones' group in theirs; the binder has both, and a Continue keeps them"));
+  JnBack.Stop();
+ }
+ { // DOSSIER-23-20261122 (lane C1): the stamp says what a find did; the five after the month by F10; the check of the files
+  const S47Dossier::EType Tape=S47Dossier::EType::Tape;
+  const FVector2D Here(400,-900);
+  FS47FreeformSession Ls(nullptr);Ls.Begin(nullptr);
+  // a tape of the low one never seen (a file of its own), its shape another night (another); then its tape there ties the two
+  Ls.Unknowns.Tag(TEXT("ls-tape"),Low,Tape,2,1);Ls.Unknowns.Tag(TEXT("ls-seen"),Low,Shape,3,1,&Here);
+  const bool bTie=Ls.TagEvidenceAt(TEXT("ls-tape-2"),Low,Tape,3,2,&Here)&&Ls.Unknowns.Beside()==TArray<FIntPoint>{FIntPoint(1,2)}
+   &&Ls.LastDossierStamp==TEXT("UNKNOWN 1 / TAPE. Kept beside UNKNOWN 2 now.");
+  Ls.Stop();
+  Check(bTie&&S47Dossier::LoudStampOn(),TEXT("DOSSIER-23: the stamp says when a find has put its file beside another"));
+  // a named file brought to HABITS out there: the stamp says it is filed, and its allowance is paid once
+  FS47FreeformSession Fn(nullptr);Fn.Begin(nullptr);
+  for(int32 Night=2;Night<=4;++Night)Fn.Unknowns.Tag(FString::Printf(TEXT("fn-shape-%d"),Night),Small,Shape,Night,2);
+  Fn.Unknowns.Tag(TEXT("fn-ground"),Small,Ground,2,2);Fn.Unknowns.Tag(TEXT("fn-tape"),Small,Tape,3,2);
+  FString Words;
+  const bool bNamed=Fn.DossierName(1,TEXT("Big head"),Words,true)&&Fn.Unknowns.StageOfFile(1)==S47Dossier::EStage::Marks&&!Fn.Unknowns.Filed(1)&&!Words.Contains(TEXT("CREDITED"));
+  const bool bFiledOut=Fn.TagEvidenceAt(TEXT("fn-lamp"),Small,Lamp,4,2,nullptr)&&Fn.Unknowns.Filed(1)&&Fn.Unknowns.Paid(1)
+   &&Fn.LastDossierStamp==FString(TEXT("UNKNOWN 1 (Big head) / LAMP. The file is at HABITS now."))+S47Dossier::FiledStamp();
+  Check(bNamed&&bFiledOut,TEXT("DOSSIER-23: a named file brought to HABITS out where it was got is stamped as filed there, and paid once"));
+  // the five after the month by F10: each a file of its own at MARKS; then the check of the files: every line passes
+  const FString FillSaid=Fn.TestFillLaterDossier();
+  int32 LaterFiles=0;bool bLaterMarks=true;
+  for(const S47Dossier::FFile& File:Fn.Unknowns.Files())
+  {
+   if(!S47Dossier::Later(Fn.Unknowns.Order()[File.Number-1]))continue;
+   ++LaterFiles;bLaterMarks&=Fn.Unknowns.StageOfFile(File.Number)==S47Dossier::EStage::Marks&&!File.bFiled;
+  }
+  const FString CheckSaid=Fn.TestCheckDossier();
+  Check(LaterFiles==5&&bLaterMarks&&Fn.Unknowns.Files().Num()==6&&FillSaid.Contains(TEXT("stamped on the screen"))&&Fn.LastDossierStamp.EndsWith(TEXT("The file is at MARKS now."))
+   &&CheckSaid.StartsWith(TEXT("Dossier check: 7 PASS, 0 FAIL. 6 files, 6 at MARKS or past it, 1 at HABITS, 1 FILED, 0 pairs side by side; Dr. Ward's count 1 (0 points)")),
+   *FString::Printf(TEXT("DOSSIER-23: F10 files the five after the month each on its own at MARKS (%d), and the check of the files passes every line: %s"),LaterFiles,*CheckSaid.Left(160)));
+  Fn.Stop();
+  Check(S47Dossier::FiledPayOn()&&S47Dossier::NamingOn()&&S47Dossier::WardCountOn()&&S47Dossier::HabitThoughtsOn(),
+   TEXT("DOSSIER-23: FiledPay, Naming, WardCount and HabitThoughts are enabled"));
+ }
+ { // EVIDENCE-DOSSIER-20261113 (30-night balance & Audit): Week 1 holds HABITS and $5 filing back until HabitsFrom (Week 2);
+   // Weeks 2-4 let only the near three reach HABITS -> FILED -> $5 once each under the week cap and give Dr. Ward's points (2);
+   // Silver, Shining and the five post-month phenomena stop at MARKS; WrongMerge + TakeOut + Continue + rename never double-pays.
+  const S47Dossier::EType ETypeTape=S47Dossier::EType::Tape,ETypeGeiger=S47Dossier::EType::Geiger;
+  const S47Dossier::EKind KShining=S47Dossier::EKind::Shining,KVisor=S47Dossier::EKind::Visor;
+  const S47Dossier::EKind KClaws=S47Dossier::EKind::Claws,KSiege=S47Dossier::EKind::Siege,KRedMist=S47Dossier::EKind::RedMist,KHaul=S47Dossier::EKind::Haul;
+  FS47Rhythm Rules30(nullptr);Rules30.LoadRules();
+  const int32 HabitsFrom30=DossierHabitsFrom(Rules30.Data());
+  FS47FreeformSession M30(nullptr);M30.Begin(nullptr);M30.TestLiveRules();M30.Unknowns.SetHabitsFrom(HabitsFrom30);
+  const int32 Tonight30=NightOf(M30.Clock());
+  const int32 BaseBudget30=M30.Budget();
+  const FVector2D PtSmall(420,-880),PtLow(1100,-340),PtTall(1900,260),PtSilver(2500,-1200),PtVisor(-265,1010),PtRedMist(3100,900);
+  const double Through30=S47AlienKinds::SignalFrom+4.;
+  FString Words30;
+  // Week 1 (nights 1..7): Small bridges each night with Shape at PtSmall -> MARKS on night 2, extra bearing once, capped at MARKS in Week 1.
+  M30.TagEvidenceAt(TEXT("m30-sm-s1"),Small,Shape,1,1,&PtSmall);
+  M30.TagEvidenceAt(TEXT("m30-sm-g1"),Small,Ground,1,1,&PtSmall);
+  M30.TagEvidenceAt(TEXT("m30-sm-s2"),Small,Shape,2,1,&PtSmall);
+  M30.TagEvidenceAt(TEXT("m30-sm-l2"),Small,Lamp,2,1,&PtSmall);
+  const bool bW1Marks=M30.Unknowns.StageOfFile(1)==S47Dossier::EStage::Marks&&M30.DossierExtraOpen(Tonight30)&&M30.DossierSpendExtra(Tonight30)&&!M30.DossierSpendExtra(Tonight30);
+  M30.TagEvidenceAt(TEXT("m30-sm-s3"),Small,Shape,3,2,&PtSmall);
+  M30.TagEvidenceAt(TEXT("m30-sm-t3"),Small,ETypeTape,3,2,&PtSmall);
+  M30.TagEvidenceAt(TEXT("m30-sm-k3"),Small,ETypeGeiger,3,2,&PtSmall);
+  const bool bW1Capped=M30.Unknowns.StageOfFile(1)==S47Dossier::EStage::Marks&&M30.DossierName(1,TEXT("Short ones"),Words30,true)
+   &&!M30.Unknowns.Filed(1)&&!Words30.Contains(TEXT("CREDITED"))&&M30.Budget()==BaseBudget30&&M30.Unknowns.KindsFiled()==0&&S47Dossier::WardPoints(0)==0;
+  // Far two in Week 1: Silver links Tape (night 3) + Shape (night 3, same Day+Kind) + Shape/Lamp (night 4) -> MARKS; Shining stays at Outline.
+  const bool bTake30=S47Dossier::TakeHeard(Through30);
+  M30.DossierHeardTake(3,TEXT("M30-SIL"),int32(ES47AlienKind::Nordic),int32(ES47Allowed::Full),Through30);
+  M30.TagEvidenceAt(TEXT("m30-sil-s3"),Silver,Shape,3,2,&PtSilver);
+  M30.TagEvidenceAt(TEXT("m30-sil-s4"),Silver,Shape,4,2,&PtSilver);
+  M30.TagEvidenceAt(TEXT("m30-sil-l4"),Silver,Lamp,4,2,&PtSilver);
+  M30.DossierHeardTake(5,TEXT("M30-SHN"),int32(ES47AlienKind::Cosmic),int32(ES47Allowed::Full),Through30);
+  const int32 SilverNum=M30.Unknowns.NumberOf(Silver),ShiningNum=M30.Unknowns.NumberOf(KShining);
+  const bool bFarW1=bTake30&&SilverNum==2&&ShiningNum==3&&M30.Unknowns.StageOfFile(SilverNum)==S47Dossier::EStage::Marks&&M30.Unknowns.StageOfFile(ShiningNum)==S47Dossier::EStage::Outline
+   &&M30.DossierName(SilverNum,TEXT("Bright silence"),Words30,true)&&!M30.Unknowns.Filed(SilverNum)&&M30.Budget()==BaseBudget30;
+  // Week 2 (nights 8..12): Small reaches HABITS and auto-files under its Week 1 name for $5 once; Low reaches HABITS -> named -> FILED.
+  M30.TestAdvance(7*86400);
+  const bool bSmallFiled=M30.TagEvidenceAt(TEXT("m30-sm-s8"),Small,Shape,8,2,&PtSmall)&&M30.Unknowns.StageOfFile(1)==S47Dossier::EStage::Habits
+   &&M30.Unknowns.Filed(1)&&M30.Unknowns.Paid(1)&&M30.Budget()==BaseBudget30+FiledAllowance&&M30.Unknowns.KindsFiled()==1&&S47Dossier::WardPoints(1)==0;
+  M30.TagEvidenceAt(TEXT("m30-lw-s9"),Low,Shape,9,1,&PtLow);
+  M30.TagEvidenceAt(TEXT("m30-lw-g9"),Low,Ground,9,1,&PtLow);
+  M30.TagEvidenceAt(TEXT("m30-lw-s10"),Low,Shape,10,1,&PtLow);
+  M30.TagEvidenceAt(TEXT("m30-lw-t10"),Low,ETypeTape,10,1,&PtLow);
+  M30.TagEvidenceAt(TEXT("m30-lw-s11"),Low,Shape,11,1,&PtLow);
+  M30.TagEvidenceAt(TEXT("m30-lw-l11"),Low,Lamp,11,1,&PtLow);
+  const int32 LowNum=M30.Unknowns.NumberOf(Low);
+  const bool bLowFiled=M30.DossierName(LowNum,TEXT("Bent ones"),Words30,true)&&M30.Unknowns.Filed(LowNum)&&M30.Budget()==BaseBudget30+2*FiledAllowance
+   &&M30.Unknowns.KindsFiled()==2&&S47Dossier::WardPoints(2)==1;
+  // Week 3 (nights 15..18): Tall reaches HABITS and files -> all 3 near filed ($15 total, Dr. Ward 2 points).
+  M30.TestAdvance(7*86400);
+  M30.TagEvidenceAt(TEXT("m30-tl-s15"),Tall,Shape,15,2,&PtTall);
+  M30.TagEvidenceAt(TEXT("m30-tl-g15"),Tall,Ground,15,2,&PtTall);
+  M30.TagEvidenceAt(TEXT("m30-tl-s16"),Tall,Shape,16,2,&PtTall);
+  M30.TagEvidenceAt(TEXT("m30-tl-t16"),Tall,ETypeTape,16,2,&PtTall);
+  M30.TagEvidenceAt(TEXT("m30-tl-s17"),Tall,Shape,17,2,&PtTall);
+  M30.TagEvidenceAt(TEXT("m30-tl-l17"),Tall,Lamp,17,2,&PtTall);
+  const int32 TallNum=M30.Unknowns.NumberOf(Tall);
+  const bool bTallFiled=M30.DossierName(TallNum,TEXT("Long shadows"),Words30,true)&&M30.Unknowns.Filed(TallNum)&&M30.Budget()==BaseBudget30+3*FiledAllowance
+   &&M30.Unknowns.KindsFiled()==3&&S47Dossier::WardPoints(3)==2;
+  // Week 4 (nights 22..30): Silver and Later(Visor..Haul) stay capped at MARKS past HabitsFrom (0 Ward, $0), even RedMist with Lamp.
+  M30.TestAdvance(7*86400);
+  M30.TagEvidenceAt(TEXT("m30-sil-s22"),Silver,Shape,22,2,&PtSilver);
+  M30.TagEvidenceAt(TEXT("m30-vis-s23"),KVisor,Shape,23,23,&PtVisor);
+  M30.TagEvidenceAt(TEXT("m30-vis-g23"),KVisor,Ground,23,23,&PtVisor);
+  M30.TagEvidenceAt(TEXT("m30-vis-s24"),KVisor,Shape,24,1,&PtVisor);
+  M30.TagEvidenceAt(TEXT("m30-vis-t24"),KVisor,ETypeTape,24,1,&PtVisor);
+  M30.TagEvidenceAt(TEXT("m30-vis-s25"),KVisor,Shape,25,1,&PtVisor);
+  M30.TagEvidenceAt(TEXT("m30-vis-k25"),KVisor,ETypeGeiger,25,1,&PtVisor);
+  M30.TagEvidenceAt(TEXT("m30-rm-s26"),KRedMist,Shape,26,1,&PtRedMist);
+  M30.TagEvidenceAt(TEXT("m30-rm-g26"),KRedMist,Ground,26,1,&PtRedMist);
+  M30.TagEvidenceAt(TEXT("m30-rm-s27"),KRedMist,Shape,27,1,&PtRedMist);
+  M30.TagEvidenceAt(TEXT("m30-rm-l27"),KRedMist,Lamp,27,1,&PtRedMist);
+  M30.TagEvidenceAt(TEXT("m30-rm-s28"),KRedMist,Shape,28,1,&PtRedMist);
+  M30.TagEvidenceAt(TEXT("m30-rm-k28"),KRedMist,ETypeGeiger,28,1,&PtRedMist);
+  M30.TagEvidenceAt(TEXT("m30-clw-s28"),KClaws,Shape,28,1,nullptr);
+  M30.TagEvidenceAt(TEXT("m30-sg-s29"),KSiege,Shape,29,1,nullptr);
+  M30.TagEvidenceAt(TEXT("m30-hl-s30"),KHaul,Shape,30,1,nullptr);
+  const int32 VisorNum=M30.Unknowns.NumberOf(KVisor),RedMistNum=M30.Unknowns.NumberOf(KRedMist);
+  const bool bLateCapped=M30.Unknowns.StageOfFile(SilverNum)==S47Dossier::EStage::Marks&&!M30.Unknowns.Filed(SilverNum)
+   &&M30.Unknowns.StageOfFile(VisorNum)==S47Dossier::EStage::Marks&&!M30.Unknowns.Filed(VisorNum)
+   &&M30.Unknowns.StageOfFile(RedMistNum)==S47Dossier::EStage::Marks&&!M30.Unknowns.Filed(RedMistNum)
+   &&M30.Budget()==BaseBudget30+3*FiledAllowance&&M30.Unknowns.KindsFiled()==3&&S47Dossier::WardPoints(3)==2;
+  TArray<FString> Audit30Before,Audit30After;
+  const int32 FailBefore=M30.Unknowns.Audit(Audit30Before,true);
+  // WrongMerge + Save/Continue + TakeOut + re-name must keep Audit clean and never double-pay FiledAllowance.
+  const bool bBadMerge=M30.DossierFileAsOne(SilverNum,1,Words30,true)&&M30.Unknowns.WrongMerge(1)&&M30.Unknowns.KindsFiled()==2;
+  const S47J::FObj Kept30=S47J::Read(S47J::Write(M30.Save()));
+  M30.Stop();
+  FS47FreeformSession M30Back(nullptr);M30Back.Begin(Kept30);M30Back.TestLiveRules();M30Back.Unknowns.SetHabitsFrom(HabitsFrom30);
+  const bool bAfterOut=M30Back.DossierTakeOut(1,SilverNum,Words30,true)&&M30Back.Unknowns.KindsFiled()==3
+   &&M30Back.DossierName(1,TEXT("Short pale ones"),Words30,true)&&!Words30.Contains(TEXT("CREDITED"))
+   &&M30Back.DossierPayFiled()==0&&M30Back.Budget()==BaseBudget30+3*FiledAllowance;
+  const int32 FailAfter=M30Back.Unknowns.Audit(Audit30After,true);
+  M30Back.Stop();
+  Check(HabitsFrom30==8&&bW1Marks&&bW1Capped&&bFarW1&&bSmallFiled&&bLowFiled&&bTallFiled&&bLateCapped&&FailBefore==0&&bBadMerge&&bAfterOut&&FailAfter==0,
+   *FString::Printf(TEXT("30-night balance & Audit: HabitsFrom=%d w1(%d,%d,%d) filed(%d,%d,%d) late=%d audit(%d->%d) merge(%d,%d)"),
+    HabitsFrom30,bW1Marks?1:0,bW1Capped?1:0,bFarW1?1:0,bSmallFiled?1:0,bLowFiled?1:0,bTallFiled?1:0,bLateCapped?1:0,FailBefore,FailAfter,bBadMerge?1:0,bAfterOut?1:0));
  }
  bOk&=FieldEvidenceSelfTest(Lines); // FIELD-SOURCES-20261114 trinn 3: pay by source, samples, the photograph rule, the phenomenon's entry
  return bOk;

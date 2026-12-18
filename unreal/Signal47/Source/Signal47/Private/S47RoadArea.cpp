@@ -80,7 +80,7 @@ void FS47RoadArea::SetRoadClosed(bool bOn)
 FS47Surface FS47RoadArea::Surface(double X, double Z) const
 {
 	if (const FLot* Lot = LotAt(X, Z)) return Lot->Surface;
-	const double Lx = X - Origin.X, Lz = Z - Origin.Z, Ax = FMath::Abs(Lx);
+	const double Lx = X - Origin.X, Lz = Z - Origin.Z, Ax = FMath::Abs(S47RoadTerrain::HighwaySignedOffset(Lx, Lz));
 	if (Lx > GUARD.X0 && Lx < GUARD.X1 && Lz > GUARD.Z0 && Lz < GUARD.Z1) return SURF().Guard;
 	if (Ax <= HWY.Paved) return SURF().Asphalt;
 	if (Ax <= HWY.Shoulder) return SURF().Shoulder;
@@ -102,6 +102,12 @@ bool FS47RoadArea::Blocked(double X, double Z)
 {
 	// Freeform's open land ends at the rim's fence, in reach of the truck's nose.
 	if (S47OpenLand::Live() && !S47OpenLand::InRim(X - Origin.X, Z - Origin.Z, HILL_REACH)) return true;
+	return TooSteep(X, Z);
+}
+
+bool FS47RoadArea::TooSteep(double X, double Z) const
+{
+	// SLOPE-STOP-20261123: the hills' part of Blocked, felt ahead by the controller (bSlopeFeel) so the truck bogs down on the bank
 	return !bInHill && S47Relief::HillStops(X - Origin.X, Z - Origin.Z, HILL_REACH);
 }
 

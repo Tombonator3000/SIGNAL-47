@@ -1,4 +1,5 @@
 #include "S47Feedback.h"
+#include "S47PhotoOwn.h"
 
 // FEEL-TIERS-20261117: see the header. The table is the one place that says which event weighs what.
 namespace S47Feedback
@@ -32,7 +33,9 @@ namespace S47Feedback
 	FString PhotoLine(bool bFirstToday, int32 Left)
 	{
 		Left = FMath::Max(0, Left);
-		if (bFirstToday) return FString::Printf(TEXT("PHOTO LAB: Develop this exposure at the wet bench before submitting it at OPS. %d frames left."), Left);
+		if (bFirstToday && S47PhotoOwn::PayAtOps()) return FString::Printf(TEXT("PHOTO LAB: Develop the film at the wet bench. Check the OPS PC for claims. %d frames left."), Left); // PAY-AT-OPS-20261127
+		if (bFirstToday) return S47PhotoOwn::PayAtBench() ? FString::Printf(TEXT("PHOTO LAB: Develop this exposure at the wet bench. It is paid there. %d frames left."), Left) // PLAY-1126-11
+			: FString::Printf(TEXT("PHOTO LAB: Develop this exposure at the wet bench before submitting it at OPS. %d frames left."), Left);
 		if (Left == 0) return TEXT("That was the last frame on the roll.");
 		if (Left == 1) return TEXT("1 frame left.");
 		if (Left == 5) return TEXT("5 frames left.");

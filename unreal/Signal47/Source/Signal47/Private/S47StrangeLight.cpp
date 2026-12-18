@@ -8,8 +8,13 @@
 #include "S47WebAudio.h"
 #include "S47Ambience.h"
 #include "S47Flow.h"
+#include "S47Aftermath.h"
+#include "S47Freeform.h"
 #include "S47Three.h"
 #include "S47SkyVisitors.h"
+#include "S47Sky.h"
+#include "S47SkyFlicker.h"
+#include "HAL/IConsoleManager.h"
 #include "NiagaraComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/World.h"
@@ -39,6 +44,25 @@ namespace S47StrangeLocal
  }
  // Warm white, pale amber, a cold blue: the three a light is about. Never more than 1.6 between the strongest and weakest channel.
  const FLinearColor Palette[3] = { FLinearColor(1.f, .93f, .82f), FLinearColor(1.f, .81f, .64f), FLinearColor(.70f, .82f, 1.f) };
+}
+
+// S47: ufo.Seen (1) and ufo.SeenScale (2.f) burned in
+
+bool S47StrangeLook::SeenOn() { return true; }
+double S47StrangeLook::SeenScale()
+{
+ return 2.;
+}
+double S47StrangeLook::SeenRate(int32 Seed) { return .25 + .35 * S47StrangeLocal::Hash(Seed * 1.91 + 5.); }
+FLinearColor S47StrangeLook::SeenColour(const FLinearColor& Base, int32 Seed, double Time, double& Swell)
+{
+ Swell = 1.;
+ if (!SeenOn() || !FMath::IsFinite(Time)) return Base;
+ const double Wave = FMath::Sin(Time * UE_DOUBLE_TWO_PI * SeenRate(Seed) + Seed * 2.399); // -1 to 1, one swell a period
+ const bool bWarm = Base.R >= Base.B;
+ const FLinearColor Partner = bWarm ? FLinearColor(.62f, .78f, 1.f) : FLinearColor(1.f, .78f, .5f);
+ Swell = 1. + .15 * Wave;
+ return FMath::Lerp(Base, Partner, float(.5 + .5 * Wave) * .75f);
 }
 
 const S47StrangeLook::FTune& S47StrangeLook::Tune(ES47StrangeKind Kind)
@@ -181,6 +205,9 @@ bool FS47StrangeLights::Build(AS47Web* W, int32 Count, ES47StrangeKind InKind, c
   }
  }
  bReady = Made > 0;
+ // SKY-FLICKER-20261125: the flare layer behind the loading screen too (absent asset or switch off: nothing)
+ FlareName = Name;
+ if (bReady) { Flare = MakeShared<FS47SkyFlare>(); Flare->Build(W, Count, Name); }
  UE_LOG(LogS47StrangeLight, Display, TEXT("S47: strange lights %s (%s): %d of %d glows ready, %d lights, behind the loading screen"), Name, S47StrangeLook::Name(InKind), Made, Count, T.Candela > 0 ? FMath::Min(Count, FMath::Max(T.MaxLights, 1) + 2) : 0);
  return bReady;
 }
@@ -190,10 +217,19 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
  if (!bReady || !S47StrangeLocal::CanTouch(Web.Get())) return;
  using namespace S47StrangeLook;
  const FTune& T = Tuned();
+ const double SeenK = SeenScale();
  const int32 MaxLit = bLowFx ? FMath::Max(1, T.MaxLights / 2) : T.MaxLights;
  const int32 Budget = bLowFx ? FMath::Min(1, T.ShadowBudget) : T.ShadowBudget;
  TArray<double> Dists; Dists.Init(TNumericLimits<double>::Max(), Slots.Num());
  TArray<int32> Want;
+ // SKY-FLICKER-20261125 (S47SkyFlicker.h): the aircraft character. Roles only for lights over the land (the Low kind without an
+ // owner's own tune); the air's twinkle and shimmer for all (they grow with distance, so a near orb barely moves). Off: all ones.
+ const S47SkyFlicker::FKnobs FK = S47SkyFlicker::Knobs();
+ const bool bAircraft = FK.bOn && Type == ES47StrangeKind::Low && !Own.IsSet();
+ TArray<double> SourceK; SourceK.Init(1., Slots.Num());
+ if (FK.bOn && S47SkyFlicker::FlareOn() && Flare && !Flare->Ready()) Flare->Build(Web.Get(), Slots.Num(), *FlareName);
+ const bool bFlare = FK.bOn && S47SkyFlicker::FlareOn() && Flare && Flare->Ready();
+ if (Flare && Flare->Ready()) Flare->Begin(EyeUE);
  for (int32 I = 0; I < Slots.Num(); ++I)
  {
   FRig& R = Slots[I];
@@ -208,18 +244,28 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
   }
   if (!bHas) continue;
   const FSlot& S = In[I];
-  const FLinearColor Color = S.Color.IsSet() ? S.Color.GetValue() : Tint(S.Seed, Time);
+  double SeenSwell = 1.;
+  const FLinearColor Color = SeenColour(S.Color.IsSet() ? S.Color.GetValue() : Tint(S.Seed, Time), S.Seed, bCalm ? 0. : Time, SeenSwell); // Calm flashes: the colour is held
   const double Breath = bCalm ? 1. : Pulse(Time, S.Seed), Flick = bCalm ? 1. : Flicker(Time, S.Seed);
   const double Glow = LeaveGlow(S.Show) * Breath * Flick * FMath::Max(0.0, S.Boost), Grow = LeaveSize(S.Show);
+  const S47SkyFlicker::FFlick FL = FK.bOn ? S47SkyFlicker::Eval(S47SkyFlicker::RoleOf(Color, S.Seed, bAircraft, S.Role), S.Seed, Time, Dist, S47SkyFlicker::ElevationDeg(EyeUE, AtUE), bCalm, FK) : S47SkyFlicker::FFlick();
+  SourceK[I] = FL.Source;
+  const double FlashK = FMath::Min(FL.Flare, 1.0);
+  const FVector DrawUE = AtUE + S47SkyFlicker::WobbleOffset(FL.Wobble, Dist * 100, EyeUE, AtUE);
   if (bSee)
   {
    if (UNiagaraComponent* C = R.Core.Get())
    {
     if (!C->IsActive()) C->Activate(true);
-    C->SetWorldLocation(AtUE);
-    C->SetVariableLinearColor(TEXT("User.OrbColor"), Color);
-    C->SetVariableFloat(TEXT("User.Size"), float(FMath::Min(S47StrangeLocal::MaxSizeCm, T.CoreCm * S.Size * Grow * (.9 + .1 * Breath))));
-    C->SetVariableFloat(TEXT("User.Brightness"), float(T.CoreGlow * Glow));
+    C->SetWorldLocation(DrawUE);
+    C->SetVariableLinearColor(TEXT("User.OrbColor"), Color * FL.Tint);
+    // UFO-SEEN-20261122: the size wanted is SeenScale times the old; User.Size stays under the system's culling cap and the rest goes
+    // to the component's scale (its bounds grow with it, so the halo is not culled whole).
+    const double SeenWant = T.CoreCm * S.Size * Grow * (.9 + .1 * Breath) * SeenK * (1. + .3 * FlashK); // (SKY-FLICKER: a flash swells the core)
+    const double Used = FMath::Min(S47StrangeLocal::MaxSizeCm, SeenWant);
+    if (SeenK > 1.) C->SetWorldScale3D(FVector(Used > 1. ? SeenWant / Used : 1.)); else if (!C->GetComponentScale().Equals(FVector::OneVector)) C->SetWorldScale3D(FVector::OneVector);
+    C->SetVariableFloat(TEXT("User.Size"), float(Used));
+    C->SetVariableFloat(TEXT("User.Brightness"), float(T.CoreGlow * Glow * (SeenK > 1. ? SeenSwell : 1.) * FL.Bright));
     C->SetVariableFloat(TEXT("User.Phase"), float(S.Seed * 1.7)); // the system's own breath held still: this one breathes for it
     if (R.bGlow)
     {
@@ -227,7 +273,15 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
      C->SetVariableFloat(TEXT("User.Phase"), float(S.Seed * 1.7 + (bCalm ? 0.0 : FMath::Fmod(Time, 3600.0) * .35)));
      const double KRays = Type == ES47StrangeKind::Low ? 4 : Type == ES47StrangeKind::Orb ? 3 : Type == ES47StrangeKind::Craft ? 2 : 0;
      const double KMotes = Type == ES47StrangeKind::Low ? 10 : Type == ES47StrangeKind::Orb ? 6 : 0;
-     S47FxPass::Apply(C, S47FxPass::GlowExtra(T.Rays >= 0 ? T.Rays : KRays, (T.Motes >= 0 ? T.Motes : KMotes) * FMath::Clamp(Glow, 0.0, 1.0), T.Glint, bLowFx, bCalm));
+     // SKY-FLICKER: a flash throws out two more rays and a cold glint in the motes
+     S47FxPass::Apply(C, S47FxPass::GlowExtra(FMath::Min(6.0, (T.Rays >= 0 ? T.Rays : KRays) + 2.0 * FlashK), (T.Motes >= 0 ? T.Motes : KMotes) * FMath::Clamp(Glow, 0.0, 1.0), FMath::Min(1.0, T.Glint + .5 * FlashK), bLowFx, bCalm));
+    }
+    if (bFlare)
+    {
+     // SKY-FLARE-FAR-20261126: a light that never strobes (the barn's, the missions' and the case lights') still shows the layer, faintly
+     S47SkyFlicker::FFlick FLP = FL;
+     if (!bCalm) FLP.Flare = FMath::Max(FLP.Flare, S47SkyFlicker::SteadyFlare(Dist));
+     Flare->Put(I, DrawUE, Color, SeenWant, FLP, Dist, Time, bLowFx, bCalm);
     }
    }
    if (UNiagaraComponent* C = R.Haze.Get())
@@ -236,10 +290,12 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
     else
     {
      if (!C->IsActive()) C->Activate(true);
-     C->SetWorldLocation(AtUE);
+     C->SetWorldLocation(DrawUE);
      C->SetVariableLinearColor(TEXT("User.OrbColor"), Color);
-     C->SetVariableFloat(TEXT("User.Size"), float(FMath::Min(S47StrangeLocal::MaxSizeCm, T.CoreCm * S.Size * 3.2 * Grow)));
-     C->SetVariableFloat(TEXT("User.Brightness"), float(T.HazeGlow * Glow));
+     const double HazeWant = T.CoreCm * S.Size * 3.2 * Grow * SeenK, HazeUsed = FMath::Min(S47StrangeLocal::MaxSizeCm, HazeWant);
+     if (SeenK > 1.) C->SetWorldScale3D(FVector(HazeUsed > 1. ? HazeWant / HazeUsed : 1.)); else if (!C->GetComponentScale().Equals(FVector::OneVector)) C->SetWorldScale3D(FVector::OneVector);
+     C->SetVariableFloat(TEXT("User.Size"), float(HazeUsed));
+     C->SetVariableFloat(TEXT("User.Brightness"), float(T.HazeGlow * Glow * (FK.bOn ? (.6 + .4 * FL.Bright) * FL.Halo : 1.)));
     }
    }
   }
@@ -249,6 +305,7 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
    if (LightWanted(Dist, FVector::DotProduct(To, ForwardUE.GetSafeNormal()), T.RadiusM, T.LightM)) { Want.Add(I); Dists[I] = Dist; }
   }
  }
+ if (Flare && Flare->Ready()) Flare->End();
  // The nearest MaxLit of those that may matter, lit; the rest dark.
  Want.Sort([&](int32 A, int32 B) { return Dists[A] < Dists[B]; });
  TArray<bool> Lit; Lit.Init(false, Slots.Num());
@@ -274,9 +331,11 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
   const double Glow = LeaveGlow(S.Show) * Breath * Flick * FMath::Max(0.0, S.Boost);
   const double Drift = T.DriftM >= 0 ? T.DriftM : Type == ES47StrangeKind::Low ? 1.5 : .3;
   L->SetWorldLocation(S47Three::ToUE(S.At + Wander(Time, S.Seed, Drift)));
-  L->SetLightColor(S.Color.IsSet() ? S.Color.GetValue() : Tint(S.Seed, Time));
-  L->SetIntensity(float(T.Candela * Glow));
-  L->SetAttenuationRadius(float(T.RadiusM * 100 * (.6 + .4 * LeaveSize(S.Show))));
+  double LightSwell = 1.;
+  L->SetLightColor(SeenColour(S.Color.IsSet() ? S.Color.GetValue() : Tint(S.Seed, Time), S.Seed, bCalm ? 0. : Time, LightSwell));
+  const double SeenLight = SeenK > 1. ? 1.5 : 1., SeenReach = SeenK > 1. ? 1.25 : 1.; // a bigger light lights more of what is round it
+  L->SetIntensity(float(T.Candela * Glow * SeenLight * (SeenK > 1. ? LightSwell : 1.) * SourceK[I])); // (SKY-FLICKER: the strobe lights the ground; the air's twinkle does not)
+  L->SetAttenuationRadius(float(T.RadiusM * 100 * SeenReach * (.6 + .4 * LeaveSize(S.Show))));
   const bool bShadow = Shadowed.IsValidIndex(I) && Shadowed[I];
   if (bShadow != R.bShadow) { L->SetCastShadows(bShadow); R.bShadow = bShadow; }
   if (!R.bOn) { L->SetVisibility(true); R.bOn = true; }
@@ -298,6 +357,7 @@ void FS47StrangeLights::Hide()
   R.bOn = R.bShadow = false;
  }
  for (bool& B : Shadowed) B = false;
+ if (Flare) Flare->Hide();
 }
 
 int32 FS47StrangeLights::LitLights() const { int32 N = 0; for (const FRig& R : Slots) N += R.bOn && R.Light.IsValid(); return N; }
@@ -344,7 +404,8 @@ bool FS47StrangeSound::BuildDrone(US47Audio* A)
  const TSharedRef<FS47BiquadFilterNode> Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(150);
  DroneGain->Connect(Lp); Lp->Connect(P);
  // the workshop's electrical hum an octave down, when the bank is there
- if (const TSharedPtr<FS47AudioBuffer> Buf = A->SoundSource(TEXT("electrical_hum")))
+ // NOYT-HUM-20261127 (s47.audio.NoYtHum 1): the CC0 orbhum0 (Freesound 534846) in place of the bank's YouTube-made electrical_hum; none of it: the made tones below
+ if (const TSharedPtr<FS47AudioBuffer> Buf = FS47Ambience::NoYtHum() ? FS47Ambience::NightClipAt(TEXT("orbhum"), 0) : A->SoundSource(TEXT("electrical_hum")))
  {
   const TSharedRef<FS47BufferSourceNode> S = Ctx->CreateBufferSource();
   S->Buffer = Buf; S->bLoop = true; S->PlaybackRate.SetValue(.5);
@@ -490,6 +551,7 @@ void FS47StrangeSound::Frame(US47Main* M, bool bOn, const TArray<FVector>& Light
   bReacted = true;
   const FVector Under = ReactAt.IsSet() ? ReactAt.GetValue() : Lights[Best[0]] - FVector(0, FMath::Max(0.0, Ground), 0);
   React(M, Under, Ear);
+  if (M && M->Freeform && M->Freeform->Aftermath) M->Freeform->Aftermath->NoseLight(); // N-73 (s47.body.Nosebleed): the lights are within reach
  }
  StepBarks(M, Ear, Dt);
  if (!bOn) { FarFor += FMath::Max(0.0, Dt); if (FarFor > 60) { bReacted = false; FarFor = 0; } }
@@ -594,6 +656,27 @@ bool S47StrangeLight::SelfTest(TArray<FString>& Lines)
  D[0] = 50; PickShadows(D, 2, L.ShadowM, S);
  Check(S[0] && (S[1] != S[3]), TEXT("a much nearer light takes a shadow"));
  Check(L.Candela > 0 && L.RadiusM >= 40 && L.RadiusM <= 120 && L.ShadowBudget <= 2 && L.MaxLights <= 8, TEXT("low lights light the ground under them with a bounded radius, at most two shadows"));
+ // UFO-SEEN-20261122: the twinkle is slow, bounded, and with Seen off the old colour (the star sky is not touched by this change: no sky file is edited)
+ {
+  double MaxRate = 0; bool bSlow = true, bBounded = true, bSwings = false;
+  for (int32 Seed = 0; Seed < 200; ++Seed) MaxRate = FMath::Max(MaxRate, SeenRate(Seed));
+  for (int32 Seed = 0; Seed < 20; ++Seed)
+  {
+   int32 Peaks = 0; double Prev2 = 0, Prev1 = 0, TwLo = 9, TwHi = 0;
+   for (double T = 0; T < 20; T += .01)
+   {
+    double Sw = 1; const FLinearColor C = SeenColour(Tint(Seed, T), Seed, T, Sw);
+    if (Prev1 > Prev2 && Prev1 > Sw) ++Peaks;
+    Prev2 = Prev1; Prev1 = Sw; TwLo = FMath::Min(TwLo, Sw); TwHi = FMath::Max(TwHi, Sw);
+    bBounded &= Sw >= .84 && Sw <= 1.16 && C.R >= 0 && C.G >= 0 && C.B >= 0 && C.R <= 1.01f && C.G <= 1.01f && C.B <= 1.01f;
+   }
+   bSlow &= Peaks <= 2 * 20 / 2 + 1 && Peaks >= 3; // at most two swells a second (the strobe rule), and it does swell
+   bSwings |= TwHi - TwLo > .2;
+  }
+  Check(MaxRate <= .6 + 1e-9 && MaxRate < 2. && bSlow && bBounded && bSwings, TEXT("UFO-SEEN: the colour twinkle swells at most .6 times a second (the strobe rule is 2), stays in range and moves"));
+  const double K1 = SeenScale();
+  Check(SeenOn() && K1 >= 1.5 && K1 <= 5., *FString::Printf(TEXT("UFO-SEEN: enabled by default at scale %.2f"), K1));
+ }
  // sound
  bool bDown = true; double Prev = 1e9;
  for (double Dd = 20; Dd < 1200; Dd += 20) { const double V = FS47StrangeSound::DroneLevel(ES47StrangeKind::Low, Dd); bDown &= V <= Prev + 1e-12; Prev = V; }

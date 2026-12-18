@@ -1,8 +1,19 @@
 // web/src/core/ambience.ts
 #include "S47Ambience.h"
+#include "HAL/IConsoleManager.h"
+#include "S47DogReal.h"
 #include "S47Weather.h"
+#include "S47IndoorAudio.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "HAL/IConsoleManager.h"
+
+namespace S47AmbienceLocal
+{
+	TAutoConsoleVariable<int32> CvWindReal(TEXT("s47.audio.WindReal"), 1,
+		TEXT("WIND-REAL-20261127 (Tom 27 Nov: the wind's hiss too loud and too constant): 1 the wind as a desert night has it, long lulls, a low "
+			 "breeze and the hiss in gusts that swell and die; 0 the old steady wind bed."), ECVF_Default);
+}
 
 namespace
 {
@@ -103,26 +114,33 @@ FS47Ambience::FS47Ambience(const TSharedRef<FS47AudioContext>& InCtx, const TSha
 	Lp = C.CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(900);
 	Quiet = C.CreateGain(); Quiet->Gain.SetValue(1);
 	Gate = C.CreateGain(); Gate->Gain.SetValue(1);
-	Out->Connect(Quiet); Quiet->Connect(Lp); Lp->Connect(Gate); Gate->Connect(Dest);
+	// INDOOR-QUIET-20261120: past the wall's low-pass, the building the listener is in (S47IndoorAudio): its level and its own low-pass
+	IndoorG = C.CreateGain(); IndoorG->Gain.SetValue(1);
+	IndoorLp = C.CreateBiquadFilter(); IndoorLp->SetType(TEXT("lowpass")); IndoorLp->Frequency.SetValue(20000);
+	Out->Connect(Quiet); Quiet->Connect(Lp); Lp->Connect(IndoorG); IndoorG->Connect(IndoorLp); IndoorLp->Connect(Gate); Gate->Connect(Dest);
 	BirdBus = C.CreateGain(); BirdBus->Connect(Out);
 	auto Glass = C.CreateBiquadFilter(); Glass->SetType(TEXT("lowpass")); Glass->Frequency.SetValue(3800);
 	Win = C.CreateGain(); Win->Gain.SetValue(0);
 	BirdBus->Connect(Win); Win->Connect(Glass); Glass->Connect(Gate);
 	WindIn = C.CreateGain(); WindIn->Connect(Out);
-	BedIn = C.CreateGain(); BedIn->Connect(Out);
+	// WIND-REAL-20261127: the recorded and the made wind through the spells' bus (1: as before; StepSpell moves it)
+	Breeze = C.CreateGain(); Breeze->Gain.SetValue(1); Breeze->Connect(WindIn);
+	// PASS-CURVE-20261203: the crickets' bed and the single crickets through the insects' own gain (1: as before) into Out
+	Insects = C.CreateGain(); Insects->Gain.SetValue(1); Insects->Connect(Out);
+	BedIn = C.CreateGain(); BedIn->Connect(Insects);
 	const double Now = C.CurrentTime();
 	// the wind as recorded
 	if (const TSharedPtr<FS47AudioBuffer>* W = Buf->Find(TEXT("wind")))
 	{
 		auto Src = C.CreateBufferSource(); Src->Buffer = *W; Src->bLoop = true;
-		auto Gain = C.CreateGain(); Src->Connect(Gain); Gain->Connect(WindIn); Src->Start(Now, Rnd(0, (*W)->Duration()));
+		auto Gain = C.CreateGain(); Src->Connect(Gain); Gain->Connect(Breeze); Src->Start(Now, Rnd(0, (*W)->Duration()));
 		FWindRec R; R.Src = Src; R.Gain = Gain; R.Level = MakeUnique<FDrift>(Gain->Gain, 0.14, 0.4, 8, 26, 3, 7); R.Rate = 1; R.RateNext = 0;
 		WindRec = MoveTemp(R);
 	}
 	// a wind made of noise under it, its colour wandering
 	auto N = C.CreateBufferSource(); N->Buffer = Brown; N->bLoop = true;
 	auto Bp = C.CreateBiquadFilter(); Bp->SetType(TEXT("bandpass")); Bp->Q.SetValue(0.7); Bp->Frequency.SetValue(420);
-	auto Wg = C.CreateGain(); N->Connect(Bp); Bp->Connect(Wg); Wg->Connect(WindIn); N->Start(Now, Rnd(0, 2));
+	auto Wg = C.CreateGain(); N->Connect(Bp); Bp->Connect(Wg); Wg->Connect(Breeze); N->Start(Now, Rnd(0, 2));
 	Wind.Gain = Wg; Wind.Bp = Bp; Wind.Level = MakeUnique<FDrift>(Wg->Gain, 0.02, 0.16, 6, 20, 2.5, 6); Wind.Colour = MakeUnique<FDrift>(Bp->Frequency, 260, 720, 5, 16, 2, 5);
 	// WEATHER-20261108: a strong wind's low roar and the sand's hiss in it, silent until the day has them (StepWeather)
 	{
@@ -142,13 +160,15 @@ FS47Ambience::FS47Ambience(const TSharedRef<FS47AudioContext>& InCtx, const TSha
 		auto Hall = C.CreateBufferSource(); Hall->Buffer = Brown; Hall->bLoop = true;
 		auto HallLp = C.CreateBiquadFilter(); HallLp->SetType(TEXT("lowpass")); HallLp->Frequency.SetValue(170);
 		ShelterRoar = C.CreateGain(); ShelterRoar->Gain.SetValue(0);
-		Hall->Connect(HallLp); HallLp->Connect(ShelterRoar); ShelterRoar->Connect(Shelter); Hall->Start(Now, Rnd(0, 2));
+		// INDOOR-QUIET-20261120: the storm's wind on the building (roar and rush, not the rattles and drops) under the building's own level
+		ShelterWind = C.CreateGain(); ShelterWind->Gain.SetValue(1); ShelterWind->Connect(Shelter);
+		Hall->Connect(HallLp); HallLp->Connect(ShelterRoar); ShelterRoar->Connect(ShelterWind); Hall->Start(Now, Rnd(0, 2));
 		if (Noise.IsValid())
 		{
 			auto Body = C.CreateBufferSource(); Body->Buffer = Noise; Body->bLoop = true;
 			auto BodyBp = C.CreateBiquadFilter(); BodyBp->SetType(TEXT("bandpass")); BodyBp->Q.SetValue(0.8); BodyBp->Frequency.SetValue(850);
 			ShelterRush = C.CreateGain(); ShelterRush->Gain.SetValue(0);
-			Body->Connect(BodyBp); BodyBp->Connect(ShelterRush); ShelterRush->Connect(Shelter); Body->Start(Now, Rnd(0, 1));
+			Body->Connect(BodyBp); BodyBp->Connect(ShelterRush); ShelterRush->Connect(ShelterWind); Body->Start(Now, Rnd(0, 1));
 		}
 	}
 	// the crickets as recorded: faint, under the single ones
@@ -175,6 +195,24 @@ void FS47Ambience::Hush(double Secs, double Level, double Tau, double BackTau)
 		HushUntil = Now + S; HushLevel = L; Secs = S; Level = L;
 	}
 	G.CancelScheduledValues(Now); G.SetTargetAtTime(Level, Now, Tau); G.SetTargetAtTime(1, Now + Secs, BackTau);
+	if (OnHush) OnHush(Secs, Level, Tau, BackTau); // SOUND-SPACE-20261202: the indoor safety bed with it
+}
+
+void FS47Ambience::SetInsects(double Level, double Tau)
+{
+	if (!Insects.IsValid() || !FMath::IsFinite(Level)) return;
+	FS47AudioContext::FBatch Batch(*Ctx);
+	FS47AudioParam& G = Insects->Gain;
+	const double Now = Ctx->CurrentTime();
+	Level = FMath::Clamp(Level, 0.0, 1.0);
+	G.CancelScheduledValues(Now);
+	if (Tau <= 0) G.SetValueAtTime(Level, Now);
+	else { G.SetValueAtTime(G.Value(), Now); G.SetTargetAtTime(Level, Now, Tau); }
+}
+
+double FS47Ambience::InsectLevel() const
+{
+	return Insects.IsValid() ? double(Insects->Gain.Value()) : 1.0;
 }
 
 void FS47Ambience::MergeHush(double Remaining, double HeldLevel, double Secs, double Level, double& OutSecs, double& OutLevel)
@@ -231,13 +269,6 @@ TOptional<FS47Ambience::FBreathing> FS47Ambience::Breathing() const
 	return B;
 }
 
-int32 FS47Ambience::CricketsNow() const
-{
-	int32 N = 0;
-	for (const TSharedPtr<FCricket>& C : Crickets) if (!C->bDying) ++N;
-	return N;
-}
-
 bool FS47Ambience::SelfTest(TArray<FString>& Lines)
 {
 	bool bAll = true;
@@ -281,6 +312,23 @@ bool FS47Ambience::SelfTest(TArray<FString>& Lines)
 		MergeHush(0, 0.02, 10, 0.5, S, L);
 		Check(bLong && bExtend && S == 10 && L == 0.5, TEXT("a new hush only extends the held one: the later end, the lower level; none held, it is its own"));
 	}
+	{
+		// WIND-REAL-20261127 (Tom 27 Nov): the still night's wind well under the old steady bed, lulls all but silent, the gusts back up
+		// at the old level; a windy day keeps its wind and has no lulls
+		auto Db = [](double G) { return 20 * FMath::LogX(10.0, FMath::Max(G, 1e-9)); };
+		const double Lull = WindSpellLevel(EWindSpell::Lull, 0), Calm = WindSpellLevel(EWindSpell::Breeze, 0), Crest = WindSpellLevel(EWindSpell::Gust, 0);
+		Check(Db(Calm) <= -6 && Db(Calm) >= -9.5 && Db(Lull) <= -24 && Crest >= 1 && Crest <= 1.2,
+			TEXT("a still night's breeze is 6 to 9.5 dB under the old steady wind, a lull 24 dB or more, a gust's crest back at the old level"));
+		bool bRising = true;
+		for (int32 I = 0; I < 10; ++I)
+		{
+			const double S = I * 0.1, S1 = (I + 1) * 0.1;
+			bRising &= WindSpellLevel(EWindSpell::Lull, S1) > WindSpellLevel(EWindSpell::Lull, S) && WindSpellLevel(EWindSpell::Breeze, S1) > WindSpellLevel(EWindSpell::Breeze, S)
+				&& LullChance(S1) < LullChance(S) && WindSpellLevel(EWindSpell::Gust, S) > WindSpellLevel(EWindSpell::Breeze, S);
+		}
+		Check(bRising && LullChance(0) > 0.4 && LullChance(0.6) < 0.05 && LullChance(1) == 0 && WindSpellLevel(EWindSpell::Breeze, 1) >= 1,
+			TEXT("the wind rises with the day's storm: the lulls and the breeze come up, lulls grow rare and are gone in a strong wind, its breeze at the old level or more"));
+	}
 	return bAll;
 }
 
@@ -292,12 +340,48 @@ void FS47Ambience::SetSpace(const FString& InSpace)
 	// indoors the desert is barely there (Tom, 16 October): about -26 dB and only what comes
 	// through a wall, the low part of the wind; the crickets are gone. The cab and the photo
 	// lab are closed too.
-	const double Level = Space == TEXT("yard") ? 1 : Space == TEXT("room") ? 0.05 : 0.04;
-	const double Cut = Space == TEXT("yard") ? 9000 : Space == TEXT("room") ? 420 : 380;
+	double Level = 1, Cut = 9000;
+	Through(Space, Shut, Level, Cut);
 	Out->Gain.SetTargetAtTime(Level, Now, 0.8);
 	Lp->Frequency.SetTargetAtTime(Cut, Now, 0.5);
 	// the weather's own sounds in here (M5 critic 3): the shelter bus opens indoors and in the cab
-	if (Shelter.IsValid()) Shelter->Gain.SetTargetAtTime(Space == TEXT("yard") ? 0.0 : 1.0, Now, 0.8);
+	// (EASTWING-SOUND-20261120: and in the east wing by how far its doors are shut)
+	if (Shelter.IsValid()) Shelter->Gain.SetTargetAtTime(ShelterWant(), Now, 0.8);
+}
+
+bool FS47Ambience::FarLifeIn(const FString& InSpace)
+{
+	// driving ("lab" before SOUND-SPACE-20261202, "cab" with s47.audio.CabSpace): the engine covers the far-off things
+	return InSpace != TEXT("lab") && InSpace != TEXT("cab");
+}
+
+void FS47Ambience::Through(const FString& InSpace, double InShut, double& Level, double& Cut)
+{
+	Level = InSpace == TEXT("yard") ? 1 : InSpace == TEXT("room") ? 0.05 : 0.04;
+	Cut = InSpace == TEXT("yard") ? 9000 : InSpace == TEXT("room") ? 420 : 380;
+	// SOUND-SPACE-20261202 (s47.audio.CabSpace): the truck's cab is not a building: the desert comes through the doors and the glass,
+	// dull (about -14 dB, under 1 kHz), where the photo lab's space had it all but gone. (Main names the space "cab" only with the cvar.)
+	if (InSpace == TEXT("cab")) { Level = 0.2; Cut = 1000; }
+	if (InSpace != TEXT("yard")) return;
+	// EASTWING-SOUND-20261120: in a building out in the yard, from the open air (0) to SARO's room behind its walls (1); the level
+	// and the cut-off both fall by ratio, so half shut is heard as half way (-13 dB, 1.9 kHz)
+	const double K = FMath::Clamp(FMath::IsFinite(InShut) ? InShut : 0.0, 0.0, 1.0);
+	Level = FMath::Pow(0.05, K); Cut = 9000 * FMath::Pow(420.0 / 9000.0, K);
+}
+
+void FS47Ambience::SetEnclosure(double InShut, double Tau)
+{
+	InShut = FMath::Clamp(FMath::IsFinite(InShut) ? InShut : 0.0, 0.0, 1.0);
+	if (FMath::Abs(InShut - Shut) < 0.01 && !(InShut != Shut && (InShut == 0 || InShut == 1))) return; // only a change worth hearing
+	Shut = InShut;
+	if (Space != TEXT("yard")) return; // indoors and in the cab the space's own values hold; back in the yard SetSpace reads Shut
+	FS47AudioContext::FBatch Batch(*Ctx);
+	const double Now = Ctx->CurrentTime();
+	double Level = 1, Cut = 9000;
+	Through(Space, Shut, Level, Cut);
+	Out->Gain.SetTargetAtTime(Level, Now, Tau);
+	Lp->Frequency.SetTargetAtTime(Cut, Now, Tau);
+	if (Shelter.IsValid()) Shelter->Gain.SetTargetAtTime(ShelterWant(), Now, Tau);
 }
 
 double FS47Ambience::ShelterStorm(double Storm, bool bCab)
@@ -316,7 +400,7 @@ void FS47Ambience::Update(double Dt, const FVector& At, double Clock)
 	{
 		// (in through the door at dawn: the first of them soon)
 		if (Wk > 0 && WinK <= 0) T.Birds = FMath::Min(T.Birds, Rnd(2, 6));
-		WinK = Wk; Win->Gain.SetTargetAtTime(0.2 * Wk, Now, 0.6);
+		WinK = Wk; Win->Gain.SetTargetAtTime(WinLevel() * Wk, Now, 0.6);
 	}
 	const FTimeOfDay Day = TimeOfDay(Clock);
 	const double Hour = Day.Hour, Temp = Day.Temp, Dawn = Day.Dawn;
@@ -335,14 +419,17 @@ void FS47Ambience::Update(double Dt, const FVector& At, double Clock)
 		if ((WindRec->RateNext -= Dt) <= 0)
 		{
 			WindRec->RateNext = Rnd(10, 30);
-			WindRec->Src->PlaybackRate.SetTargetAtTime(Rnd(0.88, 1.06), Now, 6);
+			WindRec->Rate = Rnd(0.88, 1.06);
+			WindRec->Src->PlaybackRate.SetTargetAtTime(WindRec->Rate, Now, 6);
 		}
 	}
 	Wind.Level->Step(Dt, Now, 0.3 + 0.7 * M);
 	Wind.Colour->Step(Dt, Now);
 	// (a windy day gusts far more often: S47Weather::Live)
 	StepWeather(Dt, Now);
-	if ((T.Gust -= Dt) <= 0) { T.Gust = Rnd(14, 55) / (0.4 + M) / (1 + 4 * StormWant); Gust(); }
+	StepSpell(Dt, Now); // WIND-REAL-20261127: lulls, breeze and gusts (holds T.Gust off in a lull)
+	// (WIND-REAL-20261127: a still night's gusts come less often, so it is mostly calm between them)
+	if ((T.Gust -= Dt) <= 0) { T.Gust = (bWindReal ? Rnd(25, 80) : Rnd(14, 55)) / (0.4 + M) / (1 + 4 * StormWant); Gust(); }
 	// ---------- crickets: fewer and slower as it cools, gone by dawn; and under a strong wind ----------
 	const double Active = FMath::Clamp((Temp - 6.3) / 5, 0.0, 1.0) * Day.Night * (1 - FMath::Clamp(Thin, 0.0, 1.0)) * (1 - 0.85 * StormWant);
 	const double Rate = FMath::Max(0.2, (Temp - 4) / 7.5);
@@ -353,7 +440,7 @@ void FS47Ambience::Update(double Dt, const FVector& At, double Clock)
 		Held->T += Dt;
 		while (Held->N < Held->Cues.Num() && Held->T >= Held->Cues[Held->N])
 		{
-			TSharedPtr<FCricket> C = MakeShared<FCricket>(Ctx, Out, At);
+			TSharedPtr<FCricket> C = MakeShared<FCricket>(Ctx, Insects, At);
 			C->Vol->Gain.CancelScheduledValues(Now); C->Vol->Gain.SetTargetAtTime(0.022 * C->Level, Now, 0.6);
 			Crickets.Add(C); Held->N++;
 		}
@@ -366,13 +453,13 @@ void FS47Ambience::Update(double Dt, const FVector& At, double Clock)
 		TArray<TSharedPtr<FCricket>> Live = Crickets.FilterByPredicate([](const TSharedPtr<FCricket>& C) { return !C->bDying; });
 		for (const TSharedPtr<FCricket>& C : Live) if (FVector::Dist(C->Pos, At) > 32) C->Fade(4);  // left behind
 		TArray<TSharedPtr<FCricket>> Near = Live.FilterByPredicate([&At](const TSharedPtr<FCricket>& C) { return FVector::Dist(C->Pos, At) <= 32; });
-		if (Near.Num() < Want) Crickets.Add(MakeShared<FCricket>(Ctx, Out, At));
+		if (Near.Num() < Want) Crickets.Add(MakeShared<FCricket>(Ctx, Insects, At));
 		else if (Near.Num() > Want && Near.Num()) Pick(Near)->Fade(Rnd(4, 12));
 		Crickets.RemoveAll([](const TSharedPtr<FCricket>& C) { return *C->bGone; });
 	}
 	for (const TSharedPtr<FCricket>& C : Crickets) C->Schedule(Rate);
 	// ---------- far off ----------
-	if (Space == TEXT("lab") || bStilled) return;                     // the engine covers it; held still, nothing
+	if (!FarLifeIn(Space) || bStilled) return;                       // the engine covers it; held still, nothing
 	const double Busy = (0.3 + M) * (1 - 0.7 * FMath::Clamp(Thin, 0.0, 1.0)) * (1 - 0.6 * StormWant);
 	if ((T.Life -= Dt) <= 0)
 	{
@@ -454,6 +541,8 @@ TSharedRef<FS47GainNode> FS47Ambience::Echo(const TSharedPtr<FS47AudioNode>& Int
 void FS47Ambience::Far(const FString& Name, const FVector& At, double Gain, double Rate)
 {
 	const TSharedPtr<FS47AudioBuffer>* B = Buf->Find(Name);
+	// DOG-REAL-20261123: the far dog is a real recording (s47.audio.DogReal 0: the old dog0 and dog1)
+	TSharedPtr<FS47AudioBuffer> Real; if (Name.Len() == 4 && Name.StartsWith(TEXT("dog"))) { Real = S47DogReal::For(*Buf, Name); if (Real.IsValid()) B = &Real; }
 	if (!B || !B->IsValid()) return;
 	FS47AudioContext::FBatch Batch(*Ctx);
 	const double D = Rnd(30, 60);
@@ -493,7 +582,7 @@ void FS47Ambience::StepWeather(double Dt, double Now)
 		if (ShelterRush.IsValid()) ShelterRush->Gain.SetTargetAtTime((bCab ? 0.05 : 0.012) * Storm, Now, 1.5);
 	}
 	// indoors a pane rattles in the gusts, and the sand ticks on the glass
-	const bool bIn = Space != TEXT("yard");
+	const bool bIn = UnderRoof(); // (INDOOR-QUIET-20261120: and in any building the listener is in)
 	if (bIn && Storm > 0.3 && (RattleIn -= Dt) <= 0) { RattleIn = Rnd(4, 14) / Storm; Rattle(Now, Storm); }
 	if (bIn && Sand > 0.25 && (GrainIn -= Dt) <= 0) { GrainIn = Rnd(0.03, 0.3) / (0.3 + Sand); Grain(Now, Sand); }
 	if (FMath::Abs(Sand - SandWant) > 0.01 || (Sand == 0 && SandWant != 0))
@@ -571,7 +660,7 @@ void FS47Ambience::Drop(double Now)
 	const double A = FMath::FRand() * Pi * 2, D = Rnd(0.5, 6);
 	Pan->SetPosition(LastAt.X + FMath::Cos(A) * D, LastAt.Y - 1.2, LastAt.Z + FMath::Sin(A) * D);
 	// indoors on the roof over the listener, duller, past the wall's low-pass (the shelter bus); out in the open on the ground
-	const bool bRoof = Space != TEXT("yard") && Shelter.IsValid();
+	const bool bRoof = UnderRoof() && Shelter.IsValid();
 	if (bRoof) { Bp->Frequency.SetValue(Rnd(700, 1900)); Pan->SetPosition(LastAt.X + FMath::Cos(A) * D, LastAt.Y + 3, LastAt.Z + FMath::Sin(A) * D); }
 	Src->Connect(Bp); Bp->Connect(G); G->Connect(Pan); Pan->Connect(bRoof ? Shelter : Out);
 	const double Peak = bRoof ? Rnd(0.04, 0.1) : Rnd(0.05, 0.14);
@@ -580,10 +669,109 @@ void FS47Ambience::Drop(double Now)
 	++Drops;
 }
 
+double FS47Ambience::WindSpellLevel(EWindSpell InSpell, double Storm)
+{
+	const double S = FMath::Clamp(FMath::IsFinite(Storm) ? Storm : 0.0, 0.0, 1.0);
+	// a still night: a lull about -29 dB under the old steady wind (all but gone; the crickets and the far-off carry), the breeze
+	// about -8 dB, a gust's crest back at the old level; a strong wind lifts the lull and the breeze to it (windy days stay windy)
+	switch (InSpell)
+	{
+	case EWindSpell::Lull: return 0.035 + (0.75 - 0.035) * S;
+	case EWindSpell::Gust: return 1.0 + 0.15 * S;
+	default: return 0.4 + 0.6 * S;
+	}
+}
+
+double FS47Ambience::LullChance(double Storm)
+{
+	const double S = FMath::Clamp(FMath::IsFinite(Storm) ? Storm : 0.0, 0.0, 1.0);
+	return 0.55 * (1 - S) * (1 - S) * (1 - S);
+}
+
+double FS47Ambience::WindBreeze() const
+{
+	return Breeze.IsValid() ? Breeze->Gain.Value() : 1.0;
+}
+
+void FS47Ambience::SetSpell(EWindSpell InSpell, double Now, double Tau)
+{
+	Spell = InSpell; SpellStorm = StormWant;
+	FS47AudioParam& G = Breeze->Gain;
+	G.CancelScheduledValues(Now); G.SetValueAtTime(G.Value(), Now); G.SetTargetAtTime(WindSpellLevel(InSpell, StormWant), Now, Tau);
+}
+
+void FS47Ambience::StepSpell(double Dt, double Now)
+{
+	if (!Breeze.IsValid()) return;
+	const bool bOn = S47AmbienceLocal::CvWindReal.GetValueOnGameThread() != 0;
+	if (bOn != bWindReal)
+	{
+		bWindReal = bOn;
+		if (!bOn)
+		{
+			// back to the old steady wind: the bus at 1, the spells left alone
+			Spell = EWindSpell::Breeze;
+			FS47AudioParam& G = Breeze->Gain;
+			G.CancelScheduledValues(Now); G.SetValueAtTime(G.Value(), Now); G.SetTargetAtTime(1, Now, 2);
+			return;
+		}
+		SetSpell(EWindSpell::Breeze, Now, 2); SpellLeft = Rnd(20, 60);
+	}
+	if (!bOn) return;
+	// the day's wind rising or falling under a lull or a breeze (a gust's own fall goes to the breeze for the storm it began in)
+	if (Spell != EWindSpell::Gust && FMath::Abs(StormWant - SpellStorm) > 0.05) SetSpell(Spell, Now, 3);
+	SpellLeft -= Dt;
+	if (Spell == EWindSpell::Lull)
+	{
+		// nothing gusts in a lull; it ends as the wind comes back, in a gust (a rising wind ends it at once)
+		if (StormWant > 0.5) SpellLeft = FMath::Min(SpellLeft, 0.0);
+		if (SpellLeft > 0) { T.Gust = FMath::Max(T.Gust, SpellLeft); return; }
+		Gust();
+		T.Gust = FMath::Max(T.Gust, SpellLeft + Rnd(10, 30));
+		return;
+	}
+	if (SpellLeft > 0) return;
+	// a gust has died (its own fall took the bus back to the breeze): the breeze holds a little while, then may die away to a lull
+	if (Spell == EWindSpell::Gust) { Spell = EWindSpell::Breeze; SpellLeft = Rnd(8, 35); return; }
+	// a breeze ends: it dies away to a lull of 20 to 90 s, or it goes on
+	if (FMath::FRand() < LullChance(StormWant)) { SetSpell(EWindSpell::Lull, Now, Rnd(1.8, 3.5)); SpellLeft = Rnd(20, 90); }
+	else SpellLeft = Rnd(25, 80);
+}
+
 void FS47Ambience::Gust()
 {
 	const double Now = Ctx->CurrentTime();
 	FWind& W = Wind;
+	if (bWindReal && Breeze.IsValid())
+	{
+		// WIND-REAL-20261127: a gust that swells and dies over 5 to 20 s, the whole wind with it (the Breeze bus up to its crest and
+		// back to the breeze), the made wind's hiss brighter in it, the recording a little higher as it blows
+		const double Up = Rnd(2, 6), Hold = Rnd(1, 4), Down = Rnd(4, 10), Peak = Rnd(0.12, 0.3) * (1 + 1.6 * StormWant);
+		const double Crest = WindSpellLevel(EWindSpell::Gust, StormWant) * Rnd(0.75, 1.0);
+		FS47AudioParam& B = Breeze->Gain;
+		B.CancelScheduledValues(Now); B.SetValueAtTime(B.Value(), Now);
+		B.LinearRampToValueAtTime(Crest, Now + Up); B.SetValueAtTime(Crest, Now + Up + Hold);
+		B.SetTargetAtTime(WindSpellLevel(EWindSpell::Breeze, StormWant), Now + Up + Hold, Down / 3);
+		FS47AudioParam& G = W.Gain->Gain;
+		G.CancelScheduledValues(Now); G.SetValueAtTime(G.Value(), Now);
+		G.LinearRampToValueAtTime(Peak, Now + Up); G.SetValueAtTime(Peak, Now + Up + Hold);
+		G.SetTargetAtTime(W.Level->Value, Now + Up + Hold, Down / 3);
+		FS47AudioParam& F = W.Bp->Frequency;
+		F.CancelScheduledValues(Now); F.SetValueAtTime(F.Value(), Now);
+		F.LinearRampToValueAtTime(Rnd(800, 1300), Now + Up);
+		F.SetTargetAtTime(W.Colour->Value, Now + Up + Hold, Down / 3);
+		W.Level->Next = Up + Hold + Down; W.Colour->Next = Up + Hold + Down;
+		if (WindRec)
+		{
+			FS47AudioParam& R = WindRec->Src->PlaybackRate;
+			R.CancelScheduledValues(Now); R.SetValueAtTime(R.Value(), Now);
+			R.SetTargetAtTime(WindRec->Rate * Rnd(1.04, 1.08), Now, Up / 2);
+			R.SetTargetAtTime(WindRec->Rate, Now + Up + Hold, Down / 3);
+			WindRec->RateNext = FMath::Max(WindRec->RateNext, Up + Hold + Down);
+		}
+		Spell = EWindSpell::Gust; SpellStorm = StormWant; SpellLeft = Up + Hold + Down;
+		return;
+	}
 	const double Up = Rnd(1.2, 3), Hold = Rnd(0.5, 2.5), Down = Rnd(3, 7), Peak = Rnd(0.12, 0.3) * (1 + 1.6 * StormWant);
 	FS47AudioParam& G = W.Gain->Gain;
 	G.CancelScheduledValues(Now); G.SetValueAtTime(G.Value(), Now);
@@ -594,6 +782,14 @@ void FS47Ambience::Gust()
 	F.LinearRampToValueAtTime(Rnd(800, 1300), Now + Up);
 	F.SetTargetAtTime(W.Colour->Value, Now + Up + Hold, Down / 3);
 	W.Level->Next = Up + Hold + Down; W.Colour->Next = Up + Hold + Down;
+}
+
+void FS47Ambience::GustNow()
+{
+	// N-59 DUSK-TRAIL-20261205: only once the wind is made (StartNight)
+	if (!Wind.Gain.IsValid() || !Wind.Bp.IsValid() || !Wind.Level.IsValid() || !Wind.Colour.IsValid()) return;
+	if (bWindReal && !Breeze.IsValid()) return;
+	Gust();
 }
 
 // ---------- made here ----------
@@ -755,11 +951,13 @@ TSharedRef<FS47GainNode> FS47Ambience::Placed(const FVector& Listener, const FVe
 	// A panner that stays where the thing is, so it turns and fades as the player moves; duller the further it carries.
 	FS47AudioContext& Ac = *Ctx;
 	const double Dist = FVector::Dist(Listener, Where);
+	const double MaxHear = FMath::Clamp(Near * 12.0, 120.0, 900.0);
+	const double TailFade = Dist >= MaxHear ? 0.0 : (1.0 - FMath::SmoothStep(MaxHear * 0.65, MaxHear, Dist));
 	auto Pan = Ac.CreatePanner();
-	Pan->PanningModel = TEXT("equalpower"); Pan->DistanceModel = ES47DistanceModel::Inverse; Pan->RefDistance = FMath::Max(1.0, Near); Pan->RolloffFactor = 0.5; Pan->MaxDistance = 4000;
+	Pan->PanningModel = TEXT("equalpower"); Pan->DistanceModel = ES47DistanceModel::Inverse; Pan->RefDistance = FMath::Max(1.0, Near); Pan->RolloffFactor = 1.25; Pan->MaxDistance = MaxHear;
 	Pan->SetPosition(Where.X, Where.Y, Where.Z);
 	auto Lpf = Ac.CreateBiquadFilter(); Lpf->SetType(TEXT("lowpass")); Lpf->Frequency.SetValue(FMath::Clamp(9000.0 - Dist * 9.0, 700.0, 9000.0));
-	auto Gn = Ac.CreateGain(); Gn->Gain.SetValue(Gain);
+	auto Gn = Ac.CreateGain(); Gn->Gain.SetValue(Gain * TailFade);
 	Gn->Connect(Lpf); Lpf->Connect(Pan); Pan->Connect(Out);
 	Ctx->SetTimeout(FMath::Max(1.0, Life), [Pan] { Pan->Disconnect(); });
 	return Gn;
@@ -768,6 +966,8 @@ TSharedRef<FS47GainNode> FS47Ambience::Placed(const FVector& Listener, const FVe
 TSharedPtr<FS47BufferSourceNode> FS47Ambience::PlayAt(const FString& Name, const FVector& Listener, const FVector& Where, double Gain, double Pitch, double Near, double When)
 {
 	const TSharedPtr<FS47AudioBuffer>* Rec = Buf->Find(Name);
+	// DOG-REAL-20261123: the dog at a window or a ranch is a real recording (s47.audio.DogReal 0: the old dog0 and dog1)
+	TSharedPtr<FS47AudioBuffer> Real; if (Name.Len() == 4 && Name.StartsWith(TEXT("dog"))) { Real = S47DogReal::For(*Buf, Name); if (Real.IsValid()) Rec = &Real; }
 	if (!Rec || !Rec->IsValid()) return nullptr;
 	return PlayBufferAt(*Rec, Listener, Where, Gain, Pitch, Near, When);
 }
@@ -783,6 +983,8 @@ TSharedPtr<FS47BufferSourceNode> FS47Ambience::PlayBufferAt(const TSharedPtr<FS4
 	return Src;
 }
 
+static TAutoConsoleVariable<int32> CVarNoYtHum(TEXT("s47.audio.NoYtHum"),1,TEXT("NOYT-HUM-20261127: 1 (default): the bank sound electrical_hum (made from a YouTube reference) is never played; the equipment hum and the strange light's drone use CC0 clips (hum0, orbhum0) or a made tone. 0 = the old bank hum."));
+bool FS47Ambience::NoYtHum(){return CVarNoYtHum.GetValueOnAnyThread()!=0;}
 TSharedPtr<FS47AudioBuffer> FS47Ambience::NightClip(const FString& Prefix)
 {
 	return NightClipAt(Prefix, INDEX_NONE);
@@ -807,20 +1009,9 @@ TSharedPtr<FS47AudioBuffer> FS47Ambience::NightClipAt(const FString& Prefix, int
 	return (*Kept)[Index < 0 ? FMath::RandRange(0, Kept->Num() - 1) : Index % Kept->Num()];
 }
 
-int32 FS47Ambience::NightClips(const FString& Prefix)
-{
-	NightClip(Prefix);
-	int32 Count = 0;
-	for (int32 I = 0; I < 16; ++I)
-	{
-		if (!FPaths::FileExists(FPaths::ProjectContentDir() / FString::Printf(TEXT("Audio/Raw/night/%s%d.wav"), *Prefix, I))) break;
-		++Count;
-	}
-	return Count;
-}
-
 void FS47Ambience::CoyotesFrom(const FVector& Listener, const FVector& Where)
 {
+	CoyotesLastAt = Where; // WORLD-LIFE-20261114
 	double Bearing = 0, Dist = 0;
 	Toward(Listener, Where, Bearing, Dist);
 	FS47AudioContext::FBatch Batch(*Ctx);
@@ -975,7 +1166,8 @@ void FS47Ambience::Wires(const FVector& Where, double Level)
 	FWireLoop& Live = WireLoop.GetValue();
 	if (FMath::IsFinite(Where.X + Where.Y + Where.Z)) Live.Pan->SetPosition(Where.X, Where.Y, Where.Z);
 	// it breathes with the wind: louder in a gust, and the tones slide a little as the wind changes
-	const double Breathe = 0.55 + 0.45 * (Wind.Level ? FMath::Clamp(Wind.Level->Value / 0.16, 0.0, 1.0) : 0.5);
+	// (WIND-REAL-20261127: and with the wind's spells, still in a lull; WindBreeze is 1 with s47.audio.WindReal 0)
+	const double Breathe = 0.55 + 0.45 * (Wind.Level ? FMath::Clamp(Wind.Level->Value / 0.16 * WindBreeze(), 0.0, 1.0) : 0.5);
 	Live.Gain->Gain.SetTargetAtTime(0.02 * WireWant * Breathe, Clock0, 1.2);
 	if (Clock0 >= Live.Retune)
 	{
@@ -984,6 +1176,52 @@ void FS47Ambience::Wires(const FVector& Where, double Level)
 		for (int32 I = 0; I < Live.Tones.Num() && I < Live.Base.Num(); ++I) Live.Tones[I]->Frequency.SetTargetAtTime(Live.Base[I] * Slide, Clock0, 2.5);
 		if (Live.Whistle) Live.Whistle->Frequency.SetTargetAtTime(Rnd(950, 1500), Clock0, 3);
 	}
+}
+
+double FS47Ambience::WinLevel()
+{
+	// INDOOR-QUIET-20261120: the birds through the diner's glass at dawn, a designed leak: 8 % (-22 dB) and past the glass's 3.8 kHz
+	// low-pass with the indoor quiet on, 20 % as before without it
+	return S47IndoorAudio::Enabled() ? 0.08 : 0.2;
+}
+
+void FS47Ambience::SetIndoor(double InInterior, double Tau)
+{
+	const double I = FMath::Clamp(FMath::IsFinite(InInterior) ? InInterior : 0.0, 0.0, 1.0);
+	const bool bOn = S47IndoorAudio::Enabled();
+	if (FMath::Abs(I - Indoor) < 0.002 && bOn == bIndoorOn && !(I != Indoor && (I == 0 || I == 1))) return;
+	Indoor = I; bIndoorOn = bOn;
+	FS47AudioContext::FBatch Batch(*Ctx);
+	const double Now = Ctx->CurrentTime();
+	IndoorG->Gain.SetTargetAtTime(S47IndoorAudio::GainOf(I), Now, Tau);
+	IndoorLp->Frequency.SetTargetAtTime(S47IndoorAudio::CutOf(I), Now, Tau);
+	if (ShelterWind.IsValid()) ShelterWind->Gain.SetTargetAtTime(S47IndoorAudio::ShelterWindOf(I), Now, Tau);
+	if (Shelter.IsValid()) Shelter->Gain.SetTargetAtTime(ShelterWant(), Now, FMath::Max(Tau, 0.3));
+	if (WinK > 0) Win->Gain.SetTargetAtTime(WinLevel() * WinK, Now, 0.6);
+}
+
+double FS47Ambience::ShelterWant() const
+{
+	// the weather on the building (rain and sand on the roof, a rattling pane, the storm's own wind under ShelterWind): indoors and in
+	// the cab as before, the east wing by its doors, and INDOOR-QUIET-20261120 any building the listener is in, by how far in
+	if (Space != TEXT("yard")) return 1.0;
+	return FMath::Max(Shut, bIndoorOn ? Indoor : 0.0);
+}
+
+bool FS47Ambience::UnderRoof() const
+{
+	return Space != TEXT("yard") || (bIndoorOn && Indoor > 0.5);
+}
+
+double FS47Ambience::IndoorGain() const
+{
+	return IndoorG.IsValid() ? double(IndoorG->Gain.Value()) : 1.0;
+}
+
+double FS47Ambience::ThroughLevel() const
+{
+	// what of the outdoor path reaches the bus now: the space's level, the hush, the building, the still
+	return double(Out->Gain.Value()) * double(Quiet->Gain.Value()) * IndoorGain() * double(Gate->Gain.Value());
 }
 
 double FS47Ambience::Openness() const

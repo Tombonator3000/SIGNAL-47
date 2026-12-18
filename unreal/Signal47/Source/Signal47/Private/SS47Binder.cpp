@@ -370,7 +370,7 @@ TSharedRef<SWidget> SS47Binder::SheetPage()
  // EVIDENCE-DOSSIER slice 3: a file of the unknown: its working name, written here at the binder (filled with a plain suggestion
  // until the player writes his own); a reading copy says where that is done
  NameBox.Reset();
- if(E.Unknown>0&&Model.bAtBinder)
+ if(E.Unknown>0&&Model.bAtBinder&&Model.bNaming) // DOSSIER-23-20261122: s47.dossier.Naming 0, no name field (slice 2)
  {
   const FString Do=FString::Printf(TEXT("name:%d"),E.Unknown);
   Col->AddSlot().AutoHeight().Padding(0,P(6),0,0)
@@ -389,7 +389,7 @@ TSharedRef<SWidget> SS47Binder::SheetPage()
    ]
   ];
  }
- else if(E.Unknown>0)Col->AddSlot().AutoHeight().Padding(0,P(6),0,0)[Typed(S47Dossier::AwayWords(),15,S47Game::StampRed(),SheetText)];
+ else if(E.Unknown>0&&Model.bNaming)Col->AddSlot().AutoHeight().Padding(0,P(6),0,0)[Typed(S47Dossier::AwayWords(),15,S47Game::StampRed(),SheetText)];
  // the slip the last filing left on this page
  if(!Where->Note.IsEmpty()&&Where->NoteKey==E.Key)
   Col->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0,P(10),0,0)

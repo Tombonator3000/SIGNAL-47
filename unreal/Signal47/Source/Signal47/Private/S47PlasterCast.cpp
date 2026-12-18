@@ -1,15 +1,23 @@
 #include "S47PlasterCast.h"
+#include "S47Rumble.h"
+#include "S47Arroyo.h"
+#include "S47CowTracks.h"
+#include "S47MissedPrints.h"
 #include "S47EventPlaces.h"
 #include "S47FarmSite.h"
 #include "S47FieldPay.h"
+#include "S47FieldQuestions.h"
+#include "S47Audio.h"
 #include "S47FieldSources.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
+#include "S47FreeformDirector.h"
 #include "S47FreeformWorld.h"
 #include "S47GreyErrand.h"
 #include "S47Happenings.h"
 #include "S47Inter.h"
 #include "S47Main.h"
+#include "S47MissionAlderete.h"
 #include "S47SaroSave.h"
 #include "S47Script.h"
 #include "S47Three.h"
@@ -35,13 +43,14 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47PlasterCast,Log,All);
 namespace S47PlasterCastLocal
 {
  using namespace S47Cast;
- const TCHAR* const ShapeIds[]={TEXT("small"),TEXT("low"),TEXT("tall"),TEXT("pad"),TEXT("hoof")};
+ const TCHAR* const ShapeIds[]={TEXT("small"),TEXT("low"),TEXT("tall"),TEXT("pad"),TEXT("hoof"),TEXT("claw")};
  const TCHAR* const StageIds[]={TEXT("setting"),TEXT("spoilt"),TEXT("carried"),TEXT("saro"),TEXT("shelf")};
- const TCHAR* const Labels[]={TEXT("small narrow print"),TEXT("print in fours"),TEXT("long narrow print"),TEXT("pressed mark"),TEXT("hoof print")};
+ const TCHAR* const Labels[]={TEXT("small narrow print"),TEXT("print in fours"),TEXT("long narrow print"),TEXT("pressed mark"),TEXT("hoof print"),TEXT("clawed print")};
  const TCHAR* const Prompts[]={TEXT("Small narrow prints / pour a cast"),TEXT("Prints in fours / pour a cast"),TEXT("Long narrow prints / pour a cast"),
-  TEXT("Pressed mark / pour a cast"),TEXT("Hoof prints / pour a cast")};
+  TEXT("Pressed mark / pour a cast"),TEXT("Hoof prints / pour a cast"),TEXT("Clawed prints / pour a cast")};
+ static_assert(UE_ARRAY_COUNT(ShapeIds)==int32(EShape::Count)&&UE_ARRAY_COUNT(Labels)==int32(EShape::Count)&&UE_ARRAY_COUNT(Prompts)==int32(EShape::Count),"a word for each shape");
  // What the cast shows, two wordings a shape: its form, never what left it.
- const TCHAR* const Readings[5][2]={
+ const TCHAR* const Readings[int32(EShape::Count)][2]={
   {TEXT("A narrow bare foot, about seven inches long. Three long toes, spread, and a short one set back on the inside. No arch to speak of. It went in less than a quarter of an inch: too light for its size."),
    TEXT("Narrow and bare, the toes longer than a child's and spread wide. The heel hardly pressed in at all. Whatever stood here weighed less than a foot that long should.")},
   {TEXT("One of the fours: a round pad with four short toes close together in front of it, a hand across. Deep at the front and shallow behind, as if it was up on its toes. No claw marks."),
@@ -51,8 +60,11 @@ namespace S47PlasterCastLocal
   {TEXT("A flat hollow with a level floor and a rim cut sharp, about a hand deep. The sand inside had set to a crust and came away on the plaster. No print of anything walking in or out of it."),
    TEXT("Dead level across the floor, the edge square. Three short grooves run across it, evenly spaced. The crust it lifted is lighter than the sand round it.")},
   {TEXT("A cloven hoof, a cow's, the ordinary size and weight. That is a result as well: it closes one explanation."),
-   TEXT("A cow's hoof, pressed deep at the toe where she turned. Ordinary. It closes one explanation.")}};
- const TCHAR* const NoPlaster=TEXT("No plaster left. Caliche Feed & Hardware sells plaster, 7 AM to 6 PM.");
+   TEXT("A cow's hoof, pressed deep at the toe where she turned. Ordinary. It closes one explanation.")},
+  // COW-TRACKS-20261122: the claw trail's prints and the grooves in the mud alike, by their form
+  {TEXT("Long narrow toes, each pressed to a deep point, and the ground dragged out behind them where they pulled free. The ridges between are sharp. The plaster went in an inch at the points: heavy for the size of it."),
+   TEXT("Deep narrow grooves side by side, cut hard at the front and drawn out behind. No pad to speak of, nothing round about it. Whatever stood here bore down hard.")}};
+ const TCHAR* const NoPlaster=TEXT("No plaster left. Caliche Feed & Seed sells plaster, 7 AM to 6 PM.");
  const TCHAR* const Concrete=TEXT("Dust on concrete. Plaster would only lift the dust.");
  const TCHAR* const Washed=TEXT("The rain has been at it since. Nothing left sharp enough to cast.");
  const TCHAR* const Gone=TEXT("Gone over. Nothing left sharp enough to cast.");
@@ -131,15 +143,44 @@ FString DiscardPrompt(){return TEXT("Shelving full / take the oldest cast down a
 FString DiscardToast(int32 N,EShape Shape){return FString::Printf(TEXT("CAST %d / %s lifted down off the shelf and thrown out, to make room. Its notes stay in the file."),N,*Label(Shape));}
 FString LostToast(int32 N){return FString::Printf(TEXT("CAST %d was never lifted. Two days out there and it is broken up or gone."),N);}
 FString RainComing(){return TEXT(" (rain coming; it won't set)");}
+FString DepthLine(EShape Shape)
+{
+ switch(Shape)
+ {
+ case EShape::Small:return TEXT(" Turned over, the print stands up off the plaster about a finger deep, sharp at every edge.");
+ case EShape::Low:return TEXT(" Turned over, the print stands up two fingers deep, the front pressed in harder than the heel.");
+ case EShape::Tall:return TEXT(" Turned over, the print stands up a full hand deep. Whatever stood here was heavy.");
+ case EShape::Pad:return TEXT(" Turned over, a round pad stands up about a finger deep, its rim sharp all the way round.");
+ case EShape::Hoof:return TEXT(" Turned over, the split hoof stands up two fingers deep, as a grown cow's would.");
+ case EShape::Claw:return TEXT(" Turned over, the toes stand up two fingers deep and the claw marks deeper still.");
+ default:return FString();
+ }
+}
+FString SetToast(int32 N){return FString::Printf(TEXT("CAST %d / The plaster has gone white and hard. It can be lifted."),N);}
+uint32 SettingHex(double K)
+{
+ // wet plaster is a dull grey and dries out white from the edges in; set, it is chalk white
+ K=FMath::IsFinite(K)?FMath::Clamp(K,0.,1.):0.;
+ const auto Mix=[K](int32 A,int32 B){return uint32(FMath::RoundToInt(A+(B-A)*FMath::Pow(K,1.4)));};
+ if(K>=1)return 0xf4f1ea;
+ return (Mix(0x9c,0xe8)<<16)|(Mix(0x98,0xe4)<<8)|Mix(0x8f,0xda);
+}
+double DepthOf(EShape Shape){return Shape==EShape::Tall?.09:Shape==EShape::Small||Shape==EShape::Pad?.035:.055;}
 double SpoiltGoneAt(double PouredAt,double Until){return Until>=0?FMath::Min(Until,PouredAt+12*3600.):PouredAt+12*3600.;}
+bool Controls(EShape Shape){return Shape==EShape::Hoof&&S47CowTracks::Enabled();}
+bool FilesUnknown(EShape Shape){return Shape==EShape::Claw&&S47CowTracks::Enabled();}
+FString ControlNote(){return TEXT(" Filed with ordinary livestock: a control. Not one of the unknowns.");}
+FString ControlRow(){return TEXT("ORDINARY LIVESTOCK, A CONTROL");}
+FString ClawFiledToast(){return TEXT(" Filed with the prints it matches.");}
 TArray<FString> Words()
 {
  TArray<FString> Out={SetPrompt(),SpoiltPrompt(),ShelfPrompt(12),ShelfLook(1),ShelfLook(5),NoPlasterToast(),ConcreteToast(),WashedToast(),GoneToast(),HadToast(),FullToast(),
-  NotYetToast(1),NotYetToast(12),SpoiltRainToast(),SpoiltGoneToast(),ShelfFullToast(),NoneToShelveToast(),SettingPrompt(.5),SettingPrompt(14),DiscardPrompt(),LostToast(4),GroundPrompt(EShape::Low)+RainComing()};
+  NotYetToast(1),NotYetToast(12),SpoiltRainToast(),SpoiltGoneToast(),ShelfFullToast(),NoneToShelveToast(),SettingPrompt(.5),SettingPrompt(14),DiscardPrompt(),LostToast(4),GroundPrompt(EShape::Low)+RainComing(),
+  ControlNote(),ControlRow(),ClawFiledToast(),LiftedToast(3,EShape::Hoof)+ControlNote(),LiftedToast(3,EShape::Claw)+ClawFiledToast(),SetToast(3)};
  for(int32 S=0;S<int32(EShape::Count);++S)
  {
   const EShape Sh=EShape(S);
-  Out.Add(GroundPrompt(Sh));Out.Add(PouredToast(Sh));Out.Add(LiftedToast(3,Sh));
+  Out.Add(GroundPrompt(Sh));Out.Add(PouredToast(Sh));Out.Add(LiftedToast(3,Sh));Out.Add(LiftedToast(3,Sh)+DepthLine(Sh)); // FELT-0212: the depth
   for(int32 V=0;V<2;++V)Out.Add(CastLine(5,Sh,TEXT("SARO, by the pickup"),23*3600.+10*60.,23*3600.+31*60.,V));
   for(const int32 Paid:{6,2,0,-1,-2}){Out.Add(ShelfLine(5,Sh,TEXT("the dry wash"),Paid));Out.Add(ShelvedToast(5,Sh,Paid));}
   Out.Add(DiscardToast(5,Sh));
@@ -235,6 +276,13 @@ S47J::FObj FS47PlasterCasts::Save() const
  if(IsEmpty())return nullptr;
  const S47J::FObj O=S47J::New();
  if(RainSeen>=0)S47J::Set(O,TEXT("rain"),RainSeen);
+ if(WalkedNight>0) // N-59 DUSK-TRAIL-20261205
+ {
+  const S47J::FObj W=S47J::New();
+  S47J::Set(W,TEXT("x"),WalkedAt.X);S47J::Set(W,TEXT("z"),WalkedAt.Y);S47J::Set(W,TEXT("night"),WalkedNight);
+  if(bWalkedTruck)S47J::Set(W,TEXT("truck"),1);
+  S47J::Set(O,TEXT("walked"),W);
+ }
  TArray<TSharedPtr<FJsonValue>> Rows;
  for(const FCast& C:List)
  {
@@ -261,6 +309,11 @@ void FS47PlasterCasts::Load(const S47J::FObj& Saved)
  Reset();
  if(!Saved.IsValid())return;
  RainSeen=S47J::Num(Saved,TEXT("rain"),-1);if(!FMath::IsFinite(RainSeen))RainSeen=-1;
+ if(const S47J::FObj W=S47J::Obj(Saved,TEXT("walked"));W.IsValid()) // N-59 DUSK-TRAIL-20261205 (absent: never near the rock)
+ {
+  const FVector2D At(S47J::Num(W,TEXT("x")),S47J::Num(W,TEXT("z")));const int32 Night=S47J::Int(W,TEXT("night"));
+  if(Night>0&&FMath::IsFinite(At.X)&&FMath::IsFinite(At.Y)){WalkedAt=At;WalkedNight=Night;bWalkedTruck=S47J::Int(W,TEXT("truck"))!=0;}
+ }
  for(const TSharedPtr<FJsonValue>& V:S47J::Arr(Saved,TEXT("list")))
  {
   if(!V.IsValid()||V->Type!=EJson::Object||List.Num()>=MaxCasts)continue;
@@ -387,14 +440,33 @@ bool FS47FreeformSession::LiftCast(int32 N,FString& Words)
  if(!Casts.Cured(*C,WorldClock)){Words=NotYetToast(Casts.MinutesLeft(*C,WorldClock));return false;}
  Casts.Lift(N,WorldClock);
  const FString Key=FString::Printf(TEXT("cast.%d"),N);
- RecordEvidence(Key,CastLine(N,C->Shape,C->Place,C->PouredAt,WorldClock,N+C->Night));
+ // COW-TRACKS-20261122: a hoof cast says it is the control, ordinary livestock
+ RecordEvidence(Key,CastLine(N,C->Shape,C->Place,C->PouredAt,WorldClock,N+C->Night)+(Controls(C->Shape)?ControlNote():FString()));
+ // COW-TRACKS-20261122: a clawed cast goes in the file of the unknown whose prints they are, its find tagged now if the player has
+ // not looked at it yet (the ground's box, the night they were made)
+ bool bFiledNow=false;
+ if(FilesUnknown(C->Shape)&&!C->TagKey.IsEmpty()&&C->Who!=S47Dossier::EKind::None&&!Unknowns.HasTag(C->TagKey))
+ {
+  const FString TagKey=C->TagKey;const S47Dossier::EKind Who=C->Who;const int32 Night=C->Night;
+  bFiledNow=TagEvidence(TagKey,Who,S47Dossier::EType::Ground,Night);
+  C=Casts.Find(N); // (TagEvidence may have changed the session's lists; the register is the same, but ask again)
+  if(!C)return false;
+ }
  // the file: the find of these prints, if the player has found it (looked at it), with this source; never filed for them here
  if(!C->TagKey.IsEmpty())
  {
   if(Unknowns.HasTag(C->TagKey)&&!C->SourceId.IsEmpty()&&Unknowns.SourceOf(C->TagKey).IsEmpty())Unknowns.SetSource(C->TagKey,C->SourceId);
  }
- UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast %d lifted (%s, source %s)"),N,ShapeId(C->Shape),C->SourceId.IsEmpty()?TEXT("none"):*C->SourceId);
- Words=LiftedToast(N,C->Shape);
+ UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast %d lifted (%s, source %s)%s"),N,ShapeId(C->Shape),C->SourceId.IsEmpty()?TEXT("none"):*C->SourceId,
+  Controls(C->Shape)?TEXT(", filed as ordinary livestock (a control)"):bFiledNow?TEXT(", its find filed with its unknown now"):TEXT(""));
+ // FELT-GAPS-20261205 (s47.field.CountAtSource): lifted at its source, the cast is that source's TOUCHED now, for its outcome (the night
+ // may close before it reaches the shelf); the shelf still pays it under the source as before, and answers nothing twice
+ if(!C->SourceId.IsEmpty()&&S47FieldQuestions::TieAtSource(*this,M,C->SourceId,Key,TEXT("cast")))
+ {
+  UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast %d tied to source %s: its TOUCHED counts for its outcome"),N,*C->SourceId);
+  C=Casts.Find(N);if(!C)return false;
+ }
+ Words=LiftedToast(N,C->Shape)+(Controls(C->Shape)?ControlNote():bFiledNow||(FilesUnknown(C->Shape)&&!C->TagKey.IsEmpty()&&Unknowns.HasTag(C->TagKey))?ClawFiledToast():FString());
  Changed();
  return true;
 }
@@ -410,7 +482,10 @@ bool FS47FreeformSession::ShelveCast(FString& Words)
  C=Casts.Find(N);
  const FString Ref=C->SourceId.IsEmpty()?C->Ref:C->SourceId;
  EFieldPay Why=EFieldPay::Paid;
- const int32 Paid=EarnFieldFor(Pay,TEXT("plaster cast"),Ref,PayType,&Why,C->PouredAt);
+ // ECON-R3 hole (23 Nov): a control cast (the cows' hoof prints) names its own "cattle" source as it is poured, so it was always "close
+ // work" and paid +$10 outside the cap every night for no risk. Risk pays (DECISIONS ECON-R3); a control carries none: no close work.
+ const double CloseAt=Controls(C->Shape)?-1.:C->PouredAt;
+ const int32 Paid=EarnFieldFor(Pay,TEXT("plaster cast"),Ref,PayType,&Why,CloseAt);
  C->Paid=Paid;
  const int32 Code=Paid>0?Paid:Why==EFieldPay::Before?-1:-2;
  RecordEvidence(FString::Printf(TEXT("cast-shelf.%d"),N),ShelfLine(N,C->Shape,C->Place,Code));
@@ -541,6 +616,31 @@ bool FS47FreeformSession::PlasterCastSelfTest(TArray<FString>& Lines)
    TEXT("rain before the plaster set spoils it, rain since the night washes the print out; the shelf survives a Continue, a new game has none"));
   W.Stop();Back.Stop();Fresh.Stop();
  }
+ // COW-TRACKS-20261122: at the trough the cows' hoof print is cast beside the claw grooves in the mud. The hoof says it is the control
+ // (ordinary livestock) in its notebook line, its toast and its row in the entry; the clawed one files the mud's find with its unknown
+ // when lifted, looked at or not, and the source with it. Both kept by shape through a Continue.
+ {
+  FS47FreeformSession W(nullptr);W.Begin(nullptr);W.TestLiveRules();W.Casts.bSky=false;W.Casts.TestPlaster=2;
+  W.WorldClock=Night3+23*3600.;W.DayNumber=3;
+  const FString Water=W.FieldSources.Ensure(3,TEXT("pump"),TEXT("trough"),240,1740,From,From+3600);
+  FGround Hoof=Pad;Hoof.Ref=TEXT("cow_trail_trough_d3");Hoof.Kind=TEXT("cattle");Hoof.Place=TEXT("the salt lick and trough");Hoof.Shape=EShape::Hoof;Hoof.Until=-1;
+  FGround Claw=Hoof;Claw.Ref=TEXT("pump_grooves_d3");Claw.Kind=TEXT("pump");Claw.Shape=EShape::Claw;Claw.TagKey=TEXT("pump_mud_d3");Claw.Who=S47Dossier::EKind::Claws;Claw.At=FVector(6,0,5);
+  const int32 H=W.PourCast(Hoof,TEXT("road"),241,1735,Words),K=W.PourCast(Claw,TEXT("road"),241,1735,Words);
+  W.WorldClock+=CureSeconds;
+  const bool bMudUnseen=!W.Unknowns.HasTag(TEXT("pump_mud_d3"));
+  FString HoofWords,ClawWords;
+  const bool bLifted=H==1&&K==2&&W.LiftCast(H,HoofWords)&&W.LiftCast(K,ClawWords)&&W.Casts.Find(1)->SourceId==Water&&W.Casts.Find(2)->SourceId==Water;
+  const FString WaterEntry=W.SourceEntry(Water);
+  const bool bOn=S47CowTracks::Enabled();
+  const bool bControl=bOn?HoofWords==LiftedToast(1,EShape::Hoof)+ControlNote()&&W.FindingText(TEXT("cast.1")).EndsWith(ControlNote())&&WaterEntry.Contains(TEXT("CAST 1 / HOOF PRINT / ")+ControlRow())
+   :HoofWords==LiftedToast(1,EShape::Hoof)&&!WaterEntry.Contains(ControlRow());
+  const bool bFiled=!bOn||!S47Dossier::LaterOwn()||(bMudUnseen&&W.Unknowns.HasTag(TEXT("pump_mud_d3"))&&W.Unknowns.SourceOf(TEXT("pump_mud_d3"))==Water
+   &&ClawWords==LiftedToast(2,EShape::Claw)+ClawFiledToast()&&WaterEntry.Contains(TEXT("CAST 2 / CLAWED PRINT / CARRIED"))&&!W.FindingText(TEXT("cast.2")).Contains(ControlNote()));
+  FS47PlasterCasts Back;Back.Load(S47J::Read(S47J::Write(W.Casts.Save())));
+  const bool bKept=Back.Find(1)&&Back.Find(1)->Shape==EShape::Hoof&&Back.Find(2)&&Back.Find(2)->Shape==EShape::Claw&&ShapeOfId(TEXT("claw"))==EShape::Claw&&FString(ShapeId(EShape::Claw))==TEXT("claw");
+  Check(bLifted&&bControl&&bFiled&&bKept,TEXT("a hoof cast is filed as ordinary livestock, the control; a clawed cast goes in the file of its unknown with its source; both kept by shape"));
+  W.Stop();
+ }
  S.Stop();
  return bOk;
 }
@@ -557,6 +657,10 @@ namespace S47PlasterCastLocal
   TMap<int32,TWeakObjectPtr<UStaticMeshComponent>> Plaster; // a cast's white in the print or on the shelf
   bool bHere=false;S47Cast::FGround Here;int32 HereCast=0;
   double StepLast=-1e9;
+  // FELT-0212 (s47.field.CastFeel): the casts said set here, and a lifted one lying by its print until (real seconds) with where it lies
+  // (keyed by the cast's number and its pour clock, so a number used again in a new game or a load is a new cast; Seen: the casts met
+  // since this state began, one already set at first sight is not said again)
+  TMap<int32,double> SetSaid,Seen;TMap<int32,double> LiftShow;const FS47FreeformSession* For=nullptr;
   // -S47PlasterCastTest
   int32 Test=-2;double TestT=0,TestSince=0;int32 TestN=0,TestN2=0;bool bTestOk=true;FString TestRef;
  };
@@ -589,7 +693,7 @@ namespace S47PlasterCastLocal
  void PoseCast(UStaticMeshComponent* C,const FVector& At,S47Cast::EShape Shape,double Thick,double Yaw)
  {
   const bool bRound=Shape==S47Cast::EShape::Pad||Shape==S47Cast::EShape::Hoof;
-  const FVector Size=bRound?FVector(.24,Thick,.24):Shape==S47Cast::EShape::Low?FVector(.17,Thick,.20):FVector(.12,Thick,Shape==S47Cast::EShape::Tall?.30:.24);
+  const FVector Size=bRound?FVector(.24,Thick,.24):Shape==S47Cast::EShape::Low?FVector(.17,Thick,.20):Shape==S47Cast::EShape::Claw?FVector(.22,Thick,.32):FVector(.12,Thick,Shape==S47Cast::EShape::Tall?.30:.24);
   const FVector U=S47Three::DirToUE(Size);
   C->SetWorldLocation(S47Three::ToUE(At+FVector(0,Thick*.5,0)));C->SetWorldRotation(FRotator(0,Yaw,0));
   C->SetWorldScale3D(FVector(FMath::Abs(U.X),FMath::Abs(U.Y),FMath::Abs(U.Z)));
@@ -648,12 +752,29 @@ namespace S47PlasterCastLocal
     if(!F||!P||!F->SourcesLive())return;
     FString Words;
     if(bShelf){F->Casts.BringIn();if(F->Casts.NextToShelve()&&F->Casts.FreeSlot()<0)F->DiscardCast(Words);else F->ShelveCast(Words);}
-    else if(P->HereCast>0)F->LiftCast(P->HereCast,Words);
+    else if(P->HereCast>0)
+    {
+     const int32 N=P->HereCast;
+     // FELT-0212 (s47.field.CastFeel): the lift breaks the ground with a thud, the newspaper rustles; turned over it shows how deep it went
+     if(F->LiftCast(N,Words)&&S47FieldQuestions::CastFeel())if(const FS47PlasterCasts::FCast* C=F->Casts.Find(N))
+     {
+      Words+=S47Cast::DepthLine(C->Shape);
+      P->LiftShow.Add(N,FPlatformTime::Seconds()+14.); // (a lift shows for seconds; reset with the state on a new game)
+      if(Mm->Audio){FS47Sound T;T.Gain=.5f;T.Rate=.75f;T.At=C->At;Mm->Audio->Sfx(TEXT("thudSoft"),T);FS47Sound R;R.Gain=.3f;R.When=.35f;R.At=C->At;Mm->Audio->Sfx(TEXT("paper0"),R);}
+      S47Rumble::Pulse(Mm,.45f,.2f,S47Rumble::Thump); // FELT-0212
+     }
+    }
     else if(P->bHere)
     {
      FVector2D Road(0,0);
      if(F->EventPlaces)F->EventPlaces->PlayerRoad(Road);
-     F->PourCast(P->Here,Mm->Web?Mm->Web->Area():FString(),Road.X,Road.Y,Words);
+     const S47Cast::FGround Here=P->Here;
+     // FELT-0212 (s47.field.CastFeel): the pour is heard, and a tap of the can
+     if(F->PourCast(Here,Mm->Web?Mm->Web->Area():FString(),Road.X,Road.Y,Words)>0&&S47FieldQuestions::CastFeel()&&Mm->Audio)
+     {
+      Mm->Audio->PourThree(TOptional<FVector>(Here.At));
+      FS47Sound Can;Can.Gain=.25f;Can.When=1.7f;Can.At=Here.At;Mm->Audio->Sfx(TEXT("metalTap"),Can);
+     }
     }
     if(Mm->UI&&!Words.IsEmpty())Mm->UI->Toast(Words,5.f);
     if(!Words.IsEmpty())Mm->RequestAutosave();
@@ -692,6 +813,10 @@ void S47PlasterCast::GroundHere(US47Main* M,TArray<S47Cast::FGround>& Out)
  if(S47PlasterCastLocal::InSaro(M))S47GreyErrand::CastGround(M,Out);
  if(F->Happenings)F->Happenings->CastGround(Out);
  if(F->FarmSite)F->FarmSite->CastGround(Out);
+ // COW-TRACKS-20261122: the cows' trails by the herd and at the waters, and the claw trail up out of the arroyo
+ S47CowTracks::CastGround(M,Out);
+ S47MissedPrints::CastGround(M,Out); // MISSED-PRINTS-20261205 (N-46): the prints of what the player did not see
+ if(S47CowTracks::Enabled()&&F->Director&&F->Director->Mission())if(const FS47MissionArroyo* A=F->Director->Mission()->ArroyoMission())A->CastGround(Out);
  const FVector Me(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
  Out.RemoveAll([&Me](const S47Cast::FGround& G){return G.Ref.IsEmpty()||G.Shape==S47Cast::EShape::None||G.At.ContainsNaN()||FMath::Abs(G.At.Y-Me.Y)>2.;});
  Out.Sort([&Me](const S47Cast::FGround& A,const S47Cast::FGround& B){return FVector2D::DistSquared(FVector2D(A.At.X,A.At.Z),FVector2D(Me.X,Me.Z))<FVector2D::DistSquared(FVector2D(B.At.X,B.At.Z),FVector2D(Me.X,Me.Z));});
@@ -704,7 +829,8 @@ void S47PlasterCast::Update(US47Main* M)
  if(Ptr&&Ptr->Main.Get()!=M)Ptr.Reset();
  FS47FreeformSession* F=Session(M);
  // -S47PlasterCastTest is a command-line (developer) run: it asks for the real rules itself, never on a Story night
- if(F&&!F->SourcesLive()&&FParse::Param(FCommandLine::Get(),TEXT("S47PlasterCastTest"))&&!(M->Flow&&M->Flow->StoryNight()))F->TestLiveRules();
+ if(F&&!F->SourcesLive()&&FParse::Param(FCommandLine::Get(),TEXT("S47PlasterCastTest")))F->TestLiveRules();
+ S47CowTracks::Update(M); // COW-TRACKS-20261122: the cows' trails near the player (it hides them itself outside a live game)
  const bool bLive=F&&F->SourcesLive()&&M->Web&&M->Web->IsLoaded()&&M->Player&&M->Inter;
  if(!bLive){if(Ptr)HideAll(*Ptr);return;}
  if(!Ptr){Ptr=MakeUnique<FState>();Ptr->Main=M;}
@@ -749,13 +875,41 @@ void S47PlasterCast::Update(US47Main* M)
  // the plaster: white in the print while it sets (paler as it does), a puddle when spoilt (until the print would have gone), on the
  // shelf once it is put there
  TSet<int32> Shown;
+ const bool bFeel=S47FieldQuestions::CastFeel();
+ if(St.For!=F||F->Casts.All().IsEmpty()){St.For=F;St.SetSaid.Reset();St.Seen.Reset();St.LiftShow.Reset();} // FELT-0212: a new game or a load starts its own
  for(const FS47PlasterCasts::FCast& C:F->Casts.All())
  {
+  if(bFeel)
+  {
+   // FELT-0212: first met (a load, a new game) already set: said before, or not this player's moment now
+   const double* Was=St.Seen.Find(C.N);
+   if(!Was||*Was!=C.PouredAt)
+   {
+    St.Seen.Add(C.N,C.PouredAt);St.SetSaid.Remove(C.N);St.LiftShow.Remove(C.N);
+    if(C.Stage!=S47Cast::EStage::Setting||F->Casts.Cured(C,Clock))St.SetSaid.Add(C.N,C.PouredAt);
+   }
+  }
   bool bShow=false;FVector At=C.At;double Thick=.03,Yaw=FMath::Fmod(C.N*67.,360.);uint32 Hex=0xeeeae2;
   if(C.Stage==S47Cast::EStage::Setting&&C.Area==Area)
   {
    bShow=true;const double K=FMath::Clamp((Clock-C.PouredAt)/S47Cast::CureSeconds,0.,1.);
    Hex=K>=1?0xf2efe8:K>.5?0xe2ded5:0xcfcac0;Thick=.02;
+   if(bFeel)
+   {
+    // FELT-0212: the surface dries from wet grey to white over the twenty minutes and stands up a little as it does; set, it is said
+    Hex=S47Cast::SettingHex(K);Thick=.012+.01*K;
+    if(K>=1&&!(St.SetSaid.Contains(C.N)&&St.SetSaid[C.N]==C.PouredAt)&&FVector2D::Distance(FVector2D(C.At.X,C.At.Z),FVector2D(Me.X,Me.Z))<30.)
+    {
+     St.SetSaid.Add(C.N,C.PouredAt);
+     if(M->UI)M->UI->Toast(S47Cast::SetToast(C.N),4.f);
+     if(M->Audio){FS47Sound T;T.Gain=.3f;T.Rate=1.25f;T.At=C.At;M->Audio->Sfx(TEXT("click"),T);}
+    }
+   }
+  }
+  else if(bFeel&&C.Stage==S47Cast::EStage::Carried&&C.Area==Area&&St.LiftShow.FindRef(C.N)>FPlatformTime::Seconds())
+  {
+   // FELT-0212: lifted, it lies turned over beside the print a while, standing as high as the print was deep
+   bShow=true;At=C.At+FVector(.38,0,.12);Thick=S47Cast::DepthOf(C.Shape)+.02;Hex=0xf4f1ea;Yaw+=180;
   }
   else if(C.Stage==S47Cast::EStage::Spoilt&&C.Area==Area&&Clock<S47Cast::SpoiltGoneAt(C.PouredAt,C.Until)){bShow=true;Hex=0xb9b4aa;Thick=.008;}
   else if(C.Stage==S47Cast::EStage::Shelved&&bSaro){bShow=true;At=OnShelf(M,C.Slot);Thick=.045;Yaw=90;}
@@ -828,8 +982,12 @@ void S47PlasterCastLocal::StepTest(US47Main* M,FState& St,FS47FreeformSession* F
    const int32 Cash=F->Budget(),Firsts=F->FirstKindsPaid(); // LOOP-R2A-20261116: the first of its kind pays outside the allowance
    const bool bFirst=F->ShelveCast(Words);const int32 Paid1=F->Casts.Find(St.TestN)->Paid;
    const bool bSecond=bTwo&&F->ShelveCast(Words);const int32 Paid2=bTwo?F->Casts.Find(St.TestN2)->Paid:-1;
-   UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast test: shelf pay %d then %d (budget %d -> %d)"),Paid1,Paid2,Cash,F->Budget());
-   Say(bTwo&&bFirst&&bSecond&&Paid1>=0&&Paid2==0&&F->Budget()==Cash+Paid1+(F->FirstKindsPaid()-Firsts)&&F->FieldPaidFor(FirstSrc,S47Cast::PayType),TEXT("both on the shelf; the source and the kind cast paid once"));
+   // ECON-R3-20261117: the first cast was poured while its source was live (from when it was first met), so its shelf pay brings close
+   // work with it, CloseWorkPay outside the allowance, once (the second, paid before, brings none); the shelf self-test counts it too
+   const FS47PlasterCasts::FCast* C1=F->Casts.Find(St.TestN);const FS47FieldSources::FSource* Src=F->FieldSources.Find(FirstSrc);
+   const int32 Close=C1&&Src&&FS47FreeformSession::CloseWork(Src->From,Src->Until,C1->PouredAt,false)?int32(FS47FreeformSession::CloseWorkPay):0;
+   UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast test: shelf pay %d then %d, close work %d (budget %d -> %d)"),Paid1,Paid2,Close,Cash,F->Budget());
+   Say(bTwo&&bFirst&&bSecond&&Paid1>=0&&Paid2==0&&F->Budget()==Cash+Paid1+Close+(F->FirstKindsPaid()-Firsts)&&F->FieldPaidFor(FirstSrc,S47Cast::PayType),TEXT("both on the shelf; the source and the kind cast paid once, close work with the first"));
    St.Test=3;St.TestSince=St.TestT;return;
   }
   case 3:

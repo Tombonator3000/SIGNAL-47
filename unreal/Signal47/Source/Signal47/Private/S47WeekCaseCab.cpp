@@ -1,4 +1,5 @@
 #include "S47WeekCase.h"
+#include "S47TextFix.h"
 #include "S47Drive.h"
 #include "S47FarmShedDoor.h"
 #include "S47FarmWorld.h"
@@ -15,7 +16,6 @@
 #include "S47World.h"
 #include "Components/SpotLightComponent.h"
 #include "CoreGlobals.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "UObject/GarbageCollection.h"
 
@@ -28,17 +28,16 @@ namespace S47Week{double Pace(const US47Main* M);}
 // can be met and tried now. Nothing here is saved: on the ground nothing is, and Continue redoes the night.
 namespace S47WeekCabLocal
 {
- TAutoConsoleVariable<float> CvSweepLumens(TEXT("s47.weekcab.SweepLumens"),26000.f,TEXT("Week case: the light that sweeps through the truck's windshield, lumens."));
- TAutoConsoleVariable<float> CvSweepCone(TEXT("s47.weekcab.SweepCone"),11.f,TEXT("Week case: that light's outer cone, degrees."));
- TAutoConsoleVariable<float> CvShake(TEXT("s47.weekcab.Shake"),.8f,TEXT("Week case: how hard the truck is rocked while it is at the cab, 0 to 1."));
+ constexpr float SweepLumensDefault=26000.f,SweepConeDefault=11.f,ShakeDefault=.8f;
  const FLinearColor Cold(.8f,.86f,1.f);
  constexpr double Never=1e9;
  bool LiveEnough(US47Main* M){return !IsEngineExitRequested()&&!GExitPurge&&!IsGarbageCollecting()&&IsValid(M);}
 }
 
 // ---------------------------------------------------------------- the words
+const TCHAR* FS47WeekCase::ThoughtLeftEarly(){return TEXT("A little after two, he said. If I go now, I miss it.");}
 const TCHAR* FS47WeekCase::ThoughtLocked(){return TEXT("Somebody's locked in there.");}
-const TCHAR* FS47WeekCase::ThoughtLockedIn(){return TEXT("…or somebody locked it in.");}
+const TCHAR* FS47WeekCase::ThoughtLockedIn(){return S47Manus1(TEXT("…or something."),TEXT("…or somebody locked it in."));} // MANUS-20261129: the padlock on this side is the player's to read
 const TCHAR* FS47WeekCase::ThoughtStuck(){return TEXT("Don't flood it. Get out of sight.");}
 const TCHAR* FS47WeekCase::ThoughtHeld(){return TEXT("The key won't even turn. Not with it this close.");}
 
@@ -179,10 +178,10 @@ void FS47WeekCase::StepCab(double Dt)
  {
   // The starter is heard: a noise at the truck for whatever listens (S47Noise: the small ones, a visit's attention), and the place
   // the searcher goes to first.
-  S47Noise::Make(Truck,1.6,TEXT("a starter cranking"));
+  S47Noise::Make(Truck,1.6,TEXT("a starter cranking"),bInCab);
   SoundAt=Truck;SoundTime=FPlatformTime::Seconds();SinceTurn=0;
  }
- if(O.bShake)W->CabShake=FMath::Max(W->CabShake,double(CvShake.GetValueOnGameThread()));
+ if(O.bShake)W->CabShake=FMath::Max(W->CabShake,double(ShakeDefault));
  StepSweep(D,O.bSweep);
  if(O.bStuck)Think(ThoughtStuck(),5.f,.5);
 }
@@ -226,8 +225,8 @@ void FS47WeekCase::StepSweep(double Dt,bool bOn)
  const FVector Aim=Dr->Pos+Fwd*.4+Right*Side+FVector(0,1.25,0);
  L->SetWorldLocation(S47Three::ToUE(From));
  L->SetWorldRotation((S47Three::ToUE(Aim)-S47Three::ToUE(From)).Rotation());
- L->SetOuterConeAngle(CvSweepCone.GetValueOnGameThread());L->SetInnerConeAngle(CvSweepCone.GetValueOnGameThread()*.45f);
- L->SetIntensity(CvSweepLumens.GetValueOnGameThread()*float(FMath::Clamp(SweepT/.8,0.,1.)));
+ L->SetOuterConeAngle(SweepConeDefault);L->SetInnerConeAngle(SweepConeDefault*.45f);
+ L->SetIntensity(SweepLumensDefault*float(FMath::Clamp(SweepT/.8,0.,1.)));
  L->SetVisibility(true);
 }
 
@@ -276,8 +275,8 @@ bool FS47WeekCase::DevCatch(FString& Why)
  US47World* W=M?M->World:nullptr;
  if(!W||!W->bDriving||W->Trouble.Kind()!=ES47Trouble::Stall){Why=TEXT("no dead truck to start");return false;}
  if(bHeldKey){Why=TEXT("not while it is at the cab");return false;}
- bDevCatch=true;if(!Cab.bStalled){Cab=FCab();Cab.bStalled=true;HoldStall();}
  if(!W->Trouble.WantsKey()&&!W->Trouble.Cranking()){Why=TEXT("the engine does not want the key now");return false;}
+ bDevCatch=true;if(!Cab.bStalled){Cab=FCab();Cab.bStalled=true;HoldStall();}
  if(W->Trouble.WantsKey())W->Trouble.TurnKey();
  return true;
 }

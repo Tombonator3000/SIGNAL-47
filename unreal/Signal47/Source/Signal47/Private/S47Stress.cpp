@@ -1,8 +1,12 @@
 #include "S47Stress.h"
+#include "S47Body.h" // N-91 (s47.body.Budget)
 
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "S47Aftermath.h"
 #include "S47Audio.h"
+#include "S47Breath.h"
 #include "S47FieldCamera.h"
 #include "S47Fatigue.h"
 #include "S47FieldRadio.h"
@@ -14,6 +18,8 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47Omen.h"
+#include "S47Rumble.h"
+#include "S47Sneak.h"
 #include "S47Soundscape.h"
 #include "S47Sky.h"
 #include "S47Story.h"
@@ -37,7 +43,43 @@ namespace S47StressLocal
 	// nothing shows below this; the edge and the narrower view come in above it
 	constexpr double EdgeFrom = 0.15, FovFrom = 0.35, BreathFrom = 0.4;
 	// the dark and the hush together stay under the breathing: 1 - (1 - DarkMost) * (1 - HushWorry) < BreathFrom
+	// N-72: with a scar the dark's worry is lifted toward this, over the breathing's mark and the reach of the breath (0.6), still under
+	// a danger right on the player (0.9): an honest exception the player can learn
+	constexpr double ScarWorry = 0.7;
 	constexpr double DarkLeast = 0.12, DarkMost = 0.26, HushWorry = 0.15;
+	// S47: sneak.Felt, sneak.RealHeart and body.DarkAfter always enabled (cvars burned in)
+	constexpr double HideEase = 0.6, HeartNear = 0.2, HideSayEvery = 180;
+}
+
+bool FS47Stress::FeltOn() { return true; }
+bool FS47Stress::DarkAfterOn() { return true; }
+double FS47Stress::ScarFor(int32 TakenNight, int32 Night)
+{
+	if (TakenNight <= 0) return 0.0;
+	switch (Night - TakenNight) { case 1: return 1.0; case 2: return 0.6; case 3: return 0.3; default: return 0.0; }
+}
+bool FS47Stress::RealHeartOn() { return true; }
+double FS47Stress::HeartNear(bool bReal, double Presence, double Danger, double DangerReal)
+{
+	auto Ok = [](double V) { return FMath::IsFinite(V) ? V : 0.0; };
+	return FMath::Max(Ok(Presence), bReal ? Ok(DangerReal) : Ok(Danger));
+}
+
+double FS47Stress::HiddenFeel(double Lowness, bool bLit)
+{
+	if (bLit || !FMath::IsFinite(Lowness)) return 0.0;
+	return FMath::Clamp(0.7 * FMath::SmoothStep(S47Sneak::LowDarkQuiet, 1.0, S47Sneak::QuietOf(Lowness)) + 0.3 * S47Sneak::HiddenOf(Lowness), 0.0, 1.0);
+}
+
+double FS47Stress::HideEdge(double HideK) { return FMath::IsFinite(HideK) ? 0.28 * FMath::Clamp(HideK, 0.0, 1.0) : 0.0; }
+double FS47Stress::HideReach(double HideK) { return FMath::IsFinite(HideK) ? 0.22 * FMath::Clamp(HideK, 0.0, 1.0) : 0.0; }
+double FS47Stress::BreathMuffle(double HideK) { return FMath::IsFinite(HideK) ? 1.0 - 0.55 * FMath::Clamp(HideK, 0.0, 1.0) : 1.0; }
+
+double FS47Stress::HeartGap(double HideK, double Near, double Strain)
+{
+	if (!FMath::IsFinite(HideK) || !FMath::IsFinite(Near) || HideK < 0.5 || Near < S47StressLocal::HeartNear) return 0.0;
+	const double K = FMath::Clamp(0.6 * FMath::Clamp(Near, 0.0, 1.0) + 0.4 * (FMath::IsFinite(Strain) ? FMath::Clamp(Strain, 0.0, 1.0) : 0.0), 0.0, 1.0);
+	return FMath::Lerp(1.05, 0.55, K);
 }
 
 double FS47Stress::Target(const FS47StressIn& In)
@@ -48,7 +90,14 @@ double FS47Stress::Target(const FS47StressIn& In)
 	if (In.Danger > 0) Worry(0.9 * FMath::Clamp(In.Danger, 0.0, 1.0));
 	const double Near = FMath::Clamp(In.Presence, 0.0, 1.0);
 	if (Near > 0) Worry(0.95 * Near * (In.bHunting ? 1.0 : In.bSeen ? 0.85 : 0.6));
-	if (In.bDark && !In.bSafe) Worry(FMath::Lerp(S47StressLocal::DarkLeast, S47StressLocal::DarkMost, FMath::Clamp(In.Darkness, 0.0, 1.0)));
+	if (In.bDark && !In.bSafe)
+	{
+		const double Dk = FMath::Clamp(In.Darkness, 0.0, 1.0);
+		const double Base = FMath::Lerp(S47StressLocal::DarkLeast, S47StressLocal::DarkMost, Dk);
+		// N-72: after a taking the dark is worse, more in full night than at dusk
+		const double Scar = FMath::IsFinite(In.DarkScar) ? FMath::Clamp(In.DarkScar, 0.0, 1.0) * Dk : 0.0;
+		Worry(FMath::Lerp(Base, FMath::Max(Base, S47StressLocal::ScarWorry), Scar));
+	}
 	// the silence (SOUNDSCAPE-20261108): felt a little, even with nothing to see; a gust does it too
 	if (In.bHush) Worry(S47StressLocal::HushWorry);
 	if (In.bTaken) Worry(1.0);
@@ -119,7 +168,8 @@ double FS47Stress::BreathReach(double Strain)
 
 void FS47Stress::Reset()
 {
-	S = 0; ReadIn = 0; BreathIn = 2; SinceTaken = 1e9; SinceBreath = 1e9; bWasTaken = false; Inputs = FS47StressIn();
+	S = 0; SPlain = 0; ReadIn = 0; BreathIn = 2; SinceTaken = 1e9; SinceBreath = 1e9; bWasTaken = false; Inputs = FS47StressIn();
+	HideK = 0; HeartIn = 0; // FELT-0212
 	if (M && M->Player) M->Player->FovScale = 1.f;
 }
 
@@ -148,7 +198,18 @@ FS47StressIn FS47Stress::Read()
 	const bool bOutdoors = M->Space == TEXT("yard") && !(M->World && M->World->bDriving);
 	const double Daylight = M->Life && M->Life->Sky.IsValid() ? M->Life->Sky->Daylight() : 1.0;
 	const bool bLamp = M->Night && M->Night->Flashlight.IsValid() && M->Night->Flashlight->Intensity() > 1.0;
+	R.Lowness = M->Player ? M->Player->Sneak() : 0.0; // FELT-0212
+	// (daylight out in the open shows the player as a lamp does; outside Freeform nothing reads as hidden)
+	R.bLit = !M->IsFreeform() || (M->Night && M->Night->Flashlight.IsValid() && M->Night->Flashlight->Intensity() > 0.0) || (bOutdoors && Daylight >= 0.25);
 	if (bOutdoors && Daylight < 0.25 && !bLamp) { R.bDark = true; R.Darkness = 1.0 - Daylight / 0.25; }
+	// N-72 (s47.body.DarkAfter): the nights after a taking, from the saved lastTaken, as N-71 counts them; read where there is no lamp
+	if (R.bDark && DarkAfterOn() && M->IsFreeform() && M->Freeform && M->Freeform->Aftermath)
+	{
+		const int32 Night = FS47FreeformSession::NightOf(M->Freeform->Clock());
+		const int32 TakenN = M->Freeform->Aftermath->TakenOn();
+		R.DarkScar = S47Body::ChannelOn(S47Body::EChannel::Breath, TakenN, Night) ? ScarFor(TakenN, Night) : 0.0; // N-91 (s47.body.Budget): the breath is T+2's and T+3's channel
+		if (R.DarkScar > 0 && ScarLogged != Night) { ScarLogged = Night; UE_LOG(LogS47Stress, Display, TEXT("S47: body: the dark after (night %d, %.1f)"), Night, R.DarkScar); }
+	}
 	const FString Area = M->World ? M->World->Area : FString(TEXT("saro"));
 	R.bSafe = M->Space == TEXT("room") && Area == TEXT("saro");
 	R.bHush = M->IsFreeform() && M->Soundscape.IsValid() && M->Soundscape->Hushed();
@@ -184,6 +245,13 @@ void FS47Stress::Step(double Dt)
 		const double To = Target(Inputs);
 		const double Ease = PauseEase(Inputs, To);
 		S = FMath::Clamp(Advance(S, To, Dt, Inputs.bSafe && Inputs.Danger <= 0.02 && Inputs.Presence <= 0, Inputs.Tired, Ease), 0.0, 1.0);
+		// N-72: the strain as it would be without the scar (what the quiet beats compare against); the same as S when there is none
+		if (Inputs.DarkScar > 0)
+		{
+			FS47StressIn Plain = Inputs; Plain.DarkScar = 0;
+			SPlain = FMath::Min(S, FMath::Clamp(Advance(SPlain, Target(Plain), Dt, Inputs.bSafe && Inputs.Danger <= 0.02 && Inputs.Presence <= 0, Inputs.Tired, 1), 0.0, 1.0));
+		}
+		else SPlain = S;
 		if (bLog && Ease > 1 && !bPauseLogged) UE_LOG(LogS47Stress, Display, TEXT("S47: stress pause: falling %.0f times as fast (%.2f toward %.2f)"), Ease, S, To);
 		bPauseLogged = Ease > 1;
 		// DISCOVER-20261114: the pause made itself felt (the view widens again): a thought of the player's own, at most once a night
@@ -193,6 +261,8 @@ void FS47Stress::Step(double Dt)
 			UE_LOG(LogS47Stress, Display, TEXT("S47: stress %.2f (danger %.2f, presence %.2f, dark %d, hush %d, taken %d, safe %d)"), S, Inputs.Danger, Inputs.Presence, Inputs.bDark, Inputs.bHush, Inputs.bTaken, Inputs.bSafe);
 		}
 		Breathe(Dt);
+		StepHidden(Dt); // FELT-0212
+		S47Breath::Step(M, Dt, S); // SOUND-MOOD-20261203 (s47.audio.PlayerBreath): the player's own breath, held when hidden
 	}
 	// the narrower view: not through the field camera's own lens
 	const bool bRaised = M->FieldCamera && M->FieldCamera->bRaised;
@@ -201,6 +271,7 @@ void FS47Stress::Step(double Dt)
 
 void FS47Stress::Breathe(double Dt)
 {
+	if (S47Breath::Holding()) { BreathIn = 1.5; return; } // SOUND-MOOD-20261203: a breath held is silence
 	const double Gap = Inputs.bAway ? 0.0 : BreathGap(S);
 	if (Gap <= 0) { BreathIn = 1.5; return; } // (the first breath comes a moment after it passes the mark)
 	BreathIn -= Dt;
@@ -214,13 +285,45 @@ void FS47Stress::Breathe(double Dt)
 	}
 	if (OnBreath) OnBreath(S, K);
 	// the breathing already in the game (the walkie's, close to the microphone), into the sound effects, as chapter six's own is
+	// FELT-0212 (s47.sneak.Felt): hidden, it is held in, muffled
 	US47Audio* Audio = M->Audio.Get();
-	if (Audio && Audio->Ctx && Audio->SfxBus && Audio->NoiseBuffer())
+	if (Audio && Audio->Ctx && Audio->SfxBus && Audio->NoiseBuffer() && (S47Breath::On() || (Inputs.Danger > 0.25 && S >= 0.75)))
 	{
 		const TSharedRef<FS47AudioContext> Ctx = Audio->Ctx.ToSharedRef();
 		FS47AudioContext::FBatch Batch(*Ctx);
-		S47Walkie::Breath(Ctx, Audio->SfxBus, Audio->NoiseBuffer(), Ctx->CurrentTime(), K);
+		S47Walkie::Breath(Ctx, Audio->SfxBus, Audio->NoiseBuffer(), Ctx->CurrentTime(), bFelt ? K * BreathMuffle(HideK) : K);
 	}
+}
+
+// FELT-0212 (s47.sneak.Felt): see S47Stress.h. Read every frame of play (Step), after the breath.
+void FS47Stress::StepHidden(double Dt)
+{
+	bFelt = FeltOn();
+	if (!bFelt) { HideK = 0; HeartIn = 0; return; }
+	HideSaidAgo += Dt;
+	// eased in and out over a little more than half a second, so crouching is felt as settling, not a switch
+	const double To = Inputs.bAway || Inputs.bTaken ? 0.0 : HiddenFeel(Inputs.Lowness, Inputs.bLit);
+	HideK = FMath::Clamp(HideK + FMath::Clamp(To - HideK, -Dt / S47StressLocal::HideEase, Dt / S47StressLocal::HideEase), 0.0, 1.0);
+	// HORROR-LADDER-20261202 (s47.sneak.RealHeart): only what is really out there
+	const bool bReal = RealHeartOn();
+	const double Near = HeartNear(bReal, Inputs.Presence, Inputs.Danger, bReal && M->IsFreeform() && M->Omen.IsValid() ? M->Omen->LevelReal() : 0.0);
+	const double Gap = M->IsFreeform() ? HeartGap(HideK, Near, S) : 0.0;
+	if (Gap <= 0) { HeartIn = 0; return; }
+	HeartIn -= Dt; // (0 when it was not beating: the first beat comes at once)
+	if (HeartIn > 0) return;
+	HeartIn = Gap;
+	++HeartCount;
+	const float G = float(0.16 + 0.16 * FMath::Clamp(Near, 0.0, 1.0));
+	if (US47Audio* A = M->Audio.Get()) { A->Beep(52.f, 0.09f, G, 0.f, TEXT("sine")); A->Beep(46.f, 0.08f, G * 0.7f, 0.2f, TEXT("sine")); }
+	S47Rumble::Pulse(M, float(0.25 + 0.45 * FMath::Clamp(Near, 0.0, 1.0)), 0.1f, S47Rumble::Heartbeat);
+	// the rule said as the body feels it, now and then: it is close, and staying down is what keeps it off
+	if (HideSaidAgo >= S47StressLocal::HideSayEvery && Near >= 0.35)
+	{
+		HideSaidAgo = 0;
+		// HORROR-LADDER-20261202 (s47.felt.QuietRules): the way to hide is taught the first time in a save; after it the beat says it
+		if (S47Felt::FirstTime(M, TEXT("hide_rule"))) S47Felt::DangerThought(M, TEXT("Stay down. Don't breathe. It's close."), 3.5f);
+	}
+	if (bLog) UE_LOG(LogS47Stress, Display, TEXT("S47: stress: heartbeat %d, hidden %.2f, near %.2f, gap %.2f s"), HeartCount, HideK, Near, Gap);
 }
 
 bool FS47Stress::SelfTest(TArray<FString>& Lines)
@@ -320,6 +423,22 @@ bool FS47Stress::SelfTest(TArray<FString>& Lines)
 	Check(bGrows && VignetteAlpha(1) > 0.6 && VignetteAlpha(1) < 0.8 && VignetteReachOf(1) < 0.4 && FovScaleOf(1) >= 0.89 && FovScaleOf(1) < 0.91,
 		TEXT("the edge darkens and reaches further, and the view narrows by a tenth at most, as the strain grows"));
 	Check(BreathGap(1) < BreathGap(0.5) && BreathGap(1) > 1.0 && BreathStrength(1) > BreathStrength(0.5) && BreathStrength(1) < 1.0, TEXT("the breathing comes faster and heavier as the strain grows"));
+	// N-72 (s47.body.DarkAfter)
+	{
+		FS47StressIn D; D.bDark = true; D.Darkness = 1;
+		const double Before = Target(D);
+		D.DarkScar = 1; const double Full = Target(D);
+		D.DarkScar = .6; const double Mid = Target(D);
+		D.DarkScar = .3; const double Last = Target(D);
+		Check(Before < S47StressLocal::BreathFrom && BreathGap(Before) == 0 && BreathGap(Full) > 0 && BreathReach(Full) > 0 && BreathReach(Full) < 3.5 && Full < .9, TEXT("dark after: with the scar the dark is over the breathing's mark, under a danger on top of the player; without it as before"));
+		Check(Full > Mid && Mid > Last && Last > Before && Last >= S47StressLocal::FovFrom - .05 && BreathGap(Mid) > 0, TEXT("dark after: strongest the first night and falling"));
+		double Hot = 0; for (int32 I = 0; I < 400; ++I) Hot = Advance(Hot, Full, .25, false);
+		Check(BreathReach(Hot) > 0 && BreathReach(Hot) < 3.5, TEXT("dark after: held out in the dark the breath is heard a few metres off"));
+		FS47StressIn Safe = D; Safe.DarkScar = 1; Safe.bSafe = true; FS47StressIn Lamp = D; Lamp.DarkScar = 1; Lamp.bDark = false;
+		FS47StressIn ScarDusk = D; ScarDusk.DarkScar = 1; ScarDusk.Darkness = .1;
+		Check(Target(Safe) == 0 && Target(Lamp) == 0 && Target(ScarDusk) < Full && Target(ScarDusk) < S47StressLocal::BreathFrom + .05, TEXT("dark after: indoors at SARO or with the lamp lit it is calm at once; dusk is not full night"));
+		Check(ScarFor(12, 13) == 1.0 && ScarFor(12, 14) == .6 && ScarFor(12, 15) == .3 && ScarFor(12, 12) == 0 && ScarFor(12, 16) == 0 && ScarFor(0, 13) == 0 && ScarFor(-1, 1) == 0, TEXT("dark after: the three nights after the taking, never its own night, never later, never without a taking"));
+	}
 	// the object, with no game behind it: nothing happens and nothing breaks
 	FS47Stress Quiet(nullptr); Quiet.Step(1.0); Quiet.Reset();
 	Check(Quiet.Level() == 0 && Quiet.Vignette() == 0 && Quiet.Breaths() == 0 && Quiet.HeardWithin() == 0, TEXT("without a game it stays calm"));

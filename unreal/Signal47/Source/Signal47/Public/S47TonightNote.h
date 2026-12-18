@@ -54,6 +54,7 @@ namespace S47TonightNote
  struct FIn
  {
   TArray<FItem> Tasks;          // the task list, in its order
+  FItem StoryLead;              // a timed story lead also visible on the compact note
   FString Next;                 // the objective as the HUD's card has it ("PLACE // WHAT"), or the chapter's objective
   // TASKS-TEN-20261113 (change 2, one arbiter): Freeform: which row the HUD's ladder chose (FS47FreeformSession::ObjectiveRow): the
   // note marks that one Next, whatever its own order would say. Empty: the row the HUD's card names, or a line of its own.
@@ -66,7 +67,8 @@ namespace S47TonightNote
   // TASKS-TEN-20261113 (change 4): the night's job cards, counted one way (FS47FreeformSession::CardsUp): those up now on one row
   // ("OPS: 2 job cards up.", key "cards"); each not up yet named with its window ("card:<id>"), never counted as open. Filed ones
   // are counted from the list's own lines, as before.
-  struct FCard { FString Id, Source; double Up = -1, Shut = -1; int32 Pay = 0; bool bUp = false, bNightWatch = false; };
+  // Choice: PT160-LOOPS-20261121, the third card's other survey said on its row while it can still be chosen at OPS ("Or Virgo A, $2 more: choose at OPS.")
+  struct FCard { FString Id, Source; double Up = -1, Shut = -1; int32 Pay = 0; bool bUp = false, bNightWatch = false; FString Choice; };
   TArray<FCard> Cards;
   bool bNightWatch = false;     // LOOP-NIGHT-WATCH-20261113: that card is the night watch (after midnight); the hours till then are his own
   bool bSlip = false;           // a live bearing slip whose circle on the map is still to be stood in
@@ -120,6 +122,12 @@ namespace S47TonightNote
  SIGNAL47_API FString PlaceText(const FLine& Line);
  // REVIEW-20261113: one of NOW's rows from a note's line, in Group, with its work item (empty: none); done lines are struck (bDone)
  SIGNAL47_API FS47NbNowLine NowLine(const FString& Group, const FLine& Line, const FString& Item);
+ // NOTEBOOK-20261118 (Tom: NOW as good as TONIGHT): what the player has already met tonight (the night log's events, FS47NightLog::
+ // Events: seen and heard, gear that failed out there, the player's own entries), as NOW's last group, after the open matters,
+ // SEEN AND HEARD TONIGHT: newest first, the hour, the place and the plain words, at most Most and one row for the rest ("met:more").
+ // Only the night Clock is in (08:00 to 08:00), nothing after Clock; a dash, no box, never NEW, never ticked or pinned (Group "met").
+ struct FMet { double Clock = 0; FString Place, Text; bool bOwn = false; };
+ SIGNAL47_API TArray<FS47NbNowLine> MetTonight(const TArray<FMet>& Met, double Clock, int32 Most = 4);
  // The group's head as the card and NOW print it: "WORK", "FOLLOW-UP", "YOUR OWN TIME"
  SIGNAL47_API const TCHAR* KindHead(uint8 Kind);
  SIGNAL47_API FString HourMinute(double Clock);

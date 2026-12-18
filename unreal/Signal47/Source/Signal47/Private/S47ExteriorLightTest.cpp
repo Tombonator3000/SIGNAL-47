@@ -118,6 +118,10 @@ namespace
    if(!Check(Eye.Equals(Target().Eye,.025),TEXT("native camera reached explicit eye: ")+Image()))return false;
    const double Expected=Capture<3?0.:1.;TArray<TSharedPtr<FJsonValue>> Rows;
    TArray<UStaticMeshComponent*> Components;W->GetComponents(Components);
+   // A migrated fixture is a town actor, still adopted by the same Web node.
+   for(int32 I=0;W->Node(I);++I)
+    if(const auto* N=W->Node(I);N->Name==TEXT("caliche-access:SM_Access_Laundry_Fixtures"))
+     if(auto* Part=Cast<UStaticMeshComponent>(N->Comp.Get()))Components.AddUnique(Part);
    for(const auto& A:Allowed)
    {
     const bool Town=FString(A.Name).StartsWith(TEXT("SM_Access_"));const int32 Set=W->FloodSet(Town?TEXT("town"):TEXT("court"));

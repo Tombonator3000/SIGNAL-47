@@ -54,12 +54,19 @@ namespace S47Thoughts
  bool Slow(double Rate);
  // Pure: whether the slow thought comes now. LastSlowClock: when it last came (game clock, -1e9 never).
  bool SlowSays(bool bIntegrating,double Rate,double Elapsed,bool bSaidThisTake,double ClockNow,double LastSlowClock);
+ // PLAYLOG-20261124: the slow thought's pool for the game clock: "slow_rx_day" from 06:00 to 19:00 (no "tonight"), else "slow_rx". Pure.
+ const TCHAR* SlowKey(double Clock);
  // Pure: whether a take at RateNow is felt to go faster than the one the slow thought was said at (SaidRate; negative: none said).
  bool Better(double SaidRate,double RateNow);
  // MORE-THOUGHTS-20261115: the everyday ones (a take ending clean or odd, a card filed, back at SARO from out on the land, three
  // o'clock, the day's first rain, the walkie quiet a long time, the first fresh marks): each under the one cooldown and, together,
  // at most one in AmbientGap real seconds, so they never nag. They wait their turn (Later) and are let go if it does not come.
  inline constexpr double AmbientGap=180.,BackAway=300.,WalkieQuiet=1200.,RainFrom=.25;
+ // N-32 (s47.thought.QuietReal): the quiet walkie is felt only after WalkieQuietLong game seconds (90 min) of silence; on the evening his bench is
+ // empty before the big night (hush) after WalkieQuietHush (25 min), as its own pool "walkie_hush".
+ inline constexpr double WalkieQuietLong=5400.,WalkieQuietHush=1500.;
+ // Pure: whether the quiet-walkie thought is due. Since: game seconds since his last line. bReal false: the old fixed WalkieQuiet, no hush case.
+ bool QuietDue(double Since,bool bHush,bool bHailing,int32 Waiting,bool bReal=true);
  bool Ambient(const FString& Key);
  // Pure: whether a thought for a key of that kind may come now (real seconds; LastAny: any thought, LastAmbient: an everyday one).
  bool MayKind(bool bAmbient,double NowReal,double LastAny,double LastAmbient);

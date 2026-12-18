@@ -1,8 +1,10 @@
 // Unreal-only authored field investigation kit. Story anchors and colliders remain authoritative.
 #include "S47Web.h"
+#include "S47WorldLayer.h"
 #include "S47Three.h"
 #include "S47Glow.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Level.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Dom/JsonObject.h"

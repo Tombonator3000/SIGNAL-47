@@ -3,9 +3,11 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Crc.h"
 #include "Misc/Parse.h"
+#include "S47Cryptid.h"
 #include "S47DuskOrb.h"
 #include "S47EventPlaces.h"
 #include "S47FarmSite.h"
+#include "S47FeltEvents.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47GearFlicker.h"
@@ -15,6 +17,7 @@
 #include "S47IndoorDread.h"
 #include "S47Main.h"
 #include "S47Night.h"
+#include "S47OneNear.h"
 #include "S47OpenLand.h"
 #include "S47RoswellBrain.h"
 #include "S47RoswellGroup.h"
@@ -22,6 +25,7 @@
 #include "S47Taken.h"
 #include "S47Three.h"
 #include "S47UI.h"
+#include "S47NpcPanel.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include <limits>
@@ -30,6 +34,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Omen, Log, All);
 
 namespace S47OmenLocal
 {
+	constexpr int32 WeekOneLast = 7;
+	bool WeekOneOn(int32 WeekOne) { return WeekOne != 0; }
 	// Beyond this from the player a source is taken to be in some other area's terms (a site left on other ground), not near.
 	constexpr double FarCut = 1500;
 	// Only something at least this dangerous is an onset: the small things on a roof do not hush a whole night.
@@ -84,11 +90,25 @@ double FS47Omen::LevelAt(const FVector& Eye, const TArray<FS47OmenSource>& In)
 	double Level = 0;
 	for (const FS47OmenSource& Src : In)
 	{
-		if (Src.At.ContainsNaN()) continue;
+		if (Src.At.ContainsNaN() || Src.bHushOnly) continue; // (HORROR-LADDER-20261202: a hush is no level)
 		const double Sev = FMath::Clamp(Src.Severity, 0.0, 1.0) * (Src.bComing ? ComingShare : 1.0);
 		Level = FMath::Max(Level, Sev * Falloff(FVector::Distance(Eye, Src.At), Src.Reach));
 	}
 	return FMath::Clamp(Level, 0.0, 1.0);
+}
+
+double FS47Omen::LevelRealAt(const FVector& Eye, const TArray<FS47OmenSource>& In)
+{
+	TArray<FS47OmenSource> Real;
+	for (const FS47OmenSource& Src : In) if (!IsScript(Src.Id)) Real.Add(Src);
+	return LevelAt(Eye, Real);
+}
+
+double FS47Omen::LevelThreatAt(const FVector& Eye, const TArray<FS47OmenSource>& In)
+{
+	TArray<FS47OmenSource> Real;
+	for (const FS47OmenSource& Src : In) if (!IsScript(Src.Id) && !IsDread(Src.Id)) Real.Add(Src);
+	return LevelAt(Eye, Real);
 }
 
 double FS47Omen::SenseFrom(const FVector& Where, const TArray<FS47OmenSource>& In, double Widen, FVector* OutFrom, bool* bOutComing)
@@ -96,7 +116,7 @@ double FS47Omen::SenseFrom(const FVector& Where, const TArray<FS47OmenSource>& I
 	double Best = 0;
 	for (const FS47OmenSource& Src : In)
 	{
-		if (Src.bResidual || Src.At.ContainsNaN()) continue;
+		if (Src.bResidual || Src.bHushOnly || Src.At.ContainsNaN()) continue; // (HORROR-LADDER-20261202: a hush is sensed by the night's sounds only)
 		const double Span = FMath::Max(MinSense, Src.Reach * FMath::Max(1.0, Widen));
 		const double Got = FMath::Clamp(Src.Severity, 0.0, 1.0) * Falloff(S47OmenLocal::Horizontal(Where, Src.At), Span);
 		if (Got > Best)
@@ -109,11 +129,13 @@ double FS47Omen::SenseFrom(const FVector& Where, const TArray<FS47OmenSource>& I
 	return Best;
 }
 
-bool FS47Omen::MissesFor(int32 Seed, int32 Night, const FString& SourceId, ES47OmenChannel Channel)
+bool FS47Omen::MissesFor(int32 Seed, int32 Night, const FString& SourceId, ES47OmenChannel Channel, int32 WeekOne)
 {
+	if (Night <= S47OmenLocal::WeekOneLast && S47OmenLocal::WeekOneOn(WeekOne)) return false; // N-22: the first week the signs do not lie by missing
 	// F10's made-up presence and being taken are felt by everything: one is a test, the other is everything at once. The week's case
 	// too (WEEKLY-CASE-20261109, "weekcase:shed"): the yard's lamp and the lantern flicker together, as its beat is written.
 	if (SourceId.IsEmpty() || SourceId == TEXT("dev") || SourceId == TEXT("taken") || SourceId.StartsWith(TEXT("weekcase:")) || Channel == ES47OmenChannel::Count) return false;
+	if (SourceId == S47Cryptid::HushId) return false; // CRYPTID-QUIET-20261203: the quiet near a cryptid is heard by every night sound
 	const uint32 Salt = FCrc::StrCrc32(*SourceId) ^ (uint32(Channel) + 1u) * 0x85ebca6bu;
 	return S47OmenLocal::Unit(S47OmenLocal::Key(Seed, Night, Salt)) < MissShare;
 }
@@ -164,7 +186,7 @@ double FS47Omen::BearingOf(const FVector2D& From, const FVector2D& To)
 	return S47OmenLocal::Around(FMath::Atan2(East, North));
 }
 
-bool FS47Omen::OrdinaryAt(int32 Seed, double Clock, FS47OmenOrdinary& Out)
+bool FS47Omen::OrdinaryAt(int32 Seed, double Clock, FS47OmenOrdinary& Out, int32 WeekOne)
 {
 	Out = FS47OmenOrdinary();
 	if (!FMath::IsFinite(Clock) || Clock < 0) return false;
@@ -174,7 +196,19 @@ bool FS47Omen::OrdinaryAt(int32 Seed, double Clock, FS47OmenOrdinary& Out)
 	const double Hour = FMath::Fmod(SlotStart, 86400.0) / 3600.0;
 	const bool bNight = Hour >= 19.0 || Hour < 6.0;
 	// About one half hour in two at night has something ordinary in it, one in eight by day.
-	if (Unit(Key(Seed, Slot, 0x0d1aau)) >= (bNight ? 0.5 : 0.12)) return false;
+	bool bOnly = false;
+	if (bNight && WeekOneOn(WeekOne))
+	{
+		// N-22: nights 1-7 one of the night's 22 half hours (19:00 to 06:00, the night turning over at 08:00) may carry a false sign, the rest none.
+		const int32 Night = FS47FreeformSession::NightOf(SlotStart);
+		if (Night <= WeekOneLast)
+		{
+			const int64 First = int64(Night - 1) * 48 + 16 + 22; // slot of 19:00 on this night
+			if (Slot - First != int64(Key(Seed, Night, 0x22a1u) % 22u)) return false;
+			bOnly = true;
+		}
+	}
+	if (!bOnly && Unit(Key(Seed, Slot, 0x0d1aau)) >= (bNight ? 0.5 : 0.12)) return false;
 	const double Pick = Unit(Key(Seed, Slot, 0x6b1du));
 	ES47Ordinary Kind;
 	if (bNight) Kind = Pick < 0.3 ? ES47Ordinary::Gust : Pick < 0.5 ? ES47Ordinary::Contact : Pick < 0.7 ? ES47Ordinary::Skip : Pick < 0.85 ? ES47Ordinary::Traffic : ES47Ordinary::Shy;
@@ -203,6 +237,7 @@ bool FS47Omen::OrdinaryAt(int32 Seed, double Clock, FS47OmenOrdinary& Out)
 double FS47Omen::Ordinary(ES47Ordinary Kind, double* OutBearing) const
 {
 	if (Kind == ES47Ordinary::None) return 0;
+	if (S47Cryptid::Quiet()) return 0; // CRYPTID-QUIET-20261203: near a cryptid not even the ordinary causes (no gust, no loose contact)
 	if (DevKindLeft > 0 && DevKind == Kind)
 	{
 		if (OutBearing) *OutBearing = Drawn.Bearing;
@@ -239,10 +274,12 @@ void FS47Omen::DevPresence(const FVector& Where, double Severity, double Seconds
 
 void FS47Omen::Reset()
 {
-	Now.Reset(); Sensed.Reset(); ReadIn = 0; LevelNow = 0; OnsetAge = 1e9; DevLeft = 0; DevAge = 0; Posted.Reset();
+	S47Cryptid::ResetSession(); // CRYPTID-QUIET-20261203
+	S47OneNear::Reset(); // PROXIMITY-ONE-20261203: nothing near carried into a new session
+	Now.Reset(); Sensed.Reset(); ReadIn = 0; LevelNow = 0; LevelRealNow = 0; LevelThreatNow = 0; OnsetAge = 1e9; DevLeft = 0; DevAge = 0; Posted.Reset();
 	for (double& Lv : LevelBy) Lv = 0;
 	Drawn = FS47OmenOrdinary(); DrawnSlot = -1; DevKind = ES47Ordinary::None; DevKindLeft = 0;
-	FeltWhat.Reset(); SinceFelt = 1e9; bFeltReal = bFeltWay = false; bModalWas = false; FeltWatch.Reset();
+	FeltWhat.Reset(); SinceFelt = 1e9; bFeltReal = bFeltWay = false; bModalWas = false; FeltWatch.Reset(); PendingNoteToast.Reset();
 }
 
 void FS47Omen::Gather(TArray<FS47OmenSource>& Out) const
@@ -268,6 +305,8 @@ void FS47Omen::Gather(TArray<FS47OmenSource>& Out) const
 			const int32 EvStage = Dr.EventStage();
 			// the figures: six seconds of nothing at the anchor, then a body (S47FreeformDirector Stage 0 to 1)
 			if (Ev == TEXT("service_presence")) Add(EvId, EvAt + FVector(0, 1, 0), 0.9, 70, EvStage == 0, false);
+			// FELT-EVENTS-20261204 (s47.events.Felt): the watcher's far figure is where the sign comes from, and at 40-60 m it is faint
+			else if (FVector FeltAt; Ev == TEXT("observer") && Dr.FeltObserver(FeltAt) > 0) { const bool bStands = Dr.FeltObserver(FeltAt) == 2; Add(EvId, FeltAt + FVector(0, 1, 0), 0.4, 55, !bStands, false); }
 			else if (Ev == TEXT("observer") || Ev == TEXT("feeder_presence") || Ev == TEXT("array_presence")) Add(EvId, EvAt + FVector(0, 1, 0), 0.65, 55, EvStage == 0, false);
 			// the craft low over the station: nearest at thirty seconds
 			else if (Ev == TEXT("close_pass")) Add(EvId, Dr.ClosePassNow(), 1.0, 260, Dr.EventAge() < 18, false);
@@ -383,6 +422,7 @@ void FS47Omen::Felt(ES47OmenChannel Channel, const TCHAR* What, bool bReal, cons
 {
 	(void)Channel;
 	if (!M || !M->IsFreeform() || !M->Freeform) return;
+	if (S47Cryptid::Quiet()) return; // CRYPTID-QUIET-20261203: no text: nothing felt in the quiet is written down
 	++FeltCount; if (bReal) ++FeltRealCount;
 	if (bLog)
 	{
@@ -399,6 +439,7 @@ void FS47Omen::Felt(ES47OmenChannel Channel, const TCHAR* What, bool bReal, cons
 	bFeltReal |= bReal;
 	if (bHasWay && !bFeltWay && !From.ContainsNaN()) { bFeltWay = true; FeltFrom = From; }
 	SinceFelt = 0;
+	S47FeltEvents::OnOmen(M, Channel, What, bReal); // FELT-EVENTS-20261204 (s47.events.Felt): the lamp near goes out with it, the crickets' silence is total
 }
 
 FString FS47Omen::NoteText(const TArray<FString>& What, const FString& Watch, const FString& Where, const FString& WayWord)
@@ -443,7 +484,14 @@ void FS47Omen::WriteNote()
 	}
 	Fs.RegisterFinding(Id, NoteText(FeltWhat, FeltWatch, Where, WayWord));
 	++NoteCount; ++NotesEver;
-	if (NotesEver <= 2 && M->UI) M->UI->Toast(FString::Printf(TEXT("You write down the time: %s."), FeltWatch.IsEmpty() ? TEXT("--:--") : *FeltWatch), 4);
+	if (NotesEver <= 2 && M->UI)
+	{
+		const FString Receipt = FString::Printf(TEXT("You write down the time: %s."), FeltWatch.IsEmpty() ? TEXT("--:--") : *FeltWatch);
+		// The talk opened on this frame. Keep the finding and original watch time,
+		// but give this receipt its four seconds after the subtitles leave.
+		if (!S47NpcPanel::OpenSpeaker().IsEmpty()) PendingNoteToast = Receipt;
+		else M->UI->Toast(Receipt, 4);
+	}
 	if (bLog)
 	{
 		UE_LOG(LogS47Omen, Display, TEXT("S47: omen note %s (%s): %s"), *Id, bFeltReal ? TEXT("something real") : TEXT("ordinary"), *Fs.FindingText(Id));
@@ -455,6 +503,12 @@ void FS47Omen::StepNote()
 {
 	// The notebook or the map opened soon after the gear acted up, out of the game's own pause: the time goes down.
 	const bool bModal = M->ModalOpen() && !M->bPausedByMenu;
+	if (!PendingNoteToast.IsEmpty() && M->UI && !bModal && !M->bPausedByMenu)
+	{
+		const FString Receipt = MoveTemp(PendingNoteToast);
+		PendingNoteToast.Reset();
+		M->UI->Toast(Receipt, 4);
+	}
 	if (bModal && !bModalWas && !FeltWhat.IsEmpty() && SinceFelt < NoteWindow) WriteNote();
 	bModalWas = bModal;
 }
@@ -464,11 +518,13 @@ void FS47Omen::Step(double Dt)
 	if (!bLogChecked) { bLogChecked = true; bLog = FParse::Param(FCommandLine::Get(), TEXT("S47OmenLog")); }
 	if (!M || !M->IsFreeform() || M->Mode != US47Main::EMode::Play || !M->Player)
 	{
-		if (!Now.IsEmpty() || LevelNow > 0 || !FeltWhat.IsEmpty()) Reset();
+		if (!Now.IsEmpty() || LevelNow > 0 || !FeltWhat.IsEmpty() || !PendingNoteToast.IsEmpty()) Reset();
+		S47Cryptid::Frame(M, 0); // CRYPTID-QUIET-20261203: nothing is near (the room's echo back)
 		return;
 	}
 	StepNote();
 	if (M->bPausedByMenu || M->ModalOpen() || !FMath::IsFinite(Dt) || Dt <= 0) return;
+	S47Cryptid::Frame(M, Dt); // CRYPTID-QUIET-20261203: what is out of the cryptids', and the quiet at the player (read below and by the radios, the dogs, the echo)
 	if (OnsetAge < 1e8) OnsetAge += Dt;
 	if (SinceFelt < 1e8) SinceFelt += Dt;
 	if (DevLeft > 0) { DevLeft = FMath::Max(0.0, DevLeft - Dt); DevAge += Dt; }
@@ -492,10 +548,13 @@ void FS47Omen::Step(double Dt)
 	ReadIn = 0.25;
 	TArray<FS47OmenSource> Fresh;
 	Gather(Fresh);
-	Now = MoveTemp(Fresh);
 	const FVector Eye = S47Three::ToThree(M->Player->EyeUE());
+	S47Cryptid::Quieten(Fresh, Eye, S47Cryptid::Here(), S47Cryptid::Hush()); // CRYPTID-QUIET-20261203: near a cryptid every reader reads nothing; the night's sounds hush
+	Now = MoveTemp(Fresh);
 	const double Was = LevelNow;
 	LevelNow = LevelAt(Eye, Now);
+	LevelRealNow = LevelRealAt(Eye, Now); // HORROR-LADDER-20261202
+	LevelThreatNow = LevelThreatAt(Eye, Now); // LIGHT-EYE-20261203 (s47.night.FloorDip)
 	for (int32 Ch = 0; Ch < int32(ES47OmenChannel::Count); ++Ch)
 	{
 		TArray<FS47OmenSource> Kept;
@@ -506,7 +565,7 @@ void FS47Omen::Step(double Dt)
 	TSet<FString> Here;
 	for (const FS47OmenSource& Src : Now)
 	{
-		if (Src.bResidual || Src.Severity < S47OmenLocal::OnsetSeverity) continue;
+		if (Src.bResidual || Src.bHushOnly || Src.Severity < S47OmenLocal::OnsetSeverity) continue;
 		const double Span = FMath::Max(MinSense, Src.Reach * SenseWiden);
 		if (S47OmenLocal::Horizontal(Eye, Src.At) >= Span) continue;
 		Here.Add(Src.Id);
@@ -519,6 +578,9 @@ void FS47Omen::Step(double Dt)
 			}
 		}
 	}
+	// CRYPTID-QUIET-20261203: what was sensed before a cryptid's quiet stays sensed through it and its easing edge, so that it is no
+	// new onset when the quiet lets go of it (nor at the edge, as the strength moves)
+	if (S47Cryptid::Here() > 0 || S47Cryptid::Hush()) for (const FString& SensedId : Sensed) Here.Add(SensedId);
 	Sensed = MoveTemp(Here);
 	if (bLog && int32(Was * 10) != int32(LevelNow * 10))
 	{
@@ -580,9 +642,9 @@ bool FS47Omen::SelfTest(TArray<FString>& Lines)
 				int32 Here = 0;
 				for (int32 Ch = 0; Ch < int32(ES47OmenChannel::Count); ++Ch)
 				{
-					const bool bMiss = MissesFor(470047, Nt, Id, ES47OmenChannel(Ch));
-					bSteady &= bMiss == MissesFor(470047, Nt, Id, ES47OmenChannel(Ch));
-					bVaries |= bMiss != MissesFor(470047, Nt + 1, Id, ES47OmenChannel(Ch));
+					const bool bMiss = MissesFor(470047, Nt, Id, ES47OmenChannel(Ch), 0);
+					bSteady &= bMiss == MissesFor(470047, Nt, Id, ES47OmenChannel(Ch), 0);
+					bVaries |= bMiss != MissesFor(470047, Nt + 1, Id, ES47OmenChannel(Ch), 0);
 					Missed += bMiss ? 1 : 0; Here += bMiss ? 1 : 0; ++Total;
 				}
 				AllMissed += Here == int32(ES47OmenChannel::Count) ? 1 : 0;
@@ -592,6 +654,53 @@ bool FS47Omen::SelfTest(TArray<FString>& Lines)
 		Check(AllMissed <= 2, TEXT("a real source almost always shows on something"));
 		Check(!MissesFor(470047, 3, TEXT("dev"), ES47OmenChannel::Lamp) && !MissesFor(470047, 3, TEXT("taken"), ES47OmenChannel::Hush) && !MissesFor(1, 1, TEXT("visit"), ES47OmenChannel::Count),
 			TEXT("F10's presence and being taken are felt by everything"));
+		// N-22: nights 1-7 no miss and at most one ordinary sign a night, over many seeds; night 8 on as before; 0 as before; deterministic.
+		{
+			bool bNoMiss = true, bAtMostOne = true, bOneHappens = false, bSame = true, bOld = true;
+			int32 Missed8 = 0, Total8 = 0, Slots8 = 0, Night8Signs = 0;
+			for (int32 Seed = 1; Seed <= 200; ++Seed)
+			{
+				for (int32 Nt = 1; Nt <= 7; ++Nt)
+				{
+					for (const TCHAR* Id : Ids)
+						for (int32 Ch = 0; Ch < int32(ES47OmenChannel::Count); ++Ch)
+							bNoMiss &= !MissesFor(Seed, Nt, Id, ES47OmenChannel(Ch), 1);
+					int32 Signs = 0;
+					for (int32 K = 0; K < 48; ++K)
+					{
+						const double At = (double(Nt - 1) * 86400.0 + 8 * 3600.0) + K * SlotSeconds + 5; // from 08:00, the night's own day
+						FS47OmenOrdinary A, B;
+						const bool bAny = OrdinaryAt(Seed, At, A, 1);
+						bSame &= bAny == OrdinaryAt(Seed, At, B, 1) && A.Kind == B.Kind && A.From == B.From;
+						const double Hour = FMath::Fmod(FMath::Floor(At / SlotSeconds) * SlotSeconds, 86400.0) / 3600.0;
+						if (bAny && (Hour >= 19.0 || Hour < 6.0)) ++Signs;
+					}
+					bAtMostOne &= Signs <= 1;
+					bOneHappens |= Signs == 1;
+				}
+				for (const TCHAR* Id : Ids)
+					for (int32 Ch = 0; Ch < int32(ES47OmenChannel::Count); ++Ch)
+					{
+						const bool bOld8 = MissesFor(Seed, 8, Id, ES47OmenChannel(Ch), 0);
+						bOld &= bOld8 == MissesFor(Seed, 8, Id, ES47OmenChannel(Ch), 1) && bOld8 == MissesFor(Seed, 8, Id, ES47OmenChannel(Ch));
+						Missed8 += bOld8 ? 1 : 0; ++Total8;
+					}
+				for (int32 K = 0; K < 48; ++K)
+				{
+					const double At = 7.0 * 86400.0 + 8 * 3600.0 + K * SlotSeconds + 5; // night 8
+					FS47OmenOrdinary A, B;
+					const bool bAny = OrdinaryAt(Seed, At, A, 1);
+					bOld &= bAny == OrdinaryAt(Seed, At, B, 0) && A.Kind == B.Kind && A.From == B.From && A.Len == B.Len && A.Strength == B.Strength;
+					const double Hour = FMath::Fmod(FMath::Floor(At / SlotSeconds) * SlotSeconds, 86400.0) / 3600.0;
+					if (Hour >= 19.0 || Hour < 6.0) { ++Slots8; Night8Signs += bAny ? 1 : 0; }
+				}
+			}
+			const double Share8 = double(Missed8) / FMath::Max(1, Total8);
+			const double Rate8 = double(Night8Signs) / FMath::Max(1, Slots8);
+			Check(bNoMiss, TEXT("week one true: nights 1 to 7 no reader misses a real source, over 200 seeds"));
+			Check(bAtMostOne && bOneHappens && bSame, TEXT("week one true: at most one ordinary sign a night on nights 1 to 7 (it does happen, and is drawn the same every time)"));
+			Check(bOld && Share8 > 0.13 && Share8 < 0.27 && Rate8 > 0.4 && Rate8 < 0.6, TEXT("week one true: night 8 on is as before (about one in five missed, about one half hour in two ordinary)"));
+		}
 	}
 	// ---- the ordinary causes: drawn from the seed, as often as the real ones, more at night ----
 	{
@@ -601,8 +710,8 @@ bool FS47Omen::SelfTest(TArray<FString>& Lines)
 		{
 			FS47OmenOrdinary A, B;
 			const double At = Slot * SlotSeconds + 7;
-			const bool bAny = OrdinaryAt(470047, At, A);
-			bSame &= bAny == OrdinaryAt(470047, At, B) && A.Kind == B.Kind && A.From == B.From;
+			const bool bAny = OrdinaryAt(470047, At, A, 0);
+			bSame &= bAny == OrdinaryAt(470047, At, B, 0) && A.Kind == B.Kind && A.From == B.From;
 			if (!bAny) continue;
 			const double Hour = FMath::Fmod(Slot * SlotSeconds, 86400.0) / 3600.0;
 			(Hour >= 19 || Hour < 6 ? NightCount : DayCount)++;
@@ -623,7 +732,7 @@ bool FS47Omen::SelfTest(TArray<FString>& Lines)
 		for (int64 Slot = 0; Slot < 48 * 10; ++Slot)
 		{
 			FS47OmenOrdinary A;
-			if (!OrdinaryAt(91, Slot * SlotSeconds + 3, A) || A.Kind != ES47Ordinary::Gust) continue;
+			if (!OrdinaryAt(91, Slot * SlotSeconds + 3, A, 0) || A.Kind != ES47Ordinary::Gust) continue;
 			++GustN;
 			const double Wind = WindFrom(91, int32(Slot / 48) + 1);
 			FromWind += FMath::Abs(FMath::UnwindRadians(A.Bearing - Wind)) < 0.5 ? 1 : 0;

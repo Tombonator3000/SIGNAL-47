@@ -124,6 +124,9 @@ public:
 	double Dawn() const;
 	/** world.grounds.floorAt: the ground's height anywhere in SARO's scene (world/Grounds.ts). */
 	static double SaroFloorAt(const class AS47Web* Web, double X, double Z);
+	/** GHOST-FREEFORM-20261205 (s47.photo.GhostFreeform): the ground the film may keep someone on in Freeform: the scene's own ground
+	 *  (SceneGround) when the scene is SARO's yard or the road, and the player is on foot out of doors; none otherwise or with the cvar at 0. */
+	static TFunction<double(double, double)> FreeformGhostGround(bool bSceneKnown, bool bOutdoors, bool bDriving, const TFunction<double(double, double)>& SceneGround);
 
 	// ---------- step() ----------
 	/** flashlight.update, early in the frame (before the radio and the night outside). */
@@ -169,5 +172,7 @@ private:
 	FString LineHere(const FVector& P) const;
 	void RequestAutosave() const;
 	void ToggleLight();
+	/** HEADLIGHT-BLINK-20261122 (s47.truck.Blink): F in the cab without the spotlight flashes the headlights (FS47Truck::Blink). */
+	bool BlinkHeadlights();
 	void TestFlags();
 };

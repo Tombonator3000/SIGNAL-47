@@ -35,6 +35,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Text/STextBlock.h"
+#include "S47SaroAnchors.h"
 
 namespace
 {
@@ -55,6 +56,7 @@ namespace
 // physical lab callbacks and real disk/Flow restoration are not substituted.
 void FS47FreeformTest::StepDuskOrb(double Dt)
 {
+ S47SaroAnchors::TestOff(true); // ANCHOR-SARO-20261203: the low lights as this test was written for (s47.anchor.Saro held at 0 while it runs; Finish lets go)
  auto& F=*M->Freeform;
  auto NativeButtons=[&](const FString& Label)
  {
@@ -212,6 +214,7 @@ void FS47FreeformTest::StepDuskOrb(double Dt)
  {
   const auto* P=Original();if(!Check(P&&P->Url==RetainedPhotoUrl&&P->Clock==S47J::Num(Snapshot,TEXT("photoClock")),TEXT("lab retains actual orb image and original exposure timestamp")))return;
   if(P->IsDeveloped()){M->UI->ClearToasts();Go(95041,.4);return;}
+  FS47Darkroom::StepsForTest(TEXT("the dusk orb test")); // DARKROOM-BENCH-20261122: its stages click the three steps
   if(!M->Hud||!M->Hud->ModalWidget())M->Inter->UseId(TEXT("wetBench"));Go(9505,.2);return;
  }
  if(Stage==95041)
@@ -313,7 +316,7 @@ void FS47FreeformTest::StepDuskOrb(double Dt)
  {
   M->UI->Close(true);
   if(!Check(F.Director->PlanPhotoControl(PhotoClaimId)&&F.HasFinding(TEXT("orb-return-plan.")+PhotoClaimId)&&F.Budget()==PhotoBudget,TEXT("developed original unlocks persisted S-03 reference plan without payment or manufactured control result")))return;
-  if(!Check(!F.Director->PlanPhotoControl(PhotoClaimId)&&F.Director->RegisterPhotoClaim(PhotoClaimId)&&!F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+20,TEXT("orb plan is idempotent and documentation pays once only")))return;
+  if(!Check(!F.Director->PlanPhotoControl(PhotoClaimId)&&F.Director->RegisterPhotoClaim(PhotoClaimId)&&!F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+FS47FreeformSession::EvidencePay(20),TEXT("orb plan is idempotent and documentation pays once only")))return;
   if(!Check(F.Director->FollowPhotoControl(PhotoClaimId)&&F.Director->PhotoControlFocusId()==PhotoClaimId&&!F.Director->FollowPhotoControl(TEXT("missing-plan"))&&F.Director->PhotoControlFocusId()==PhotoClaimId,TEXT("real developed plan can be followed at powered OPS; invalid focus leaves it unchanged")))return;
   if(!Restore(TEXT("orb-paid-plan")))return;Go(9507,.5);return;
  }
@@ -326,7 +329,7 @@ void FS47FreeformTest::StepDuskOrb(double Dt)
   const auto& Noise=F.Director->PhotoClaims()[0];
   if(!Check(Noise.LocalNoiseOriginalId==RetainedPhotoId&&Noise.LocalNoisePlannedAt==S47J::Num(Snapshot,TEXT("noisePlannedAt"))&&F.HasFinding(TEXT("photo-local-noise-plan.")+PhotoClaimId)&&!F.Director->PlanLocalNoiseCheck(PhotoClaimId)&&FJsonValue::CompareEqual(FJsonValueObject(F.Field->FieldLogger().Save()),FJsonValueObject(S47J::Obj(Snapshot,TEXT("noiseLoggerBefore"))))&&FJsonValue::CompareEqual(FJsonValueObject(F.CaseFile().Save()),FJsonValueObject(S47J::Obj(Snapshot,TEXT("noiseCasesBefore")))),TEXT("existing disk Continue retains optional noise idea without loan, tape, overlap, access or case changes")))return;
   if(!Check(F.Director->PhotoControlFocusId()==PhotoClaimId,TEXT("disk Continue preserves selected real photo return plan")))return;
-  if(!Check(Original()&&Original()->IsDeveloped()&&Original()->Url==RetainedPhotoUrl&&Original()->Clock==S47J::Num(Snapshot,TEXT("photoClock"))&&F.Director->PhotoClaims().Num()==1&&F.Director->PhotoClaims()[0].bPaid&&F.HasFinding(TEXT("orb-return-plan.")+PhotoClaimId)&&!F.Director->PlanPhotoControl(PhotoClaimId)&&!F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+20,TEXT("disk Continue preserves real developed original, paid incident and unique uncompleted control plan")))return;
+  if(!Check(Original()&&Original()->IsDeveloped()&&Original()->Url==RetainedPhotoUrl&&Original()->Clock==S47J::Num(Snapshot,TEXT("photoClock"))&&F.Director->PhotoClaims().Num()==1&&F.Director->PhotoClaims()[0].bPaid&&F.HasFinding(TEXT("orb-return-plan.")+PhotoClaimId)&&!F.Director->PlanPhotoControl(PhotoClaimId)&&!F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+FS47FreeformSession::EvidencePay(20),TEXT("disk Continue preserves real developed original, paid incident and unique uncompleted control plan")))return;
   if(!Check(Original()->Pose.IsSet(),TEXT("real orb exposure retained its shutter pose")))return;
   S47J::Set(Snapshot,TEXT("baselineId"),RetainedPhotoId);S47J::Set(Snapshot,TEXT("baselineUrl"),RetainedPhotoUrl);
   const auto Pose=Original()->Pose.GetValue();

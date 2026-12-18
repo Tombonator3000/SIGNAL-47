@@ -1,4 +1,7 @@
 #include "S47Rhythm.h"
+#include "S47SpineWeek1.h"
+#include "S47AlienAgenda.h"
+#include "S47ArcadeWakes.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
 #include "S47Aftermath.h"
@@ -14,12 +17,14 @@
 #include "S47Glimpses.h"
 #include "S47Happenings.h"
 #include "S47WeekCase.h"
+#include "S47WeekCurve.h"
 #include "S47HighwayUfo.h"
 #include "S47IndoorDread.h"
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47NightRhythm.h"
 #include "S47Predecessor.h"
+#include "S47SchoolYard.h"
 #include "S47ScriptPlayer.h"
 #include "S47SkyVisitors.h"
 #include "S47SmallHints.h"
@@ -28,11 +33,13 @@
 #include "S47Web.h"
 #include "S47Weather.h"
 #include "S47World.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "S47RhythmDefaults.inl"
+#include "S47Hive.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Rhythm,Log,All);
 
@@ -238,6 +245,28 @@ void FS47Rhythm::BindRules()
   return P.Result()==FS47Predecessor::EOutcome::None?P.AssessmentDay():0;
  };
 }
+// M1-REACH / SCEN-SCHOOLYARD-20261121: the wider hours, the glimpse-tier humour and the earlier dish lights are in code, not in the file,
+// so that s47.m1.Reach 0 and s47.scen.SchoolYard 0 leave the rows as the file and the embedded values have them ("0: as before").
+// Read when the rules are loaded. Not applied to a developer's override file, which is meant to be taken as written.
+static bool RhythmWidened(){return S47M1::Reach()||FS47SchoolYard::Enabled();}
+static void WidenRhythm(FS47RhythmData& D)
+{
+ // ARCADE-WAKES-20261122 (S47ArcadeWakes.h): the cabinet outside the diner has its row in code until director.json has one (nothing with
+ // s47.town.ArcadeWakes 0, nor when the file has it). Not on an override file, which is taken as written.
+ S47ArcadeWakes::AddRow(D);
+ S47WeekCurve::Apply(D); // WEEK-CURVE-20261122 (S47WeekCurve.h): week 1's figure by the antennas, the dish lights from midnight, the gates' rows; nothing with s47.loop.WeekCurve 0
+ if(!RhythmWidened())return;
+ const auto Hours=[](FS47RhythmEvent& E,double To,double DrawTo){E.To=To;E.DrawTo=DrawTo;};
+ for(FS47RhythmEvent& E:D.Events)
+ {
+  if(E.Id==TEXT("highway_ufo"))E.MinNights=2;
+  else if(E.Id==TEXT("humor")){E.Tier=ES47Allowed::Glimpse;E.From=22;}
+  else if(E.Id==TEXT("dish_lights"))E.FromDay=2;
+  else if(E.Id==TEXT("road_glimpse"))E.To=3.5; // d164 self-test 12d: hours widened, the draw stays in the evening
+  else if(E.Id==TEXT("school_swing"))Hours(E,3,26.5);
+  else if(E.Id==TEXT("bay_door"))Hours(E,4.5,27.5);
+ }
+}
 void FS47Rhythm::LoadRules()
 {
  bOverride=false;
@@ -253,12 +282,12 @@ void FS47Rhythm::LoadRules()
  if(bAsked)UE_LOG(LogS47Rhythm,Warning,TEXT("S47: rhythm: override asked for but not used: %s"),Why.IsEmpty()?TEXT("no file"):*Why);
  if(FFileHelper::LoadFileToString(Text,*ContentFile())&&Parse(Text,Rules,Why))
  {
-  SourceName=TEXT("file");
+  WidenRhythm(Rules);SourceName=TEXT("file");
   UE_LOG(LogS47Rhythm,Display,TEXT("S47: rhythm: %d events from %s"),Rules.Events.Num(),*ContentFile());
   return;
  }
  UE_LOG(LogS47Rhythm,Warning,TEXT("S47: rhythm: %s not used (%s): the embedded standard values"),*ContentFile(),Why.IsEmpty()?TEXT("no file"):*Why);
- FString Fallback;Parse(S47RhythmDefaultJson,Rules,Fallback);SourceName=TEXT("embedded");
+ FString Fallback;Parse(S47RhythmDefaultJson,Rules,Fallback);WidenRhythm(Rules);SourceName=TEXT("embedded");
 }
 
 bool FS47Rhythm::LoadOverride(FString& Why)
@@ -280,7 +309,8 @@ FS47Verdict FS47Rhythm::May(FName Id,const FS47RhythmNow& Now,TFunction<bool(FNa
  const auto* E=Rules.Find(Id);
  if(!E||!Now.bFreeform)return No(TEXT("off"));
  if(Now.bTutorial)return No(TEXT("tutorial"));
- if(Now.Day<E->FromDay)return No(TEXT("too_early_day"),FString::Printf(TEXT("day %d"),E->FromDay));
+ // TOM-1127-22 (s47.spine.Weeks24): a spine row's own happening is not held back by its from_day on its night (night 8's dead cow)
+ if(Now.Day<E->FromDay&&!S47SpineWeek1::FromDayWaived(S47SpineWeek1::WeeksOn(),Id.ToString(),FS47FreeformSession::NightOf(Now.Clock)))return No(TEXT("too_early_day"),FString::Printf(TEXT("day %d"),E->FromDay));
  const double Hour=HourOf(Now.Clock);
  switch(E->Hours)
  {
@@ -430,7 +460,7 @@ void FS47Rhythm::UseEmbedded()
 {
  FString Why;
  Rules=FS47RhythmData();
- Parse(S47RhythmDefaultJson,Rules,Why);
+ Parse(S47RhythmDefaultJson,Rules,Why);WidenRhythm(Rules);
  bOverride=false;SourceName=TEXT("embedded");
 }
 
@@ -451,6 +481,23 @@ void FS47Rhythm::Began(FName Id)
   UE_LOG(LogS47Rhythm,Display,TEXT("S47: rhythm danger slot of night %d taken by %s at %s"),Night,*Id.ToString(),*ClockText(F->Clock()));
  }
  BeganNight.Add(Id,Night);
+ // TENSION-20261127 slice 1: its cost spent of tonight's budget, and what slice 3 would have said of it (only counted and logged).
+ {
+  double TClock=0;
+  if(TensionTonight(TClock))
+  {
+   const S47Tension::EFelt Felt=S47Tension::FeltOf(int32(E->Level),E->Tier==ES47Allowed::Glimpse,S47Tension::PlannedId(Id.ToString()));
+   const S47Tension::EHold Hold=Tension.Began(Felt,TClock);
+   if(Hold!=S47Tension::EHold::None)UE_LOG(LogS47Rhythm,Display,TEXT("S47: tension would hold %s (%s) night %d %s: %s, meter %.1f of %.0f, phase %s, spent %.0f of %.0f"),*Id.ToString(),S47Tension::FeltName(Felt),Tension.Night,*ClockText(TClock),S47Tension::HoldName(Hold),Tension.Value,Tension.R.Target,S47Tension::PhaseName(Tension.Phase),Tension.Spent,Tension.R.Budget);
+   if(TensionHoldsNight!=Tension.Night){TensionHoldsNight=Tension.Night;TensionHolds.Reset();} // TONIGHT-20261201
+   if(Hold!=S47Tension::EHold::None)
+   {
+    TensionHolds.Add(FString::Printf(TEXT("%s %s: %s"),*Id.ToString(),*ClockText(TClock),S47Tension::HoldName(Hold)));
+    if(TensionHolds.Num()>TensionHoldsMost)TensionHolds.RemoveAt(0);
+   }
+  }
+ }
+ S47Hive::NoteShown(Id); // HIVE-20261125: what has been shown, for the hive's memory and journal (nothing with s47.alien.Hive 0)
  if(Id==TEXT("peek"))F->Director->PeekNight=Night;
  // The common log of starts: the next, of anything, waits two to six minutes of the clock (May, "spacing").
  LastStartClock=F->Clock();StartGap=120.+240.*FS47NightRhythm::Roll(F->Seed(),int32(LastStartClock/60.),0x53504143u);
@@ -466,7 +513,9 @@ void FS47Rhythm::Ended(FName Id,bool bMet)
  auto* F=M&&M->Freeform?M->Freeform.Get():nullptr;
  const auto* E=Rules.Find(Id);
  if(!F||!F->Director||!E||!E->bEnforce||!F->RulesLive())return;
- F->Director->RestFor(E->Level==ES47RhythmLevel::Danger&&bMet?Rules.RestDanger:Rules.RestOther);
+ // SCEN-CE5-20261121: on an exposed night the rest after a meeting is shorter (FS47Exposed::RestScale).
+ const double Scale=F->Happenings&&F->Happenings->ExposedNow()?FS47Exposed::RestScale:1.;
+ F->Director->RestFor((E->Level==ES47RhythmLevel::Danger&&bMet?Rules.RestDanger:Rules.RestOther)*Scale);
 }
 
 float FS47RhythmData::MoonOn(int32 Day) const
@@ -525,10 +574,30 @@ float FS47RhythmData::MoonIn(int32 Day,int32 Assess) const
  const double Mean=Sum/double(B-A+1);
  return Mean>0?float(double(MoonOn(Day))/Mean):1.f;
 }
-FS47RhythmWeek FS47RhythmData::Week(int32 Day) const
+// HORROR-MORE-20261130 (Docs/Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md, port 3)
+bool FS47RhythmData::HorrorPresenceOn(){return true;}
+float FS47RhythmData::HorrorPresenceWith(bool bOn,const FS47RhythmWeek& R,float Was)
+{
+ // (gate fix 30 Nov: a lift for week 1 alone made night 8 rarer than night 7; doubled up to 1 on every row keeps the curve's shape)
+ if(!bOn||R.bFinale)return Was;
+ return FMath::Max(Was,FMath::Min(1.f,2.f*Was));
+}
+bool FS47RhythmData::PresenceLift() const{return HorrorPresence<0?HorrorPresenceOn():HorrorPresence>0;}
+bool FS47RhythmData::PresenceAway(const FS47RhythmEvent& E)
+{
+ // TOM-0112-20261201: SARO, a roof or what needs one is never away; a row held to other places than SARO, or one that needs the player
+ // at the wheel or past the fence, is. Anything else (no place, or only outdoors / on foot, which SARO's yard can be) is SARO's.
+ if(E.Areas.Contains(FString(TEXT("saro")))||E.System==TEXT("indoor")||E.Needs.Contains(FName(TEXT("indoors"))))return false;
+ if(E.Areas.Num()>0)return true;
+ for(const TCHAR* Need:{TEXT("driving"),TEXT("past_fence")})if(E.Needs.Contains(FName(Need)))return true;
+ return false;
+}
+FS47RhythmWeek FS47RhythmData::Week(int32 Day) const{return WeekWith(Day,PresenceLift());}
+FS47RhythmWeek FS47RhythmData::WeekWith(int32 Day,bool bLift) const
 {
  const int32 Assess=AssessNow();
  FS47RhythmWeek Got=Row(Day,Assess);
+ Got.Presence=HorrorPresenceWith(bLift,Got,Got.Presence); // HORROR-MORE-20261130
  // The moon: a full one brighter and quieter, a new one darker and busier (MOON-20261108), against the other nights of the row (M7),
  // so that the build-up from week to week stands whatever the moon does. How near things come is the week's.
  const float K=MoonIn(Day,Assess);
@@ -546,10 +615,12 @@ void FS47RhythmData::InvestRange(int32 Day,int32& Min,int32& Max) const
 float FS47RhythmData::PickWeight(FName Id,int32 Day) const
 {
  const FS47RhythmEvent* E=Find(Id);
- if(!E||E->PerNight>=0||Day<=0)return 1.f;
+ // ALIEN-AGENDA-20261124: the phase's weight on the Director's pick too (1 with s47.alien.Agenda 0, or for an id it does not list)
+ const float Agenda=Day>0?S47AlienAgenda::EventWeight(Id,Day):1.f;
+ if(!E||E->PerNight>=0||Day<=0)return Agenda;
  float W=1.f;
  for(const TPair<int32,double>& L:E->Later)if(Day>=L.Key)W=float(L.Value);
- return W;
+ return W*Agenda;
 }
 int32 FS47RhythmData::PickIndex(const TArray<float>& Weights,float U)
 {
@@ -583,9 +654,14 @@ float FS47RhythmData::Worth(ES47RhythmLevel Level,int32 Day) const
  default:return FMath::Clamp(W.Danger/DangerPivot,0.f,2.f);
  }
 }
-float FS47RhythmData::WorthOf(const FS47RhythmEvent& E,int32 Day) const
+float FS47RhythmData::WorthOf(const FS47RhythmEvent& E,int32 Day,bool bSaroOnly) const
 {
- if(E.Level==ES47RhythmLevel::Presence&&E.Tier==ES47Allowed::Glimpse){const FS47RhythmWeek W=Week(Day);return W.Glimpse>=0?W.Glimpse:W.Presence;}
+ // TOM-0112-20261201: the presence lift (s47.horror.Presence) only for a presence away from SARO; SARO's own the file's worth.
+ if(E.Level==ES47RhythmLevel::Presence)
+ {
+  const FS47RhythmWeek W=WeekWith(Day,PresenceLift()&&!bSaroOnly&&PresenceAway(E));
+  return E.Tier==ES47Allowed::Glimpse&&W.Glimpse>=0?W.Glimpse:W.Presence;
+ }
  return Worth(E.Level,Day);
 }
 int32 FS47Rhythm::DayNow() const
@@ -594,7 +670,7 @@ int32 FS47Rhythm::DayNow() const
  const auto* F=M&&M->IsFreeform()&&M->Freeform&&M->Freeform->Active()?M->Freeform.Get():nullptr;
  return F&&F->RulesLive()?F->Day():0;
 }
-float FS47Rhythm::PerNight(FName Id,float Otherwise,int32 Day) const
+float FS47Rhythm::PerNight(FName Id,float Otherwise,int32 Day,bool bSaroOnly) const
 {
  const auto* E=Rules.Find(Id);
  float Base=E&&E->PerNight>=0?float(E->PerNight):Otherwise;
@@ -603,7 +679,7 @@ float FS47Rhythm::PerNight(FName Id,float Otherwise,int32 Day) const
  if(Day<=0)return Base;
  if(Day<E->FromDay)return 0.f;
  for(const TPair<int32,double>& L:E->Later)if(Day>=L.Key)Base=float(L.Value);
- return FMath::Clamp(Base*Rules.WorthOf(*E,Day),0.f,1.f);
+ return FMath::Clamp(Base*Rules.WorthOf(*E,Day,bSaroOnly)*S47AlienAgenda::EventWeight(Id,Day),0.f,1.f); // ALIEN-AGENDA-20261124: the phase's weight (1 when off)
 }
 bool FS47Rhythm::SameGame() const{return M&&M->Freeform&&BeganSeed==M->Freeform->Seed();}
 int32 FS47Rhythm::BeganOn(FName Id) const
@@ -741,8 +817,47 @@ void FS47Rhythm::CloseNight(int32 NewNight)
  Tally=FTally();Tally.Night=NewNight;
 }
 
+bool FS47Rhythm::TensionTonight(double& OutClock)
+{
+ FS47FreeformSession* F=S47Tension::MeterOn()&&M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F||!F->Active()||!F->RulesLive())return false;
+ OutClock=F->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(OutClock);
+ if(TensionSeed!=F->Seed()){TensionSeed=F->Seed();Tension.Begin(Night,OutClock);}
+ else if(Tension.Night!=Night)
+ {
+  if(Tension.Night>0&&Night>Tension.Night)UE_LOG(LogS47Rhythm,Display,TEXT("S47: %s"),*Tension.Line());
+  Tension.Begin(Night,OutClock);
+ }
+ else Tension.Step(OutClock);
+ return true;
+}
+void FS47Rhythm::TensionFelt(const FString& Id,double Dist,const FString& How)
+{
+ double TClock=0;
+ if(!TensionTonight(TClock))return;
+ const FS47RhythmEvent* E=Id.IsEmpty()?nullptr:Rules.Find(FName(*Id));
+ const S47Tension::EFelt Felt=S47Tension::FeltOf(E?int32(E->Level):1,E&&E->Tier==ES47Allowed::Glimpse,S47Tension::PlannedId(Id));
+ const double Pts=S47Tension::Points(Felt)*S47Tension::Scale(Dist,How);
+ Tension.Add(Pts,TClock);
+ UE_LOG(LogS47Rhythm,Display,TEXT("S47: tension felt %s (%s, %s, %s) +%.1f night %d %s: %.1f of %.0f, phase %s"),Id.IsEmpty()?TEXT("-"):*Id,S47Tension::FeltName(Felt),*How,Dist<0?TEXT("at the player"):Dist>=1e5?TEXT("far off"):*FString::Printf(TEXT("%.0f m"),Dist),Pts,Tension.Night,*ClockText(TClock),Tension.Value,Tension.R.Target,S47Tension::PhaseName(Tension.Phase));
+}
+void FS47Rhythm::TensionOther(const FString& Kind)
+{
+ double TClock=0;
+ if(Kind.IsEmpty()||!TensionTonight(TClock))return;
+ // The Director tells its events by their own id (FS47FreeformDirector: TellOther with the event): the rhythm's level then.
+ const FS47RhythmEvent* E=Rules.Find(FName(*Kind));
+ bool bKnown=false;
+ const S47Tension::EFelt Felt=E?S47Tension::FeltOf(int32(E->Level),E->Tier==ES47Allowed::Glimpse,S47Tension::PlannedId(Kind)):S47Tension::OtherFelt(Kind,bKnown);
+ const double Pts=S47Tension::Points(Felt);
+ Tension.Add(Pts,TClock);
+ UE_LOG(LogS47Rhythm,Display,TEXT("S47: tension felt %s (%s, other%s) +%.1f night %d %s: %.1f of %.0f, phase %s"),*Kind,S47Tension::FeltName(Felt),E||bKnown?TEXT(""):TEXT(", kind unknown"),Pts,Tension.Night,*ClockText(TClock),Tension.Value,Tension.R.Target,S47Tension::PhaseName(Tension.Phase));
+}
+
 void FS47Rhythm::Observe(double Dt)
 {
+ {double TClock=0;TensionTonight(TClock);} // TENSION-20261127: the meter falls and turns its nights whether or not the panel watches
  if(!bWatching||!M||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active())return;
  auto& F=*M->Freeform;
  const int32 Night=FS47FreeformSession::NightOf(F.Clock());
@@ -790,6 +905,7 @@ FString FS47Rhythm::PanelText(bool bFull) const
   T+=FString::Printf(TEXT("\nKURVE     %s: små x%.2f  sett x%.2f  nær x%.2f  farens plass %.0f %%  avstand x%.2f  måne x%.2f%s"),*From,W.Hint,W.Observation,W.Presence,W.Danger*100.f,W.Near,Rules.MoonIn(Now.Day,Now.AssessDay),
    Slot>0?*FString::Printf(TEXT("  farens time %s%s"),*ClockText(FMath::Fmod(Slot,24.)*3600.),DangerSlotOpen()?TEXT(" (åpen)"):TEXT("")):TEXT(""));
  }
+ if(S47Tension::MeterOn()&&Tension.Night==FS47FreeformSession::NightOf(Now.Clock))T+=TEXT("\n")+Tension.Panel(); // TENSION-20261127
  T+=FString::Printf(TEXT("\nNÅ        %s"),Now.Busy.IsNone()?TEXT("ingen"):*Now.Busy.ToString());
  if(Now.RestLeft>0)T+=FString::Printf(TEXT("\nRO        %.0f s igjen"),Now.RestLeft);
  // What comes next on its own clock.
@@ -827,6 +943,22 @@ FString FS47Rhythm::PanelText(bool bFull) const
  return T;
 }
 
+FString FS47Rhythm::TonightText() const
+{
+ // TONIGHT-20261201 (slice 8): only tonight's meter (as the panel's line)
+ const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform&&M->Freeform->Active()?M->Freeform.Get():nullptr;
+ if(!F||!S47Tension::MeterOn())return TEXT("I KVELD   spenningsmåleren er av (s47.tension.Meter 0) eller ikke i Freeform");
+ if(Tension.Night!=FS47FreeformSession::NightOf(F->Clock()))return TEXT("I KVELD   måleren har ikke begynt natta ennå");
+ static const TArray<FString> NoHolds;
+ FString Out=S47Tension::TonightText(Tension,TensionHoldsNight==Tension.Night?TensionHolds:NoHolds);
+ if(F->Happenings)
+ {
+  const FString Spine=F->Happenings->SpineStatusLine();
+  if(!Spine.IsEmpty())Out+=TEXT("\n")+Spine;
+ }
+ return Out;
+}
+
 void FS47Rhythm::LogPanel() const
 {
  TArray<FString> Lines;PanelText(true).ParseIntoArrayLines(Lines,false);
@@ -838,7 +970,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s rhythm: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  FS47Rhythm R(nullptr);FString Why;
- Check(Parse(S47RhythmDefaultJson,R.Rules,Why),TEXT("the embedded file parses: ")+Why);
+ Check(Parse(S47RhythmDefaultJson,R.Rules,Why),TEXT("the embedded file parses: ")+Why);WidenRhythm(R.Rules);
  const auto& D=R.Rules;
  // The numbers in the file are the numbers in the code, until the code reads the file.
  Check(D.Earliest==FS47NightRhythm::EarliestHour&&D.Latest==FS47NightRhythm::LatestHour&&D.End==FS47NightRhythm::EndHour,TEXT("their hours as FS47NightRhythm has them"));
@@ -862,9 +994,11 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
  Check(!Parse(TEXT("{"),Bad,Why)&&!Parse(TEXT("{\"version\":2}"),Bad,Why),TEXT("a broken file or a new version is turned away"));
  Check(!Parse(FString(S47RhythmDefaultJson).Replace(TEXT("\"native_body\""),TEXT("\"no_such_need\"")),Bad,Why),TEXT("an unknown need is turned away"));
  // May's order, on a grid of what it reads.
- FS47RhythmNow N;N.Area=TEXT("saro");N.Day=5;N.Clock=4*86400.+3*3600.;N.bTheirHours=true;N.MinorLeft=2;N.InvestLeft=1;N.SkyLeft=1;
+ // (WEEK-CURVE-20261122: with the gates on the service yard starts on day 8, so the grid stands on its first day, 5 or 8)
+ const FS47RhythmEvent* SpRow=D.Find(TEXT("service_presence"));const int32 SpDay=FMath::Max(5,SpRow?SpRow->FromDay:5);
+ FS47RhythmNow N;N.Area=TEXT("saro");N.Day=SpDay;N.Clock=(SpDay-1)*86400.+3*3600.;N.bTheirHours=true;N.MinorLeft=2;N.InvestLeft=1;N.SkyLeft=1;
  const auto Says=[&](const TCHAR* Id,const FS47RhythmNow& At){return R.May(Id,At).Why;};
- Check(R.May(TEXT("service_presence"),N).bMay,TEXT("service_presence may at 03:00 on day 5"));
+ Check(R.May(TEXT("service_presence"),N).bMay,FString::Printf(TEXT("service_presence may at 03:00 on day %d"),SpDay));
  {FS47RhythmNow A=N;A.bFreeform=false;Check(Says(TEXT("service_presence"),A)==TEXT("off"),TEXT("off outside Freeform"));}
  {FS47RhythmNow A=N;A.bTutorial=true;Check(Says(TEXT("service_presence"),A)==TEXT("tutorial"),TEXT("not in the first shift"));}
  {FS47RhythmNow A=N;A.Day=1;Check(Says(TEXT("service_presence"),A)==TEXT("too_early_day"),TEXT("not before its day"));}
@@ -918,7 +1052,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   {FS47RhythmNow A=Out(10,.5);A.bTheirHours=false;Check(Says(TEXT("service_presence"),A)==TEXT("outside_hours")&&Says(TEXT("service_presence"),Out(10,1.5))==TEXT("tier")&&[&]{FS47RhythmNow B=Out(3,.5);B.Area=TEXT("road");return R.May(TEXT("feeder_presence"),B).bMay;}()&&HeldToSaro(D.Find(TEXT("observer")))&&!HeldToSaro(D.Find(TEXT("figure_near"))),
    TEXT("what the file holds to SARO (its yard) keeps SARO's hours and tier with the player out at the array; the feeder line out on the road does not"));}
  }
- {FS47RhythmNow A=N;A.LastDays.Add(TEXT("service_presence"),5);Check(Says(TEXT("service_presence"),A)==TEXT("cooldown"),TEXT("not on the day it was last"));A.LastDays.Add(TEXT("service_presence"),1);Check(R.May(TEXT("service_presence"),A).bMay,TEXT("and may four days on"));}
+ {FS47RhythmNow A=N;A.LastDays.Add(TEXT("service_presence"),SpDay);Check(Says(TEXT("service_presence"),A)==TEXT("cooldown"),TEXT("not on the day it was last"));A.LastDays.Add(TEXT("service_presence"),SpDay-4);Check(R.May(TEXT("service_presence"),A).bMay,TEXT("and may four days on"));}
  {FS47RhythmNow A=N;A.Busy=TEXT("door_visit");Check(Says(TEXT("service_presence"),A)==TEXT("slot_taken:door_visit"),TEXT("one on the ground at a time"));Check(R.May(TEXT("sky_formation"),A).bMay==(A.Clock>=0&&InWindow(HourOf(A.Clock),21.5,5.5)),TEXT("the sky may run under it"));}
  {FS47RhythmNow A=N;A.RestLeft=100;Check(Says(TEXT("door_visit"),A)==TEXT("rest"),TEXT("no one comes during rest"));}
  {FS47RhythmNow A=N;A.Clock=4*86400.+23*3600.;A.MinorLeft=0;Check(Says(TEXT("flyover"),A)==TEXT("budget"),TEXT("the day's small budget stops a small one"));}
@@ -926,7 +1060,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
  {FS47RhythmNow A=N;A.Draws.Add(TEXT("pendingThreatNight"),0);Check(Says(TEXT("service_presence"),A)==TEXT("not_drawn_tonight"),TEXT("a draw lost tonight says so"));}
  {
   // Critic 12 Nov (M1-FLOOR): asked loosened, the cooldown is let go and what holds the ground still holds it.
-  FS47RhythmNow A=N;A.LastDays.Add(TEXT("service_presence"),5);
+  FS47RhythmNow A=N;A.LastDays.Add(TEXT("service_presence"),N.Day);
   const bool bCoolOnly=Says(TEXT("service_presence"),A)==TEXT("cooldown")&&R.May(TEXT("service_presence"),A,nullptr,true).bMay;
   A.Busy=TEXT("door_visit");A.RestLeft=100;
   const FS47Verdict Held=R.May(TEXT("service_presence"),A,nullptr,true);
@@ -934,7 +1068,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
  }
  Check(R.May(TEXT("service_presence"),N,[](FName N2){return N2!=TEXT("native_body");}).Why==TEXT("needs:native_body"),TEXT("a need says its name"));
  {
-  FS47Rhythm L(nullptr);FString W;Parse(S47RhythmDefaultJson,L.Rules,W);L.Rules.DangerPerNight=1;
+  FS47Rhythm L(nullptr);FString W;Parse(S47RhythmDefaultJson,L.Rules,W);WidenRhythm(L.Rules);L.Rules.DangerPerNight=1;
   FS47RhythmNow A=N;A.DangerTonight=1;
   Check(L.May(TEXT("door_visit"),A).Why==TEXT("danger_night"),TEXT("one danger a night stops the next"));
   Check(L.May(TEXT("peek"),A).bMay,TEXT("looking in at a window does not count as danger"));
@@ -951,7 +1085,48 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   // have more and worse. In numbers: the night's danger grows, things come nearer, what comes near is worth more each week.
   const FS47RhythmWeek &W1=D.Week(1),&W2=D.Week(9),&W3=D.Week(16),&W4=D.Week(28);
   Check(D.Weeks.Num()>=4&&W1.Danger<=.1f&&W1.Danger<W2.Danger&&W2.Danger<W3.Danger&&W3.Danger<=W4.Danger&&W1.Near>W2.Near&&W2.Near>W3.Near&&W3.Near>=W4.Near&&W1.Presence<W4.Presence,TEXT("the curve: more and nearer week by week, the first week small"));
-  FS47Rhythm C(nullptr);FString W;Parse(S47RhythmDefaultJson,C.Rules,W);
+  {
+   // HORROR-MORE-20261130 (s47.horror.Presence): week 1's presence 0.7 and 0.8 (the file's 0.35 and 0.5), the danger and near the file's;
+   // from day 8 the file's; off, the file's; never lower than the file has it.
+   FS47RhythmData On=D,Off=D;On.HorrorPresence=1;Off.HorrorPresence=0;
+   bool bSame=true,bLater=true,bMore=true;
+   for(int32 Dd=1;Dd<=30;++Dd)
+   {
+    const FS47RhythmWeek A=On.Week(Dd),B=Off.Week(Dd);
+    bSame&=A.Danger==B.Danger&&A.Near==B.Near&&A.Hint==B.Hint&&A.Observation==B.Observation&&A.Presence>=B.Presence;
+    // (gate fix: doubled up to 1 on every row; a row already at 1 or over stays as the file has it)
+    if(B.Presence>=1.f)bLater&=A.Presence==B.Presence;
+    else bMore&=A.Presence>B.Presence;
+   }
+   FS47RhythmWeek R1,R5,R8,Rf;R1.FromDay=1;R5.FromDay=5;R8.FromDay=8;Rf.FromDay=1;Rf.bFinale=true;
+   const bool bPure=FS47RhythmData::HorrorPresenceWith(true,R1,.35f)==.7f&&FS47RhythmData::HorrorPresenceWith(true,R5,.5f)==1.f&&FS47RhythmData::HorrorPresenceWith(true,R8,.8f)==1.f
+    &&FS47RhythmData::HorrorPresenceWith(true,R1,.9f)==1.f&&FS47RhythmData::HorrorPresenceWith(true,Rf,1.9f)==1.9f&&FS47RhythmData::HorrorPresenceWith(false,R1,.35f)==.35f&&FS47RhythmData::HorrorPresenceWith(false,R5,.5f)==.5f;
+   Check(bSame&&bLater&&bMore&&bPure,
+    FString::Printf(TEXT("HORROR-MORE Presence: presence worth doubled up to 1 (night 4 %.2f, night 5 %.2f; the file's %.2f, %.2f), danger and near the file's; s47.horror.Presence 0: the file's (switch %d)"),
+     On.Week(4).Presence,On.Week(5).Presence,Off.Week(4).Presence,Off.Week(5).Presence,FS47RhythmData::HorrorPresenceOn()?1:0));
+   // TOM-0112-20261201 (Tom 1 Dec: on, SARO still the safer place): an event's worth has the lift only away from SARO. Every presence
+   // SARO's window, its roof or its yard can have (the figure by the antennas, the close pass, the array cabinet, the peek, the eyes at
+   // the window, the big night) is worth what the file has on every night; one held to the road (the feeder) or the wheel has the lift.
+   bool bTmKept=true,bTmLifted=false;FString TmAway;
+   for(const FS47RhythmEvent& TmE:D.Events)if(TmE.Level==ES47RhythmLevel::Presence)
+   {
+    const bool bTmAway=FS47RhythmData::PresenceAway(TmE);
+    if(bTmAway)TmAway+=TmE.Id.ToString()+TEXT(" ");
+    for(int32 Dd=1;Dd<=30;++Dd)
+    {
+     if(bTmAway)bTmLifted|=On.WorthOf(TmE,Dd)>Off.WorthOf(TmE,Dd);
+     else bTmKept&=On.WorthOf(TmE,Dd)==Off.WorthOf(TmE,Dd);
+     bTmKept&=On.WorthOf(TmE,Dd,true)==Off.WorthOf(TmE,Dd)&&Off.WorthOf(TmE,Dd)==Off.WorthOf(TmE,Dd,true);
+    }
+   }
+   bool bTmSaro=true;
+   for(const TCHAR* TmId:{TEXT("observer"),TEXT("close_pass"),TEXT("array_presence"),TEXT("peek"),TEXT("eyes_window"),TEXT("big_night"),TEXT("horizon_figure"),TEXT("dish_lights"),TEXT("beam_figure")})
+   {const FS47RhythmEvent* TmE=D.Find(FName(TmId));bTmSaro&=TmE&&!FS47RhythmData::PresenceAway(*TmE);}
+   const FS47RhythmEvent* TmFeeder=D.Find(TEXT("feeder_presence"));const FS47RhythmEvent* TmHighway=D.Find(TEXT("highway_ufo"));
+   Check(bTmKept&&bTmLifted&&bTmSaro&&TmFeeder&&TmHighway&&FS47RhythmData::PresenceAway(*TmFeeder)&&FS47RhythmData::PresenceAway(*TmHighway),
+    FString::Printf(TEXT("TOM-0112 Presence: the lift only away from SARO (%s); SARO's figure, close pass, array cabinet, peek, window, big night and the beam's figure (outdoors, no place) at the file's worth every night (switch %d)"),*TmAway,FS47RhythmData::HorrorPresenceOn()?1:0));
+  }
+  FS47Rhythm C(nullptr);FString W;Parse(S47RhythmDefaultJson,C.Rules,W);WidenRhythm(C.Rules);
   {
    // The moon (MOON-20261108): a new moon makes a night's levels and its danger worth more, a full one less; a half one about as the week.
    // M7: against the other nights of its week, so that the week as a whole is the week's whatever the moon does.
@@ -1009,6 +1184,8 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    // second and 0.4 from the fourth, so that what is drawn after midnight, which SARO's window can have, stays within about a tenth of
    // R10A's (0.45 in week one, 0.2 after, all after midnight) in each of weeks one to five (LateFig against R10A, nights 3 to 35).
    int32 Nights=0,Any=0,Dishes=0,Before=0,LateFig[5]={},R10A[5]={};
+   FS47RhythmData AsFile=C.Rules;AsFile.HorrorPresence=0; // HORROR-MORE-20261130: R10A's and the old figure's reference worth is the file's own
+   // (TOM-0112-20261201: and the figure's glimpse worth is set against SARO's presence, which the lift never touches: FS47RhythmData::WorthOf)
    for(int32 Seed=1;Seed<=50;++Seed)for(int32 Night=3;Night<=35;++Night)
    {
     if(FS47NightRhythm::Quiet(Seed,Night))continue;
@@ -1016,8 +1193,8 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
     double At=0,AtFig=0;
     const bool bFig=FS47Happenings::DrawOne(&C,Seed,Night,TEXT("horizon_figure"),FS47Happenings::SaltHorizon,2,.2f,24.5,4.,0.f,AtFig);
     const bool bDish=FS47Happenings::DrawOne(&C,Seed,Night,TEXT("dish_lights"),FS47Happenings::SaltDishes,2,.2f,25.,3.5,0.f,At);
-    const float WasFig=FMath::Clamp(.2f*C.Rules.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f);
-    LateFig[Wk]+=bFig&&AtFig>=24.?1:0;R10A[Wk]+=FS47NightRhythm::Roll(Seed,Night,FS47Happenings::SaltHorizon)<(Night<8?FMath::Clamp(.45f*C.Rules.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f):WasFig)?1:0;
+    const float WasFig=FMath::Clamp(.2f*AsFile.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f);
+    LateFig[Wk]+=bFig&&AtFig>=24.?1:0;R10A[Wk]+=FS47NightRhythm::Roll(Seed,Night,FS47Happenings::SaltHorizon)<(Night<8?FMath::Clamp(.45f*AsFile.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f):WasFig)?1:0;
     if(Night>7)continue;
     // (before: the figure at 0.2 and no lights in week one)
     ++Nights;Any+=bFig||bDish?1:0;Dishes+=bDish?1:0;Before+=FS47NightRhythm::Roll(Seed,Night,FS47Happenings::SaltHorizon)<WasFig?1:0;
@@ -1028,8 +1205,8 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    bool bLateKept=true;for(int32 Wk=0;Wk<5;++Wk)bLateKept&=LateFig[Wk]*20>=R10A[Wk]*17&&LateFig[Wk]<=R10A[Wk]*2;
    const FS47RhythmEvent* FigRow=C.Rules.Find(TEXT("horizon_figure"));const FS47RhythmEvent* RoadRow=C.Rules.Find(TEXT("road_glimpse"));
    const float Fig1=C.PerNight(TEXT("horizon_figure"),.2f,5),Fig8=C.PerNight(TEXT("horizon_figure"),.2f,9);
-   Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,3)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,4)>0.f&&FigRow&&RoadRow&&FMath::IsNearlyEqual(Fig1,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,5)))&&FMath::IsNearlyEqual(Fig8,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,9)))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse
-    &&bLateKept&&C.Rules.WorthOf(*FigRow,5)>C.Rules.Worth(ES47RhythmLevel::Presence,5)&&FigRow->CoolMin>=1&&RoadRow->MinNights>=1,
+   Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,RhythmWidened()?1:3)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,RhythmWidened()?2:4)>0.f&&FigRow&&RoadRow&&FMath::IsNearlyEqual(Fig1,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,5)))&&FMath::IsNearlyEqual(Fig8,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,9)))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse
+    &&bLateKept&&C.Rules.WorthOf(*FigRow,5)>AsFile.Worth(ES47RhythmLevel::Presence,5)&&FigRow->CoolMin>=1&&RoadRow->MinNights>=1,
     FString::Printf(TEXT("LOOP-R10A: a glimpse drawn at SARO (the figure on the rise or the lights over the dishes) on %d of %d non-calm nights three to seven (%.0f%%; the lights alone %d, the figure alone before %d, %.0f%%); the figure %.2f a night on night five, %.2f in week two; drawn after midnight by week %d, %d, %d, %d, %d (R10A %d, %d, %d, %d, %d)"),
      Any,Nights,100.*Any/FMath::Max(1,Nights),Dishes,Before,100.*Before/FMath::Max(1,Nights),Fig1,Fig8,LateFig[0],LateFig[1],LateFig[2],LateFig[3],LateFig[4],R10A[0],R10A[1],R10A[2],R10A[3],R10A[4]));
   }
@@ -1133,7 +1310,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   }
   {
    // Critic round 5: a reload by hand (F10's override) keeps the game's own moon, wind and assessment on the rules.
-   FS47Rhythm Bound(nullptr);FString Bw;Parse(S47RhythmDefaultJson,Bound.Rules,Bw);
+   FS47Rhythm Bound(nullptr);FString Bw;Parse(S47RhythmDefaultJson,Bound.Rules,Bw);WidenRhythm(Bound.Rules);
    const bool bBare=!Bound.Rules.AssessOf&&!Bound.Rules.LitOf&&!Bound.Rules.StormOf;Bound.BindRules();
    Check(bBare&&Bound.Rules.AssessOf&&Bound.Rules.LitOf&&Bound.Rules.StormOf&&Bound.Rules.AssessNow()==0,TEXT("the rules read again by hand are bound to the game's moon, wind and assessment again"));
   }
@@ -1283,9 +1460,9 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   bool bShort=true;FString Long;
   for(const FString& Id:S47SmallHints::Ids()){const auto* E=D.Find(FName(*Id));if(!E||E->CoolMin<0||E->CoolMax>2){bShort=false;Long+=Id+TEXT(" ");}}
   Check(bShort,TEXT("every small thing comes back within two days ")+Long);
-  FS47RhythmNow A=N;A.Clock=4*86400.+23*3600.;A.LastDays.Add(TEXT("roof_tick"),5);
+  FS47RhythmNow A=N;A.Clock=4*86400.+23*3600.;A.LastDays.Add(TEXT("roof_tick"),N.Day);
   Check(R.May(TEXT("roof_tick"),A).bMay,TEXT("the roof can tick twice in one night"));
-  A.LastDays.Add(TEXT("flyover"),5);Check(Says(TEXT("flyover"),A)==TEXT("cooldown"),TEXT("a light in the sky keeps its days"));
+  A.LastDays.Add(TEXT("flyover"),N.Day);Check(Says(TEXT("flyover"),A)==TEXT("cooldown"),TEXT("a light in the sky keeps its days"));
  }
  {
   // Tom, 8 November: someone out on open ground every night meets something about every second or third night, never the first.

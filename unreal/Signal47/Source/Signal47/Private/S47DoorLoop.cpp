@@ -5,6 +5,7 @@
 #include "S47DevEvents.h"
 #include "S47FarmHouse.h"
 #include "S47FarmSite.h"
+#include "S47FieldRadio.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
@@ -13,6 +14,7 @@
 #include "S47NightRhythm.h"
 #include "S47NightTiers.h"
 #include "S47OutsideLight.h"
+#include "S47SaroNoRadio.h"
 #include "S47SaroSave.h"
 #include "S47Script.h"
 #include "S47Taken.h"
@@ -551,10 +553,28 @@ void FS47DoorLoop::Cut(EStep S,int32 FromDoor)
   FloodFind=0; // from where they are now, it finds its way in again
   bWarned=false;
  }
- else if(N==2&&M->Audio&&!M->Audio->RadioOn())
+ else if(N==2&&M->Audio)
  {
-  const FS47Obj Set=M->Web->Obj(TEXT("room.objs.radio"));
-  if(Set){M->Audio->AmRadioThree(Set.WorldPosition());bRadioOurs=true;RadioOff=4.5;}
+  const bool bWalkie=M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!M->FieldRadio->LeftOut();
+  const EStepTwo Src=StepTwoSource(S47SaroNoRadio::On(),bWalkie);
+  if(Src==EStepTwo::Radio)
+  {
+   const FS47Obj Set=M->Web->Obj(TEXT("room.objs.radio"));
+   if(Set&&!M->Audio->RadioOn()){M->Audio->AmRadioThree(Set.WorldPosition());bRadioOurs=true;RadioOff=4.5;}
+  }
+  else
+  {
+   // NO-RADIO-20261125: no radio at SARO. The walkie on the belt opens by itself for the same few seconds (on the radio bus, the
+   // set's band), or, not carried, the receiver rack's monitor speaker does (the station's own, room.objs.rack); a crackle closes it.
+   const FS47Obj Rack=Src==EStepTwo::Rack?M->Web->Obj(TEXT("room.objs.rack")):FS47Obj();
+   const FString Hiss=M->Audio->Or(TEXT("radio_crackle_long"),M->Audio->Or(TEXT("radio_crackle_short"),TEXT("click")));
+   const FString Close=M->Audio->Or(TEXT("radio_crackle_short"),TEXT("click"));
+   FS47Sound O;O.Gain=Src==EStepTwo::Walkie?.32f:.42f;O.Dur=4.4f;O.Lp=2600.f;
+   if(Src==EStepTwo::Walkie)O.Dest=TEXT("radioBus");else if(Rack)O.At=Rack.WorldPosition();
+   M->Audio->Sfx(Hiss,O);
+   FS47Sound C=O;C.Dur.Reset();C.When=4.4f;C.Gain=O.Gain*.9f;
+   M->Audio->Sfx(Close,C);
+  }
  }
  if(N==3&&M->Audio&&!bChase) // (the chase has the handle and the light at this step: no phone over them)
  {
@@ -849,6 +869,16 @@ void FS47DoorLoop::Knob(int32 Gate,double Seconds,double Wait)
  if(!Where.Gates.IsValidIndex(Gate))return;
  if(KnobGate>=0&&KnobGate!=Gate)GateKnob(Where,KnobGate,-1);
  KnobGate=Gate;KnobT=Seconds;KnobWait=Wait;KnobTick=0;
+}
+
+TOptional<FVector> FS47DoorLoop::OutsideAt() const
+{
+ if(!Chasing()||StepsTotal<=0)return {};
+ // the steps walk from StepsA to StepsB; after the last one it stands at B
+ const double K=StepsTotal>1?FMath::Clamp(double(StepsTotal-StepsLeft)/double(StepsTotal-1),0.,1.):.5;
+ const FVector At=FMath::Lerp(StepsA,StepsB,K);
+ const double Floor=M&&M->Player?M->Player->FloorY:0.;
+ return FVector(At.X,Floor+StepsLift+1.1,At.Z);
 }
 
 bool FS47DoorLoop::StepChase(double Dt)

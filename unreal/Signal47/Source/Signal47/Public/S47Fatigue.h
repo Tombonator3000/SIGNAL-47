@@ -35,7 +35,9 @@ public:
 	void Step(double Dt);
 	/** A rest the session has just given (FS47FreeformSession::WaitUntil, after the clock moved): how long and where. */
 	enum class EBed : uint8 { Station, Motel, Cot };
-	void Slept(double Seconds, EBed Where);
+	// N-91 (s47.body.Budget): bQuietWake, the waking already speaks (the echo's minute, the sleepwalk): no wake toast at all; else the
+	// thin sleep's own words (N-84) only with room in the body's budget, the plain line in their place. The sums are the same either way.
+	void Slept(double Seconds, EBed Where, bool bQuietWake = false);
 	/** Time lost while taken (FS47FreeformSession::TakenAway, after the clock moved): awake, every hour of it. */
 	void Lost(double Seconds);
 	/** M7 (Tom, 9 November): screen work tires more than the clock alone: a card registered at OPS (FS47FreeformSession::DeskWork) adds
@@ -47,6 +49,8 @@ public:
 	bool Sip();
 	/** VISIBLE-GEAR-20261114: the SARO mug's coffee gone (spilt: S47Handling, run or thrown with it). No caffeine; the mug is empty. */
 	void SpillMug() { Mug = 0; ShowMug(); }
+	/** N-36: the SARO mug full (poured while the player was away; FS47SaroMoved's Mug kind). */
+	void FillMug() { Mug = 1; ShowMug(); }
 	/** VISIBLE-GEAR-20261114: the SARO mug's coffee now: 0 empty, 1 full, 2 half. */
 	int32 MugLevel() const { return Mug; }
 	FString Label(const FString& Id) const;
@@ -56,14 +60,24 @@ public:
 	/** FATIGUE-COFFEE-20261114: the truck's thermos. Cups left in it (0 to ThermosHolds); what the cab offers for it (empty when nothing:
 	 *  not driving, moving, the night holding the cab, or empty) and the pour itself (true when it took the press). */
 	int32 ThermosCups() const { return Thermos; }
+	bool CanCabPour() const;
 	FString CabLabel() const;
 	bool CabPour();
 	/** Fill the thermos (the SARO pot, and F10). */
 	void FillThermos() { Thermos = ThermosHolds; }
 	/** The Mesa's price paid from loose change (cents), breaking a dollar when short: the dollars to take off the budget now (0 or 1). */
 	static int32 DinerDollarsOf(int32 ChangeCents, int32& OutChangeAfter);
-	/** What a wait of this long here will be as sleep, in words and no numbers (FS47FreeformSession::WaitConsequences). */
-	FString BedLine(double Seconds, EBed Where) const;
+	/** TIP-TRUE-20261124: a tip of Want cents left at the Mesa, the coffee's way: from the change, a dollar broken (OutDollars 1) when it is
+	 *  short and the budget has one, else what change there is (never below nothing). Returns the cents left. */
+	static int32 TipOf(int32 Want, int32 ChangeCents, int32 BudgetDollars, int32& OutDollars, int32& OutChangeAfter);
+	/** The change in hand (cents) and the tip as it would be now (0 when the counter's rules do not charge: no tip is taken then). */
+	int32 ChangeCents() const { return Change; }
+	int32 TipNow(int32 Want) const;
+	/** Leaves it: the budget's dollar spent if broken, the change down; the cents left. */
+	int32 LeaveTip(int32 Want);
+	/** What a wait of this long here will be as sleep, in words and no numbers (FS47FreeformSession::WaitConsequences).
+	 *  PT160: InBed names the bed in the line ("On the field cot in the east wing test lab"); empty, the bed of Where. */
+	FString BedLine(double Seconds, EBed Where, const FString& InBed = FString()) const;
 
 	/** How tired, 0 rested to 1 dead on your feet: what the others read (0 in a developer run unless F10 set it). */
 	double Level() const;
@@ -79,7 +93,6 @@ public:
 	/** F10: this many hours awake now, felt in a developer run too (negative: as the game has it again). */
 	void DevSet(double Hours);
 	/** D46-20261110: the notebook's one short line ("Tired", "Wide awake, coffee 2 cups"), empty when there is nothing to say. */
-	FString KitLine() const;
 	/** Cups drunk since six this morning (a half-full mug counts half). */
 	double CupsToday() const { return Cups; }
 	FString Describe() const;
@@ -90,7 +103,16 @@ public:
 	/** The hours awake left after SleptHours in this bed: sleep pays off a share of them, the first hours most; under half an hour is
 	 *  no sleep, and a doze under a couple of hours counts for less. The motel bed best, the cot least. M7 (C): lying down with more
 	 *  than WiredCaffeine in you (three cups close together) is a thin sleep: it pays off less of them. */
-	static double AfterSleep(double AwakeHours, double SleptHours, EBed Where, double CaffeineAtBed = 0);
+	static double AfterSleep(double AwakeHours, double SleptHours, EBed Where, double CaffeineAtBed = 0, double Scar = 0);
+	/** N-84 (s47.body.ThinSleep): how thin the sleep at SARO (the chair, the field cot) is for what the body carries, 0 to 1. TakenOn: the night of the last taking
+	 *  (0 none); Night: the night of lying down; bNear: a figure seen near and no sleep since. The taking's own night 1, then .6, .3, and 0 from the third night after;
+	 *  a near meeting .6. The larger of them. The motel is never touched (AfterSleep leaves Motel alone). */
+	static double ScarFor(int32 TakenOn, int32 Night, bool bNear);
+	static constexpr double ThinK = 0.8;
+	/** N-84: ScarFor as the game stands at this clock (0 with the switch 0, in a world-less test, and for the motel). */
+	double ScarAt(double AtClock, EBed Where) const;
+	/** N-84 F10: the scar now and what a six-hour sleep in each bed would leave. */
+	FString ThinReadout() const;
 	/** How much of the run is left (AS47Walker: the run is 1 + 0.6 times this as fast as the walk), by how tired and how much wind is
 	 *  left (1 fresh, 0 winded). Never under RunFloor: a tired run is still a run, heard as one, faster than a figure hunting. */
 	static double RunScaleOf(double Tired, double Wind = 1);
@@ -131,6 +153,8 @@ private:
 	// the thermos (cups in it), the loose change from the Mesa's register (cents), and whether the cab's hooks are bound
 	int32 Thermos = 0, Change = 0;
 	bool bCabBound = false;
+	mutable bool bCabThermosShown = false;
+	mutable double CabThermosShownAt = -1.0;
 	void BindCab();
 	void Drink(double Part);
 	int32 Spells = 0;

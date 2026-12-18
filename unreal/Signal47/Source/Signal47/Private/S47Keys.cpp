@@ -42,7 +42,7 @@ namespace S47KeysLocal
 			A(TEXT("alt"), TEXT("Second choice / takeaway"), Foot, TEXT("Manage takeaway on foot: set down, stow, take out or discard. At a prompt, choose the other action; in the truck, get out while Use turns the key."), EKeys::Q),
 			A(TEXT("zoom"), TEXT("Closer look"), Foot, TEXT("Hold for a closer look at what the crosshair is on."), EKeys::RightMouseButton),
 			A(TEXT("describe"), TEXT("Read description"), Foot, TEXT("Read the current or last description. Press again to stop."), EKeys::V),
-			A(TEXT("light"), TEXT("Flashlight"), Foot, TEXT("The flashlight, once you have it."), EKeys::F),
+			A(TEXT("light"), TEXT("Flashlight"), Foot, TEXT("The flashlight, once you have it. In the truck: the roof spotlight once it is fitted, else a flash of the headlights."), EKeys::F),
 			A(TEXT("camera"), TEXT("Field camera"), Foot, TEXT("Raise or lower the field camera."), EKeys::C),
 			A(TEXT("shutter"), TEXT("Shutter"), Foot, TEXT("Take the picture, with the camera raised."), EKeys::SpaceBar),
 			A(TEXT("radio"), TEXT("Truck radio"), Truck, TEXT("The radio in the cab: on, the next station, off."), EKeys::R),
@@ -74,6 +74,8 @@ namespace S47KeysLocal
 			A(TEXT("throw"), TEXT("Throw / set down"), Foot, TEXT("Hold to throw what you carry, harder the longer you hold. Tap to set it down; a stone goes in your pocket instead while there is room (three fit), and looking at bare ground you pick up the next. Empty-handed: a stone out of your pocket, or outdoors, looking at bare ground, one off it. The Use key picks up loose things."), EKeys::X, EKeys::MiddleMouseButton),
 			// IGNITION-20261111 (Tom, 11 November): the key in the truck's ignition, in Story and Freeform alike.
 			A(TEXT("ignition"), TEXT("Ignition"), Truck, TEXT("In the truck, stopped: turn the key off or on. Get out with the engine running and it idles where it stands, headlights on, using a little fuel."), EKeys::K),
+			// ECON-FOLLOW-20261122 (S47EconFollow.h): the work lights on the roll bar, once bought. Last, as the ones before it.
+			A(TEXT("worklights"), TEXT("Work lights"), Truck, TEXT("In the truck: the work lights on the roll bar on or off, once they are fitted. They light the ground all round the truck, parked or driving, and they are seen from a long way off."), EKeys::L),
 		};
 	}
 
@@ -137,13 +139,17 @@ TArray<FKey, TInlineAllocator<2>> S47Keys::KeysOf(FName Action)
 	const FKey Pad = S47Gamepad::Key(Action);
 	if (Pad.IsValid()) Out.Add(Pad);
 	if (Action == TEXT("notebook")) Out.Add(EKeys::Gamepad_LeftShoulder);
+	// PADALL-20261201: the kit's actions on the pad's LB layer (none with s47.input.PadAll 0)
+	const FKey Layer = S47Gamepad::Chord(Action);
+	if (Layer.IsValid()) Out.Add(Layer);
 	return Out;
 }
 
 bool S47Keys::Is(FName Action, const FKey& K)
 {
 	const TStaticArray<FKey, 2>* S = S47KeysLocal::Slots(Action);
-	return K.IsValid() && ((S && ((*S)[0] == K || (*S)[1] == K)) || S47Gamepad::Key(Action) == K || (Action == TEXT("notebook") && K == EKeys::Gamepad_LeftShoulder));
+	return K.IsValid() && ((S && ((*S)[0] == K || (*S)[1] == K)) || S47Gamepad::Key(Action) == K || (Action == TEXT("notebook") && K == EKeys::Gamepad_LeftShoulder)
+		|| (K.IsGamepadKey() && S47Gamepad::Chord(Action) == K));
 }
 
 bool S47Keys::Down(const APlayerController* PC, FName Action)
@@ -377,10 +383,57 @@ void S47Keys::Load(const TSharedPtr<FJsonObject>& O)
 
 uint32 S47Keys::Changes() { return S47KeysLocal::St().Changes + S47Gamepad::Changes(); }
 
+// USE-ONCE-20261124: one physical press, one use (burned in at 250 ms)
+double S47Keys::UseDebounce() { return 0.25; }
+S47Keys::FUseGate& S47Keys::UseGate() { static FUseGate Gate; return Gate; }
+bool S47Keys::FUseGate::Recent(const FString& Target, double Now, double Window, double* Gap) const
+{
+	const double* At = Last.Find(Target);
+	if (Gap) *Gap = At ? Now - *At : -1;
+	return At && Window > 0 && FMath::IsFinite(Now) && Now >= *At && Now - *At < Window;
+}
+void S47Keys::FUseGate::Took(const FString& Target, double Now)
+{
+	if (Last.Num() > 64) for (auto It = Last.CreateIterator(); It; ++It) if (Now - It.Value() > 10 || Now < It.Value()) It.RemoveCurrent(); // (old targets go)
+	Last.Add(Target, Now);
+}
+FString S47Keys::KeyGateId(FName Action, bool bRawClick, int32 Handler, const FString& Focus)
+{
+	const FString On = Focus.IsEmpty() ? FString(TEXT("-")) : Focus;
+	if (Action.IsNone()) return bRawClick ? FString::Printf(TEXT("key:click%d:%s"), Handler, *On) : FString();
+	if (Action == TEXT("use")) return TEXT("key:use:") + On;
+	if (Action == TEXT("radio") || Action == TEXT("ignition") || Action == TEXT("worklights")) return TEXT("key:") + Action.ToString();
+	return FString(); // the torch and the rest
+}
+bool S47Keys::FUseGate::Pass(const FString& Target, double Now, double Window, double* Gap)
+{
+	if (Recent(Target, Now, Window, Gap)) return false;
+	Took(Target, Now);
+	return true;
+}
+
 bool S47Keys::SelfTest(TArray<FString>& Out)
 {
 	bool bOk = true;
 	auto Check = [&](bool bPass, const TCHAR* What) { Out.Add(FString::Printf(TEXT("%s keys: %s"), bPass ? TEXT("ok  ") : TEXT("FAIL"), What)); bOk &= bPass; };
+	{
+		// USE-ONCE-20261124: two uses 50 ms apart on one target are one; 400 ms apart two; two targets both; a third use inside the
+		// first's window is swallowed too (the window counts from the use that went ahead); a window of 0 lets everything through
+		FUseGate G; double Gap = 0;
+		const bool bFirst = G.Pass(TEXT("use:eastwing:tube-switch"), 100.0, .25), bSecond = G.Pass(TEXT("use:eastwing:tube-switch"), 100.05, .25, &Gap);
+		const bool bLater = G.Pass(TEXT("use:eastwing:tube-switch"), 100.4, .25), bOther = G.Pass(TEXT("key:radio"), 100.41, .25), bOtherToo = G.Pass(TEXT("use:door"), 100.41, .25);
+		FUseGate H; H.Pass(TEXT("x"), 5.0, .25); const bool bHeld = !H.Pass(TEXT("x"), 5.1, .25) && !H.Pass(TEXT("x"), 5.2, .25) && H.Pass(TEXT("x"), 5.26, .25);
+		FUseGate Z; Z.Pass(TEXT("x"), 1.0, 0); const bool bOff = Z.Pass(TEXT("x"), 1.0, 0);
+		Check(bFirst && !bSecond && FMath::IsNearlyEqual(Gap, .05, 1e-6) && bLater && bOther && bOtherToo && bHeld && bOff && UseDebounce() >= 0 && UseDebounce() <= 2,
+			TEXT("USE-ONCE: one press is one use: a second use of the same target 50 ms later is swallowed, 400 ms later goes ahead, another target goes ahead at once (s47.input.UseDebounce)"));
+		// REVIEW2-20261124: per target and per action: a pin click, the shutter and E do not swallow one another; the torch is free
+		FUseGate K;
+		const FString Pin = KeyGateId(NAME_None, true, 3, TEXT("darkroom-wall")), Shutter = KeyGateId(NAME_None, true, 5, TEXT("darkroom-wall")), E = KeyGateId(TEXT("use"), false, 0, TEXT("darkroom-wall"));
+		const bool bApart = K.Pass(Pin, 10.0, .25) && K.Pass(Shutter, 10.05, .25) && K.Pass(E, 10.1, .25) && !K.Pass(Pin, 10.15, .25)
+			&& K.Pass(KeyGateId(TEXT("use"), false, 0, TEXT("till")), 10.12, .25) && Pin != Shutter && Pin != E;
+		Check(bApart && KeyGateId(TEXT("light"), false, 1, FString()).IsEmpty() && KeyGateId(NAME_None, false, 2, TEXT("x")).IsEmpty() && KeyGateId(TEXT("radio"), false, 4, TEXT("x")) == TEXT("key:radio"),
+			TEXT("USE-ONCE: the gate is per target and per action: a click, another click handler and E within 250 ms all go ahead, the same click again does not; the torch is not gated"));
+	}
 	const TSharedPtr<FJsonObject> Before = Save();
 	ResetAll();
 	Check(Key(TEXT("forward"), 0) == EKeys::W && Key(TEXT("forward"), 1) == EKeys::Up && Is(TEXT("use"), EKeys::Enter) && !Is(TEXT("use"), EKeys::LeftMouseButton), TEXT("the web version's keys"));
@@ -431,7 +484,7 @@ bool S47Keys::SelfTest(TArray<FString>& Out)
 	Clear(TEXT("camera"), 0); Clear(TEXT("camera"), 1);
 	Check(Label(TEXT("camera")).IsEmpty() && Said(TEXT("camera")).IsEmpty(), TEXT("fully unbound keyboard hints stay empty rather than showing an Xbox alias"));
 	Check(Is(TEXT("camera"), EKeys::Gamepad_FaceButton_Left) && KeysOf(TEXT("camera")).Contains(EKeys::Gamepad_FaceButton_Left) && S47Gamepad::Label(TEXT("camera")) == TEXT("X"), TEXT("clearing keyboard slots preserves the fixed Xbox camera binding and label"));
-	Check(Bind(TEXT("camera"), 1, EKeys::L) == EBind::Done && Label(TEXT("camera")) == TEXT("L") && Said(TEXT("camera")) == TEXT("L"), TEXT("keyboard hints fall through an empty first slot to the second saved key"));
+	Check(Bind(TEXT("camera"), 1, EKeys::G) == EBind::Done && Label(TEXT("camera")) == TEXT("G") && Said(TEXT("camera")) == TEXT("G"), TEXT("keyboard hints fall through an empty first slot to the second saved key")); // (ECON-FOLLOW-20261122: G, a free key; L is the work lights')
 	// KEYS-HINT-20261109 (Tom plays with an Xbox controller): a hint in a sentence names the pad's button with a controller and the
 	// key with the keyboard, and no player's text has a fixed key in it.
 	ResetAll();

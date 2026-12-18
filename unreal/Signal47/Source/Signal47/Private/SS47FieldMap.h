@@ -40,9 +40,18 @@ namespace S47FieldMap
 	// D45-20261110 (Tom's d45 map: the slip's mark far off the land): a bearing slip's pencilled search circle, road-local metres, with the
 	// wedge's label ("Day 3 slip, 21:40"), where it is in words ("1.1 miles south-southwest of SARO") and whether it has been stood in.
 	// S47UI.h stays as it is, so it rides in FS47MapView::Marks as Kind "slip_circle" (Freeform's sheet has no Story marks of its own).
-	struct FSlipCircle { double X = 0, Z = 0, R = 0; FString Label, Where; bool bChecked = false; float Fade = 1.f; };
+	struct FSlipCircle { double X = 0, Z = 0, R = 0; FString Label, Where; bool bChecked = false; float Fade = 1.f; bool bEmpty = false, bMissed = false; }; // READABLE-FAR-20261127: bEmpty stood in and nothing came of it, bMissed gone cold unlooked (the mark's bM and bMi)
 	void AddSlipCircle(FS47MapView& V, const FSlipCircle& C);
 	TArray<FSlipCircle> SlipCircles(const FS47MapView& V);
+	// MAP-DONE-CIRCLES-20261124 (Tom, day 2: «there are still two red circles even though I have taken them?»; s47.map.DoneCircles,
+	// 1 on, 0 as before): a circle whose place has been found (its mark ticked, the slip's job done) is a thin grey pencil ring with its
+	// label struck through for the rest of that day and is gone at the next 08:00; one not yet found keeps its red until it goes cold.
+	enum class ECircleState : uint8 { Gone, Red, Grey };
+	bool DoneCirclesOn();
+	// Pure: the first 08:00 strictly after T (the session's clock, seconds; time of day is T mod 86400). T < 0: -1.
+	double NextMorning(double T);
+	// Pure: bDone, found or done at DoneAt (-1: unknown, gone); ColdAt the unfound circle's end (< 0: never cold).
+	ECircleState CircleState(bool bDone, double DoneAt, double Now, double ColdAt);
 	// TOM-BURST-20261117: the array burst's circle («Night 1 array, 00:04», FS47Happenings::FillMap), not a slip's or the mission's. Pure.
 	bool IsBurstCircle(const FSlipCircle& C);
 	// The circle the sheet frames when it opens: the newest not yet stood in, a slip's or the mission's before the burst's (the burst's
@@ -122,6 +131,12 @@ private:
 	mutable TArray<FFeature> Features; // windmill, tank, mine, shack, feeder
 	mutable FVector2D SaroAt = FVector2D(33, -300);
 	mutable double SaroZ = -300;
+	mutable bool bCountyE = false;
+	struct FCountyRoad { TArray<FVector2D> Pts; bool bPrimary = false; FString Name; };
+	mutable TArray<FCountyRoad> CountyRoads;
+	struct FCountyLabel { FVector2D At; FString Title; FString Sub; bool bMajor = false; bool bPurple = false; };
+	mutable TArray<FCountyLabel> CountyLabels;
+	mutable FBox2D CountyBounds = FBox2D(FVector2D(-2600, -1800), FVector2D(2600, 3400));
 	// Const: it only fills the drawing caches above, called from painting when the world has changed.
 	void SurveyWorld() const;
 	void ZoomAbout(double Factor, const FVector2D& Page);

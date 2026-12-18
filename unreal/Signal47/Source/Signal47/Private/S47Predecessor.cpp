@@ -1,4 +1,17 @@
 #include "S47Predecessor.h"
+#include "S47DreadHaunt.h"
+#include "S47CaseTokens.h"
+#include "S47AlienAgenda.h"
+#include "S47Tension.h"
+#include "S47EventsWait.h"
+#include "S47NightShape.h"
+#include "S47NightTally.h"
+#include "S47WalkieNoise.h"
+#include "S47Dread30.h"
+#include "S47UfoTropes.h"
+#include "S47DreadEcho.h"
+#include "S47DalePlaces.h"
+#include "S47ScenLive.h"
 #include "S47SaroKnows.h"
 #include "S47Balloon.h"
 #include "S47Album.h"
@@ -17,6 +30,9 @@
 #include "S47GameStyle.h"
 #include "S47Inter.h"
 #include "S47Kit.h"
+#include "S47NpcPanel.h"
+#include "S47Image.h"
+#include "S47Panels.h"
 #include "S47LandPlaceFixes.h"
 #include "S47Legs.h"
 #include "S47Mail.h"
@@ -28,6 +44,8 @@
 #include "S47OpenLand.h"
 #include "S47Places.h"
 #include "S47PredecessorText.h"
+#include "S47EventPlaces.h"
+#include "S47Dossier.h"
 #include "S47RadioTips.h"
 #include "S47Relief.h"
 #include "S47RoadTerrain.h"
@@ -55,6 +73,15 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/GarbageCollection.h"
+#include "HAL/IConsoleManager.h"
+
+// WARD-DAY2-20261124: s47.ward.YouOnFile and s47.ward.RulesDay2 burned in (always enabled)
+
+// TOMTEST-20261125 (Tom, 0.9.208: the control room phone rang, and said so, while he was at the Alderete barn, ~500 m off): a ring is
+// heard and toasted only within this many metres of the control room phone (positional); away from it, it rings unheard. 0 = old.
+static TAutoConsoleVariable<float> CVarS47PhoneRingEarshot(TEXT("s47.phone.RingEarshot"),40.f,TEXT("TOMTEST-20261125: metres from the control room phone within which its ring is heard and told (positional); away it rings unheard. 0 = old: heard anywhere in SARO's area, not placed"),ECVF_Default);
+static int32 ForceDaleTask=1; // N-29: burned in (1 by default; held in SelfTest)
+static bool DaleTaskOn(){return ForceDaleTask!=0;}
 
 static_assert(FS47Predecessor::CarriedWarn==S47PredecessorText::CarriedWarn,"Ward names the carried line's limit from the same sum");
 static_assert(FS47Predecessor::TakenTooOften==3,"WeekNote's words for three stretches of lost time follow TakenTooOften");
@@ -76,6 +103,20 @@ namespace
  const TCHAR* const LongDays[]={TEXT("MONDAY"),TEXT("TUESDAY"),TEXT("WEDNESDAY"),TEXT("THURSDAY"),TEXT("FRIDAY"),TEXT("SATURDAY"),TEXT("SUNDAY")};
  const TCHAR* const LongMonths[]={TEXT("JANUARY"),TEXT("FEBRUARY"),TEXT("MARCH"),TEXT("APRIL"),TEXT("MAY"),TEXT("JUNE"),TEXT("JULY"),TEXT("AUGUST"),TEXT("SEPTEMBER"),TEXT("OCTOBER"),TEXT("NOVEMBER"),TEXT("DECEMBER")};
  const TCHAR* const OutcomeNames[]={TEXT(""),TEXT("stays"),TEXT("knows"),TEXT("closed-originals"),TEXT("closed"),TEXT("gone")};
+ // TOMTEST-20261125: is the control room phone heard now (At: where it is, three.js, for a placed ring)? With s47.phone.RingEarshot 0,
+ // as before: in SARO's area and not driving. Without the phone's object (an older scene) as before too.
+ bool PhoneHeard(US47Main* M,FVector& At,bool bWasHeard=false)
+ {
+  At=FVector::ZeroVector;
+  const bool bAt=M&&M->World&&M->World->Area==TEXT("saro")&&!M->World->bDriving;
+  const float R=CVarS47PhoneRingEarshot.GetValueOnGameThread();
+  if(R<=0||!bAt)return bAt;
+  if(!M->Player||!IsValid(M->Web.Get()))return bAt;
+  const FS47Obj Phone=M->Web->Obj(TEXT("room.objs.phone"));
+  if(!Phone)return bAt;
+  At=Phone.WorldPosition();
+  return FS47Predecessor::InEarshot(FVector::Dist(M->Player->Pos,At),R,bWasHeard);
+ }
  UStaticMeshComponent* Piece(AS47Web* Web,const TCHAR* Asset,const FString& Name,uint32 Colour)
  {
   auto* Mesh=LoadObject<UStaticMesh>(nullptr,Asset);if(!Mesh||!Web)return nullptr;
@@ -126,10 +167,17 @@ int32 FS47Predecessor::Points(const FTally& C)
  int32 P=2*FMath::Min(C.Concluded,3);
  P+=C.Dishes>=24?2:C.Dishes>=20?1:0;
  // Records that can be read: most of what is filed, or at least half of it.
- if(C.Filed>0)P+=C.Clean*10>=C.Filed*7?2:C.Clean*2>=C.Filed?1:0;
- P+=C.Photos>=3?1:0;
- // What the land gave at night, kept as records of different kinds.
- P+=C.Land>=8?2:C.Land>=4?1:0;
+ // STANDING-20261124 (s47.econ.EvidenceStanding): an original kept at the station is not seen, so it counts in neither side of the share.
+ const bool bStanding=FS47FreeformSession::EvidenceStanding();
+ const int32 Shown=bStanding?FMath::Max(0,C.Filed-C.KeptFiled):C.Filed,Legible=bStanding?FMath::Clamp(C.Clean-C.KeptClean,0,Shown):C.Clean;
+ if(Shown>0)P+=Legible*10>=Shown*7?2:Legible*2>=Shown?1:0;
+ if(bStanding)P+=EvidencePoints(C); // STANDING-20261124: the photographs and the land's records by their quality, a week's cap at a time
+ else
+ {
+  P+=C.Photos>=3?1:0;
+  // What the land gave at night, kept as records of different kinds.
+  P+=C.Land>=8?2:C.Land>=4?1:0;
+ }
  // M7: the count of cards earns nothing past the floor (FiledFloor, in Decide): "Filing cards is not what I am asked about".
  // Night logs her office has had and initialed: a station that reports its nights counts a little, once.
  P+=C.Logs>=LogsForPoint?1:0;
@@ -138,6 +186,7 @@ int32 FS47Predecessor::Points(const FTally& C)
  P+=FS47WardReport::PointsFor(C.Trust);
  P+=S47Dossier::WardPoints(C.Archived); // EVIDENCE-DOSSIER slice 3: the operator's files, filed each to itself
  P+=C.bWhole?2:0; // LOOP-R4A-20261117: the worn array whole again, to the far branch
+ P+=ReyesPoints(C); // STORY-REST-20261201 (T3, s47.story.Rest1201): wagon 23 found, Reyes's notebook with the deputy
  return P;
 }
 FS47Predecessor::EOutcome FS47Predecessor::Decide(const FTally& C)
@@ -148,7 +197,7 @@ FS47Predecessor::EOutcome FS47Predecessor::Decide(const FTally& C)
  const bool bWorks=C.Concluded>=CasesToStay&&C.Field>=FieldToStay&&C.Arrears<FS47FreeformSession::ArrearsCap&&C.Filed>=FiledFloor&&Points(C)>=PointsToStay;
  if(bWorks)return EOutcome::Stays;
  if(C.Known>=KnownEnough&&C.bWagon&&C.bGap)return EOutcome::KnowsEnough;
- if(C.Originals>0||C.Photos>0)return EOutcome::ClosedOriginals;
+ if(C.Originals>0||C.Photos>0||C.Kept>0)return EOutcome::ClosedOriginals; // (CASES-WARD-20261124: the originals kept here are the station's too)
  return EOutcome::ClosedNothing;
 }
 const TCHAR* FS47Predecessor::NameOf(EOutcome O){return OutcomeNames[FMath::Clamp(int32(O),0,5)];}
@@ -159,7 +208,7 @@ FS47Predecessor::EOutcome FS47Predecessor::OutcomeOf(const FString& Name)
 }
 FS47Predecessor::FTally FS47Predecessor::Count() const
 {
- FTally C;C.Known=Known();C.bWagon=Found(WagonId);C.bGap=Found(TEXT("gap"));
+ FTally C;C.Known=Known();C.bWagon=Found(WagonId);C.bGap=Found(TEXT("gap"));C.bBook=Found(TEXT("talk_deputy_book"));
  if(!M||!M->Freeform)return C;
  const auto& F=*M->Freeform;
  for(const auto& J:F.Jobs())
@@ -171,9 +220,12 @@ FS47Predecessor::FTally FS47Predecessor::Count() const
    // A recording from before its quality was kept is given the benefit of the doubt.
    if(J.RecordingSoundVersion<2||J.RecordingQuality>=CleanQuality)++C.Clean;
   }
-  if(J.bPrinted||!J.OriginalPage.IsEmpty())++C.Originals;
+  // AGENDA-W3W4-20261125: an original gone from the station (FJob::GoneNight, s47.alien.AgendaRetrieve) is neither sent up nor kept
+  // here (still never seen by Dr. Ward: KeptFiled below as before); ORIGINALS-BACK-20261125: counted again once its return is due
+  if(J.bPrinted||!J.OriginalPage.IsEmpty()){if(J.Routed==2){if(!F.AgendaAway(J))++C.Kept;}else{++C.Originals;C.OddSent+=J.bAnomaly?1:0;}} // CASES-WARD-20261124: kept here is not sent up
+  if(J.Routed==2&&J.Stage==FS47FreeformSession::EJobStage::Filed&&!FS47FreeformSession::ReferenceCheck(J)){++C.KeptFiled;if(J.RecordingSoundVersion<2||J.RecordingQuality>=CleanQuality)++C.KeptClean;} // STANDING-20261124
  }
- for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const auto* K=F.CaseFile().Get(Line);K&&K->bConcluded)
+ for(int32 Line=0;Line<FS47FreeformCases::HiveFollowupLine;++Line)if(const auto* K=F.CaseFile().Get(Line);K&&K->bConcluded)
  {
   // A mystery takes a filing on any evidence (M7): it counts only with a control recorded or the other place looked at too.
   // The same sum the case board warns by before a filing (critic round 5): FS47FreeformSession::CaseSupported.
@@ -184,11 +236,13 @@ FS47Predecessor::FTally FS47Predecessor::Count() const
  if(F.Tape)C.Tapes=F.Tape->OddHeardCount();
  // The last week's report counts if it went whole, read or not (M7: it is due the day before she assesses).
  if(F.WardReport)C.Trust=F.WardReport->TrustAtReview();
- C.Archived=F.Unknowns.KindsFiled(); // EVIDENCE-DOSSIER slice 3
+ C.Archived=S47Dossier::WardCountOn()?F.Unknowns.KindsFiled():0; // EVIDENCE-DOSSIER slice 3 (DOSSIER-23-20261122: s47.dossier.WardCount 0, none)
  C.Trust+=OrdersDone; // LOOP-R4A-20261117: what she asked for and got
  C.bWhole=F.Field&&F.Field->ArrayWear().bActive&&F.Field->ArrayWear().IsRestored(TEXT("far"))&&F.Field->ArrayWear().DownCount()==0;
  // Prints made in the camera: an enlargement is the same frame again, and is not counted twice (M7).
  if(M->Night&&M->Night->Album)for(const FS47AlbumShot& P:M->Night->Album->Shots())if(!P.bUnavailable&&!P.Url.IsEmpty()&&P.IsDeveloped()&&P.Enlarged.IsEmpty())++C.Photos;
+ // STANDING-20261124: the standing marks (kept with the switch on), the last whole week's, and whether the save is from before them
+ C.Evidence=F.StandingCounted();C.WeekMarks=F.StandingMarksIn((F.Day()-1)/7);C.bOldEvidence=F.StandingOld();
  return C;
 }
 int32 FS47Predecessor::Known() const
@@ -204,12 +258,16 @@ int32 FS47Predecessor::Known() const
 }
 
 // ---------- a game's life ----------
-void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
+void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today,double Clock)
 {
  Stop();Life=MakeShared<uint8>(0);
- Seen.Reset();HeardOf.Reset();Tray.Reset();Outcome=EOutcome::None;bLeft=bPayReturned=bLetterTold=bRinging=bClosed=bStowed=bSawTutorial=bLegacyReprieve=bLegacyRead=false;CloseDay=0;LeftDay=0;LeftClock=0;NewsIn=8;TakenAtReprieve=GoneNoticed=KeptDay=0;bOutcomeRead=false;ReadDay=0;Salute.Reset();SaluteTime=0;SaluteStage=0;RingLeft=0;NoraNext=0;RadioOffDay=-1;NoraState=0;DaleDay=0;bBound=bBoundLand=false;
- DaleAnswered=DaleAnsweredDay=DaleMisses=DaleMissDay=DaleHoursTold=0;DaleLastClock=-1e9;DaleRetryClock=0;bDaleMissed=false;
+ Seen.Reset();HeardOf.Reset();Tray.Reset();Outcome=EOutcome::None;bLeft=bPayReturned=bLetterTold=bRinging=bRingHeard=bRingToasted=bClosed=bStowed=bSawTutorial=bLegacyReprieve=bLegacyRead=false;CloseDay=0;LeftDay=0;LeftClock=0;NewsIn=8;TakenAtReprieve=GoneNoticed=KeptDay=0;bOutcomeRead=false;ReadDay=0;CreditsDay=0;Salute.Reset();SaluteTime=0;SaluteStage=0;RingLeft=0;NoraNext=0;RadioOffDay=-1;NoraState=0;DaleDay=0;bBound=bBoundLand=false;
+ DaleAnswered=DaleAnsweredDay=DaleMisses=DaleMissDay=DaleHoursTold=0;DaleLastClock=-1e9;DaleRetryClock=0;bDaleMissed=false;Asked=FDaleAsk();
  Order=FOrder();OrdersDone=0;OrderLook=0; // LOOP-R4A-20261117
+ WallFigEnd();bWallShadowed=bWallTried=bWallRead=bWallModalWas=false;WallSince=0;WallBack=-1; // N-55
+ S47Dread30::Load(S47J::Obj(Saved,TEXT("dread"))); // DREAD-LEDGER-20261202 (optional: an older save starts with an empty ledger)
+ S47DreadHaunt::Load(M,S47J::Obj(Saved,TEXT("haunt"))); // DREAD-SETS-20261202 (optional; after the ledger: the printer reads its rows)
+ if(M)S47UfoTropes::LoadRetrace(S47J::Obj(Saved,TEXT("retrace"))); // RETRACE-20261205 (N-68; optional: an older save has no route; a test's own predecessor (no M) leaves the game's book)
  if(Saved.IsValid())
  {
   OrdersDone=FMath::Clamp(S47J::Int(Saved,TEXT("ordersKept")),0,10);
@@ -240,6 +298,11 @@ void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
   bLegacyRead=Outcome!=EOutcome::None&&!Saved->HasField(TEXT("outcomeRead"));
   // LOOP-R12A-20261117: the day the letter was read; a save from before, read already, counts its assessment day
   ReadDay=FMath::Clamp(S47J::Int(Saved,TEXT("readDay")),0,36500);if(ReadDay<=0&&bOutcomeRead)ReadDay=AssessDay;if(!bOutcomeRead)ReadDay=0;
+  CreditsDay=FMath::Clamp(S47J::Int(Saved,TEXT("creditsDay")),0,36500); // TOM-1127-23 (optional; an older save's seen credits: StepAfterAssess)
+  // N-29 (s47.save.DaleTask; optional: an older save has none and starts with no task, as before): his open task, the state only
+  if(DaleTaskOn()&&AskLoad(S47J::Obj(Saved,TEXT("daleAsk")),Clock,Asked))
+   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale's task kept over Continue (check %s at %s, until clock %.0f%s)"),*Asked.Kind,*Asked.Place,Asked.Until,
+    Asked.bSaid||Asked.bReached||Asked.bLapsed?TEXT(", already over"):TEXT(""));
   // A "Not yet" from before M7 moved only the day (critic round 5): the times taken it gave the nights back at are taken on the first
   // Step, so that it is not undone the next morning.
   bLegacyReprieve=!Saved->HasField(TEXT("reprieve"))&&Outcome==EOutcome::None&&AssessDay>FirstAssessDay();
@@ -261,12 +324,15 @@ void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
 void FS47Predecessor::Stop()
 {
  Life.Reset();bRinging=false;bBound=bBoundLand=false;
+ bBoundRoom6=false; // ROOM6-FREEFORM-20261122: bound again by the next game's Step (its dressing is kept for the scene: Room6Web)
  BackTo.Empty();LateRackAt=-1;bCairnHeard=false;
  if(Ending.IsValid()){Ending->Dispose();Ending.Reset();} // LOOP-R12A-20261117: no credits rolling on into the title
+ bContinuePage=false;
  // The UObject purge may have taken the scene before this plain C++ object goes, as in FS47FreeformSession::Stop.
  if(IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M)||M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed))return;
  if(IsValid(M->Audio)){if(bRadioLoop)M->Audio->Stop(RadioKey,.2f);M->Audio->Stop(RingKey,.1f);}
  if(Phone)Phone->Stop(); // DALE-WIRE-20261109: nothing of his goes on talking into the title or another game
+ S47DreadEcho::Stop(M); // DREAD-VOICES-20261202: the wrong call's ring, the walkie's recorder
  LateQuiet();
  bRadioLoop=false;
  for(auto& P:Shown)if(auto* C=P.Get())C->SetVisibility(false);
@@ -279,6 +345,7 @@ void FS47Predecessor::Stop()
   for(auto& R:M->Web->CollidersMutable(TEXT("saro")))if(R.Id==TEXT("ff:reyes-lockers"))R.bEnabled=false;
   for(const TCHAR* A:{TEXT("road"),TEXT("diner")})if(M->Web->HasWalkArea(A))for(auto& R:M->Web->CollidersMutable(A))if(R.Id==TEXT("ff:wagon23"))R.bEnabled=false;
  }
+ UndressRoom6(); // ROOM6-FREEFORM-20261122: room 6 as the web built it until the next game dresses it again
 }
 S47J::FObj FS47Predecessor::Save() const
 {
@@ -301,6 +368,7 @@ S47J::FObj FS47Predecessor::Save() const
  if(KeptDay>0)S47J::Set(O,TEXT("keptDay"),KeptDay);
  if(Outcome!=EOutcome::None)S47J::Set(O,TEXT("outcomeRead"),bOutcomeRead);
  if(ReadDay>0)S47J::Set(O,TEXT("readDay"),ReadDay); // LOOP-R12A-20261117 (optional)
+ if(CreditsDay>0)S47J::Set(O,TEXT("creditsDay"),CreditsDay); // TOM-1127-23 (optional)
  if(LateBulletinDay>0)S47J::Set(O,TEXT("bulletin"),LateBulletinDay);
  if(LateThermosDay>0)S47J::Set(O,TEXT("thermosDay"),LateThermosDay);
  if(LatePostDay>0)S47J::Set(O,TEXT("postDay"),LatePostDay);
@@ -308,6 +376,10 @@ S47J::FObj FS47Predecessor::Save() const
  // LOOP-R4A-20261117 (optional: an older save has neither)
  if(Order.Kind>=0){auto W=S47J::New();S47J::Set(W,TEXT("week"),Order.Week);S47J::Set(W,TEXT("kind"),Order.Kind);S47J::Set(W,TEXT("base"),Order.Base);S47J::Set(W,TEXT("due"),Order.Due);S47J::Set(W,TEXT("done"),Order.bDone);S47J::Set(O,TEXT("order"),W);}
  if(OrdersDone>0)S47J::Set(O,TEXT("ordersKept"),OrdersDone);
+ if(DaleTaskOn()&&Asked.IsSet())S47J::Set(O,TEXT("daleAsk"),AskSave(Asked)); // N-29 (optional)
+ if(!S47Dread30::Live().Done.IsEmpty()||S47Dread30::Live().PlanNight>0)S47J::Set(O,TEXT("dread"),S47Dread30::Save()); // DREAD-LEDGER-20261202 (optional; kept as loaded with s47.dread.Ledger 0, so switching it on never repeats a variant)
+ if(const S47J::FObj Haunt=S47DreadHaunt::Save();Haunt.IsValid())S47J::Set(O,TEXT("haunt"),Haunt); // DREAD-SETS-20261202 (optional: only when there is something)
+ if(const S47J::FObj Route=S47UfoTropes::SaveRetrace();Route.IsValid())S47J::Set(O,TEXT("retrace"),Route); // RETRACE-20261205 (N-68; optional: only when there is something)
  return O;
 }
 bool FS47Predecessor::Live() const{return M&&M->Freeform&&(bTest||M->Freeform->RulesLive());}
@@ -346,6 +418,12 @@ void FS47Predecessor::Step(double Dt)
  // A save from before M7, once the post is loaded (critic round 5).
  if(bLegacyReprieve||bLegacyRead)SettleLegacy(F.TimesTaken(),F.Mail&&(F.Mail->Holds(TEXT("ward:assessment"))||F.Mail->Coming(TEXT("ward:assessment"))),F.Day());
  if(F.InTutorial())bSawTutorial=true;
+ // DALE-PLACES-20261124: what is going on where the player stands, looked at twice a second, kept for a moment after (JustOverS)
+ if((PlaceSample-=Dt)<=0&&S47DalePlaces::On())
+ {
+  PlaceSample=.5;FString PlaceId,PlaceKey;
+  if(S47DalePlaces::LiveNow(M,PlaceId,PlaceKey)){PlaceSeenId=PlaceId;PlaceSeenKey=PlaceKey;PlaceSeenClock=F.Clock();}
+ }
  BuildSaro();BuildLand();Bind();
  {
   // Placed once when built, and measured again only near the player, when there is ground there to measure.
@@ -369,9 +447,12 @@ void FS47Predecessor::Step(double Dt)
   return;
  }
  StepRing(Dt);
+ S47DreadEcho::Step(M,Dt,bRinging); // DREAD-VOICES-20261202 (FELT-0212 D): the wrong call on this phone, the walkie's echo
+ S47DreadHaunt::Step(M,Dt); // DREAD-SETS-20261202: the month's printer (nights 29-30), it waits where the player usually stands
  StepClosing();
  StepKept(Dt);
  StepAfterAssess(); // LOOP-R12A-20261117
+ StepRoom6(Dt); // ROOM6-FREEFORM-20261122 (A9): also while held, so the walk in and out of room 6 (its fades hold the world) is seen
  if(F.Held())return;
  StepNews(Dt);
  StepLate(Dt);
@@ -388,7 +469,7 @@ void FS47Predecessor::StepNews(double Dt)
  if(!Seen.Contains(Letter)&&!Tray.Contains(Letter)&&!InMailbox(Letter))Send(Letter,true);
  // LOOP-R3A-20261116: the new game's letter is short; how she assesses the station comes on its own sheet with the day's round (Monday,
  // the first day), never twice (read: Seen; waiting: the tray, the box or the carrier's bag)
- {const FString Rules=TEXT("rules");if(!bOlder&&!Seen.Contains(Rules)&&!Tray.Contains(Rules)&&!InMailbox(Rules)&&!(F.Mail&&F.Mail->Coming(TEXT("ward:")+Rules)))Send(Rules);}
+ {const FString Rules=TEXT("rules");const bool bRulesDue=Today>OpensDay;if(bRulesDue&&!bOlder&&!Seen.Contains(Rules)&&!Tray.Contains(Rules)&&!InMailbox(Rules)&&!(F.Mail&&F.Mail->Coming(TEXT("ward:")+Rules)))Send(Rules);}
  // Ward's office is shut from 21:00 to 08:00: her letter and her answers wait in the tray and are told the next morning.
  const bool bWardOpen=WardAvailable();
  // Not during the first shift, which clears its own messages at the end: told after it, wherever the letter lies (M7).
@@ -405,16 +486,21 @@ void FS47Predecessor::StepNews(double Dt)
  // A third stretch of lost time is answered before anything else that morning (M7).
  StepWarnings();
  if(Outcome==EOutcome::Gone)return;
+ StepEarlyRouting(); // CASES-WARD-20261124 (s47.ward.OriginalsEarly): ROUTING 7 at the turn into week three
  // The Monday sheet; after KEPT OPEN, a shorter one with nothing to win.
  const int32 Week=(Today-1)/7;
  if(bWardOpen&&Week>WeekNoted&&Today>=OpensDay&&(Outcome==EOutcome::None||KeptOpen()))
  {
   WeekNoted=Week;const FString Id=FString::Printf(TEXT("week-%d"),Week);
+  // CASE-HONEST-20261203 (s47.case.Honest): her answer to the field reports filed since the last note, before the count, so that what
+  // an agreeing one adds (inside the week's cap) is in the ledger below; empty with none, or with the switch at 0. In the kept-open note
+  // too. After her verdict (Outcome other than None, not kept open) there is no Monday note and no answer: her letter closed the month.
+  const FString Reports=F.HonestWardLine(Today);
   const FTally C=Count();
   const double Pace=double(C.Filed)/FMath::Max(1.,double(Today-OpensDay));
-  F.RecordEvidence(TEXT("ward-")+Id,KeptOpen()?X::KeptNote(Week,C.Filed,C.Dishes,C.Arrears,DateText(FiscalEndDay()),C.Taken,C.Arrears>=CarriedWarn?LeverWords(C):FString())
+  F.RecordEvidence(TEXT("ward-")+Id,KeptOpen()?X::KeptNote(Week,C.Filed,C.Dishes,C.Arrears,DateText(FiscalEndDay()),C.Taken,C.Arrears>=CarriedWarn?LeverWords(C):FString())+Reports
    :X::WeekNote(Week,C.Filed,C.Concluded,C.Dishes,C.Clean,C.Arrears,FMath::Max(0,AssessDay-Today),DateText(AssessDay),Points(C),PointsToStay,C.Taken,C.Land,Decide(C)==EOutcome::Stays,LeverWords(C),C.Reprieved,C.Field)
-    +MondayExtra(Week,C,Today));
+    +MondayExtra(Week,C,Today)+Reports+(KeptOpen()||!LedgerOn()?FString():LedgerText(C))); // CASES-WARD-20261124 (s47.ward.Ledger)
   // By post, with the next round (the flag says so), or in the tray where there is none.
   const bool bByPost=F.Mail&&F.Mail->Live();
   Send(Id);
@@ -468,15 +554,19 @@ void FS47Predecessor::StepNews(double Dt)
  // The CB lines about the carrier off the old grade and the white wagon on the flat (S47RadioTips.cpp, cb35 and cb36).
  if(F.Tips&&(F.Tips->Said().Contains(TEXT("cb35"))||F.Tips->Said().Contains(TEXT("cb36"))))Hear(WagonId);
  // Somebody who knows a little more than the rest telephones, once, when the player has gone far enough to be noticed.
- if(NoraState==0&&Known()>=5&&!bRinging)
+ if(NoraState==0&&Known()>=5&&!bRinging&&!S47DreadEcho::Ringing()) // DREAD-VOICES-20261202: never over the wrong call's ring
  {
   const double Hour=FMath::Fmod(F.Clock(),86400.)/3600.;
   if(Hour>=20&&Hour<23.5&&M->World&&M->World->Area==TEXT("saro")&&!M->World->bDriving&&!M->OneAtATime()&&F.Clock()>=NoraNext)
   {
    bRinging=true;RingLeft=45;NoraNext=F.Clock()+86400.;
-   if(M->Audio){FS47Sound O;O.Gain=.45f;O.bLoop=true;M->Audio->LoopSfx(RingKey,TEXT("phoneRing"),O);}
-   if(M->UI)M->UI->Toast(TEXT("The control room phone is ringing."),5);
-   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: the phone rings: %d known"),Known());
+   if(CVarS47PhoneRingEarshot.GetValueOnGameThread()<=0)
+   {
+    if(M->Audio){FS47Sound O;O.Gain=.45f;O.bLoop=true;M->Audio->LoopSfx(RingKey,TEXT("phoneRing"),O);}
+    if(M->UI)M->UI->Toast(TEXT("The control room phone is ringing."),5);
+   }
+   else{bRingHeard=bRingToasted=false;RingSound();} // TOMTEST-20261125: heard only in earshot of the phone
+   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: the phone rings: %d known%s"),Known(),CVarS47PhoneRingEarshot.GetValueOnGameThread()>0&&!bRingHeard?TEXT(" (out of earshot: unheard)"):TEXT(""));
   }
  }
  StepBench();
@@ -505,6 +595,8 @@ bool FS47Predecessor::Meets(const TCHAR* Needs) const
  // M7, weeks two to four: what has really gone on. The visitors' own flags (FS47Visitors::Has), somebody in Caliche gone from their
  // post, an assessment filed on any case, a case open, the array still half down, the last week before the assessment.
  if(Need.StartsWith(TEXT("visit:")))return F.Visitors&&F.Visitors->Has(Need.Mid(6));
+ // CASE-TOKENS-20261202: "access:nightwatch", a case's access while s47.case.Tokens acts on it
+ if(Need.StartsWith(TEXT("access:")))return S47CaseTokens::Live(F,TEXT("access.")+Need.Mid(7));
  if(Need==TEXT("town:away"))return !LateAway().IsEmpty();
  if(Need==TEXT("filed:case")){for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const auto* K=F.CaseFile().Get(Line);K&&K->bConcluded)return true;return false;}
  // "case:6": open and not yet filed; "case:6+minute_chart": and that trace kept.
@@ -515,6 +607,19 @@ bool FS47Predecessor::Meets(const TCHAR* Needs) const
  // D46-20261110 (D46-3): the first night's array found turned (its field record), said on the second or third day and not after.
  if(Need==TEXT("turned1"))return F.HasFinding(FS47Happenings::FirstTurnKey)&&F.Day()>=2&&F.Day()<=3;
  if(Need==TEXT("assess7"))return Outcome==EOutcome::None&&AssessDay-F.Day()<=7&&AssessDay-F.Day()>3;
+ // ROOM6-FREEFORM-20261122 (A9): the shop man has Reyes's key for the player, the morning after night 21 (s47.motel.Room6)
+ if(Need==TEXT("r6:due"))return Room6KeyDue(Room6On(),F.Day(),HasRoom6Key());
+ // STORY-REST-20261201 (T4, s47.story.Rest1201): Dr. Ward's MERIDIAN topics, each once its trace is in hand (FS47SaroKnows Met):
+ // the contract's carbon, her office's telex about a night not sent, all eight threads (or Reyes's page behind April's file).
+ if(Need.StartsWith(TEXT("meridian:")))
+ {
+  if(!Rest1201On()||!F.SaroKnows)return false;
+  using SK=FS47SaroKnows;const SK::FState& St=F.SaroKnows->State();
+  if(Need==TEXT("meridian:contract"))return SK::Met(St,SK::EClue::Contract);
+  if(Need==TEXT("meridian:ahead"))return SK::Met(St,SK::EClue::WardAhead);
+  if(Need==TEXT("meridian:all"))return St.ReyesDay>0||SK::MetCount(St)>=int32(SK::EClue::Count);
+  return false;
+ }
  return Seen.Contains(Need);
 }
 const S47PredecessorText::FBark* FS47Predecessor::NextBark(bool bSecondToday) const
@@ -587,7 +692,7 @@ void FS47Predecessor::SayBark(const FString& Id)
  if(!M||!M->FieldRadio||!M->Freeform)return;
  const X::FBark* B=nullptr;for(const X::FBark& Each:X::Barks())if(Id==Each.Id)B=&Each;
  // Already on the slip by the phone, or no longer his to say: a word of his own instead.
- FString Line=B&&!Seen.Contains(FString(TEXT("bark_"))+B->Id)?FString(B->Line):X::WalkieLine(TEXT("evening"));
+ FString Line=B&&!Seen.Contains(FString(TEXT("bark_"))+B->Id)?FString(B->Line):X::WalkieLine(*NoAmber(TEXT("evening"),DaleLastOrdinary));
  if(bDaleMissed)Line=X::WalkieLine(TEXT("finally"))+TEXT(" ")+Line;
  const bool bHello=B&&FCString::Strcmp(B->Id,TEXT("hello"))==0&&!Seen.Contains(TEXT("bark_hello")); // D45-20261110
  if(!M->FieldRadio->Message(FString(TEXT("DALE: "))+Line))return;
@@ -610,7 +715,9 @@ void FS47Predecessor::MissedHail()
  {
   DaleDay=F.Day();
   // His line goes on the slip by the phone (UsePhone): the control room phone rings once, short, for whoever is in the building (M7).
-  if(!bRinging&&M->Audio&&M->World&&M->World->Area==TEXT("saro")&&!M->World->bDriving)M->Audio->Sfx(TEXT("phoneRing"),FS47Sound{.Gain=.3f});
+  // (TOMTEST-20261125: only in earshot of the phone, and from it; s47.phone.RingEarshot)
+  FVector PhoneAt;
+  if(!bRinging&&M->Audio&&PhoneHeard(M,PhoneAt)){S47DreadEcho::Yield(M);FS47Sound O;O.Gain=.3f;if(!PhoneAt.IsZero())O.At=PhoneAt;M->Audio->Sfx(TEXT("phoneRing"),O);}
  }
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale's hail went unanswered (%d today)"),DaleMisses);
 }
@@ -621,6 +728,8 @@ const TCHAR* FS47Predecessor::DaleReply(const FDaleCall& C)
  if((HourNow>=3.5&&HourNow<7.5)||(HourNow>=17.&&HourNow<18.))return nullptr;
  if(C.Answered>=4)return nullptr;
  if(C.Answered==3)return TEXT("enough");
+ // DALEHINT-20261117: called from where he sent the player, his word for it (once: the caller clears bAtAsk once it is said).
+ if(C.bAtAsk&&!C.bDriving)return TEXT("ask");
  if(C.SinceLast<20*60.)return TEXT("again");
  if(C.bMissed)return TEXT("missed");
  if(C.bDriving)return TEXT("driving");
@@ -647,6 +756,13 @@ FString FS47Predecessor::AnswerWalkie()
  C.bFarOut=!C.bInside&&!C.bDriving&&M->Web&&M->Web->Area()!=TEXT("saro");
  C.bMissed=bDaleMissed;C.bLostTime=F.TimesTaken()>DaleHoursTold;C.bArrayDown=F.AvailableDishCount()<24;
  C.SinceLast=ClockNow-DaleLastClock;C.Answered=DaleAnswered;
+ // DALEHINT-20261117: at the place of what he last sent the player to check, with a word of his written for it.
+ const FString AskWords=X::AskLine(Asked.Kind,Asked.Place,Asked.Region,int32(GetTypeHash(Asked.Kind+Asked.Place)%7u)+Today);
+ {
+  double RoadX=0,RoadZ=0;
+  C.bAtAsk=!AskWords.IsEmpty()&&AskHolds(Asked,ClockNow)&&M->Player&&M->Web&&S47OpenLand::RoadOf(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,RoadX,RoadZ)
+   &&AtAsk(Asked,ClockNow,FVector2D(RoadX,RoadZ));
+ }
  // LOOP-R4C: on the big night's night, from three quarters of an hour before it, nobody comes back (FS47Happenings::DaleHushedForBig).
  if(F.Happenings&&F.Happenings->DaleHushedForBig())
  {
@@ -659,8 +775,58 @@ FString FS47Predecessor::AnswerWalkie()
   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale does not answer the walkie at %.1f h (%d today)"),C.Hour,DaleAnswered);
   return FString();
  }
+ // WALKIE-NOISE-20261124 and DALE-ORBHINT-20261124: one word of his own in place of anything but "enough" and his word at a place he
+ // sent the player to, at most one a call: first that the set carried out there tonight, else the lights just seen.
+ if(FCString::Strcmp(Id,TEXT("enough"))!=0&&FCString::Strcmp(Id,TEXT("ask"))!=0&&!F.InTutorial())
+ {
+  const int32 NightNow=FS47FreeformSession::NightOf(ClockNow);
+  const uint32 Roll=uint32(Today)*2654435761u+uint32(DaleAnswered)*7919u+uint32(Lights.Sighting)*31u+uint32(NightNow);
+  if(bNoiseOwed&&NoiseNight!=NightNow)bNoiseOwed=false;
+  if(bNoiseOwed&&S47WalkieNoise::On())
+  {
+   bNoiseOwed=false;NoiseLast=S47WalkieNoise::PickDale(NoiseLast,Roll);
+   ++DaleAnswered;DaleLastClock=ClockNow;
+   const TCHAR* Line=S47WalkieNoise::DaleIds()[NoiseLast];
+   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale heard the set break up out there tonight: %s (in place of %s)"),Line,Id);
+   return FString(TEXT("DALE: "))+X::WalkieLine(Line);
+  }
+  // DALE-PLACES-20261124: what is going on where the player stands now, or was a moment ago: once an event
+  if(S47DalePlaces::On())
+  {
+   if(PlaceNight!=NightNow){PlaceNight=NightNow;PlaceLinesTonight.Reset();}
+   FString PlaceId,PlaceKey;
+   if(!S47DalePlaces::LiveNow(M,PlaceId,PlaceKey)&&ClockNow-PlaceSeenClock<=S47DalePlaces::JustOverS&&ClockNow>=PlaceSeenClock){PlaceId=PlaceSeenId;PlaceKey=PlaceSeenKey;}
+   if(!PlaceId.IsEmpty()&&!PlaceKeysSaid.Contains(PlaceKey))
+   {
+    const FString Line=S47DalePlaces::Pick(PlaceId,PlaceLastLine,PlaceLinesTonight,Roll);
+    if(!Line.IsEmpty())
+    {
+     PlaceKeysSaid.Add(PlaceKey);PlaceLinesTonight.Add(Line);PlaceLastLine=Line;
+     ++DaleAnswered;DaleLastClock=ClockNow;
+     S47DalePlaces::EBucket B;const TCHAR* Sp=nullptr;S47DalePlaces::Of(PlaceId,B,Sp);
+     UE_LOG(LogTemp,Display,TEXT("S47: predecessor: called where %s is going on (%s%s%s): Dale's word %s (in place of %s)"),*PlaceId,S47DalePlaces::BucketName(B),Sp?TEXT(", "):TEXT(""),Sp?Sp:TEXT(""),*Line,Id);
+     return FString(TEXT("DALE: "))+X::WalkieLine(*Line);
+    }
+   }
+  }
+  if(S47DaleLights::On())
+   if(const TCHAR* Line=S47DaleLights::Take(Lights,ClockNow,NightNow,!Seen.Contains(TEXT("dale_lights_first")),Roll))
+   {
+    ++DaleAnswered;DaleLastClock=ClockNow;
+    if(FCString::Strcmp(Line,TEXT("lights_first"))==0){Seen.Add(TEXT("dale_lights_first"));M->RequestAutosave();}
+    UE_LOG(LogTemp,Display,TEXT("S47: predecessor: called %.0f game min after the low lights were seen%s: Dale's word %s (in place of %s), %d tonight"),(ClockNow-Lights.SeenClock)/60.,Lights.bAway?TEXT(" away on the land"):TEXT(""),Line,Id,Lights.Tonight);
+    return FString(TEXT("DALE: "))+X::WalkieLine(Line);
+   }
+ }
  ++DaleAnswered;DaleLastClock=ClockNow;
  // A line of his that is due he says now, in place of the grumble: he was going to call anyway. Not to a call he has had enough of.
+ if(FCString::Strcmp(Id,TEXT("ask"))==0)
+ {
+  // Had once: a second call from the same place gets his grumble.
+  Asked.bSaid=true;bDaleMissed=false;DaleMisses=0;
+  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: called from the place he sent the player to (%s at %s): Dale's word for it"),*Asked.Kind,*Asked.Place);
+  return FString(TEXT("DALE: "))+AskWords;
+ }
  const X::FBark* Due=FCString::Strcmp(Id,TEXT("again"))!=0&&FCString::Strcmp(Id,TEXT("enough"))!=0&&DaleDay!=Today&&!F.InTutorial()?NextBark():nullptr;
  if(Due)
  {
@@ -672,8 +838,104 @@ FString FS47Predecessor::AnswerWalkie()
  }
  if(FCString::Strcmp(Id,TEXT("missed"))==0){bDaleMissed=false;DaleMisses=0;}
  if(FCString::Strcmp(Id,TEXT("hours"))==0)DaleHoursTold=F.TimesTaken();
- UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale answers the walkie: %s at %.1f h"),Id,C.Hour);
- return FString(TEXT("DALE: "))+X::WalkieLine(Id);
+ // DALE-PLACES-20261124: never the same words twice running where he has others (Tom, d201: "Antennas down..." twice)
+ // STORY-REST-20261201 (TEKST_KRITIKK 8, s47.story.Rest1201): never his recorded "The amber is normal" (ARRAY says otherwise)
+ const FString Said=NoAmber(S47DalePlaces::On()?S47DalePlaces::Variant(Id,DaleLastOrdinary,uint32(Today)*31u+uint32(DaleAnswered)*7u):FString(Id),DaleLastOrdinary);
+ DaleLastOrdinary=Said;
+ UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale answers the walkie: %s at %.1f h"),*Said,C.Hour);
+ return FString(TEXT("DALE: "))+X::WalkieLine(*Said);
+}
+// DALEHINT-20261117: what he last sent the player to check (S47Predecessor.h FDaleAsk).
+FS47Predecessor::FDaleAsk FS47Predecessor::AskAt(const US47Main* InMain,const TCHAR* Kind,const FString& PlaceId,bool bAt,double SiteX,double SiteZ,double Radius)
+{
+ FDaleAsk A;
+ // The flat-top rock is the late mission's ground: not a word about it.
+ if(!Kind||!*Kind||PlaceId==TEXT("saucer_rock"))return A;
+ const FS47EventPlace* P=InMain&&InMain->Freeform&&InMain->Freeform->EventPlaces?InMain->Freeform->EventPlaces->Find(PlaceId):nullptr;
+ if(!P&&!bAt)return A;
+ A.Kind=Kind;A.Place=PlaceId;A.Region=P?P->Region:FString();
+ A.X=bAt?SiteX:P->X;A.Z=bAt?SiteZ:P->Z;
+ A.Radius=Radius>0?Radius:FMath::Max(45.,(P?P->Radius:12.)+30.);
+ return A;
+}
+double FS47Predecessor::NoonAfter(double Clock)
+{
+ return (FMath::FloorToDouble((Clock-8*3600.)/86400.)+1)*86400.+12*3600.;
+}
+// N-29: his task in a save, and back (dropped once its noon has passed at the clock loaded; a clock below 0: not known, kept)
+S47J::FObj FS47Predecessor::AskSave(const FDaleAsk& A)
+{
+ auto O=S47J::New();
+ S47J::Set(O,TEXT("kind"),A.Kind);S47J::Set(O,TEXT("place"),A.Place);if(!A.Region.IsEmpty())S47J::Set(O,TEXT("region"),A.Region);
+ if(!A.Title.IsEmpty())S47J::Set(O,TEXT("title"),A.Title);
+ if(A.bFieldLead)S47J::Set(O,TEXT("fieldLead"),true);
+ S47J::Set(O,TEXT("x"),A.X);S47J::Set(O,TEXT("z"),A.Z);S47J::Set(O,TEXT("radius"),A.Radius);S47J::Set(O,TEXT("until"),A.Until);
+ if(A.DueBy>0)S47J::Set(O,TEXT("dueBy"),A.DueBy);
+ if(A.bSaid)S47J::Set(O,TEXT("said"),true);if(A.bReached)S47J::Set(O,TEXT("reached"),true);if(A.bLapsed)S47J::Set(O,TEXT("lapsed"),true);
+ return O;
+}
+bool FS47Predecessor::AskLoad(const S47J::FObj& O,double Clock,FDaleAsk& Out)
+{
+ if(!O.IsValid())return false;
+ FDaleAsk A;
+ A.Kind=S47J::Str(O,TEXT("kind"));A.Place=S47J::Str(O,TEXT("place"));A.Region=S47J::Str(O,TEXT("region"));
+ A.Title=S47J::Str(O,TEXT("title")).Left(120);A.bFieldLead=S47J::Bool(O,TEXT("fieldLead"));
+ A.X=S47J::Num(O,TEXT("x"));A.Z=S47J::Num(O,TEXT("z"));A.Radius=S47J::Num(O,TEXT("radius"),45);A.Until=S47J::Num(O,TEXT("until"));A.DueBy=S47J::Num(O,TEXT("dueBy"));
+ A.bSaid=S47J::Bool(O,TEXT("said"));A.bReached=S47J::Bool(O,TEXT("reached"));A.bLapsed=S47J::Bool(O,TEXT("lapsed"));
+ if(!A.IsSet()||A.Place.IsEmpty()||!FMath::IsFinite(A.X)||!FMath::IsFinite(A.Z)||!FMath::IsFinite(A.Radius)||A.Radius<=0||!FMath::IsFinite(A.Until)||A.Until<=0||!FMath::IsFinite(A.DueBy))return false;
+ if(FMath::IsFinite(Clock)&&Clock>=0&&Clock>=A.Until)
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale's task %s at %s was past its time at the load (until clock %.0f, clock %.0f): dropped"),*A.Kind,*A.Place,A.Until,Clock);
+  return false;
+ }
+ Out=A;return true;
+}
+bool FS47Predecessor::AskHolds(const FDaleAsk& A,double Clock){return A.IsSet()&&!A.bSaid&&FMath::IsFinite(Clock)&&Clock<A.Until;}
+bool FS47Predecessor::AtAsk(const FDaleAsk& A,double Clock,const FVector2D& Player)
+{
+ return AskHolds(A,Clock)&&FVector2D::Distance(Player,FVector2D(A.X,A.Z))<=A.Radius;
+}
+bool FS47Predecessor::NoteAsk(US47Main* InMain,const FDaleAsk& A)
+{
+ if(!A.IsSet()||!InMain||!InMain->IsFreeform()||!InMain->Freeform)return false;
+ FS47Predecessor* D=InMain->Freeform->Predecessor.Get();
+ if(!D||!D->Live()||D->bLeft)return false;
+ if((A.bFieldLead||D->Asked.bFieldLead)&&D->TaskOpen(InMain->Freeform->Clock()))return false;
+ D->Asked=A;D->Asked.bSaid=false;D->Asked.Until=NoonAfter(InMain->Freeform->Clock());
+ D->Asked.bReached=D->Asked.bLapsed=false;D->Asked.DueBy=S47EventsWait::On()?S47EventsWait::TaskDueBy(InMain->Freeform->Clock()):0; // EVENTS-WAIT-20261127
+ UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale sent the player to check %s at %s (%.0f %.0f, %.0f m), until clock %.0f"),*A.Kind,*A.Place,A.X,A.Z,A.Radius,D->Asked.Until);
+ S47NightShape::Drawn(InMain->Freeform->Clock(),FString::Printf(TEXT("Dale's task %s at %s"),*A.Kind,*A.Place)); // NIGHT-SHAPE-20261203: the Journey
+ return true;
+}
+TFunction<void()> FS47Predecessor::WillAsk(US47Main* InMain,const FDaleAsk& A,TFunction<void()> Then)
+{
+ if(!A.IsSet())return Then;
+ const TWeakObjectPtr<US47Main> Weak(InMain);
+ return [Weak,A,Then]{if(Weak.IsValid())NoteAsk(Weak.Get(),A);if(Then)Then();};
+}
+// EVENTS-WAIT-20261127 (S47EventsWait.h): Dale's last task, out or not.
+bool FS47Predecessor::TaskOpenAt(const FDaleAsk& A,double Clock)
+{
+ return A.IsSet()&&!A.bSaid&&!A.bReached&&!A.bLapsed&&FMath::IsFinite(Clock)&&Clock<(A.DueBy>0?A.DueBy:A.Until);
+}
+bool FS47Predecessor::TaskOpen(double Clock)
+{
+ if(!Asked.IsSet()||Asked.bSaid||Asked.bReached||Asked.bLapsed)return false;
+ if(!TaskOpenAt(Asked,Clock))
+ {
+  Asked.bLapsed=true;
+  UE_LOG(LogTemp,Display,TEXT("S47: events wait: Dale's task %s at %s lapsed unreached (90 game minutes or dawn) (clock %.0f)"),*Asked.Kind,*Asked.Place,Clock);
+  return false;
+ }
+ double RoadX=0,RoadZ=0;
+ if(M&&M->Player&&M->Web&&S47OpenLand::RoadOf(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,RoadX,RoadZ)&&FVector2D::Distance(FVector2D(RoadX,RoadZ),FVector2D(Asked.X,Asked.Z))<=Asked.Radius)
+ {
+  Asked.bReached=true;
+  {const FVector2D Place(Asked.X,Asked.Z);S47NightShape::Arrived(S47NightTally::NightOfClock(Clock),Clock,FString::Printf(TEXT("Dale's task %s at %s"),*Asked.Kind,*Asked.Place),&Place);} // NIGHT-SHAPE-20261203
+  UE_LOG(LogTemp,Display,TEXT("S47: events wait: the player reached Dale's task %s at %s (clock %.0f): the next call-through may come"),*Asked.Kind,*Asked.Place,Clock);
+  return false;
+ }
+ return true;
 }
 FString FS47Predecessor::RelayLine(const FString& Tip) const
 {
@@ -696,6 +958,12 @@ FString FS47Predecessor::ServiceBand()
  if(bFirst)Hear(WagonId);
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: wagon 23's carrier on the walkie's service band, %.0f m, to the %s%s"),CarrierDist,Ways[Way],bFirst?TEXT(", first time"):TEXT(""));
  return FString::Printf(TEXT("An open carrier on the service band, nobody on it. Strongest toward the %s.%s"),Ways[Way],bFirst?TEXT(" Somebody's set, keyed open and left."):TEXT(""));
+}
+bool FS47Predecessor::WagonOpenAt(double& OutX,double& OutZ) const
+{
+ if(!Live()||!RadioOn()||bLeft||!(Seen.Contains(WagonId)||HeardOf.Contains(WagonId)))return false;
+ OutX=WagonSpot.Parts.IsEmpty()?WagonX:WagonSpot.X;OutZ=WagonSpot.Parts.IsEmpty()?WagonZ:WagonSpot.Z;
+ return true;
 }
 void FS47Predecessor::StepWarnings()
 {
@@ -800,7 +1068,8 @@ FString FS47Predecessor::LeverWords(const FTally& C) const
 {
  // EVIDENCE-DOSSIER-20261113: and one line once a file of the unknown has reached MARKS (X::Apart; it changes no point of hers in slice 1).
  return X::Levers(C.Logs>=LogsForPoint,C.Tapes>=2,FS47WardReport::PointsFor(C.Trust),C.Photos>=3,C.Guessed,C.Arrears,FS47FreeformSession::ArrearsCap)
-  +X::Apart(M&&M->Freeform?M->Freeform->Unknowns.AtMarks():0)+X::Archived(C.Archived); // slice 3: and the files filed, when they count
+  +X::Apart(M&&M->Freeform?M->Freeform->Unknowns.AtMarks():0,M&&M->Freeform&&!M->Freeform->Unknowns.Beside().IsEmpty())+X::Archived(C.Archived) // slice 3: and the files filed, when they count
+  +(Rest1201On()?X::ReyesCounted(C.bWagon,C.bBook,false):FString()); // STORY-REST-20261201 (T3): what was found of Reyes, and that it counts
 }
 void FS47Predecessor::Close()
 {
@@ -824,7 +1093,21 @@ void FS47Predecessor::StepRing(double Dt)
 {
  if(!bRinging)return;
  RingLeft-=Dt;
- if(RingLeft<=0){bRinging=false;if(M->Audio)M->Audio->Stop(RingKey,.1f);UE_LOG(LogTemp,Display,TEXT("S47: predecessor: nobody answered; it will ring another night"));}
+ if(RingLeft<=0){bRinging=false;bRingHeard=false;if(M->Audio)M->Audio->Stop(RingKey,.1f);UE_LOG(LogTemp,Display,TEXT("S47: predecessor: nobody answered; it will ring another night"));return;}
+ if(CVarS47PhoneRingEarshot.GetValueOnGameThread()>0)RingSound();
+}
+void FS47Predecessor::RingSound()
+{
+ // TOMTEST-20261125: the loop from the phone while the player is in earshot of it (walking in on a ring: it is heard then, and said
+ // once); out of it again, the loop fades and the phone rings on unheard
+ if(!M)return;
+ FVector At;
+ const bool bHear=bRinging&&PhoneHeard(M,At,bRingHeard);
+ if(bHear==bRingHeard)return;
+ bRingHeard=bHear;
+ if(!bHear){if(M->Audio)M->Audio->Stop(RingKey,.4f);return;}
+ if(M->Audio){FS47Sound O;O.Gain=.45f;O.bLoop=true;if(!At.IsZero())O.At=At;M->Audio->LoopSfx(RingKey,TEXT("phoneRing"),O);}
+ if(!bRingToasted&&M->UI){bRingToasted=true;M->UI->Toast(TEXT("The control room phone is ringing."),5);}
 }
 void FS47Predecessor::Decided()
 {
@@ -842,8 +1125,11 @@ void FS47Predecessor::Decided()
  {
   if(Step==TEXT("call"))
   {
-   const bool bRings=AssessRings(M->World&&M->World->Area==TEXT("saro"),M->World&&M->World->bDriving,bRinging);
-   if(bRings&&M->Audio){FS47Sound O;O.Gain=.4f;M->Audio->Sfx(TEXT("phoneRing"),O);}
+   // (TOMTEST-20261125: "at the station" is in earshot of the phone, s47.phone.RingEarshot; the ring from the phone)
+   FVector PhoneAt;
+   const bool bHeard=PhoneHeard(M,PhoneAt);
+   const bool bRings=AssessRings(CVarS47PhoneRingEarshot.GetValueOnGameThread()>0?bHeard:M->World&&M->World->Area==TEXT("saro"),M->World&&M->World->bDriving,bRinging);
+   if(bRings&&M->Audio){S47DreadEcho::Yield(M);FS47Sound O;O.Gain=.4f;if(!PhoneAt.IsZero())O.At=PhoneAt;M->Audio->Sfx(TEXT("phoneRing"),O);}
    if(M->UI)M->UI->Toast(AssessNotice(bRings,bByPost),8);
    UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dr. Ward %s about the assessment, day %d"),bRings?TEXT("rings"):TEXT("leaves word at SARO"),F.Day());
   }
@@ -871,7 +1157,57 @@ FString FS47Predecessor::LetterText() const
  const FString Line=FString::Printf(TEXT("%s %d, 1986"),LongMonths[Dated.GetMonth()-1],Dated.GetDay());
  return X::Letter(bOlder,Line,DateText(AssessDay));
 }
+// ---------- N-75 (ward.YouOnFile burned in): the operator on file, in Ward's letter and ROUTING 7's telex ----------
+int32 FS47Predecessor::YouStageInt(){return static_cast<int32>(S47UfoTropes::YouStageNow());}
+int32 FS47Predecessor::YouNights(const FS47NightLog& Log)
+{
+ int32 N=0;
+ for(const FS47NightLog::FSheet& Sh:Log.Sheets())
+  if(Sh.Sent>=0&&Sh.Facts.ContainsByPredicate([](const FS47NightLog::FLine& L){return L.Part==FS47NightLog::EPart::Seen&&FS47NightLog::SelfLine(L.Text);}))++N;
+ return N;
+}
+FString FS47Predecessor::YouLetter(int32 Nights){return YouParagraph(Nights,YouStageInt());}
+FString FS47Predecessor::YouParagraph(int32 Nights,int32 Stage)
+{
+ if(Nights<=0)return FString();
+ const int32 Shown=Nights==47?48:Nights;
+ if(Stage>=3)return FString::Printf(TEXT("Your night sheets have you on them as a sighting on %d nights. Somebody at SARO keeps a file on the night operator, typed the way you type yours. I did not ask for it, and I am not counting it."),Shown);
+ return FString::Printf(TEXT("Your night sheets put a light on the land on %d nights. I take it the light was yours. I have not asked what was watching it."),Shown);
+}
+FString FS47Predecessor::RoutingYou(int32 Stage,EOutcome O,int32 Num)
+{
+ if(Stage<=0)return FString();
+ if(Stage<3)return FString::FromInt(Num)+TEXT(". THE NIGHT OPERATOR'S FILE IS INCOMPLETE. IT IS KEPT OPEN.\n");
+ return FString::FromInt(Num)+FString(TEXT(". THE NIGHT OPERATOR IS ON FILE HERE AS A SOURCE. COPY 2 OF THE FILE CAME WITH THE NIGHT FILES. "))
+  +(O==EOutcome::Stays?TEXT("THE OPERATOR IS COLLECTED AS BEFORE.\n"):TEXT("WHAT IS NOT BOXED IS COLLECTED ALSO.\n"));
+}
+FString FS47Predecessor::YouNote(US47Main* Main)
+{
+ const int32 Nights=Main&&Main->Freeform&&Main->Freeform->NightLog?YouNights(*Main->Freeform->NightLog):0,Stage=YouStageInt();
+ const FString P=YouParagraph(Nights,Stage),T=RoutingYou(Stage,EOutcome::Stays,7).TrimEnd();
+ UE_LOG(LogTemp,Display,TEXT("S47: ward: the operator on file (stage %d, %d sheets with a light): letter \"%s\" telex \"%s\""),Stage,Nights,*P,*T);
+ return FString::Printf(TEXT("stage %d, %d sheets: %s / %s"),Stage,Nights,P.IsEmpty()?TEXT("no letter paragraph"):*P,T.IsEmpty()?TEXT("no point 7"):*T);
+}
 FString FS47Predecessor::OutcomeLetter(EOutcome O) const
+{
+ // CASES-WARD-20261124 (s47.ward.OriginalsEarly): after the telex of week three she says what went up and what was kept, before her name
+ FString Letter=OutcomeLetterBody(O);
+ if(O!=EOutcome::None&&O!=EOutcome::Gone&&EarlyRouted()&&!Letter.IsEmpty())
+ {
+  const FTally C=Count();const FString Said=OriginalsSaid(C.OddSent,C.Kept,false);
+  const int32 Sign=Letter.Find(TEXT("\n\nWard"),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
+  if(!Said.IsEmpty())Letter=Sign>=0?Letter.Left(Sign)+TEXT("\n\n")+Said+Letter.Mid(Sign):Letter+TEXT("\n\n")+Said;
+ }
+ // N-75 (s47.ward.YouOnFile): one more paragraph before her name, from the night sheets she has had and the stage of the operator's file
+ if(O!=EOutcome::None&&O!=EOutcome::Gone&&!Letter.IsEmpty())
+ {
+  const FString You=M&&M->Freeform&&M->Freeform->NightLog?YouLetter(YouNights(*M->Freeform->NightLog)):FString();
+  const int32 Sign=Letter.Find(TEXT("\n\nWard"),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
+  if(!You.IsEmpty())Letter=Sign>=0?Letter.Left(Sign)+TEXT("\n\n")+You+Letter.Mid(Sign):Letter+TEXT("\n\n")+You;
+ }
+ return Letter;
+}
+FString FS47Predecessor::OutcomeLetterBody(EOutcome O) const
 {
  const FTally C=Count();
  const FString Dated=DateText(M&&M->Freeform?M->Freeform->Day():AssessDay);
@@ -880,8 +1216,9 @@ FString FS47Predecessor::OutcomeLetter(EOutcome O) const
  {
   case EOutcome::Stays:return X::Stays(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,C.Known>=KnownEnough,X::Followed(Found(WagonId),Found(TEXT("talk_deputy_ortiz")),bPayReturned,LateThermosDay>0,Found(TEXT("talk_deputy_book"))));
   case EOutcome::KnowsEnough:return X::KnowsEnough(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,CloseOn);
-  case EOutcome::ClosedOriginals:return X::ClosedOriginals(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,C.Originals,C.Photos,CloseOn);
-  case EOutcome::ClosedNothing:return X::ClosedNothing(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,CloseOn);
+  // STORY-REST-20261201 (T3, s47.story.Rest1201): closed, she still says that what was found of Reyes counted
+  case EOutcome::ClosedOriginals:return X::BeforeSign(X::ClosedOriginals(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,C.Originals+C.Kept,C.Photos,CloseOn),Rest1201On()?X::ReyesCounted(C.bWagon,C.bBook,true):FString());
+  case EOutcome::ClosedNothing:return X::BeforeSign(X::ClosedNothing(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,CloseOn),Rest1201On()?X::ReyesCounted(C.bWagon,C.bBook,true):FString());
   case EOutcome::Gone:return X::NextOperator(DateText((M&&M->Freeform?M->Freeform->Day():AssessDay)+3),Dated,C.Originals,C.Photos,C.Filed);
   default:return FString();
  }
@@ -889,7 +1226,7 @@ FString FS47Predecessor::OutcomeLetter(EOutcome O) const
 FS47Doc FS47Predecessor::MakeDoc(const FString& Id) const
 {
  FS47Doc D;D.Id=TEXT("reyes_")+Id;D.Kind=TEXT("typed");D.Stamp=TEXT("SARO / DUTY OFFICER");
- if(Id==TEXT("letter")){D.Title=TEXT("Letter from Dr. Ward");D.Page=LetterText();}
+ if(Id==TEXT("letter")){D.Title=TEXT("Letter from Dr. Ward");D.Page=LetterText();D.Page.ReplaceInline(TEXT("in Monday's post"),TEXT("in tomorrow's post"));}
  else if(Id==TEXT("rules")){D.Title=TEXT("Dr. Ward, how SARO is assessed");D.Page=X::RulesSheet(DateText(OpensDay),DateText(AssessDay));} // LOOP-R3A-20261116
  else if(Id.StartsWith(TEXT("week-"))&&M&&M->Freeform){D.Title=FString::Printf(TEXT("Dr. Ward, %s"),*Id.Replace(TEXT("week-"),TEXT("week ")));D.Page=M->Freeform->FindingText(TEXT("ward-")+Id);}
  else if(Id==TEXT("assessment")&&M&&M->Freeform){D.Title=TEXT("Dr. Ward's assessment");D.Page=M->Freeform->FindingText(AssessKey());}
@@ -1059,7 +1396,9 @@ FString FS47Predecessor::MissingWords(const FTally& C)
 FString FS47Predecessor::StandingText(int32 Day,const FTally& C)
 {
  const FString Missing=MissingWords(C);
- return FString::Printf(TEXT("DR. WARD / DAY %d: %d OF %d. %s"),Day,Points(C),PointsToStay,Missing.IsEmpty()?TEXT("NOTHING MISSING."):*(TEXT("MISSING: ")+Missing.ToUpper()+TEXT(".")));
+ // STANDING-20261124: with s47.econ.EvidenceStanding the word of her Monday ledger as well ("4 OF 6, THE RECORD FAIR.")
+ const FString Word=FS47FreeformSession::EvidenceStanding()?FString(TEXT(", THE RECORD "))+FString(PointsWord(Points(C))).ToUpper():FString();
+ return FString::Printf(TEXT("DR. WARD / DAY %d: %d OF %d%s. %s"),Day,Points(C),PointsToStay,*Word,Missing.IsEmpty()?TEXT("NOTHING MISSING."):*(TEXT("MISSING: ")+Missing.ToUpper()+TEXT(".")));
 }
 FString FS47Predecessor::StandingLine() const
 {
@@ -1139,6 +1478,7 @@ bool FS47Predecessor::WardAvailable() const{return !M||!M->Freeform||WardHours(M
 bool FS47Predecessor::UsePhone()
 {
  if(!Live()||!M||!M->UI)return false;
+ if(S47DreadEcho::AnswerPhone(M))return true; // DREAD-VOICES-20261202: the wrong call picked up
  if(bRinging)
  {
   bRinging=false;NoraState=1;if(M->Audio)M->Audio->Stop(RingKey,.05f);
@@ -1182,9 +1522,19 @@ bool FS47Predecessor::UsePhone()
 }
 
 // ---------- people ----------
+bool FS47Predecessor::TalkAbroad(const FString& Who,const FString& Narration)
+{
+ if(!M||!M->UI)return false;
+ if(M->Freeform&&M->Freeform->Townsfolk&&M->Freeform->Townsfolk->ShowAway(Who))return true;
+ if(!X::Person(Who))return false;
+ Abroad=Narration;
+ ShowTalk(Who,FString());
+ return true;
+}
 bool FS47Predecessor::Talk(const FString& Who)
 {
  if(!M||!M->UI)return false;
+ Abroad.Reset();
  // Gone from their post (TOWNSFOLK-20261108): the empty place, and what the others say.
  if(M->Freeform&&M->Freeform->Townsfolk&&M->Freeform->Townsfolk->ShowAway(Who))return true;
  if(!X::Person(Who))
@@ -1200,27 +1550,37 @@ void FS47Predecessor::ShowTalk(const FString& Who,const FString& TopicId)
 {
  const X::FPerson* P=X::Person(Who);if(!P||!M||!M->UI||!M->Freeform)return;
  TArray<S47Kit::FW> Rows;
+ // NPC-PANEL-V2-20261124 (s47.ui.NpcPanelV2): the same lines for the lower-third band: narration apart from what is said
+ const FString Speaker=S47NpcPanel::SpeakerOf(P->Title);
+ TArray<S47NpcPanel::FLine> Model;
  // DALE-WIRE-20261109: what Dale says on this page, in order, for his takes on the line.
  const bool bDaleLine=Who==TEXT("dale");
  TArray<FString> DaleSays;
- const auto Say=[&Rows,&DaleSays,bDaleLine](const X::FSay& L)
+ const auto Say=[&Rows,&Model,&DaleSays,bDaleLine](const X::FSay& L)
  {
   const FString Line(L.Line);
-  if(FCString::Strlen(L.Who)==0)Rows.Add(Para(Line,860.f,true));
-  else Rows.Add(Para(FString(L.Who)+TEXT(": ")+Line,860.f));
+  if(FCString::Strlen(L.Who)==0){Rows.Add(Para(Line,860.f,true));Model.Add({FString(),Line,false});}
+  else{Rows.Add(Para(FString(L.Who)+TEXT(": ")+Line,860.f));Model.Add({FString(L.Who),Line,true});}
   if(bDaleLine&&FCString::Strcmp(L.Who,TEXT("DALE"))==0)DaleSays.Add(Line);
  };
+ // a line as it was written ("DR. WARD: ...", a remembered line, the day's gossip): split for the band, as it is for the old panel
+ const auto Written=[&Rows,&Model,&Speaker](const FString& Text){Rows.Add(Para(Text,860.f));Model.Append(S47NpcPanel::Split(Text,Speaker));};
+ // NPC-TALK-20261124: away from the post, the post's own narration gives way to Abroad, and a topic told with a hand on something
+ // there waits for the post
+ const bool bAbroad=!Abroad.IsEmpty();
+ const auto AtPostOnly=[](const X::FTopic& Q){for(const X::FSay& L:Q.Says)if(FCString::Strlen(L.Who)==0)return true;return false;};
  const X::FTopic* Topic=TopicId.IsEmpty()?nullptr:P->Topics.FindByPredicate([&](const X::FTopic& Q){return TopicId==Q.Id;});
  if(!Topic)
  {
-  for(const X::FSay& L:P->First)Say(L);
+  if(bAbroad){Rows.Add(Para(Abroad,860.f,true));Model.Add({FString(),Abroad,false});}
+  for(const X::FSay& L:P->First)if(!bAbroad||FCString::Strlen(L.Who)>0)Say(L);
   // Today's one thing: what they remember of you, or what is going round town (TOWNSFOLK-20261108).
-  if(M->Freeform->Townsfolk){const FString Said=M->Freeform->Townsfolk->Gossip(Who);if(!Said.IsEmpty())Rows.Add(Para(Said,860.f));}
+  if(M->Freeform->Townsfolk){const FString Said=M->Freeform->Townsfolk->Gossip(Who);if(!Said.IsEmpty())Written(Said);}
  }
  else if(Who==TEXT("ward")&&TopicId==TEXT("review"))
  {
   const FTally C=Count();
-  const auto Line=[&Rows](const FString& Text){Rows.Add(Para(Text,860.f));};
+  const auto Line=[&Written](const FString& Text){Written(Text);};
   Line(TEXT("YOU: Where does the review stand?"));
   if(Outcome==EOutcome::None)
   {
@@ -1232,6 +1592,13 @@ void FS47Predecessor::ShowTalk(const FString& Who,const FString& TopicId)
   }
   else Line(TEXT("DR. WARD: You've had my letter."));
  }
+ else if(Who==TEXT("deputy")&&TopicId==TEXT("nightlog"))
+ {
+  // CASE-TOKENS-20261202: one night of the county's log, read from what that night had (S47CaseTokens::ReadNightLog)
+  Written(TEXT("YOU: The county says I can see your night log."));
+  for(const FString& Text:S47CaseTokens::ReadNightLog(*M->Freeform))Written(Text);
+  Mark(TEXT("talk_deputy_nightlog"),FString());
+ }
  else
  {
   for(const X::FSay& L:Topic->Says)Say(L);
@@ -1242,19 +1609,36 @@ void FS47Predecessor::ShowTalk(const FString& Who,const FString& TopicId)
  }
  Rows.Add(S47Kit::Section(TEXT("ASK")));
  const TWeakPtr<uint8> Guard=Life;
+ TArray<S47NpcPanel::FChoice> Choices;
  for(const X::FTopic& Q:P->Topics)
  {
   if(!Meets(Q.Needs))continue;
   if(TopicId==Q.Id)continue;
+  if(bAbroad&&AtPostOnly(Q))continue;
   const FString Id=Q.Id,Name=Who;
-  Rows.Add(S47Kit::Button(Q.Label,[this,Guard,Name,Id]{if(Guard.IsValid())ShowTalk(Name,Id);}));
+  TFunction<void()> Ask=[this,Guard,Name,Id]{if(Guard.IsValid())ShowTalk(Name,Id);};
+  Rows.Add(S47Kit::Button(Q.Label,Ask));
+  Choices.Add({FString(Q.Label),Ask,false});
  }
  Rows.Add(S47Kit::Button(TEXT("Leave it there"),[this]{if(M&&M->UI)M->UI->Close();}));
+ Choices.Add({FString(TEXT("Leave it there")),[this]{if(M&&M->UI)M->UI->Close();},true});
  // DALE-WIRE-20261109: the page goes (put down, or the next page of his in its place, whose own takes start after it opens): so does
  // his voice.
  TFunction<void()> PutDown;
  if(bDaleLine)PutDown=[this,Guard]{if(Guard.IsValid()&&Phone)Phone->Stop();};
- M->UI->Open(S47Kit::Shell(M->UI,P->Title,S47Kit::Col(Rows),860,true),MoveTemp(PutDown));
+ if(S47NpcPanel::On())
+ {
+  S47NpcPanel::FPanel Band;Band.Title=P->Title;Band.Lines=MoveTemp(Model);Band.Choices=MoveTemp(Choices);Band.OldWidth=860;
+  const FString Pic=Speaker==TEXT("THE SHOP MAN")?FString(TEXT("portrait_souvenir_man")):S47Panels::PortraitOf(Speaker);
+  Band.Portrait=Pic.IsEmpty()?nullptr:S47Image::Art(Pic);
+  S47NpcPanel::Open(M->UI,Band,MoveTemp(PutDown));
+ }
+ else
+ {
+  // (NPC-TALK-C-20261124 put the old panel's talk into the notebook's TALKS too; REVIEW2-20261124: s47.ui.NpcPanelV2 0 is the old game,
+  // which kept no TALKS)
+  M->UI->Open(S47Kit::Shell(M->UI,P->Title,S47Kit::Col(Rows),860,true),MoveTemp(PutDown));
+ }
  if(bDaleLine)SpeakPhone(DaleSays);
 }
 void FS47Predecessor::SpeakPhone(const TArray<FString>& Lines)
@@ -1431,7 +1815,7 @@ void FS47Predecessor::OpenKept()
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO STAYS OPEN"),S47Kit::Col(Rows),940));
 }
 // ---------- after the assessment (LOOP-R12A-20261117) ----------
-FString FS47Predecessor::RoutingText(EOutcome O,int32 Check,const FString& AssessOn,const FString& CloseOn,bool bClosed)
+FString FS47Predecessor::RoutingText(EOutcome O,int32 Check,const FString& AssessOn,const FString& CloseOn,bool bClosed,int32 YouStage)
 {
  const bool bStays=O==EOutcome::Stays;
  FString Out=FString::Printf(TEXT("ZCZC MRD 0702\nTO   SARO CALICHE / NIGHT DESK\nFM   MERIDIAN / ROUTING 7\nRE   CANDLEWOOD, SERVICES CONTRACT\n\n1. THE COUNTY ASSESSMENT OF %s IS NOTED HERE. "),*AssessOn.ToUpper());
@@ -1447,6 +1831,7 @@ FString FS47Predecessor::RoutingText(EOutcome O,int32 Check,const FString& Asses
  if(Check==3)Out+=TEXT("6. PAYMENT NO. 0002 WAS PRESENTED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n");
  else if(Check==1)Out+=TEXT("6. PAYMENT NO. 0002 HAS BEEN CASHED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n");
  else if(Check==2)Out+=TEXT("6. PAYMENT NO. 0002 HAS NOT BEEN PRESENTED. IT IS NOT REQUIRED. THE SCHEDULE DOES NOT WAIT FOR CONSENT.\n");
+ Out+=RoutingYou(YouStage,O,Check==0?6:7); // N-75: the night operator on file (YouStage 0: nothing)
  return Out+TEXT("\nNNNN");
 }
 FString FS47Predecessor::AfterCreditsText(EOutcome O,const FString& CloseOn,bool bClosed)
@@ -1463,26 +1848,55 @@ void FS47Predecessor::StepAfterAssess()
  if(bTest)return;
  const double Hour=FMath::Fmod(FMath::Max(0.,F.Clock()),86400.)/3600.;
  // The telex: the morning after the letter was read (a full machine: the next look).
- if(RoutingDue(Outcome,bOutcomeRead,ReadDay,Seen.Contains(TEXT("routing7")),F.Day(),Hour))
+ if(RoutingDue(Outcome,bOutcomeRead,ReadDay,RoutingSent(),F.Day(),Hour))
  {
   const int32 Check=F.SaroKnows?F.SaroKnows->State().Check:0;
-  if(F.QueueTelex(RoutingDoc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),RoutingText(Outcome,Check,DateText(AssessDay),DateText(CloseDay),bClosed)))
+  if(F.QueueTelex(RoutingDoc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),RoutingText(Outcome,Check,DateText(AssessDay),DateText(CloseDay),bClosed,YouStageInt())))
   {
-   Seen.Add(TEXT("routing7"));
+   Seen.Add(TEXT("routing7"));Seen.Add(TEXT("routing7-late"));
+   // TENSION-20261127 review: a split early telex played on with s47.ward.OriginalsEarly 0 gets this whole one late; point 4 is in it,
+   // so its own telex is not sent as well (and the credits do not wait for it).
+   if(Seen.Contains(TEXT("routing7-split")))Seen.Add(TEXT("routing7-part4"));
    UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's telex after the assessment (%s, check %d), day %d"),NameOf(Outcome),Check,F.Day());
    M->RequestAutosave();
   }
+ }
+ // TENSION-20261127 slice 1b (STORY_ANALYSE T5): the early telex of day 15 went without April 1 to 13; its point 4 comes now, the morning
+ // after the letter was read, as its own telex. Owed once it was split, whatever the switch says now; the credits wait for it (below).
+ // TOM-1127-23 (s47.story.Part4After 1): instead the morning after the end credits were seen, as a sting after Continue; the credits
+ // do not wait for it. An older save that saw its credits before the day was kept counts from the day it loads.
+ const bool bSplit=Seen.Contains(TEXT("routing7-split"));
+ const bool bAfterRoll=Part4AfterOn();
+ if(Seen.Contains(TEXT("end-credits"))&&CreditsDay<=0)CreditsDay=F.Day();
+ const bool bPart4Sent=Seen.Contains(TEXT("routing7-part4")),bOutcomeLive=Outcome!=EOutcome::None&&Outcome!=EOutcome::Gone;
+ if((bAfterRoll?Part4AfterCreditsDue(bSplit,bPart4Sent,bOutcomeLive,Seen.Contains(TEXT("end-credits")),CreditsDay,F.Day(),Hour)
+   :S47Tension::Part4Due(bSplit,bPart4Sent,bOutcomeLive,bOutcomeRead,ReadDay,F.Day(),Hour))
+  &&F.QueueTelex(Part4Doc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),Part4Text(Outcome,DateText(AssessDay))))
+ {
+  Seen.Add(TEXT("routing7-part4"));
+  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's point 4 %s (%s), day %d"),bAfterRoll?TEXT("after the end credits (s47.story.Part4After)"):TEXT("after the assessment"),NameOf(Outcome),F.Day());
+  M->RequestAutosave();
  }
  // The credits: at a calm moment at the station, by day; kept open, after Dale's run of the array (StepKept), not over it.
  const bool bAtSaro=IsValid(M->Web.Get())&&M->Web->Area()==TEXT("saro");
  // The roll has ended: its Continue page, here and not from inside its own Tick (review, round 12a).
  // LOOP-R13B-20261117: seen only now, at the roll's end (a pause over it rolls it again); never over the pause menu.
  if(CreditsScoreDue(bScorePausedByCredits,Ending.IsValid(),M->bPausedByMenu)){bScorePausedByCredits=false;if(M->Score)M->Score->Pause(false);}
- if(bCreditsEnded&&!M->bPausedByMenu){bCreditsEnded=false;Seen.Add(TEXT("end-credits"));M->RequestAutosave(true);AfterCredits();return;}
+ if(bCreditsEnded&&!M->bPausedByMenu){bCreditsEnded=false;CreditsSeen();M->RequestAutosave(true);AfterCredits();return;}
  if(bCreditsEnded)return;
  const bool bThreat=(F.FarmSite&&F.FarmSite->VisitWantsGround())||(F.Attention&&F.Attention->Visiting())||(M->FieldRadio.IsValid()&&M->FieldRadio->PresenceHunting())||(F.Taken&&F.Taken->Busy())||(F.Happenings&&F.Happenings->BigLive());
  const bool bCalm=CreditsCalm(M->ModalOpen(),M->OneAtATime(),M->bPausedByMenu,F.Held()||(M->World&&M->World->bBusy)||(M->Flow&&M->Flow->bStarting),M->World&&M->World->bDriving,bRinging,bThreat,Ending.IsValid(),SaluteStage!=0||(Outcome==EOutcome::Stays&&!Seen.Contains(TEXT("kept-salute"))));
- if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,RoutingRead(Seen.Contains(TEXT("routing7")),F.OnTelex(RoutingDoc()),ReadDay,F.Day()),bAtSaro,Hour,bCalm))RollCredits();
+ // TENSION-20261127 slice 1b (STORY_ANALYSE T1): the credits only after the assessment night (the crew's leaving on night 30 is the
+ // climax, not something after the roll), and once ROUTING 7's point 4 is read when it was kept back.
+ // TOM-1127-23 (s47.story.Part4After): not when point 4 comes after the roll.
+ const bool bRouted=RoutingRead(RoutingSent(),F.OnTelex(RoutingDoc()),ReadDay,F.Day())&&(!CreditsWaitForPart4(bSplit,bAfterRoll)||RoutingRead(Seen.Contains(TEXT("routing7-part4")),F.OnTelex(Part4Doc()),ReadDay,F.Day()));
+ const bool bAfterNight=S47Tension::CreditsAfterNight(S47Tension::CreditsOn(),F.Day(),AssessDay,S47AlienAgenda::LastNight);
+ if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,bRouted,bAtSaro,Hour,bCalm&&bAfterNight))RollCredits();
+}
+void FS47Predecessor::CreditsSeen()
+{
+ Seen.Add(TEXT("end-credits"));
+ if(CreditsDay<=0&&M&&M->Freeform)CreditsDay=M->Freeform->Day(); // TOM-1127-23: ROUTING 7's point 4 the morning after (s47.story.Part4After)
 }
 void FS47Predecessor::RollCredits()
 {
@@ -1502,7 +1916,7 @@ void FS47Predecessor::RollCredits()
   if(Ending.IsValid())Ending->Dispose();Ending.Reset();
   if(M&&M->Audio)M->Audio->Stop(TEXT("ff-credits"),2.f);
   const bool bPaused=M&&M->bPausedByMenu;
-  if(!bCreditsEnded&&CreditsClosedSeen(false,bPaused)&&!Seen.Contains(TEXT("end-credits"))){Seen.Add(TEXT("end-credits"));if(M)M->RequestAutosave(true);}
+  if(!bCreditsEnded&&CreditsClosedSeen(false,bPaused)&&!Seen.Contains(TEXT("end-credits"))){CreditsSeen();if(M)M->RequestAutosave(true);}
   // The pause menu over the roll keeps the score paused; its Resume lets it go.
   if(M&&M->Score&&CreditsScoreResumes(bPaused)){M->Score->Pause(false);bScorePausedByCredits=false;}
  });
@@ -1517,11 +1931,15 @@ void FS47Predecessor::AfterCredits()
  if(!M||!M->UI||!M->Freeform)return;
  if(M->Audio)M->Audio->Stop(TEXT("ff-credits"),2.5f);
  TArray<S47Kit::FW> Rows;
- Rows.Add(Para(AfterCreditsText(Outcome,DateText(CloseDay),bClosed),760.f));
+ FString After=AfterCreditsText(Outcome,DateText(CloseDay),bClosed);
+ if(EarlyRouted()&&M->Freeform){const FTally C=Count();const FString Said=OriginalsSaid(C.OddSent,C.Kept,true);if(!Said.IsEmpty())After+=TEXT(" ")+Said;} // CASES-WARD-20261124
+ Rows.Add(Para(After,760.f));
  Rows.Add(S47Kit::Button(TEXT("Continue"),[this]{if(M&&M->UI)M->UI->Close();},true));
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: after the credits, Continue"));
  // Opening the page closes the credits' own (and with it the roll, OnClose above).
- M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO"),S47Kit::Col(Rows),760));
+ const TWeakPtr<uint8> Guard=Life;
+ M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO"),S47Kit::Col(Rows),760),[this,Guard]{if(Guard.IsValid())bContinuePage=false;});
+ bContinuePage=M->ModalOpen();
 }
 void FS47Predecessor::OpenKeys()
 {
@@ -1883,6 +2301,8 @@ bool FS47Predecessor::WorldSpot(const FString& Id,FString& OutArea,double& OutX,
 {
  if(Id==TEXT("locker")){OutArea=TEXT("saro");OutX=LockerA.X+1.2;OutZ=LockerA.Z;return true;}
  if(Id==TEXT("keys")){OutArea=TEXT("saro");OutX=BoardAt.X+1.3;OutZ=BoardAt.Z;return true;}
+ // ROOM6-FREEFORM-20261122: on the covered walk at the motel, before room 6's door (S47MotelV2RouteTest: the aisle x -41.9, room 6 at z 705)
+ if(Id==TEXT("room6")){OutArea=TEXT("saro");OutX=-41.9;OutZ=705.;return true;}
  const FVector Road=S47Legs::ORIGINS(TEXT("road"));
  const FSpot* P=Id==WagonId?&WagonSpot:Land.FindByPredicate([&](const FSpot& Q){return Q.Id==Id;});
  if(!P)return false;
@@ -1939,7 +2359,6 @@ void FS47Predecessor::TestOutcome(EOutcome O)
  OpenAssessment();
 }
 void FS47Predecessor::TestLeave(){TestOn();Leave();}
-void FS47Predecessor::TestNextDay(){if(M&&M->Freeform)M->Freeform->TestAdvance(86400);}
 void FS47Predecessor::TestAssessNow()
 {
  TestOn();if(!M||!M->Freeform)return;
@@ -1963,6 +2382,7 @@ TArray<FString> FS47Predecessor::AllText()
  }
  for(const X::FBark& B:X::Barks())Out.Add(B.Line);
  for(const X::FWalkieLine& L:X::WalkieLines())Out.Add(L.Line);
+ for(const X::FAskLine& L:X::AskLines())Out.Add(L.Line); // DALEHINT-20261117
  const FString D=TEXT("MONDAY, JUNE 2");
  Out.Add(X::Letter(false,D,D));Out.Add(X::Letter(true,D,D));Out.Add(X::RulesSheet(D,D));Out.Add(X::WeekNote(1,3,0,20,3,5,20,D,1,PointsToStay,0));Out.Add(X::WeekNote(2,9,2,21,9,0,13,D,7,PointsToStay,1));Out.Add(X::WeekNote(3,9,2,21,9,0,6,D,4,PointsToStay,2));
  Out.Add(X::Stays(D,30,2,25,0,true));Out.Add(X::KnowsEnough(D,3,0,20,5,D));Out.Add(X::WhatYouKnow());Out.Add(X::ClosedOriginals(D,3,0,20,5,6,2,D));Out.Add(X::ClosedNothing(D,0,0,20,5,D));Out.Add(X::NextOperator(D,D,6,2,3));
@@ -1971,19 +2391,23 @@ TArray<FString> FS47Predecessor::AllText()
  // M7: the levers in her words, the notes after KEPT OPEN, what the Stays letter says of what was found, and the inspector.
  const FString AllLevers=X::Levers(false,false,0,false,1,60,80)+X::Levers(true,true,2,true,0,0,80)+X::Levers(false,false,-1,false,0,0,80);
  Out.Add(AllLevers);Out.Add(X::WeekNote(4,20,1,25,18,45,2,D,6,PointsToStay,3,2,false,AllLevers));Out.Add(X::WeekNote(4,20,1,25,18,0,2,D,7,PointsToStay,0,0,true,AllLevers));
- Out.Add(X::Apart(1));Out.Add(X::Apart(2));Out.Add(X::Apart(5)); // EVIDENCE-DOSSIER-20261113
+ Out.Add(X::Apart(1));Out.Add(X::Apart(2));Out.Add(X::Apart(5));Out.Add(X::Apart(2,true)); // FELT-WEEK1-REST (6) // EVIDENCE-DOSSIER-20261113
  Out.Add(X::Archived(2));Out.Add(X::Archived(3)); // EVIDENCE-DOSSIER slice 3
  Out.Add(X::KeptNote(5,30,26,0,D,1,AllLevers));Out.Add(X::Stays(D,30,2,25,0,true,X::Followed(true,true,true,true,true)));
  // T16-17: what the places and the binder say of Reyes's notebook, and the locker's cover.
  for(const X::FBookStep& S:X::Book()){if(S.Find)Out.Add(S.Find);if(S.Take)Out.Add(S.Take);}
  for(int32 W=0;W<6;++W)Out.Add(X::Inspector(D,D,W));
  Out.Add(TEXT("Return to the title. Continue goes back to the log filed when you left SARO"));
- for(const EOutcome O:{EOutcome::Stays,EOutcome::KnowsEnough,EOutcome::ClosedOriginals,EOutcome::ClosedNothing}){for(const int32 Ch:{0,1,2,3}){Out.Add(RoutingText(O,Ch,D,D));Out.Add(RoutingText(O,Ch,D,D,true));}Out.Add(AfterCreditsText(O,D));Out.Add(AfterCreditsText(O,D,true));} // LOOP-R12A-20261117
+ for(const EOutcome O:{EOutcome::Stays,EOutcome::KnowsEnough,EOutcome::ClosedOriginals,EOutcome::ClosedNothing}){Out.Add(Part4Text(O,D));for(const int32 Ch:{0,1,2,3}){Out.Add(RoutingText(O,Ch,D,D));Out.Add(RoutingText(O,Ch,D,D,true));}Out.Add(AfterCreditsText(O,D));Out.Add(AfterCreditsText(O,D,true));} // LOOP-R12A-20261117
  return Out;
 }
 bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
+ OK=S47DaleLights::SelfTest(Lines)&&OK; // DALE-ORBHINT-20261124
+ OK=S47WalkieNoise::SelfTest(Lines)&&OK; // WALKIE-NOISE-20261124
+ OK=S47DalePlaces::SelfTest(Lines)&&OK; // DALE-PLACES-20261124
+ OK=S47ScenLive::SelfTest(Lines)&&OK; // DALE-SCEN-20261125
  const auto Check=[&](bool B,const TCHAR* Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s predecessor: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
  // The line: the outside only. Nothing from Story's far side, in any paper or any mouth.
  static const TCHAR* const Far[]={TEXT("forty-seven"),TEXT("forty seven"),TEXT("47"),TEXT("tomas"),TEXT("tomás"),TEXT("vega"),TEXT("silhouette"),TEXT("cable"),TEXT("the cut"),TEXT("sight line"),TEXT("closing point"),TEXT("kinski"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("taken"),TEXT("photograph of"),TEXT("8.15"),TEXT("old road"),TEXT("the event"),TEXT("chevy"),TEXT("chevrolet"),TEXT("winnebago"),TEXT("cadillac"),TEXT("pepsi"),TEXT("tyre"),TEXT("windscreen"),TEXT("grey"),TEXT("programme")};
@@ -2099,6 +2523,82 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   for(const X::FWalkieLine& L:X::WalkieLines()){LineIds.Add(L.Id);bLines&=FCString::Strlen(L.Line)>10&&FCString::Strlen(L.Line)<190;}
   for(const TCHAR* Want:{TEXT("hail"),TEXT("hail_again"),TEXT("hail_gone"),TEXT("finally"),TEXT("again"),TEXT("enough"),TEXT("missed"),TEXT("driving"),TEXT("hours"),TEXT("late_in"),TEXT("late_out"),TEXT("midnight"),TEXT("day"),TEXT("station"),TEXT("array"),TEXT("far"),TEXT("evening"),TEXT("relay_pre"),TEXT("relay_post")})bLines&=!X::WalkieLine(Want).IsEmpty();
   Check(bLines&&LineIds.Num()==X::WalkieLines().Num(),TEXT("every walkie reply has its words, each id once, and they fit a toast"));
+  // DALEHINT-20261117: called from the place he sent the player to check, his word for it, once; anywhere else, or again, the grumble.
+  Check(Reply(20.,[](FDaleCall& Call){Call.bAtAsk=true;})==TEXT("ask")&&Reply(20.,[](FDaleCall& Call){Call.bAtAsk=true;Call.SinceLast=300;Call.bMissed=true;Call.bFarOut=true;})==TEXT("ask")
+   &&Reply(.5,[](FDaleCall& Call){Call.bAtAsk=true;})==TEXT("ask")&&Reply(20.,[](FDaleCall& Call){Call.bAtAsk=true;Call.bDriving=true;})==TEXT("driving")
+   &&Reply(20.,[](FDaleCall& Call){Call.bAtAsk=true;Call.Answered=3;})==TEXT("enough")&&Reply(4.,[](FDaleCall& Call){Call.bAtAsk=true;})==TEXT("-"),
+   TEXT("DALEHINT: at the place he sent you to, his word comes before a grumble; not at the wheel, not when he has had enough, not asleep"));
+  {
+   FDaleAsk A;A.Kind=TEXT("carcass");A.Place=TEXT("land:playa");A.X=100;A.Z=200;A.Radius=45;
+   const double Said=86400.+22*3600.;A.Until=NoonAfter(Said);
+   const FVector2D There(110,190),Elsewhere(200,200);
+   FDaleCall Call;Call.Hour=22.5;Call.bFarOut=true;
+   Call.bAtAsk=AtAsk(A,Said+1800,There);const FString First=DaleReply(Call);
+   A.bSaid=true;Call.bAtAsk=AtAsk(A,Said+3600,There);const FString Second=DaleReply(Call);
+   A.bSaid=false;Call.bAtAsk=AtAsk(A,Said+1800,Elsewhere);const FString Away=DaleReply(Call);
+   Check(First==TEXT("ask")&&Second==TEXT("far")&&Away==TEXT("far")&&AtAsk(A,Said,FVector2D(100,244))&&!AtAsk(A,Said,FVector2D(100,246)),
+    TEXT("DALEHINT: the word only inside the place's radius, and only once; a second call there, or one from elsewhere, gets the grumble"));
+   Check(NoonAfter(22*3600.)==86400.+12*3600.&&NoonAfter(86400.+2*3600.)==86400.+12*3600.&&NoonAfter(86400.+10*3600.)==2*86400.+12*3600.
+    &&AskHolds(A,2*86400.)&&AskHolds(A,2*86400.+11.9*3600)&&!AskHolds(A,2*86400.+12*3600.)&&!AskHolds(FDaleAsk(),0.),
+    TEXT("DALEHINT: an ask lapses at noon after it was said (one before 08:00 at that day's noon); none, none holds"));
+   FS47Predecessor Mem(nullptr);
+   FDaleAsk B=A;B.Kind=TEXT("missing");B.Until=0;
+   Mem.TestAsk(A,Said);const bool bFirst=Mem.Ask().Kind==TEXT("carcass")&&!Mem.Ask().bSaid;
+   Mem.TestAsk(B,Said+600);
+   const bool bLatest=Mem.Ask().Kind==TEXT("missing")&&Mem.Ask().Until==NoonAfter(Said+600);
+   FS47Predecessor::NoteAsk(nullptr,A);
+   Mem.Begin(nullptr,false,1);
+   Check(bFirst&&bLatest&&!Mem.Ask().IsSet(),TEXT("DALEHINT: the ask is remembered, the latest replaces the one before, and a game's start clears it"));
+   // N-29 (s47.save.DaleTask burned in): the open task over a Save and a Begin (a Continue), its noon dropping it; an older save has none
+   {
+    const int32 WasForce=ForceDaleTask;ForceDaleTask=1;
+    FS47Predecessor Out(nullptr);Out.Begin(nullptr,false,3);FDaleAsk Mill=A;Mill.Kind=TEXT("mill");Mill.Place=TEXT("windmill");Mill.Region=TEXT("alderete");Mill.Radius=40;Mill.DueBy=Said+5400;
+    Mill.Title=TEXT("Baca windmill");Mill.bFieldLead=true;
+    Out.TestAsk(Mill,Said);
+    const S47J::FObj Kept=S47J::Read(S47J::Write(Out.Save()));
+    FS47Predecessor Back(nullptr);Back.Begin(Kept,false,3,Said+1200);
+    const FDaleAsk& R=Back.Ask();
+    const bool bRound=S47J::Obj(Kept,TEXT("daleAsk")).IsValid()&&R.Kind==TEXT("mill")&&R.Place==TEXT("windmill")&&R.Region==TEXT("alderete")&&R.X==Mill.X&&R.Z==Mill.Z&&R.Radius==40
+     &&R.Until==Mill.Until&&R.DueBy==Mill.DueBy&&R.Title==Mill.Title&&R.bFieldLead&&!R.bSaid&&!R.bReached&&!R.bLapsed&&Back.ActiveAsk(Said+1200)==&R;
+    FS47Predecessor Late(nullptr);Late.Begin(Kept,false,4,Mill.Until+1);
+    FS47Predecessor Unknown(nullptr);Unknown.Begin(Kept,false,3);
+    auto OldJ=S47J::Read(S47J::Write(Out.Save()));OldJ->RemoveField(TEXT("daleAsk"));FS47Predecessor Older(nullptr);Older.Begin(OldJ,false,3,Said+60);
+    FS47Predecessor None(nullptr);None.Begin(nullptr,false,3);
+    const bool bDrop=!Late.Ask().IsSet()&&Unknown.Ask().IsSet()&&!Older.Ask().IsSet()&&!None.Save()->HasField(TEXT("daleAsk"));
+    ForceDaleTask=0;
+    FS47Predecessor Off(nullptr);Off.Begin(Kept,false,3,Said+1200);
+    const bool bOff=!Off.Ask().IsSet()&&!Out.Save()->HasField(TEXT("daleAsk"));
+    ForceDaleTask=WasForce;
+    Check(bRound,TEXT("N-29, a: Dale's open task survives a Save and a Begin (place, radius, noon, due-by, still open), nothing said again"));
+    Check(bDrop,TEXT("N-29, b: a task past its noon at the load is dropped; an older save without the key, or none, starts with no task"));
+    Check(bOff&&ForceDaleTask==1,TEXT("N-29, c: DaleTask default on; internal hold off neither saves nor restores it"));
+   }
+   Check(!AskAt(nullptr,TEXT("lights"),TEXT("saucer_rock"),true,1,2).IsSet()&&!AskAt(nullptr,TEXT("lights"),TEXT("farm")).IsSet()
+    &&AskAt(nullptr,TEXT("carcass"),TEXT("farm"),true,1,2).Radius==45&&AskAt(nullptr,TEXT("mill"),TEXT("windmill"),true,1,2,40).Radius==40
+    &&!WillAsk(nullptr,FDaleAsk())&&static_cast<bool>(WillAsk(nullptr,AskAt(nullptr,TEXT("shack"),TEXT("shack"),true,1,2))),
+    TEXT("DALEHINT: nothing is asked about the flat-top rock or a place it cannot find; a thing found has its own radius"));
+  }
+  {
+   // His words for every kind he sends the player for: two or three each, fit a toast, his own (no brand, no British spelling, no
+   // name, nothing Freeform keeps out), the place's own first.
+   static const TCHAR* const NotSaid[]={TEXT("dale"),TEXT("chevy"),TEXT("chevrolet"),TEXT("ford"),TEXT("dodge"),TEXT("gmc"),TEXT("jeep"),TEXT("winnebago"),TEXT("coke"),TEXT("pepsi"),TEXT("tyre"),TEXT("tyres"),TEXT("windscreen"),TEXT("grey"),TEXT("programme"),TEXT("colour"),TEXT("metre"),TEXT("torch")};
+   TMap<FString,int32> Per;bool bFit=true;TArray<FString> All;FString Bad;
+   for(const X::FAskLine& L:X::AskLines())
+   {
+    if(!*L.Place)Per.FindOrAdd(L.Kind)++;
+    const FString T=L.Line;All.Add(T);bFit&=T.Len()>20&&T.Len()<190;
+    TArray<FString> Words;T.ToLower().ParseIntoArray(Words,TEXT(" "));
+    for(FString& W:Words){W=W.TrimChar(TEXT('.')).TrimChar(TEXT(',')).TrimChar(TEXT('?')).TrimChar(TEXT(':'));for(const TCHAR* N:NotSaid)if(W==N)Bad+=T.Left(30)+TEXT(" ");}
+   }
+   bool bEach=true;
+   for(const TCHAR* K:{TEXT("lights"),TEXT("marks"),TEXT("empty"),TEXT("trace"),TEXT("landing"),TEXT("carcass"),TEXT("stranded"),TEXT("missing"),TEXT("windmill_knock"),TEXT("mine_knock"),TEXT("school_swing"),TEXT("cairn_stones"),TEXT("trough_birds"),TEXT("mill"),TEXT("shack")})
+    bEach&=Per.FindRef(K)>=2&&Per.FindRef(K)<=3&&!X::AskLine(K,FString(),FString(),0).IsEmpty();
+   const FString Farm=X::AskLine(TEXT("lights"),TEXT("farm"),TEXT("farm"),0),Town=X::AskLine(TEXT("lights"),TEXT("church"),TEXT("caliche"),1),Land=X::AskLine(TEXT("lights"),TEXT("land:playa"),TEXT("land"),2);
+   const FString Lint=S47Dossier::LintWords(All);
+   Check(bEach&&bFit&&Bad.IsEmpty()&&Lint.IsEmpty()&&Farm.Contains(TEXT("Alderete"))&&Town.Contains(TEXT("town"))&&!Land.Contains(TEXT("Alderete"))&&!Land.Contains(TEXT("In town"))
+    &&X::AskLine(TEXT("nothing"),FString(),FString(),0).IsEmpty()&&X::AskLine(TEXT("mill"),FString(),FString(),-3)==X::AskLine(TEXT("mill"),FString(),FString(),1),
+    *(FString(TEXT("DALEHINT: two or three words of his for each kind he sends you for, the place's own first, his own words"))+(Bad.IsEmpty()&&Lint.IsEmpty()?FString():TEXT(": ")+Bad+Lint)));
+  }
   // D45-20261110 (D45-26): the first day. After his hello the line about his bench (his own words, never a remote cable), and a
   // second line that day only for something the player went and did; never the jobs filed.
   {
@@ -2169,6 +2669,10 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   const FString L=X::Letter(false,FString(),FString());
   Check(Words.Num()<=185&&L.Contains(TEXT("Start at OPS (corner PC)"))&&L.Contains(TEXT("photo lab"))&&L.Contains(TEXT("garage"))&&L.Contains(TEXT("Monday's post"))&&!L.Contains(TEXT("case board"))&&!L.Contains(TEXT("$80")),
    TEXT("the first letter: keys, lights, radio, camera, truck, start at OPS (corner PC), at most ~180 words; the assessment comes on its own sheet"));
+  // WARD-LETTER-20261124 (s47.ward.LetterV2 baked in): the letter carries 'in Monday's post', the sheet carries the limit, the case board and why you got the job; the letter ends on a pencilled P.S.
+  const FString NowRules=X::RulesSheet(FString(),TEXT("MAY 28"));
+  Check(L.Contains(TEXT("in Monday's post"))&&NowRules.Contains(TEXT("case board"))&&NowRules.Contains(TEXT("less than $80"))&&NowRules.Contains(TEXT("nobody else wanted it"))&&NowRules.Contains(TEXT("MAY 28"))&&L.Contains(TEXT("\n~ P.S. ")),
+   TEXT("WARD-LETTER: the letter carries 'in Monday's post' and a pencilled P.S.; the sheet holds the limit, the case board and why you got the job"));
  }
  FTally Knows;Knows.Known=KnownEnough;Knows.bWagon=Knows.bGap=true;Check(Decide(Knows)==EOutcome::KnowsEnough,TEXT("closed, but knowing what can be known"));
  FTally NoWagon=Knows;NoWagon.bWagon=false;NoWagon.Originals=1;Check(Decide(NoWagon)==EOutcome::ClosedOriginals,TEXT("without the wagon it is not enough; the originals remain"));
@@ -2322,6 +2826,8 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   bHours&=AssessCall(true).Contains(TEXT("in the mail"))&&AssessCall(false).Contains(TEXT("tray"))&&!AssessCall(true).Contains(TEXT("47"));
   // only in the building, not driving, not over another ring; otherwise the word that a message waits, never the call
   bHours&=AssessRings(true,false,false)&&!AssessRings(false,false,false)&&!AssessRings(true,true,false)&&!AssessRings(true,false,true);
+  // TOMTEST-20261125: the phone heard within its earshot only (500 m off at the farm: not), a little more to stay heard; 0 as before
+  bHours&=InEarshot(12,40,false)&&InEarshot(40,40,false)&&!InEarshot(43,40,false)&&InEarshot(43,40,true)&&!InEarshot(500,40,true)&&InEarshot(500,0,false);
   bHours&=AssessNotice(true,true)==AssessCall(true)&&AssessNotice(false,true)==AwayNotice()&&AssessNotice(false,false)==AwayNotice()&&!FString(AwayNotice()).Contains(TEXT("phone"));
   Check(bHours,TEXT("LOOP-R11A: the assessment is decided on day 30 or after, from 08:00 to 21:00 only, and she rings before the letter, at the station only (else a waiting message)"));
  }
@@ -2351,6 +2857,34 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   bool bWhen=RoutingDue(EOutcome::Stays,true,30,false,31,8)&&!RoutingDue(EOutcome::Stays,true,30,false,30,12)&&!RoutingDue(EOutcome::Stays,true,30,false,31,7.5)&&!RoutingDue(EOutcome::Stays,false,30,false,31,9)
    &&!RoutingDue(EOutcome::Stays,true,30,true,31,9)&&!RoutingDue(EOutcome::Gone,true,30,false,31,9)&&!RoutingDue(EOutcome::None,true,30,false,31,9)&&RoutingDue(EOutcome::ClosedNothing,true,30,false,33,15)&&!RoutingDue(EOutcome::Stays,true,0,false,31,9);
   Check(bWhen,TEXT("LOOP-R12A: the telex comes the morning after the letter is read (from 08:00), once, never unread, never after Gone"));
+  // N-75 (s47.ward.YouOnFile): the operator on file. Pure texts, three variants, lint-clean, never 47; the telex with stage 0 is today's, point 7 only from stage 1
+  {
+   const FString L1=YouParagraph(3,2),L2=YouParagraph(5,3),L3=YouParagraph(47,0),L4=YouParagraph(47,3);
+   bool bYou=YouParagraph(0,3).IsEmpty()&&YouParagraph(0,0).IsEmpty()&&L1.Contains(TEXT("put a light on the land on 3 nights"))&&YouParagraph(3,1)==L1&&L3.Contains(TEXT("on 48 nights"))
+    &&L2.Contains(TEXT("as a sighting on 5 nights"))&&L2.Contains(TEXT("I am not counting it"))&&L4.Contains(TEXT("on 48 nights"));
+   for(const FString& T:{L1,L2,L3,L4})
+   {
+    bYou&=S47Script::LintText(T).IsEmpty()&&!T.Contains(TEXT("47"));
+    for(const TCHAR* W:{TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("grey"),TEXT("jeep"),TEXT("dale"),TEXT("colour"),TEXT("silhouette"),TEXT("cable"),TEXT("thermos")})bYou&=!T.ToLower().Contains(W);
+   }
+   Check(bYou,TEXT("N-75: Ward's paragraph on the night sheets with a light: none without sheets, two variants by the file's stage, 47 written 48, lint-clean"));
+   bool bTel=true;
+   for(const EOutcome Oc:{EOutcome::Stays,EOutcome::KnowsEnough,EOutcome::ClosedOriginals,EOutcome::ClosedNothing})for(const bool bShut:{false,true})for(const int32 Ch:{0,1,2,3})
+   {
+    const FString Old=RoutingText(Oc,Ch,On,ShutOn,bShut),Zero=RoutingText(Oc,Ch,On,ShutOn,bShut,0);
+    bTel&=Old==Zero&&!Old.Contains(TEXT("\n7. "))&&!Old.Contains(TEXT("\n6. "))==(Ch==0)&&Old.Contains(TEXT("\n6. "))==(Ch!=0);
+    for(const int32 St:{1,2,3})
+    {
+     const FString T=RoutingText(Oc,Ch,On,ShutOn,bShut,St);
+     const FString Seven=RoutingYou(St,Oc,Ch==0?6:7);
+     bTel&=T==Old.Left(Old.Len()-5)+Seven+TEXT("\nNNNN")&&T.Contains(Seven)&&T.EndsWith(TEXT("\nNNNN"))&&S47Script::LintText(T).IsEmpty()&&!T.Contains(TEXT("47"))&&!Seven.Contains(TEXT("47"));
+     bTel&=St<3?Seven.Contains(TEXT("INCOMPLETE. IT IS KEPT OPEN")):Seven.Contains(TEXT("ON FILE HERE AS A SOURCE. COPY 2 OF THE FILE CAME WITH THE NIGHT FILES"))&&(Oc==EOutcome::Stays?Seven.Contains(TEXT("COLLECTED AS BEFORE"))&&!Seven.Contains(TEXT("NOT BOXED")):Seven.Contains(TEXT("WHAT IS NOT BOXED IS COLLECTED ALSO")));
+    }
+   }
+   Check(bTel,TEXT("N-75: ROUTING 7's point 7 by stage (INCOMPLETE under HABITS, on file at HABITS, as before or boxed by outcome), stage 0 is today's telex letter for letter"));
+   Check(!YouLetter(3).IsEmpty(),TEXT("N-75: Ward's letter includes the night-sheet paragraph when nights > 0"));
+   Check(RoutingYou(0,EOutcome::Stays,7).IsEmpty(),TEXT("N-75: no file, no point 7"));
+  }
   // The flow, step by step through the rules Step goes by: the letter read on day 30 at 10:00; the telex the next morning; the credits
   // only after it, at the station by day with nothing on; once; then the Continue page; a Continue keeps every bit of it.
   {
@@ -2420,7 +2954,12 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   const bool bSave=Unread.ReadDay==0&&!Unread.Save()->HasField(TEXT("readDay"))&&ReadNow.ReadDay==31&&S47J::Int(ReadNow.Save(),TEXT("readDay"))==31&&ReadOld.ReadDay==30;
   const bool bUnlock=!S47Unlocks::AssessUnlockDue(Unread.OutcomeRead(),false,false)&&S47Unlocks::AssessUnlockDue(ReadNow.OutcomeRead(),false,false)&&S47Unlocks::AssessUnlockDue(ReadOld.OutcomeRead(),false,false);
   Check(bSave&&bUnlock,TEXT("LOOP-R12A: the day the letter was read survives a Continue (an older save: its assessment day); INVASION unlocks only once it is read"));
-  Unread.Stop();ReadNow.Stop();ReadOld.Stop();
+  // TOM-1127-23: the day the credits were seen survives a Continue; an older save has none (StepAfterAssess counts its load day)
+  auto WithCredits=Make(true,true);S47J::Set(WithCredits,TEXT("creditsDay"),31);
+  FS47Predecessor Rolled(nullptr);Rolled.Begin(S47J::Read(S47J::Write(WithCredits)),false,32);
+  Check(Rolled.CreditsDay==31&&S47J::Int(Rolled.Save(),TEXT("creditsDay"))==31&&ReadNow.CreditsDay==0&&!ReadNow.Save()->HasField(TEXT("creditsDay")),
+   TEXT("TOM-1127-23: the day the end credits were seen survives a Continue (ROUTING 7's point 4 the morning after); an older save loads without it"));
+  Rolled.Stop();Unread.Stop();ReadNow.Stop();ReadOld.Stop();
  }
  // LOOP-R10A (9): a desk-stayer on the big night (its seeded hour, FS47Happenings::BigPlanFor) hears his empty channel once, at the
  // hour his bench goes empty (0.75 h before), stepped a minute at a time as StepDale asks; away from the desk, not at all.
@@ -2442,6 +2981,7 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   const FString Why=FString::Printf(TEXT("LOOP-R10A: on the big night his empty channel at the desk once, %d of %d games at -0.75 h (worst %.1f min off; %s); away from the desk not at all"),Right,Games,Worst*60.,*First);
   Check(Right==Games,*Why);
  }
+ OK&=Room6SelfTest(Lines); // ROOM6-FREEFORM-20261122 (A9): room 6 at the Sierra (S47PredecessorRoom6.cpp)
  return OK;
 }
 

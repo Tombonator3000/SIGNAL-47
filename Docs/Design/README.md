@@ -2,7 +2,7 @@
 
 **Status:** Gjeldende inngang. **Gjelder:** Unreal-utgavens design. **Sist kontrollert:** 6. november 2026.
 
-Start i **[SIGNAL / 47: samlet game bible](GAME_BIBLE.md)**. Den samler identitet, verden, gameplay, Freeform, UFO-feltundersøkelser, gårdshorror, personer, hele Story-natten, visuell retning, UI, lyd og komfort.
+Start i **[SIGNAL / 47: samlet game bible](GAME_BIBLE.md)**. Den samler identitet, verden, gameplay, UFO-feltundersøkelser og presentasjon. [UFO-historien over 30 netter](World/UFOHistorie30/README.md) fører grunnspillets handling. Det tidligere Story-manuset er historisk referanse.
 
 Den inneholder også et fullstendig kildekart til bevarte detaljplaner, historiske designbibler, bildegrunnlag og engelske produksjonskilder. Eldre planer beholdes som referanser; videre samlet design vedlikeholdes i hovedbibelen. Frosne PDF-/bildepakker og genererte manus beholdes på originalstiene.
 

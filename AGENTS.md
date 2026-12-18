@@ -2,7 +2,7 @@
 
 ## Gjeldende retning, 22. oktober 2026
 
-Tom har bestemt at alt videre spillarbeid kun gjelder Unreal-versjonen i `unreal/`. Nettversjonen og Unity er historiske referanser. Følg `unreal/AGENTS.md` for nytt arbeid; ikke videreutvikle eller publiser web-versjonen.
+Tom har bestemt at alt videre spillarbeid kun gjelder Unreal-versjonen i `unreal/`. Unity er historisk referanse. Nettversjonen ble fjernet fra repoet 18. november 2026 (Tom) og finnes bare i Git-historikken. Følg `unreal/AGENTS.md` for nytt arbeid.
 
 Svar på norsk. Dette er kildekoden til SIGNAL / 47, et spill om kosmisk etterforskning ved SARO i New Mexico, 1986. Bevar Blender-kilder, spillkonstanter, fungerende interaksjoner, originale assets og lisenskreditering.
 
@@ -12,7 +12,7 @@ Tom har 31. oktober bestemt gjenbruk først: søk i eksisterende prosjektassets,
 
 ## Historiske spor
 
-`web/` (three.js) og `Unity/` er arkiv og referanse. Reglene i `web/AGENTS.md` og resten av denne fila gjelder bare hvis Tom ber om arbeid der.
+`Unity/` er arkiv og referanse. Resten av denne fila gjelder bare hvis Tom ber om arbeid der.
 
 ## Finn gjeldende sannhet
 
@@ -37,6 +37,8 @@ Utilgjengelig skrivebord eller testutstyr blokkerer den berørte testen, ikke al
 Under utvikling gjelder «Iterer først, test tungt mot slutten» i `unreal/AGENTS.md` (Tom 30. oktober 2026): bygg og én rask sjekk, ingen kvitteringsløyper. Ved installasjon og release: skill konseptbilder, Blender-render, runtime-bilder, API-scenario, ekte input og ytelsesmåling, og merk PASS/FAIL/UNVERIFIED med faktisk grunnlag. Merge lukker ikke uutførte tester. En designbibel for 5–6 timer er ikke implementert eller målt spilletid. Oppdater gjeldende overlevering med resultat, bevis og nøyaktige gjenstående avhengigheter; ikke kall hele spillet ferdig fordi ett steg er ferdig.
 
 ## Gjeldende dokumentasjon
+
+Freeform er grunnspillet. Spilleren er den nye nattoperatøren på SARO, og Reyes er den forsvunne forgjengeren. [30-nettersbuen](Docs/Design/World/UFOHistorie30/README.md) er dagens fortellergrunnlag. SC01–SC13 er historisk Story-manus. INVASION er bonusmodusen.
 
 Start i [Docs/README.md](Docs/README.md). `Docs/Active/STATUS.md`, `TODO.md` og `DECISIONS.md` er de eneste samlede kildene til leveringsstatus, aktiv arbeidsliste og beslutninger. `unreal/OPPGAVER.md` fører koordinering, `unreal/log.md` historikk. Følg [dokumentreglene](Docs/AGENTS.md); ikke opprett parallelle «current»-filer eller kopier gamle statuspåstander inn i nye oversikter.
 
@@ -83,3 +85,9 @@ Gjelder all ny og endret animasjon i spillet. Byggeregelen og regelen for viktig
 6. **Én figur og ett klipp om gangen**, opptil fire kritikkrunder med bilder/video til Tom; bevar dagens fungerende klipp til det nye er godkjent.
 7. **Stil:** troverdig 1986-realisme for folk og dyr; aliens etter designbibelen (stille, rolige, få bevegelser, aldri tegneserieaktig).
 8. **Kilder vi skal prøve først** (se [gratisressursene](Docs/Research/FREE_ASSET_CATALOG.md)): *Free100Animations* (`~/Assets/signal47-free/_inbox/free100animations-20261111/`, Manny/Quinn: gange og jogg i åtte retninger, tomgang, hopp, fall, treff, død; Tom 12. november: gratis til bruk, laget av en privatperson på Epic-innhold – kan brukes i spillet og pakken, men råfilene holdes utenfor det offentlige Git-repoet etter Epics vilkår for Manny/Quinn); *MetaHuman Animator Markerless Motion Capture* (video til animasjon; krever Toms Epic-innlogging på Fab); Quaternius CC0-dyr (ulv/husky, i bruk). Prøv dem før noe lages fra bunnen av.
+
+## Fast regel: tre sløyfer for rask iterering, kontroll og levering (Tom 9. desember 2026)
+
+1. **Sløyfe 1 (rask iterasjon, 2-4 min):** Rediger -> `Tools/mergegate/syntaxcheck.sh` -> inkrementelt bygg -> bare 1-2 målrettede `--editor`-ruter eller 2-4 bilder i én modus (`--modes nightshift --views ...`). Kjør alltid målrettet `--editor`-prøve eller enkeltmodus-bilde *før* `gate.py`; brenn aldri full gate (17 min) på en uverifisert geometri-, lys- eller rutefiks.
+2. **Sløyfe 2 (samlet merge/kontrollpunkt, ~3-4 min med `--quick`):** Samle 3-6 sammenhengende endringer med uavhengig gjennomgang i én batch og flett med `python3 Tools/mergegate/gate.py merge <gren> --quick` (syntaks, bygg og selvtest). Full `gate.py` (uten `--quick`: `rx`, `evidence`, `regress`) kjøres først ved større milepæl eller før levering til Tom.
+3. **Sløyfe 3 (pakking, full verifisering og installasjon, maks 1-2 ganger per skift):** Pakk bare én kandidat når bolken faktisk skal installeres (ikke pakk mellomversjoner som straks skal erstattes). Kjør da `freeze` -> `package` -> `smoke` -> pakket testbatteri -> 4-modus skjermbildematrise (kun ved slipp eller større utseendeendringer) -> `attest` -> `install`.

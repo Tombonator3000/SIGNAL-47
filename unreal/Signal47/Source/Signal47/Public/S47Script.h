@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47NightTiers.h"
+#include "S47Tension.h"
 
 // DIRECTOR-TOOL-20261109 (Tom, 9 November: "en regissør-mulighet i spillet så jeg/vi kan lage skriptede hendelser"). A scripted event
 // is one JSON file in Content/Director/scripted/<id>.json: when it may start (its trigger) and what then happens on a timeline of
@@ -42,6 +43,9 @@ struct FS47ScriptCond
  // weather (Arg: clear, cloudy, windy, calm, dust, shower, storm); moon_min, moon_max (Num: the lit fraction 0 to 1); moon_up;
  // indoors, outdoors, in_truck, on_foot; near, far (Arg: a place id from S47EventPlaces, Num: metres); story_flag, no_story_flag (Arg:
  // the flag; DIRECTOR-MODE-01: without a Story night's director no story flag is set).
+ // TRIGGERS-20261201 (s47.tension.Triggers, S47Tension.h): lamp_on, lamp_off; engine_off; still_for (Num: seconds standing still, 1 to
+ // 600); looked_away (Num: seconds out of view, at least 2; Arg: a place id to have looked at, empty: the trigger's own middle);
+ // door_shut_behind (Arg: a door's id, AS47Web::IsDoor: indoors with that door shut).
  FString If,Arg;
  double Num=0;
 };
@@ -67,6 +71,9 @@ struct FS47ScriptTrigger
  bool HasWhere() const{return !Place.IsEmpty()||Point.bSet;}
  // Anything of the volume that is not the plain circle entered at once: the player watches it more closely (FS47ScriptPlayer).
  bool HasVolume() const{return Shape!=ES47ScriptShape::Circle||Height!=0||Mode!=ES47ScriptMode::Enter||Dwell!=0;}
+ // TRIGGERS-20261201: a looked_away condition is watched as a volume is (asked every 0.25 s, its look kept between asks).
+ bool LooksAway() const{for(const FS47ScriptCond& C:Conds)if(C.If==TEXT("looked_away"))return true;return false;}
+ bool Watches() const{return HasVolume()||LooksAway();}
 };
 
 struct FS47ScriptAction
@@ -86,8 +93,14 @@ struct FS47ScriptAction
  //   look      Point; Secs the turn takes
  //   wait      Secs; bFlag: until the player looks at Point instead, at most Secs
  //   shot      SHOT-BEAT-01 (S47Shot.h): Path[0] the eye, Path[1] a second eye it moves to (optional); Point what it looks at; Fov
- //             degrees, Fov2 at the end (0: the same); Secs held, In and Out the ease from and back onto the player's view
+ //             degrees, Fov2 at the end (0: the same); Secs held, In and Out the ease from and back onto the player's view; Room
+ //             (DIRECTOR-MODE-01, step 3) a room of its own its eyes and point are in (S47Script::Rooms), empty: on the land
  FString Kind,Who,Text,Title;
+ // DIRECTOR-MODE-01, step 3 (a shot set where one stands and looks, indoors too): a shot's room of its own, an area that is not on the
+ // land (S47Script::Rooms: room 6 at the motor court), its eyes and point then in that room's own scene metres (x east, z south, Up the
+ // height in the room's scene, whose floor is at 0). Empty: on the land, road-local as every other point. Written ("room") only when set
+ // and only for a shot: every older file reads and writes as before.
+ FString Room;
  TArray<FS47ScriptPoint> Path;
  FS47ScriptPoint Point;
  double Secs=0,Speed=1,Gain=1,Az=26,El=40,Slew=9;
@@ -117,6 +130,46 @@ struct FS47Script
  double Length() const;       // the last action's start plus what it holds for, seconds
 };
 
+// DIRECTOR-MODE-01, step 4 (Tom 11 November: "tidslinje med alle steg"): every step of a script on one timeline, as the script player
+// plays it (FS47ScriptPlayer::Start sorts the actions by At, the same At keeping the order written; Advance holds everything after a
+// wait for its seconds, while what is already under way, a figure walking, a shot, the sky, goes on). S47Script::Timeline fills it.
+struct FS47ScriptSpan
+{
+ int32 Action=INDEX_NONE;      // the step: its index in the script's actions (the editor's row)
+ ES47ScriptAct Do=ES47ScriptAct::Toast;
+ double At=0;                  // as written
+ double Start=0,End=0;         // seconds of the run (as FS47ScriptPlayer::RunAge counts them): At and every wait before it; End is Start and OnFor
+ double Waited=0;              // the waits before it: Start less At
+ bool bUpTo=false;             // a wait until looked at (bFlag with a point): End is the most it holds
+ int32 Row=0;                  // the row it is drawn in (FS47ScriptTimeline::Rows)
+ int32 Clash=INDEX_NONE;       // the step it is refused for in play (a shot while that one is still on, the same body that one has out), or none
+};
+struct FS47ScriptTimeline
+{
+ TArray<FS47ScriptSpan> Spans; // in the order they play
+ TArray<ES47ScriptAct> Rows;   // each row's kind: one for each kind the script has (shots on top), more where its steps overlap
+ double End=0;                 // the last End: the run as played, its waits included
+ bool bInOrder=true;           // the actions are written in the order they play (the editor's rows read as the timeline does)
+ int32 Clashes=0;              // steps with a Clash
+};
+
+// DIRECTOR-MODE-01, step 5 (Tom 11 November: "spill av fra valgt punkt, pause og tilbake"): the run as it stands at a moment of its
+// timeline, for a preview played from there and for going back (FS47ScriptPlayer::PreviewFrom, Back). S47Script::CueAt fills it. The
+// player's own numbers (Next, T, Waited) are for actions in playing order, as FS47ScriptPlayer::Start sorts them.
+struct FS47ScriptCue
+{
+ double At=0;                  // the moment, seconds of the run as played (FS47ScriptSpan::Start's), within 0 and the timeline's End
+ int32 Next=0;                 // the first step in playing order still to come (its Start at At or after it)
+ double T=0;                   // the player's own clock at At (FS47ScriptPlayer: written seconds, the waits not counted)
+ double Waited=0;              // the waits before Next, each at its full seconds
+ int32 Wait=INDEX_NONE;        // a wait holding the timeline at At (its action), or none
+ double HoldLeft=0,HoldStart=0;// that wait's seconds still to hold, and the moment it began
+ // What is under way at At, Into seconds into its own time, and what lasts once it has fired (bLasting: the array turned for good,
+ // Secs 0; the feeder cut), in playing order; the wait is not among them. What was said, heard, shown or found before At is not.
+ struct FJoin{int32 Action=INDEX_NONE;double Into=0;bool bLasting=false;};
+ TArray<FJoin> Join;
+};
+
 // What a trigger is asked against. Filled from the game (FS47ScriptPlayer::Now) or by a test.
 struct FS47ScriptNow
 {
@@ -138,6 +191,16 @@ struct FS47ScriptNow
  double Held=0;                // seconds the mode's test has held, continuously, up to now
  bool bWasInside=false;        // leave: the player has been inside the volume since it was last watched from the start
  TFunction<bool(const FString&)> HasStoryFlag; // story_flag, no_story_flag; unset: no Story night's director (no flag is set)
+ // DIRECTOR-MODE-01, step 3: the room of its own the player is in (S47Script::Rooms; FS47ScriptPlayer::RoomOf), empty on the land. A
+ // script whose shots are in a room starts only there (Ready); nothing else reads it.
+ FString Room;
+ // TRIGGERS-20261201 (slice 5, S47Tension.h): what the six player conditions read. bTriggers: s47.tension.Triggers (off: none of them
+ // holds). LookAway is this one script's watch (FS47ScriptPlayer::NowFor), the rest the moment's. The defaults hold nothing new.
+ bool bTriggers=false;
+ bool bLampOn=false,bEngineOn=false;
+ double StillFor=0;
+ S47Tension::FLookAway LookAway;
+ TFunction<bool(const FString&)> DoorShut; // a door's id: a door there and shut
  double Hour() const{return FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;}
 };
 
@@ -173,6 +236,16 @@ namespace S47Script
  SIGNAL47_API const TArray<FString>& WeatherWords();
  // A few recordings the game has, for the editor's sound menu (any name the game's sound knows works).
  SIGNAL47_API const TArray<FString>& SoundPresets();
+ // DIRECTOR-MODE-01, step 3: the rooms of their own a shot can be in (FS47ScriptAction::Room): areas the player stands in in Freeform
+ // that are not on the land (S47OpenLand::RoadOf does not know them). Only "room6" (ROOM6-FREEFORM-20261122) today.
+ SIGNAL47_API const TArray<FString>& Rooms();
+ // The room a script's shots are in (the first shot that has one), empty when they are all on the land. Pure.
+ SIGNAL47_API FString ShotRoom(const FS47Script& S);
+ // How far a shot's eyes and point may be over or under the land's ground (S47FarmWorld::FloorRoad), metres. Indoors a floor can lie
+ // under that line (SARO's own ground is up to 2.4 m off the road's; a cellar; a room dug into the slope), so a little under it is let
+ // through; the director's camera lets an eye under the line only over a floor of its own (S47DirectorCam). In a room of its own the
+ // same numbers hold its scene height.
+ inline constexpr double ShotLeastUp=-10,ShotMostUp=300;
 
  SIGNAL47_API S47J::FObj ToJson(const FS47Script& S);
  // False with Why when it is not a script of this version; what it does not know is left out.
@@ -186,7 +259,12 @@ namespace S47Script
  SIGNAL47_API FString CleanId(const FString& Text);
 
  // Empty when the words keep to Freeform's limits; otherwise what they touch, for the editor ("the 47 seconds are Story's").
+ // NO47-GUARD-20261127 (Tom 27 Nov, «Fjern 47 vern», TOM-1127-01): with s47.story.No47Guard 1 (the default) the guard against 47 and
+ // 1947 (the 47 seconds, forty-seven, 1947, '47, a clock ending :47) is gone, so that the title and the crew's 1947 agenda can be paid
+ // off; every other limit stands. 0: the guard stands, exactly as before. LintTextWith asks it with the guard as given (the self-test).
+ SIGNAL47_API bool No47Guard();
  SIGNAL47_API FString LintText(const FString& Text);
+ SIGNAL47_API FString LintTextWith(const FString& Text,bool bGuard47);
  // REVIEW-20261113: tape seconds as player text ("4.6", "14.8"), Decimals 0 to 2, never digits that read 47 (4.7, 14.7, 0.47 with
  // the point taken out: FS47Places::TieLine's rule). bRunning: a counter going up shows the value before (4.6, then 4.8); otherwise
  // (a mark) the shown value moves a step down, or up when that is clean. Only what is shown changes: the stored value never does.
@@ -223,6 +301,34 @@ namespace S47Script
  // The mode's test now, without the dwell: enter inside it; look within LookRange of its middle with bLooking; leave bWasInside and
  // outside it. Why: what does not hold. True for a trigger with no place and no point.
  SIGNAL47_API bool ModeHolds(const FS47ScriptTrigger& T,const FS47ScriptNow& Now,FString* Why=nullptr);
+
+ // DIRECTOR-MODE-01, step 4: the timeline (FS47ScriptTimeline). Pure.
+ // OnFor: the seconds an action is on once it fires, the numbers Length has always used: a figure's walk at its speed and its stand,
+ // the sky's formation (24 s fast, else 95), a fault's, the array's, a look's and a toast's Secs, a shot's ease in, hold and ease out,
+ // and a wait the Secs it holds what comes after it; 0 for what is at once (a sound, a line, a note, a finding).
+ SIGNAL47_API double OnFor(const FS47ScriptAction& A);
+ // The timeline of S into Out (its arrays reused): every action, in the order it plays, at its Start and on to its End, in its row,
+ // and the steps the game will refuse because of another one (Clash).
+ SIGNAL47_API void Timeline(const FS47Script& S,FS47ScriptTimeline& Out);
+ // The At that makes action I start at Start seconds of the run (dragged on the timeline): the waits before that moment taken off (its
+ // own, if it is a wait, left out); a moment inside a wait, when nothing can start, goes to just before the wait or just after it,
+ // whichever is nearer. A tenth of a second, never below 0; 0 for no such action.
+ SIGNAL47_API double AtForStart(const FS47Script& S,int32 I,double Start);
+ // The ruler's step for a timeline Secs long: the first of 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600 s that gives at most ten.
+ SIGNAL47_API double TickEvery(double Secs);
+
+ // DIRECTOR-MODE-01, step 5: playing from a moment (FS47ScriptCue). Pure.
+ // CueAt: S as it stands At seconds into its run as played (held within 0 and its timeline's End): the next step to come, the player's
+ // clock and waits, a wait holding the timeline then, and what is under way or lasts (Out's arrays reused). At 0: nothing joined, the
+ // player's start as it always was.
+ SIGNAL47_API void CueAt(const FS47Script& S,double At,FS47ScriptCue& Out);
+ // Whether an action's effect lasts once it has fired, so that a preview played from after it puts it as it then is: the array turned
+ // with no seconds to hold it (it stays), the feeder cut.
+ SIGNAL47_API bool Lasting(const FS47ScriptAction& A);
+ // Where a figure is Into seconds after it starts, as FS47ScriptPlayer::StepFigure walks it (its speed held within 0.2 to 6 m/s, along
+ // its path in road metres, then standing its Secs): At on the path (Up between the two points it walks between), Seg the point it
+ // walks to next (the path's count once at its end), StandLeft the seconds it still stands there.
+ SIGNAL47_API void FigureAt(const FS47ScriptAction& A,double Into,FS47ScriptPoint& At,int32& Seg,double& StandLeft);
 
  // HUD's self-test: the JSON both ways, the triggers, the night's tiers and the lint (S47ScriptTest.cpp).
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);

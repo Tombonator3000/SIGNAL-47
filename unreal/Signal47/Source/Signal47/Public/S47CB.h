@@ -98,9 +98,9 @@ public:
 	void Stop() { if (StopAll) { const TFunction<void()> F = StopAll; F(); } }
 	static bool SelfTest(TArray<FString>& Lines);
 
-private:
-	/** The dash speaker: narrow, overdriven, into Pan; returns its input. */
+/** Shared small radio speaker: narrow, overdriven, into Pan; returns its input. */
 	static TSharedRef<FS47GainNode> Speaker(const TSharedRef<FS47AudioContext>& Ctx, const TSharedPtr<FS47AudioNode>& Pan);
+private:
 	TWeakObjectPtr<US47Audio> Audio;
 	TFunction<void()> StopAll;
 	uint32 StopId = 0, Calls = 0; // which stop() is the current one (cb.ts compares the functions)

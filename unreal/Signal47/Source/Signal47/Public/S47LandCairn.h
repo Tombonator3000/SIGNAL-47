@@ -60,4 +60,6 @@ namespace S47LandCairn
  SIGNAL47_API void DevPose(bool bOn,bool bLifted,bool bCan,bool bLoose);
  // How far the capstone is off (0 on, 1 set down beside it).
  SIGNAL47_API double CapOff();
+ // SCEN-CAIRN-20261121 (S47Cairn.h): the top stone back on the cairn at once, as it was found (the morning after it was left off).
+ SIGNAL47_API void SetBack();
 }

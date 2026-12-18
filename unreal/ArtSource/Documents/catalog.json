@@ -704,7 +704,7 @@
       "group": "archive_newspaper",
       "status": "runtime_reference",
       "source": {
-        "path": "web/src/world/Diner.ts",
+        "path": "unreal/ArtSource/Documents/Sources/Diner.ts",
         "symbol": "clipping canvas / masthead, headline, subtitle, photo caption",
         "text_sha256": "3a47ab09597cd06189e8bff380f0f52b5f41685f546617ff745db7d3cbc9104c"
       },

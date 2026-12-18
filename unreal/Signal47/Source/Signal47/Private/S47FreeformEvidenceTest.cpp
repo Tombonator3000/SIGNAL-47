@@ -6,6 +6,7 @@
 #include "S47FreeformAudioDesk.h"
 #include "S47Observing.h"
 #include "S47Web.h"
+#include "S47ArrayPoseAudit.h"
 #include "S47World.h"
 #include "S47Walker.h"
 #include "S47Inter.h"
@@ -236,6 +237,7 @@ namespace S47FreeformEvidenceTest
  void Update(AS47Web* W)
  {
   if(!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformEvidenceTest"))||S.Done)return;
+  {static bool bLadder=false;if(!bLadder){bLadder=true;FS47FreeformSession::JourneyLadder();}} // LOOP-SIMPLE-20261124
   auto* M=W?US47Main::Get(W):nullptr;if(!M)return;const double Now=FPlatformTime::Seconds();
   if(!S.PickFailure.IsEmpty())
   {
@@ -507,6 +509,8 @@ namespace S47FreeformEvidenceTest
   {
    const auto Modal=M->Hud?M->Hud->ModalWidget():nullptr;
    if(!Check(M,Modal&&Modal->GetTypeAsString()==TEXT("SS47Document"),TEXT("actual notebook paper action reopens the retained original document after Continue"))||!Document(M,S.Ids[1]+TEXT("-original"),false))return;
+   if(FParse::Param(FCommandLine::Get(),TEXT("S47ArrayContinueMixed")) &&
+      !S47AuditArrayPose(M->Web.Get(),true,true,[M](bool Ok,const FString& Label){return Check(M,Ok,Label);}))return;
    Photo(TEXT("07-original-retrieved-after-continue"));Go(78);return;
   }
   if(S.Stage==78)Finish(M,true,TEXT("normal reference and pulsar/control evidence journey completed with physical filing and ordinary disk Continue"));

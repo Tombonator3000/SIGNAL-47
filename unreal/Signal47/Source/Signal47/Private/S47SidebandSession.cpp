@@ -5,6 +5,7 @@
 #include "S47Ambience.h"
 #include "S47Audio.h"
 #include "S47CB.h"
+#include "S47DevWaves.h"
 #include "S47Fatigue.h"
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
@@ -13,6 +14,7 @@
 #include "S47Main.h"
 #include "S47NightTiers.h"
 #include "S47Omen.h"
+#include "S47OneNear.h"
 #include "S47RxSearch.h"
 #include "S47Score.h"
 #include "S47Stress.h"
@@ -130,9 +132,14 @@ bool FS47Sideband::SpeechNow(const US47Main* InM)
 	return false;
 }
 
+bool FS47Sideband::InvasionOff(const US47Main* InM)
+{
+	return InvasionOffWith(false, FS47DevWaves::On(InM));
+}
+
 bool FS47Sideband::CanOwn() const
 {
-	return M && M->IsFreeform() && M->Freeform && Reacts != S47Sideband::EMode::Off && Bus->LoadFlares();
+	return M && M->IsFreeform() && M->Freeform && Reacts != S47Sideband::EMode::Off && !InvasionOff(M) && Bus->LoadFlares(); // (TOM-0112-20261201)
 }
 
 S47Sideband::FDrive FS47Sideband::Read() const
@@ -141,6 +148,8 @@ S47Sideband::FDrive FS47Sideband::Read() const
 	D.Reacts = Reacts;
 	D.AfterEncounter = AfterEncounter; D.AfterTaken = AfterTaken; D.HintNudge = HintNudge;
 	if (!M || !M->IsFreeform() || !M->Freeform || M->Mode != US47Main::EMode::Play) return D;
+	// TOM-0112-20261201: INVASION with s47.music.SidebandInvasion 0 is read as outside Freeform: nothing asked, the bands glide to nothing
+	if (InvasionOff(M)) return D;
 	const FS47FreeformSession& F = *M->Freeform;
 	D.bFreeform = true;
 	const double Clock = F.Clock();
@@ -155,6 +164,10 @@ S47Sideband::FDrive FS47Sideband::Read() const
 		D.Approach = M->FieldRadio->Approach(); D.Presence = M->FieldRadio->PresenceLevel();
 		D.bSeen = M->FieldRadio->PresenceSeen(); D.bHunt = M->FieldRadio->PresenceHunting();
 	}
+	// PROXIMITY-ONE-20261203 (s47.presence.OneNear): the one nearness value the lamp and the receivers read, as the presence (20 m to 3 m
+	// like the cues' 18 m to 3 m), a craft only within about 100 m (S47OneNear::Sideband); Drive keeps BROKEN's and the tension's tier
+	// caps and the hush's. 0 with the switch off: as before.
+	D.Presence = FMath::Max(D.Presence, S47OneNear::Sideband());
 	const FString Area = M->World ? M->World->Area : FString(TEXT("saro"));
 	const bool bDriving = M->World && M->World->bDriving;
 	const FVector P = M->Player ? M->Player->Pos : FVector::ZeroVector;
@@ -369,6 +382,16 @@ void FS47Sideband::Step(double Dt)
 	bWasTaken = bTaken;
 	HintNudge = FMath::Max(0., HintNudge - Dt / 20.);
 
+	// TOM-0112-20261201: SIDEBAND stands aside in INVASION (s47.music.SidebandInvasion 0). Read asks nothing, so the bands glide out
+	// over their own seconds; CanOwn says no, so the bed fades (3 s) and no new moment or ground is taken; a stinger already sounding
+	// rings out on its own. Said once each way.
+	const bool bInvasionOff = InvasionOff(M);
+	if (bInvasionOff != bInvasionWas)
+	{
+		bInvasionWas = bInvasionOff;
+		if (bInvasionOff) { bOwnsGround = false; GroundWant = 0; bGroundFrame = false; } // (the ground is FS47EncounterSound's again from this frame)
+		UE_LOG(LogS47SidebandSession, Display, TEXT("S47: SIDEBAND %s"), bInvasionOff ? TEXT("stands aside for INVASION: the bands and the bed fade out") : TEXT("back after INVASION"));
+	}
 	const S47Sideband::FDrive D = Read();
 	Wanted = S47Sideband::Drive(D);
 	// (the chain is made early in a Freeform session that reacts, not at the moment something first comes near)

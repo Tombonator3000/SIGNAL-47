@@ -221,9 +221,14 @@ bool S47Script::SelfTest(TArray<FString>& Lines)
 
  // ---- the lint ----
  {
-  const TCHAR* const Refused[]={
+  // NO47-GUARD-20261127: the 47 and 1947 lines are refused with the guard (s47.story.No47Guard 0) and pass without it (1, the default).
+  const TCHAR* const Refused47[]={
    TEXT("It lasted 47 seconds."),TEXT("forty-seven seconds of nothing"),TEXT("The clock said 05:29:47."),
-   TEXT("the photograph from 1947"),TEXT("back in '47"),
+   TEXT("the photograph from 1947"),TEXT("back in '47")};
+  bool bGuard=true,bFreed=true;FString Guarded;
+  for(const TCHAR* T:Refused47){if(LintTextWith(T,true).IsEmpty()){bGuard=false;Guarded+=FString(T)+TEXT(" | ");}if(!LintTextWith(T,false).IsEmpty()){bFreed=false;Guarded+=FString(T)+TEXT(" (still refused) | ");}}
+  Check(bGuard&&bFreed&&LintText(TEXT("back in '47")).IsEmpty()==No47Guard(),TEXT("NO47-GUARD: 47 and 1947 refused only with the guard on, freed by s47.story.No47Guard")+(Guarded.IsEmpty()?FString():TEXT(": ")+Guarded));
+  const TCHAR* const Refused[]={
    TEXT("Meet me at C."),TEXT("Point C, east of the station"),
    TEXT("Somebody cut the cable."),TEXT("the cable was severed"),
    TEXT("Tomás is still out there"),TEXT("Tomas Vega"),
@@ -231,7 +236,7 @@ bool S47Script::SelfTest(TArray<FString>& Lines)
    TEXT("the bolt at 8.15"),TEXT("eight fifteen miles out"),
    TEXT("This is how they took him."),TEXT("Reyes was taken by the light"),TEXT("they beamed him up")};
   bool bAllRefused=true;FString Missed;
-  for(const TCHAR* T:Refused)if(LintText(T).IsEmpty()){bAllRefused=false;Missed+=FString(T)+TEXT(" | ");}
+  for(const TCHAR* T:Refused)if(LintTextWith(T,true).IsEmpty()||LintTextWith(T,false).IsEmpty()){bAllRefused=false;Missed+=FString(T)+TEXT(" | ");}
   Check(bAllRefused,TEXT("every spoiler is refused")+(Missed.IsEmpty()?FString():TEXT(": missed ")+Missed));
   const TCHAR* const Kept[]={
    TEXT("1420.405 MHz, 27 antennas, az 026."),TEXT("SIGNAL / 47"),TEXT("CB 19, anybody out there?"),
@@ -284,7 +289,10 @@ bool S47Script::SelfTest(TArray<FString>& Lines)
    {TEXT("out 4 s"),[](FS47ScriptAction& X){X.Out=4;}},
    {TEXT("an eye on the point"),[](FS47ScriptAction& X){X.Path[1]=X.Point;X.Path[1].X+=.2;}},
    {TEXT("eyes 250 m apart"),[](FS47ScriptAction& X){X.Path[1].X=X.Path[0].X+250;}},
-   {TEXT("an eye under the ground"),[](FS47ScriptAction& X){X.Path[0].Up=-1;}},
+   // (DIRECTOR-MODE-01, step 3: a floor indoors may lie a little under the land's line, so "under the ground" is past ShotLeastUp)
+   {TEXT("an eye under the ground"),[](FS47ScriptAction& X){X.Path[0].Up=ShotLeastUp-1;}},
+   {TEXT("a point under the ground"),[](FS47ScriptAction& X){X.Point.Up=ShotLeastUp-.5;}},
+   {TEXT("a room the game lacks"),[](FS47ScriptAction& X){X.Room=TEXT("room9");}},
    {TEXT("a point 301 m up"),[](FS47ScriptAction& X){X.Point.Up=301;}}};
   FString Let;
   for(const FRule& Rule:Rules){FS47Script B=Two;Rule.Spoil(B.Actions[0]);if(Lint(B).Num()==0)Let+=FString(Rule.What)+TEXT(" | ");}
@@ -296,6 +304,27 @@ bool S47Script::SelfTest(TArray<FString>& Lines)
   const FString W1=Write(O1);
   Check(bOld&&Write(O2)==W1&&!W1.Contains(TEXT("\"fov\""))&&!W1.Contains(TEXT("\"eye\""))&&!W1.Contains(TEXT("\"in\""))&&!W1.Contains(TEXT("\"out\""))&&!Write(Sample()).Contains(TEXT("\"fov\""))
    &&O1.Actions.Num()==2&&FMath::IsNearlyEqual(O1.Actions[0].Secs,1.5)&&FMath::IsNearlyEqual(O1.Length(),6.),TEXT("SHOT: an older file without a shot reads and writes as before, with nothing of the shot's in it"));
+  // DIRECTOR-MODE-01, step 3: a shot in room 6 (its own area, not on the land) keeps its room through the file; one on the land
+  // writes none; the script then starts only while the player is in that room, and a preview elsewhere says its shots are left out.
+  {
+   FS47Script InRoom=One;InRoom.Id=TEXT("test_room");InRoom.bEnabled=true;InRoom.Actions[0].Room=TEXT("room6");
+   FS47Script R3;
+   const FString T3=Write(InRoom);
+   const bool bR3=Read(T3,R3,Why);
+   Check(bR3&&Write(R3)==T3&&R3.Actions[0].Room==TEXT("room6")&&ShotRoom(R3)==TEXT("room6")&&T3.Contains(TEXT("\"room\""))&&!T1.Contains(TEXT("\"room\""))&&ShotRoom(One).IsEmpty()&&Lint(InRoom).Num()==0,
+    TEXT("DIRECTOR-5: a shot in room 6 keeps its room through the file; a shot on the land writes none"));
+   FS47ScriptMemory Mem;
+   FS47ScriptNow Land=NightAt(23.75);Land.bHasRoad=false;
+   FS47ScriptNow Room6=Land;Room6.Room=TEXT("room6");
+   const bool bWaits=!Ready(InRoom,Land,Mem,Why)&&Why.Contains(TEXT("room6"));
+   const bool bStarts=Ready(InRoom,Room6,Mem,Why);
+   const bool bPreview=Ready(InRoom,Land,Mem,Why,true)&&Why.Contains(TEXT("left out"));
+   FS47Script OnLand=One;OnLand.Id=TEXT("test_land");OnLand.bEnabled=true;
+   Check(bWaits&&bStarts&&bPreview&&Ready(OnLand,Land,Mem,Why)&&Ready(OnLand,Room6,Mem,Why),TEXT("DIRECTOR-5: a script with its shots in room 6 starts only there (a preview elsewhere says they are left out); one on the land is not held by it"));
+   TArray<FString> Warn;
+   FS47Script Where=InRoom;Where.Trigger.Place=TEXT("farm");
+   Check(Lint(Where,&Warn).Num()==0&&Warn.ContainsByPredicate([](const FString& W){return W.Contains(TEXT("never play"));}),TEXT("DIRECTOR-5: shots in room 6 with a trigger on the land get the warning that it will never play"));
+  }
   // The example that comes with the game: there, and switched off.
   const FString Example=FPaths::ProjectContentDir()/TEXT("Director/scripted/example_shot_array.json");
   FString Text;
@@ -434,6 +463,54 @@ bool S47Script::SelfTest(TArray<FString>& Lines)
    Check(Text.Contains(TEXT("\"flag\": \"met_dale\""))||Text.Contains(TEXT("\"flag\":\"met_dale\"")),TEXT("DIRECTOR-3: a story flag is written as flag"));
    Check(Read(Text,R,Why)&&R.Trigger.Conds.Num()==1&&R.Trigger.Conds[0].Arg==TEXT("met_dale")&&Ready(R,Set,Mem,Why)&&!Ready(R,NoDirector,Mem,Why),TEXT("DIRECTOR-3: a story flag reads back and holds a script back until it is set"));
   }
+  // TRIGGERS-20261201 (slice 5, s47.tension.Triggers): the six conditions at the player, as the player fills them (bTriggers on), and
+  // never with the switch off (bTriggers false: a script that asks for one waits, as for an unknown condition before)
+  {
+   const auto Cond=[](const TCHAR* If,const TCHAR* Arg,double Num){FS47ScriptCond Cn;Cn.If=If;Cn.Arg=Arg;Cn.Num=Num;return Cn;};
+   FS47ScriptNow On=NightAt(23.75);On.bTriggers=true;
+   FS47ScriptNow Off=NightAt(23.75);
+   bool bKnown=true;for(const FString& K:S47Tension::TriggerConds())bKnown&=CondKinds().Contains(K);
+   On.bLampOn=true;
+   const bool bLampOn=CondHolds(Cond(TEXT("lamp_on"),TEXT(""),0),On)&&!CondHolds(Cond(TEXT("lamp_off"),TEXT(""),0),On);
+   On.bLampOn=false;
+   const bool bLampOff=CondHolds(Cond(TEXT("lamp_off"),TEXT(""),0),On)&&!CondHolds(Cond(TEXT("lamp_on"),TEXT(""),0),On)&&!CondHolds(Cond(TEXT("lamp_off"),TEXT(""),0),Off);
+   On.bEngineOn=true;
+   const bool bEngine=!CondHolds(Cond(TEXT("engine_off"),TEXT(""),0),On);
+   On.bEngineOn=false;
+   const bool bEngineOff=CondHolds(Cond(TEXT("engine_off"),TEXT(""),0),On)&&!CondHolds(Cond(TEXT("engine_off"),TEXT(""),0),Off);
+   On.StillFor=9;
+   const bool bStillShort=!CondHolds(Cond(TEXT("still_for"),TEXT(""),10),On);
+   On.StillFor=10;
+   const bool bStill=CondHolds(Cond(TEXT("still_for"),TEXT(""),10),On);
+   On.DoorShut=[](const FString& D){return D==TEXT("doorSouth");};On.bIndoors=true;
+   const bool bDoor=CondHolds(Cond(TEXT("door_shut_behind"),TEXT("doorSouth"),0),On)&&!CondHolds(Cond(TEXT("door_shut_behind"),TEXT("doorNorth"),0),On);
+   On.bIndoors=false;
+   const bool bDoorOut=!CondHolds(Cond(TEXT("door_shut_behind"),TEXT("doorSouth"),0),On);
+   On.LookAway.Step(true,1.2);On.LookAway.Step(false,2.5);
+   const bool bAway=CondHolds(Cond(TEXT("looked_away"),TEXT(""),0),On)&&!CondHolds(Cond(TEXT("looked_away"),TEXT(""),5),On);
+   Off.LookAway=On.LookAway;
+   const bool bAwayOff=!CondHolds(Cond(TEXT("looked_away"),TEXT(""),0),Off);
+   Check(bKnown&&bLampOn&&bLampOff&&bEngine&&bEngineOff&&bStillShort&&bStill&&bDoor&&bDoorOut&&bAway&&bAwayOff,
+    TEXT("TRIGGERS: lamp_on, lamp_off, engine_off, still_for, door_shut_behind and looked_away hold as the player is, and never with s47.tension.Triggers 0"));
+   FS47Script S=Vol();S.Id=TEXT("test_triggers");S.Trigger.Conds={Cond(TEXT("lamp_off"),TEXT(""),0),Cond(TEXT("still_for"),TEXT(""),5)};
+   FS47ScriptNow N=NightAt(23.75);N.bTriggers=true;N.bLampOn=true;N.StillFor=6;
+   const bool bWaits=!Ready(S,N,Mem,Why)&&Why==TEXT("condition lamp_off");
+   N.bLampOn=false;
+   const bool bGoes=Ready(S,N,Mem,Why);
+   N.bTriggers=false;
+   const bool bOffWaits=!Ready(S,N,Mem,Why);
+   FS47Script R;
+   const bool bBack=Read(Write(S),R,Why)&&R.Trigger.Conds.Num()==2&&R.Trigger.Conds[1].If==TEXT("still_for")&&R.Trigger.Conds[1].Num==5&&!R.Trigger.Watches();
+   S.Trigger.Conds={Cond(TEXT("door_shut_behind"),TEXT(""),0)};
+   const bool bNoDoor=Lint(S).Num()==1;
+   S.Trigger.Conds={Cond(TEXT("still_for"),TEXT(""),0)};
+   const bool bNoSecs=Lint(S).Num()==1;
+   S.Trigger.Conds={Cond(TEXT("looked_away"),TEXT("church"),3)};
+   FS47Script R2;
+   const bool bWatched=S.Trigger.Watches()&&!S.Trigger.HasVolume()&&Lint(S).Num()==0&&Read(Write(S),R2,Why)&&R2.Trigger.Conds.Num()==1&&R2.Trigger.Conds[0].Arg==TEXT("church")&&R2.Trigger.Conds[0].Num==3;
+   Check(bWaits&&bGoes&&bOffWaits&&bBack&&bNoDoor&&bNoSecs&&bWatched,
+    TEXT("TRIGGERS: a script waits for the player's lamp and stillness (and never with the switch off), reads back, a door needs its id and still_for its seconds, a looked_away is watched as a volume is"));
+  }
   // The outline: closed, the points asked for, every one on the boundary.
   {
    FS47ScriptTrigger C;C.Point.X=5;C.Point.Z=-3;C.Point.Up=2;C.Point.bSet=true;C.Radius=40;
@@ -460,6 +537,115 @@ bool S47Script::SelfTest(TArray<FString>& Lines)
    }
    Check(bOnEdges,TEXT("DIRECTOR-3: a turned box's outline is closed, has the points asked for (24, 9, 5) and every one on an edge"));
   }
+ }
+ // DIRECTOR-MODE-01, step 4 (Tom 11 November: "tidslinje med alle steg"): every step on one timeline as the player plays it.
+ {
+  FS47Script T;T.Id=TEXT("test_timeline");T.Name=TEXT("Timeline");
+  const auto Add=[&T](ES47ScriptAct Do,double At)->FS47ScriptAction&{FS47ScriptAction A;A.Do=Do;A.At=At;return T.Actions.Add_GetRef(A);};
+  FS47ScriptPoint Eye;Eye.X=10;Eye.Z=10;Eye.Up=1.7;Eye.bSet=true;
+  FS47ScriptPoint Far=Eye;Far.X=20;Far.Up=0;
+  FS47ScriptPoint Near=Eye;Near.Up=0;
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Toast,3);A.Text=TEXT("Wind.");A.Secs=4;}                          // 0: plays 8 to 12
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Wait,2);A.Secs=5;}                                                // 1: holds 2 to 7
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Sound,0);A.Text=TEXT("thudSoft");A.Who=TEXT("here");}             // 2: at 0
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Shot,2);A.Path={Eye};A.Point=Far;A.Secs=6;A.In=.6;A.Out=.8;}      // 3: after the wait, 7 to 14.4
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Shot,4);A.Path={Eye};A.Point=Far;A.Secs=6;A.In=.6;A.Out=.8;}      // 4: 9, while 3 is on
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Figure,1);A.Kind=TEXT("pale");A.Path={Near,Far};A.Speed=1;A.Secs=6;} // 5: walks 10 m, stands 6: 1 to 17
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Figure,10);A.Kind=TEXT("pale");A.Path={Near};A.Secs=2;}           // 6: 15, while 5 is out
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Shot,0);A.Secs=6;A.In=.6;A.Out=.8;}                               // 7: no eye, skipped in play
+  FS47ScriptTimeline L;
+  S47Script::Timeline(T,L);
+  const auto Of=[&L](int32 Action)->const FS47ScriptSpan*{return L.Spans.FindByPredicate([Action](const FS47ScriptSpan& X){return X.Action==Action;});};
+  TArray<int32> Played;for(const FS47ScriptSpan& S:L.Spans)Played.Add(S.Action);
+  Check(Played==TArray<int32>({2,7,5,1,3,0,4,6})&&!L.bInOrder,TEXT("DIRECTOR-6: the timeline plays in the order of At, the same At keeping the order written, and says the rows are not in that order"));
+  const auto Near2=[](double A,double B){return FMath::IsNearlyEqual(A,B,1e-9);};
+  const FS47ScriptSpan* S0=Of(0);const FS47ScriptSpan* S1=Of(1);const FS47ScriptSpan* S3=Of(3);const FS47ScriptSpan* S5=Of(5);
+  Check(S0&&S1&&S3&&S5&&Near2(S1->Start,2)&&Near2(S1->End,7)&&Near2(S3->Start,7)&&Near2(S3->End,14.4)&&Near2(S0->Start,8)&&Near2(S0->End,12)&&Near2(S0->Waited,5)&&Near2(S5->Start,1)&&Near2(S5->End,17)&&Near2(L.End,17),
+   TEXT("DIRECTOR-6: a wait holds what comes after it (8 s for a toast written at 3 behind a 5 s wait), while a figure already out walks on (1 to 17 s)"));
+  const FS47ScriptSpan* S2=Of(2);const FS47ScriptSpan* S4=Of(4);const FS47ScriptSpan* S6=Of(6);const FS47ScriptSpan* S7=Of(7);
+  const bool bAllEight=S0&&S1&&S2&&S3&&S4&&S5&&S6&&S7;
+  Check(bAllEight&&S4->Clash==3&&S6->Clash==5&&S7->Clash==INDEX_NONE&&S3->Clash==INDEX_NONE&&L.Clashes==2,
+   TEXT("DIRECTOR-6: a shot while another is on, and the pale body while it is out, are the steps the game refuses; a shot with no eye takes no room"));
+  Check(L.Rows==TArray<ES47ScriptAct>({ES47ScriptAct::Shot,ES47ScriptAct::Shot,ES47ScriptAct::Figure,ES47ScriptAct::Figure,ES47ScriptAct::Sound,ES47ScriptAct::Toast,ES47ScriptAct::Wait})
+   &&bAllEight&&S7->Row==0&&S3->Row==1&&S4->Row==0&&S5->Row==2&&S6->Row==3&&S2->Row==4&&S0->Row==5&&S1->Row==6,
+   TEXT("DIRECTOR-6: a row for each kind it has, the shots on top and the waits last, and more rows where steps of a kind overlap"));
+  Check(Near2(T.Length(),22)&&Near2(S47Script::OnFor(T.Actions[3]),7.4)&&Near2(S47Script::OnFor(T.Actions[5]),16)&&Near2(S47Script::OnFor(T.Actions[2]),0),
+   TEXT("DIRECTOR-6: Length is as it was (the last At and what it holds, then every wait: 22 s), each step's own time shared with the timeline"));
+  Check(Near2(AtForStart(T,0,20),15)&&Near2(AtForStart(T,0,1),1)&&Near2(AtForStart(T,0,3),1.9)&&Near2(AtForStart(T,0,6.5),2.1)&&Near2(AtForStart(T,1,4),4)&&Near2(AtForStart(T,0,-3),0)&&AtForStart(T,99,5)==0,
+   TEXT("DIRECTOR-6: dragged to a moment of the run, a step gets the At that starts it there: the waits before it taken off, inside a wait to its nearer side"));
+  Check(Near2(TickEvery(17),2)&&Near2(TickEvery(3),.5)&&Near2(TickEvery(95),10)&&Near2(TickEvery(0),.5)&&Near2(TickEvery(4000),600),TEXT("DIRECTOR-6: the ruler's step gives at most ten marks"));
+  // The sample, written in the order it plays: its wait until looked at holds at most its seconds.
+  FS47ScriptTimeline LS;
+  S47Script::Timeline(Sample(),LS);
+  const FS47ScriptSpan* W=LS.Spans.FindByPredicate([](const FS47ScriptSpan& X){return X.Do==ES47ScriptAct::Wait;});
+  const FS47ScriptSpan* After=LS.Spans.FindByPredicate([](const FS47ScriptSpan& X){return X.Do==ES47ScriptAct::Toast;});
+  Check(LS.bInOrder&&LS.Clashes==0&&W&&W->bUpTo&&Near2(W->End-W->Start,10)&&After&&Near2(After->Start,20)&&Near2(After->Waited,10),
+   TEXT("DIRECTOR-6: a script written in order reads in order; a wait until looked at is drawn at its most, and what follows waits behind it"));
+  // Filled again into the same timeline: nothing of the one before is left.
+  S47Script::Timeline(T,LS);
+  Check(LS.Spans.Num()==T.Actions.Num()&&LS.Rows.Num()==7&&!LS.bInOrder&&LS.Clashes==2,TEXT("DIRECTOR-6: a timeline filled again has nothing of the one before"));
+  // DIRECTOR-MODE-01, step 5: this script, unsorted, played from 10 s: what is joined is named by its own rows
+  FS47ScriptCue Q;
+  S47Script::CueAt(T,10,Q);
+  TArray<int32> Joined;for(const FS47ScriptCue::FJoin& J:Q.Join)Joined.Add(J.Action);
+  Check(Joined==TArray<int32>({5,3,0,4})&&Q.Next==7&&Near2(Q.T,5)&&Near2(Q.Waited,5)&&Q.Wait==INDEX_NONE,
+   TEXT("DIRECTOR-7: played from a moment, what is under way is named by its own row (written out of order), the next step by its place in playing order"));
+ }
+ // DIRECTOR-MODE-01, step 5 (Tom 11 November: "spill av fra valgt punkt, pause og tilbake"): a preview played from a moment, as the
+ // script player puts it there (S47Script::CueAt), and a figure part way along its path (S47Script::FigureAt).
+ {
+  FS47Script C;C.Id=TEXT("test_cue");C.Name=TEXT("From a moment");
+  const auto Add=[&C](ES47ScriptAct Do,double At)->FS47ScriptAction&{FS47ScriptAction A;A.Do=Do;A.At=At;return C.Actions.Add_GetRef(A);};
+  const auto Pt=[](double X,double Z,double Up){FS47ScriptPoint P;P.X=X;P.Z=Z;P.Up=Up;P.bSet=true;return P;};
+  const FS47ScriptPoint Near=Pt(10,10,0),Far=Pt(20,10,2),Eye=Pt(10,10,1.7);
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Sound,0);A.Text=TEXT("thudSoft");A.Who=TEXT("here");}             // 0: at 0
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Figure,1);A.Kind=TEXT("pale");A.Path={Near,Far};A.Speed=1;A.Secs=6;} // 1: walks 10 m, 1 to 11, stands to 17
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Wait,2);A.Secs=5;}                                                // 2: holds 2 to 7
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Shot,2);A.Path={Eye};A.Point=Far;A.Secs=6;A.In=.6;A.Out=.8;}      // 3: 7 to 14.4
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Toast,3);A.Text=TEXT("Wind.");A.Secs=4;}                          // 4: 8 to 12
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Dish,4);A.Az=200;A.El=12;A.Secs=0;}                               // 5: at 9, and it stays
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Fault,4);A.Kind=TEXT("power");}                                   // 6: at 9, the feeder cut
+  {FS47ScriptAction& A=Add(ES47ScriptAct::Line,5);A.Who=TEXT("dale");A.Text=TEXT("Over.");}                 // 7: at 10
+  const auto Near2=[](double A,double B){return FMath::IsNearlyEqual(A,B,1e-9);};
+  FS47ScriptCue Q;
+  S47Script::CueAt(C,0,Q);
+  Check(Q.Next==0&&Q.T==0&&Q.Waited==0&&Q.Join.IsEmpty()&&Q.Wait==INDEX_NONE&&Q.At==0,TEXT("DIRECTOR-7: from 0 the run starts as it always has: nothing joined, the first step next"));
+  S47Script::CueAt(C,4,Q);
+  Check(Q.Wait==2&&Near2(Q.HoldLeft,3)&&Near2(Q.HoldStart,2)&&Near2(Q.T,2)&&Near2(Q.Waited,5)&&Q.Next==3&&Q.Join.Num()==1&&Q.Join[0].Action==1&&Near2(Q.Join[0].Into,3)&&!Q.Join[0].bLasting,
+   TEXT("DIRECTOR-7: from inside a wait it holds for what it has left (3 of 5 s), the figure out since 1 s is joined 3 s in, and the shot after the wait comes next"));
+  S47Script::CueAt(C,10,Q);
+  TArray<int32> Joined;for(const FS47ScriptCue::FJoin& J:Q.Join)Joined.Add(J.Action);
+  const bool bJoins=Joined==TArray<int32>({1,3,4,5,6})&&Near2(Q.Join[0].Into,9)&&Near2(Q.Join[1].Into,3)&&Near2(Q.Join[2].Into,2)&&!Q.Join[1].bLasting&&Q.Join[3].bLasting&&Q.Join[4].bLasting;
+  Check(bJoins&&Q.Next==7&&Near2(Q.T,5)&&Q.Wait==INDEX_NONE,
+   TEXT("DIRECTOR-7: from 10 s the figure (9 s in), the shot (3 s) and the line on the screen (2 s) are joined, the array turned for good and the feeder cut are put, the sound at 0 is not played again, and the line said at 10 s comes next"));
+  S47Script::CueAt(C,40,Q);
+  Joined.Reset();for(const FS47ScriptCue::FJoin& J:Q.Join)Joined.Add(J.Action);
+  Check(Near2(Q.At,17)&&Joined==TArray<int32>({5,6})&&Q.Next==8&&Near2(Q.T,12),TEXT("DIRECTOR-7: past its end it is held at its end (17 s): only what lasts is put, nothing is left to come"));
+  S47Script::CueAt(C,-3,Q);
+  Check(Q.At==0&&Q.Next==0&&Q.Join.IsEmpty(),TEXT("DIRECTOR-7: before 0 is 0"));
+  Check(Lasting(C.Actions[5])&&Lasting(C.Actions[6])&&!Lasting(C.Actions[4])&&!Lasting(C.Actions[3])&&[&]{FS47ScriptAction D=C.Actions[5];D.Secs=30;FS47ScriptAction O=C.Actions[6];O.Kind=TEXT("omen");return !Lasting(D)&&!Lasting(O);}(),
+   TEXT("DIRECTOR-7: what lasts once it has fired: the array turned with nothing to hold it (it stays) and the feeder cut, not an array held for its seconds nor a sign"));
+  {
+   // review of step 5: taken back to a moment, the feeder stands cut only from its Fault power on (before it, Seek gives back a cut the preview made)
+   bool bCut[5]={};const double Moment[5]={0,4,9,10,40};
+   for(int32 I=0;I<5;++I){S47Script::CueAt(C,Moment[I],Q);bCut[I]=FS47ScriptPlayer::CutsFeeder(C,Q);}
+   Check(!bCut[0]&&!bCut[1]&&!bCut[2]&&bCut[3]&&bCut[4],
+    TEXT("DIRECTOR-7: taken back to 0, 4 or 9 s the feeder cut at 9 s is still to come (the preview's own cut is given back), from 10 s and past the end it stands"));
+  }
+  // the figure: 10 m at 1 m/s from (10, 10) to (20, 10), rising 2 m, then 6 s standing
+  const FS47ScriptAction& Fig=C.Actions[1];
+  FS47ScriptPoint On;int32 Seg=0;double Left=0;
+  S47Script::FigureAt(Fig,3,On,Seg,Left);
+  const bool bWalking=Near2(On.X,13)&&Near2(On.Z,10)&&Near2(On.Up,.6)&&Seg==1&&Near2(Left,6);
+  S47Script::FigureAt(Fig,13,On,Seg,Left);
+  const bool bStanding=Near2(On.X,20)&&Near2(On.Up,2)&&Seg==2&&Near2(Left,3);
+  S47Script::FigureAt(Fig,0,On,Seg,Left);
+  const bool bStart=Near2(On.X,10)&&Seg==1&&Near2(Left,6);
+  S47Script::FigureAt(Fig,30,On,Seg,Left);
+  const bool bGone=Seg==2&&Left==0;
+  FS47ScriptAction Fast=Fig;Fast.Speed=10;
+  S47Script::FigureAt(Fast,1,On,Seg,Left);
+  Check(bWalking&&bStanding&&bStart&&bGone&&Near2(On.X,16),TEXT("DIRECTOR-7: a figure joined part way is where its walk has it (13 m along at 3 s, 0.6 m up), at its end standing what it has left (3 of 6 s at 13 s), gone once that is over, at most 6 m/s"));
  }
  return bAll;
 }

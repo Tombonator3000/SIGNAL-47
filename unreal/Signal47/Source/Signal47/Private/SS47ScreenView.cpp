@@ -1,4 +1,6 @@
 #include "SS47ScreenView.h"
+#include "S47Kit.h"
+#include "S47MidnightTerminal.h"
 
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -20,8 +22,10 @@
 #include "S47Web.h"
 #include "Slate/WidgetRenderer.h"
 #include "SS47Widgets.h"
+#include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SVirtualWindow.h"
 #include "Widgets/SBoxPanel.h"
@@ -33,6 +37,7 @@ namespace
 	constexpr float Fill = 0.86f;       // how much of the view's height the glass takes
 	constexpr int32 VirtualSlot = 4;    // the screens' virtual user (Unreal's widget interaction uses 0)
 	int32 ActiveWorldScreens = 0;
+	int32 SettledWorldScreens = 0; // SCREEN-TALL-20261117
 	enum ERoute { RMove, RDown, RUp, RDouble, RWheel };
 
 	// a direction in Unreal's space as the walker's yaw and pitch (three.js: the camera looks down -z,
@@ -55,6 +60,8 @@ namespace
 }
 
 bool SS47ScreenView::AnyWorldScreenActive(){return ActiveWorldScreens>0;}
+bool SS47ScreenView::AnyWorldScreenSettled(){return SettledWorldScreens>0;}
+void SS47ScreenView::CountSettled(bool bOn){if(bOn==bCountedSettled)return;bCountedSettled=bOn;SettledWorldScreens+=bOn?1:-1;}
 bool SS47ScreenView::PictureContains(const FVector2D& P)
 {
 	if(!FMath::IsFinite(P.X)||!FMath::IsFinite(P.Y))return false;
@@ -63,6 +70,17 @@ bool SS47ScreenView::PictureContains(const FVector2D& P)
 	const FVector2D D(FMath::Abs(P.X-PicW*.5)-(Half.X-Radius),FMath::Abs(P.Y-PicH*.5)-(Half.Y-Radius));
 	return FMath::Sqrt(FMath::Square(FMath::Max(0.,D.X))+FMath::Square(FMath::Max(0.,D.Y)))+FMath::Min(FMath::Max(D.X,D.Y),0.)<=Radius;
 }
+
+bool SS47ScreenView::ReadablePictureVisible() const
+{
+	return bReadablePicture && T>=1.f && !bLeaving && DrawFrames>0;
+}
+
+bool SS47ScreenView::RasterContains(const FVector2D& Px) const
+{
+	return PictureContains(Px/RasterSize*FVector2D(PicW,PicH));
+}
+
 void SS47ScreenView::FitEyeToViewport()
 {
 	if(!Walker.IsValid()||!GEngine||!GEngine->GameViewport)return;
@@ -96,19 +114,31 @@ void SS47ScreenView::Construct(const FArguments& InArgs)
 	Web = InArgs._Web;
 	Walker = InArgs._Walker;
 	bUseLeaves = InArgs._bUseLeaves;
+	bReadablePicture = InArgs._bReadablePicture;
+	if (bReadablePicture) RasterSize = FVector2D(1920,1440);
 	OnLeft = InArgs._OnLeft;
 	FVector Across;
-	bWorld = Web.IsValid() && Walker.IsValid() && FSlateApplication::IsInitialized() && GEngine && GEngine->GameViewport && Web->CrtGlass(Screen, Centre, Up, Across, Size);
+	bWorld = Web.IsValid() && Walker.IsValid() && FSlateApplication::IsInitialized() && GEngine && GEngine->GameViewport;
+	if (bWorld && InArgs._MountedGlass.IsSet())
+	{
+		const FS47MountedCrt& Glass=InArgs._MountedGlass.GetValue();
+		Centre=Glass.Centre; Up=Glass.Up; Across=Glass.Across; Size=Glass.Size;
+		MountedPicture=Glass.SetPicture;
+		bWorld=bool(MountedPicture);
+	}
+	else if(bWorld) bWorld=Web->CrtGlass(Screen,Centre,Up,Across,Size);
 	if (bWorld)
 	{
 		// the glass faces the eye; its right is the eye's right looking at it
 		const FVector Eye = Walker->EyeUE();
 		Normal = FVector::CrossProduct(Across, Up).GetSafeNormal();
-		if (FVector::DotProduct(Normal, Eye - Centre) < 0) Normal = -Normal;
+		if (MountedPicture)
+			Normal=-Normal; // The physical display fixes left/right even if the player approaches the case from the side.
+		else if (FVector::DotProduct(Normal, Eye - Centre) < 0) Normal = -Normal;
 		Right = FVector::CrossProduct(Normal, Up).GetSafeNormal();
 		// close enough that the glass fills most of the view (the walker's vertical field of view)
 		FitEyeToViewport();
-		Target.Reset(FWidgetRenderer::CreateTargetFor(FVector2D(PicW, PicH), TF_Bilinear, true));
+		Target.Reset(FWidgetRenderer::CreateTargetFor(RasterSize, TF_Bilinear, true));
 		bWorld = Target.IsValid();
 		if (bWorld)
 		{
@@ -122,7 +152,7 @@ void SS47ScreenView::Construct(const FArguments& InArgs)
 		// linear out: the target is sRGB and does the encoding itself (Slate's own gamma on top of it
 		// lifted the dark phosphor to a grey green)
 		Renderer = new FWidgetRenderer(false);
-		Window = SNew(SVirtualWindow).Size(FVector2D(PicW, PicH));
+		Window = SNew(SVirtualWindow).Size(RasterSize);
 		Window->SetIsFocusable(true);
 		FSlateApplication::Get().RegisterVirtualWindow(Window.ToSharedRef());
 		User = FSlateApplication::Get().FindOrCreateVirtualUser(VirtualSlot);
@@ -130,16 +160,23 @@ void SS47ScreenView::Construct(const FArguments& InArgs)
 	}
 }
 
+void SS47ScreenView::BindPicture(UTextureRenderTarget2D* Picture)
+{
+	if (MountedPicture) MountedPicture(Picture);
+	else if (AS47Web* Wb=Web.Get()) Wb->SetCrtPicture(Screen,Picture);
+}
+
 SS47ScreenView::~SS47ScreenView()
 {
 	ReleasePointer();
 	if(bCountedActive){--ActiveWorldScreens;bCountedActive=false;}
+	CountSettled(false);
 	if (!bWorld) return;
 	if (bStarted && !bLeft)
 	{
 		// closed from elsewhere (another view opened over it): the walker has its eyes back at once
 		if (AS47Walker* W = Walker.Get()) W->CameraOverride = Before;
-		if (AS47Web* Wb = Web.Get()) Wb->SetCrtPicture(Screen, nullptr);
+		BindPicture(nullptr);
 	}
 	if (FSlateApplication::IsInitialized() && Window.IsValid()) FSlateApplication::Get().UnregisterVirtualWindow(Window.ToSharedRef());
 	User.Reset();
@@ -147,9 +184,19 @@ SS47ScreenView::~SS47ScreenView()
 	Renderer = nullptr;
 }
 
-void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TSharedPtr<SWidget>& InKeysTo, bool bOwnKeyRow)
+void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TSharedPtr<SWidget>& InKeysTo, bool bOwnKeyRow, TFunction<void()> PageBack)
 {
+	OnPageBack=MoveTemp(PageBack);
 	S47_USING_THEME
+	// PT159-INPUT-20261121: a page built again in the same shape (a row picked, a key pressed) keeps the keys on the same key
+	const bool bRefocusFallback = !bWorld && FSlateApplication::IsInitialized() && (HasKeyboardFocus() || HasFocusedDescendants());
+	KeepKey = -1; KeepKeys = 0;
+	if (bWorld && Content.IsValid() && User.IsValid() && FSlateApplication::IsInitialized() && KeysInside())
+	{
+		const TSharedPtr<SWidget> Had = FSlateApplication::Get().GetUserFocusedWidget(User->GetUserIndex());
+		const TArray<TSharedRef<SWidget>> Old = S47Kit::KeysIn(Content.ToSharedRef());
+		for (int32 I = 0; Had.IsValid() && I < Old.Num(); ++I) if (Old[I] == Had) { KeepKey = I; KeepKeys = Old.Num(); break; }
+	}
 	Content = InContent;
 	const TSharedPtr<SWidget> WasKeys = KeysTo.Pin();
 	KeysTo = InKeysTo.IsValid() ? InKeysTo : TSharedPtr<SWidget>(InContent);
@@ -166,15 +213,31 @@ void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TShar
 		// outer image is masked by the world material, never a second HUD bezel.
 		// D48-20261110: the content out to ContentInset of the picture (was 7.5 %), the hint line stepped in from the corner
 		// RX-LOOK-20261113: a screen with its own row of keys (the receiver's frame) has the whole height
-		if (bOwnKeyRow) Window->SetContent(SNew(SS47CrtGlass)[SNew(SBox).Padding(FMargin(Units*ContentInset,Units*.75f*ContentInset))[InContent]]);
-		else Window->SetContent(SNew(SS47CrtGlass)
+		const float Scan=bReadablePicture ? 0.f : .22f;
+		if (bOwnKeyRow) Window->SetContent(SNew(SS47CrtGlass).Scan(Scan)[SNew(SBox).Padding(FMargin(Units*ContentInset,Units*.75f*ContentInset))[InContent]]);
+		else Window->SetContent(SNew(SS47CrtGlass).Scan(Scan)
 		 [SNew(SBox).Padding(FMargin(Units*ContentInset,Units*.75f*ContentInset))
 		  [SNew(SVerticalBox)
 		   +SVerticalBox::Slot().FillHeight(1)[InContent]
 		   // R8A-20261117 (the terminal critic: the key line was too faint and small to read on the glass): full phosphor, 20
 		   +SVerticalBox::Slot().AutoHeight().Padding(FMargin(14,8,4,6))
 		    [SNew(STextBlock).Text(FText::FromString(TEXT("ESC / RETURN TO ROOM     CLICK / SELECT     SCROLL / PAGE"))).Font(S47Style::Mono(20)).ColorAndOpacity(Css(0x8cffa4,1.f))]]]);
-		ChildSlot[SNew(SBox)];
+		if (bReadablePicture && !ReadableImage)
+		{
+			ReadableBrush.SetResourceObject(Target.Get());
+			ReadableBrush.ImageSize=RasterSize;
+			ReadableBrush.DrawAs=ESlateBrushDrawType::Image;
+			// Keep a single interactive Slate tree. At the end of the camera move this picture
+			// bypasses the curved mesh, scene resolution, bloom and temporal reconstruction.
+			ChildSlot[SNew(SOverlay)
+				.Visibility_Lambda([this]{return ReadablePictureVisible()? EVisibility::HitTestInvisible : EVisibility::Hidden;})
+				+SOverlay::Slot()[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Css(0x020306,.64f))]
+				+SOverlay::Slot().Padding(FMargin(16,12))
+				[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+				 [SNew(SBox).WidthOverride(Units).HeightOverride(Units*.75f)
+				  [SAssignNew(ReadableImage,SImage).Image(&ReadableBrush)]]]];
+		}
+		else if (!bReadablePicture) ChildSlot[SNew(SBox)];
 		return;
 	}
 	// .overlay { background: rgba(2,3,6,.72) } and the .crt in its bezel, 960 px wide
@@ -188,6 +251,8 @@ void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TShar
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, Px(26))[Hints]
 	];
+	if (bRefocusFallback)
+		FSlateApplication::Get().SetKeyboardFocus(S47Kit::FocusTargetIn(KeysTo.Pin().ToSharedRef()),EFocusCause::Navigation);
 }
 
 void SS47ScreenView::SetParked(bool bOn)
@@ -219,6 +284,7 @@ void SS47ScreenView::Leave()
 	if (bWorld && bStarted)
 	{
 		bLeaving = true;
+		CountSettled(false); // (the moment the step back begins)
 		return;
 	}
 	Finish();
@@ -230,10 +296,11 @@ void SS47ScreenView::Finish()
 	bLeft = true;
 	ReleasePointer();
 	if(bCountedActive){--ActiveWorldScreens;bCountedActive=false;}
+	CountSettled(false);
 	if (bStarted)
 	{
 		if (AS47Walker* W = Walker.Get()) W->CameraOverride = Before;
-		if (AS47Web* Wb = Web.Get()) Wb->SetCrtPicture(Screen, nullptr);
+		BindPicture(nullptr);
 	}
 	const TSharedRef<SWidget> Keep = AsShared();
 	if (OnLeft) OnLeft();
@@ -277,10 +344,11 @@ void SS47ScreenView::Tick(const FGeometry& G, const double InCurrentTime, const 
 			Out.Roll = 0;
 			return true;
 		};
-		Wb->SetCrtPicture(Screen, Target.Get());
+		BindPicture(Target.Get());
 		UE_LOG(LogTemp, Display, TEXT("S47: screen %d in use on the glass (%.0f x %.0f cm)"), Screen, Size.X, Size.Y);
 	}
 	T = bLeaving ? FMath::Max(0.f, T - Dt / StepSecs) : FMath::Min(1.f, T + Dt / StepSecs);
+	CountSettled(!bLeaving && !bParked && T >= 1.f);
 	HoldPointer();
 	// D48-20261110 (D46-21): while the camera is still going up to the glass or back, the glass slides under a pointer that sends no
 	// move of its own, so the screen kept showing the pointer where the glass had been (the sky plot's reticle stood off from the
@@ -295,7 +363,7 @@ void SS47ScreenView::Tick(const FGeometry& G, const double InCurrentTime, const 
 	bGlassMoving = bMovingNow;
 	// opening the modal gave every user (this one too) the modal's focus: the keys go to the screen
 	if (!KeysInside() || Refocus()) FocusInside();
-	Renderer->DrawWindow(Target.Get(), Window->GetHittestGrid(), Window.ToSharedRef(), PicW / Units, FVector2D(PicW, PicH), Dt);
+	Renderer->DrawWindow(Target.Get(), Window->GetHittestGrid(), Window.ToSharedRef(), RasterSize.X / Units, RasterSize, Dt);
  ++DrawFrames;
 	if (bLeaving && T <= 0.f) Finish();
 }
@@ -336,7 +404,19 @@ void SS47ScreenView::FocusInside()
 	if (!K.IsValid()) K = Content;
 	if (!K.IsValid()) return;
 	RefocusAfter = -1;
-	FSlateApplication::Get().SetUserFocus(User->GetUserIndex(), K, EFocusCause::SetDirectly);
+	// PT159-INPUT-20261121 (playtest of 0.9.159, OPS: Down, Enter, the D-pad and A did nothing, only a click did): a page whose key
+	// target takes no keys itself (the terminal's frame) left them on the glass's window, where nothing answers them. The keys now go
+	// to the page's own key: the one that had them before when the page was built again in the same shape, else its default key
+	// (S47Kit::DefaultFocus: the first primary key, else the first key), shown with Slate's focus frame. From there the arrows and
+	// the D-pad move between the keys and Enter, Space and A press them (SButton's accept), as a click does.
+	EFocusCause Cause = EFocusCause::SetDirectly;
+	if (!K->SupportsKeyboardFocus())
+	{
+		const TArray<TSharedRef<SWidget>> Keys = S47Kit::KeysIn(K.ToSharedRef());
+		const TSharedPtr<SWidget> Key = KeepKey >= 0 && Keys.Num() == KeepKeys && Keys.IsValidIndex(KeepKey) ? TSharedPtr<SWidget>(Keys[KeepKey]) : S47Kit::DefaultFocus(K.ToSharedRef());
+		if (Key.IsValid()) { K = Key; Cause = EFocusCause::Navigation; }
+	}
+	FSlateApplication::Get().SetUserFocus(User->GetUserIndex(), K, Cause);
 	if (!bKeysLogged) UE_LOG(LogTemp, Display, TEXT("S47: screen %d keys to %s (%s)"), Screen, *K->GetTypeAsString(), KeysInside() ? TEXT("on the glass") : TEXT("NOT on the glass"));
 	bKeysLogged = true;
 }
@@ -347,13 +427,23 @@ FReply SS47ScreenView::OnFocusReceived(const FGeometry& MyGeometry, const FFocus
 	if (!bWorld)
 	{
 		const TSharedPtr<SWidget> K = KeysTo.Pin();
-		if (K.IsValid()) return FReply::Handled().SetUserFocus(K.ToSharedRef(), EFocusCause::SetDirectly);
+		if (K.IsValid()) return FReply::Handled().SetUserFocus(S47Kit::FocusTargetIn(K.ToSharedRef()), EFocusCause::Navigation);
 	}
 	return FReply::Handled();
 }
 
 bool SS47ScreenView::ToPicture(const FGeometry& G, const FVector2D& ScreenPos, FVector2D& Px) const
 {
+	if (ReadablePictureVisible() && ReadableImage)
+	{
+		const FGeometry& Image=ReadableImage->GetCachedGeometry();
+		const FVector2D Extent=Image.GetLocalSize();
+		if (Extent.X>0. && Extent.Y>0.)
+		{
+			Px=Image.AbsoluteToLocal(ScreenPos)/Extent*RasterSize;
+			return true;
+		}
+	}
 	const AS47Walker* W = Walker.Get();
 	APlayerController* PC = W && W->GetWorld() ? W->GetWorld()->GetFirstPlayerController() : nullptr;
 	if (!PC || !GEngine || !GEngine->GameViewport) return false;
@@ -367,9 +457,52 @@ bool SS47ScreenView::ToPicture(const FGeometry& G, const FVector2D& ScreenPos, F
 	if (Den > -1e-6) return false;
 	const double K = FVector::DotProduct(Centre - O, Normal) / Den;
 	if (K <= 0) return false;
-	Px = Pixel(O + D * K, Centre, Right, Up, Size);
+	Px = Pixel(O + D * K, Centre, Right, Up, Size)/FVector2D(PicW,PicH)*RasterSize;
 	return true;
 }
+
+#if !UE_BUILD_SHIPPING
+bool SS47ScreenView::TypeAtForTest(const SWidget& Field,const FString& Value)
+{
+	auto* W=Walker.Get();
+	auto* PC=W && W->GetWorld() ? W->GetWorld()->GetFirstPlayerController() : nullptr;
+	if(!PC || !Window || !bWorld || bLeaving || T<1.) return false;
+	const FGeometry& Box=Field.GetCachedGeometry();
+	FVector2D PixelPoint=Box.LocalToAbsolute(Box.GetLocalSize()*.5);
+	if(!PathAt(PixelPoint).ContainsWidget(&Field)) return false;
+	const FGeometry& Geometry=GetCachedGeometry();
+	FVector2D Absolute;
+	if(ReadablePictureVisible() && ReadableImage)
+	{
+		const FGeometry& Image=ReadableImage->GetCachedGeometry();
+		Absolute=Image.LocalToAbsolute(PixelPoint/RasterSize*Image.GetLocalSize());
+	}
+	else
+	{
+		const FVector PlanePoint=Centre+Right*((PixelPoint.X/RasterSize.X-.5)*Size.X)+Up*((.5-PixelPoint.Y/RasterSize.Y)*Size.Y);
+		FVector2D InViewport,ViewportSize;
+		if(!PC->ProjectWorldLocationToScreen(PlanePoint,InViewport)) return false;
+		GEngine->GameViewport->GetViewportSize(ViewportSize);
+		Absolute=Geometry.LocalToAbsolute(InViewport/ViewportSize*Geometry.GetLocalSize());
+	}
+	FVector2D Hit;
+	if(!ToPicture(Geometry,Absolute,Hit) || !PathAt(Hit).ContainsWidget(&Field)) return false;
+	auto& App=FSlateApplication::Get();
+	const auto Mods=App.GetModifierKeys();
+	const TSet<FKey> Down={EKeys::LeftMouseButton},None;
+	App.SetCursorPos(Absolute);
+	App.ProcessMouseButtonDownEvent(nullptr,FPointerEvent(0,Absolute,Absolute,Down,EKeys::LeftMouseButton,0,Mods));
+	App.ProcessMouseButtonUpEvent(FPointerEvent(0,Absolute,Absolute,None,EKeys::LeftMouseButton,0,Mods));
+	for(TCHAR C:Value)
+	{
+		const FKey Key=C==' ' ? EKeys::SpaceBar : FKey(FName(*FString::Chr(FChar::ToUpper(C))));
+		App.ProcessKeyDownEvent(FKeyEvent(Key,Mods,0,false,C,0));
+		App.ProcessKeyCharEvent(FCharacterEvent(C,Mods,0,false));
+		App.ProcessKeyUpEvent(FKeyEvent(Key,Mods,0,false,C,0));
+	}
+	return true;
+}
+#endif
 
 FWidgetPath SS47ScreenView::PathAt(const FVector2D& Px) const
 {
@@ -383,9 +516,9 @@ FReply SS47ScreenView::Route(const FGeometry& G, const FPointerEvent& E, int32 K
 {
 	if (bParked) return FReply::Handled().ReleaseMouseCapture();
 	if (!bWorld || !bStarted || bLeft || !User.IsValid()) return FReply::Unhandled();
-	FVector2D Px(-PicW, -PicH);
+	FVector2D Px=-RasterSize;
 	const bool bRay = ToPicture(G, E.GetScreenSpacePosition(), Px);
-	const bool bOn = bRay && !bLeaving && PictureContains(Px);
+	const bool bOn = bRay && !bLeaving && RasterContains(Px);
 	// a click off the glass steps back (.overlay: a click on the backdrop closes)
 	if (Kind == RDown && !bOn && Held.IsEmpty())
 	{
@@ -437,7 +570,7 @@ FCursorReply SS47ScreenView::OnCursorQuery(const FGeometry& G, const FPointerEve
 {
 	if (!bWorld || !bStarted || bLeft || !Window.IsValid()) return FCursorReply::Unhandled();
 	FVector2D Px;
-	if (!ToPicture(G, E.GetScreenSpacePosition(), Px) || !PictureContains(Px)) return FCursorReply::Cursor(EMouseCursor::Default);
+	if (!ToPicture(G, E.GetScreenSpacePosition(), Px) || !RasterContains(Px)) return FCursorReply::Cursor(EMouseCursor::Default);
 	// what the widget under the pointer on the glass would show
 	const FWidgetPath Path = PathAt(Px);
 	const FPointerEvent V(User.IsValid() ? User->GetUserIndex() : 0, 0, Px, Px, TSet<FKey>(), FKey(), 0.f, E.GetModifierKeys());
@@ -458,7 +591,11 @@ FReply SS47ScreenView::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	if (bParked) return FReply::Unhandled(); // (OPS-READ-20261117: the paper over it has the keys)
 	if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right || (bUseLeaves && !K.IsGamepadKey() && S47Keys::Is(TEXT("use"), K) && K != EKeys::Enter && K != EKeys::SpaceBar))
 	{
-		if (LeaveKeyCounts(E)) Leave();
+		if (LeaveKeyCounts(E))
+		{
+			if (auto Back=OnPageBack) Back();
+			else Leave();
+		}
 		return FReply::Handled();
 	}
 	if (!bWorld) return FReply::Unhandled();
@@ -478,6 +615,20 @@ FReply SS47ScreenView::OnKeyUp(const FGeometry& G, const FKeyEvent& E)
 	bForwarding = true;
 	FSlateApplication::Get().ProcessKeyUpEvent(FKeyEvent(E.GetKey(), E.GetModifierKeys(), User->GetUserIndex(), E.IsRepeat(), E.GetCharacter(), E.GetKeyCode()));
 	bForwarding = false;
+	return FReply::Handled();
+}
+
+FReply SS47ScreenView::OnAnalogValueChanged(const FGeometry& G, const FAnalogInputEvent& E)
+{
+	if (!bWorld) return SCompoundWidget::OnAnalogValueChanged(G,E);
+	if (bForwarding || bParked) return FReply::Unhandled();
+	if (bLeaving || !User.IsValid()) return FReply::Handled();
+	if (E.GetKey()!=EKeys::Gamepad_LeftX && E.GetKey()!=EKeys::Gamepad_LeftY) return FReply::Unhandled();
+	if (!KeysInside() || Refocus()) FocusInside();
+	// Route both deflection and release to the same Slate user as the buttons on the glass.
+	TGuardValue<bool> Forward(bForwarding,true);
+	FSlateApplication::Get().ProcessAnalogInputEvent(FAnalogInputEvent(E.GetKey(),E.GetModifierKeys(),
+		E.GetInputDeviceId(),E.IsRepeat(),E.GetCharacter(),E.GetKeyCode(),E.GetAnalogValue(),User->GetUserIndex()));
 	return FReply::Handled();
 }
 
@@ -520,6 +671,14 @@ bool SS47ScreenView::SelfTest(TArray<FString>& Lines)
 	Check(!Fallback->OnKeyDown(FGeometry(), Key(EKeys::Gamepad_FaceButton_Bottom)).IsEventHandled() && Left == 0, TEXT("A stays available to fallback screen content, never use-to-leave"));
 	Fallback->OnKeyDown(FGeometry(), Key(EKeys::Gamepad_FaceButton_Right));
 	Check(Fallback->OnKeyDown(FGeometry(), Key(EKeys::Gamepad_FaceButton_Right)).IsEventHandled() && Left == 1, TEXT("B leaves a fallback screen exactly once"));
+	if (FSlateApplication::IsInitialized())
+	{
+		const auto First=S47Kit::Button(TEXT("Show on-screen keys"),[]{});
+		Fallback->SetScreen(S47Kit::Col({First}),nullptr);
+		Check(Fallback->OnFocusReceived(FGeometry(),FFocusEvent(EFocusCause::Navigation,0)).GetUserFocusRecepient()==First,
+			TEXT("fallback CRT gives focus to a usable program key"));
+		Check(S47MidnightTerminal::ControlsSelfTest(),TEXT("Caliche county keyboard accepts a name, space and account punctuation with A and submits the existing search field"));
+	}
 	bOk &= SS47Document::SelfTest(Lines);
 	bOk &= SS47Ops::SelfTest(Lines);
 	bOk &= S47WidgetInput::SelfTest(Lines);

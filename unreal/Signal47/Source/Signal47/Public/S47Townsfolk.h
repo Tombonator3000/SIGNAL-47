@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47NpcPanel.h"
 class US47Main;
 class SWidget;
 
@@ -45,7 +46,9 @@ public:
 
 	// ---------- gone ----------
 	// The night's events took Who (last seen at a catalogue place, may be empty). False: not one of them, or someone is already gone.
-	bool Vanish(const FString& Who, const FString& Place);
+	// N-17 (s47.town.Witness17): BackDay > 0 sets the day they are back (else DaysAway), OnDay > 0 the day they went (else today);
+	// bUnderLight: taken under the light in front of the player (the counter's line the day after says so: a note on the door).
+	bool Vanish(const FString& Who, const FString& Place, int32 BackDay = 0, int32 OnDay = 0, bool bUnderLight = false);
 	bool Away(const FString& Who) const;
 	// The day Who went (0: not gone). M7-SPREAD-20261113: the late case's rack log the day after (FS47Predecessor::LateRackDue).
 	int32 GoneDay(const FString& Who) const { const FGone* G = Gone.FindByPredicate([&Who](const FGone& Each) { return Each.Who == Who; }); return G ? G->Day : 0; }
@@ -61,11 +64,20 @@ public:
 	// The waitress has no talk of her own in Freeform: the diner's counter (FS47FreeformSession::Use, "diner:waitress").
 	bool Use(const FString& Id);
 	void OpenDiner();
+	// SISTERS-20261124: the counter's talk of the sister on shift (Darlene by day, Marlene at night); bAskedSister: Marlene asked about the
+	// one who works days. MarleneLines: what she knows of the player's day, one a day.
+	void OpenSister(bool bAskedSister);
+	static TArray<FString> MarleneLines();
+	// TIP-TRUE-20261124: the counter's "Leave a quarter and go" as the cash stands, taking it when chosen (FS47Fatigue::LeaveTip)
+	S47NpcPanel::FChoice TipChoice();
+
 	// NPC-DAY-FOLLOW-20261109: the counter's panel when she is not on her shift (S47TownDay::Counter): Behind "cook" (by day,
 	// through the hatch), else nobody (before the kitchen opens, Hour before noon, or the cook's break).
 	static FString DinerLine(const FString& Behind, double Hour);
 	// For a counter's panel: a line of the attendant's or the souvenir man's, or who is minding it while they are gone.
+	// N-17: the attendant taken under the light (s47.town.Witness17): nobody minds it, a note on the door (WitnessNote).
 	FString CounterLine(const FString& Who);
+	static const TCHAR* WitnessNote();
 	// The odds and the wait, worked out from the game's seed: whether a night's event at their place takes them, how long they stay away.
 	static bool TakenBy(int32 Seed, int32 Night, const FString& Who);
 	static int32 DaysAway(int32 Seed, const FString& Who, int32 Day);
@@ -74,6 +86,14 @@ public:
 	// whose roll says so.
 	// LastNightOf: the night a catalogue place was last used (FS47EventPlaces::LastNight).
 	static FString TakenAfter(int32 Seed, int32 Night, TFunctionRef<int32(const FString&)> LastNightOf);
+	// NPC-DAY-FOLLOW-20261123 (s47.town.TakenByPlan): the same by the hour of the event. A place of theirs (where they work, their
+	// house) used that night takes them only if their day had them there at the clock it was used at (PlaceAt: S47TownDay::WhereAt;
+	// false, no day running). A place whose clock is not known (LastClockOf -1: an older save) goes by NightPlaceOf as before.
+	// OutPlace: where it took them.
+	static FString TakenWhere(int32 Seed, int32 Night, TFunctionRef<int32(const FString&)> LastNightOf, TFunctionRef<double(const FString&)> LastClockOf,
+		TFunctionRef<bool(const FString& Who, double Clock, FString& OutPlace)> PlaceAt, FString* OutPlace = nullptr);
+	// s47.town.TakenByPlan as it is now (FS47Visitors asks it for Eloy Baca too).
+	static bool TakenByPlan();
 	// What the town makes of a night's event by its kind (FS47EventPlaces::LastKind), for talk: "lights" (seen from far off),
 	// "doors" (somebody at a door or a window), "figure" (somebody out walking), "stock" (cattle). Empty: nothing anybody talks of.
 	static FString Talk(const FString& Kind);
@@ -94,7 +114,7 @@ public:
 
 private:
 	US47Main* M = nullptr;
-	struct FGone { FString Who, Place; int32 Day = 0, Back = 0; };
+	struct FGone { FString Who, Place; int32 Day = 0, Back = 0; bool bLight = false; };
 	TArray<FGone> Gone;      // gone now
 	TArray<FGone> Returned;  // came back (the town still talks of it for a while)
 	TSet<FString> Told;      // "who:key": said once

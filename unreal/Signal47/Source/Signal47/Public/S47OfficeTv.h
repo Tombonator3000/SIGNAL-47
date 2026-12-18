@@ -18,7 +18,7 @@ class FS47OscillatorNode;
 // set on the shelf in Operations (S47Office.cpp, office:fieldDeck) is left on, on the late station: the programme in its hours
 // (FS47TvProgramme::OnAir, 23:30 to 03:30), snow the rest of the day. The picture, the card and the snow are drawn as the motel
 // office's set draws them (S47MotelTv: its card, its tube's scan lines and its little speaker; S47Room6: its snow), the sound from
-// the set itself, duller and quieter from the corridor. Without the local frame pack (WebData/tv/unarius.s47tv: the clip is kept
+// the set itself, duller and quieter from the corridor. Without the local frame pack (WebData/tv/cult.s47tv, the invented cult broadcast, Tools/culttv; cvar s47.tv.Programme=unarius gives the old local clip unarius.s47tv, which is kept
 // only locally, its rights not cleared) the set shows the test card in the programme's hours and snow otherwise; nothing borrowed
 // is needed. In Freeform it is dark while SARO has no power. Shared room mechanics: FS47Office steps it in both modes.
 // TV-CHANNEL-20261110 (Tom: «Dale tv må ha av på knapp, alle tver spiller av unarius på en kanal, static eller test bilde når
@@ -46,6 +46,9 @@ public:
 	/** How much of the picture is lost at this moment (0 to 1) for what is on the air near the set (0 to 1): nothing under a
 	 *  trace of it, then in gusts, the whole picture gone to snow at the worst of the strongest. */
 	static double Break(double Jam, double T);
+	/** UFO-TROPES-20261203 (s47.ufo.DevicesPoint): where on the glass (0 left .. 1 right) the paler patch gathers for an act at Act, seen
+	 *  from Eye in front of the set at SetAt (flat: x east, y south): on the side the act lies beyond the set; the middle when it is straight on. */
+	static double PatchX(const FVector2D& Eye, const FVector2D& SetAt, const FVector2D& Act);
 	static bool SelfTest(TArray<FString>& Lines);
 	/** The set's switch (Freeform; the player's Use from inside the room, and F10). */
 	bool Switched() const { return !Off || !*Off; }
@@ -65,7 +68,7 @@ private:
 	bool bShowing = false;   // the programme shown last frame (its clock is set to the station's when it comes back on)
 	int32 PaintedFrame = -1;
 	double PaintT = 0, Lum = 0, Light = 0;
-	struct FSnd { TSharedPtr<FS47GainNode> Tone, Hiss, Whine; TSharedPtr<FS47BiquadFilterNode> Wall; TSharedPtr<FS47OscillatorNode> Osc; TFunction<void()> Stop; double HissK = 1; }; // (HissK: FIX10-7, the bed's lift)
+	struct FSnd { TSharedPtr<FS47GainNode> Tone, Hiss, Whine; TSharedPtr<FS47BiquadFilterNode> Wall; TSharedPtr<FS47OscillatorNode> Osc; TFunction<void()> Stop; double HissK = 1; TSharedPtr<class FS47TvSnow> Snow; }; // (HissK: FIX10-7, the bed's lift; Snow: TV-SNOW-20261127)
 	TOptional<FSnd> Snd;
 	// TV-CHANNEL-20261110: the switch (the office's, saved with it), the tube coming up and going down, what is on the air
 	bool* Off = nullptr;

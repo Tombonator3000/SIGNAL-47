@@ -5,11 +5,14 @@
 #include "S47Freeform.h"
 #include "S47FarmSite.h"
 #include "S47FreeformDirector.h"
+#include "S47Happenings.h"
+#include "S47IndoorDread.h"
+#include "S47NightOperator.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
 #include "S47Rhythm.h"
 #include "S47Script.h"
-#include "S47StoryDirector.h"
+#include "S47ScriptPlayer.h"
 #include "S47Taken.h"
 #include "S47Three.h"
 #include "S47TubeFlicker.h"
@@ -23,12 +26,16 @@ namespace
 {
 	const TCHAR* const AlarmIds[] = { TEXT("alarm_cow"), TEXT("alarm_shed_door"), TEXT("alarm_jackrabbit"), TEXT("alarm_fridge"),
 		TEXT("alarm_pipe_tick"), TEXT("alarm_printer_settle"), TEXT("alarm_vent_rattle") }; // N1110 (pace): three indoor ones besides the refrigerator
+	bool bS47CalmReliefOwed = false; // WEEK-CURVE-20261122 (OweRelief): a refused taking's relief, for the next Step
 	// The night hour of a clock time: 19.5 to 25.5 is 19:30 to 01:30, so that midnight is 24.
 	double NightHourOf(double Clock)
 	{
 		const double H = FMath::Fmod(FMath::Max(0., Clock), 86400.) / 3600.;
 		return H < 12. ? H + 24. : H;
 	}
+	// CALMGATE-20261117 (Tom, d98: "inside SARO: SOMETHING AT THE FENCE. JUST A COW"): a false alarm keeps its place gates to the
+	// reveal: asked when it starts (S47EventScript::Allows), and again before each thought; the player gone inside, it ends quietly.
+	FS47EventCtx AlarmCtx() { FS47EventCtx C; C.bKeepGates = true; return C; }
 }
 
 int32 FS47Calm::AlarmsFor(int32 Seed, int32 Night)
@@ -58,6 +65,8 @@ TArray<FString> FS47Calm::AlarmOrder(int32 Seed, int32 Night)
 	return Out;
 }
 
+void FS47Calm::OweRelief() { bS47CalmReliefOwed = true; }
+
 void FS47Calm::Reset()
 {
 	Night = Played = 0;
@@ -69,6 +78,7 @@ void FS47Calm::Reset()
 	ReliefAt = -1;
 	PrevBusy = NAME_None;
 	bPrevDanger = false;
+	bS47CalmReliefOwed = false;
 }
 
 bool FS47Calm::Quiet(double Clock) const
@@ -100,6 +110,17 @@ void FS47Calm::Step(double Dt)
 		bPrevDanger = E && E->Level == ES47RhythmLevel::Danger;
 		PrevBusy = N.Busy;
 	}
+	// WEEK-CURVE-20261122: a taking the week's gates refused is eased as a danger's end is (one waiting already stands)
+	if (bS47CalmReliefOwed)
+	{
+		bS47CalmReliefOwed = false;
+		if (ReliefAt < 0)
+		{
+			DangerEnd = Clock;
+			ReliefAt = Clock + ReliefDelay(F->Seed(), F->Day());
+			UE_LOG(LogS47Calm, Display, TEXT("S47: calm: a taking refused by the week's gates, relief in %.0f s of the clock"), ReliefAt - Clock);
+		}
+	}
 	if (!N.Busy.IsNone() || N.RestLeft >= 1) return;
 	const bool bDriving = M->World->bDriving;
 
@@ -112,15 +133,19 @@ void FS47Calm::Step(double Dt)
 		const double Rh = NightHourOf(Clock);
 		if (Rh < 19.5 || Rh > 29.5) { UE_LOG(LogS47Calm, Display, TEXT("S47: calm: no relief in daylight (hour %.1f), %.0f s after the danger"), Rh, Clock - DangerEnd); return; }
 		FS47EventCtx Ctx;
-		if (S47EventScript::Play(M, ReliefScript(F->Day()), Ctx)) { ++Reliefs; UE_LOG(LogS47Calm, Display, TEXT("S47: calm: the night eases, day %d, %.0f s of the clock after the danger"), F->Day(), Clock - DangerEnd); }
+		if (S47EventScript::Play(M, ReliefScript(F->Day()), Ctx))
+		{
+			++Reliefs; UE_LOG(LogS47Calm, Display, TEXT("S47: calm: the night eases, day %d, %.0f s of the clock after the danger"), F->Day(), Clock - DangerEnd);
+			// FELT-0212 slice A (s47.dread.FalseRelief, S47NightOperator.h): once in week 3 and once in week 4 the crickets come back wrong
+			if (F->IndoorDread && F->IndoorDread->NightOp()) F->IndoorDread->NightOp()->ReliefPlayed();
+		}
 		return;
 	}
 
 	// PLAY-31-34 (14 Nov): Dale's dry word, the evening after the day shift put in a new tube for one that burned out (once; on the
 	// walkie when it can be heard; not on a Story night, not over a panel or anything the Director holds). LOOP-R13B-20261117: not while
 	// his bench is empty before the big night (FS47FieldRadio::DaleSilent): the remark waits.
-	const bool bStory = FS47StoryDirector::Of(M) != nullptr;
-	if (!bStory && F->TubeRemarkDue(F->Day()) && !bDriving && TubeRemarkHour(NightHourOf(Clock)) && M->T >= NextTry
+	if (F->TubeRemarkDue(F->Day()) && !bDriving && TubeRemarkHour(NightHourOf(Clock)) && M->T >= NextTry
 		&& M->FieldRadio && DaleMayRemark(M->FieldRadio->HearsDaleNow(), M->FieldRadio->Hailing(), M->FieldRadio->DaleSpeaking(), M->FieldRadio->PresenceLevel(), F->Taken && F->Taken->Busy())
 		&& !F->Held() && !M->ModalOpen() && !M->OneAtATime())
 	{
@@ -139,7 +164,10 @@ void FS47Calm::Step(double Dt)
 	if (!bAlarmLeft && !bTubeWaits) return;
 	if (M->T < NextTry) return;
 	// N1110: not on top of a reader, a repair or any other open panel, nor a pause, a visit or anything the Director holds
-	if (F->Held() || M->ModalOpen() || M->OneAtATime() || (F->Taken && F->Taken->Busy()) || (F->FarmSite && F->FarmSite->VisitWantsGround())) { NextTry = M->T + 5.; return; }
+	// SCEN-N-FIX3-20261122 (d174, scenario N stage 12): nor on top of a scenario's meeting (FS47Happenings::ScenarioHolds, the list its
+	// MayStart asks): "just a jackrabbit" with the figures on the shoulder, and its 90 s rest shut the meeting's room for a danger.
+	if (F->Held() || M->ModalOpen() || M->OneAtATime() || (F->Taken && F->Taken->Busy()) || (F->FarmSite && F->FarmSite->VisitWantsGround())
+		|| (F->Happenings && F->Happenings->ScenarioHolds())) { NextTry = M->T + 5.; return; }
 	if (!GapOK(LastAlarm, Clock)) return;  // N1110: two alarms are at least twenty minutes of the clock apart
 	NextTry = M->T + 5.;
 	if (H > 25.5) return;
@@ -150,11 +178,11 @@ void FS47Calm::Step(double Dt)
 		const TArray<int32> Next = F->NextTubes(1);
 		const bool bLeft = Next.Num() > 0 && M->Web && Next[0] < M->Web->TubeCount(); // (the scene has tubes 0 to 3: 2 and 3 can go)
 		const bool bHere = M->Player && US47Audio::InControlRoom(S47Three::ToThree(M->Player->EyeUE()));
-		if (LastTubeNight != Night && TubeWearMay(F->Day(), F->WornTubeCount(), bLeft, bHere, bStory))
+		if (LastTubeNight != Night && TubeWearMay(F->Day(), F->WornTubeCount(), bLeft, bHere))
 		{
 			LastTubeNight = Night; // asked once a night: its odds are the night's
 			FString Why;
-			FS47EventCtx Ctx;
+			const FS47EventCtx Ctx = AlarmCtx();
 			if (S47EventScript::Allows(M, TubeWearScript, Why) && S47EventScript::Play(M, TubeWearScript, Ctx))
 			{
 				++Played;
@@ -172,7 +200,10 @@ void FS47Calm::Step(double Dt)
 		if (Id == TEXT("alarm_fridge") && !FridgeMay(F->Day(), LastFridgeDay)) continue;
 		FString Why;
 		if (!S47EventScript::Allows(M, Id, Why)) continue;
-		FS47EventCtx Ctx;
+		FS47EventCtx Ctx = AlarmCtx();
+		// CALMGATE-20261117: the cow's taps and thud come from the cow the gate saw (its sound beats' point)
+		FVector Cow;
+		if (Id == TEXT("alarm_cow") && S47EventScript::CowInViewNow(M, &Cow)) Ctx.Points.Add(TEXT("cow"), Cow);
 		if (!S47EventScript::Play(M, Id, Ctx)) continue;
 		++Played;
 		LastAlarm = Clock;
@@ -220,7 +251,9 @@ bool FS47Calm::SelfTest(TArray<FString>& Lines)
 		Check(bGood && Silence == 1 && FirstSilence == 0 && Thoughts >= 1 && LastThought >= LastSound && Other == 0 && S->Gates.Tier == ES47Allowed::Hint && S->Gates.DayFrom >= 2 && S->Gates.HourFrom >= 0,
 			Id);
 	}
-	// N1110 (pace, critic 3): three variants chosen by the day, each with its own thoughts and its own Dale line (no contractions)
+	// N1110 (pace, critic 3): three variants chosen by the day, each with its own thoughts and the first two with their own Dale line (no
+	// contractions). A15 (Tom 22 November): the third's "Still there? Over." is struck, too near the first's "You still with me? Over.",
+	// so calm_after_c has no word from Dale.
 	{
 		TSet<FString> DaleLines, Thoughts3;
 		bool bAllGood = true;
@@ -229,6 +262,7 @@ bool FS47Calm::SelfTest(TArray<FString>& Lines)
 			const FString Id = ReliefScript(Day);
 			const FS47EventScript* S = S47EventScript::Find(Id);
 			bool bGood = S && S->bEnabled && S47EventScript::Lint(*S).Num() == 0 && S->Gates.DayFrom == 2 && S->Gates.Tier == ES47Allowed::Hint;
+			const bool bWantDale = Day != 3; // (ReliefScript(3) is calm_after_c)
 			bool bDale = false, bThought = false, bFinding = false, bContraction = false;
 			int32 Thoughts = 0, Drive = 0, DriveInTruck = 0;
 			if (S) for (const FS47Beat& B : S->Beats)
@@ -240,11 +274,11 @@ bool FS47Calm::SelfTest(TArray<FString>& Lines)
 				bThought |= B.Do == ES47Beat::Thought;
 				bFinding |= B.Do == ES47Beat::Evidence || B.Do == ES47Beat::Map || B.Do == ES47Beat::CameraSnap || B.Do == ES47Beat::Silence;
 			}
-			bAllGood &= bGood && bDale && bThought && !bFinding && !bContraction && Thoughts == 3 && Drive == 1 && DriveInTruck == 1;
-			if (!bGood || !bDale || bFinding || bContraction || Thoughts != 3 || Drive != 1 || DriveInTruck != 1) Lines.Add(FString::Printf(TEXT("  (%s is not right)"), *Id));
+			bAllGood &= bGood && bDale == bWantDale && bThought && !bFinding && !bContraction && Thoughts == 3 && Drive == 1 && DriveInTruck == 1;
+			if (!bGood || bDale != bWantDale || bFinding || bContraction || Thoughts != 3 || Drive != 1 || DriveInTruck != 1) Lines.Add(FString::Printf(TEXT("  (%s is not right)"), *Id));
 		}
-		Check(bAllGood, TEXT("calm_after (three variants): night sounds, a calm thought for indoors, outdoors on foot and the truck, the long drive home only in the truck, Dale checks in without contractions; no finding, no silence, no camera"));
-		Check(FString(ReliefScript(1)) != FString(ReliefScript(2)) && FString(ReliefScript(2)) != FString(ReliefScript(3)) && FString(ReliefScript(4)) == FString(ReliefScript(1)) && DaleLines.Num() == 3 && Thoughts3.Num() == 9, TEXT("calm_after: the variant turns with the day, and the three differ in all nine thoughts and the three Dale lines"));
+		Check(bAllGood, TEXT("calm_after (three variants): night sounds, a calm thought for indoors, outdoors on foot and the truck, the long drive home only in the truck, Dale checks in without contractions in the first two and not in calm_after_c (A15); no finding, no silence, no camera"));
+		Check(FString(ReliefScript(1)) != FString(ReliefScript(2)) && FString(ReliefScript(2)) != FString(ReliefScript(3)) && FString(ReliefScript(4)) == FString(ReliefScript(1)) && DaleLines.Num() == 2 && !DaleLines.Contains(TEXT("Still there? Over.")) && Thoughts3.Num() == 9, TEXT("calm_after: the variant turns with the day, and the three differ in all nine thoughts; two Dale lines, and \"Still there? Over.\" is struck (A15)"));
 	}
 	{
 		Check(FridgeMay(2, 0) && !FridgeMay(5, 2) && !FridgeMay(8, 2) && FridgeMay(9, 2), TEXT("the refrigerator clunks once a week at most"));
@@ -272,9 +306,9 @@ bool FS47Calm::SelfTest(TArray<FString>& Lines)
 		if (D) for (const FS47Beat& B : D->Beats) bDale &= B.Do == ES47Beat::Line && B.Who == TEXT("dale") && B.Text.EndsWith(TEXT("Over.")) && !B.Text.Contains(TEXT("'")) && S47Script::LintText(B.Text).IsEmpty();
 		Check(bScript && Tubes == 1 && Silence == 1, TEXT("tube_wear: one tube, burned out of age (kind worn), from day 8 on about one night in four; no finding, light, map or camera"));
 		Check(bDale, TEXT("tube_wear_dale: one dry Dale line on the walkie, no contractions"));
-		Check(!TubeWearMay(7, 0, true, true, false) && TubeWearMay(8, 0, true, true, false) && !TubeWearMay(1, 0, true, true, false) && !TubeWearMay(9, 1, true, true, false)
-			&& !TubeWearMay(9, 0, false, true, false) && !TubeWearMay(9, 0, true, false, false) && !TubeWearMay(9, 0, true, true, true),
-			TEXT("a tube burns out only from week 2 (never night 1), one at a time, with one left to go, in the player's sight, never on a Story night"));
+		Check(!TubeWearMay(7, 0, true, true) && TubeWearMay(8, 0, true, true) && !TubeWearMay(1, 0, true, true) && !TubeWearMay(9, 1, true, true)
+			&& !TubeWearMay(9, 0, false, true) && !TubeWearMay(9, 0, true, false),
+			TEXT("a tube burns out only from week 2 (never night 1), one at a time, with one left to go, in the player's sight"));
 		// REVIEW (14 Nov): the level curve against the lit tube it was (1 before T 0): a flash is a rise from under half to full, so a
 		// tube that only holds full and goes out shows none; the dip before it, the flash's length, and never more than three a second
 		int32 Flashes = 0; float Prev = 1.f; bool bCalm = true; float CalmPrev = 2; double FlashFrom = -1, FlashFor = 0, LastFlash = -9, MinGap = 9; float Dip = 1.f;
@@ -295,6 +329,68 @@ bool FS47Calm::SelfTest(TArray<FString>& Lines)
 			&& !DaleMayRemark(true, false, false, .3, false) && !DaleMayRemark(true, false, false, 0., true),
 			TEXT("Dale's word on the new tube keeps his other lines' rules: heard, not over a hail or another line of his, nothing near, nobody being taken"));
 		Check(TubeRemarkHour(19.5) && TubeRemarkHour(22.9) && !TubeRemarkHour(18.9) && !TubeRemarkHour(23.5), TEXT("Dale's word on the new tube comes between 19:00 and 23:00"));
+	}
+	{
+		// CALMGATE-20261117 (Tom, d98: the cow at the fence heard from the control room). World.indoors never knew SARO's rooms, so
+		// "outdoors" held in the control room (and the indoor alarms never could at SARO). Now the acoustic space decides there.
+		const FString Saro(TEXT("saro")), Road(TEXT("road"));
+		Check(FS47ScriptPlayer::IndoorsOf(false, TEXT("room"), false, Saro) && FS47ScriptPlayer::IndoorsOf(false, TEXT("lab"), false, Saro) && !FS47ScriptPlayer::IndoorsOf(false, TEXT("yard"), false, Saro)
+			&& !FS47ScriptPlayer::IndoorsOf(false, TEXT("lab"), true, Saro) && FS47ScriptPlayer::IndoorsOf(true, TEXT("yard"), false, Saro),
+			TEXT("indoors: SARO's rooms and the photo lab (its acoustic space) or World.indoors; in the truck outdoors, as before"));
+		Check(!FS47ScriptPlayer::IndoorsOf(false, TEXT("room"), false, Road) && !FS47ScriptPlayer::IndoorsOf(false, TEXT("lab"), false, Road) && FS47ScriptPlayer::IndoorsOf(true, TEXT("yard"), false, TEXT("diner")),
+			TEXT("on the road SARO's rects in the acoustic space do not count: a road position is outdoors (World.indoors alone decides off SARO)"));
+		const auto NowAt = [](bool bInside)
+		{
+			FS47ScriptNow N; N.Day = 3; N.Clock = 2 * 86400. + 23 * 3600.; N.Night = FS47FreeformSession::NightOf(N.Clock);
+			N.bIndoors = FS47ScriptPlayer::IndoorsOf(false, bInside ? TEXT("room") : TEXT("yard"), false, TEXT("saro"));
+			return N;
+		};
+		const FS47ScriptNow Inside = NowAt(true), Outside = NowAt(false);
+		const auto Cow = [](bool bThere) { return [bThere](const FS47ScriptCond& C) { return C.If == TEXT("cow_in_view") && bThere; }; };
+		FString Why;
+		const FS47EventScript* S = S47EventScript::Find(TEXT("alarm_cow"));
+		const bool bCowGates = S && S->Gates.If.ContainsByPredicate([](const FS47ScriptCond& C) { return C.If == TEXT("outdoors"); }) && S->Gates.If.ContainsByPredicate([](const FS47ScriptCond& C) { return C.If == TEXT("cow_in_view"); });
+		Check(bCowGates && !S47EventScript::GatesHold(S->Gates, Inside, TEXT("saro"), 0, Why, Cow(true)) && Why.Contains(TEXT("outdoors"))
+			&& S47EventScript::GatesHold(S->Gates, Outside, TEXT("saro"), 0, Why, Cow(true)) && !S47EventScript::GatesHold(S->Gates, Outside, TEXT("saro"), 0, Why, Cow(false)),
+			TEXT("alarm_cow: not started indoors (the control room), and outdoors only with a real cow of the herd in sight within 80 m"));
+		// started outdoors, then the player goes in before the reveal: every sound and thought ends the run there, nothing said; still
+		// outdoors (the cow out of sight by now or not: only the place is asked again), every one comes
+		bool bQuiet = S != nullptr, bTold = S != nullptr, bSounds = S != nullptr;
+		int32 Told = 0, Heard = 0;
+		if (S) for (const FS47Beat& B : S->Beats)
+		{
+			if (B.Do == ES47Beat::Sound) { ++Heard; bSounds &= B.Point == TEXT("cow"); }
+			if (B.Do != ES47Beat::Thought && B.Do != ES47Beat::Sound) continue;
+			Told += B.Do == ES47Beat::Thought;
+			bQuiet &= S47EventScript::EndsQuietly(B.Do, AlarmCtx().bKeepGates, S47EventScript::PlaceHolds(S->Gates, Inside, Saro, Why));
+			bTold &= !S47EventScript::EndsQuietly(B.Do, AlarmCtx().bKeepGates, S47EventScript::PlaceHolds(S->Gates, Outside, Saro, Why));
+		}
+		Check(bQuiet && bTold && Told == 2 && Heard == 3 && bSounds && !S47EventScript::EndsQuietly(ES47Beat::Silence, true, false) && !S47EventScript::EndsQuietly(ES47Beat::Thought, false, false),
+			TEXT("alarm_cow started outdoors: the player inside before a sound or the reveal, the run ends quietly; still outdoors, all of it comes (cow_in_view is not asked again); its sounds come from the cow"));
+		const FVector Eye(0, 1.6, 0);
+		const auto Open = [](const FVector&, const FVector&) { return true; };
+		const auto Wall = [](const FVector&, const FVector&) { return false; };
+		const auto OverWire = [](const FVector& From, const FVector& To) { return From.Y > 1.4 && To.Y > 1.4; }; // a fence 1.4 m high between
+		FVector Seen;
+		Check(S47EventScript::CowInView(Eye, { FVector(70, 1.1, 20), FVector(50, 1.1, 10) }, S47EventScript::CowViewM, Open, &Seen) && Seen.X == 50 && !S47EventScript::CowInView(Eye, { FVector(70, 1.1, 50) }, S47EventScript::CowViewM, Open)
+			&& !S47EventScript::CowInView(Eye, { FVector(10, 1.1, 0) }, S47EventScript::CowViewM, Wall) && !S47EventScript::CowInView(Eye, {}, S47EventScript::CowViewM, Open)
+			&& S47EventScript::CowInView(Eye, { FVector(10, 1.1, 0) }, S47EventScript::CowViewM, OverWire) && S47EventScript::CowSightTarget(FVector(0, 1.1, 0)).Y >= 2.,
+			TEXT("cow_in_view: the nearest cow within 80 m with a clear sight line over the wire (to a metre over her back); not past 80 m, not behind a wall, not with no cow"));
+		// where each alarm may start: the indoor ones only indoors, the outdoor ones only outdoors (the shed door is heard from both)
+		bool bPlaces = true;
+		for (const TCHAR* Id : AlarmIds)
+		{
+			const FS47EventScript* A = S47EventScript::Find(Id);
+			if (!A) { bPlaces = false; continue; }
+			const bool bIn = S47EventScript::HereHolds(A->Gates, Inside, TEXT("saro"), Why, Cow(true)), bOut = S47EventScript::HereHolds(A->Gates, Outside, TEXT("saro"), Why, Cow(true));
+			const FString K(Id);
+			const bool bIndoorOne = K == TEXT("alarm_fridge") || K == TEXT("alarm_pipe_tick") || K == TEXT("alarm_printer_settle") || K == TEXT("alarm_vent_rattle");
+			const bool bOutdoorOne = K == TEXT("alarm_cow") || K == TEXT("alarm_jackrabbit");
+			const bool bRight = bIndoorOne ? bIn && !bOut : bOutdoorOne ? !bIn && bOut : bIn && bOut;
+			if (!bRight) Lines.Add(FString::Printf(TEXT("  (%s: indoors %d, outdoors %d)"), Id, bIn, bOut));
+			bPlaces &= bRight;
+		}
+		Check(bPlaces, TEXT("the indoor alarms (refrigerator, pipes, printer, vent) start only indoors at SARO, the cow and the jackrabbit only outdoors"));
 	}
 	FS47Calm Bare(nullptr);
 	Bare.Step(1.);

@@ -31,6 +31,8 @@ SCIENTIFIC = {
         'https://www.nasa.gov/mp3/693857main_emfisis_chorus_1.mp3',
         'NASA/Van Allen Probes EMFISIS (University of Iowa)'),
 }
+# YouTube sources below (all three entries: fluorescent_hum, fluorescent_flicker, electrical_hum): not shipped with s47.audio.NoYtAll 1
+# (the default; the game then uses CC0/NASA stand-ins and a made modem).
 EQUIPMENT = {
     'fluorescent_hum': ('lysstoffror-brum-loop.wav', 'cd5Ttel-wqM', 16),
     'fluorescent_flicker': ('lysstoffror-flimmer.wav', 'cd5Ttel-wqM', 9.682729),
@@ -39,6 +41,7 @@ EQUIPMENT = {
 EQUIPMENT_RECIPES = {'fluorescent_hum', 'fluorescent_start', 'electrical_hum'}
 MARKER = '.sound-workshop'
 # Source start/duration, deliberately retaining only short useful textures except the handshake.
+# YouTube-made, not shipped with s47.audio.NoYtAll 1 (default): contact, old_vhs, vhs_noise, broken_radio, radio_noise, modem.
 SOURCES = {
     'contact': ('-3OWC2640dU', 18, 12, False),
     'old_vhs': ('0TK2RWIIHJs', 4, 16, False),

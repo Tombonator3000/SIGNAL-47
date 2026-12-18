@@ -1,5 +1,9 @@
 #include "S47Truck.h"
-#include "S47EveningVisual.h"
+#include "S47LampLift.h"
+#include "S47ArrivalArea.h"
+#include "S47Atmos.h"
+#include "S47CloseEncounter.h"
+#include "HAL/IConsoleManager.h"
 
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -17,7 +21,11 @@
 #include "S47Figures.h"
 #include "S47Main.h"
 #include "S47Three.h"
+#include "S47UfoTropes.h"
 #include "S47Web.h"
+#include "S47World.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "SS47Widgets.h"
 #include "Slate/WidgetRenderer.h"
 #include "Widgets/SLeafWidget.h"
@@ -41,6 +49,10 @@ namespace
 	/** The compass ball on the instrument hood: where it sits, truck-local. */
 	const FVector COMPASS(-0.28, 1.343, -0.5);
 	const TCHAR* WARN[4] = { TEXT("BRAKE"), TEXT("OIL"), TEXT("VOLTS"), TEXT("BELTS") };
+	// HEADLIGHT-BLINK-20261122 (S47Truck.h, FS47Truck::Blink)
+	TAutoConsoleVariable<int32> CVarTruckBlink(TEXT("s47.truck.Blink"), 1,
+		TEXT("HEADLIGHT-BLINK-20261122 (Tom's question 18): 1 (default) F in the cab without the bought spotlight flashes the headlights, dark for 0.3 s, ")
+		TEXT("and a blink pointed at their lights counts in the CE-5 light signal; 0 as before: F does nothing in the cab without the spotlight."), ECVF_Default);
 
 	// an unlit lens: its glass colour when off, plus the lamp colour times k
 	FLinearColor Lens(uint32 Off, const FLinearColor& C, double K)
@@ -81,7 +93,7 @@ public:
 	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(512, 256); }
 	FString Clock;
 	double RadioX = 214;
-	bool bRadioOn = false, bJeep = false;
+	bool bRadioOn = false, bJeep = false, bJeep2 = false;
 	double Miles = S47_ODOMETER_OUT;
 
 	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
@@ -90,7 +102,9 @@ public:
 		const FLinearColor Glow = Css(160, 255, 200, 0.45f);
 		Box(G, Out, Layer, 0, 0, 512, 256, CssHex(0x060707));
 		// the dials, with their glow
-		Dial(G, Out, Layer + 1, 256, 88, 70, -120, 120, 34, TEXT("MPH"), { { 0, TEXT("0") }, { 10 / 85.0, TEXT("10") }, { 20 / 85.0, TEXT("20") }, { 30 / 85.0, TEXT("30") }, { 40 / 85.0, TEXT("40") }, { 50 / 85.0, TEXT("50") }, { 60 / 85.0, TEXT("60") }, { 70 / 85.0, TEXT("70") }, { 80 / 85.0, TEXT("80") } }, MARK, Glow);
+		// JEEP2-20261117: the new cab's speedometer reads 0 to 100 (Tom's dashboard reference), on the same face and sweep
+		if (bJeep2) Dial(G, Out, Layer + 1, 256, 88, 70, -120, 120, 40, TEXT("MPH"), { { 0, TEXT("0") }, { 0.1, TEXT("10") }, { 0.2, TEXT("20") }, { 0.3, TEXT("30") }, { 0.4, TEXT("40") }, { 0.5, TEXT("50") }, { 0.6, TEXT("60") }, { 0.7, TEXT("70") }, { 0.8, TEXT("80") }, { 0.9, TEXT("90") }, { 1, TEXT("100") } }, MARK, Glow, 11);
+		else Dial(G, Out, Layer + 1, 256, 88, 70, -120, 120, 34, TEXT("MPH"), { { 0, TEXT("0") }, { 10 / 85.0, TEXT("10") }, { 20 / 85.0, TEXT("20") }, { 30 / 85.0, TEXT("30") }, { 40 / 85.0, TEXT("40") }, { 50 / 85.0, TEXT("50") }, { 60 / 85.0, TEXT("60") }, { 70 / 85.0, TEXT("70") }, { 80 / 85.0, TEXT("80") } }, MARK, Glow);
 		Dial(G, Out, Layer + 1, 88, 98, 40, -60, 60, 4, TEXT("FUEL"), { { 0, TEXT("E") }, { 0.5, TEXT("1/2") }, { 1, TEXT("F") } }, MARK, Glow);
 		Dial(G, Out, Layer + 1, 424, 98, 40, -60, 60, 4, TEXT("TEMP"), { { 0, TEXT("C") }, { 1, TEXT("H") } }, MARK, Glow);
 		// the gear selector and the dark warning lamps
@@ -169,7 +183,7 @@ private:
 	}
 	// truckTextures.ts dial: ticks, labels and the name
 	void Dial(const FGeometry& G, FSlateWindowElementList& Out, int32 Layer, double Dx, double Dy, double R, double From, double To, int32 Ticks, const TCHAR* Name,
-		std::initializer_list<TPair<double, const TCHAR*>> Labels, const FLinearColor& MARK, const FLinearColor& Glow) const
+		std::initializer_list<TPair<double, const TCHAR*>> Labels, const FLinearColor& MARK, const FLinearColor& Glow, int32 LabelSize = 0) const
 	{
 		auto At = [&](double F, double Rad) { const double A = (From + (To - From) * F) * UE_DOUBLE_PI / 180; return FVector2D(Dx + FMath::Sin(A) * Rad, Dy - FMath::Cos(A) * Rad); };
 		const FLinearColor Soft(Glow.R, Glow.G, Glow.B, Glow.A * 0.5f);
@@ -180,7 +194,7 @@ private:
 			Line(G, Out, Layer, P0.X, P0.Y, P1.X, P1.Y, (bMajor ? 2.4 : 1.3) + 2, Soft);
 			Line(G, Out, Layer + 1, P0.X, P0.Y, P1.X, P1.Y, bMajor ? 2.4 : 1.3, MARK);
 		}
-		const FSlateFontInfo F = S47Style::Display(R > 50 ? 15 : 13);
+		const FSlateFontInfo F = S47Style::Display(LabelSize > 0 ? LabelSize : (R > 50 ? 15 : 13));
 		for (const TPair<double, const TCHAR*>& L : Labels) { const FVector2D P = At(L.Key, R - (R > 50 ? 21 : 16)); Text(G, Out, Layer + 1, L.Value, P.X, P.Y, F, MARK, Glow); }
 		Text(G, Out, Layer + 1, Name, Dx, Dy + (R > 50 ? 26 : 16), S47Style::Display(11), MARK, Glow);
 	}
@@ -201,6 +215,8 @@ FS47Truck::~FS47Truck()
 {
 	FWorldDelegates::OnWorldPostActorTick.Remove(HeadlightTick);
 	for (const TWeakObjectPtr<USpotLightComponent>& L : Headlights) if (L.IsValid()) L->DestroyComponent();
+	for (const TWeakObjectPtr<USpotLightComponent>& L : AuxLights) if (L.IsValid()) L->DestroyComponent();
+	for (const TWeakObjectPtr<USpotLightComponent>& L : WorkLights) if (L.IsValid()) L->DestroyComponent();
 	if (Renderer) { BeginCleanup(Renderer); Renderer = nullptr; }
 }
 
@@ -231,6 +247,7 @@ void FS47Truck::Bind(US47Main* InM, const FString& InPath, int32 InCabSet, UObje
 	Rotation = EulerYXZ(Group.Quaternion());
 	if (const FS47WebNode* N = Group.IsValid() ? Web->Node(Group.I) : nullptr)
 	{
+		S47Atmos::AddGroundIgnore(N->Comp.Get());
 		for (int32 I = 0; I < 2; ++I)
 		{
 			// One soft source for each pair of the original sealed beams, just in front of its glass.
@@ -249,6 +266,8 @@ void FS47Truck::Bind(US47Main* InM, const FString& InPath, int32 InCabSet, UObje
 			L->ContactShadowLengthInWS = true; L->ContactShadowLength = 18.f;
 			L->ContactShadowCastingIntensity = 0.7f;
 			L->SetVolumetricScatteringIntensity(0.8f);
+			L->ComponentTags.Add(S47Atmos::BeamTag); // ATMOS2: a beam in the night haze
+			L->ComponentTags.Add(S47LampLift::HeadTag); // FX-LIFT-R2: its beam gets a pocket of air (S47LampLift; its scattering stays its own)
 			L->SetVisibility(false);
 			L->RegisterComponent();
 			Headlights[I] = L;
@@ -257,7 +276,7 @@ void FS47Truck::Bind(US47Main* InM, const FString& InPath, int32 InCabSet, UObje
 		const TWeakObjectPtr<AS47Web> WeakWeb = Web;
 		HeadlightTick = FWorldDelegates::OnWorldPostActorTick.AddLambda([this, WeakWeb](UWorld* World, ELevelTick, float)
 		{
-			if (WeakWeb.IsValid() && WeakWeb->GetWorld() == World) PlaceHeadlights();
+			if (WeakWeb.IsValid() && WeakWeb->GetWorld() == World) { StepBlink(); PlaceHeadlights(); }
 		});
 	}
 	// the glow points (GlowPoints.add in the constructor: for each side the two headlamps, the
@@ -292,12 +311,15 @@ void FS47Truck::Bind(US47Main* InM, const FString& InPath, int32 InCabSet, UObje
 		DrawDash();
 	}
 	Fleet=FS47Fleet::Install(Web,*this);
+	// JEEP2-LAMPS-20261118: what is owned goes onto the art just installed (-S47Jeep2Lamps: fitted for a picture run)
+	bAuxForced=FParse::Param(FCommandLine::Get(),TEXT("S47Jeep2Lamps"));
+	if(Fleet)for(int32 S=0;S<FS47Fleet::AuxSets;++S)Fleet->SetAuxLamps(S,bAuxLamps[S]||bAuxForced);
 	ServiceDriverEye=DriverEye;
 	MirrorSet.Reset();if(Fleet&&Fleet->IsTripoJeep())MirrorSet=FS47Mirrors::Install(Web,*this,Fleet->Parts());
 	// D45-20261110 (D45-29): Tom's alien bobblehead on the dash, only on the Jeep's authored cab (whose pad it stands on);
 	// without the imported meshes nothing is added
 	Bobble.Reset();
-	if (bJeepCab) Bobble = FS47Bobblehead::Install(Web, Body, Path, DriverEye);
+	if (bJeepCab) Bobble = FS47Bobblehead::Install(Web, Body, Path, DriverEye, bJeep2);
 	// CB-IN-CAB-20261117 (Tom, d98: «CB-en må inn i bilen»): the CB the cab's calls come from, hung under the Jeep's dash
 	if (bJeepCab) InstallCbSet();
 	SetDriving(false);
@@ -331,12 +353,6 @@ FQuat FS47Truck::Quat() const { return Euler(Rotation.X, Rotation.Y, Rotation.Z,
 FVector FS47Truck::LocalToWorld(const FVector& L) const { return Quat().RotateVector(L) + Position; }
 FVector FS47Truck::WorldToLocal(const FVector& W) const { return Quat().UnrotateVector(W - Position); }
 
-int32 FS47Truck::CompassReads() const
-{
-	const int32 A = int32(FMath::RoundToDouble(Compass.A)) % 360;
-	return (A + 360) % 360;
-}
-
 FVector FS47Truck::CompassAt() const { return LocalToWorld(bJeepCab?FVector(-.28,1.530,-.20):COMPASS+(TripoJeep()?FVector(0,.115,.242):FVector::ZeroVector)); }
 
 double FS47Truck::Bearing() const
@@ -348,6 +364,7 @@ void FS47Truck::CompassStep(double Dt)
 {
 	double Target = Bearing();
 	if (CompassPull && CompassPull->K > 0) Target += Wrap180(CompassPull->Deg - Target) * FMath::Min(1.0, CompassPull->K);
+	if (bDriving) S47UfoTropes::DashCompass(M, CompassAt(), Bearing(), Target); // UFO-TROPES-20261203 (s47.ufo.Compass): what is really out there pulls the card
 	if (!Compass.bSet || Dt <= 0) { if (!Compass.bSet) { Compass.A = Target; Compass.V = 0; Compass.bSet = true; } }
 	else
 	{
@@ -378,7 +395,7 @@ void FS47Truck::SetPersonalVehicle(bool bOn)
 {
 	if (bPersonalVehicle == bOn) { if (bOn) Group.SetVisible(false); return; }
 	bPersonalVehicle = bOn;
-	DriverEye = bOn ? FS47EveningVisual::PersonalDriverEye() : ServiceDriverEye;
+	DriverEye = bOn ? S47ArrivalArea::PersonalDriverEye() : ServiceDriverEye;
 	SetDriving(bDriving);
 	if (bOn) { Group.SetVisible(false); SetHeadlights(false); }
 }
@@ -402,29 +419,31 @@ void FS47Truck::CopyCab(const FS47Truck& O)
 	if (Bobble && O.Bobble) Bobble->Adopt(O.Bobble->Spring);
 	SetOdometer(O.Odometer() - S47_ODOMETER_OUT);
 	SetFrost(O.Frosted());
+	BlinkCount = O.BlinkCount; // HEADLIGHT-BLINK-20261122: the light signal's count goes on with the truck, no blink seen twice
 	Update(0, 0, O.WheelAngle);   // the needles drawn where they are now, in this frame
 }
 
-void FS47Truck::FitJeepCab()
+void FS47Truck::FitJeepCab(bool bNewJeep)
 {
  if(bJeepCab||!Needles||!Keys||!CompassCard)return;
- bJeepCab=true;
+ bJeepCab=true;bJeep2=bNewJeep;
  // The retained needle parent is a group, not the old rectangular face. Its
  // transform becomes truck-local so each new circular dial has its own pivot.
  FS47Obj Parent=Needles.Parent();Parent.SetPosition(FVector::ZeroVector);Parent.SetRotation(FVector::ZeroVector);
  Needles.SetPosition(FVector::ZeroVector);Needles.SetRotation(FVector::ZeroVector);
- for(int32 I=0;I<4;++I){Lamps[I].SetPosition(FVector(-.23+.07*I,1.115,-.122));Lamps[I].SetRotation(FVector::ZeroVector);}
- Keys.SetPosition(FVector(-.30,1.14,-.08));
+ // JEEP2-20261117: the new dash has its lamp bezels left of the ignition and the key in the middle (anchors.json)
+ for(int32 I=0;I<4;++I){Lamps[I].SetPosition(bJeep2?FVector(-.30+.045*I,1.20,-.127):FVector(-.23+.07*I,1.115,-.122));Lamps[I].SetRotation(FVector::ZeroVector);}
+ Keys.SetPosition(bJeep2?FVector(-.104,1.16,-.11):FVector(-.30,1.14,-.08));
  FS47Obj CompassBase=CompassCard.Parent();CompassBase.SetPosition(FVector(-.28,1.530,-.20));
  const FQuat CompassQ=Euler(0,-.151765,0);CompassBase.SetQuaternion(CompassQ);
  Needles.SetInstance(3,FVector(-.28,1.530,-.20)+CompassQ.RotateVector(FVector(0,-.42*.0425,.043)),CompassQ,FVector(.7,.0425,.6));
- if(Dash){Dash->bJeep=true;DrawDash();}
+ if(Dash){Dash->bJeep=true;Dash->bJeep2=bJeep2;DrawDash();}
  Update(0,0);
 }
 
 void FS47Truck::SetDash(double Mph, double Rpm, const FString& Clock, double Fuel)
 {
-	Gauge.TSpeed = FMath::Clamp(Mph / 85, 0.0, 1.0);
+	Gauge.TSpeed = FMath::Clamp(Mph / (bJeep2 ? 100.0 : 85.0), 0.0, 1.0);
 	Gauge.TFuel = FMath::Clamp(Fuel, 0.0, 1.0);
 	Gauge.TTemp = Rpm > 100 ? 0.5 + FMath::Min(0.06, Rpm / 60000) : 0.15;
 	ClockWanted = Clock;
@@ -449,6 +468,7 @@ void FS47Truck::FlushClock()
 
 void FS47Truck::SetRadio(double X, bool bOn)
 {
+	if (bDriving) S47UfoTropes::DialOverride(X, bOn); // UFO-TROPES-20261203 (s47.ufo.RadioSweep): the dial runs by itself while the sweep holds it
 	const FString K = FString::Printf(TEXT("%lld:%s"), (long long)FMath::RoundToDouble(X), bOn ? TEXT("true") : TEXT("false"));
 	if (K == RadioShown) return;
 	RadioShown = K;
@@ -487,6 +507,25 @@ void FS47Truck::SetFrost(double K)
 	FrostDecal->SetVisible(K > 0.001);
 }
 
+void FS47Truck::SetCbLit(bool bOn)
+{
+	if (bCbDark == !bOn) return;
+	if (!bOn && !CbCover && Web && Body && HasCbSet())
+	{
+		// in the body's frame (where InstallCbSet hangs the Cobra and CbHit looks). Jeep 2: the CB panel's face at z -.116
+		// (SM_Jeep2_CBKnobSquelch's back); the meter and the "19" fill x .245 to .435, y 1.17 to 1.24 (in-game dash picture,
+		// scaled by the radio's and the CB's knobs). The old Jeep: the Cobra's face, upper half, toward the seat.
+		const FS47WebNode* BodyN = Web->Node(Body.I);
+		CbCover = MakeShared<FS47Group>(Web, TEXT("truck:cbdark"), BodyN ? BodyN->Comp.Get() : nullptr);
+		UMaterialInstanceDynamic* Black = CbCover->Basic(Hex(0x080808));
+		if (bJeep2) CbCover->Box(&CbCover->Root(), .19, .07, .003, Black, FVector(.34, 1.205, -.112));
+		else CbCover->Box(&CbCover->Root(), .16, .03, .003, Black, FVector(.10, 1.01, .035), FVector(-.15, 0, 0));
+		CbCover->AddToScene();
+	}
+	bCbDark = !bOn;
+	if (CbCover) CbCover->SetVisible(bCbDark);
+}
+
 void FS47Truck::SetFrostHand(bool bHand)
 {
 	if (bFrostHand == bHand) return;
@@ -502,6 +541,43 @@ void FS47Truck::SetSteer(double V)
  if(Fleet)Fleet->Steer(V);
 }
 void FS47Truck::SetHeadlights(bool bOn) { bHeadOn = bOn; ApplyLights(); }
+bool FS47Truck::BlinkEnabled() { return CVarTruckBlink.GetValueOnGameThread() != 0; }
+bool FS47Truck::BlinkMay(bool bEnabled, bool bHeadOn, double Level, bool bShown, bool bEngine, bool bHeld, bool bDark)
+{
+	// a lit pair, at half or more (a dying engine's flicker is not a signal), on a running engine, nothing holding the truck, not dark already
+	return bEnabled && bHeadOn && Level >= 0.5 && bShown && bEngine && !bHeld && !bDark;
+}
+bool FS47Truck::Blink(bool bEngine, bool bHeld)
+{
+	if (!HeadlightTick.IsValid() || !BlinkMay(BlinkEnabled(), bHeadOn, LightLevel, Group.IsValid() && Group.Shown(), bEngine, bHeld, bBlinkDark)) return false;
+	bBlinkDark = true; BlinkUntil = Now() + BlinkDark * 1000.0; ++BlinkCount;
+	ApplyLights();
+	UE_LOG(LogTemp, Display, TEXT("S47: headlights blinked (%d), dark %.1f s"), BlinkCount, BlinkDark);
+	return true;
+}
+void FS47Truck::StepBlink()
+{
+	// each frame (the headlight tick, parked or driven): lit again when the moment is over, as the switch and the light level are now
+	if (bBlinkDark && Now() >= BlinkUntil) { bBlinkDark = false; ApplyLights(); }
+}
+bool FS47Truck::AimsAt(const FVector& At) const
+{
+	return S47CloseEncounter::SpotAims(Position + FVector(0, 1, 0), FVector(-FMath::Sin(Rotation.Y), 0, -FMath::Cos(Rotation.Y)), At);
+}
+void FS47Truck::SetAuxLamps(int32 Set, bool bOwned)
+{
+	if (Set < 0 || Set >= FS47Fleet::AuxSets || bAuxLamps[Set] == bOwned) return; // asked every frame (FS47Outfit::Step): cheap when nothing changes
+	bAuxLamps[Set] = bOwned;
+	if (Fleet) Fleet->SetAuxLamps(Set, bOwned || bAuxForced);
+	ApplyLights();
+	PlaceHeadlights();
+}
+void FS47Truck::SetWorkLamps(bool bOn)
+{
+	if (bWorkLamps == bOn) return; // asked every frame (FS47WorkLights::Step): cheap when nothing changes
+	bWorkLamps = bOn;
+	PlaceWorkLamps();
+}
 void FS47Truck::SetLightLevel(double Level) { LightLevel = FMath::Clamp(Level, 0.0, 1.0); ApplyLights(); }
 void FS47Truck::SetBrake(bool bOn) { if (bOn != bBrakeOn) { bBrakeOn = bOn; ApplyLights(); } }
 void FS47Truck::SetHeadColor(TOptional<FLinearColor> C) { HeadColor = C ? *C : HEAD; ApplyLights(); }
@@ -528,7 +604,7 @@ void FS47Truck::SetWheelDrops(const double D[4]) { for (int32 i = 0; i < 4; ++i)
 
 void FS47Truck::ApplyLights()
 {
-	const double L = LightLevel, Head = bHeadOn ? L : 0, D = DashLevel ? *DashLevel : L;
+	const double L = LightLevel, Head = HeadsLit() ? L : 0, D = DashLevel ? *DashLevel : L; // (a blink darkens the headlamps, not the tails)
 	const double Tail = L * FMath::Max(bHeadOn ? 0.5 : 0, bBrakeOn ? 1.5 : 0);
 	MHead.SetColor(Lens(0x3e3e3a, HeadColor, 1.6 * Head));
 	MPark.SetColor(Lens(0x4a3a18, AMBER, 0.8 * Head));
@@ -564,7 +640,7 @@ void FS47Truck::PlaceFloods()
 		Web->FlushFlood(CabSet);
 	}
 	if (FloodSet < 0) return;
-	const bool bOn = bHeadOn && LightLevel > 0.01;
+	const bool bOn = HeadsLit() && LightLevel > 0.01;
 	for (int32 j = 0; j < FloodSlots.Num(); ++j)
 	{
 		const FPool& F = FLOODS[j];
@@ -577,7 +653,7 @@ void FS47Truck::PlaceFloods()
 void FS47Truck::PlaceHeadlights()
 {
 	if (!Web) return;
-	const bool bOn = Group.Shown() && bHeadOn && LightLevel > 0.01;
+	const bool bOn = Group.Shown() && HeadsLit() && LightLevel > 0.01;
 	for (int32 I = 0; I < 2; ++I)
 	{
 		USpotLightComponent* L = Headlights[I].Get();
@@ -592,6 +668,92 @@ void FS47Truck::PlaceHeadlights()
 		L->SetLightColor(HeadColor / ColorGain);
 		L->SetIntensity(bOn ? float(4200 * LightLevel * ColorGain) : 0.f);
 		if (L->IsVisible() != bOn) L->SetVisibility(bOn);
+		// ATMOS-20261119: the beam's share in the night haze (S47Atmos::HeadlightScatter; .8 without it, as before)
+		if (const float Scatter = S47Atmos::HeadlightScatter(); !FMath::IsNearlyEqual(L->VolumetricScatteringIntensity, Scatter)) L->SetVolumetricScatteringIntensity(Scatter);
+	}
+	// JEEP2-LAMPS-20261118: a bought set throws one beam from the middle of its lenses, with the headlights and at their level. The
+	// roof bar reaches far and flat, the driving lamps fill the road just ahead. Nothing is made until a set is owned and lit.
+	for (int32 S = 0; S < FS47Fleet::AuxSets; ++S)
+	{
+		const bool bAux = bOn && Fleet && Fleet->AuxLampsOwned(S);
+		USpotLightComponent* L = AuxLights[S].Get();
+		if (!L)
+		{
+			const FS47WebNode* N = bAux && Group.IsValid() ? Web->Node(Group.I) : nullptr;
+			if (!N || !N->Comp.IsValid()) continue;
+			L = NewObject<USpotLightComponent>(Web);
+			L->SetupAttachment(N->Comp.Get());
+			L->SetMobility(EComponentMobility::Movable);
+			L->SetIntensityUnits(ELightUnits::Candelas);
+			L->SetIntensity(0);
+			// the headlights reach 45 m in a 21 degree cone: the roof bar twice as far and narrow, the driving lamps short and wide
+			L->SetAttenuationRadius(S == FS47Fleet::AuxRoofBar ? 9000 : 3000);
+			L->SetOuterConeAngle(S == FS47Fleet::AuxRoofBar ? 18 : 40);
+			L->SetInnerConeAngle(S == FS47Fleet::AuxRoofBar ? 8 : 22);
+			L->SetSourceRadius(8);
+			L->SetSoftSourceRadius(10);
+			// the driving lamps are fill light: no shadows and nothing in the haze. The roof bar's shadows are set below, for the driven truck only.
+			L->SetCastShadows(false);
+			L->SetVolumetricScatteringIntensity(S == FS47Fleet::AuxRoofBar ? 0.8f : 0.f);
+			L->SetVisibility(false);
+			L->RegisterComponent();
+			AuxLights[S] = L;
+		}
+		// a parked or idling copy's roof bar lights without shadows; only the truck being driven pays for them
+		const bool bShadows = S == FS47Fleet::AuxRoofBar && M && M->World && M->World->CabTruck() == this;
+		if (bool(L->CastShadows) != bShadows) L->SetCastShadows(bShadows);
+		const FVector Lamp = Fleet ? Fleet->AuxLamp(S) : FVector::ZeroVector;
+		const FVector P = Group.LocalToWorld(Lamp);
+		const FVector Target = Group.LocalToWorld(FVector(0, S == FS47Fleet::AuxRoofBar ? 0.4 : 0.0, Lamp.Z - (S == FS47Fleet::AuxRoofBar ? 70 : 12)));
+		L->SetWorldLocationAndRotation(ToUE(P), (ToUE(Target) - ToUE(P)).Rotation());
+		const float ColorGain = FMath::Max(1.f, FMath::Max3(HeadColor.R, HeadColor.G, HeadColor.B));
+		L->SetLightColor(HeadColor / ColorGain);
+		L->SetIntensity(bAux ? float((S == FS47Fleet::AuxRoofBar ? 16000 : 3200) * LightLevel * ColorGain) : 0.f);
+		if (L->IsVisible() != bAux) L->SetVisibility(bAux);
+	}
+	PlaceWorkLamps();
+}
+
+void FS47Truck::PlaceWorkLamps()
+{
+	// ECON-FOLLOW-20261122: four flood lamps at the roll bar's height, one each way, aimed down at the ground some way out; a halogen's warm
+	// white, wide and soft, no shadows (the driving lamps' fill light), a little in the night's haze so that they are seen from far off.
+	// Nothing is made until they are first lit; they follow the truck as its pose goes (PlaceHeadlights, every frame after the actors).
+	if (!Web) return;
+	const bool bLit = WorkLampsBurning();
+	const double Hx = HalfWidth() * 0.85, Hz = HalfLength(), Up = 2.0, Out = 6.5;
+	const FVector Mounts[4] = { FVector(0, Up, -0.4), FVector(0, Up, 0.9), FVector(-Hx, Up, 0.3), FVector(Hx, Up, 0.3) };
+	const FVector Aims[4] = { FVector(0, 0, -Hz - Out), FVector(0, 0, Hz + Out), FVector(-Hx - Out, 0, 0.3), FVector(Hx + Out, 0, 0.3) };
+	for (int32 I = 0; I < 4; ++I)
+	{
+		USpotLightComponent* L = WorkLights[I].Get();
+		if (!L)
+		{
+			if (!bLit) continue;
+			const FS47WebNode* N = Web->Node(Group.I);
+			if (!N || !N->Comp.IsValid()) continue;
+			L = NewObject<USpotLightComponent>(Web);
+			L->SetupAttachment(N->Comp.Get());
+			L->SetMobility(EComponentMobility::Movable);
+			L->SetIntensityUnits(ELightUnits::Candelas);
+			L->SetIntensity(0);
+			L->SetAttenuationRadius(1600);
+			L->SetOuterConeAngle(58);
+			L->SetInnerConeAngle(28);
+			L->SetSourceRadius(6);
+			L->SetSoftSourceRadius(8);
+			L->SetCastShadows(false);
+			L->SetVolumetricScatteringIntensity(0.3f);
+			L->SetLightColor(FLinearColor(1.f, 0.88f, 0.7f));
+			L->SetVisibility(false);
+			L->RegisterComponent();
+			WorkLights[I] = L;
+		}
+		if (L->IsVisible() != bLit) L->SetVisibility(bLit);
+		if (!bLit) { if (L->Intensity > 0) L->SetIntensity(0); continue; }
+		const FVector P = Group.LocalToWorld(Mounts[I]), T = Group.LocalToWorld(Aims[I]);
+		L->SetWorldLocationAndRotation(ToUE(P), (ToUE(T) - ToUE(P)).Rotation());
+		L->SetIntensity(float(2600 * LightLevel));
 	}
 }
 
@@ -624,9 +786,12 @@ void FS47Truck::Update(double Dt, double Speed, double InWheelAngle)
 	if(bJeepCab)
 	{
 		// Authored circular Jeep faces use the same live atlas and signal ranges.
-		const FVector Centres[]={FVector(-.04,1.26,-.122),FVector(.16,1.31,-.122),FVector(.28,1.31,-.122)};
+		// JEEP2-20261117: speedometer in the middle, fuel and temperature in the steering wheel's upper gap (anchors.json dials)
+		const FVector Old[]={FVector(-.04,1.26,-.122),FVector(.16,1.31,-.122),FVector(.28,1.31,-.122)};
+		const FVector New[]={FVector(-.04,1.318,-.122),FVector(-.402,1.325,-.122),FVector(-.310,1.325,-.122)};
+		const FVector* Centres=bJeep2?New:Old;
 		const double Angles[]={-120+240*G.Speed,-60+120*G.Fuel,-60+120*G.Temp};
-		const double Lengths[]={.095*(70./74.)*.88,.036*(40./44.)*.88,.036*(40./44.)*.88};
+		const double Lengths[]={(bJeep2?.079:.095)*(70./74.)*.88,.036*(40./44.)*.88,.036*(40./44.)*.88};
 		for(int32 I=0;I<3;++I)Needles.SetInstance(I,Centres[I],FQuat(FVector(0,0,1),-Angles[I]*UE_DOUBLE_PI/180),FVector(1,Lengths[I],1),I==2);
 	}
 	else
@@ -664,8 +829,9 @@ bool FS47Truck::RadioHit(const FVector& From, const FVector& Dir, double Far) co
 {
 	// the faceplate's hit box: 0.46 x 0.14 x 0.09 at (0.14, 1.06, -0.4) in the cab, tipped 0.2 back
 	const FQuat Box = bJeepCab?FQuat::Identity:Euler(0.2, 0, 0);
-	const FVector C=bJeepCab?FVector(.20,1.095,-.125):FVector(0.14,1.06,-0.4)+(TripoJeep()?FVector(0,.115,.242):FVector::ZeroVector);
-	const FVector Half=bJeepCab?FVector(.15,.028125,.025):FVector(.23,.07,.045);
+	// JEEP2-20261117: the new radio is on the right of the dash (anchors.json radio.hit_centre_three_m / hit_half_m)
+	const FVector C=bJeep2?FVector(.435,1.331,-.116):bJeepCab?FVector(.20,1.095,-.125):FVector(0.14,1.06,-0.4)+(TripoJeep()?FVector(0,.115,.242):FVector::ZeroVector);
+	const FVector Half=bJeep2?FVector(.19,.054,.03):bJeepCab?FVector(.15,.028125,.025):FVector(.23,.07,.045);
 	return BoxHit(From, Dir, Far, C, Half, Box);
 }
 
@@ -678,7 +844,8 @@ bool FS47Truck::IgnitionHit(const FVector& From, const FVector& Dir, double Far)
 	double TKey = 0;
 	if (!BoxHit(From, Dir, Far, IgnitionAt(), FVector(.03, .03, .03), FQuat::Identity, &TKey)) return false;
 	if (!bJeepCab) return true;
-	// the authored Jeep wheel (S47TripoFleet: hub (-.41, 1.29, .08), axis three (0, .5615, .8275), rim radius .185)
+	// the authored Jeep wheel (S47TripoFleet: hub (-.41, 1.29, .08), axis three (0, .5615, .8275), rim radius .185;
+	// JEEP2-20261117: Jeep 2's SM_Jeep2_Steering has the same hub, axis and rim, anchors.json wheel)
 	const FVector Hub(-.41, 1.29, .08), Axis = FVector(0, .561501419, .827475774).GetSafeNormal();
 	const FVector O = WorldToLocal(From), D = Quat().UnrotateVector(Dir);
 	const double Dn = FVector::DotProduct(D, Axis);
@@ -691,11 +858,15 @@ bool FS47Truck::IgnitionHit(const FVector& From, const FVector& Dir, double Far)
 
 FVector FS47Truck::IgnitionAt() const
 {
+	// JEEP2-20261117: the modelled key in Jeep 2's barrel (SM_Jeep2_IgnitionKey, bounds centre (-.106, 1.172, -.103))
+	if (bJeep2) return FVector(-.106, 1.172, -.103);
 	return Keys ? WorldToLocal(Keys.WorldPosition()) + FVector(0, -.015, 0) : FVector::ZeroVector;
 }
 
 bool FS47Truck::CbHit(const FVector& From, const FVector& Dir, double Far) const
 {
+	// JEEP2-20261117: Jeep 2's own CB set under its radio (anchors.json cb.hit_centre_three_m / hit_half_m)
+	if (bJeep2) return BoxHit(From, Dir, Far, FVector(.435, 1.208, -.116), FVector(.19, .054, .03), FQuat::Identity);
 	// CB-IN-CAB-20261117: the set as InstallCbSet hangs it (20.9 x 7.7 x 25 cm, its face toward the seat)
 	if (!CbSet) return false;
 	return BoxHit(From, Dir, Far, FVector(.10, .995, -.09), FVector(.11, .05, .13), FQuat::Identity);
@@ -706,7 +877,8 @@ void FS47Truck::InstallCbSet()
 	// CB-IN-CAB-20261117 (Tom, d98): the Cobra 139 mobile set (free model, CC BY, credited) hung under the dash lip right of the
 	// column, as a 1986 work truck's was: below the AM radio, clear of the shifters, its face tipped a little up to the driver.
 	// Truck-local metres (Y up, nose -Z); the mesh's face is its +Y (glTF +Z), which is three's +Z, toward the seat.
-	if (!Web || !Body || CbSet) return;
+	// JEEP2-20261117: Jeep 2's dash has its CB modelled in (SM_Jeep2_CBMic, SM_Jeep2_CBKnobSquelch); no second set.
+	if (!Web || !Body || CbSet || bJeep2) return;
 	const FString Name = TEXT("cb:") + Path;
 	if (FS47Obj Old = Body.Find(Name)) { CbSet = Old; return; }
 	UStaticMesh* Set = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Free/Radio/cb_cobra_139/StaticMeshes/cb_cobra_139.cb_cobra_139"));
@@ -749,18 +921,37 @@ bool FS47Truck::BoxHit(const FVector& From, const FVector& Dir, double Far, cons
 	return true;
 }
 
+double FS47Truck::HalfLength()const
+{
+	if(!TripoJeep())return 2.75;
+	if(Fleet&&Fleet->IsJeep2()){const double R=Fleet->Jeep2Reach();if(R>2.12)return FMath::Min(R,2.30);}
+	return 2.12;
+}
+
 bool FS47Truck::AuditProductionArt(TArray<FString>& Lines)const
 {
  bool Ok=Fleet&&Fleet->Audit(Lines);
  auto Check=[&](bool B,const TCHAR* N){Ok&=B;Lines.Add(FString(B?TEXT("PASS truck production: "):TEXT("FAIL truck production: "))+N);};
  Check(Fleet!=nullptr,TEXT("production art installed"));
- Check(DriverEye.Equals(bPersonalVehicle?FS47EveningVisual::PersonalDriverEye():ServiceDriverEye,.0001),TEXT("actual driver eye retained for current vehicle"));
+ Check(DriverEye.Equals(bPersonalVehicle?S47ArrivalArea::PersonalDriverEye():ServiceDriverEye,.0001),TEXT("actual driver eye retained for current vehicle"));
  Check(Needles.IsValid()&&Keys.IsValid()&&CompassCard.IsValid()&&WheelSpin.IsValid()&&DashRT.IsValid(),TEXT("live gauges, radio atlas, keys, compass and steering retained"));
  if(Fleet)for(int32 I=0;I<2;++I)
  {
   const auto* L=Headlights[I].Get();const FVector P=LocalToWorld(Fleet->Headlamp(I));
   Check(L&&L->GetComponentLocation().Equals(S47Three::ToUE(P),.10),TEXT("real spotlight follows the installed vehicle's sealed-beam anchor"));
-  if(L)Check(L->IsVisible()==(Group.Shown()&&bHeadOn&&LightLevel>.01),TEXT("real spotlight visibility matches truck and headlight switch"));
+  if(L)Check(L->IsVisible()==(Group.Shown()&&HeadsLit()&&LightLevel>.01),TEXT("real spotlight visibility matches truck and headlight switch"));
+ }
+ // JEEP2-LAMPS-20261118: a lamp set is on the truck only when bought, and then burns with the headlights and not otherwise
+ if(Fleet)for(int32 S=0;S<FS47Fleet::AuxSets;++S)
+ {
+  if(!Fleet->AuxLampsFitted(S))continue; // no such part on this truck (FS47Fleet::Audit fails when its mesh is imported but was not fitted)
+  const bool bOwned=bAuxLamps[S]||bAuxForced,bLit=bOwned&&Group.Shown()&&HeadsLit()&&LightLevel>.01;
+  const auto* L=AuxLights[S].Get();
+  Check(Fleet->AuxLampsOwned(S)==bOwned,S==FS47Fleet::AuxRoofBar?TEXT("roof light bar on the truck only when bought"):TEXT("driving lamps on the truck only when bought"));
+  Check(bLit?(L&&L->IsVisible()&&L->Intensity>0&&L->GetComponentLocation().Equals(S47Three::ToUE(LocalToWorld(Fleet->AuxLamp(S))),.10)):(!L||!L->IsVisible()),
+   S==FS47Fleet::AuxRoofBar?TEXT("roof light bar's beam burns with the headlights only when bought"):TEXT("driving lamps' beam burns with the headlights only when bought"));
+  if(L)Check(S==FS47Fleet::AuxRoofBar?(bool(L->CastShadows)==(M&&M->World&&M->World->CabTruck()==this)):!L->CastShadows,
+   S==FS47Fleet::AuxRoofBar?TEXT("roof light bar casts shadows only on the truck being driven"):TEXT("driving lamps cast no shadows"));
  }
  // D45-20261110 (D45-29): the dashboard bobblehead when it is imported (-S47ProductionCab: its head moved on the drive);
  // absent, a note only: the truck is as it was
@@ -774,8 +965,16 @@ bool FS47Truck::AuditProductionArt(TArray<FString>& Lines)const
   auto Ray=[&](const FVector& To){return Quat().RotateVector(To-DriverEye).GetSafeNormal();};
   Check(IgnitionHit(Eye,Ray(Key),1.6),TEXT("a click on the key in the ignition turns it"));
   Check(!IgnitionHit(Eye,Ray(Rim),1.6),TEXT("a click on the steering wheel's rim in front of the key is not the key"));
-  if(CbSet)Check(CbHit(Eye,Ray(FVector(.10,.995,-.09)),1.6)&&!CbHit(Eye,Ray(Rim),1.6),TEXT("a click on the CB set under the dash finds it, the wheel does not"));
+  // JEEP2-20261117: Jeep 2's modelled CB under its radio, no Cobra set beside it
+  if(bJeep2)Check(!CbSet&&CbHit(Eye,Ray(FVector(.435,1.208,-.116)),1.6)&&!CbHit(Eye,Ray(Rim),1.6),TEXT("a click on Jeep 2's modelled CB under the radio finds it, the wheel does not"));
+  else if(CbSet)Check(CbHit(Eye,Ray(FVector(.10,.995,-.09)),1.6)&&!CbHit(Eye,Ray(Rim),1.6),TEXT("a click on the CB set under the dash finds it, the wheel does not"));
   else Lines.Add(TEXT("NOTE truck CB set: cb_cobra_139 not imported; no set under the dash"));
+  // TRUCK-SWITCHES-20261118: the three switches are three places: a click at the radio's faceplate is the radio's (not the CB's
+  // or the key's), one at the CB is not the radio's, one at the key is neither (CabUse asks radio, key, CB in that order)
+  const FVector RadioC=bJeep2?FVector(.435,1.331,-.116):FVector(.20,1.095,-.125),CbC=bJeep2?FVector(.435,1.208,-.116):FVector(.10,.995,-.09);
+  Check(RadioHit(Eye,Ray(RadioC),1.6)&&!CbHit(Eye,Ray(RadioC),1.6)&&!IgnitionHit(Eye,Ray(RadioC),1.6)&&!RadioHit(Eye,Ray(Key),1.6)&&!CbHit(Eye,Ray(Key),1.6)
+   &&(!HasCbSet()||(!RadioHit(Eye,Ray(CbC),1.6)&&!IgnitionHit(Eye,Ray(CbC),1.6))),
+   *FString::Printf(TEXT("%s: the radio's faceplate, the key and the CB are each their own click from the driver's seat"),bJeep2?TEXT("Jeep 2"):TEXT("the old Jeep")));
  }
  if(Bobble)Ok&=Bobble->Audit(Lines,bDriving,M&&M->IsFreeform());
  else Lines.Add(bJeepCab?TEXT("NOTE truck bobblehead: not imported (Tools/alienbubblehead/import_assets.sh); cab as it was"):TEXT("NOTE truck bobblehead: not on this cab"));

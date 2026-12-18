@@ -6,6 +6,7 @@
 #include "S47RecordsBinder.h"
 #include "S47StationFiles.h"
 #include "S47UI.h"
+#include "S47UfoTropes.h" // STUDY-20261205 (N-74b)
 #include "SS47Binder.h"
 
 // RECORDS-BINDER (-> M3, Tom 12 November): the session's part of the records-room binder. What is in the binder is the session's
@@ -26,7 +27,7 @@ S47Binder::FSource FS47FreeformSession::BinderSource() const
   S47Binder::FJobIn JobIn;JobIn.Id=J.Id;JobIn.Source=RunList.IsValidIndex(J.Source)?FString(RunList[J.Source].Source):FString(TEXT("SOURCE"));
   JobIn.Day=J.Day;JobIn.bFiled=J.Stage==EJobStage::Filed;JobIn.bPacket=J.Stage==EJobStage::Packet;JobIn.bControl=J.bControl;JobIn.bAnomaly=J.bAnomaly;
   JobIn.ControlAt=J.ControlAt;JobIn.MarkStart=J.MarkStart;JobIn.MarkEnd=J.MarkEnd;JobIn.Original=J.OriginalPage;
-  JobIn.Paid=J.bPaid?J.PaidAmount:-1;JobIn.Scheduled=J.bGenerated?J.Card.SuggestedClock:-1.;
+  JobIn.Paid=J.bPaid?J.PaidAmount:-1;JobIn.Scheduled=J.bGenerated?(J.CaseTest<0?FS47FreeformJobs::ShownSuggested(J.Card):J.Card.SuggestedClock):-1.; // DAY-WORK-20261124
   if(const FBinderStamp* Stamp=BinderFiled.Find(J.Id)){JobIn.FiledDay=Stamp->Day;JobIn.FiledClock=Stamp->Clock;}
   if(J.CaseTest>=0&&J.CaseTest<FS47FreeformCases::TestCount&&J.CaseLine>=0&&J.CaseLine<FS47FreeformCases::CaseCount)
   {
@@ -46,6 +47,7 @@ S47Binder::FSource FS47FreeformSession::BinderSource() const
    // Critic 12 Nov: the plain extra-tick take (GAMEPLAY-LOOP-01) has no phenomenon of its own: it belongs with Case 01, the pulsar's.
    if(J.bAnomaly)JobIn.CaseLine=PlainAnomaly(J)?0:FS47FreeformCases::LineForFinding(J.Phenomenon);
   }
+  JobIn.Showed+=AgendaSleeveWords(J); // AGENDA-W3W4-20261125: out of its sleeve, or its sleeve empty (empty otherwise)
   Src.Jobs.Add(MoveTemp(JobIn));
  }
  for(const TPair<FString,FString>& Kept:Findings)Src.Findings.Add({Kept.Key,Kept.Value,FindingDays.FindRef(Kept.Key)});
@@ -56,7 +58,7 @@ S47Binder::FSource FS47FreeformSession::BinderSource() const
   S47Binder::FCaseIn CaseIn;CaseIn.Line=Line;CaseIn.Title=Def.Title;CaseIn.Kind=CaseKind(Line);CaseIn.Question=Cases.QuestionText(Line);
   CaseIn.OpenDay=Sheet->OpenDay;CaseIn.OpenClock=Sheet->OpenClock;CaseIn.ConcludeDay=Sheet->ConcludeDay;CaseIn.Folded=Sheet->FoldedLeads;
   CaseIn.bConcluded=Sheet->bConcluded;CaseIn.bAssessment=Def.Mystery!=nullptr;CaseIn.bReplied=Sheet->bReplied;CaseIn.Leads=Sheet->Leads;
-  if(Sheet->bConcluded)CaseIn.Next=CaseNextLine(Line);
+  CaseIn.Next=CaseNextLine(Line);
   // The sheet's head as the case board has it, the explanations numbered: how it closes, where it came from, how each stands.
   CaseIn.Head=CaseClosesWhen(Line)+TEXT("\n")+CaseSource(Line);
   for(int32 Cause=0;Cause<FS47FreeformCases::CauseCount;++Cause)CaseIn.Head+=FString::Printf(TEXT("\n%d. %s / %s"),Cause+1,*FString(Def.Causes[Cause]).ToUpper(),*CaseStanding(Line,Cause));
@@ -80,6 +82,12 @@ void FS47FreeformSession::OpenBinder()
 {
  // A packet in hand comes first, wherever the binder was left open: it opens at TODAY'S FILING with the packet chosen.
  if(Work.ContainsByPredicate([](const FJob& X){return X.Stage==EJobStage::Packet;}))BinderView->Tab=-1;
+ // AGENDA-W3W4-20261125: at the binder itself, an original out of its sleeve goes back in it, said
+ if(NearBinder())
+ {
+  const TArray<FString> Back=AgendaPutBack();
+  if(Back.Num()>0&&M&&M->UI)M->UI->Toast(FString::Printf(TEXT("Back in its sleeve: original %s."),*FString::Join(Back,TEXT(", "))),5);
+ }
  ShowBinder();
 }
 void FS47FreeformSession::BinderShow(const FString& EntryKey,int32 Page)
@@ -107,6 +115,8 @@ bool FS47FreeformSession::FileAtBinder(FString& Words)
  const FJob* Waiting=CurrentJob()&&CurrentJob()->Stage==EJobStage::Packet?CurrentJob():Work.FindByPredicate([](const FJob& X){return X.Stage==EJobStage::Packet;});
  if(!Waiting){Words=TEXT("No packet in hand.");return false;}
  const FString Id=Waiting->Id;const int32 CashBefore=Cash,LoanBefore=Loan;
+ // CASES-WARD-20261124 (s47.ward.OriginalsEarly): an original asks first: sent up with the weekly report, or kept here (AskOriginalRoute)
+ if(RouteNext==0&&OriginalAsks(*Waiting)){bRouteAskDue=true;Words=TEXT("AN ORIGINAL. SEND IT UP WITH THE WEEKLY REPORT, OR KEEP IT HERE?");return false;}
  const bool bFiled=FilePacket();
  UE_LOG(LogTemp,Display,TEXT("S47: binder filing %s: %s"),*Id,bFiled?TEXT("filed"):*Feedback);
  if(!bFiled){Words=Feedback;return false;}
@@ -119,6 +129,7 @@ bool FS47FreeformSession::FileAtBinder(FString& Words)
 }
 void FS47FreeformSession::BinderRead(const FString& EntryKey)
 {
+ if(EntryKey==S47Binder::UnknownKey(0)){S47UfoTropes::YouRead();return;} // STUDY-20261205 (N-74b): UNKNOWN 0's page turned to (its thought when the binder is shut)
  // A station file on the page is a file read (StationFileDue), on paper as on the glass.
  const FString Head=S47Binder::FileKey(FString());if(!EntryKey.StartsWith(Head))return;
  const FString FileId=EntryKey.Mid(Head.Len());

@@ -12,9 +12,11 @@ struct FS47Rect;
 // door"): its two slat faces are in gas_station_Station with the rest, on the one material slot M_RollUp, which nothing else uses.
 // So that slot is drawn invisible and a leaf of the same material is drawn in code over the opening, with its bottom bar and handle
 // (a hair bigger than the baked ones, so shut it looks as it did) and a pull strap that hangs from the bar while it is up. The
-// baked bottom bar, handle, hasp and padlock (M_Galv, M_SteelDark, M_Brass, shared with other parts) cannot be taken out without
-// the model: raised, they stay at the foot of the opening. A model change (the door, bar, handle, hasp and padlock as a part of
-// their own, "RollUp", as "Door" is) would take them with it.
+// baked bottom bar, handle, hasp and padlock (M_Galv, M_SteelDark, M_Brass, shared with other parts) are a part of their own in the
+// model, gas_station_RollUp (Tools/freemodels/gas_station_rollup_patch.py; town.json gasRollUp is added with the re-import, the
+// props self-test refuses a placement whose model is not yet in free_models.json), lifted with the leaf's foot; the
+// code's own bar and handle are then not drawn (s47.town.GasRollUpModel 0: the part is hidden and they are drawn). With a model import from before that split (no gasRollUp part found) they are
+// still baked into Station: raised, they stay at the foot of the opening, and the code's bar and handle are drawn as before.
 //
 // Walk: the bay's east wall (one of the station's blocks, prop:gasStation:*) is cut in three, the opening's piece is door:gasBay,
 // shut while the door is less than .85 up; the old export's stoop in front (walk only) is opened and the dock in front of the

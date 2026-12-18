@@ -9,6 +9,7 @@ class FS47CaseFieldTest
 public:
  FS47CaseFieldTest(FS47FreeformTest& Owner,US47Main* Main):O(Owner),M(Main){}
  void Step(double Dt);
+ static bool ClickVisibleButton(US47Main* Main,const FString& Label);
 private:
  FS47FreeformTest& O;
  US47Main* M=nullptr;

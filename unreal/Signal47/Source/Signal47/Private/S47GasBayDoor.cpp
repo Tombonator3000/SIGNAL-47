@@ -18,6 +18,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47GasBay, Log, All);
 namespace
 {
 	using namespace S47GasBayDoor;
+	// S47: s47.town.GasRollUpModel brent inn til standardverdi 1
 	const TCHAR* const UseId = TEXT("town:gasBay");
 	const TCHAR* const DoorRect = TEXT("door:gasBay");
 	const TCHAR* const NorthRect = TEXT("prop:gasStation:bay-north");
@@ -38,7 +39,8 @@ namespace
 	struct FState
 	{
 		TWeakObjectPtr<US47Main> Main;
-		TWeakObjectPtr<UStaticMeshComponent> Station, Leaf, Bar, Handle, Strap;
+		TWeakObjectPtr<UStaticMeshComponent> Station, Leaf, Bar, Handle, Strap, RollUp;
+		FVector RollUpBase = FVector::ZeroVector;   // the RollUp part's world place shut (it is lifted from there)
 		bool bBuilt = false, bFailed = false, bWant = false, bMoving = false;
 		double K = 0, Last = -1;
 		int32 Applied = -1;   // the lock as last written: -1 not yet
@@ -92,6 +94,14 @@ namespace
 		Put(S.Bar.Get(), -0.654, Low + .035, MidZ, .044, .074, Width + .002);
 		Put(S.Handle.Get(), -0.621, Low + .295, MidZ, .028, .034, .305);
 		if (UStaticMeshComponent* Hd = S.Handle.Get()) Hd->SetHiddenInGame(H < .45);
+		// the model's own bottom bar, handle, hasp and padlock (gas_station_RollUp) rise with the leaf; the stand-ins above are then not drawn
+		if (UStaticMeshComponent* Ru = S.RollUp.Get())
+		{
+			Ru->SetHiddenInGame(false);
+			Ru->SetWorldLocation(S.RollUpBase + FVector(0.0, 0.0, (Low - Bottom) * 100.0));
+			if (UStaticMeshComponent* B = S.Bar.Get()) B->SetHiddenInGame(true);
+			if (UStaticMeshComponent* Hd = S.Handle.Get()) Hd->SetHiddenInGame(true);
+		}
 		// the pull strap hangs from the bar once it is up out of reach, down to about a hand's height
 		const double Strap = FMath::Min(1.1, Low - (Bottom + 1.05));
 		Put(S.Strap.Get(), -0.64, Low - Strap * .5, MidZ + .55, .012, Strap, .04);
@@ -154,6 +164,9 @@ namespace
 		C->SetMaterial(Slot, Gone);
 		auto Mat = [](const TCHAR* Name) { return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Free/Town/gas_station/Materials/%s.%s"), Name, Name)); };
 		S.Station = C;
+		// the bottom bar, handle, hasp and padlock as a part of their own, when the model has been imported with them split out
+		S.RollUp = AS47Props::PlacedMesh(TEXT("gasRollUp"));
+		if (UStaticMeshComponent* Ru = S.RollUp.Get()) { Ru->SetMobility(EComponentMobility::Movable); S.RollUpBase = Ru->GetComponentLocation(); }
 		S.Leaf = Part(C, TEXT("S47GasBayLeaf"), Cube, Slats);
 		S.Bar = Part(C, TEXT("S47GasBayBar"), Cube, Mat(TEXT("M_Galv")));
 		S.Handle = Part(C, TEXT("S47GasBayHandle"), Cube, Mat(TEXT("M_SteelDark")));

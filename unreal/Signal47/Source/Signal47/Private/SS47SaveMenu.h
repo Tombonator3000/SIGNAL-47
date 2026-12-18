@@ -5,6 +5,7 @@
 #include "Widgets/SCompoundWidget.h"
 
 class US47UI;
+class SOverlay;
 struct FSlateBrush;
 
 // ui/SaveMenu.ts: the case menus. Load a save, save to one of the case's manual slots, or pick a
@@ -29,6 +30,9 @@ struct FS47SaveMenuOpts
 	FString Note;
 	bool bFallback = false;                          // the photo store could not be used
 	TFunction<void(const FS47SaveMeta&)> OnLoad;
+	// PT159-INPUT-20261121 (playtest of 0.9.159: a save was loaded on one click): a game is in progress, so a load asks first
+	// ("Load SAVE n? Unsaved progress since the last save is lost.", LOAD / CANCEL with CANCEL chosen)
+	bool bConfirmLoad = false;
 	TFunction<TOptional<FS47SaveMeta>(int32 Slot, FString& OutError)> OnSave;
 	TFunction<bool(const FS47SaveMeta&, FString& OutError)> OnDelete;
 	TFunction<void(int32 CaseId)> OnNewCase;
@@ -50,6 +54,22 @@ namespace S47SaveMenu
 	// SAVE-SAFETY-20261117: "CASE 2 (DAY 4)" (the newest save's day, else its chapter), and the question NEW GAME asks over a case
 	FString CaseLabel(int32 CaseId, const TArray<FS47SaveMeta>& Metas);
 	FString ArchiveQuestion(int32 CaseId, const TArray<FS47SaveMeta>& Metas);
+	// SAVE-VHS-20261122: the tape rack's words. The spine's label ("NIGHT 4 · SARO · 02:14"; the chapter for an old save), the sleeve's
+	// synopsis (the save's own, else a line from its chapter and date), the tape counter ("0:42:17": the play time, else the clock),
+	// and whether a save reads as a chewed tape (nothing in it is readable: it cannot be played).
+	FString TapeLabel(const FS47SaveMeta& M, bool bCasePrefix = false);
+	FString SynopsisOf(const FS47SaveMeta& M);
+	FString Counter(const FS47SaveMeta& M);
+	bool Chewed(const FS47SaveMeta& M);
+	bool Vhs();                                       // s47.ui.SaveVhs (0: the old cards exactly)
+	// SAVE-VHS-POLISH-20261123: s47.ui.SaveVhsPolish (1: the tape rack made to read at 1080p: white spine labels in marker, the chosen
+	// tape pulled out with its shadow, green VCR OSD and scan lines, the synopsis in the notebook's pen, a red AUTO sticker, a chewed tape
+	// with its tape spilling out and snow on the screen; 0: the rack exactly as d174)
+	bool VhsPolish();
+	// the polished spine label's room for words in mockup pixels at 16:9: the rack's 724 (1600 less the margins, the CRT and the gap) less
+	// its frame (2 x 12), the slide's room (56), the ribs (2 x 16), the sticker with its gaps (88), the label's padding (18) and its tilt (5)
+	constexpr float PolishLabelW = 490.f;
+	constexpr float PolishLabelPx = 40.f;             // the spine's marker hand
 }
 
 class SS47SaveMenu : public SCompoundWidget
@@ -81,6 +101,9 @@ private:
 	// a question over the cards (confirmIn), so nothing is overwritten or deleted by one stray key
 	struct FAsk { FString Text, Yes; TFunction<void()> Act; };
 	TOptional<FAsk> Ask;
+	// PT159-INPUT-20261121: the question's chosen answer (its yes, or CANCEL); left, right, up, down and Tab choose, Enter answers
+	bool bAskYes = true;
+	void AnswerAsk();
 
 	bool Saving() const { return O.Mode == TEXT("save"); }
 	int32 SaveCase() const { return O.ActiveCase ? O.ActiveCase : 1; }
@@ -88,10 +111,42 @@ private:
 	TArray<FS47SaveMeta> CardMetas(int32 C) const;
 	const FS47SaveMeta* Shown(int32 C) const;          // the save the card shows: the one chosen in it, else its newest
 	void Render();
+	// SAVE-VHS-20261122: the tape rack. RackIdx: the rack's rows as indexes into Metas (INDEX_NONE: a blank tape), rebuilt when a card or the
+	// saves change (never per frame); Slide: each tape's eased offset out of the rack; NoiseT: seconds since the selection moved (-1: still).
+	bool bVhs = false;
+	TArray<int32> RackIdx;
+	TArray<float> Slide;
+	double NoiseT = -1;
+	double PlayT = -1;                 // SAVE-VHS2-20261122: seconds since a tape was chosen, for the blue PLAY screen (-1: over)
+	TArray<FText> RowLabelT, RowNumT;  // the rack's words, made when the selection or the saves change (never per frame)
+	FText SleeveT, SleeveHeadT, ScreenNoteT;
+	FString CounterS;
+	const FSlateBrush* ThumbBrush = nullptr;
+	bool StackNav() const { return bVhs && O.Mode != TEXT("load"); } // save and new: the rack is the slots (the cases), up and down choose
+	void Rebuild();
+	int32 SelIdx() const;
+	const FS47SaveMeta* TapeMeta(int32 I) const;
+	const FS47SaveMeta* SelMeta() const { return TapeMeta(SelIdx()); }
+	TSharedRef<SWidget> VhsBody();
+	TSharedRef<SWidget> TapeRow(int32 I);
+	// SAVE-VHS-POLISH-20261123: the polished rack (s47.ui.SaveVhsPolish, read when the menu is drawn). The rack is an overlay of fixed rows so
+	// the chosen tape can be painted last, its shadow over the tape under it (RaiseTape moves its row to the top when the choice moves, not per
+	// frame); CounterT: the counter's words, made with the others
+	bool bPolish = false, bRaise = false;
+	FText CounterT;
+	TSharedPtr<SOverlay> RackOv;
+	TArray<TSharedPtr<SWidget>> RowW;
+	TSharedRef<SWidget> PolishBody(const TSharedRef<SWidget>& HeadW);
+	TSharedRef<SWidget> PolishTape(int32 I);
+	void RaiseTape();
+	void PlayTape(const TCHAR* Name, float Gain, float Rate);
 	TSharedRef<SWidget> CardWidget(int32 C);
 	void Pick(int32 C, int32 R);
 	void Activate();
 	void Erase();
-	void Confirm(const FString& Text, const FString& Yes, TFunction<void()> Act);
+	void Confirm(const FString& Text, const FString& Yes, TFunction<void()> Act, bool bYesFirst = true);
 	void Close(bool bSilent = false);
+public:
+	// the load's question without the game (-S47SelfTest): CANCEL first, then LOAD loads once
+	static bool SelfTest(TArray<FString>& Lines);
 };

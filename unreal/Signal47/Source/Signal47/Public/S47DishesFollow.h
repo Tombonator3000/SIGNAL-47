@@ -6,6 +6,7 @@
 
 class US47Audio;
 class FS47DishArray;
+struct FS47Dish;
 class FS47AudioContext;
 class FS47AudioNode;
 class FS47GainNode;
@@ -131,6 +132,11 @@ public:
 	/** Seconds into the warning before the first one starts: a breath after the beep at :16 (the
 	 *  footsteps gone), as much earlier in a warning the tests cut short. */
 	static double FirstAt(double Len) { return (S47Follow::BEAT.Steps + 1.5) * FMath::Min(1.0, Len / S47Follow::WARN); }
+	/** DREAD-ARRAY-20261202 (pure; the rig's own aim, for the dishes that face the station in Freeform, S47DreadArray): where a dish has
+	 *  to point to look at P (three-space metres): Az degrees clockwise from north (0..360), El degrees over the level from its axle, H
+	 *  its distance on the ground. */
+	struct FAimAt { double Az = 0, El = 0, H = 0; };
+	static FAimAt AimAtPoint(const FS47Dish& Dish, const FVector& P);
 
 	/** The dishes that are part of it now (tests), with how they stand. */
 	struct FState { FString Id; int32 Tier = 0; bool bOn = false; double OnAt = -1; bool bLocked = false, bEver = false, bRun = false; double Az = 0, El = 0; FVector Aim; bool bPush = false; };

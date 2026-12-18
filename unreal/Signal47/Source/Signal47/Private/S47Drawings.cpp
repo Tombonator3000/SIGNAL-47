@@ -112,61 +112,6 @@ FString S47Drawings::MarkIcon(const FString& Kind)
 	});
 }
 
-FString S47Drawings::TransitRecord(const FVector2D& A, const FVector2D& B, const FVector2D& C)
-{
-	// transitRecord({ a, b, c })
-	return Sheet(960, 620, [&A, &B, &C](FS47Canvas& G)
-	{
-		G.SetFont(OSWALD, 26);
-		G.FillText(TEXT("FIELD TRANSIT / STATION 01 / E09A"), 40, 56);
-		G.SetFont(ELITE, 19);
-		G.FillText(TEXT("Plan, 1947. Fixed points set in concrete footings."), 40, 92);
-		G.GlobalAlpha = 0.5; G.LineWidth = 1.5;
-		G.BeginPath(); G.MoveTo(40, 112); G.LineTo(920, 112); G.Stroke();
-		G.GlobalAlpha = 1; G.LineWidth = 3;
-		// fit A and B (C is a direction) into the sheet around the transit
-		const double Reach = FMath::Max3(4.0, A.Size(), B.Size());
-		const double K = 200 / Reach, Cx = 480, Cy = 360;
-		auto P = [&](const FVector2D& V) { return FVector2D(Cx + V.X * K, Cy + V.Y * K); };
-		const FVector2D Pa = P(A), Pb = P(B);
-		const double Ax = Pa.X, Ay = Pa.Y, Bx = Pb.X, By = Pb.Y;
-		// transit: a circle with cross hairs on the pier
-		G.BeginPath(); G.Arc(Cx, Cy, 16, 0, PI * 2); G.Stroke();
-		G.BeginPath(); G.MoveTo(Cx - 24, Cy); G.LineTo(Cx + 24, Cy); G.MoveTo(Cx, Cy - 24); G.LineTo(Cx, Cy + 24); G.Stroke();
-		// the transit sight line through A, dashed past it
-		G.SetLineDash({ 10, 8 }); G.LineWidth = 2;
-		double Dl = FMath::Sqrt(FMath::Square(Ax - Cx) + FMath::Square(Ay - Cy));
-		if (Dl == 0) Dl = 1;
-		G.BeginPath(); G.MoveTo(Cx, Cy); G.LineTo(Cx + (Ax - Cx) / Dl * (Dl + 70), Cy + (Ay - Cy) / Dl * (Dl + 70)); G.Stroke();
-		// C: the closing sight line, off the sheet
-		double Cl = C.Size();
-		if (Cl == 0) Cl = 1;
-		const double Ex = Cx + C.X / Cl * 400, Ey = Cy + C.Y / Cl * 400;
-		G.SetLineDash({}); G.LineWidth = 3;
-		G.Save(); G.BeginPath(); G.Rect(40, 120, 880, 470); G.Clip();
-		G.BeginPath(); G.MoveTo(Cx, Cy); G.LineTo(Ex, Ey); G.Stroke();
-		G.Restore();
-		// B, the comparison marker
-		G.BeginPath(); G.MoveTo(Cx, Cy); G.LineTo(Bx, By); G.Stroke();
-		G.BeginPath(); G.MoveTo(Bx, By - 30); G.LineTo(Bx, By + 30); G.Stroke();
-		// A in its square footing
-		G.LineWidth = 2; G.StrokeRect(Ax - 34, Ay - 34, 68, 68); G.LineWidth = 3;
-		Mark(G, Ax, Ay - 2, 40);
-		G.SetFont(ELITE, 30);
-		G.FillText(TEXT("A"), Ax + 42, Ay + 10); G.FillText(TEXT("B"), Bx - 12, By + 62);
-		const double Lx = FMath::Min(890.0, FMath::Max(60.0, Cx + C.X / Cl * 300)), Ly = FMath::Min(570.0, FMath::Max(150.0, Cy + C.Y / Cl * 300));
-		G.FillText(TEXT("C"), Lx + 6, Ly - 14);
-		G.SetFont(ELITE, 17);
-		G.FillText(TEXT("TRANSIT"), Cx + 26, Cy + 40);
-		G.FillText(TEXT("footing"), Ax - 34, Ay + 56);
-		// north arrow
-		G.BeginPath(); G.MoveTo(880, 210); G.LineTo(880, 150); G.LineTo(870, 170); G.MoveTo(880, 150); G.LineTo(890, 170); G.Stroke();
-		G.SetFont(ELITE, 22); G.FillText(TEXT("N"), 872, 236);
-		G.SetFont(ELITE, 17);
-		G.FillText(TEXT("FIELD COPY / KEEP WITH THE TRANSIT"), 40, 600);
-	});
-}
-
 // ---------- All Night: SARO 07's service map and the tracing of E09A ----------
 
 namespace
@@ -334,12 +279,6 @@ const S47Drawings::FServiceMap& S47Drawings::SERVICE_MAP()
 		return S;
 	}();
 	return M;
-}
-
-FString S47Drawings::ServiceMap()
-{
-	// serviceMap: sheet(SERVICE_MAP.w, SERVICE_MAP.h, drawServiceMap)
-	return Sheet(SERVICE_MAP().W, SERVICE_MAP().H, [](FS47Canvas& G) { DrawServiceMap(G); });
 }
 
 void S47Drawings::ServiceMapCanvas(FS47Canvas& G)

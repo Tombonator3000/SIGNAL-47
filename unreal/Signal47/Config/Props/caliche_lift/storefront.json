@@ -1,0 +1,705 @@
+{
+ "_comment": "Boelge 6 (8. des 2026): ny butikkfront i den eksisterende vindusaapningen. Laget av storefront_spec.py + paint_storefront.py + lift2_blender.py. Ikke importert og ikke koblet inn: integrasjonsagenten leser denne.",
+ "name": "storefront",
+ "cvar": "s47.look.GasModels.StoreFront",
+ "master_cvar": "s47.look.GasModels",
+ "mode": "Stasjonen er felles for alle modi. Settes inn bak bryter; verdien 0 = dagens hvite karm (da maa strip-boksene ikke brukes, se strip_note).",
+ "unreal_folder": "/Game/CalicheService/Lift/StoreFront",
+ "source": [
+  "Tools/calicheservice/lift/storefront/storefront_spec.py",
+  "Tools/calicheservice/lift/storefront/paint_storefront.py",
+  "Tools/calicheservice/lift/storefront/lift2_blender.py"
+ ],
+ "import": "Tools/calicheservice/lift/storefront/import_storefront.py",
+ "materials": "Tools/calicheservice/lift/storefront/materials.json",
+ "exports_dir": "~/scratch-bm/night-20261207/lift/storefront/out",
+ "units": "FBX i meter (FBX_SCALE_UNITS). Blender (x,y,z) m -> UE (x,-y,z) cm med import_recipe.import_mesh.",
+ "axes": {
+  "blender": "x = tre X (ut paa forplassen), y = minus tre Z, z = opp",
+  "unreal_local": "X = tre X, Y = tre Z, Z = tre Y. Ingen rotasjon: FRotator(0,0,0), skala 1."
+ },
+ "opening_measured": {
+  "source": "gas_station.py: WZ0, WZ1, WY0, WY1 = 2070.7, 2075.3, F1 + 0.675, F1 + 2.425; FX = -16.975; innervegg IX1 = -17.2",
+  "width_m": 4.6,
+  "height_m": 1.75,
+  "three_world_m": {
+   "x_wall_face": 7983.025,
+   "x_inner_wall": 7982.8,
+   "y": [
+    6.0925,
+    7.8425
+   ],
+   "z": [
+    2070.7,
+    2075.3
+   ]
+  },
+  "sill_over_shop_floor_m": 0.647,
+  "head_over_shop_floor_m": 2.397,
+  "wall_thickness_m": 0.225
+ },
+ "frame": {
+  "outer_size_m": [
+   4.6,
+   1.75
+  ],
+  "fits": "Karmen staar INNE i aapningen, kant i kant med hullet (ingen klaring; 8 mm fugemasse paa utsiden). Dagens karm laa utenpaa veggen, 4,80 x 1,95 m.",
+  "profile_m": {
+   "face": 0.05,
+   "depth": 0.115,
+   "in_front_of_wall": 0.03,
+   "behind_wall_face": 0.085
+  },
+  "three_world_x": [
+   7982.94,
+   7983.055
+  ],
+  "glass_plane_three_x": 7983.032,
+  "bays_three_z": "Fem fag. Glassbredder fra nord til soer: 0,85 / 0,875 / 0,85 (luka) / 0,875 / 0,85 m. Sprossenes senter: z 2074.375, 2073.45, 2072.55, 2071.625.",
+  "bay_centres_three_z": [
+   2074.825,
+   2073.9125,
+   2073.0,
+   2072.0875,
+   2071.175
+  ],
+  "transom": "Losholt 50 mm, underkant 1,39 m over aapningens bunn (tre Y 7.4825..7.5325). Overlys 0,26 m hoeye med skiltmalerens tekst (GROCERIES, COLD DRINKS, NIGHT WINDOW, ICE & SNACKS, MOTOR OIL, lest utenfra fra venstre).",
+  "main_pane_clear_m": {
+   "bottom_over_opening": 0.05,
+   "top_over_opening": 1.39,
+   "height": 1.34,
+   "three_y": [
+    6.1425,
+    7.4825
+   ]
+  },
+  "sight_rule": "Nedre to tredeler av hovedrutene (tre Y 6.1425..7.036) holdes fri: ingen skilt, ingen malt tekst. Bare stoev, falmet tilbudsskrift (alfa under 0,35) og to haandavtrykk ligger der."
+ },
+ "extra_outside_wall": {
+  "gate_track_three_m": {
+   "x": [
+    7983.025,
+    7983.097
+   ],
+   "y": [
+    7.8465,
+    7.8985
+   ],
+   "z": [
+    2070.5,
+    2075.5
+   ]
+  },
+  "gate_stacks_three_m": [
+   {
+    "x": [
+     7983.045,
+     7983.083
+    ],
+    "y": [
+     6.0625,
+     7.8645
+    ],
+    "z": [
+     2070.523,
+     2070.698
+    ]
+   },
+   {
+    "x": [
+     7983.045,
+     7983.083
+    ],
+    "y": [
+     6.0625,
+     7.8645
+    ],
+    "z": [
+     2075.302,
+     2075.477
+    ]
+   }
+  ],
+  "sill_flashing_three_m": {
+   "x": [
+    7983.025,
+    7983.193
+   ],
+   "y": [
+    5.9745,
+    6.0965
+   ],
+   "z": [
+    2070.7,
+    2075.3
+   ]
+  },
+  "note": "Toppskinna ligger der dagens karm hadde overstykket (under GROCERY-bokstavene, som begynner ca. 7,97). Stablene staar paa veggen ved siden av aapningen. Betongbenken under vinduet (M_ConcreteClean) blir staaende; blikket ligger over den."
+ },
+ "pay_window": {
+  "keeps_function": "Proxyen gasWindow og betjentens plass (x -17.4, z 2073) er uroert. Midtfaget har ingen bunnprofil: en 6 mm terskelplate i rustfritt gaar gjennom karmen og ut i skaalbrettet.",
+  "hatch_clear_three_m": {
+   "y": [
+    6.0985,
+    6.6525
+   ],
+   "z": [
+    2072.575,
+    2073.425
+   ]
+  },
+  "sash": "SM_CalicheLift_StorePaySash er en heveramme (0,84 x 0,55 m) som skyves rett OPP 0,44 m bak den faste ruta over. Lukket = pivot_three_m. Aapen = pivot + (0, 0.44, 0) i tre-verden (UE-lokal +Z 44 cm).",
+  "tray_three_m": {
+   "x": [
+    7983.025,
+    7983.225
+   ],
+   "y": [
+    6.0575,
+    6.1225
+   ],
+   "z": [
+    2072.7,
+    2073.3
+   ]
+  },
+  "tray_note": "Samme ytre maal og plass som dagens skuffebrett (M_Galv), saa mynter og kort lander paa samme hoeyde (tre Y 6.0925).",
+  "intercom_three_m": [
+   7983.071,
+   6.8475,
+   2072.55
+  ],
+  "hatch_centre_three_m": [
+   7983.025,
+   6.3725,
+   2073.0
+  ],
+  "tray_centre_three_m": [
+   7983.125,
+   6.0925,
+   2073.0
+  ]
+ },
+ "door": {
+  "meets_doors_set": "Inngangsdoeras blad og karm er doors-settet (SM_CalicheLift_DoorFrontLeaf/-Frame). Dette settet legger bare til: blindt overlys paa veggen over karmen (1,29 x 0,38 m, AIR CONDITIONED) med dryppnese, og sparkeplate (inne) + to stoetboeyler (ute) som foelger bladet.",
+  "transom_three_m": {
+   "x": [
+    7983.025,
+    7983.14
+   ],
+   "y": [
+    7.7325,
+    8.1165
+   ],
+   "z": [
+    2066.525,
+    2067.875
+   ]
+  },
+  "guard": "SM_CalicheLift_StoreDoorGuard settes paa SAMME transform som bladet (ogsaa naar det svinger). Boeylene sitter 0,44 og 0,70 m over gulvet paa utsiden (mellom bladets sparkeplate og skyveboeylen), sparkeplata 0,025..0,245 m paa innsiden.",
+  "check": "Ikke proevd mot doors-settets blad i samme scene (forhaandsvisningen viser Toms gamle doer). Se at boeylenes fester treffer bladets stolper (70 mm) og at sparkeplata ikke kolliderer med noe paa bladets innside."
+ },
+ "awning": "Ikke bygget. Fasaden har allerede Toms flate markise (0,725 m dyp, underkant tre Y 8.80) rett over vinduet og doera, med to lysroer under; en ekstra solskjerm ville dekke CALICHE SERVICE / GROCERY-bokstavene.",
+ "security": "Saksegitter (foldet) i stedet for rullegitter: en kasse over vinduet ville dekket GROCERY-bokstavene. Gitteret er statisk og foldet; et utdratt gitter er ikke modellert.",
+ "parts": [
+  {
+   "mesh": "SM_CalicheLift_StoreFront",
+   "file": "SM_CalicheLift_StoreFront.fbx",
+   "lod1_file": "SM_CalicheLift_StoreFront_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StoreFront",
+    "M_StoreGlass"
+   ],
+   "material_slots": [
+    "M_CalicheLift_StoreFront",
+    "M_StoreGlass"
+   ],
+   "pivot_three_m": [
+    7983.025,
+    6.0925,
+    2073.0
+   ],
+   "pivot": "midt nederst i vindusaapningen, paa ytterveggens flate (tre X 7983.025)",
+   "bounds_local_m": [
+    [
+     -0.085,
+     -2.5,
+     -0.118
+    ],
+    [
+     0.2,
+     2.5,
+     1.806
+    ]
+   ],
+   "lod_triangles": [
+    4188,
+    1034
+   ],
+   "ucx_boxes": 4,
+   "ucx_object_m": [
+    [
+     [
+      -0.08500000000000085,
+      -2.300000000000182,
+      0.0
+     ],
+     [
+      0.030000000000001137,
+      2.300000000000182,
+      1.75
+     ]
+    ],
+    [
+     [
+      0.0,
+      -0.3000000000001819,
+      -0.03500000000000014
+     ],
+     [
+      0.1999999999999993,
+      0.3000000000001819,
+      0.03000000000000025
+     ]
+    ],
+    [
+     [
+      0.0,
+      -2.5,
+      -0.03000000000000025
+     ],
+     [
+      0.07499999999999929,
+      -2.300000000000182,
+      1.806
+     ]
+    ],
+    [
+     [
+      0.0,
+      2.300000000000182,
+      -0.03000000000000025
+     ],
+     [
+      0.07499999999999929,
+      2.5,
+      1.806
+     ]
+    ]
+   ],
+   "moves": false,
+   "uv_overlap_px_1024": [
+    410784,
+    0.7276840209960938
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_StoreFront.001": {
+     "tris": 4188,
+     "min_m": [
+      -0.08500000089406967,
+      -2.5,
+      -0.11800000071525574
+     ],
+     "max_m": [
+      0.20000000298023224,
+      2.5,
+      1.805999994277954
+     ],
+     "slots": [
+      "M_CalicheLift_StoreFront.001",
+      "M_StoreGlass.001"
+     ],
+     "bytes": 171324
+    },
+    "UCX_SM_CalicheLift_StoreFront_04.001": {
+     "tris": 12,
+     "min_m": [
+      -0.0,
+      2.299999952316284,
+      -0.029999999329447746
+     ],
+     "max_m": [
+      0.07500000298023224,
+      2.5,
+      1.805999994277954
+     ],
+     "slots": [],
+     "bytes": 171324
+    },
+    "UCX_SM_CalicheLift_StoreFront_02.001": {
+     "tris": 12,
+     "min_m": [
+      -0.0,
+      -0.30000001192092896,
+      -0.03500000014901161
+     ],
+     "max_m": [
+      0.20000000298023224,
+      0.30000001192092896,
+      0.029999999329447746
+     ],
+     "slots": [],
+     "bytes": 171324
+    },
+    "UCX_SM_CalicheLift_StoreFront_01.001": {
+     "tris": 12,
+     "min_m": [
+      -0.08500000089406967,
+      -2.299999952316284,
+      0.0
+     ],
+     "max_m": [
+      0.029999999329447746,
+      2.299999952316284,
+      1.75
+     ],
+     "slots": [],
+     "bytes": 171324
+    },
+    "UCX_SM_CalicheLift_StoreFront_03.001": {
+     "tris": 12,
+     "min_m": [
+      0.0,
+      -2.5,
+      -0.029999999329447746
+     ],
+     "max_m": [
+      0.07500000298023224,
+      -2.299999952316284,
+      1.805999994277954
+     ],
+     "slots": [],
+     "bytes": 171324
+    }
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_StorePaySash",
+   "file": "SM_CalicheLift_StorePaySash.fbx",
+   "lod1_file": "SM_CalicheLift_StorePaySash_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StoreFront",
+    "M_StoreGlass"
+   ],
+   "material_slots": [
+    "M_CalicheLift_StoreFront",
+    "M_StoreGlass"
+   ],
+   "pivot_three_m": [
+    7982.997,
+    6.0985,
+    2073.0
+   ],
+   "pivot": "midt nederst paa heveramma i lukket stilling (paa terskelplata, 28 mm innenfor veggflaten)",
+   "bounds_local_m": [
+    [
+     -0.024,
+     -0.42,
+     0.0
+    ],
+    [
+     0.009,
+     0.42,
+     0.55
+    ]
+   ],
+   "lod_triangles": [
+    146,
+    66
+   ],
+   "ucx_boxes": 1,
+   "ucx_object_m": [
+    [
+     [
+      -0.009,
+      -0.42,
+      0.0
+     ],
+     [
+      0.009,
+      0.42,
+      0.55
+     ]
+    ]
+   ],
+   "moves": true,
+   "uv_overlap_px_1024": [
+    5812,
+    0.04294586181640625
+   ],
+   "measured_fbx": {
+    "UCX_SM_CalicheLift_StorePaySash_01.001": {
+     "tris": 12,
+     "min_m": [
+      -0.008999999612569809,
+      -0.41999998688697815,
+      0.0
+     ],
+     "max_m": [
+      0.008999999612569809,
+      0.41999998688697815,
+      0.550000011920929
+     ],
+     "slots": [],
+     "bytes": 33324
+    },
+    "SM_CalicheLift_StorePaySash.001": {
+     "tris": 146,
+     "min_m": [
+      -0.024000000208616257,
+      -0.41999998688697815,
+      0.0
+     ],
+     "max_m": [
+      0.008999999612569809,
+      0.41999998688697815,
+      0.550000011920929
+     ],
+     "slots": [
+      "M_CalicheLift_StoreFront.003",
+      "M_StoreGlass.003"
+     ],
+     "bytes": 33324
+    }
+   },
+   "travel_m": 0.44,
+   "travel_axis_w": [
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "mesh": "SM_CalicheLift_StoreDoorTransom",
+   "file": "SM_CalicheLift_StoreDoorTransom.fbx",
+   "lod1_file": "SM_CalicheLift_StoreDoorTransom_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StoreFront"
+   ],
+   "material_slots": [
+    "M_CalicheLift_StoreFront"
+   ],
+   "pivot_three_m": [
+    7983.0775,
+    5.4455,
+    2066.65
+   ],
+   "pivot": "samme punkt som SM_CalicheLift_DoorFrontLeaf/-Frame: hengsellinja paa butikkgulvet",
+   "bounds_local_m": [
+    [
+     -0.0525,
+     -1.225,
+     2.287
+    ],
+    [
+     0.0625,
+     0.125,
+     2.671
+    ]
+   ],
+   "lod_triangles": [
+    110,
+    62
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": false,
+   "uv_overlap_px_1024": [
+    25539,
+    0.11471271514892578
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_StoreDoorTransom.001": {
+     "tris": 110,
+     "min_m": [
+      -0.05249999836087227,
+      -1.225000023841858,
+      2.2869999408721924
+     ],
+     "max_m": [
+      0.0625,
+      0.125,
+      2.6710000038146973
+     ],
+     "slots": [
+      "M_CalicheLift_StoreFront.005"
+     ],
+     "bytes": 26108
+    }
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_StoreDoorGuard",
+   "file": "SM_CalicheLift_StoreDoorGuard.fbx",
+   "lod1_file": "SM_CalicheLift_StoreDoorGuard_LOD1.fbx",
+   "slots": [
+    "M_CalicheLift_StoreFront"
+   ],
+   "material_slots": [
+    "M_CalicheLift_StoreFront"
+   ],
+   "pivot_three_m": [
+    7983.0775,
+    5.4455,
+    2066.65
+   ],
+   "pivot": "samme punkt som SM_CalicheLift_DoorFrontLeaf: hengsellinja paa butikkgulvet; settes paa bladets transform",
+   "bounds_local_m": [
+    [
+     -0.0245,
+     -1.08,
+     0.025
+    ],
+    [
+     0.0709,
+     -0.02,
+     0.7181
+    ]
+   ],
+   "lod_triangles": [
+    450,
+    82
+   ],
+   "ucx_boxes": 0,
+   "ucx_object_m": [],
+   "moves": true,
+   "uv_overlap_px_1024": [
+    216,
+    0.014883995056152344
+   ],
+   "measured_fbx": {
+    "SM_CalicheLift_StoreDoorGuard.001": {
+     "tris": 450,
+     "min_m": [
+      -0.02449999935925007,
+      -1.0800000429153442,
+      0.02500000037252903
+     ],
+     "max_m": [
+      0.07090000063180923,
+      -0.019999999552965164,
+      0.7181000113487244
+     ],
+     "slots": [
+      "M_CalicheLift_StoreFront.007"
+     ],
+     "bytes": 41356
+    }
+   },
+   "follows": "SM_CalicheLift_DoorFrontLeaf"
+  }
+ ],
+ "textures": {
+  "set": "T_CalicheLift_StoreFront",
+  "resolution": 2048,
+  "px_per_m": 520.0,
+  "atlas_fill": 0.62,
+  "files": {
+   "base_color": "T_CalicheLift_StoreFront_BC.png",
+   "normal_opengl": "T_CalicheLift_StoreFront_N.png",
+   "normal_directx": "T_CalicheLift_StoreFront_N_DX.png",
+   "roughness": "T_CalicheLift_StoreFront_R.png",
+   "metallic": "T_CalicheLift_StoreFront_M.png"
+  },
+  "glass": {
+   "set": "T_CalicheLift_StoreGlass",
+   "resolution": [
+    4096,
+    2048
+   ],
+   "px_per_m": 888,
+   "files": {
+    "base_color_rgba": "T_CalicheLift_StoreGlass_BC.png",
+    "roughness": "T_CalicheLift_StoreGlass_R.png"
+   },
+   "note": "Avvik fra ett 2K-sett: glasset har et eget 4096 x 2048 RGBA-kart saa skiltmalerens tekst (bokstavhoeyde 7 til 11 cm) er skarp paa 1,5 m. Kan halveres til 2048 x 1024 uten andre endringer."
+  },
+  "shared_uv": "Liggende profiler deler oeyer annethvert fag (sill_a/b, tran_a/b, head_a/b), de to ytterste sprossene deler mull_a, gitterstavene deler gate_bar og saksene gate_link. Det er meningen (ikke bakte kart, men malte).",
+  "text_painted": [
+   "PUSH TO TALK",
+   "HARDENED",
+   "AIR CONDITIONED",
+   "COME IN  •  IT'S COOL INSIDE",
+   "SALE",
+   "CASE SODA 5.99",
+   "COLD POP",
+   "2 FOR 89¢",
+   "GROCERIES",
+   "GROCERIES",
+   "COLD DRINKS",
+   "COLD DRINKS",
+   "NIGHT WINDOW",
+   "NIGHT WINDOW",
+   "ICE & SNACKS",
+   "ICE & SNACKS",
+   "MOTOR OIL",
+   "MOTOR OIL"
+  ]
+ },
+ "emission_slots": [],
+ "strip": [
+  {
+   "what": "gammel hvit vinduskarm (fire M_Alu-bokser), ruta (M_GlassNight, begge sider), skyverammas tre M_Alu-lister og hoyttaleren (M_Chrome)",
+   "materials": [
+    "M_Alu",
+    "M_GlassNight",
+    "M_Chrome"
+   ],
+   "box_three_world_m": {
+    "x": [
+     7983.02,
+     7983.14
+    ],
+    "y": [
+     5.9875,
+     7.9475
+    ],
+    "z": [
+     2070.595,
+     2075.405
+    ]
+   }
+  },
+  {
+   "what": "gammelt skuffebrett under luka (to M_Galv-bokser)",
+   "materials": [
+    "M_Galv"
+   ],
+   "box_three_world_m": {
+    "x": [
+     7983.02,
+     7983.23
+    ],
+    "y": [
+     6.05,
+     6.13
+    ],
+    "z": [
+     2072.69,
+     2073.31
+    ]
+   }
+  }
+ ],
+ "strip_note": "Samme radform som counter.json og doors.json (what, materials, box_three_world_m): fjern bare flater med de oppgitte materialene der ALLE hjoerner ligger i boksen. Stripen maa foelge bryteren: med s47.look.GasModels.StoreFront 0 skal Station vaere uroert. NIGHT WINDOW-skiltet, RING BELL, ringeknappen og klokka (z 2070.02..2070.48) ligger utenfor boksene og blir staaende. Betongbenken (M_ConcreteClean) blir staaende. Innvendig listverk (M_WoodTop), laminatbenken og smyget (M_InPaint) er ikke roert.",
+ "strip_test": {
+  "strip": [
+   [
+    "gammel hvit vinduskarm (fire M_Alu-bokser), ruta (M_GlassNight, begge sider), skyverammas tre M_Alu-lister og hoyttaleren (M_Chrome)",
+    55
+   ],
+   [
+    "gammelt skuffebrett under luka (to M_Galv-bokser)",
+    12
+   ]
+  ]
+ },
+ "integration_notes": [
+  "L-12 (S47StationWindow.cpp) gjoer M_GlassNight halvspeilet om natta. Vindusruta er naa M_StoreGlass: legg det sporet til samme effekt, ellers speiler bare doerglasset.",
+  "S47StationSurfaces.cpp:376 lister M_GlassNight blant materialene den kjenner; M_StoreGlass og M_CalicheLift_StoreFront er nye navn.",
+  "Gangkollisjonen (town.json gasStation.blocks) er uendret. Meshets UCX: en boks for hele vinduet (ogsaa luka: som dagens rute stopper den linjespor), en for brettet, to for gitterstablene.",
+  "Neonskiltene (neon_signs.json) henger i smyget BAK karmen (tre X 7982.925) og paa glasset i soerfaget.",
+  "Isboksen (z 2068.315..2069.72) og brusautomaten (z 2075.988..2077.0) er ikke dekket: gitterstablene slutter paa z 2070.523 og 2075.477."
+ ],
+ "weak": "Se README.md, avsnittet Svakt."
+}

@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Agent|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 /home/tom/SIGNAL-47/Tools/hooks/s47_guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

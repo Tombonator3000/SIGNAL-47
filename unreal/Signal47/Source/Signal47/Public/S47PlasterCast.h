@@ -23,7 +23,7 @@ class FS47FreeformWorld;
 // S47Weather::Now, and any shower on the world now), not after the print is gone (its own clock); rain on the plaster before it has
 // set spoils the cast, and so does the print going (raked, cleared) before it has set.
 //
-// Plaster: the stock id "plaster" (TOWN-SHOPS-20261114: Caliche Feed & Hardware sells a bag for two casts), one unit a cast:
+// Plaster: the stock id "plaster" (TOWN-SHOPS-20261114: Caliche Feed & Seed sells a bag for two casts), one unit a cast:
 // FS47FreeformWorld::InventoryCount counts the casts in stock and UseFieldSupply takes one (and logs its cost in the week's line).
 //
 // Saved as "casts": { "rain"?, "list": [ { "n", "shape", "ref", "src"?, "kind", "place", "tag"?, "who"?, "area", "x", "y", "z",
@@ -31,8 +31,9 @@ class FS47FreeformWorld;
 namespace S47Cast
 {
  // What the cast shows: the small narrow bare foot, one of the prints in fours, the long narrow one, a pressed mark (a landing's
- // foot, a farm mark), a cow's hoof.
- enum class EShape : int32 { Small=0, Low, Tall, Pad, Hoof, Count, None=-1 };
+ // foot, a farm mark), a cow's hoof. COW-TRACKS-20261122: a clawed print (the claw trail up out of the arroyo, the grooves in the mud
+ // at scenario K's water), saved by its id "claw" (an older save has none).
+ enum class EShape : int32 { Small=0, Low, Tall, Pad, Hoof, Claw, Count, None=-1 };
  // One place a cast can be poured, as a hook offers it. Ref: the print's own id, once a night ("grey_errand_d3", "road_tracks_d4");
  // Kind: what left it, as a field source's kind; Place: its title; TagKey, Who: the dossier's find of it, if it is one, and its kind
  // (the cast files it there with its source); At: where the cast lies, three-space in the scene now; Night; Until: the clock it is
@@ -98,6 +99,20 @@ namespace S47Cast
  SIGNAL47_API FString DiscardToast(int32 N,EShape Shape);
  SIGNAL47_API FString LostToast(int32 N);
  SIGNAL47_API FString RainComing(); // after the ground's prompt when rain is due before the plaster would set
+ // FELT-0212 (s47.field.CastFeel): how deep the print stands up off the lifted plaster, by its shape (said after the lifted toast);
+ // the setting plaster's colour, wet grey drying to white over the cure (K 0..1), as 0xRRGGBB; the lifted cast's relief (metres).
+ SIGNAL47_API FString DepthLine(EShape Shape);
+ SIGNAL47_API FString SetToast(int32 N);
+ SIGNAL47_API uint32 SettingHex(double K);
+ SIGNAL47_API double DepthOf(EShape Shape);
+ // COW-TRACKS-20261122 (s47.cast.CowTracks): a hoof cast is filed as ordinary livestock, the control (said after its notebook line and
+ // its toast, and on its row in the file's entry); a clawed cast is filed with the unknown whose find it is (FS47FreeformSession::
+ // LiftCast tags that find when it has not been yet, so that the cast goes in its file).
+ SIGNAL47_API bool Controls(EShape Shape);   // the hoof, with the cvar on
+ SIGNAL47_API bool FilesUnknown(EShape Shape); // the clawed print, with the cvar on
+ SIGNAL47_API FString ControlNote();         // " Filed with ordinary livestock: a control. Not one of the unknowns."
+ SIGNAL47_API FString ControlRow();          // "ORDINARY LIVESTOCK, A CONTROL"
+ SIGNAL47_API FString ClawFiledToast();      // after the lifted toast of a clawed cast filed now
  // When a spoilt cast's puddle is gone (and its row with it): the print's own clock, at most twelve hours after it was poured.
  SIGNAL47_API double SpoiltGoneAt(double PouredAt,double Until);
  SIGNAL47_API TArray<FString> Words(); // every word the casts can show (S47Dossier::LintWords checks them)
@@ -123,6 +138,9 @@ public:
  static constexpr int32 MaxCasts=64;
  // The last clock rain was seen on the world (-1 never).
  double RainSeen=-1;
+ // N-59 DUSK-TRAIL-20261205 (S47CowTracks::DuskTrailOn): where the player last stood near the flat-top rock before night 13's dusk
+ // (road-local), the night, and whether it was the truck. WalkedNight 0: never. Saved as "walked" (optional; an older save has none).
+ FVector2D WalkedAt=FVector2D::ZeroVector;int32 WalkedNight=0;bool bWalkedTruck=false;
  // Tests: the day's weather is not asked, only RainSeen (a pure session's seed is any); TestPlaster: the casts' plaster in stock
  // for a session with no world (-1: the world's stock). Neither is saved.
  bool bSky=true;
@@ -148,8 +166,8 @@ public:
  const TArray<FCast>& All() const{return List;}
  TArray<FCast>& Mutable(){return List;}
  TArray<const FCast*> OfSource(const FString& SourceId) const;
- bool IsEmpty() const{return List.IsEmpty()&&RainSeen<0;}
- void Reset(){List.Reset();RainSeen=-1;}
+ bool IsEmpty() const{return List.IsEmpty()&&RainSeen<0&&WalkedNight<=0;}
+ void Reset(){List.Reset();RainSeen=-1;WalkedAt=FVector2D::ZeroVector;WalkedNight=0;bWalkedTruck=false;}
  S47J::FObj Save() const; // null when there is nothing
  void Load(const S47J::FObj& Saved);
  static bool SelfTest(TArray<FString>& Lines);

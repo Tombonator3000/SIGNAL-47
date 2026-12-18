@@ -1,4 +1,6 @@
 #include "S47DevFreeform.h"
+#include "Misc/CommandLine.h"
+#include "HAL/PlatformProperties.h"
 #include "S47Blockers.h"
 #include "S47Freeform.h"
 #include "S47FreeformWorld.h"
@@ -6,6 +8,7 @@
 #include "S47World.h"
 #include "S47DevEvents.h"
 #include "S47Main.h"
+#include "S47Office.h"
 #include "S47SaroClip.h"
 #include "S47SaroFixes.h"
 #include "S47Three.h"
@@ -55,7 +58,9 @@ void FS47DevFreeform::AddSaroFixes(FS47DevEvents& E)
   // Tom's second picture: from the service road's mouth, looking at the highway.
   { TEXT("Stop sign: Tom's view of the corner"), 13.6, FVector2D(-15.2, 22.4), FVector(-26.0, .9, 21.2), TEXT("PT-STOP: the corner where the stop sign stood") },
   // Tom's third and fourth: the hall from the corridor's west, and the cabinet.
-  { TEXT("Hall: Tom's view east"), 11, FVector2D(-2.4, 5.55), FVector(1.9, 1.2, 6.1), TEXT("PT-HALL: the cabinet out of the bay, no bar over the door, the restroom door's note") },
+  { TEXT("Hall: Tom's view east"), 11, FVector2D(-2.4, 5.55), FVector(1.9, 1.2, 6.1), TEXT("PT-HALL: the hall past the bay (KEY-DRESSER: no cabinet), no bar over the door, the restroom door's note") },
+  // KEY-DRESSER-20261125: s47.saro.KeyInDresser 1 shows the spare on the hall dresser beside the walkie; 0 the old cabinet's view.
+  { TEXT("Hall: the key on the dresser"), 11, FVector2D(-4.0, 6.05), FVector(-4.02, .76, 5.18), TEXT("KEY-DRESSER: Dale's tagged spare on the hall dresser, by the walkie; no cabinet in the hall") },
   { TEXT("Hall: the cabinet"), 11, FVector2D(-1.35, 5.25), FVector(-1.35, .85, 6.45), TEXT("PT-HALL: the service cabinet, no sign over it") },
   { TEXT("Hall: the bay and the Operations door"), 11, FVector2D(-.3, 5.35), FVector(.45, 2.0, 7.1), TEXT("PT-HALL: the bay, the door and the space over it") },
   { TEXT("Hall: the restroom door"), 11, FVector2D(.75, 5.75), FVector(1.96, 1.4, 5.7), TEXT("PT-HALL: the restroom door, locked with Dale's note") },
@@ -76,9 +81,11 @@ void FS47DevFreeform::AddSaroFixes(FS47DevEvents& E)
   { TEXT("Generator outside: the control box"), 22.5, FVector2D(6.1, 6.2), FVector(4.9, .45, 7.6), TEXT("SARO-GEN: Start / fuel at the standby generator's control box") },
   { TEXT("Truck ramp: Tom's view west off its side"), 22.5, FVector2D(7.6, 14.6), FVector(-7.3, .3, 15.5), TEXT("SARO-RAMP: the ramp's west side, open to the walk") },
  };
+ const bool bKeyOnDresser = FS47Office::KeyInDresserOn();
  for (const FView& V : Views)
  {
   const FView Copy = V;
+  if (FCString::Strcmp(Copy.Label, bKeyOnDresser ? TEXT("Hall: the cabinet") : TEXT("Hall: the key on the dresser")) == 0) continue;
   E.AddFreeform(Group, Copy.Label, FString::Printf(TEXT("%.0f:%02.0f at SARO; a picture in a sweep"), FMath::FloorToDouble(Copy.Hour), FMath::Frac(Copy.Hour) * 60), [View, Copy] { View(Copy.Hour, Copy.Stand, Copy.Look, Copy.Say); });
  }
 
@@ -156,10 +163,14 @@ void FS47DevFreeform::AddSaroFixes(FS47DevEvents& E)
     const UPrimitiveComponent* CardC = Card ? Cast<UPrimitiveComponent>(Card->Comp.Get()) : nullptr;
     int32 ShelfBox = 0;
     for (const FS47Rect& R : M->Web->Colliders()) if (R.bEnabled && FMath::Abs(R.MinX - 5.6) < .02 && FMath::Abs(R.MaxX - 6.0) < .02 && FMath::Abs(R.MinZ - .3) < .02 && FMath::Abs(R.MaxZ - 1.05) < .02) ++ShelfBox;
-    const bool bGood = bOutside && Picked == TEXT("ff:generator") && !Label.IsEmpty() && (!CardC || !CardC->IsVisible()) && Shelf.Contains(TEXT("gone")) && ShelfBox == 0;
-    const FString Text = FString::Printf(TEXT("SARO-GEN: start point %.2f %.2f %.2f %s; the eye picks %s, \"%s\"; card %s; %s; shelf walk box %s"), At.X, At.Y, At.Z,
+    // LOOKS-M6-20261125 (as S47CookCoverage): in a package without g55/g60's CPU data (Tools/sarofixes/prepare_cpu.py) the shelf is kept
+    // with its walk box by design (S47SaroFixes: "no CPU data"); there the shelf is not checked (INFO), in the editor it still is
+    const bool bShelfUnchecked = FPlatformProperties::RequiresCookedData() && Shelf.Contains(TEXT("no CPU data"));
+    const bool bShelfGood = bShelfUnchecked || (Shelf.Contains(TEXT("gone")) && ShelfBox == 0);
+    const bool bGood = bOutside && Picked == TEXT("ff:generator") && !Label.IsEmpty() && (!CardC || !CardC->IsVisible()) && bShelfGood;
+    const FString Text = FString::Printf(TEXT("SARO-GEN: start point %.2f %.2f %.2f %s; the eye picks %s, \"%s\"; card %s; %s; shelf walk box %s%s"), At.X, At.Y, At.Z,
      bOutside ? TEXT("outside") : TEXT("INSIDE"), Picked.IsEmpty() ? TEXT("nothing") : *Picked, *Label, CardC && CardC->IsVisible() ? TEXT("STILL SHOWN") : TEXT("hidden"),
-     Shelf.IsEmpty() ? TEXT("no shelf line") : *Shelf, ShelfBox ? TEXT("STILL ON") : TEXT("off"));
+     Shelf.IsEmpty() ? TEXT("no shelf line") : *Shelf, ShelfBox ? TEXT("STILL ON") : TEXT("off"), bShelfUnchecked ? TEXT(" (INFO: the shelf not checked here, no CPU data in this package)") : TEXT(""));
     UE_LOG(LogS47SaroFixesDev, Display, TEXT("S47: %s %s"), bGood ? TEXT("PASS") : TEXT("FAIL"), *Text);
     Tell(bGood, Text.Left(400), 14);
    });
@@ -311,4 +322,67 @@ void FS47DevFreeform::AddSaroFixes(FS47DevEvents& E)
    });
   });
  });
+ // Register only for this exact quick sweep. Keep the regular F10 menu and full sweep unchanged.
+ FString Requested;
+ if (FParse::Value(FCommandLine::Get(), TEXT("S47DevSweepLabel="), Requested, false) && Requested == TEXT("Records interior blockers"))
+  E.AddFreeform(Group, TEXT("Records interior blockers"), TEXT("Inside the records room, check the furniture against the walk boxes."), [this, Log]
+  {
+   FStage S; S.From = 11; S.To = 12.5; S.Area = TEXT("saro"); S.bNeedsDev = true;
+   S.Where = [] { return FVector2D(-3.9, 7.35); };
+   Go(S, [this, Log]
+   {
+    AimAt(FVector(-2.6, .9, 9.2));
+    After(2.5, [this, Log]
+    {
+     AS47Web* Web = M ? M->Web.Get() : nullptr;
+     if (!Web || !M->World || !M->Player || M->World->bBusy || M->World->bDriving
+         || Web->Area() != TEXT("saro") || M->World->Area != TEXT("saro")
+         || !FVector2D(M->Player->Pos.X, M->Player->Pos.Z).Equals(FVector2D(-3.9, 7.35), .25))
+     { Tell(false, TEXT("Not standing inside the records room")); return; }
+     const FS47Obj Inside = Web->Obj(TEXT("annex.interior"));
+     if (!Inside.Shown()) { Tell(false, TEXT("Records interior is hidden")); return; }
+     TArray<FString> Lines;
+     TArray<S47Blockers::FBlocker> Measured;
+     const auto Found = S47Blockers::Run(M, .35, Lines, &Measured);
+     Log(Lines);
+     for (const auto& B : Found)
+      if (B.Id.StartsWith(TEXT("records:")) || (B.MaxX > -6 && B.MinX < -1 && B.MaxZ > 6.8 && B.MinZ < 10.5))
+      { Tell(false, TEXT("Bare records blocker: ") + B.Id); return; }
+     int32 Count = 0;
+     for (const auto& R : Web->CollidersMutable(TEXT("saro")))
+     {
+      if (!R.bEnabled || !R.Id.StartsWith(TEXT("records:"))) continue;
+      ++Count;
+      int32 Hits = 0;
+      for (const auto& B : Measured) if (B.Kind == TEXT("walk") && B.Id == R.Id) ++Hits;
+      if (Hits != 1) { Tell(false, TEXT("Missing, ambiguous or inconclusive edge measurement: ") + R.Id); return; }
+     }
+     // Check the actual model at each box. Nearby binders, the ceiling or a sight proxy cannot substitute.
+     struct FModel { const TCHAR* Box; const TCHAR* Node; const TCHAR* Mesh; };
+     static const FModel Models[] = {
+      { TEXT("records:floorCartons"), TEXT("records:floorCarton0"), TEXT("SM_InteriorOwned_ArchiveBox") },
+      { TEXT("records:floorCartons"), TEXT("records:floorCarton1"), TEXT("SM_InteriorOwned_ArchiveBox") },
+      { TEXT("records:bay2"), TEXT("records:bay2"), TEXT("SM_Rec_ShelfBay2") },
+      { TEXT("records:clerkChair"), TEXT("lic:folding_chair"), TEXT("g312") }
+     };
+     for (const auto& Model : Models)
+     {
+      const auto* Box = Measured.FindByPredicate([&](const auto& B) { return B.Kind == TEXT("walk") && B.Id == Model.Box; });
+      const FS47Obj Obj = Inside.Find(Model.Node);
+      const auto* N = Web->Node(Obj.I);
+      const auto* C = N ? Cast<UStaticMeshComponent>(N->Comp.Get()) : nullptr;
+      if (!Box || !Obj.Shown() || !IsValid(C) || !C->IsRegistered() || !C->IsVisible() || C->bHiddenInGame
+          || !C->bRenderInMainPass || !IsValid(C->GetOwner()) || C->GetOwner()->IsHidden()
+          || !C->GetStaticMesh() || C->GetStaticMesh()->GetName() != Model.Mesh || !C->GetMaterial(0))
+      { Tell(false, FString(TEXT("Missing measured box or visible model: ")) + Model.Node); return; }
+      const FBox Bounds = C->Bounds.GetBox();
+      const FVector P = S47Three::ToUE((Box->MinX + Box->MaxX) * .5, 0., (Box->MinZ + Box->MaxZ) * .5);
+      if (!Bounds.IsValid || !Bounds.IsInsideOrOnXY(P) || Bounds.GetSize().Z < 15. || Bounds.Min.Z > 50. || Bounds.Max.Z < 10.)
+      { Tell(false, FString(TEXT("Model misses the walk box: ")) + Model.Node); return; }
+      UE_LOG(LogS47SaroFixesDev, Display, TEXT("S47 records measured %s: %s %s"), Model.Box, Model.Node, *C->GetPathName());
+     }
+     Tell(true, FString::Printf(TEXT("Records interior: %d walk boxes measured, both cartons, shelf and chair visible"), Count), 10);
+    });
+   });
+  });
 }

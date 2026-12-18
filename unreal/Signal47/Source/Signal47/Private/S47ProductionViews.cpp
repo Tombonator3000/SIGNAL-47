@@ -1,5 +1,14 @@
 // Explicit isolated camera fixtures. These do not claim walking, controller or driving proof.
 #include "S47Web.h"
+#include "S47WorldLayer.h"
+#if WITH_EDITOR
+#include "S47TownLevel.h"
+#include "S47FreeformTerrain.h"
+#include "S47RoadTerrain.h"
+#include "S47FarmWorld.h"
+#include "Engine/World.h"
+#include "Engine/Level.h"
+#endif
 #include "S47SaroSite.h"
 #include "S47Fleet.h"
 #include "S47TownBuildings.h"
@@ -10,12 +19,22 @@
 #include "S47OfficeOwned.h"
 #include "S47PhotoLabTrayFix.h"
 #include "S47HighwayPower.h"
+#include "S47CountyMap.h"
+#include "S47SaroV2.h"
+#include "S47SaroNight.h"
+#include "S47SaroPower.h"
+#include "S47DishArray.h"
+#include "S47Three.h"
 #include "S47Main.h"
 #include "S47World.h"
 #include "S47Walker.h"
 #include "S47Flow.h"
 #include "S47Story.h"
 #include "S47Startup.h"
+#include "S47Warmup.h"
+#include "S47Freeform.h"
+#include "S47Sky.h"
+#include "S47WorldLife.h"
 #include "S47UI.h"
 #include "Components/LocalLightComponent.h"
 #include "Components/PointLightComponent.h"
@@ -23,6 +42,8 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Materials/MaterialInterface.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
@@ -87,8 +108,13 @@ namespace
    bool Known=false;for(const TCHAR* Expected:Names)Known|=Name==Expected;
    const bool Unique=!Seen.Contains(Name);Seen.Add(Name);
    const UStaticMeshComponent* C=Cast<UStaticMeshComponent>(N->Comp.Get());
-   bool Part=Known&&Unique&&C&&C->GetStaticMesh()&&Lab&&N->Parent==Parent&&
-    C->GetAttachParent()==Lab->Comp.Get()&&N->bVis&&W->ObjAt(I).Shown()&&C->IsVisible()&&!C->bHiddenInGame&&
+   const AActor* Owner=C?C->GetOwner():nullptr;
+   const bool Authored=IsValid(Owner)&&W->SaroLayer&&Owner->GetLevel()==W->SaroLayer->Get()
+    &&Owner->GetRootComponent()==C&&!C->GetAttachParent()&&!Owner->IsHidden()&&Owner->Tags.Num()==1
+    &&Owner->ActorHasTag(FName(*(FString(TEXT("S47SaroPart.photolab."))+Name)));
+   const bool Attached=Owner==W&&Lab&&C&&C->GetAttachParent()==Lab->Comp.Get();
+   bool Part=Known&&Unique&&C&&C->GetStaticMesh()&&Lab&&N->Parent==Parent&&W->NodeOf(C)==I&&
+    (Authored||Attached)&&N->bVis&&W->ObjAt(I).Shown()&&C->IsVisible()&&!C->bHiddenInGame&&
     C->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&!C->GetGenerateOverlapEvents()&&
     C->GetComponentTransform().Equals(FTransform::Identity,.001);
    if(C&&C->GetStaticMesh())
@@ -113,6 +139,14 @@ namespace
 }
 void AS47Web::BeginProductionViews()
 {
+#if !WITH_EDITOR
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47NorthContact")))
+ {
+  UE_LOG(LogS47ProductionViews,Error,TEXT("S47: production views FAIL -S47NorthContact requires an editor build"));
+  FPlatformMisc::RequestExitWithStatus(false,1);
+  return;
+ }
+#endif
  if(FParse::Param(FCommandLine::Get(),TEXT("S47ProductionCab")))
  {
   struct FCab {bool Done=false;double Since=0;FVector Start=FVector::ZeroVector;};const auto P=MakeShared<FCab>();const TWeakObjectPtr<AS47Web> Self=this;FTimerHandle Timer;
@@ -128,7 +162,7 @@ void AS47Web::BeginProductionViews()
   },.1f,true);
  }
  if(!FParse::Param(FCommandLine::Get(),TEXT("S47ProductionViews")))return;
- struct FView {const TCHAR* Name;const TCHAR* Area;FVector Foot,Target;};
+ struct FView {const TCHAR* Name;const TCHAR* Area;FVector Foot,Target;double CustomClock=0.;bool bUseClock=false;};
  static const FView Views[]={
   {TEXT("saro-east-wing"),TEXT("saro"),{18,0,24},{29.6,1.5,5.55}},
   {TEXT("saro-staff-cars"),TEXT("saro"),{21,0,18},{29,.5,9.8}},
@@ -208,24 +242,98 @@ void AS47Web::BeginProductionViews()
   {TEXT("saro-wall-base-south-oblique"),TEXT("saro"),{.9,0,3.2},{-1.,.16,4.477}},
   {TEXT("saro-wall-base-east"),TEXT("saro"),{4.1,0,2.6},{5.977,.16,3.2}},
   {TEXT("saro-wall-base-west"),TEXT("saro"),{-3.4,0,1.2},{-5.977,.16,.95}},
+  // Etappe 7: SARO Operator Room (Plan Serie 01 16/16) + Caliche Pilot (C1-C5 & legacy aliases).
+  {TEXT("e7-a01-door-wide"),TEXT("saro"),{-2.40,0,4.05},{.80,1.30,-3.50}},
+  {TEXT("e7-a02-operator-seat"),TEXT("saro"),{.05,1.22,-2.85},{.15,1.15,-4.15}},
+  {TEXT("e7-a03-console-angle"),TEXT("saro"),{-3.35,0,-2.55},{1.8,1.05,-3.95}},
+  {TEXT("e7-a04-window-back"),TEXT("saro"),{-.6,0,-2.75},{-1.4,1.35,4.4}},
+  {TEXT("e7-d05-crt-desk"),TEXT("saro"),{-.38,.90,-3.48},{.0,.88,-3.92}},
+  {TEXT("e7-d06-cable-rear"),TEXT("saro"),{.60,.95,-3.72},{.43,.81,-4.10}},
+  {TEXT("e7-d07-receiver"),TEXT("saro"),{4.35,0,-2.38},{5.34,1.05,-2.44}},
+  {TEXT("e7-d08-recorder"),TEXT("saro"),{-4.45,1.40,-3.10},{-5.40,1.44,-4.02}},
+  {TEXT("e7-d09-log-lamp"),TEXT("saro"),{.38,1.15,-3.40},{.56,.80,-3.82}},
+  {TEXT("e7-d10-lamp-glass"),TEXT("saro"),{1.35,1.24,-3.55},{.45,1.02,-4.35}},
+  {TEXT("e7-d11-chair-floor"),TEXT("saro"),{-1.25,.46,-2.35},{.05,.26,-3.10}},
+  {TEXT("e7-d12-rx-rack"),TEXT("saro"),{3.65,0,.20},{5.50,1.20,-1.75}},
+  {TEXT("e7-l13-night-base"),TEXT("saro"),{.05,1.22,-2.85},{.15,1.15,-4.15}},
+  {TEXT("e7-l14-lamp-off"),TEXT("saro"),{.05,1.22,-2.85},{.15,1.15,-4.15}},
+  {TEXT("e7-l15-parked"),TEXT("saro"),{.05,1.22,-2.85},{.15,1.15,-4.15}},
+  {TEXT("e7-l16-blackout"),TEXT("saro"),{.05,1.22,-2.85},{.15,1.15,-4.15}},
+  // Caliche Pilot C1-C5 (CalichePilot/README.md exact clocks).
+  {TEXT("e7-c1-0800-door"),TEXT("diner"),{7983.6,0,2067.2},{7993.0,6.1,2059.0},-16.*3600.,true},
+  {TEXT("e7-c2-1300-pumps"),TEXT("diner"),{7994.8,0,2051.5},{7988.0,6.2,2058.5},-11.*3600.,true},
+  {TEXT("e7-c3-1940-approach"),TEXT("diner"),{8004.0,0,2092.0},{7986.5,6.5,2058.0},-(5.+26./60.)*3600.,true},
+  {TEXT("e7-c4-2300-canopy"),TEXT("diner"),{7993.8,0,2054.8},{7984.5,6.9,2064.5},-1.*3600.,true},
+  {TEXT("e7-c5-0300-plains"),TEXT("diner"),{7992.5,0,2048.0},{8045.0,14.5,2034.0},+3.*3600.,true},
+  // Kept Caliche overview aliases for continuous D->E comparison.
+  {TEXT("e7-caliche-shop"),TEXT("diner"),{7989.5,0,2073.5},{7981.5,6.7,2071.5}},
+  {TEXT("e7-caliche-pumps"),TEXT("diner"),{7994.8,0,2051.5},{7988.0,6.2,2058.5}},
+  {TEXT("e7-caliche-canopy"),TEXT("diner"),{7986.8,0,2062.0},{7979.5,6.8,2070.5}},
+  {TEXT("e7-caliche-approach"),TEXT("diner"),{7998.5,0,2076.0},{7989.0,6.5,2055.0}},
+  {TEXT("e7-caliche-desert"),TEXT("diner"),{7996.5,0,2042.5},{7986.5,6.2,2058.5}},
+  {TEXT("b7-caliche-roadside-east"),TEXT("diner"),{8026.5,0,2008.0},{8039.0,5.7,2036.0},-16.*3600.,true},
+  {TEXT("b7-caliche-roadside-west"),TEXT("diner"),{8027.0,0,2124.0},{8014.5,5.7,2152.0},-16.*3600.,true},
  };
- struct FState {int32 MotionFrame=0;double MotionElapsed=0,MotionAt=0;bool bWallMotion=false;int32 Index=0,LastLight=INDEX_NONE,OnlyLight=INDEX_NONE;bool Placed=false,Done=false,bFloorOverride=false,bExit=false,bHadCinematic=false,bPreviousCinematic=false;double Since=0,Hold=2.5,RequestedAt=0;float PrevFov=-1;FString Dir,Suite,OnlyView,PendingFile;TFunction<double(double,double)> PreviousFloor;FTimerHandle Timer;};
- const auto State=MakeShared<FState>();State->bWallMotion=FParse::Param(FCommandLine::Get(),TEXT("S47WallBaseMotion"));FParse::Value(FCommandLine::Get(),TEXT("S47ProductionShots="),State->Dir);FParse::Value(FCommandLine::Get(),TEXT("S47ProductionSuite="),State->Suite);
+ struct FState {
+  bool bHeld=false,bWasMenuPaused=false,bWasStoryPaused=false,bLampOverride=false,bPowerCut=false,bFieldLightsOverride=false,bLastCustomClock=false;
+  uint64 PlacedFrame=0;
+  int32 Written=0;
+  bool bFiltered=false,bInvalidSelector=false;
+  int32 MotionFrame=0;double MotionElapsed=0,MotionAt=0;bool bWallMotion=false;int32 Index=0,LastLight=INDEX_NONE,OnlyLight=INDEX_NONE;bool Placed=false,Done=false,bFloorOverride=false,bExit=false,bHadCinematic=false,bPreviousCinematic=false;double Since=0,Hold=2.5,RequestedAt=0;float PrevFov=-1,PrevEye=-1;FString Dir,Suite,OnlyView,PendingFile;TFunction<double(double,double)> PreviousFloor;FTimerHandle Timer;};
+ const auto State=MakeShared<FState>();State->bWallMotion=FParse::Param(FCommandLine::Get(),TEXT("S47WallBaseMotion"));FParse::Value(FCommandLine::Get(),TEXT("S47ProductionShots="),State->Dir);
  // BILDEPROVER-AVSLUTT-20261115: the tour ends the game itself after the last complete PNG (it waits for the file); -S47ProductionNoExit keeps it open.
  State->bExit=!FParse::Param(FCommandLine::Get(),TEXT("S47ProductionNoExit"));
  // Fast art iteration: request one existing camera/time without rerunning a suite.
- FParse::Value(FCommandLine::Get(),TEXT("S47ProductionView="),State->OnlyView);
- FParse::Value(FCommandLine::Get(),TEXT("S47ProductionLight="),State->OnlyLight);
+ // Treat a missing selector as the default, but never turn invalid input into a wider run.
+ const TCHAR* Args=FCommandLine::Get();
+ FString Token;
+ int32 LightCount=0,ViewCount=0,SuiteCount=0;
+ while(FParse::Token(Args,Token,false))
+ {
+  if(!Token.RemoveFromStart(TEXT("--"))&&!Token.RemoveFromStart(TEXT("-"))&&!Token.RemoveFromStart(TEXT("/")))continue;
+  FString Key,Value;
+  if(!Token.Split(TEXT("="),&Key,&Value))Key=Token;
+  if(Key==TEXT("S47ProductionLight"))
+  {
+   ++LightCount;
+   if(Value.Len()==1&&Value[0]>='0'&&Value[0]<='2')State->OnlyLight=Value[0]-'0';
+   else State->bInvalidSelector=true;
+  }
+  else if(Key==TEXT("S47ProductionView"))
+  {
+   ++ViewCount;
+   if(Value.IsEmpty())State->bInvalidSelector=true;
+   State->OnlyView=Value;
+  }
+  else if(Key==TEXT("S47ProductionSuite"))
+  {
+   ++SuiteCount;
+   static const TCHAR* Suites[]={TEXT("saro"),TEXT("town"),TEXT("motel"),TEXT("signal"),TEXT("homes"),TEXT("documents"),TEXT("cinema-posters"),
+    TEXT("room6"),TEXT("field"),TEXT("archive"),TEXT("photolab"),TEXT("saro-overlays"),TEXT("saro-wall-base"),TEXT("triponpcs"),TEXT("interiors"),TEXT("etappe7"),TEXT("caliche-pilot"),TEXT("caliche-fence"),TEXT("all")};
+   bool Known=false;
+   for(const TCHAR* Suite:Suites)Known|=Value==Suite;
+   if(!Known)State->bInvalidSelector=true;
+   State->Suite=Value;
+  }
+ }
+ State->bFiltered=LightCount>0||ViewCount>0;
+ State->bInvalidSelector|=LightCount>1||ViewCount>1||SuiteCount>1;
+
  const TWeakObjectPtr<AS47Web> Self=this;
  GetWorldTimerManager().SetTimer(State->Timer,[Self,State]{
   if(State->Done)return;AS47Web* W=Self.Get();auto* M=W?US47Main::Get(W):nullptr;
   if(!M||!M->Flow||!M->Story||!M->World||!M->Player)return;
-  auto RestoreFixtureFloor=[State,M]{if(State->bFloorOverride){M->Player->Floor=MoveTemp(State->PreviousFloor);State->bFloorOverride=false;}if(State->PrevFov>0){M->Player->Fov=State->PrevFov;State->PrevFov=-1;}};
+  auto RestoreFixtureFloor=[State,M]{if(State->bFloorOverride){M->Player->Floor=MoveTemp(State->PreviousFloor);State->bFloorOverride=false;}if(State->PrevFov>0){M->Player->Fov=State->PrevFov;State->PrevFov=-1;}if(State->PrevEye>0){M->Player->Eye=State->PrevEye;State->PrevEye=-1;}if(State->bLampOverride){S47SaroV2::SetDeskLampShotOverride(TOptional<bool>());State->bLampOverride=false;}if(State->bFieldLightsOverride){if(M->SaroNight&&M->SaroNight->Dishes)M->SaroNight->Dishes->FieldLights(TOptional<double>(),false);State->bFieldLightsOverride=false;}if(State->bPowerCut){if(M->SaroNight&&M->SaroNight->Power&&M->SaroNight->Power->Out())M->SaroNight->Power->Restore();State->bPowerCut=false;}};
   auto Finish=[State,W,M,RestoreFixtureFloor](bool Pass,const TCHAR* Why)
   {
    RestoreFixtureFloor();if(State->bHadCinematic)M->Story->SetCinematic(State->bPreviousCinematic);
+   if(State->bHeld){M->bPausedByMenu=State->bWasMenuPaused;M->Story->SetPaused(State->bWasStoryPaused);}
    State->Done=true;W->GetWorldTimerManager().ClearTimer(State->Timer);
-   if(Pass){UE_LOG(LogS47ProductionViews,Display,TEXT("S47: production views PASS; camera fixtures only, input and interactions separate"));}
+   if(Pass&&State->bFiltered)
+   {
+    UE_LOG(LogS47ProductionViews,Display,TEXT("S47: production views PARTIAL PASS, %d PNGs, view=%s light=%d"),State->Written,*State->OnlyView,State->OnlyLight);
+   }
+   else if(Pass){UE_LOG(LogS47ProductionViews,Display,TEXT("S47: production views PASS; camera fixtures only, input and interactions separate"));}
    else {UE_LOG(LogS47ProductionViews,Error,TEXT("S47: production views FAIL %s"),Why);}
    if(State->bExit){if(Pass)FPlatformMisc::RequestExit(false);else FPlatformMisc::RequestExitWithStatus(false,1);}
   };
@@ -235,6 +343,7 @@ void AS47Web::BeginProductionViews()
    if(ProductionPngWritten(State->PendingFile))
    {
     UE_LOG(LogS47ProductionViews,Display,TEXT("S47: production screenshot written %s"),*State->PendingFile);
+    ++State->Written;
     State->PendingFile.Empty();
     if(State->bWallMotion&&FString(Views[State->Index%UE_ARRAY_COUNT(Views)].Name)==TEXT("saro-overlay-floor")&&State->MotionFrame<4)
     {++State->MotionFrame;State->MotionAt=FPlatformTime::Seconds();return;} // Hold the pose while its PNG is written.
@@ -245,32 +354,56 @@ void AS47Web::BeginProductionViews()
   }
   if(S47Startup::Blocking()||M->Flow->bStarting||M->World->bBusy||M->Mode!=US47Main::EMode::Play)return;
   FString UserDir;if(!M->Flow->bDevRun||M->Flow->CaseId!=0||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),UserDir)||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(M->Flow->Saves.Dir),FPaths::ConvertRelativePathToFull(UserDir))||State->Dir.IsEmpty()){Fail(TEXT("requires isolated unsaved profile"));return;}
+  if(State->bInvalidSelector){Fail(TEXT("invalid suite, camera or light selector"));return;}
   while(State->Index<UE_ARRAY_COUNT(Views)*3)
   {
-   const int32 I=State->Index%UE_ARRAY_COUNT(Views);const bool Saro=I<4;
+   const int32 I=State->Index%UE_ARRAY_COUNT(Views),Light=State->Index/UE_ARRAY_COUNT(Views);const bool Saro=I<4;
    const FString Name(Views[I].Name);const bool Motel=Name.StartsWith(TEXT("motel-")),Signal=Name.StartsWith(TEXT("signal-")),Homes=Name.StartsWith(TEXT("homes-")),Office=Name.StartsWith(TEXT("office-")),Cinema=Name==TEXT("cinema")||Name.StartsWith(TEXT("cinema-poster-")),PhotoLab=Name.StartsWith(TEXT("photolab-"));
    const bool Interiors=Name.StartsWith(TEXT("interior-"))||Name==TEXT("office-corridor-west-east")||Name==TEXT("office-passing-bay");
-   if((!State->OnlyView.IsEmpty()&&Name!=State->OnlyView)||(State->OnlyLight!=INDEX_NONE&&State->Index/UE_ARRAY_COUNT(Views)!=State->OnlyLight)
+   const bool Etappe7=Name.StartsWith(TEXT("e7-"))||Name==TEXT("interior-control-wide")||Name==TEXT("interior-control-console")||Name==TEXT("interior-control-rack");
+   const bool CalichePilot=Name.StartsWith(TEXT("e7-c"));
+   if((!State->OnlyView.IsEmpty()&&Name!=State->OnlyView)||(State->OnlyLight!=INDEX_NONE&&Light!=State->OnlyLight)
+    ||(Views[I].bUseClock&&State->OnlyLight==INDEX_NONE&&Light!=2)
     ||(State->Suite==TEXT("saro")&&!Saro)||(State->Suite==TEXT("town")&&(I<4||I>8))
     ||(State->Suite==TEXT("motel")&&!Motel)||(State->Suite==TEXT("signal")&&!Signal)||(State->Suite==TEXT("homes")&&!Homes)||(State->Suite==TEXT("documents")&&!Office)||(State->Suite==TEXT("cinema-posters")&&!Cinema)||(State->Suite==TEXT("room6")&&(I<11||I>12))
     ||(State->Suite==TEXT("field")&&(I<13||I>16))||(State->Suite==TEXT("archive")&&(I<17||I>18))||(State->Suite==TEXT("photolab")&&!PhotoLab)
     ||(State->Suite==TEXT("saro-overlays")&&!Name.StartsWith(TEXT("saro-overlay-")))
     ||(State->Suite==TEXT("saro-wall-base")&&!Name.StartsWith(TEXT("saro-wall-base-")))
     ||(State->Suite==TEXT("triponpcs")&&!Name.StartsWith(TEXT("tripo-")))||(State->Suite==TEXT("interiors")&&!Interiors)
+    ||(State->Suite==TEXT("etappe7")&&!Etappe7)||(State->Suite==TEXT("caliche-pilot")&&!CalichePilot)||(State->Suite==TEXT("caliche-fence")&&!Name.StartsWith(TEXT("b7-")))
     ||(State->Suite.IsEmpty()&&I>12)){++State->Index;continue;}break;
   }
   // This branch is reached only after the final PendingFile has a complete PNG terminator.
-  if(State->Index>=UE_ARRAY_COUNT(Views)*3){Finish(true,TEXT("complete"));return;}
+  if(State->Index>=UE_ARRAY_COUNT(Views)*3)
+  {
+   if(!State->Written){Fail(TEXT("no matching camera and light"));return;}
+   Finish(true,TEXT("complete"));return;
+  }
   const int32 I=State->Index%UE_ARRAY_COUNT(Views),Light=State->Index/UE_ARRAY_COUNT(Views);const auto& V=Views[I];const double Now=FPlatformTime::Seconds();
   const bool bMotelView=FString(V.Name).StartsWith(TEXT("motel-")),bSignalView=FString(V.Name).StartsWith(TEXT("signal-"));
+  const bool bFree=M->IsFreeform();
+  if(State->bHeld&&!bFree){Fail(TEXT("session changed during Freeform fixture"));return;}
+  if(bFree&&(S47Warmup::Blocking()||!M->UI||M->UI->Faded()))
+  {
+   State->Since=Now;
+   State->PlacedFrame=GFrameCounter;
+   return;
+  }
+  static const double Clock[]={-12.*3600,-5.5*3600,-2.*3600};
+  const double ViewClock=V.bUseClock?V.CustomClock:Clock[Light];
+  const double TargetTime=FMath::Fmod(86400.+FMath::Fmod(ViewClock,86400.),86400.);
   if(!State->Placed)
   {
    if(M->World->bDriving){Fail(TEXT("fixture starts outside vehicle"));return;}
    RestoreFixtureFloor();
-   const bool AreaChanged=M->World->Area!=V.Area,LightChanged=State->LastLight!=Light;
+   const FString ViewName(V.Name);
+   const bool bCountyCaliche=(ViewName.StartsWith(TEXT("e7-caliche-"))||ViewName.StartsWith(TEXT("e7-c"))||ViewName.StartsWith(TEXT("b7-")))&&S47CountyMap::IsCountyE(W->GetWorld());
+   if(bCountyCaliche&&!bFree){Fail(TEXT("County E Caliche views require -S47Freeform (otherwise CountyActive() is false and camera falls back +91m)"));return;}
+   const FString TargetArea=bCountyCaliche?TEXT("saro"):FString(V.Area);
+   const bool AreaChanged=M->World->Area!=TargetArea,LightChanged=State->LastLight!=Light||V.bUseClock||State->bLastCustomClock;
    if(!State->bHadCinematic){State->bPreviousCinematic=M->Story->IsCinematic();State->bHadCinematic=true;}
-   M->Story->SetCinematic(true);if(AreaChanged)M->World->Enter(V.Area);
-   if(FString(V.Area)==TEXT("room6"))
+   M->Story->SetCinematic(true);if(AreaChanged)M->World->Enter(TargetArea);
+   if(TargetArea==TEXT("room6"))
    {
     // A review jump skips the normal door's arrival placement. Enter clears Player.floor;
     // a trace from the previous motel floor (-2.099m) starts below Room6's authored floor0.
@@ -278,9 +411,38 @@ void AS47Web::BeginProductionViews()
     State->PreviousFloor=MoveTemp(M->Player->Floor);State->bFloorOverride=true;
     M->Player->Floor=[](double,double){return 0.;};
    }
-   static const double Clock[]={-12.*3600,-5.5*3600,-2.*3600};
-   if(LightChanged){M->Story->SetClock(Clock[Light]);State->LastLight=Light;}
-   const FString ViewName(V.Name);
+   if(LightChanged)
+   {
+    if(bFree)
+    {
+     // Freeform owns the clock. A cinematic alone cannot hold it between placement and capture.
+     if(!State->bHeld)
+     {
+      State->bWasMenuPaused=M->bPausedByMenu;
+      State->bWasStoryPaused=M->Story->IsPaused();
+      State->bHeld=true;
+     }
+     M->bPausedByMenu=true;
+     M->Story->SetPaused(true);
+     if(!M->Freeform){Fail(TEXT("missing Freeform session"));return;}
+     double Advance=TargetTime-FMath::Fmod(M->Freeform->Clock(),86400.);
+     if(Advance<0)Advance+=86400.;
+     if(!M->Freeform->TestAdvance(Advance)){Fail(TEXT("cannot advance Freeform fixture"));return;}
+    }
+    else M->Story->SetClock(ViewClock);
+    State->LastLight=Light;
+    State->bLastCustomClock=V.bUseClock;
+   }
+   FVector Foot=V.Foot,Target=V.Target;
+   if(bCountyCaliche)
+   {
+    FTransform FuelFrame;
+    if(S47CountyMap::FindLayerTransform(W->GetWorld(),S47CountyMap::Fuel,FuelFrame))
+    {
+     Foot=S47Three::ToThree(FuelFrame.TransformPosition(S47Three::ToUE(Foot)));
+     Target=S47Three::ToThree(FuelFrame.TransformPosition(S47Three::ToUE(Target)));
+    }
+   }
    if(ViewName.StartsWith(TEXT("signal-"))){State->PrevFov=M->Player->Fov;M->Player->Fov=ViewName==TEXT("signal-span")?55.f:22.f;}
    else if(ViewName.StartsWith(TEXT("cinema-poster-"))){State->PrevFov=M->Player->Fov;M->Player->Fov=50.f;}
    else if(ViewName.StartsWith(TEXT("office-desk-"))||ViewName==TEXT("office-contact-close")){State->PrevFov=M->Player->Fov;M->Player->Fov=ViewName==TEXT("office-contact-close")?28.f:50.f;}
@@ -291,19 +453,60 @@ void AS47Web::BeginProductionViews()
    else if(ViewName.StartsWith(TEXT("saro-wall-base-"))){State->PrevFov=M->Player->Fov;M->Player->Fov=60.f;}
    else if(ViewName==TEXT("tripo-dale")){State->PrevFov=M->Player->Fov;M->Player->Fov=100.f;}
    else if(ViewName.StartsWith(TEXT("homes-"))){State->PrevFov=M->Player->Fov;M->Player->Fov=ViewName.StartsWith(TEXT("homes-sign-"))?40.f:55.f;}
+   else if(ViewName.StartsWith(TEXT("e7-")))
+   {
+    State->PrevFov=M->Player->Fov;
+    State->PrevEye=M->Player->Eye;
+    if(ViewName==TEXT("e7-a01-door-wide")) M->Player->Fov=74.f;
+    else if(ViewName==TEXT("e7-a02-operator-seat")||ViewName.StartsWith(TEXT("e7-l1"))) M->Player->Fov=72.f;
+    else if(ViewName==TEXT("e7-a03-console-angle")||ViewName==TEXT("e7-d12-rx-rack")) M->Player->Fov=60.f;
+    else if(ViewName==TEXT("e7-a04-window-back")||ViewName==TEXT("e7-caliche-desert")||ViewName==TEXT("e7-c1-0800-door")||ViewName==TEXT("e7-c5-0300-plains")) M->Player->Fov=72.f;
+    else if(ViewName==TEXT("e7-d05-crt-desk")) M->Player->Fov=46.f;
+    else if(ViewName==TEXT("e7-d06-cable-rear")||ViewName==TEXT("e7-d07-receiver")||ViewName==TEXT("e7-d08-recorder")||ViewName==TEXT("e7-d09-log-lamp")) M->Player->Fov=48.f;
+    else if(ViewName==TEXT("e7-d10-lamp-glass")) M->Player->Fov=50.f;
+    else if(ViewName==TEXT("e7-d11-chair-floor")) M->Player->Fov=52.f;
+    else if(ViewName==TEXT("e7-caliche-pumps")||ViewName==TEXT("e7-c2-1300-pumps")) M->Player->Fov=65.f;
+    else if(ViewName==TEXT("e7-caliche-canopy")||ViewName==TEXT("e7-c4-2300-canopy")) M->Player->Fov=64.f;
+    else if(ViewName==TEXT("e7-caliche-approach")||ViewName==TEXT("e7-c3-1940-approach")) M->Player->Fov=66.f;
+    else M->Player->Fov=70.f;
+    if(Foot.Y>.01) M->Player->Eye=float(Foot.Y);
+    if(ViewName==TEXT("e7-l14-lamp-off"))
+    {
+     S47SaroV2::SetDeskLampShotOverride(false);
+     State->bLampOverride=true;
+    }
+    else if(ViewName==TEXT("e7-l15-parked"))
+    {
+     if(M->SaroNight&&M->SaroNight->Dishes){M->SaroNight->Dishes->FieldLights(0.,false);State->bFieldLightsOverride=true;}
+    }
+    else if(ViewName==TEXT("e7-l16-blackout"))
+    {
+     S47SaroV2::SetDeskLampShotOverride(false);
+     State->bLampOverride=true;
+     if(M->SaroNight&&M->SaroNight->Power&&!M->SaroNight->Power->Out()){M->SaroNight->Power->Cut();State->bPowerCut=true;}
+    }
+   }
    if(ViewName.StartsWith(TEXT("photolab-")))
    {
     double Clearance;
-    if(!FMath::IsNearlyEqual(M->Player->Radius,.27,.0001)||!ProductionLabFootClear(W,V.Foot,.27,Clearance))
+    if(!FMath::IsNearlyEqual(M->Player->Radius,.27,.0001)||!ProductionLabFootClear(W,Foot,.27,Clearance))
     {Fail(TEXT("photolab fixture is outside the enabled lab walk or overlaps a body-radius collider"));return;}
    }
-   M->Player->Place(V.Foot.X,V.Foot.Z,0);
-   if(FString(V.Area)==TEXT("room6")&&FMath::Abs(M->Player->FloorY)>.0001){Fail(TEXT("Room6 fixture must stand on authored floor0"));return;}
-   const FVector Eye(V.Foot.X,M->Player->FloorY+M->Player->Eye,V.Foot.Z),D=V.Target-Eye;
+   M->Player->Place(Foot.X,Foot.Z,0);
+   if(TargetArea==TEXT("saro")&&ViewName.StartsWith(TEXT("e7-"))&&Foot.Y>.01)
+   {
+    M->Player->Pos=FVector(Foot.X,0.,Foot.Z);
+    M->Player->FloorY=0.;
+    M->Player->MoveFrom=M->Player->Pos;
+   }
+   if(TargetArea==TEXT("room6")&&FMath::Abs(M->Player->FloorY)>.0001){Fail(TEXT("Room6 fixture must stand on authored floor0"));return;}
+   const FVector Eye(Foot.X,M->Player->FloorY+M->Player->Eye,Foot.Z),D=Target-Eye;
    M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FMath::Sqrt(D.X*D.X+D.Z*D.Z));
-   State->Hold=AreaChanged||LightChanged?5.:2.5;State->Since=Now;State->Placed=true;return;
+   if(APlayerController* PC=W->GetWorld()?W->GetWorld()->GetFirstPlayerController():nullptr)
+    if(PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();
+   State->Hold=AreaChanged||LightChanged?5.:(State->bLampOverride||State->bFieldLightsOverride||State->bPowerCut?3.5:2.5);State->Since=Now;State->PlacedFrame=GFrameCounter;State->Placed=true;return;
   }
-  if(Now-State->Since<State->Hold)return;
+  if(Now-State->Since<State->Hold||(bFree&&GFrameCounter-State->PlacedFrame<30))return;
   const bool WallMotion=State->bWallMotion&&FString(V.Name)==TEXT("saro-overlay-floor");
   if(WallMotion)
   {
@@ -353,8 +556,9 @@ void AS47Web::BeginProductionViews()
    Ok&=Baseline;
    Lines.Add(FString::Printf(TEXT("photolab fixture light baseline %s: normal=%.3f safe=%.3f enlarger=%.3f; five original typed sources, no driver/power writes"),Baseline?TEXT("PASS"):TEXT("FAIL"),Normal.Intensity(),Safe.Intensity(),Enlarger.Intensity()));
   }
-  else if(State->Suite==TEXT("cinema-posters")){Ok=W->TownBuildings&&W->TownBuildings->Audit(Lines)&&W->AuditCinemaPosters(Lines);}
+  else if(State->Suite==TEXT("cinema-posters")){Ok=W->TownBuildings&&W->TownBuildings->Audit(Lines);} // (REFACTOR-C-20261119: the old poster module is gone; S47TownRemodel hangs the prints)
   else if(FString(V.Name).StartsWith(TEXT("saro-overlay-"))){Ok=W->Area()==TEXT("saro");}
+  else if(FString(V.Name).StartsWith(TEXT("e7-"))||State->Suite==TEXT("etappe7")||State->Suite==TEXT("caliche-fence")){Ok=W!=nullptr;}
   else if(FString(V.Name).StartsWith(TEXT("saro-wall-base-")))
   {
    Ok=W->Area()==TEXT("saro")&&M->Player->Walkable(V.Foot.X,V.Foot.Z)&&FMath::Abs(M->Player->FloorY)<.001;
@@ -369,10 +573,116 @@ void AS47Web::BeginProductionViews()
    Lines.Add(FString::Printf(TEXT("field kit %s: %d parts, %d live bindings, %d old leaves hidden"),Ok?TEXT("PASS"):TEXT("FAIL"),W->FieldModelComponents.Num(),W->FieldModelBindings.Num(),W->FieldModelRetired.Num())); }
   if(FString(V.Name).StartsWith(TEXT("motel-"))||I==11||I==12) Ok&=W->MotelV2&&W->MotelV2->Audit(Lines);
   if(FString(V.Name).StartsWith(TEXT("homes-")))Ok&=W->AuditCalicheHomes(Lines);
+#if WITH_EDITOR
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47NorthContact")))
+  {
+   const FName Key(TEXT("S47TownPart.homes.SM_Homes_SignNorth"));
+   const auto* Sign=W->TownLevel?W->TownLevel->PeekPart(Key):nullptr;
+   auto* Soil=Cast<UStaticMeshComponent>(W->BakedTerrainGroundForArea(TEXT("road")));
+   const auto Visible=[](const UStaticMeshComponent* C)
+   {
+    return IsValid(C)&&C->IsRegistered()&&C->IsVisible()&&!C->bHiddenInGame&&IsValid(C->GetOwner())
+      &&!C->GetOwner()->IsHidden()&&IsValid(C->GetStaticMesh())&&C->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Block;
+   };
+   if(!bFree||!State->bHeld||State->OnlyView!=TEXT("homes-sign-north")||State->OnlyLight!=0
+      ||W->AreaName()!=TEXT("diner")||M->World->Area!=TEXT("diner")||!S47FreeformTerrain::IsOn(W)
+      ||!S47RoadTerrain::LivingRoadsEnabled()||!W->HasBakedTerrainRoads()||!W->IsDetachedBakedTerrainNode(1242)
+      ||!Visible(Soil)||!Soil->GetOwner()->ActorHasTag(TEXT("S47Scope.RoadOnly"))
+      ||Soil->GetStaticMesh()->GetPathName()!=S47FreeformTerrain::RoadMeshPath()
+      ||!IsValid(Soil->GetStaticMesh()->ComplexCollisionMesh.Get())
+      ||Soil->GetStaticMesh()->ComplexCollisionMesh->GetPathName()!=TEXT("/Game/FreeformTerrain/SM_FF_Ground_Road_Col.SM_FF_Ground_Road_Col")
+      ||!Visible(Sign)||!Sign->GetOwner()->ActorHasTag(Key)||Sign->GetOwner()->GetRootComponent()!=Sign
+      ||Sign->GetStaticMesh()->GetPathName()!=TEXT("/Game/CalicheHomes/SM_Homes_SignNorth.SM_Homes_SignNorth")
+      ||!Sign->GetComponentQuat().Equals(FQuat::Identity,1.e-5)||!Sign->GetComponentScale().Equals(FVector::OneVector,.001))
+   {Fail(TEXT("north contact requires live Freeform diner, road and bound sign"));return;}
+   // The sign stands on the graded shoulder. Verify the visible surface
+   // independently from the lower terrain, and accept no intervening hit.
+   UStaticMeshComponent* Shoulder=nullptr;
+   for(AActor* Actor:Soil->GetOwner()->GetLevel()->Actors)
+   {
+    if(!IsValid(Actor)||!Actor->ActorHasTag(TEXT("S47Scope.RoadOnly")))continue;
+    auto* Part=Cast<UStaticMeshComponent>(Actor->GetRootComponent());
+    if(!Visible(Part)||Part->GetStaticMesh()->GetPathName()!=TEXT("/Game/Signal47/Baked/Caliche_TerrainRoads/SM_Baked_Caliche_TerrainRoads_e6a89e30.SM_Baked_Caliche_TerrainRoads_e6a89e30"))continue;
+    if(Shoulder){Fail(TEXT("duplicate north shoulder"));return;}
+    Shoulder=Part;
+   }
+   if(!Shoulder||!Shoulder->IsQueryCollisionEnabled()||!Shoulder->GetOwner()->GetActorEnableCollision()
+      ||!Shoulder->GetComponentTransform().Equals(FTransform(FVector(800000.,0.,0.)),.001)
+      ||!Sign->GetComponentLocation().Equals(FVector(799140.,189500.,299.219484),.001))
+   {Fail(TEXT("north contact missing graded shoulder or edited sign"));return;}
+   // Two foot heights relative to the rigid mesh origin (assembly.json ground_samples).
+   // Probe the post underside from below independently of the soil, even when buried.
+   auto* NorthPost=CastChecked<UStaticMeshComponent>(Sign->GetOwner()->GetRootComponent());
+   bool bNorthBoth=true;
+   for(int32 Side:{-1,1})
+   {
+    const FVector Base=Sign->GetComponentTransform().TransformPosition(FVector(Side*140.,0.,Side<0?.813784:-.831528));
+    const double X=Base.X*.01-8000.,Z=Base.Y*.01;
+    FCollisionQueryParams LandQ(SCENE_QUERY_STAT(S47NorthSoil),true,Sign->GetOwner());
+    FCollisionQueryParams PostQ(SCENE_QUERY_STAT(S47NorthPost),true,Shoulder->GetOwner());
+    FHitResult LandHit,PostHit;
+    const FVector H(0,0,180),J(0,0,12);
+    const bool bLandWorld=W->GetWorld()->LineTraceSingleByChannel(LandHit,Base+H,Base-H,ECC_Visibility,LandQ);
+    const bool bPostWorld=W->GetWorld()->LineTraceSingleByChannel(PostHit,Base-J,Base+J,ECC_Visibility,PostQ);
+    // Direct traces distinguish missing collision from intervening objects. Only world hits count.
+    FHitResult NorthLandOnly,NorthPostOnly,Lower;
+    const bool bLower=Soil->LineTraceComponent(Lower,Base+H,Base-H,LandQ);
+    UE_LOG(LogS47ProductionViews,Display,TEXT("S47 graded shoulder side=%d upper=%s lower=%s lowZ=%.4f"),Side,*GetPathNameSafe(Shoulder->GetStaticMesh()),*GetPathNameSafe(Soil->GetStaticMesh()),Lower.ImpactPoint.Z);
+    const bool bLandOnly=Shoulder->LineTraceComponent(NorthLandOnly,Base+H,Base-H,LandQ);
+    const bool bPostOnly=NorthPost->LineTraceComponent(NorthPostOnly,Base-J,Base+J,PostQ);
+    UE_LOG(LogS47ProductionViews,Display,TEXT("S47 NorthInput side=%d base=%.4f,%.4f,%.4f floor=%.4f delta=%.4f soilQuery=%d soilOwnerCollision=%d postQuery=%d postOwnerCollision=%d"),
+     Side,Base.X,Base.Y,Base.Z,S47FarmWorld::FloorRoad(X,Z)*100.,S47RoadTerrain::RoadProfileDeltaY(X,Z)*100.,
+     int32(Soil->IsQueryCollisionEnabled()),int32(Soil->GetOwner()->GetActorEnableCollision()),
+     int32(Sign->IsQueryCollisionEnabled()),int32(Sign->GetOwner()->GetActorEnableCollision()));
+    const auto LogNorthRay=[&](const TCHAR* NorthKind,bool bNorthHit,const FHitResult& NorthHit,const UPrimitiveComponent* NorthExpected)
+    {
+     const UPrimitiveComponent* NorthComp=NorthHit.GetComponent();
+     const auto* NorthOwner=IsValid(NorthComp)?NorthComp->GetOwner():nullptr;
+     UE_LOG(LogS47ProductionViews,Display,TEXT("S47 NorthRay side=%d kind=%s hit=%d expected=%d startPenetrating=%d impact=%.4f,%.4f,%.4f normalZ=%.5f dist=%.5f node=%d visible=%d hiddenInGame=%d ownerHidden=%d component=%s target=%s"),
+      Side,NorthKind,int32(bNorthHit),int32(NorthComp==NorthExpected),int32(NorthHit.bStartPenetrating),
+      NorthHit.ImpactPoint.X,NorthHit.ImpactPoint.Y,NorthHit.ImpactPoint.Z,NorthHit.ImpactNormal.Z,bNorthHit?FVector::Dist(NorthHit.ImpactPoint,Base):-1.,
+      IsValid(NorthComp)?W->NodeOf(NorthComp):-1,IsValid(NorthComp)?int32(NorthComp->IsVisible()):-1,
+      IsValid(NorthComp)?int32(NorthComp->bHiddenInGame):-1,IsValid(NorthOwner)?int32(NorthOwner->IsHidden()):-1,
+      *GetPathNameSafe(NorthComp),*GetPathNameSafe(NorthExpected));
+    };
+    LogNorthRay(TEXT("landWorld"),bLandWorld,LandHit,Shoulder);
+    LogNorthRay(TEXT("postWorld"),bPostWorld,PostHit,Sign);
+    LogNorthRay(TEXT("landOnly"),bLandOnly,NorthLandOnly,Shoulder);
+    LogNorthRay(TEXT("postOnly"),bPostOnly,NorthPostOnly,Sign);
+    if(!bLower||Lower.bStartPenetrating||Lower.GetComponent()!=Soil||!(Lower.ImpactNormal.Z>=.8)
+       ||!(FMath::Abs(Lower.ImpactPoint.Z-(Side<0?237.7544:236.1014))<.1)
+       ||!bLandOnly||NorthLandOnly.GetComponent()!=Shoulder||NorthLandOnly.bStartPenetrating
+       ||!bPostOnly||NorthPostOnly.GetComponent()!=Sign||NorthPostOnly.bStartPenetrating
+       ||!NorthLandOnly.ImpactPoint.Equals(LandHit.ImpactPoint,.1)||!NorthPostOnly.ImpactPoint.Equals(PostHit.ImpactPoint,.1)
+       ||!bLandWorld||LandHit.bStartPenetrating||LandHit.GetComponent()!=Shoulder||!(LandHit.ImpactNormal.Z>=.8)
+       ||!bPostWorld||PostHit.bStartPenetrating||PostHit.GetComponent()!=Sign||!(FVector::Dist(PostHit.ImpactPoint,Base)<=.2))
+    {bNorthBoth=false;continue;}
+    const double Foot=PostHit.ImpactPoint.Z,Ground=LandHit.ImpactPoint.Z;
+    if(!(Foot-Ground>=-2.5&&Foot<=Ground&&FMath::Abs(Ground-S47FarmWorld::FloorRoad(X,Z)*100.)<3.))
+     bNorthBoth=false;
+    UE_LOG(LogS47ProductionViews,Display,TEXT("S47 NorthContact diner Freeform side=%d x=%.4f y=%.4f foot=%.4f ground=%.4f gap=%.4f floor=%.4f delta=%.4f cm"),
+     Side,Base.X,Base.Y,Foot,Ground,Foot-Ground,S47FarmWorld::FloorRoad(X,Z)*100.,S47RoadTerrain::RoadProfileDeltaY(X,Z)*100.);
+   }
+   if(!bNorthBoth){Fail(TEXT("north contact missing expected road or sign underside"));return;}
+  }
+#endif
   for(const auto& Line:Lines)UE_LOG(LogS47ProductionViews,Display,TEXT("S47: production %s"),*Line);
   if(!Ok){Fail(TEXT("native installation audit"));return;}
   static const TCHAR* Lights[]={TEXT("day"),TEXT("dusk"),TEXT("night")};const FString Name=FString(Lights[Light])+TEXT("-")+V.Name+(WallMotion?FString::Printf(TEXT("-camera-slide-%02d"),State->MotionFrame):FString()),File=State->Dir/(Name+TEXT(".png"));
   IFileManager::Get().MakeDirectory(*State->Dir,true);if(IFileManager::Get().FileExists(*File)){Fail(TEXT("refusing evidence overwrite"));return;}
+  if(bFree)
+  {
+   if(!State->bHeld||!M->bPausedByMenu||!M->Story->IsPaused()||!M->Freeform||!M->Life||!M->Life->Sky)
+   {Fail(TEXT("missing paused session or sky"));return;}
+   const double SessionTime=FMath::Fmod(M->Freeform->Clock(),86400.);
+   const double StoryTime=M->Story->Clock(),SkyTime=M->Life->Sky->ClockOfDay;
+   const double Daylight=M->Life->Sky->Daylight();
+   const bool Lit=V.bUseClock ? (Daylight>=0.&&Daylight<=1.) : (Light==0 ? Daylight>.99 : Light==1 ? Daylight>0.&&Daylight<1. : Daylight>=0.&&Daylight<.01);
+   UE_LOG(LogS47ProductionViews,Display,TEXT("S47: fixture clock %s session=%.2f story=%.2f sky=%.2f daylight=%.5f frames=%llu"),
+    *Name,SessionTime,StoryTime,SkyTime,Daylight,GFrameCounter-State->PlacedFrame);
+   if(!Lit||!FMath::IsNearlyEqual(SessionTime,TargetTime,1.)||!FMath::IsNearlyEqual(StoryTime,TargetTime,1.)||!FMath::IsNearlyEqual(SkyTime,TargetTime,1.))
+   {Fail(TEXT("Freeform capture clock or daylight mismatch"));return;}
+  }
   if(M->UI)M->UI->ClearToasts();FScreenshotRequest::RequestScreenshot(File,true,false);
   UE_LOG(LogS47ProductionViews,Display,TEXT("S47: production view %s foot=%.3f,%.3f,%.3f eye=%.3f"),*Name,M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z,M->Player->FloorY+M->Player->Eye);
   State->PendingFile=File;State->RequestedAt=FPlatformTime::Seconds();

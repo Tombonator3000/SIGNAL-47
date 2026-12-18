@@ -1,12 +1,16 @@
 // core/glimpses.ts
 #include "S47Glimpses.h"
+#include "S47Glance.h"
 
+#include "S47Freeform.h"
+#include "S47Sneak.h"
 #include "S47Three.h"
 #include "S47Web.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
+#include "HAL/IConsoleManager.h"
 
 namespace
 {
@@ -37,6 +41,30 @@ namespace
 		{ TEXT("wing-corner"), 19.75,-6.35,FVector(0,0,1.25),false },
 	};
 	double Ease(double X) { X=FMath::Clamp(X,0.,1.); return X*X*(3.-2.*X); }
+}
+
+int32 FS47Glimpses::BackNightUsed = 0;
+bool FS47Glimpses::SecondLook() { return true; }
+double FS47Glimpses::WaitAfter(bool bSeenAndGone, bool bUsed, bool bRule, double Roll, double Normal)
+{
+	if (!bRule || !bSeenAndGone || bUsed) return Normal;
+	return SecondLookFrom + FMath::Clamp(FMath::IsFinite(Roll)?Roll:0.,0.,1.) * (SecondLookTo - SecondLookFrom);
+}
+bool FS47Glimpses::BackDue(double PacedNow, double DueAt, double ClockNow, double SetClock, int32 NightNow, int32 SetNight, bool& bLapsed)
+{
+	bLapsed = DueAt < 0 || !FMath::IsFinite(PacedNow) || NightNow != SetNight || ClockNow < SetClock || PacedNow > DueAt + BackLapse;
+	return !bLapsed && PacedNow >= DueAt;
+}
+void FS47Glimpses::Went(int32 Night)
+{
+	// PHOTO-SNEAK-20261130 (4): seen, it went; once a night it comes back soon, somewhere else than where it stood
+	if (bLookedAt && SecondLookFree(Night) && SecondLook())
+	{
+		SpendSecondLook(Night);
+		Wait = WaitAfter(true, false, true, FMath::FRand(), Wait);
+		bBackUsed = true; bBackPending = true; LeftId = Up;
+	}
+	bLookedAt = false;
 }
 
 FS47Glimpses::FS47Glimpses(AS47Web* InWeb) : Web(InWeb)
@@ -126,8 +154,14 @@ void FS47Glimpses::Update(double Dt, const FS47GlimpsesIn& S)
 	if (!Up.IsEmpty())
 	{
 		const FSight Sg = Sight(S.Cam, FigPos);
+		// PHOTO-SNEAK-20261130 (2): low with the lamp off the long lens does not send it off (s47.sneak.Stare)
+		const bool bZoomGone = S.Zoom > 0.25 && S47Sneak::ZoomScares(S.Lowness, S.bFlashlight, S47Sneak::StareOn());
 		// (the peak over, and it stood there unseen: it goes as soon as it is out of the view)
-		if (T > 40 || !S.bOk || Sg.Off < 25 || Sg.Dist < 40 || S.Zoom > 0.25 || (S.bFlashlight && Sg.Off < 40 && Sg.Dist < 70) || (S.May == TOptional<bool>(false) && !Sg.bInView)) Hide();
+		if (T > 40 || !S.bOk || Sg.Off < 25 || Sg.Dist < 40 || bZoomGone || (S.bFlashlight && Sg.Off < 40 && Sg.Dist < 70) || (S.May == TOptional<bool>(false) && !Sg.bInView))
+		{
+			bLookedAt = S.bOk && (Sg.Off < 25 || bZoomGone || (S.bFlashlight && Sg.Off < 40 && Sg.Dist < 70));
+			Went(FS47FreeformSession::NightOf(S.Clock)); Hide();
+		}
 		return;
 	}
 	if (!S.bOk || S.Scene.IsEmpty() || Count >= MAX || S.May == TOptional<bool>(false)) return;
@@ -138,8 +172,10 @@ void FS47Glimpses::Update(double Dt, const FS47GlimpsesIn& S)
 	Wait -= Dt * (0.6 + 1.4 * K) * S.Pace.Get(1);
 	if (Wait > 0) return;
 	Wait = Rnd(20, 40);   // nowhere to stand just now: try again soon
-	const TOptional<FAt> At = Pick(S);
-	if (!At) return;
+	TOptional<FAt> At = Pick(S);
+	// PHOTO-SNEAK-20261130 (4): the second look is from another place than the one it left
+	for (int32 Try = 0; bBackPending && At && At->Id == LeftId && Try < 4; ++Try) At = Pick(S);
+	if (!At || (bBackPending && At->Id == LeftId)) return;
 	Place(*At, S.Cam.Pos);
 	Wait = Rnd(150, 330);
 }
@@ -187,7 +223,7 @@ void FS47Glimpses::Place(const FAt& At, const FVector& Cam)
 	Fig.SetPosition(At.P);
 	Fig.SetRotY(FMath::Atan2(Cam.X - At.P.X, Cam.Z - At.P.Z));   // facing the player
 	Stand(At, Cam);
-	SetVisible(true); Up = At.Id; T = 0; Count++;
+	SetVisible(true); Up = At.Id; T = 0; Count++; bLookedAt = false; bBackPending = false;
 	if (bRoswell) DrawRoswell(0,0);
 }
 
@@ -273,20 +309,27 @@ void FS47Glimpses::UpdateRoswell(double Dt, const FS47GlimpsesIn& S)
 		if (!S.bOk) { Body.Peek(false,1,0,T); return; }
 		T+=Dt;
 		const FSight Seen=Sight(S.Cam,BasePos,S47Roswell::HeadM);
-		const bool bLooked=Seen.bInView && Seen.Off<18. && ClearLine(S.Cam.Pos,BasePos+FVector(0,S47Roswell::ProbeM,0));
-		if (T>1.25 && bLooked) Noticed+=Dt;
-		else Noticed=FMath::Max(0.,Noticed-Dt*.4);
+		// GLANCE-20261130: while the game's glance holds the view, its look is not the player's (the timer holds)
+		const bool bGameLook=FS47Glance::Taking();
+		const bool bLooked=Seen.bInView && Seen.Off<18. && !bGameLook && ClearLine(S.Cam.Pos,BasePos+FVector(0,S47Roswell::ProbeM,0));
+		if (T>1.25 && bLooked) { Noticed+=Dt; bLookedAt=true; }
+		else Noticed=S47Glance::HoldLook(Noticed,FMath::Max(0.,Noticed-Dt*.4),bGameLook);
+		// PHOTO-SNEAK-20261130 (2, s47.sneak.Stare): low with the lamp off it stands a longer look, the long lens does not send it
+		// off, and it stays longer (S47Sneak::GlimpseLookFor, ZoomScares, GlimpseCapFor); otherwise 1.15 s, the lens, 12 s.
+		const bool bStare=S47Sneak::StareOn();
+		const double LookFor=S47Sneak::GlimpseLookFor(S.Lowness,S.bFlashlight,bStare),Cap=S47Sneak::GlimpseCapFor(S.Lowness,S.bFlashlight,bStare);
+		const bool bLens=S47Sneak::ZoomScares(S.Lowness,S.bFlashlight,bStare);
 		// Readable recognition first; no vanish on the same frame as a look,
 		// flashlight or zoom. It then physically withdraws along its cover path.
-		if (Withdraw<0 && (Noticed>1.15 || Seen.Dist<2.5 || T>12. ||
-			(S.bFlashlight && bLooked && T>2.5) || (S.Zoom>.25 && bLooked && T>2.5) ||
+		if (Withdraw<0 && (Noticed>LookFor || Seen.Dist<2.5 || T>Cap ||
+			(S.bFlashlight && bLooked && T>2.5) || (bLens && S.Zoom>.25 && bLooked && T>2.5) ||
 			(S.May==TOptional<bool>(false) && !Seen.bInView))) Withdraw=T;
 		const double Exposure=Withdraw>=0?1.-Ease((T-Withdraw)/1.5):Ease(T/1.25);
 		DrawRoswell(Exposure,T);
 		// A retreat must really reach cover. An open-ground sighting can remain
 		// watching until the player turns away; it never pops out in clear sight.
 		if (Withdraw>=0 && T-Withdraw>=1.5 &&
-			(!Seen.bInView || !ClearLine(S.Cam.Pos,FigPos+FVector(0,bWindow?S47Roswell::HeightM-S47Roswell::DuckM:S47Roswell::HeadM,0)))) Hide();
+			(!Seen.bInView || !ClearLine(S.Cam.Pos,FigPos+FVector(0,bWindow?S47Roswell::HeightM-S47Roswell::DuckM:S47Roswell::HeadM,0)))) { Went(FS47FreeformSession::NightOf(S.Clock)); Hide(); }
 		return;
 	}
 	if (!S.bOk || S.Scene.IsEmpty() || Count>=MAX || S.May==TOptional<bool>(false)) return;
@@ -295,7 +338,9 @@ void FS47Glimpses::UpdateRoswell(double Dt, const FS47GlimpsesIn& S)
 	Wait-=Dt*(.6+1.4*K)*S.Pace.Get(1);
 	if (Wait>0) return;
 	Wait=Rnd(20,40);
-	const auto At=Pick(S); if (!At) return;
+	auto At=Pick(S);
+	for (int32 Try=0; bBackPending && At && At->Id==LeftId && Try<4; ++Try) At=Pick(S); // PHOTO-SNEAK-20261130 (4): another place
+	if (!At || (bBackPending && At->Id==LeftId)) return;
 	Place(*At,S.Cam.Pos); Wait=Rnd(150,330);
 }
 
@@ -308,7 +353,7 @@ void FS47Glimpses::SetVisible(bool bOn)
 
 void FS47Glimpses::Hide() { SetVisible(false); Up.Reset(); }
 
-void FS47Glimpses::Reset() { if (Group) { Group->Clear(); Group->NightCount=0; } Hide(); Count = 0; Wait = Rnd(120, 300); }
+void FS47Glimpses::Reset() { if (Group) { Group->Clear(); Group->NightCount=0; Group->ShowNight=0; Group->ForgetSecondLook(); } Hide(); Count = 0; Wait = Rnd(120, 300); bLookedAt = bBackUsed = bBackPending = false; LeftId.Reset(); BackNightUsed = 0; }
 
 bool FS47Glimpses::SelfTest(TArray<FString>& Lines)
 {
@@ -360,16 +405,73 @@ bool FS47Glimpses::SelfTest(TArray<FString>& Lines)
 		TEXT("noticed Roswell withdraws over time instead of vanishing in one frame"));
 	Aim(FVector(0,0,1)); G.Update(1,S);
 	Check(G.Up.IsEmpty(),TEXT("retreat completes after actual cover or a turn away"));
+	// PHOTO-SNEAK-20261130 (4): looked at and gone, it comes back once within 30 to 90 s, at another place
+	Check(G.bBackUsed==SecondLook() && (!SecondLook() || (G.Wait>=SecondLookFrom && G.Wait<=SecondLookTo && G.LeftId==TEXT("control-window-west") && G.bBackPending)),
+		TEXT("PHOTO-SNEAK (4): seen and gone, the small one comes back once in 30 to 90 s (s47.photo.SecondLook 1)"));
+	Check(WaitAfter(true,false,true,0,200)==SecondLookFrom && WaitAfter(true,false,true,1,200)==SecondLookTo && WaitAfter(true,true,true,.5,200)==200
+		&& WaitAfter(false,false,true,.5,200)==200 && WaitAfter(true,false,false,.5,200)==200 && SecondLook(),
+		TEXT("PHOTO-SNEAK (4): only once a night, only after it was seen; SecondLook 0 waits as before; 1 as shipped"));
+	{
+		bool bLapsed = true, bOk2 = true;
+		bOk2 &= !BackDue(100, 150, 80000, 79000, 5, 5, bLapsed) && !bLapsed;   // not yet
+		bOk2 &= BackDue(160, 150, 80030, 79000, 5, 5, bLapsed) && !bLapsed;    // due
+		bOk2 &= !BackDue(150 + BackLapse + 1, 150, 80100, 79000, 5, 5, bLapsed) && bLapsed; // its minute gone by
+		bOk2 &= !BackDue(160, 150, 80030, 79000, 6, 5, bLapsed) && bLapsed;    // another night
+		bOk2 &= !BackDue(160, 150, 70000, 79000, 5, 5, bLapsed) && bLapsed;    // the clock went back (a Continue)
+		bOk2 &= !BackDue(160, -1, 80030, 79000, 5, 5, bLapsed) && bLapsed;     // none set
+		// (review): one second look a night across the glimpse, the small ones and the figure; the figure's only where the night allows
+		BackNightUsed = 0;
+		const bool bFree = SecondLookFree(4); SpendSecondLook(4);
+		bOk2 &= bFree && !SecondLookFree(4) && SecondLookFree(5);
+		BackNightUsed = 0;
+		bOk2 &= BackMay(true,true,true,false,false,true) && !BackMay(false,true,true,false,false,true) && !BackMay(true,false,true,false,false,true)
+			&& !BackMay(true,true,false,false,false,true) && !BackMay(true,true,true,true,false,true) && !BackMay(true,true,true,false,true,true) && !BackMay(true,true,true,false,false,false);
+		Check(bOk2, TEXT("PHOTO-SNEAK (4): the figure on the open ground's second look is due at its time, waits before it, and lapses a minute after, on another night or a clock gone back"));
+		// (the live small ones, FS47RoswellGroup: the same wait, at another place, half-pace time low and dark)
+		Check(FS47RoswellGroup::BackTooNear(FVector(1,0,1),FVector(4,3,4)) && !FS47RoswellGroup::BackTooNear(FVector(1,0,1),FVector(9,0,1))
+			&& FS47RoswellGroup::LifePace(false)==1. && FS47RoswellGroup::LifePace(true)==.5,
+			TEXT("PHOTO-SNEAK (2, 4): a live small one's second look comes out 6 m or more from where the seen one was; low and dark its time out runs at half pace"));
+	}
+	{
+		// PHOTO-SNEAK-20261130 (2): crouched with the lamp off it stands a longer look and the long lens, and stays longer
+		G.Reset(); S.Lowness=1; S.Zoom=0; Aim(FVector(-4.5,S47Roswell::HeadM,-5.25)-S.Cam.Pos);
+		Check(G.Now(S,TEXT("control-window-west")) && !G.bBackUsed,TEXT("PHOTO-SNEAK (2): a new night has its second look again"));
+		for (int32 I=0; I<4; ++I) G.Update(.5,S);
+		G.Update(.3,S);
+		const bool bLonger=G.Withdraw<0; // 1.3 s looked at: standing it would go (1.15)
+		S.Zoom=.5; G.Update(.3,S);
+		const bool bLens=G.Withdraw<0;   // the long lens at 2.6 s: standing it would go
+		G.Update(.5,S);
+		Check(bLonger && bLens && G.Withdraw>=0,TEXT("PHOTO-SNEAK (2): low and dark the small one stands 2 s of being looked at and the long lens; then it goes"));
+		FS47Glimpses Low(nullptr); Low.bRoswell=true; S.Zoom=0;
+		const bool bUp=Low.Now(S,TEXT("control-window-west"));
+		Aim(FVector(0,0,1)); // looking away: only the cap sends it
+		Low.Update(13,S);
+		const bool bPast12=Low.Withdraw<0;
+		Low.Update(12,S);
+		Check(bUp && bPast12 && Low.Withdraw>=0,TEXT("PHOTO-SNEAK (2): low and dark it stays past 12 s, up to 24"));
+		S.Lowness=0;
+	}
 	G.Count=8; G.Wait=0; G.Update(1000,S);
 	Check(G.Up.IsEmpty(),TEXT("native Roswell preserves the eight-appearance night limit"));
-	return FS47RoswellBrain::SelfTest(Lines) && bOk;
+	bOk &= FS47RoswellBrain::SelfTest(Lines);
+	bOk &= FS47RoswellGroup::SelfTest(Lines);
+	return bOk;
 }
 
 int32 FS47Glimpses::ControlledSpawn(int32 Number,FS47RoswellBrain::EMode Mode,bool bRoof,const TOptional<FVector>& Near)
 { const int32 N=Group?Group->Spawn(Number,Mode,bRoof,false,true,Near):0;if(Group)SyncGroup();return N; }
+int32 FS47Glimpses::ExpandControlled(int32 Wanted)
+{
+ const int32 Total=Group?Group->ExpandControlled(Wanted):INDEX_NONE;
+ if(Total!=INDEX_NONE)SyncGroup();
+ return Total;
+}
 void FS47Glimpses::ControlledStep(double Dt,const FS47GlimpsesIn& Input)
 { if(Group){Group->Update(Dt,Input);SyncGroup();} }
 void FS47Glimpses::ControlledRelease(){if(Group)Group->ReleaseControlled();}
+void FS47Glimpses::ControlledShape(bool bOn){if(Group)Group->SetShaped(bOn);}
+bool FS47Glimpses::ControlledPending()const{return Group&&Group->RestorePending();}
 S47J::FObj FS47Glimpses::SaveControlled()const{return Group?Group->Save():S47J::FObj();}
 bool FS47Glimpses::RestoreControlled(const S47J::FObj& Saved)
 {const bool Good=Group&&Group->Restore(Saved);if(Group)SyncGroup();return Good;}

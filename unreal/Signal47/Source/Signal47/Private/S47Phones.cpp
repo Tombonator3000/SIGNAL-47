@@ -1,11 +1,13 @@
 // main.ts: the phones, the archive and the records (archivePhone, archiveDishes, officePhone, roofSteps,
 // fieldBook, sameThread, looks, the closer look), in the order main.ts builds and steps them
-#include "S47PlayLog.h"
 #include "S47Phones.h"
+#include "S47Body.h"
+#include "S47PlayLog.h"
 #include "S47CameraKit.h"
 #include "S47FieldCamera.h"
 #include "S47SaroInterior.h"
 #include "S47Keys.h"
+#include "S47Gamepad.h"
 
 #include "Engine/Texture2D.h"
 #include "GameFramework/PlayerController.h"
@@ -17,7 +19,6 @@
 #include "S47Audio.h"
 #include "S47Canvas.h"
 #include "S47CaseBoard.h"
-#include "S47Chapter2.h"
 #include "S47Curve.h"
 #include "S47DecoderDesk.h"
 #include "S47FieldBook.h"
@@ -52,8 +53,6 @@ namespace
 	/** world/Crossing.ts atMotel */
 	bool AtMotel(const FVector& P) { const S47Geo::FRect& R = S47Geo::MOTEL_RECT(); return P.X >= R.MinX && P.X <= R.MaxX + 1 && P.Z >= R.MinZ - 4 && P.Z <= R.MaxZ + 4; }
 	bool Is(const TFunction<bool()>& F) { return F && F(); }
-	US47Chapter2* Ch2(const US47Main* M) { return M && M->Story ? Cast<US47Chapter2>(M->Story->Chapter(TEXT("ch2"))) : nullptr; }
-	bool AnyRead(const US47Chapter2* C) { return C && (C->S.Read.bOriginal || C->S.Read.bAmended || C->S.Read.bLineage || C->S.Read.bIndex); }
 }
 
 // ---------- boot ----------
@@ -64,6 +63,10 @@ void US47Phones::Init(US47Main* InM)
 	AS47Web* W = M->Web;
 	TWeakObjectPtr<US47Phones> Self = this;
 	if (!W || !M->Story || !M->Night) { UE_LOG(LogS47Phones, Warning, TEXT("S47: the phones and the archive have no world")); return; }
+
+	// PAD-ALDERETE-20261202 (FELT-0212): the long lens in steps on the pad, as the wheel has them: D-pad Down while the field camera is raised
+	// (s47.input.PadAll; first in the list, so the walkie's own D-pad Down is not asked then: the walkie stays on LB + D-pad Down)
+	M->Keys.Insert(US47Main::FKeyHandler{ EKeys::Gamepad_DPad_Down, [Self] { return Self.IsValid() && Self->PadZoomStep(); }, false, NAME_None }, 0);
 
 	// ---------- a thread on the case board the player did not tie (story/sameThread.ts) ----------
 	FS47SameDeps Sd;
@@ -233,15 +236,6 @@ void US47Phones::Init(US47Main* InM)
 	};
 	Ad.RoofNow = [Self] { return Self.IsValid() && Self->RoofSteps->Now(Self->RoofIn(true)); };
 	Archive = MakeShared<FS47ArchivePhone>(Ad);
-	if (US47Chapter2* C2 = Ch2(M))
-	{
-		// ch2.phoneHook: while it rings, the phones answer it; while it is still to come, the wall phone's line is open
-		C2->PhoneHook.Label = [Self] { return Self.IsValid() ? Self->Archive->PhoneLabel() : FString(); };
-		C2->PhoneHook.Use = [Self](const FString& Where) { return Self.IsValid() && Self->Archive->PhoneUse(Where, Self->ArcIn()); };
-		// main.ts ch2.onEnd: the chapter waits for the steps on the roof
-		Ch2End = C2->OnEnd;
-		C2->OnEnd = [Self] { if (Self.IsValid()) Self->Ch2EndWhenQuiet(); };
-	}
 	// game.printerHook: the printer by the rack has a sheet of the archive's phone's in it
 	M->Story->PrinterHook.Label = [Self] { return Self.IsValid() ? Self->Archive->PrinterLabel() : FString(); };
 	M->Story->PrinterHook.Use = [Self] { return Self.IsValid() && Self->Archive->PrinterUse(); };
@@ -275,7 +269,7 @@ void US47Phones::Init(US47Main* InM)
 	H.ArchiveBusy = [Self] { return Self.IsValid() && Self->Archive->Busy(); };
 	H.ArchivePeaking = [Self] { return Self.IsValid() && Self->Archive->Peaking(); };
 	// and chapter two's 47 is the archive's phone until it has come
-	H.ArchiveKeep = [Self] { const US47Chapter2* C2 = Self.IsValid() ? Ch2(Self->M) : nullptr; return C2 && C2->bActive && C2->S.Stage != TEXT("complete") && Self->Archive->Pending(); };
+	H.ArchiveKeep = [] { return false; }; // (chapter two's archive call; the chapters are gone, G2-20261119)
 
 	// ---------- a closer look at what had nothing to say (story/looks.ts) ----------
 	FS47LooksDeps Ld;
@@ -289,23 +283,12 @@ void US47Phones::Init(US47Main* InM)
 	TestFlags();
 }
 
-void US47Phones::Ch2EndWhenQuiet()
-{
-	if (RoofSteps->Busy() && M->Story && M->Story->ChapterKey == TEXT("ch2"))
-	{
-		TWeakObjectPtr<US47Phones> Self = this;
-		M->Story->After(0.25, [Self] { if (Self.IsValid()) Self->Ch2EndWhenQuiet(); });
-		return;
-	}
-	if (Ch2End) Ch2End();
-}
-
 // ---------- the deps main.ts reads ----------
 
 bool US47Phones::Modal() const { return M->ModalOpen(); }
 bool US47Phones::Cinematic() const { return M->Story && M->Story->IsCinematic(); }
 bool US47Phones::Driving() const { return M->World && M->World->bDriving; }
-bool US47Phones::InSaro(const FString& Zone) const { return M->Web && M->Player && M->Web->Rect(Zone).Contains(M->Player->Pos); }
+bool US47Phones::InSaro(const FString& Zone) const { return M->Web && M->Player && !M->Player->OnRoof() && M->Web->Rect(Zone).Contains(M->Player->Pos); } // (LADDERS-20261126: the roof is in no room)
 FString US47Phones::Phase() const { return M->Story ? M->Story->ChapterKey : FString(TEXT("prologue")); }
 bool US47Phones::At(const FString& Chapter) const { return ChapterNo(Phase()) >= ChapterNo(Chapter); }
 double US47Phones::Clock() const { return M->Story ? M->Story->Clock() : 0; }
@@ -325,16 +308,14 @@ FString US47Phones::ArcWhere() const
 
 FS47ArcIn US47Phones::ArcIn() const
 {
-	const US47Chapter2* C2 = Ch2(M);
-	const bool bOn = Phase() == TEXT("ch2") && C2 && C2->bActive;
+	// (chapter two's records and Ward's call-back are gone, G2-20261119: the archive's call is never on)
 	FS47ArcIn S;
-	S.Stage = bOn ? C2->S.Stage : FString();
-	S.bOk = bOn && (S.Stage == TEXT("records") || S.Stage == TEXT("call-nora")) && !Archive->bOff;
-	S.bRead = AnyRead(C2);
+	S.bOk = false;
+	S.bRead = false;
 	S.bQuiet = !Modal() && !Cinematic() && !(M->Audio && M->Audio->PhonePlaying());
 	// (and the dishes nobody else's: story/dishesFollow.ts has them while a warning's are out)
 	// (nor while Ward's call-back rings at the desk, story/Chapter2.ts)
-	const bool bRinging = C2 && C2->bRinging;
+	const bool bRinging = false;
 	S.bFree = !M->OneAtATime() && !Is(DecoderPlaying) && !Is(CbBusy) && !ArrayTip->Taken() && !bRinging;
 	S.bOthers = M->OneAtATime() || ArrayTip->Taken() || bRinging;
 	S.bRoofBusy = RoofSteps->Busy(); S.bRoofDone = RoofSteps->Phase == TEXT("done");
@@ -345,22 +326,15 @@ FS47ArcIn US47Phones::ArcIn() const
 	S.bSaro = M->World && M->World->Area == TEXT("saro");
 	S.bView = S.Where == TEXT("out") || S.Where == TEXT("room");
 	S.bBankIn = M->Story && M->Story->BankIn();
-	S.bCalled = bOn && C2->S.bCalled;
+	S.bCalled = false;
 	return S;
 }
 
 FS47RoofIn US47Phones::RoofIn(bool bOk) const
 {
-	const US47Chapter2* C2 = Ch2(M);
-	const FString Stage = C2 ? C2->S.Stage : FString();
-	const FS47NightHooks& H = M->Night->Hooks;
-	const bool bTown = H.TownEventsNow && H.TownEventsNow() != TEXT("none");
+	(void)bOk;
 	FS47RoofIn R;
-	R.bOk = bOk && Phase() == TEXT("ch2") && C2 && C2->bActive && (Stage == TEXT("records") || Stage == TEXT("call-nora")) && !Is(DecoderPlaying)
-		&& !Is(H.AbductionBusy) && !(M->Night->NightEvents && M->Night->NightEvents->Busy()) && !Is(H.RoadsideSilent) && !bTown && !Is(H.ArrayBackBusy) && !(C2 && C2->bRinging)
-		&& !Archive->Busy() && !Archive->Resting()
-		// (they are the archive's phone's build: never after it, story/archivePhone.ts)
-		&& !M->TownSeen.Contains(TEXT("arc:call"));
+	R.bOk = false; // (chapter two's records, where the steps came; the chapters are gone, G2-20261119)
 	R.bQuiet = !Modal() && !Cinematic() && !(M->Audio && M->Audio->PhonePlaying());
 	R.bHold = Cinematic() || (M->Audio && M->Audio->PhonePlaying());
 	const bool bSaro = M->World && M->World->Area == TEXT("saro");
@@ -368,8 +342,8 @@ FS47RoofIn US47Phones::RoofIn(bool bOk) const
 	R.bMuffled = bSaro && M->Space != TEXT("yard");
 	R.Pos = M->Player ? M->Player->Pos : FVector::ZeroVector;
 	R.Clock = Clock();
-	R.bRead = AnyRead(C2);
-	R.bLastQuiet = Stage == TEXT("call-nora");
+	R.bRead = false;
+	R.bLastQuiet = false;
 	R.bChapter = Phase() == TEXT("ch2");
 	return R;
 }
@@ -386,10 +360,8 @@ FS47OfficePhoneIn US47Phones::OfficeIn(bool bModal) const
 	const bool bCourt = bFoot && AtMotel(P);
 	FS47OfficePhoneIn S;
 	S.bOk = !bModal && !Cinematic() && !M->OneAtATime() && !(M->Audio && M->Audio->PhonePlaying()) && !Is(CbBusy);
-	// (ch4.s.stage: read off chapter four's saved state, its own field names)
-	const US47Chapter* C4 = Phase() == TEXT("ch4") && M->Story ? M->Story->Chapter(TEXT("ch4")) : nullptr;
-	const FString Stage = C4 && C4->bActive ? S47J::Str(C4->SaveState(), TEXT("stage")) : FString();
-	S.bOpen = Stage == TEXT("to-motel") || Stage == TEXT("room");
+	// (it was open in chapter four's walk to the motel and room 6; the chapters went in G2-20261119, STORY-OUT-20261123)
+	S.bOpen = false;
 	S.bNear = bFoot && (InSaro(TEXT("world.motel.zones[2]")) || Door < 22 || bCourt);
 	S.bHere = bFoot && (Door < 45 || bCourt);
 	S.Pos = P; S.Clock = Clock();
@@ -412,6 +384,9 @@ void US47Phones::LookStep(double Dt)
 		S47CameraKit::StepFirstVoice(M, M->Mode == EMode::Play && !Modal() && !Cinematic()); // LOOP-R10A: the game's first voice, held back at the flash, from behind
 		if (bRaised)
 		{
+			// PAD-ALDERETE-20261202: the first time the lens is up on a pad, its keys (once a session)
+			static bool bToldPadLens = false;
+			if (!bToldPadLens && S47Gamepad::PadAll() && S47Gamepad::UsingGamepad() && S47CameraKit::HasLens(M) && M->UI) { bToldPadLens = true; M->UI->Toast(TEXT("Long lens: D-pad Down steps it in, LT holds it at full length."), 4.f); }
 			int32 Wheel = 0;
 			const APlayerController* WPC = M->Player ? Cast<APlayerController>(M->Player->GetController()) : nullptr;
 			const bool bMay = WPC && M->Player->IsActive() && !Modal();
@@ -420,7 +395,8 @@ void US47Phones::LookStep(double Dt)
 			const double ZoomWas = Fc->Zoom;
 			Fc->Zoom = S47CameraKit::StepZoom(Fc->Zoom, Fc->ZoomSet, bHeld && bMay, Wheel, S47CameraKit::HasLens(M), Dt);
 			// the hand's shake through the long lens: the aim drifts by the difference of the sway since the last step
-			if (M->Player && Fc->Zoom > 1.01)
+			// N-62 (s47.body.Aftershake): the hands that remember a meeting move the finder at the standard lens too (0: the long lens only)
+			if (M->Player && (Fc->Zoom > 1.01 || S47Body::Shake() > 0))
 			{
 				const double T = M->Player->GetWorld() ? M->Player->GetWorld()->GetTimeSeconds() : 0.;
 				const FVector2D A = S47CameraKit::Shake(ZoomWas, T - Dt), B = S47CameraKit::Shake(Fc->Zoom, T);
@@ -439,9 +415,18 @@ void US47Phones::LookStep(double Dt)
 	}
 }
 
+bool US47Phones::PadZoomStep()
+{
+	US47FieldCamera* Fc = M ? M->FieldCamera.Get() : nullptr;
+	if (!Fc || !S47Gamepad::LensStepTakes(S47Gamepad::PadAll(), Fc->bRaised, S47CameraKit::HasLens(M), M->Mode == EMode::Play && !Modal() && !Cinematic() && !Driving(), S47Gamepad::Down(EKeys::Gamepad_LeftShoulder))) return false;
+	Fc->ZoomSet = S47Gamepad::PadZoomNext(Fc->ZoomSet, S47CameraKit::MaxZoom, S47CameraKit::WheelStep);
+	if (M->Audio) M->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .25f, .Rate = float(.9 + .2 * (Fc->ZoomSet - 1.)) });
+	return true;
+}
+
 void US47Phones::ExamineStep()
 {
-	FString Text;
+	FString Text, ExamineId;
 	const bool bRaised = M->FieldCamera && M->FieldCamera->bRaised;
 	if (M->Mode == EMode::Play && !Modal() && !Cinematic() && !bRaised && !Driving())
 	{
@@ -451,13 +436,23 @@ void US47Phones::ExamineStep()
 		{
 			FString Id;
 			if (!M->Inter->ExamineAt(M->Player->EyeUE(), M->Player->ForwardUE(), Id, Text) && StarHoleExamine) Text = StarHoleExamine();
+			else ExamineId = Id;
 		}
 	}
 	if (M->UI) M->UI->Examine(Text);
 	if (Text != ExamineLogged)
 	{
-		ExamineLogged = Text;
-		if (!Text.IsEmpty()) { UE_LOG(LogS47Phones, Display, TEXT("S47: closer look: %s"), *Text); S47PlayLog::Note(M, TEXT("LOOK"), Text); } // PLAYLOG-20261115
+		// LOOK-LOG-20261124 (Tom's play log of 0.9.201: a turning dish's line, its azimuth counting, written many times a second): the
+		// log takes a thing's line at most once a second (what the player reads is untouched: UI->Examine above). A line held back is
+		// written when the second is over, if it is still what is looked at.
+		const FString Key = ExamineId.IsEmpty() ? Text.Left(24) : ExamineId;
+		const double Now = FPlatformTime::Seconds();
+		if (Text.IsEmpty()) ExamineLogged = Text;
+		else if (Key != ExamineLogKey || Now - ExamineLogAt >= 1.0)
+		{
+			ExamineLogged = Text; ExamineLogKey = Key; ExamineLogAt = Now;
+			UE_LOG(LogS47Phones, Display, TEXT("S47: closer look: %s"), *Text); S47PlayLog::Note(M, TEXT("LOOK"), Text); // PLAYLOG-20261115
+		}
 	}
 }
 

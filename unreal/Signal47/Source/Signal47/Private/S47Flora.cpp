@@ -1,11 +1,14 @@
 #include "S47Flora.h"
+#include "S47Nature.h"
 
 #include "Algo/StableSort.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "S47Megaplants.h"
 #include "S47Three.h"
 #include "S47Web.h"
 
@@ -368,6 +371,7 @@ namespace
 
 FS47Flora::FS47Flora(const FS47FloraSpec& InSpec) : Spec(InSpec)
 {
+	BushStamp = S47Nature::BushStamp();   // NATURE-20261201: the tint the first cells are made with, so the first Follow does not empty them again
 	Add(Spec.Blocks, Spec.Walks);
 }
 
@@ -389,6 +393,35 @@ void FS47Flora::Add(const TArray<FS47FloraRect>& Blocks, const TArray<FS47FloraR
 	for (const FS47FloraRect& R : Blocks) PutR(R, false);
 	for (const FS47FloraRect& R : Walks) PutR(R, true);
 	bDirty = true;
+}
+
+// IMPACT-SITE-20261117 (S47ImpactSite.h): a natural patch keeps it as one of its bare plots (no thicker growth round its edge, as
+// there is at the foot of a post); the square goes in as walked ground only so that the cells it touches are made again.
+void FS47Flora::Burn(const FVector& WorldAt, double HalfM)
+{
+	AS47Web* W = Web.Get();
+	if (!W || Group < 0 || !(HalfM > 0)) return;
+	const FVector P = FS47Obj(W, Group).WorldToLocal(WorldAt);
+	const FS47FloraRect R{ P.X - HalfM, P.X + HalfM, P.Z - HalfM, P.Z + HalfM };
+	if (Spec.bNatural) { Spec.NatBlocks.Add(R); Add({}, { R }); }
+	else Add({ R }, {});
+}
+
+void FS47Flora::SetIndoorFootprint(TConstArrayView<FBox2D> WorldXZ)
+{
+	Indoor.Reset(); IndoorExtent=FBox2D(ForceInit); IndoorSeen=0; bDirty=true;
+	if(!Web.IsValid() || Group<0) return;
+	const FS47Obj G(Web.Get(),Group);
+	for(const FBox2D& R:WorldXZ)
+	{
+		FBox2D Local(ForceInit);
+		for(double X:{R.Min.X,R.Max.X}) for(double Z:{R.Min.Y,R.Max.Y})
+		{
+			const FVector P=G.WorldToLocal(FVector(X,0,Z));
+			Local+=FVector2D(P.X,P.Z);
+		}
+		Indoor.Add(Local); IndoorExtent+=Local;
+	}
 }
 
 double FS47Flora::NoiseAt(double X, double Z, int32 Ki, double Terrain) const
@@ -644,6 +677,8 @@ FS47Flora::FKindCell FS47Flora::Make(int32 I, int32 J, int32 Ki)
 			const double Dry = VNoise(X, Z, 160, Spec.Seed + 57);
 			Col = Col * FVector(0.93 + 0.14 * Dry, 1.0, 1.07 - 0.14 * Dry);
 		}
+		if (bNat && K.Id == ES47FloraKind::Creosote) Col = Col * S47Nature::BushTint();   // (white while s47.look.Nature is off)
+		if (bNat && bDesert && (PartNow == 4 || PartNow == 5)) Col = Col * S47Nature::ChollaTint();   // (SM_DP_Cholla_A/B; white while off)
 		if (bDeadBush) Col = DEAD_CREOSOTE();
 		if (bGreyTuft) Col = Col * GREY_TUFT(L2 < 0.5 ? 0 : 1);
 		if (bRock)
@@ -839,10 +874,40 @@ bool FS47Flora::Shown() const
 
 void FS47Flora::Follow(const FVector& CamPos, bool bLow)
 {
+	S47Megaplants::NoteLow(bLow);   // (MEGAPLANTS-20261123: Low keeps the old plants, the reeds and the junipers as well)
 	if (!Shown()) { DropShadows(); return; }
 	if (Spec.bNatural && !bRockTried) EnsureRocks();
 	if (Spec.bNatural && !bDesertTried) EnsureDesert();
 	if (Spec.bNatural && !bCreosoteTried) EnsureCreosote();
+	// NATURE-20261201: the creosote's colour by S47Nature::BushTint, its cells made again when that changes
+	if (Spec.bNatural)
+	{
+		const uint32 Bush = S47Nature::BushStamp();
+		if (Bush != BushStamp) { BushStamp = Bush; Cells.Empty(); Next = FNext(); bPending = false; bDirty = true; }
+		// (round 8: and its atlas, dusty olive-grey while on; the material's own back when off)
+		// (looked at only when the MID, the wanted atlas or the cvar changed since the last time, not on every Follow)
+		UMaterialInstanceDynamic* D = Layers.IsValidIndex(CREOSOTE_KI) ? Layers[CREOSOTE_KI].PartMid.Get() : nullptr;
+		UTexture* Dusty = S47Nature::CreosoteMap();
+		const int8 bOnNow = S47Nature::On() ? 1 : 0;
+		if (D && (D != CreosoteMapMid.Get() || Dusty != CreosoteMapWant.Get() || bOnNow != CreosoteMapOn))
+		{
+			CreosoteMapMid = D;
+			CreosoteMapWant = Dusty;
+			CreosoteMapOn = bOnNow;
+			UTexture* Want = Dusty;
+			if (!Want && D->Parent) D->Parent->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("Map")), Want);
+			UTexture* Have = nullptr;
+			D->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("Map")), Have);
+			if (Want && Want != Have) D->SetTextureParameterValue(TEXT("Map"), Want);
+		}
+	}
+	// MEGAPLANTS-20261123 (s47.look.Megaplants): Tom's greasewood among Freeform's creosote, in the patches in the road's terms only (the
+	// road's and SARO's: the playa and the arroyo are road-local), not in Low. Switched either way, the meshes are filled again at once.
+	if (GreaseTerms < 0) GreaseTerms = Spec.Name == TEXT("road") || Spec.Name == TEXT("saro") ? 1 : 0;
+	const bool bGreaseWant = Spec.bNatural && !bLow && GreaseTerms == 1 && S47Megaplants::On();
+	if (bGreaseWant && !bGreaseTried) EnsureGreasewood();
+	const bool bGreaseNow = bGreaseWant && Grease.IsValid();
+	if (bGreaseNow != bGreaseOn) { bGreaseOn = bGreaseNow; bDirty = true; }
 	AS47Web* W = Web.Get();
 	const FS47Obj G(W, Group);
 	const FVector P = G.WorldToLocal(CamPos);
@@ -963,6 +1028,22 @@ void FS47Flora::Fill(double Px, double Pz, bool bLow, bool bAll)
 							FMath::Square(VisibleReach)) { ++Omitted; continue; }
 					}
 					M.Append(Matrix, 16);
+					// Preserve cell caches, instance order and each layer's cap. Only the uploaded
+					// plant root inside the building is collapsed; the next outdoor fill recreates it.
+					if(Indoor.Num() && (Ki<STONES_KI || Ki>=DESERT_KI))
+					{
+						const FVector2D Root(Matrix[12],Matrix[14]);
+						if(IndoorExtent.IsInsideOrOn(Root) && Indoor.ContainsByPredicate([&](const FBox2D& R){return R.IsInsideOrOn(Root);}))
+						{
+							const int32 Axes=M.Num()-16;
+							for(int32 Col=0;Col<3;++Col) for(int32 Row=0;Row<3;++Row) M[Axes+4*Col+Row]*=.0001f;
+							if(!(IndoorSeen&(1u<<Ki)))
+							{
+								IndoorSeen|=1u<<Ki;
+								UE_LOG(LogTemp,Display,TEXT("S47 indoor plants: %s kind %d root %.2f/%.2f omitted from the room"),*Spec.Name,Ki,Root.X,Root.Y);
+							}
+						}
+					}
 					Cc.Append(Cell0->C.GetData() + Instance * 3, 3);
 					if (Cell0->Part.Num()) Pt.Add(Cell0->Part[Instance]);
 					++N;
@@ -977,6 +1058,8 @@ void FS47Flora::Fill(double Px, double Pz, bool bLow, bool bAll)
 			Layers[Ki].Omitted = Omitted;
 			Layers[Ki].EndCull = bTrimInvisible ? FMath::CeilToInt((Reach + STEP + 4) * 100) : 0;
 		}
+		// MEGAPLANTS-20261123: near the playa and the arroyo a share of the creosote stands in greasewood (none with s47.look.Megaplants 0)
+		if (Ki == CREOSOTE_KI && Grease.IsValid()) PutGrease(M, Cc, Pt, N);
 		for (const FTestCopy& Tc : TestCopies) if (Tc.Ki == Ki) { M.Append(Tc.M, 16); Cc.Append(Tc.Cl, 3); Pt.Add(Tc.Part); ++N; }
 		Put(Ki, M, Cc, Pt, N);
 	}
@@ -1143,9 +1226,33 @@ void FS47Flora::Put(int32 Ki, const TArray<float>& M, const TArray<float>& Cc, c
 	}
 }
 
+namespace
+{
+	// SARO-BATCHB-20261126: the meshes with a scale before their copies' matrices (FS47Flora::SetPreScale)
+	TMap<TWeakObjectPtr<UInstancedStaticMeshComponent>, double>& PreScales() { static TMap<TWeakObjectPtr<UInstancedStaticMeshComponent>, double> Map; return Map; }
+}
+
+void FS47Flora::SetPreScale(UInstancedStaticMeshComponent* Mesh, double Scale)
+{
+	if (!Mesh) return;
+	if (FMath::IsNearlyEqual(Scale, 1.0)) PreScales().Remove(TWeakObjectPtr<UInstancedStaticMeshComponent>(Mesh));
+	else PreScales().Add(TWeakObjectPtr<UInstancedStaticMeshComponent>(Mesh), Scale);
+}
+
+double FS47Flora::PreScaleOf(const UInstancedStaticMeshComponent* Mesh)
+{
+	if (!Mesh || PreScales().IsEmpty()) return 1.0;
+	const double* Got = PreScales().Find(TWeakObjectPtr<UInstancedStaticMeshComponent>(const_cast<UInstancedStaticMeshComponent*>(Mesh)));
+	return Got ? *Got : 1.0;
+}
+
 void FS47Flora::PutMesh(const FLayer& L, UInstancedStaticMeshComponent* I, UInstancedStaticMeshComponent* Sh, int32 Ki, const TArray<float>& M, const TArray<float>& Cc, int32 N)
 {
 	if (!I) return;
+	// (SARO-BATCHB-20261126: a real model in place of the card, scaled to the card's height before each copy's own matrix)
+	const double PreScale = PreScaleOf(I);
+	const bool bPreScale = !FMath::IsNearlyEqual(PreScale, 1.0);
+	const FTransform PreT(FQuat::Identity, FVector::ZeroVector, FVector(PreScale));
 	// FLORA_WPO has fully collapsed every kind by Reach. Native culling also
 	// discards its remaining vertex work outside that radius (plus refill/bounds margin).
 	const int32 EndCull = L.EndCull;
@@ -1162,7 +1269,7 @@ void FS47Flora::PutMesh(const FLayer& L, UInstancedStaticMeshComponent* I, UInst
 	{
 		double E[16];
 		for (int32 c = 0; c < 16; ++c) E[c] = M[k * 16 + c];
-		T.Add(S47Three::MatToUE(E));
+		T.Add(bPreScale ? PreT * S47Three::MatToUE(E) : S47Three::MatToUE(E));
 		// mirrored (a cholla, flora.ts succulentShape): the determinant of its 3x3 is negative
 		const double Det = E[0] * (E[5] * E[10] - E[9] * E[6]) - E[4] * (E[1] * E[10] - E[9] * E[2]) + E[8] * (E[1] * E[6] - E[5] * E[2]);
 		Cd.Add(Cc[k * 3]); Cd.Add(Cc[k * 3 + 1]); Cd.Add(Cc[k * 3 + 2]); Cd.Add(Det < 0 ? 1.f : 0.f);
@@ -1356,6 +1463,87 @@ void FS47Flora::EnsureCreosote()
 	Cells.Empty(); Next = FNext(); bPending = false; bDirty = true;
 }
 
+void FS47Flora::EnsureGreasewood()
+{
+	// MEGAPLANTS-20261123: the greasewood's meshes beside the creosote's (as EnsureCreosote's), made the first time they are wanted, so with
+	// s47.look.Megaplants 0 nothing of them is loaded or made. Without the plant (not imported, or refused: S47Megaplants logs why) the
+	// creosote stays as it is. Its own materials and sway; no instance colour, nothing of FLORA_WPO: culled past its reach instead.
+	const int32 Ready = S47Megaplants::Prepare(S47Megaplants::EPlant::Greasewood);
+	if (Ready < 0) return;   // (not yet: the registry or a mesh is still loading; asked again)
+	bGreaseTried = true;
+	AS47Web* W = Web.Get();
+	UInstancedStaticMeshComponent* Src = Layers.IsValidIndex(CREOSOTE_KI) ? Layers[CREOSOTE_KI].Mesh.Get() : nullptr;
+	if (Ready == 0 || !W || !Src) return;
+	TSharedPtr<S47Megaplants::FSet> Set = MakeShared<S47Megaplants::FSet>();
+	if (!S47Megaplants::Make(S47Megaplants::EPlant::Greasewood, W, Src, FTransform::Identity, S47Megaplants::GreaseReachM + STEP + 4, *Set)) return;
+	Set->Show(Src->IsVisible());
+	GreaseT.SetNum(Set->Num());
+	Grease = Set;
+	S47Megaplants::NoteGreaseSet(Set);
+	UE_LOG(LogS47Flora, Display, TEXT("S47: flora %s: greasewood (Megaplants) among the creosote, %d variants, within %.0f m, at most %d"),
+		*Spec.Name, Set->Num(), S47Megaplants::GreaseReachM, S47Megaplants::GreaseCap);
+}
+
+void FS47Flora::PutGrease(TArray<float>& M, TArray<float>& Cc, TArray<uint8>& Pt, int32& N)
+{
+	// MEGAPLANTS-20261123: the copies of this fill that stand in greasewood (S47Megaplants::GreasewoodShare at their place, picked by a
+	// hash of where they stand, so the same bush is greasewood each time), within GreaseReachM of the fill and at most GreaseCap, go to
+	// the greasewood's meshes at the same place, turn and size (the plant's own height scaled to the creosote's); the rest stay in
+	// M, Cc, Pt (moved down, nothing new allocated). None with the greasewood off or in Low (bShadowNear: this fill is not Low's).
+	S47Megaplants::FSet* G = Grease.Get();
+	if (!G) return;
+	for (TArray<FTransform>& T : GreaseT) T.Reset();
+	const int32 NV = FMath::Min(G->Num(), GreaseT.Num());
+	// (the variants' indices are each copy's or none: never a part list that does not match the copies)
+	if (bGreaseOn && bShadowNear && NV > 0 && N > 0 && M.Num() >= N * 16 && Cc.Num() >= N * 3 && (Pt.IsEmpty() || Pt.Num() == N))
+	{
+		const bool bPt = Pt.Num() == N;
+		const double Reach2 = S47Megaplants::GreaseReachM * S47Megaplants::GreaseReachM;
+		int32 Kept = 0, Moved = 0;
+		for (int32 k = 0; k < N; ++k)
+		{
+			const float* E = M.GetData() + k * 16;
+			const double X = E[12], Z = E[14];
+			int32 V = -1;
+			if (Moved < S47Megaplants::GreaseCap && FMath::Square(X - FillX) + FMath::Square(Z - FillZ) < Reach2)
+			{
+				const double Share = S47Megaplants::GreasewoodShare(X, Z);
+				if (Share > 0)
+				{
+					const uint32 H = S47Flora::Hash4(FMath::FloorToInt32(X * 8), FMath::FloorToInt32(Z * 8), Spec.Seed, 0x6ea5);
+					if (double(H & 0xffffu) / 65536.0 < Share) V = int32((H >> 16) % uint32(NV));
+				}
+			}
+			if (V >= 0)
+			{
+				double Ed[16];
+				for (int32 c = 0; c < 16; ++c) Ed[c] = E[c];
+				FTransform T = S47Three::MatToUE(Ed);
+				T.SetScale3D(T.GetScale3D() * G->Unit[V]);
+				GreaseT[V].Add(T);
+				++Moved;
+				continue;
+			}
+			if (Kept != k)
+			{
+				FMemory::Memmove(M.GetData() + Kept * 16, M.GetData() + k * 16, sizeof(float) * 16);
+				FMemory::Memmove(Cc.GetData() + Kept * 3, Cc.GetData() + k * 3, sizeof(float) * 3);
+				if (bPt) Pt[Kept] = Pt[k];
+			}
+			++Kept;
+		}
+		if (Moved > 0)
+		{
+			N = Kept;
+			M.SetNum(Kept * 16, EAllowShrinking::No);
+			Cc.SetNum(Kept * 3, EAllowShrinking::No);
+			if (bPt) Pt.SetNum(Kept, EAllowShrinking::No);
+		}
+	}
+	static const TArray<FTransform> None;
+	for (int32 V = 0; V < G->Num(); ++V) G->Put(V, GreaseT.IsValidIndex(V) ? GreaseT[V] : None);
+}
+
 int32 FS47Flora::TestDesertArc(const FVector& Eye, const FVector& Look, double Radius)
 {
 	AS47Web* W = Web.Get();
@@ -1425,6 +1613,8 @@ void FS47Flora::SyncVisibility()
 	if (bCreosoteOn && Cards)
 		for (const FLayerPart& Pa : Layers[CREOSOTE_KI].Parts)
 			if (UInstancedStaticMeshComponent* Pm = Pa.Mesh.Get()) if (Pm->IsVisible() != Cards->IsVisible()) Pm->SetVisibility(Cards->IsVisible());
+	// (MEGAPLANTS-20261123: the greasewood among them as well)
+	if (Grease.IsValid() && Cards) Grease->Show(Cards->IsVisible());
 }
 
 void FS47Flora::SetWind(const FVector2D& Dir)

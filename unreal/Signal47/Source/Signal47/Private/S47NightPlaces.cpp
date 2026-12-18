@@ -16,8 +16,13 @@
 #include "S47NightTiers.h"
 #include "S47Rhythm.h"
 #include "S47Script.h"
-#include "S47StoryDirector.h"
 #include "S47FieldRadio.h"
+#include "S47Gaze.h"
+#include "S47PhotoGaze.h" // PHOTO-GAZE-20261203
+#include "S47Glimpses.h"
+#include "S47Predecessor.h"
+#include "S47Seen.h"
+#include "S47Three.h"
 #include "S47Places.h"
 #include "S47LandPlaceFixes.h"
 #include "S47Walker.h"
@@ -42,6 +47,13 @@ namespace S47Hap
 }
 namespace S47NightPlacesLocal
 {
+ // GAZE-20261203: the gaze watcher's key for the place holding the ground, made once per place, not each frame
+ const FString& GazeKey(const FString& Id)
+ {
+  static FString Key,For;
+  if(For!=Id||Key.IsEmpty()){For=Id;Key=TEXT("place:")+Id;}
+  return Key;
+ }
  // How each that is heard is heard: the recording (and the one it alternates with), how loud, how fast, how muffled, every how many
  // seconds, in bursts of how many and how far apart, how high over its place, and the band of distance it starts and is heard in.
  struct FHear{const TCHAR* Sound;const TCHAR* SoundB;float Gain,Rate,RateB,Lp;double Every;int32 Burst;double Gap,Up,MinM,MaxM,StopM,Len;};
@@ -188,7 +200,6 @@ bool FS47Happenings::BeginPlace(const FString& Id,bool bForced,FString& Why)
  const FString Area=M->Web->Area();
  const double Hd=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;
  if(!bForced&&!(Hd>=19.5||Hd<5.5))return No(TEXT("not in the dark"));
- if(!PlaceMayRun(bForced,FS47StoryDirector::Of(M)!=nullptr))return No(TEXT("not on a Story night"));
  double Px=0,Pz=0;const bool bWhere=PlayerRoad(Px,Pz);
  const FS47EventPlace* P=nullptr;
  if(MissionHeld(Def->Place,F->Director?F->Director->MissionPlaces(FS47FreeformSession::NightOf(Clock)):TArray<FString>(),bForced))return No(TEXT("the planned mission holds its place tonight"));
@@ -213,8 +224,11 @@ bool FS47Happenings::BeginPlace(const FString& Id,bool bForced,FString& Why)
   if(!bOut&&!bForced)return No(TEXT("not out on foot"));
   const bool bTownPlace=Id==TEXT("school_swing")||Id==TEXT("bay_door");
   if(bTownPlace&&!bForced&&!(bWhere&&InTown(Area,Px,Pz)))return No(TEXT("not in Caliche"));
-  if(!Band(H->MinM,H->MaxM))return No(TEXT("not within earshot of its place, or too near it"));
-  if(!bForced&&NeedsStill(Id)&&!PlaceStill(WindMph))return No(TEXT("too windy tonight: it would be the wind"));
+  // M1 proof 22 Nov (s47.m1.HeardBand): only where it counts as heard (PlaceHeardAt, half its reach); further out it played unheard and came again
+  if(!Band(H->MinM,S47M1::HeardBand()?H->MaxM*.5:H->MaxM))return No(TEXT("not within earshot of its place, or too near it"));
+  const TCHAR* const SpineNow=SpineLeadOf(FS47FreeformSession::NightOf(Clock));
+  const bool bSpineWindmill=Id==TEXT("windmill_knock")&&SpineNow&&FCString::Strcmp(SpineNow,TEXT("windmill_knock"))==0;
+  if(!bForced&&!bSpineWindmill&&NeedsStill(Id)&&!PlaceStill(WindMph))return No(TEXT("too windy tonight: it would be the wind"));
   if(Id==TEXT("bay_door"))
   {
    if(!S47GasBayDoor::Built())return No(TEXT("the gas station is not in this scene"));
@@ -371,6 +385,34 @@ bool FS47Happenings::StepPlace(double Dt)
   Now.bSeen=true;Noticed(Now.Id,Away,TEXT("sight"));
   if(!Now.bForced&&M->Rhythm)M->Rhythm->Began(FName(*Now.Id));
  }
+ // PHOTO-GAZE-20261203 (S47PhotoGaze.h, s47.photo.GazeProof): a lit one stands for the camera (its light, its own parts passed), whatever
+ // the gaze log says; a frame with it in the lens's frame and a clear line is a seen one
+ if(Now.Stage<2&&S47PhotoGaze::On()&&M->Freeform)
+ {
+  const FVector PgAt[]={S47Three::ToUE(At+FVector(0,.1,0))};
+  TArray<UPrimitiveComponent*,TInlineAllocator<16>> PgOwn;
+  PropParts(Pp,PgOwn);
+  S47PhotoGaze::Stands(S47NightPlacesLocal::GazeKey(Now.Id),FS47FreeformSession::NightOf(Now.Clock),PgAt,(bFlare?750.:bGraves?480.:1350.)*100.,150.,PgOwn,false);
+ }
+ // GAZE-20261203 (S47Gaze.h, s47.gaze.Log): the shared gaze check measures it beside its own rule above (35 degrees to start, 22 to
+ // count as seen), which it does not change: seconds within 15 degrees with a clear, lit line, any moment within 35. Its line at EndPlace.
+ if(S47Gaze::LogOn()&&M->Night&&M->Player&&Now.Stage<2)
+ {
+  const FVector GazeAt=At+FVector(0,.1,0);
+  // Cheap first, on foot: the walker's own eye (no GlimpseIn, which builds its ground function each call); near the cone, or at the
+  // wheel (the cab's view), the night's camera and SeenLit's lit, clear line.
+  S47Gaze::FSight Sg;
+  const bool bCab=Driving();
+  if(!bCab){const FVector WalkEye=S47Three::ToThree(M->Player->EyeUE());Sg.OffDeg=S47Gaze::OffDeg(WalkEye,S47Three::ToThree(M->Player->ForwardUE()),GazeAt);Sg.Dist=FVector::Dist(WalkEye,GazeAt);}
+  if(bCab||(Sg.OffDeg>=0&&Sg.OffDeg<=S47Gaze::GlanceDeg+5.))
+  {
+   const FS47Cam GazeCam=M->Night->GlimpseIn(true).Cam;
+   Sg.OffDeg=S47Gaze::OffDeg(GazeCam.Pos,GazeCam.Forward,GazeAt);Sg.Dist=FVector::Dist(GazeCam.Pos,GazeAt);
+   Sg.bInCone=Sg.OffDeg>=0&&Sg.OffDeg<=S47Gaze::GlanceDeg;
+   Sg.bClear=Sg.bInCone&&SeenLit(GazeCam,GazeAt,bFlare?750.:bGraves?480.:1350.,S47Gaze::GlanceDeg,LitOwn,*Kind);
+  }
+  S47Gaze::Watch(GazeKey(Now.Id),TEXT("place"),Now.Title,FS47FreeformSession::NightOf(Now.Clock)).Tick(Dt,Sg);
+ }
  if(Now.Stage<2)
  {
   if(bFlare)
@@ -406,6 +448,7 @@ void FS47Happenings::KeepPlace(int32 Outcome)
 }
 void FS47Happenings::EndPlace(int32 Outcome)
 {
+ S47Gaze::Close(S47NightPlacesLocal::GazeKey(Now.Id)); // GAZE-20261203: its one gaze line (a lit one watched in StepPlace; nothing for the rest)
  KeepPlace(Outcome);
  // One nobody noticed did not happen for the night: its day is given back, so that it may still come while its window lasts (the
  // rhythm was never told it began).
@@ -444,7 +487,7 @@ void FS47Happenings::StepPlaceMarks()
  auto* F=M?M->Freeform.Get():nullptr;if(!F)return;
  const double Clock=F->Clock(),Hn=HourOfNight(Clock);
  // A word goes out only where it is heard at once (the CB in the seat, or Dale's walkie): otherwise it waits for another evening.
- const bool bEars=CanHearCb()||(M->FieldRadio.IsValid()&&M->FieldRadio->Owned());
+ const bool bEars=CanHearCb()||(M->FieldRadio.IsValid()&&M->FieldRadio->CarriedOrDesk(M)); // FELT-WEEK1-REST (5)
  for(FSite& S:Sites)
  {
   const bool bCairn=S.Kind==TEXT("cairnring"),bBirds=S.Kind==TEXT("deadbirds");
@@ -467,11 +510,11 @@ void FS47Happenings::StepPlaceMarks()
   }
   // Not found: whoever it belongs to says so on an evening after (19:30 to 01:00, any evening until it is said or the mark is gone), and
   // the place goes on the map as heard of, which points out there by day.
-  if(!S.bFound&&!S.bKnown&&bEars&&PlaceTalkNow(Hn,S.Night,F->Day())&&Now.Id.IsEmpty()&&Paced>=RumorTry&&!FS47StoryDirector::Of(M))
+  if(!S.bFound&&!S.bKnown&&bEars&&PlaceTalkNow(Hn,S.Night,F->Day())&&Now.Id.IsEmpty()&&Paced>=RumorTry)
   {
    RumorTry=Paced+40;S.bKnown=true;
    const FString Named=Spoken(S.Title);
-   Tip({PlaceWord(Id,Named,false)},TEXT("old"),PlaceWord(Id,Named,true));
+   Tip({PlaceWord(Id,Named,false)},TEXT("old"),PlaceWord(Id,Named,true),nullptr,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,*Id,S.Place,true,S.X,S.Z))); // DALEHINT-20261117
    if(F->Places)F->Places->Hear(S.Place);
    UE_LOG(LogS47NightPlaces,Display,TEXT("S47: night place %s at %s: talked of on an evening after"),*Id,*S.Title);
    M->RequestAutosave();
@@ -485,8 +528,8 @@ void FS47Happenings::StepPlaceWords()
 {
  using namespace S47NightPlacesLocal;
  auto* F=M?M->Freeform.Get():nullptr;
- if(!F||!F->RulesLive()||F->InTutorial()||!Now.Id.IsEmpty()||Paced<RumorTry||FS47StoryDirector::Of(M))return;
- if(!(CanHearCb()||(M->FieldRadio.IsValid()&&M->FieldRadio->Owned())))return;
+ if(!F||!F->RulesLive()||F->InTutorial()||!Now.Id.IsEmpty()||Paced<RumorTry)return;
+ if(!(CanHearCb()||(M->FieldRadio.IsValid()&&M->FieldRadio->CarriedOrDesk(M))))return; // FELT-WEEK1-REST (5)
  const double Clock=F->Clock(),Hn=HourOfNight(Clock);
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  double Px=0,Pz=0;const bool bWhere=PlayerRoad(Px,Pz);
@@ -495,14 +538,14 @@ void FS47Happenings::StepPlaceWords()
   if(D.Shape!=EPlaceShape::Heard||FString(D.Id)==TEXT("bay_door"))continue;
   const FString Id=D.Id;
   const double* From=Plan.Find(Id);
-  if(!From||Hn<*From||Hn>=*From+DrawWindow||LastDays.FindRef(Id)==F->Day()||PlaceWordNight.FindRef(Id)==Night)continue;
+  if(!From||Hn<*From||Hn>=*From+DrawWindow()||LastDays.FindRef(Id)==F->Day()||PlaceWordNight.FindRef(Id)==Night)continue;
   const FHear* H=HearOf(Id);const FS47EventPlace* P=F->EventPlaces?F->EventPlaces->Find(D.Place):nullptr;
   if(!H||!P)continue;
   const double Away=bWhere?FVector2D::Distance(FVector2D(P->X,P->Z),FVector2D(Px,Pz)):1e9;
   if(Away<=H->MaxM)continue; // near enough to hear it for himself
   if(NeedsStill(Id)&&!PlaceStill(S47Weather::Now(F->Seed(),int32(FMath::FloorToDouble(Clock/86400.))+1,FMath::Fmod(Clock,86400.)).Mph))continue;
   PlaceWordNight.Add(Id,Night);RumorTry=Paced+40;
-  Tip({PlaceWord(Id,FString(),false)},TEXT("man"),PlaceWord(Id,FString(),true));
+  Tip({PlaceWord(Id,FString(),false)},TEXT("man"),PlaceWord(Id,FString(),true),nullptr,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,*Id,P->Id))); // DALEHINT-20261117
   if(F->Places)F->Places->Hear(P->Id);
   UE_LOG(LogS47NightPlaces,Display,TEXT("S47: night place %s told of on the air, the player %.0f m off"),*Id,Away);
   return;
@@ -576,8 +619,8 @@ bool FS47Happenings::PlaceSelfTest(TArray<FString>& Lines)
   Check(bRows,TEXT("each is in director.json under the night system in its tier (hints; the mine and the cairn from midnight; the birds from two), in the week the table says, drawn inside its tier's hours ")+Why);
   Check(bWeeks,TEXT("none comes before its first night (the windmill alone in the first week, nothing dangerous in it)"));
   Check(bDrawn&&bInHours,TEXT("over 200 games each is drawn on eligible nights by the planner's own dice, and may start at the hour it is drawn for ")+Why);
-  Check(!MayAt(TEXT("mine_knock"),8,23.5)&&MayAt(TEXT("mine_knock"),8,25.)&&!MayAt(TEXT("trough_birds"),12,25.5)&&MayAt(TEXT("trough_birds"),12,26.5)&&!MayAt(TEXT("school_swing"),5,26.),
-   TEXT("the knocking in the mine is not before midnight, the birds not before two, the swings not after their evening"));
+  Check(!MayAt(TEXT("mine_knock"),8,23.5)&&MayAt(TEXT("mine_knock"),8,25.)&&!MayAt(TEXT("trough_birds"),12,25.5)&&MayAt(TEXT("trough_birds"),12,26.5)&&!MayAt(TEXT("school_swing"),5,27.5)&&MayAt(TEXT("school_swing"),5,26.),
+   TEXT("the knocking in the mine is not before midnight, the birds not before two, the swings not after three"));
  }
  // The words: each record, deed and word of the rancher keeps to Freeform's limits, names nothing, and concludes nothing.
  {
@@ -613,8 +656,6 @@ bool FS47Happenings::PlaceSelfTest(TArray<FString>& Lines)
   const FHear* Bay=HearOf(TEXT("bay_door"));const FHear* Mill=HearOf(TEXT("windmill_knock"));
   Check(Bay&&Mill&&PlaceHeardAt(140,Bay->MaxM)&&!PlaceHeardAt(141,Bay->MaxM)&&!PlaceHeardAt(308,Bay->MaxM)&&PlaceHeardAt(160,Mill->MaxM)&&!PlaceHeardAt(200,Mill->MaxM)&&!PlaceHeardAt(-1,Mill->MaxM)&&CairnHeardM<=400,
    TEXT("review 2: a sound counts as heard within half its reach, the cairn's stones within 400 m"));
-  // 3. No Story night but F10's.
-  Check(!PlaceMayRun(false,true)&&PlaceMayRun(true,true)&&PlaceMayRun(false,false),TEXT("review 3: none of them on a Story night, except from F10"));
   // 4. Every record that says there was no wind is gated on a still night, below 5 mph.
   bool bStill=PlaceStill(4.9)&&!PlaceStill(5.)&&!PlaceStill(11.9);
   for(const FPlaceDef& D:PlaceDefs())for(int32 Out=0;Out<=1;++Out)if(PlaceRecord(D.Id,TEXT("22:10"),Out,TEXT("the place")).Contains(TEXT(" wind.")))bStill&=NeedsStill(D.Id);

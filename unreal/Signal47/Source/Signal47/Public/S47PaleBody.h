@@ -24,6 +24,8 @@ struct FS47PaleBody
  // For a body with clips: what Apply plays over its standing and walking, and what it stands in. Num: its own.
  ES47Clip Act = ES47Clip::Num, Stand = ES47Clip::Num;
  bool bBuilt = false, bFailed = false, bCollide = true;
+ // PLAY-1126-14: an INVASION figure's body (S47DevWaves sets it): its clip choice may follow s47.invasion.Anim2; never set elsewhere
+ bool bInvasion = false;
  static constexpr int32 JointCount = 10;
  double JointPose[JointCount] = {};
  int32 JointTick[JointCount] = {};
@@ -36,4 +38,12 @@ struct FS47PaleBody
  void ApplyCrab(bool bShow, const FVector& Feet, double BodyYaw, double HeadYaw, double Clock, double Fold, bool bRun);
  bool Owns(const class UPrimitiveComponent* C) const;
  bool Rendered() const;
+ // LIGHT-ROOMS-20261203 (s47.alien.ShadowFirst, S47NightLights.h): coming toward the player out of view, the skinned body's shadow is cast
+ // by a shadow-only twin on its own pose (a follower of its bones) a step ahead of it, and the body casts none meanwhile; in view, going
+ // away or standing still, the body casts its own as before. Called at the end of Apply and ApplyCrab.
+ TWeakObjectPtr<class USkeletalMeshComponent> LeadSkin;
+ FVector LeadPrevFeet = FVector::ZeroVector, LeadVel = FVector::ZeroVector;
+ double LeadPrevAt = -1, LeadNow = 0;
+ bool bLeadTried = false, bLeadShadowOff = false;
+ void UpdateLead(bool bShow, const FVector& Feet);
 };

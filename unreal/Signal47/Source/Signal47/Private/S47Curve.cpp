@@ -123,8 +123,8 @@ void FS47NightCurve::Update(double Dt, const FS47CurveIn& S)
 	PullKind = bLong ? TEXT("long") : TEXT("scare");
 	if (!IsChapter(S.Chapter)) { if (Phase != TEXT("off")) Stop(); return; }
 	if (Phase == TEXT("off")) Begin();
-	const double Start = S.bEveningTimeline ? 16 * 60 : NIGHT0;
-	const double Now = S.bEveningTimeline ? S47Timeline::Night(S.Clock) : S47Timeline::Day(S.Clock);
+	const double Start = NIGHT0;
+	const double Now = S47Timeline::Day(S.Clock);
 	Strength = Clamp01((Now - Start) / (NIGHT1 - Start));
 	ReadLog(S.Clock);
 	if (S.bHeld) return;

@@ -1,4 +1,6 @@
 #include "S47Attention.h"
+#include "S47AlienAgenda.h"
+#include "S47Audio.h"
 #include "S47AlienKinds.h"
 #include "S47DevEvents.h"
 #include "S47DoorLoop.h"
@@ -10,24 +12,37 @@
 #include "S47FieldRadio.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
+#include "S47LoopLedger.h"
 #include "S47FreeformDirector.h"
 #include "S47FreeformWorld.h"
 #include "S47Main.h"
+#include "S47Flow.h"
+#include "S47TextFix.h"
 #include "S47Night.h"
 #include "S47NightRhythm.h"
 #include "S47NightTiers.h"
 #include "S47Omen.h"
+#include "S47OpenLand.h"
+#include "S47OutsideLight.h"
 #include "S47Rhythm.h"
 #include "S47SaroSave.h"
 #include "S47ScriptPlayer.h"
 #include "S47Seen.h"
 #include "S47SkyVisitors.h"
-#include "S47StoryDirector.h"
 #include "S47Taken.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47WeekCurve.h"
+#include "S47Hive.h"
+#include "S47SpineWeek1.h"
+#include "S47Happenings.h"
+#include "S47Rumble.h"
+#include "S47Script.h"
+#include "S47Stress.h"
+#include "S47DreadBlink.h"
+#include "Misc/ScopeExit.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Attention,Log,All);
 
@@ -35,6 +50,19 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Attention,Log,All);
 
 namespace S47AttentionLocal
 {
+ const TCHAR* const OutThere=TEXT("out there"); // FELT-0212: a deed far from any place on the list
+ // FELT-0212 (s47.hive.PlaceMemory; six-map F): going back into fresh marks counts across nights at a place of the land the player has
+ // been at on earlier nights: Times (tonight's) and one more for each earlier night past the first, at most two more. 0: tonight's alone.
+ int32 ReturnTimes(int32 Times,int32 PriorNights,bool bOn){return Times+(bOn?FMath::Clamp(PriorNights-1,0,2):0);}
+ int32 PriorNightsAt(const FS47FreeformSession* F,const FString& Area,const FVector& At,int32 Night)
+ {
+  if(!F||!F->EventPlaces||!S47Hive::PlaceMemoryOn())return 0;
+  double Rx=0,Rz=0;
+  if(!S47OpenLand::RoadOf(Area,At.X,At.Z,Rx,Rz))return 0;
+  const FS47EventPlace* P=F->EventPlaces->NearestTo(FVector2D(Rx,Rz),80.);
+  return P&&P->Region==TEXT("land")?S47Hive::PlaceNightsBefore(P->Id,Night):0;
+ }
+ int32 LiveNight=0; // HORROR-MORE-20261130: the night FS47Attention::Step last ran on (LiveLift)
  const TCHAR* const SabNames[]={TEXT("none"),TEXT("relay"),TEXT("mains"),TEXT("lamp"),TEXT("truck")};
  const TCHAR* const HintRule=TEXT("attention_hint_dale");
  const TCHAR* const HintNeutral=TEXT("attention_hint_dale_neutral"); // N1110 (pace, critic 2): the day-3 hint, with no lights named
@@ -63,7 +91,33 @@ namespace S47AttentionLocal
 // ---------- the rule ----------
 
 int32 FS47Attention::TierOf(double Score){return Score>=VisitAt?3:Score>=SabotageAt?2:Score>=WarnAt?1:0;}
-double FS47Attention::Fall(double Score,double GameSeconds){return FMath::Clamp(Score-FallPerDay*FMath::Max(0.,GameSeconds)/86400.,0.,Top);}
+int32 FS47Attention::TierAt(double Score,int32 Night){return TierOf(Score-S47WeekCurve::HorrorLift(Night));}
+double FS47Attention::LiveLift(){return S47WeekCurve::HorrorLift(S47AttentionLocal::LiveNight);}
+int32 FS47Attention::Tier() const{return TierAt(Value,FallNight);}
+double FS47Attention::Fall(double Score,double GameSeconds){return Fall(Score,GameSeconds,FallPerDay);}
+double FS47Attention::Fall(double Score,double GameSeconds,double PerDay){return FMath::Clamp(Score-FMath::Max(0.,PerDay)*FMath::Max(0.,GameSeconds)/86400.,0.,Top);}
+double FS47Attention::FallPerDayOn(int32 Night){return S47WeekCurve::AttentionFallPerDay(Night,FallPerDay);}
+double FS47Attention::FloorOn(int32 Night){return S47WeekCurve::AttentionFloor(Night);}
+void FS47Attention::FallBy(double GameSeconds)
+{
+ const double PerDay=FallPerDayOn(FallNight);
+ Value=Fall(Value,GameSeconds,PerDay);for(double& K:Kinds)K=Fall(K,GameSeconds,PerDay);CapKinds();
+ for(auto It=EarnedBy.CreateIterator();It;++It){It.Value()=FMath::Min(Fall(It.Value(),GameSeconds,PerDay),Value);if(It.Value()<=0)It.RemoveCurrent();} // FELT-0212
+}
+// LOOP-ATTN-20261124: the night starts from the week's floor, and the number does not fall under it while the rules run (the one
+// number: the kinds keep their own, so who comes and whether meaning harm is still the player's doing). Nothing in week 1.
+void FS47Attention::StepFloor(int32 Night)
+{
+ const double Floor=FloorOn(Night);
+ if(!(Floor>Value))return;
+ const double Was=Value;
+ Value=FMath::Min(Floor,Top);
+ if(FloorNight!=Night)
+ {
+  FloorNight=Night;
+  UE_LOG(LogS47Attention,Display,TEXT("S47: attention: the week's floor %.0f (night %d, week %d, s47.loop.WeekAttention), was %.1f"),Value,Night,S47NightTiers::WeekOf(Night),Was);
+ }
+}
 double FS47Attention::StareGain(double HeldFor,double Dt,bool bCamera)
 {
  const double Grace=bCamera?CameraGrace:StareGrace;
@@ -89,6 +143,17 @@ double FS47Attention::AfterVisit(EOutcome O,bool bTaken,double Score)
  if(O==EOutcome::Gone)return FMath::Clamp(Score-15,0.,Top);
  if(O==EOutcome::Held)return FMath::Min(Score,40.);
  return FMath::Min(Score,bTaken?15.:45.);
+}
+// FELT-0212: see S47Attention.h.
+bool FS47Attention::FeltOn(){return true;}
+int32 FS47Attention::FeltStep(double SiteGain){return !FMath::IsFinite(SiteGain)?0:SiteGain>=FeltAt3?3:SiteGain>=FeltAt2?2:SiteGain>=FeltAt1?1:0;}
+int32 FS47Attention::FeltStepScaled(double SiteGain,double AtScale){return FMath::IsFinite(AtScale)&&AtScale>0?FeltStep(SiteGain/AtScale):FeltStep(SiteGain);}
+FString FS47Attention::FollowedLine(const FString& Place){return FString::Printf(TEXT("It followed me back from %s."),Place.IsEmpty()?S47AttentionLocal::OutThere:*Place);}
+FString FS47Attention::TieBackPlace(const TMap<FString,double>& By)
+{
+ FString Best;double Most=TieBackMin-1e-9;
+ for(const auto& Kv:By)if(Kv.Value>Most||(Kv.Value==Most&&!Best.IsEmpty()&&Kv.Key<Best)){Most=Kv.Value;Best=Kv.Key;}
+ return Best;
 }
 const TCHAR* FS47Attention::SabName(ESab K){return S47AttentionLocal::SabNames[FMath::Clamp(int32(K),0,4)];}
 FS47Attention::ESab FS47Attention::SabFrom(const FString& Name)
@@ -129,6 +194,10 @@ FS47Attention::EKind FS47Attention::KindOfDossier(int32 DossierKind)
  case S47Dossier::EKind::Low:return EKind::Low;
  case S47Dossier::EKind::Tall:return EKind::Tall;
  case S47Dossier::EKind::Silver:case S47Dossier::EKind::Shining:return EKind::Lights;
+ // SCEN-DOSSIER-JN-20261122: the five after the month count where their photographs counted before they had kinds of their own (the
+ // small ones' group, the tall figure's), and where their scenarios put their own deeds (FS47Haulroad's Mind: the small ones)
+ case S47Dossier::EKind::Visor:case S47Dossier::EKind::Claws:case S47Dossier::EKind::Siege:case S47Dossier::EKind::Haul:return EKind::Small;
+ case S47Dossier::EKind::RedMist:return EKind::Tall;
  default:return EKind::Num;
  }
 }
@@ -200,13 +269,17 @@ FS47Attention::ESab FS47Attention::PickSabFor(EKind Lead,bool bAtSaro,int32 Seed
 
 void FS47Attention::Begin(const S47J::FObj& Saved)
 {
- Value=FMath::Clamp(S47J::Num(Saved,TEXT("score")),0.,Top);LastClock=-1;
+ Value=FMath::Clamp(S47J::Num(Saved,TEXT("score")),0.,Top);LastClock=-1;HoldUntil=-1;HoldFloor=0;HoldKind=EKind::Num; // (SCEN-CE5-20261121)
  WarnNight=S47J::Int(Saved,TEXT("warnNight"));WarnCount=S47J::Int(Saved,TEXT("warns"));
  SabNight=S47J::Int(Saved,TEXT("sabNight"));SabCount=S47J::Int(Saved,TEXT("sabs"));Sab=SabFrom(S47J::Str(Saved,TEXT("sab")));LastSab=SabFrom(S47J::Str(Saved,TEXT("lastSab")));
+ Spine16=FMath::Clamp(S47J::Int(Saved,TEXT("spine16")),0,2); // TOM-1127-22 (optional)
  VisitNight=S47J::Int(Saved,TEXT("visitNight"));VisitCount=S47J::Int(Saved,TEXT("visits"));
+ bLookedFull=S47J::Bool(Saved,TEXT("lookedBack"));LookedWeek=S47J::Int(Saved,TEXT("lookedBackWeek"));FallNight=FloorNight=0; // LOOP-ATTN-20261124 (optional)
  // ATTENTION-KINDS-20261114: optional; an older save's are nothing.
  {const S47J::FObj Kn=S47J::Obj(Saved,TEXT("kinds"));for(int32 I=0;I<KindN;++I)Kinds[I]=FMath::Clamp(S47J::Num(Kn,S47AttentionLocal::KindNames[I]),0.,Top);CapKinds();}
  bScary=false;VisitLead=EKind::Num;SignsDone=0;
+ if(Shafts)Shafts->Hide();
+ ShaftT=-1;ShaftLiftT=-1;ShaftAir=0;bShaftTried=false; // T16-14
  Tracked.Reset();Claims.Reset();
  for(const FString& Id:S47J::Strs(Saved,TEXT("tracked")))Tracked.Add(Id);
  for(const FString& Id:S47J::Strs(Saved,TEXT("claims")))Claims.Add(Id);
@@ -215,30 +288,53 @@ void FS47Attention::Begin(const S47J::FObj& Saved)
  MarkNight=FeederNight=GenNight=0;GenFor=0;
  bDev=bTruckArmed=false;WarnWait=SabWait=VisitWait=StareFor=VisitT=0;ChaseDist=-1;SpareIn=-1;LearnNight=0;TellNight=0;bHintSaid=false;Visit=EVisit::None;Who=0;TakenBefore=0;
  Returns.Reset();NearMarks.Reset();ReturnNight=0;
+ // FELT-0212 (optional; an older save has none)
+ EarnedBy.Reset();SitePlace.Reset();SiteGain=SiteTellWait=SiteAsk=0;SiteStep=SiteNight=TiedNight=0;bOnSiteDeed=false;TieLine.Reset();TieIn=-1;
+ SitePlan=S47Felt::FPlan();HushStepIn=-1;FeltSaid.Reset(); // HORROR-LADDER-20261202 (optional "feltSaid")
+ for(const FString& Said:S47J::Strs(Saved,TEXT("feltSaid")))if(!Said.IsEmpty())FeltSaid.Add(Said);
+ {const S47J::FObj Er=S47J::Obj(Saved,TEXT("earned"));if(Er.IsValid())for(const auto& Kv:Er->Values){const FString Name(Kv.Key);const double P=FMath::Clamp(S47J::Num(Er,*Name),0.,Top);if(P>0)EarnedBy.Add(Name,P);}}
 }
 
 void FS47Attention::Stop()
 {
  // A visit under way is not kept: its sky cut and its light are the session's and FS47Taken's, which stop with it.
  Visit=EVisit::None;VisitT=0;bTruckArmed=false;SpareIn=-1;bScary=false;SignsDone=0;
+ // (T16-14: the held visit's look in at the windows, and what it holds of the renderer, given back)
+ if(Shafts){Shafts->Stop();Shafts.Reset();}
+ ShaftT=-1;ShaftLiftT=-1;ShaftAir=0;bShaftTried=false;
 }
 
 S47J::FObj FS47Attention::Save() const
 {
  const S47J::FObj O=S47J::New();
- if(Value<=0&&WarnCount==0&&SabCount==0&&VisitCount==0&&Sab==ESab::None)return O;
+ if(Value<=0&&WarnCount==0&&SabCount==0&&VisitCount==0&&Sab==ESab::None&&!bLookedFull&&LookedWeek==0)
+ {
+  // HORROR-LADDER-20261202: the teaching lines said are kept even with nothing else to keep
+  if(FeltSaid.Num()){TArray<FString> Fs=FeltSaid.Array();Fs.Sort();S47J::Set(O,TEXT("feltSaid"),Fs);}
+  return O;
+ }
  S47J::Set(O,TEXT("score"),FMath::RoundToDouble(Value*100.)/100.);
  if(WarnCount){S47J::Set(O,TEXT("warnNight"),WarnNight);S47J::Set(O,TEXT("warns"),WarnCount);}
  if(SabCount){S47J::Set(O,TEXT("sabNight"),SabNight);S47J::Set(O,TEXT("sabs"),SabCount);}
+ if(Spine16>0)S47J::Set(O,TEXT("spine16"),Spine16); // TOM-1127-22
  if(LastSab!=ESab::None)S47J::Set(O,TEXT("lastSab"),SabName(LastSab));
  if(Sab!=ESab::None&&Sab!=ESab::Truck)S47J::Set(O,TEXT("sab"),SabName(Sab)); // the truck's is not saved (S47World's bKeyStall is not)
  if(VisitCount){S47J::Set(O,TEXT("visitNight"),VisitNight);S47J::Set(O,TEXT("visits"),VisitCount);}
+ if(bLookedFull)S47J::Set(O,TEXT("lookedBack"),true); // LOOP-ATTN-20261124
+ if(LookedWeek>0)S47J::Set(O,TEXT("lookedBackWeek"),LookedWeek);
  {
   // ATTENTION-KINDS-20261114: only the kinds that have any.
   const S47J::FObj Kn=S47J::New();
   for(int32 I=0;I<KindN;++I)if(Kinds[I]>0)S47J::Set(Kn,S47AttentionLocal::KindNames[I],FMath::RoundToDouble(Kinds[I]*100.)/100.);
   if(Kn->Values.Num())S47J::Set(O,TEXT("kinds"),Kn);
  }
+ if(EarnedBy.Num()) // FELT-0212
+ {
+  const S47J::FObj Er=S47J::New();
+  for(const auto& Kv:EarnedBy)if(Kv.Value>0)S47J::Set(Er,*Kv.Key,FMath::RoundToDouble(Kv.Value*100.)/100.);
+  if(Er->Values.Num())S47J::Set(O,TEXT("earned"),Er);
+ }
+ if(FeltSaid.Num()){TArray<FString> Fs=FeltSaid.Array();Fs.Sort();S47J::Set(O,TEXT("feltSaid"),Fs);} // HORROR-LADDER-20261202
  TArray<FString> T=Tracked.Array();T.Sort();if(T.Num())S47J::Set(O,TEXT("tracked"),T);
  TArray<FString> C=Claims.Array();C.Sort();if(C.Num())S47J::Set(O,TEXT("claims"),C);
  return O;
@@ -258,17 +354,20 @@ bool FS47Attention::AtSaro() const
 void FS47Attention::Add(double Points,const TCHAR* Why,EKind Kind)
 {
  if(!(Points>0))return;
- const int32 Was=TierOf(Value);
+ S47Hive::NoteDeed(Why,Points); // HIVE-20261125: what the player does, for the hive's memory (nothing with s47.alien.Hive 0)
+ const int32 Was=TierAt(Value,FallNight);
  Value=FMath::Clamp(Value+Points,0.,Top);
  if(Kind<EKind::Num)Kinds[int32(Kind)]=FMath::Clamp(Kinds[int32(Kind)]+Points,0.,Value); // ATTENTION-KINDS-20261114
- if(Points>=1||TierOf(Value)!=Was)UE_LOG(LogS47Attention,Display,TEXT("S47: attention +%.1f (%s%s%s), now %.1f"),Points,Why,Kind<EKind::Num?TEXT("; "):TEXT(""),KindName(Kind),Value);
+ // FELT-0212: the player's own deed out there counts for where they are, to be felt there and named later
+ if(bOnSiteDeed&&FeltOn()){SiteGain+=Points;double& E=EarnedBy.FindOrAdd(SitePlace.IsEmpty()?FString(S47AttentionLocal::OutThere):SitePlace);E=FMath::Min(E+Points,Value);}
+ if(Points>=1||TierAt(Value,FallNight)!=Was)UE_LOG(LogS47Attention,Display,TEXT("S47: attention +%.1f (%s%s%s), now %.1f"),Points,Why,Kind<EKind::Num?TEXT("; "):TEXT(""),KindName(Kind),Value);
 }
 
 FString FS47Attention::Status() const
 {
  static const TCHAR* const Tiers[]={TEXT("calm"),TEXT("warnings"),TEXT("sabotage"),TEXT("a visit")};
  const EKind L=Lead();
- return FString::Printf(TEXT("attention %.0f (%s); small %.0f, low %.0f, tall %.0f, lights %.0f (%s leads); sabotage now: %s; %s%s; warned %d, sabotaged %d, visits %d"),Value,Tiers[TierOf(Value)],
+ return FString::Printf(TEXT("attention %.0f (%s); small %.0f, low %.0f, tall %.0f, lights %.0f (%s leads); sabotage now: %s; %s%s; warned %d, sabotaged %d, visits %d"),Value,Tiers[TierAt(Value,FallNight)],
   Kinds[0],Kinds[1],Kinds[2],Kinds[3],L<EKind::Num?KindName(L):TEXT("nobody"),SabName(Sab),
   Visit==EVisit::None?TEXT("no visit under way"):Visit==EVisit::Coming?TEXT("a visit coming"):TEXT("the light is looking"),Visit!=EVisit::None&&bScary?TEXT(" (meaning harm)"):TEXT(""),WarnCount,SabCount,VisitCount);
 }
@@ -281,21 +380,41 @@ void FS47Attention::TakeBaseline()
  if(F->Director)for(const auto& C:F->Director->PhotoClaims())Claims.Add(C.Id);
 }
 
+void FS47Attention::Hold(double Floor,EKind Kind,double UntilClock)
+{
+ HoldUntil=FMath::Max(HoldUntil,UntilClock);HoldFloor=FMath::Clamp(Floor,0.,Top);HoldKind=Kind;
+ ApplyHold();
+}
+void FS47Attention::ApplyHold()
+{
+ Value=FMath::Max(Value,HoldFloor);
+ if(HoldKind<EKind::Num)Kinds[int32(HoldKind)]=FMath::Max(Kinds[int32(HoldKind)],HoldFloor);
+ CapKinds();
+}
 void FS47Attention::Step(double Dt)
 {
  FS47FreeformSession* F=S47AttentionLocal::Session(M);
  if(!F||!F->Active()||!FMath::IsFinite(Dt)||Dt<=0)return;
  if(!bLinesAdded)AddDevLines();
+ StepShafts(Dt); // T16-14: the held visit's light, and its lift after the visit is over
  // It falls by the game's clock: a rest or a wait falls it as much as the hours it skips.
  const double Clock=F->Clock();
- if(LastClock>=0&&Clock>LastClock)FallBy(Clock-LastClock);
+ FallNight=FS47FreeformSession::NightOf(Clock); // LOOP-ATTN-20261124: the fall at this night's week's rate
+ // SCEN-CE5-20261121: an exposed night: nothing falls until its end (a rest across it falls only what is after it).
+ if(LastClock>=0&&Clock>LastClock){const double From=FMath::Max(LastClock,HoldUntil);if(Clock>From)FallBy(Clock-From);}
  LastClock=Clock;
+ if(Clock<HoldUntil)ApplyHold();
  if(!Live())return;
  if(!bBaseline){bBaseline=true;TakeBaseline();}
  const double Hour=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;
  const int32 Night=FS47FreeformSession::NightOf(Clock),Day=F->Day();
- if(Visit!=EVisit::None){StepVisit(Dt);return;}
+ S47AttentionLocal::LiveNight=Night; // HORROR-MORE-20261130 (LiveLift)
+ StepFloor(Night); // LOOP-ATTN-20261124
+ // FELT-0212: the place the cost was earned at, named a few seconds after the cost's own first beat
+ if(TieIn>=0&&(TieIn-=Dt)<0){TieIn=-1;if(M->UI&&!TieLine.IsEmpty())M->UI->Thought(TieLine,5.f,true);TieLine.Reset();}
+ if(Visit!=EVisit::None){HushStepIn=-1;StepVisit(Dt);return;} // HORROR-LADDER-20261202: a hush's pending step is dropped while a visit runs
  Gains(Dt);
+ StepFelt(Dt,Night,Hour);
  StepSabotage(Dt,Hour,Night,Day);
  StepWarn(Dt,Hour,Night);
  StepTell(Hour,Night);
@@ -324,12 +443,15 @@ void FS47Attention::Gains(double Dt)
   Add(TrackRecorded+(bAgain?TrackAgain:0.),bAgain?TEXT("the same strange source recorded again"):TEXT("a strange source recorded"),CardKind(J));
  }
  if(const FS47FreeformSession::FJob* Now=F->CurrentJob())if(Now->bAnomaly&&Now->Stage==FS47FreeformSession::EJobStage::Integrating&&F->HasPowerForReactiveLight())Add(TrackPerSec*Dt,TEXT("the array held on it"),CardKind(*Now));
+ ON_SCOPE_EXIT{bOnSiteDeed=false;}; // FELT-0212
+ bOnSiteDeed=!AtSaro()&&!(M->World&&M->World->bDriving); // (a photograph taken out there is a deed done there)
  if(F->Director)for(const auto& C:F->Director->PhotoClaims())if(!Claims.Contains(C.Id))
  {
   Claims.Add(C.Id);
   S47Dossier::EKind DK=S47Dossier::EKind::None;int32 DN=0;
   Add(PhotoGain(C.Quality),TEXT("a photograph of it"),S47Dossier::ClaimKind(C.Id,DK,DN)?KindOfDossier(int32(DK)):EKind::Num);
  }
+ bOnSiteDeed=false; // (the generator is not a deed done out there)
  // POWER-CHOICE-20261112: the standby generator is loud. Run in the dark hours it is heard out there, wherever the player is; said once a night at SARO.
  if(F->Field&&F->Field->GeneratorRunning()&&WarnHours(FMath::Fmod(FMath::Max(0.,F->Clock()),86400.)/3600.))
  {
@@ -346,6 +468,7 @@ void FS47Attention::Gains(double Dt)
  // Out there, on foot: what the player does about what is near (FS47Omen's sources, the same the gear reads).
  if(!M->Player||!M->Omen||(M->World&&M->World->bDriving)){StareFor=0;ChaseDist=-1;return;}
  const FS47Cam Cam=FS47Cam::Of(M->Player.Get());
+ bOnSiteDeed=!AtSaro(); // FELT-0212: from here on, the player's own deeds out there
  const bool bCamera=M->FieldCamera&&M->FieldCamera->bHave&&M->FieldCamera->bRaised;
  const FS47Flashlight* L=Lamp(M);
  const bool bLampOn=L&&L->bHave&&L->bOn&&!L->Dead();
@@ -365,11 +488,11 @@ void FS47Attention::Gains(double Dt)
   const double Dist=FVector::Dist(Feet,S.At);
   if(S.bResidual)
   {
-   const FString Key=FString::Printf(TEXT("%s@%d,%d"),*Area,FMath::RoundToInt(S.At.X/10.),FMath::RoundToInt(S.At.Z/10.));
+   const FString Key=FString::Printf(TEXT("%s@%d,%d"),*Area,FMath::RoundToInt32(S.At.X/10.),FMath::RoundToInt32(S.At.Z/10.));
    if(Dist<=MarksIn||(Dist<=MarksOut&&NearMarks.Contains(Key)))
    {
     NearNow.Add(Key);
-    if(!NearMarks.Contains(Key)){int32& Times=Returns.FindOrAdd(Key);++Times;Add(ReturnGain(Times),TEXT("back in the same fresh marks"),KindOfSource(S.Id,SiteWho));}
+    if(!NearMarks.Contains(Key)){int32& Times=Returns.FindOrAdd(Key);++Times;Add(ReturnGain(S47AttentionLocal::ReturnTimes(Times,S47AttentionLocal::PriorNightsAt(F,Area,S.At,Night),S47Hive::PlaceMemoryOn())),TEXT("back in the same fresh marks"),KindOfSource(S.Id,SiteWho));} // FELT-0212: across nights
    }
    continue;
   }
@@ -417,9 +540,69 @@ bool FS47Attention::Play(const FString& Id) const
  return bPlayed;
 }
 
+// LOOP-LEDGER-20261120 (s47.loop.Ledger): the warning louder and plainer, on top of its own script: a burst of static, the lamp and the
+// gear flickering as near a sign (FS47Omen, as the first long look's answer is), and the notebook pencils "they looked back" with what a
+// hot frame pays from now on (S47LoopLedger::HotFrame: the same number as this warning).
+// LOOP-ATTN-20261124 (s47.loop.LookedBackOnce): the full line once a game, from night 2 (was once a night, and came as new on ten
+// nights); a later night's warning has the burst and the flicker, and at most one short line a week (S47LoopLedger::LookedBackSay).
+void FS47Attention::LoudWarn(int32 Night)
+{
+ FS47FreeformSession* F=M?M->Freeform.Get():nullptr;
+ if(!F)return;
+ if(IsValid(M->Audio))
+ {
+  const FString Burst=M->Audio->Or(TEXT("radio_crackle_short"),TEXT("click"));
+  FS47Sound First;First.Gain=.55f;M->Audio->Sfx(Burst,First);
+  FS47Sound Again;Again.Gain=.4f;Again.Rate=.85f;Again.When=.35f;M->Audio->Sfx(Burst,Again);
+ }
+ if(M->Omen&&M->Player)
+ {
+  FS47OmenSource Src;Src.Id=TEXT("script:attention_warn_loud"); // "script:" is skipped by the gains: not a source to stare at
+  Src.At=FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);Src.Severity=.3;Src.Reach=FS47Omen::ReachFor(Src.Severity);
+  M->Omen->Post(Src,2.5);
+ }
+ if(FS47Flashlight* L=S47AttentionLocal::Lamp(M);L&&L->bHave&&L->bOn)L->FlickerOut(.5);
+ const bool bOnce=S47LoopLedger::LookedBackOnce();
+ if(!bOnce)
+ {
+  const FString Key=FString::Printf(TEXT("attention-looked-back-%d"),Night);
+  if(F->HasFinding(Key))return;
+  F->RecordEvidence(Key,S47LoopLedger::LookedBackLine());
+  if(M->UI)M->UI->Toast(S47LoopLedger::LookedBackToast(),6);
+  return;
+ }
+ // An older save said it once a night under the night's key: said, in the week of the last of them.
+ if(!bLookedFull)
+ {
+  if(F->HasFinding(S47LoopLedger::LookedBackKey()))bLookedFull=true;
+  for(const FString& Id:F->FindingIdsFrom(0))if(const int32 Old=S47LoopLedger::LookedBackOldNight(Id)){bLookedFull=true;LookedWeek=FMath::Max(LookedWeek,S47NightTiers::WeekOf(Old));}
+ }
+ const int32 W=S47NightTiers::WeekOf(Night);
+ switch(S47LoopLedger::LookedBackSay(true,Night,bLookedFull,LookedWeek))
+ {
+ case S47LoopLedger::ELookedBack::Full:
+  bLookedFull=true;LookedWeek=W;
+  F->RecordEvidence(S47LoopLedger::LookedBackKey(),S47LoopLedger::LookedBackLine());
+  if(M->UI)M->UI->Toast(S47LoopLedger::LookedBackToast(),6);
+  UE_LOG(LogS47Attention,Display,TEXT("S47: attention: they looked back, the full line (night %d, once a game)"),Night);
+  break;
+ case S47LoopLedger::ELookedBack::Short:
+  LookedWeek=W;
+  if(M->UI)M->UI->Toast(S47LoopLedger::LookedBackShortToast(W),4.5f);
+  UE_LOG(LogS47Attention,Display,TEXT("S47: attention: they looked back, week %d's short line (night %d)"),W,Night);
+  break;
+ default:break;
+ }
+}
+
+// HORROR-MORE-20261130 (s47.horror.AttentionFloor): the warnings and the tell are measured above the part of the night's floor that switch
+// added (S47WeekCurve::HorrorLift), so the raised floor alone never warns; 0 lift with it off, as before.
+double FS47Attention::WarnLevel(int32 Night){return WarnAt+S47WeekCurve::HorrorLift(Night);}
+double FS47Attention::TellLevel(int32 Night){return TellAt+S47WeekCurve::HorrorLift(Night);}
+double FS47Attention::VisitLevel(int32 Night){return VisitAt+S47WeekCurve::HorrorLift(Night);} // INTEG-FIX-20261201
 void FS47Attention::StepWarn(double Dt,double Hour,int32 Night)
 {
- if(Value<WarnAt||WarnNight==Night||!WarnHours(Hour)){WarnWait=0;return;}
+ if(Value<WarnLevel(Night)||WarnNight==Night||!WarnHours(Hour)){WarnWait=0;return;}
  if((WarnWait+=Dt)<WarnDelay)return;
  WarnWait=0;
  const TArray<FString>& All=WarnScripts();
@@ -431,6 +614,8 @@ void FS47Attention::StepWarn(double Dt,double Hour,int32 Night)
   if(Id==TEXT("attention_warn_lights")&&M->SkyVisitors&&AtSaro())M->SkyVisitors->DevFormation(ES47SkyForm::Circle,0,900.,450.);
   if(!Play(Id)&&M->UI)M->UI->Thought(TEXT("I can't shake the feeling something is looking back."),4.5f);
   if(WarnCount==0&&!bHintSaid){bHintSaid=true;Play(S47AttentionLocal::HintRule);}
+  if(S47LoopLedger::On())LoudWarn(Night); // LOOP-LEDGER-20261120
+  TieBack(TEXT("The warning came")); // FELT-0212
   WarnNight=Night;++WarnCount;
   return;
  }
@@ -439,9 +624,126 @@ void FS47Attention::StepWarn(double Dt,double Hour,int32 Night)
 // N1110 (pace): below the first warning, the night's sound dips for a second and nothing else follows. Once a night, in the warning hours.
 void FS47Attention::StepTell(double Hour,int32 Night)
 {
- if(Value<TellAt||Value>=WarnAt||TellNight==Night||!WarnHours(Hour))return;
+ if(Value<TellLevel(Night)||Value>=WarnLevel(Night)||TellNight==Night||!WarnHours(Hour))return;
  TellNight=Night;
  if(Gated(S47AttentionLocal::TellId))Play(S47AttentionLocal::TellId);
+}
+
+// FELT-0212 (s47.attention.Felt): where it is earned it is felt (see S47Attention.h). Out there on foot, every half second the place the
+// player is at is asked again (the nearest on the list within PlaceNear, else "out there"); a new place, or a new night, is a new stay.
+void FS47Attention::StepFelt(double Dt,int32 Night,double Hour)
+{
+ if(!FeltOn()||!M||!M->Player||(M->World&&M->World->bDriving)||AtSaro()){SiteGain=0;SiteStep=0;SitePlace.Reset();SiteAsk=0;HushStepIn=-1;S47Felt::Release(S47Felt::PlaceOwner);return;}
+ // HORROR-LADDER-20261202 (s47.felt.WeekShape, s47.attention.FeltTiers): tonight's shape, and the owner's hours on top
+ SitePlan=S47Felt::FeltCapWith(S47Felt::FeltTiersOn(),S47Felt::FeltPlanWith(S47Felt::WeekShapeOn(),Night),Night,Hour);
+ // the hush before the last step (s47.felt.OneLadder): when it is over, the step; dropped if a visit took the ladder meanwhile
+ if(HushStepIn>=0)
+ {
+  if((HushStepIn-=Dt)>0)return;
+  HushStepIn=-1;
+  if(S47Felt::Claim(M,S47Felt::PlaceOwner,3))FeltTell(3);
+  return;
+ }
+ SiteTellWait=FMath::Max(0.,SiteTellWait-Dt);
+ if((SiteAsk-=Dt)<=0)
+ {
+  SiteAsk=.5;
+  const FS47FreeformSession* F=S47AttentionLocal::Session(M);
+  const FS47EventPlace* P=F&&F->EventPlaces?F->EventPlaces->Nearest(250.):nullptr;
+  const FString Here=P&&!P->Title.IsEmpty()?P->Title:FString(S47AttentionLocal::OutThere);
+  if(Here!=SitePlace||SiteNight!=Night){SitePlace=Here;SiteNight=Night;SiteGain=0;SiteStep=0;S47Felt::Release(S47Felt::PlaceOwner);}
+ }
+ const int32 Want=S47Felt::WeekShapeOn()?FeltStepScaled(SiteGain,SitePlan.AtScale):FeltStep(SiteGain);
+ if(SiteTellWait>0||Want<=SiteStep)return;
+ ++SiteStep;SiteTellWait=FeltGap;
+ // HORROR-LADDER-20261202: a step past tonight's last is counted, not felt; a step while a visit owns the ladder is dropped (counted:
+ // it does not come in a burst after)
+ if(SiteStep>SitePlan.MaxStep){UE_LOG(LogS47Attention,Display,TEXT("S47: attention felt at %s: step %d held back (tonight's last is %d)"),*SitePlace,SiteStep,SitePlan.MaxStep);return;}
+ if(!S47Felt::Claim(M,S47Felt::PlaceOwner,SiteStep)){UE_LOG(LogS47Attention,Display,TEXT("S47: attention felt at %s: step %d dropped (the ladder is a visit's)"),*SitePlace,SiteStep);return;}
+ // the last step: first the night goes still, then the step
+ const double Hush=SiteStep==3?S47Felt::HushSecondsWith(S47Felt::OneLadderOn(),S47Felt::BeatSeed(M,Night,0x50484853u)):0.;
+ if(Hush>0)
+ {
+  if(M->Omen){FS47OmenSource Was;Was.Id=TEXT("script:attention_felt");M->Omen->Post(Was,0.);} // the step before it lets go: nothing on the gear
+  S47Felt::Hush(M,Hush+.6);HushStepIn=Hush;
+  UE_LOG(LogS47Attention,Display,TEXT("S47: attention felt at %s: the night goes still %.1f s before the last step"),*SitePlace,Hush);
+  return;
+ }
+ FeltTell(SiteStep);
+}
+
+// The place answers, stronger each step: through the gear and the night (FS47Omen, as a sign near: the set's hiss, the lamp, the hush,
+// the animals), the breath (FS47Stress), the pad, the view. "script:" so the stare does not count the answer as a source.
+void FS47Attention::FeltTell(int32 Step)
+{
+ if(Step==3)FS47DreadBlink::Near(M,FS47DreadBlink::EWhy::Ladder); // BLACK-MOMENT-20261204 (s47.dread.Blink): the ladder's last step is a near moment
+ const FS47Cam Cam=FS47Cam::Of(M->Player.Get());
+ const FVector Feet(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
+ FVector Ahead=FVector(Cam.Forward.X,0,Cam.Forward.Z).GetSafeNormal();if(Ahead.IsNearlyZero())Ahead=FVector(0,0,-1);
+ const double Sev=Step==1?.14:Step==2?.28:.42,Far=Step==1?30.:Step==2?24.:60.,For=Step==1?3.:Step==2?6.:9.;
+ // HORROR-LADDER-20261202: tonight's shape (SitePlan, set by StepFelt; as before with the switches 0), and the sounds behind a
+ // shoulder (s47.felt.OffAxis: 110 to 160 degrees round from where the player looks; 0: ahead of the camera)
+ const FS47FreeformSession* F=S47AttentionLocal::Session(M);
+ const int32 Night=F?FS47FreeformSession::NightOf(F->Clock()):1;
+ const uint32 Seed=S47Felt::BeatSeed(M,Night,0x41545400u+uint32(Step));
+ // (s47.felt.OffAxis 0: no sound behind the player at all; the last step's far noise ahead, as before)
+ const bool bOffAxis=S47Felt::OffAxisOn(),bNear=Step==3&&SitePlan.bNearBehind&&bOffAxis;
+ if(M->Omen)
+ {
+  FS47OmenSource Src;Src.Id=TEXT("script:attention_felt");Src.At=S47Felt::FeltSoundAt(Feet,Ahead,FMath::Min(Far,30.),Seed);Src.Severity=Sev;Src.Reach=FS47Omen::ReachFor(Sev);
+  M->Omen->Post(Src,For);
+ }
+ FS47Flashlight* L=S47AttentionLocal::Lamp(M);
+ const bool bLamp=L&&L->bHave&&L->bOn;
+ if(IsValid(M->Audio))
+ {
+  // the set's hiss swells; then it breaks; then something far off out of the dark (week 4: no hiss, the silence holds, and then one
+  // step right behind, on the ground the player stands on)
+  if(!bNear)
+  {
+   FS47Sound Hiss;Hiss.Gain=Step==1?.22f:.38f;Hiss.Rate=Step==1?.8f:.9f;
+   M->Audio->Sfx(M->Audio->Or(Step==1?TEXT("radio_crackle_long"):TEXT("radio_crackle_short"),TEXT("click")),Hiss);
+  }
+  if(Step==2&&SitePlan.bMovingStep2&&bOffAxis)
+  {
+   // week 3: something out there moves round the player, behind one shoulder and then the other
+   const FVector A=S47Felt::FeltSoundAt(Feet,Ahead,14.,Seed),B=S47Felt::FeltSoundAt(Feet,Ahead,13.,Seed^(1u<<7));
+   M->Audio->Sfx(S47Felt::StepSoundForWith(bOffAxis,FString(),int32(Seed)),FS47Sound{.Gain=.22f,.Rate=.6f,.At=A});
+   M->Audio->Sfx(S47Felt::StepSoundForWith(bOffAxis,FString(),int32(Seed)+1),FS47Sound{.Gain=.2f,.Rate=.58f,.At=B,.When=1.3f});
+  }
+  if(Step==3&&!bNear&&(SitePlan.bAlienSound||SitePlan.bNearBehind)){FS47Sound Far3;Far3.Gain=.3f;Far3.Rate=.8f;Far3.At=S47Felt::FeltSoundAt(Feet,Ahead,Far,Seed)+FVector(0,1,0);M->Audio->Sfx(TEXT("alienRadio"),Far3);}
+  if(bNear)
+  {
+   // three metres behind, a little off the shoulder: one step, and a breath of the place's noise under it, low
+   const FVector Behind=S47Felt::FeltSoundAtWith(bOffAxis,Feet,Ahead,3.,Seed);
+   M->Audio->Sfx(S47Felt::StepSoundForWith(bOffAxis,M->Night?M->Night->SurfaceAt():FString(),int32(Seed)),FS47Sound{.Gain=.5f,.Rate=.7f,.At=Behind});
+   M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.12f,.Rate=.6f,.At=Behind+FVector(0,1.5,0),.When=.35f,.Lp=900.f});
+  }
+ }
+ if(Step>=2&&bLamp)L->FlickerOut(Step==2?.3:.6);
+ if(Step>=2&&M->Stress)M->Stress->Startle(Step==2?.3:bNear?.7:.5);
+ S47Rumble::Pulse(M,Step==1?.15f:Step==2?.3f:.55f,Step==1?.3f:Step==2?.45f:.7f,Step==3?S47Rumble::Thump:S47Rumble::Low);
+ if(Step==3)S47Felt::Shake(M,bNear?.26:.18);
+ if(Step==2)S47Felt::DangerThought(M,bLamp?TEXT("The lamp dipped. I've been at this too long."):TEXT("It's gone quiet. I've been at this too long."),4.f);
+ // s47.felt.QuietRules: the look back, not the rule ("Time to go." gone); week 4: no words at all
+ if(Step==3&&SitePlan.bWords)S47Felt::DangerThought(M,S47Felt::QuietRulesOn()?TEXT("Something out there is looking back."):TEXT("Something out there is looking back. Time to go."),4.5f);
+ UE_LOG(LogS47Attention,Display,TEXT("S47: attention felt at %s: step %d (%.1f earned here, %.1f in all)%s"),*SitePlace,Step,SiteGain,Value,bNear?TEXT(", near behind"):TEXT(""));
+}
+
+// The cost lands: once a night, the place most was earned at is named, a few seconds after the cost's own first beat, and kept.
+void FS47Attention::TieBack(const TCHAR* What)
+{
+ FS47FreeformSession* F=S47AttentionLocal::Session(M);
+ if(!FeltOn()||!F)return;
+ const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ if(TiedNight==Night)return;
+ const FString Place=TieBackPlace(EarnedBy);
+ if(Place.IsEmpty()||(!AtSaro()&&SitePlace==Place))return; // (not while still standing where it was earned: it has not followed anyone yet)
+ TiedNight=Night;
+ TieLine=FollowedLine(Place);TieIn=6.;
+ const FString Key=FString::Printf(TEXT("attention-followed-%d"),Night);
+ if(!F->HasFinding(Key))F->RecordEvidence(Key,FString::Printf(TEXT("%s. %s. %s I stood too long out there, and it came after."),*S47Script::PlayerClock(F->Clock()),What,*TieLine));
+ UE_LOG(LogS47Attention,Display,TEXT("S47: attention felt: the cost (%s) named where it was earned: %s (%.1f)"),What,*Place,EarnedBy.FindRef(Place));
 }
 
 // N1110 (pace): Dale's word on the stare is said once on day 3 even if nothing has warned yet (it is kept as a field record when said).
@@ -509,7 +811,7 @@ bool FS47Attention::DoSabotage(bool bForced,ESab Want)
  bool bDone=false;
  switch(K)
  {
- case ESab::Relay:bDone=F->Field&&F->Field->TriggerServiceFault(false);break;
+ case ESab::Relay:bDone=F->Field&&F->Field->SabotageDish();break; // ARRAY-WORK-20261120: sparks, a trace at the cabinet, the alarm
  case ESab::Mains:F->SkyCutBegin(SabSag,SabOut);bDone=F->SkyCutLive();break;
  case ESab::Lamp:if(FS47Flashlight* L=Lamp(M)){L->SetBattery(FMath::Min(L->BatteryLevel(),.06));bDone=true;if(F->Field&&F->Field->InventoryCount(TEXT("cell"))>0)SpareIn=6.;}break; // N1110 (critic): with a spare, a word on how
  case ESab::Truck:M->World->bKeyStall=true;bTruckArmed=true;bDone=true;break;
@@ -521,6 +823,8 @@ bool FS47Attention::DoSabotage(bool bForced,ESab Want)
  // The truck's trace waits for the player to be at the wheel (StepSabotage).
  if(K!=ESab::Truck)Play(SabScript(K,bSabB));
  if(SabCount==1)Play(HintVisit);
+ TieBack(TEXT("Something got at the equipment")); // FELT-0212
+ if(FeltOn())S47Rumble::Pulse(M,.35f,.4f,S47Rumble::Thump);
  return true;
 }
 
@@ -538,12 +842,67 @@ void FS47Attention::StepSabotage(double Dt,double Hour,int32 Night,int32 Day)
  }
  if(Sab!=ESab::None&&SabOver()){UE_LOG(LogS47Attention,Display,TEXT("S47: attention: the %s is put right"),SabName(Sab));Sab=ESab::None;}
  StepFeeder(Night);
- if(Value<SabotageAt||Day<FirstDay||SabNight==Night||Sab!=ESab::None||!SabotageHours(Hour)){SabWait=0;return;}
+ StepSpineSlip(Hour,Night); // TOM-1127-22
+ // TOM-1127-22 (s47.spine.Weeks24, S47SpineWeek1.h): night 16 a hand comes whatever the number says: at SARO from 23:30, anyway from 04:00.
+ const bool bSpine=Day>=FirstDay&&SabNight!=Night&&Sab==ESab::None&&!S47AlienAgenda::CrewAway(Night)&&S47SpineWeek1::SabotageNow(S47SpineWeek1::WeeksOn(),Night,Hour,AtSaro());
+ // TOM-1127-22 review: round 2 of the big night is tonight too: off its hour (S47SpineWeek1::SabHeldForBig), and never over Dale's voice.
+ if(bSpine)
+ {
+  const FS47FreeformSession* Fs=S47AttentionLocal::Session(M);
+  const FS47Happenings* Hap=Fs?Fs->Happenings.Get():nullptr;
+  if(Hap&&(Hap->SpineSabHeld(Night,Hour)||Hap->SpineVoicesBusy())){SabWait=0;return;}
+ }
+ if(!bSpine&&(Value<SabotageAt+S47WeekCurve::HorrorLift(Night)||Day<FirstDay||SabNight==Night||Sab!=ESab::None||!SabotageHours(Hour)||S47AlienAgenda::CrewAway(Night))){SabWait=0;return;} // (ALIEN-AGENDA-20261124: no hand once the crew has gone)
  FString Why;
  if(FS47ScriptPlayer::BigEvent(M,Why))return;
  if((SabWait+=Dt)<SabotageDelay)return;
  SabWait=0;
- if(DoSabotage(false))SabNight=Night;
+ // TOM-1127-22 review: with nobody at SARO (from 04:00) only the relay: the slip's "equipment" and the alarm fit it, and it is no harsher
+ // than what the player would have met at the station.
+ const bool bHere=AtSaro();
+ if(DoSabotage(false,bSpine&&!bHere?ESab::Relay:ESab::None))
+ {
+  SabNight=Night;
+  if(bSpine){Spine16=bHere?0:1;UE_LOG(LogS47Attention,Display,TEXT("S47: spine night %d: the sabotage, the night's lead%s"),Night,Spine16?TEXT(", nobody at SARO"):TEXT(""));}
+ }
+}
+// TOM-1127-22: night 16's row, and the slip the morning after a sabotage that came to an empty station (read at SARO, nobody talking).
+FString FS47Attention::SpineRow(double Clock) const
+{
+ return S47SpineWeek1::SabotageRow(S47SpineWeek1::WeeksOn(),FS47FreeformSession::NightOf(Clock),FS47Happenings::NightHour(Clock),SabNight==S47SpineWeek1::SabNight);
+}
+bool FS47Attention::SpineSabPending(int32 Night) const
+{
+ return S47SpineWeek1::WeeksOn()&&Night==S47SpineWeek1::SabNight&&SabNight!=Night&&!S47AlienAgenda::CrewAway(Night);
+}
+bool FS47Attention::SpineSabSkipped(double From,double To)
+{
+ const int32 Night=S47SpineWeek1::SabNight;
+ if(!S47SpineWeek1::SabSkipped(S47SpineWeek1::WeeksOn(),From,To)||!SpineSabPending(Night))return false;
+ // INTEG-FIX-20261201 (small): the same bar as StepSabotage's (from the first day, none already on); when no hand comes the night is let go, no slip
+ const FS47FreeformSession* Fs=S47AttentionLocal::Session(M);
+ if(!Fs||Fs->Day()<FirstDay||Sab!=ESab::None||!DoSabotage(false,ESab::Relay))
+ {
+  SabNight=Night;
+  UE_LOG(LogS47Attention,Display,TEXT("S47: spine night %d: the sabotage slept through, but no hand could come; the night is let go, no slip"),Night);
+  return false;
+ }
+ SabNight=Night;Spine16=1;
+ UE_LOG(LogS47Attention,Display,TEXT("S47: spine night %d: the sabotage, its window slept through away from SARO; taken on waking"),Night);
+ return true;
+}
+void FS47Attention::StepSpineSlip(double Hour,int32 Night)
+{
+ if(Spine16!=1||Night!=S47SpineWeek1::SabNight+1||Hour<S47SpineWeek1::SlipHour||Hour>=20.||!S47SpineWeek1::WeeksOn())return;
+ if(!M->UI||M->ModalOpen()||!AtSaro()||!FS47FieldRadio::InSaroBuilding(M))return;
+ const FS47FreeformSession* Fs=S47AttentionLocal::Session(M);
+ if(Fs&&Fs->Happenings&&Fs->Happenings->SpineVoicesBusy())return;
+ if(M->FieldRadio.IsValid()&&(M->FieldRadio->DaleSpeaking()||M->FieldRadio->Hailing()))return;
+ if(!M->UI->ToastsQuiet())return; // (review: read only when it is really put up)
+ Spine16=2;
+ M->UI->Toast(S47SpineWeek1::SabotageSlip(),11);
+ UE_LOG(LogS47Attention,Display,TEXT("S47: spine night %d: the slip about the sabotage nobody heard read"),S47SpineWeek1::SabNight);
+ M->RequestAutosave();
 }
 
 // POWER-CHOICE-20261112 (see the header): while the feeder's lockout is this sabotage's, the remote feeder is a place they have been at.
@@ -586,7 +945,7 @@ void FS47Attention::StepVisitDraw(double Dt,double Hour,int32 Night,int32 Day)
 {
  using namespace S47AttentionLocal;
  const FS47FreeformSession* F=Session(M);
- if(!F||Value<VisitAt||!VisitMay(Day,Night,VisitNight)||!AtSaro()){VisitWait=0;return;}
+ if(!F||Value<VisitLevel(Night)||!VisitMay(Day,Night,VisitNight)||!AtSaro()||S47AlienAgenda::CrewAway(Night)){VisitWait=0;return;} // (ALIEN-AGENDA-20261124: nobody comes once the crew has gone)
  const FS47EventScript* S=S47EventScript::Find(VisitId);
  if(!VisitHours(Hour,Night,S&&S->Gates.bEarly)){VisitWait=0;return;}
  FString Why;
@@ -629,7 +988,9 @@ void FS47Attention::BeginVisit(bool bChoose)
  else V.Who=Value>=95?2:0;
  if(V.Who<0){V.Who=2;V.bScary=true;}
  Visit=EVisit::Coming;VisitT=0;VisitNight=FS47FreeformSession::NightOf(F->Clock());TakenBefore=F->TimesTaken();Who=V.Who;
- bScary=V.bScary;VisitLead=V.Lead;SignsDone=0;
+ bScary=V.bScary;VisitLead=V.Lead;SignsDone=0;bShaftTried=false;
+ TieBack(TEXT("Something came to the station")); // FELT-0212
+ if(FeltOn())S47Rumble::Pulse(M,.5f,1.2f,S47Rumble::Low); // (the station's own floor, as the mains sag)
  UE_LOG(LogS47Attention,Display,TEXT("S47: attention %.0f: a visit at SARO, %s%s"),Value,Who==1?TEXT("the low one"):Who==2?TEXT("the tall one"):TEXT("the small ones"),bScary?TEXT(", meaning harm: its signs first"):TEXT(""));
  if(bScary)
  {
@@ -671,24 +1032,6 @@ void FS47Attention::StepScarySigns()
  }
 }
 
-// STORY steg 6, the morning act (SC11 "SARO is searched"): the visit started by the story director on a Story night, past the score,
-// the hours, the dice and the one-at-a-time hold a story script keeps on the night (OneAtATime is true while it runs). The visit itself
-// is the same: BeginVisit, then StepVisit's outcome by where the player is and whether the lights are on.
-bool FS47Attention::StartForStory(FString& Why)
-{
- using namespace S47AttentionLocal;
- const FS47FreeformSession* F=Session(M);
- if(!FS47StoryDirector::Of(M)){Why=TEXT("not a Story night");return false;}
- if(!F||!F->Active()){Why=TEXT("no Freeform session");return false;}
- if(Visit!=EVisit::None){Why=TEXT("a visit is under way already");return false;}
- if(F->Taken&&F->Taken->Busy()){Why=TEXT("being taken");return false;}
- if(!AtSaro()){Why=TEXT("not at SARO on foot");return false;}
- BeginVisit(false); // ATTENTION-KINDS-20261114: the story's visit is the one it was written for
- if(Visit==EVisit::None){Why=TEXT("it did not begin");return false;}
- UE_LOG(LogS47Attention,Display,TEXT("S47: attention: the visit at SARO is the story's"));
- return true;
-}
-
 void FS47Attention::StepVisit(double Dt)
 {
  using namespace S47AttentionLocal;
@@ -699,8 +1042,15 @@ void FS47Attention::StepVisit(double Dt)
  {
   if(bScary)StepScarySigns();
   if(VisitT<(bScary?ScaryLook:VisitLook))return;
+  // T16-14: while it looks in at the windows, where the player is is asked four times a second (the station's zones go by name)
+  if(ShaftT>=0&&ShaftLiftT<0&&ShaftT<ShaftsFor&&ShaftT<ShaftCheck)return;
+  if(ShaftT>=0)ShaftCheck=ShaftT+.25;
   const bool bAt=AtSaro();
   const EOutcome O=OutcomeFor(bAt,bAt&&S47SaroSave::InStation(M),F->HasPowerForReactiveLight());
+  // T16-14 (s47.look.OutsideShafts): held off with the lights on, it looks in at the windows first; gone out to it, or the power gone
+  // while it looks, it is that outcome at once.
+  if(O==EOutcome::Held&&ShaftsLook())return;
+  if(O!=EOutcome::Held&&ShaftT>=0&&ShaftLiftT<0)EndShafts();
   if(O==EOutcome::Gone){EndVisit(O,false);return;}
   if(O==EOutcome::Held){Play(VisitHeld);EndVisit(O,false);return;}
   const ES47Taker T=Who==2?ES47Taker::Tall:Who==1?ES47Taker::Crab:ES47Taker::Roswell; // ATTENTION-KINDS-20261114: the low one is the crab's body
@@ -721,12 +1071,99 @@ void FS47Attention::StepVisit(double Dt)
 
 void FS47Attention::EndVisit(EOutcome O,bool bTaken)
 {
- Value=AfterVisit(O,bTaken,Value);Visit=EVisit::None;VisitT=0;++VisitCount;
+ Value=AfterVisit(O,bTaken,Value);Visit=EVisit::None;VisitT=0;++VisitCount;LastOutcome=O; // (AGENDA-W3W4-20261125: LastVisitOutcome)
  // ATTENTION-KINDS-20261114: the one who came falls as the one number does; none stays above it.
  if(VisitLead<EKind::Num)Kinds[int32(VisitLead)]=AfterVisit(O,bTaken,Kinds[int32(VisitLead)]);
  CapKinds();bScary=false;VisitLead=EKind::Num;SignsDone=0;
  static const TCHAR* const Names[]={TEXT("nobody at the station"),TEXT("held off with the lights on"),TEXT("the light through the windows"),TEXT("the light over the yard")};
  UE_LOG(LogS47Attention,Display,TEXT("S47: attention: the visit is over (%s%s), now %.0f (small %.0f, low %.0f, tall %.0f, lights %.0f)"),Names[int32(O)],bTaken?TEXT(", the player went with it"):TEXT(""),Value,Kinds[0],Kinds[1],Kinds[2],Kinds[3]);
+}
+
+// ---------- T16-14: the held visit's look in at the windows ----------
+
+double FS47Attention::ShaftsK(double T,double LiftT)
+{
+ if(T<0)return 0;
+ // On in a breath, a steady glare that breathes (never a strobe: nothing to escape here, the lamps hold it), and out as it lifts.
+ const double In=FMath::SmoothStep(0.,ShaftsIn,T);
+ const double Breath=.86+.14*FMath::Sin(T*2.3);
+ const double Out=LiftT<0?1.:1.-FMath::SmoothStep(0.,ShaftsLift,LiftT);
+ return In*Breath*Out;
+}
+
+bool FS47Attention::ShaftsLook()
+{
+ if(ShaftT<0)
+ {
+  if(bShaftTried)return false;
+  bShaftTried=true;
+  return BeginShafts();
+ }
+ if(ShaftLiftT>=0)return false;
+ if(ShaftT<ShaftsFor)return true;
+ // It goes: the held visit's own script says so (attention_visit_held), as it lifts (StepShafts).
+ ShaftLiftT=0;
+ return false;
+}
+
+bool FS47Attention::BeginShafts()
+{
+ using namespace S47AttentionLocal;
+ const FS47FreeformSession* F=Session(M);
+ if(FS47OutsideLight::OutsideShafts()<=0.f||!F||!M->Player||!M->Web)return false;
+ // Another massive light in already (F10's, the door loop's chase), or the light at them already: never two.
+ if(FS47OutsideLight::AnyShown()||(F->Taken&&F->Taken->Busy())||(F->DoorLoop&&F->DoorLoop->Chasing()))return false;
+ const FVector Chest(M->Player->Pos.X,M->Player->FloorY+1.25,M->Player->Pos.Z);
+ FVector Way;
+ if(!FS47OutsideLight::FindWayIn(M,Chest,Way)){UE_LOG(LogS47Attention,Display,TEXT("S47: attention: held off with the lights on; no window lets its light reach the player, so it only holds (T16-14)"));return false;}
+ if(!Shafts)Shafts=MakeShared<FS47OutsideLight>(M);
+ ShaftFrom=Way;ShaftFoundAt=Chest;ShaftT=0;ShaftLiftT=-1;ShaftAir=0;ShaftFind=2;ShaftCheck=.25;
+ // It settles over the station: a weight on the roof, and the gear feels it from where it hangs ("script:": not a source to stare at).
+ if(M->Audio){FS47Sound S;S.Gain=.7f;S.Rate=.45f;S.At=Chest+FVector(0,3.4,0);M->Audio->Sfx(TEXT("thudSoft"),S);}
+ if(M->Omen){FS47OmenSource Src;Src.Id=TEXT("script:attention_held_light");Src.At=Way;Src.Severity=.45;Src.Reach=FS47Omen::ReachFor(.45);M->Omen->Post(Src,ShaftsFor);}
+ UE_LOG(LogS47Attention,Display,TEXT("S47: attention: held off with the lights on; it looks in at the windows first, from %s (T16-14)"),*Way.ToCompactString());
+ return true;
+}
+
+void FS47Attention::StepShafts(double Dt)
+{
+ if(ShaftT<0)return;
+ ShaftT+=Dt;
+ if(ShaftLiftT>=0)ShaftLiftT+=Dt;
+ // A visit that ended some other way takes its light with it, and so does a taking begun by anything else (its own light comes in);
+ // the lift runs out by itself.
+ const FS47FreeformSession* F=S47AttentionLocal::Session(M);
+ if((Visit==EVisit::None&&ShaftLiftT<0)||ShaftLiftT>=ShaftsLift||ShaftT>ShaftsFor+ShaftsLift+10||!Shafts||!M||!M->Player||(F&&F->Taken&&F->Taken->Busy())){EndShafts();return;}
+ const FVector Chest(M->Player->Pos.X,M->Player->FloorY+1.25,M->Player->Pos.Z);
+ // Walked on into another room: a window of that one, if any (no oftener than every two seconds); else the old way stands, and the
+ // walls keep it out.
+ if(ShaftLiftT<0&&ShaftT>=ShaftFind&&FVector::Dist(Chest,ShaftFoundAt)>5.)
+ {
+  ShaftFind=ShaftT+2.;
+  FVector Way;
+  if(FS47OutsideLight::FindWayIn(M,Chest,Way)){ShaftFrom=Way;ShaftFoundAt=Chest;}
+ }
+ const float Strength=FS47OutsideLight::OutsideShafts();
+ // Who came: the light is theirs (FS47Taken's terms), drifting a little toward white as it breathes.
+ const ES47Taker T=Who==2?ES47Taker::Tall:Who==1?ES47Taker::Crab:ES47Taker::Roswell;
+ const FLinearColor Own=FS47Taken::Terms(T).Light;
+ // As it lifts it goes up and away: the patches slide up the walls and the shafts steepen until the roof cuts them off.
+ const double Rise=ShaftLiftT<0?0.:FMath::Square(FMath::SmoothStep(0.,ShaftsLift,ShaftLiftT));
+ const FVector From=ShaftFrom+FVector(0,16.*Rise,0);
+ FS47OutsideLight::FFrame Frame;
+ Frame.Aim=Chest;Frame.From=FS47OutsideLight::Swept(From,Chest,ShaftT);
+ Frame.Color=FS47OutsideLight::ColdFor(Chest,FMath::Lerp(Own,FLinearColor(.95f,.96f,1.f),float(.35+.2*FMath::Sin(ShaftT*.7))));
+ Frame.K=ShaftsK(ShaftT,ShaftLiftT)*Strength;Frame.Seconds=ShaftT;Frame.bKeepLamps=true;
+ Shafts->Show(Frame);
+ // The air it shows in: thin and pale round them, over the rooms' own haze (as when being taken under a roof).
+ ShaftAir=FMath::FInterpConstantTo(ShaftAir,ShaftLiftT<0?1.:0.,Dt,ShaftLiftT<0?.6:.3);
+ Shafts->SetAir(ShaftAir*FMath::Min(1.f,Strength),Chest-FVector(0,.15,0),FLinearColor(.9f,.9f,.92f),true);
+}
+
+void FS47Attention::EndShafts()
+{
+ if(Shafts){Shafts->Hide();Shafts->SetAir(0,FVector::ZeroVector,FLinearColor::White,true);}
+ ShaftT=-1;ShaftLiftT=-1;ShaftAir=0;
 }
 
 void FS47Attention::AddDevLines()
@@ -743,7 +1180,8 @@ void FS47Attention::AddDevLines()
   {
    FS47Attention* A=Main->Freeform&&Main->Freeform->Attention?Main->Freeform->Attention.Get():nullptr;
    const FString Said=A?Fn(*A):FString(TEXT("Freeform only"));
-   if(Main->UI)Main->UI->Toast(TEXT("Developer event: ")+Said,5);
+   UE_LOG(LogTemp,Display,TEXT("S47: developer event %s"),*Said);
+   if(Main->UI&&(!S47TextFixOn()||(Main->Flow&&Main->Flow->bDevRun)))Main->UI->Toast(TEXT("Developer event: ")+Said,5);
   });
  };
  Line(TEXT("Where the attention stands"),TEXT("the hidden number, its tier, the sabotage and the visit"),[](FS47Attention& A){return A.Status();});
@@ -771,11 +1209,89 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
  // The curve: it falls slowly, over days.
  Check(FMath::IsNearlyEqual(Fall(80,86400.),80.-FallPerDay)&&Fall(10,2*86400.)==0&&Fall(50,-5)==50,TEXT("it falls by itself, FallPerDay a game day, never below nothing"));
  Check(Fall(VisitAt,2*86400.)>WarnAt&&Fall(Top,7*86400.)<WarnAt&&Fall(WarnAt+FallPerDay*.5,86400.)<WarnAt,TEXT("from a visit's level it still warns two days on, a quiet week is calm again, and a calm day cools a warning level below it"));
+ // LOOP-ATTN-20261124 (s47.loop.WeekAttention): week 1 falls and starts as before; then the desk player's card a night climbs the ladder.
+ {
+  Check(FMath::IsNearlyEqual(Fall(80,86400.,5.),75.)&&Fall(80,86400.,-3.)==80.&&Fall(80,86400.,FallPerDay)==Fall(80,86400.)&&FallPerDayOn(0)==FallPerDay&&FloorOn(0)==0.
+   &&[]{bool B=true;for(int32 N=1;N<=7;++N)B&=FallPerDayOn(N)==FallPerDay&&FloorOn(N)==S47WeekCurve::HorrorFloorWith(S47WeekCurve::HorrorFloor(),N,0.)&&(N>=5||FloorOn(N)==0.);return B;}(),
+   TEXT("WEEK-ATTENTION: week 1 falls FallPerDay a day from nothing, whatever the switch (HORROR-MORE-20261130: from night 5 from s47.horror.AttentionFloor's 18 when it is on)"));
+  // A game at the desk: Gain a night (ten: one strange card recorded again), a day's fall at the week's rate, the night from the floor,
+  // a visit's level spent as a held visit (AfterVisit) and at most one in two nights (VisitMay).
+  struct FRun{int32 Warn2=0,Sab=0,Visit=0,TopW1=0;double W1[8]={};};
+  const auto DeskRun=[](bool bOn,double Gain){
+   FRun R;double V=0;int32 Last=0;
+   for(int32 N=1;N<=30;++N)
+   {
+    V=Fall(V,86400.,S47WeekCurve::AttentionFallWith(bOn,N,FallPerDay));V=FMath::Max(V,S47WeekCurve::AttentionFloorWith(bOn,N));V=FMath::Min(Top,V+Gain);
+    if(N<=7){R.W1[N]=V;R.TopW1=FMath::Max(R.TopW1,TierOf(V));}
+    if(N>=8&&!R.Warn2&&TierOf(V)>=1)R.Warn2=N;
+    if(!R.Sab&&TierOf(V)>=2)R.Sab=N;
+    if(TierOf(V)>=3&&VisitMay(N,N,Last)){if(!R.Visit)R.Visit=N;Last=N;V=AfterVisit(EOutcome::Held,false,V);}
+   }
+   return R;
+  };
+  const FRun On=DeskRun(true,10.),Off=DeskRun(false,10.),Idle=DeskRun(true,0.),OffIdle=DeskRun(false,0.);
+  bool bSameW1=true;for(int32 N=1;N<=7;++N)bSameW1&=On.W1[N]==Off.W1[N]&&Idle.W1[N]==OffIdle.W1[N];
+  Check(bSameW1&&On.TopW1==0&&On.Warn2>=8&&On.Warn2<=14&&On.Sab>=15&&On.Sab<=21&&On.Visit>=22&&Off.Warn2==0&&Off.Sab==0&&Off.Visit==0,
+   FString::Printf(TEXT("WEEK-ATTENTION: a card a night warns in week 2 (night %d), reaches sabotage in week 3 (night %d) and a visit in week 4 (night %d); week 1 the same as before; off, calm every night after week 1"),On.Warn2,On.Sab,On.Visit));
+  Check(Idle.Sab==0&&Idle.Visit==0&&Idle.Warn2>=15&&OffIdle.Warn2==0,
+   FString::Printf(TEXT("WEEK-ATTENTION: with nothing done the floor alone warns from week 3 (night %d), never sabotage or a visit"),Idle.Warn2));
+  FS47Attention A(nullptr);A.Begin(S47J::FObj());
+  A.Value=50;A.Kinds[1]=30;A.FallNight=16;A.FallBy(86400.);
+  const double Rate=FallPerDayOn(16);
+  A.Value=0;A.StepFloor(3);const double W1Floor=A.Value;A.StepFloor(16);const double W3Floor=A.Value;A.Kinds[1]=0;A.Value=1;A.StepFloor(16);
+  Check(W1Floor==0.&&W3Floor==FloorOn(16)&&A.Value==FMath::Max(1.,FloorOn(16))&&A.KindScore(EKind::Low)==0.&&Rate<=FallPerDay,
+   TEXT("WEEK-ATTENTION: the night starts from its week's floor (none in week 1), the one number only; the kinds keep their own"));
+ }
+ // HORROR-MORE-20261130 (s47.horror.AttentionFloor): the floor alone never reaches the warnings or the tell on any night (week floor on
+ // or off); a card a night above it (Gain 10, as DeskRun) still warns in week 2 as before; the levels are WarnAt and TellAt with it off.
+ {
+  bool bQuiet=true,bOffSame=true;int32 Warn2=0;double V=0;
+  for(int32 N=1;N<=30;++N)
+  {
+   for(const bool bWk:{false,true})
+   {
+    const double Floor=S47WeekCurve::HorrorFloorWith(true,N,S47WeekCurve::AttentionFloorWith(bWk,N)),Lift=S47WeekCurve::HorrorLiftWith(true,bWk,N);
+    const double Base=S47WeekCurve::AttentionFloorWith(bWk,N);
+    // as before, the week floor alone warns where it did (week 3 on, with it on); the switch's part adds nothing to that
+    bQuiet&=(Floor<WarnAt+Lift)==(Base<WarnAt)&&(Floor<TellAt+Lift)==(Base<TellAt);
+    bOffSame&=S47WeekCurve::HorrorLiftWith(false,bWk,N)==0.;
+   }
+   V=Fall(V,86400.,S47WeekCurve::AttentionFallWith(true,N,FallPerDay));V=FMath::Max(V,S47WeekCurve::HorrorFloorWith(true,N,S47WeekCurve::AttentionFloorWith(true,N)));V=FMath::Min(Top,V+10.);
+   if(N>=8&&!Warn2&&V>=WarnAt+S47WeekCurve::HorrorLiftWith(true,true,N))Warn2=N;
+  }
+  Check(bQuiet&&bOffSame&&Warn2>=8&&Warn2<=14&&WarnLevel(3)==WarnAt&&TellLevel(3)==TellAt&&WarnLevel(5)==WarnAt+S47WeekCurve::HorrorLift(5)
+   &&VisitLevel(3)==VisitAt&&VisitLevel(5)==VisitAt+S47WeekCurve::HorrorLift(5)&&VisitLevel(16)>=VisitAt&&(S47WeekCurve::HorrorFloor()||VisitLevel(5)==VisitAt),
+   FString::Printf(TEXT("HORROR-MORE AttentionFloor: the raised floor alone never warns or tells (measured above its own lift); a card a night still warns in week 2 (night %d); off, WarnAt and TellAt; the visit above it too (INTEG-FIX-20261201)"),Warn2));
+ }
+ // HORROR-MORE-20261130 (review): the raised floor alone is never a tier up, a hot frame, provocation or sabotage: each is measured above
+ // the switch's own part (TierAt, LiveLift); with the switch off nothing moves.
+ {
+  bool bSame=true;
+  for(int32 N=1;N<=30;++N)for(const bool bWk:{false,true})
+  {
+   const double Base=S47WeekCurve::AttentionFloorWith(bWk,N),Lift=S47WeekCurve::HorrorLiftWith(true,bWk,N),Floor=Base+Lift;
+   bSame&=TierOf(Floor-Lift)==TierOf(Base)&&(Floor-Lift>=ProvokedAt)==(Base>=ProvokedAt)&&(Floor-Lift>=SabotageAt)==(Base>=SabotageAt)&&(Floor-Lift>=S47LoopLedger::HotAt)==(Base>=S47LoopLedger::HotAt)
+    &&FMath::IsNearlyEqual(Floor,S47WeekCurve::HorrorFloorWith(true,N,Base));
+  }
+  const int32 WasNight=S47AttentionLocal::LiveNight;
+  S47AttentionLocal::LiveNight=5;
+  const double Lift5=LiveLift();const bool bHot5=S47LoopLedger::HotFrame(WarnAt),bHotEarned=S47LoopLedger::HotFrame(WarnAt+Lift5);
+  const int32 Tier5=TierAt(WarnAt,5);
+  S47AttentionLocal::LiveNight=WasNight;
+  const bool bOn=S47WeekCurve::HorrorFloor();
+  Check(bSame&&Lift5==(bOn?WarnAt:0.)&&Tier5==(bOn?0:1)&&TierAt(WarnAt+Lift5,5)==1&&(!S47LoopLedger::On()||(bHot5==!bOn&&bHotEarned))&&TierAt(SabotageAt,16)==TierOf(SabotageAt)-(S47WeekCurve::HorrorLift(16)>0.?1:0),
+   FString::Printf(TEXT("HORROR-MORE AttentionFloor: the raised floor alone is no warning tier, hot frame, provocation or sabotage (night 5: lift %.0f, a score of 18 is tier %d); above it they come as before (s47.horror.AttentionFloor %d)"),Lift5,Tier5,bOn?1:0));
+ }
  // A look costs nothing; a long one does, more through the camera.
  const auto Look=[](double Seconds,bool bCamera){double Sum=0,Held=0;for(double T=0;T<Seconds-1e-9;T+=.05){Held+=.05;Sum+=StareGain(Held,.05,bCamera);}return Sum;};
  Check(Look(3,false)==0&&Look(1.5,true)==0,TEXT("a glance, even through the camera, adds nothing"));
  Check(FMath::IsNearlyEqual(Look(30,false),StarePerSec*(30-StareGrace),.01)&&FMath::IsNearlyEqual(Look(30,true),CameraPerSec*(30-CameraGrace),.01)&&Look(30,true)>2*Look(30,false),TEXT("half a minute held on a light adds, through the camera more than twice as much"));
  Check(ReturnGain(1)==0&&ReturnGain(2)==ReturnAgain&&ReturnGain(3)==2*ReturnAgain&&ReturnGain(6)==2*ReturnAgain,TEXT("the first walk into fresh marks is the job; going back again is not"));
+ { // FELT-0212 (s47.hive.PlaceMemory): at a place visited on earlier nights the first walk into fresh marks already counts; off as before
+  using S47AttentionLocal::ReturnTimes;
+  Check(ReturnGain(ReturnTimes(1,0,true))==0&&ReturnGain(ReturnTimes(1,1,true))==0&&ReturnGain(ReturnTimes(1,2,true))==ReturnAgain&&ReturnGain(ReturnTimes(1,5,true))==2*ReturnAgain
+   &&ReturnGain(ReturnTimes(1,5,false))==0&&ReturnGain(ReturnTimes(2,5,false))==ReturnAgain,TEXT("FELT place memory: going back into fresh marks counts the earlier nights at that place (capped as ever); s47.hive.PlaceMemory 0: tonight's alone"));
+ }
  Check(PhotoGain(0)==PhotoBase&&PhotoGain(1)==PhotoBase+PhotoClose&&PhotoGain(5)==PhotoGain(1),TEXT("a photograph adds, more when it fills the print"));
  // An ordinary night of work stays calm; a night of bothering them comes to a visit.
  {
@@ -798,6 +1314,9 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
  Check(!VisitMay(1,1,0)&&VisitMay(2,2,0)&&!VisitMay(3,3,2)&&VisitMay(4,4,2),TEXT("no visit on the first day, at most one in two nights"));
  // The visit: what saves the player is what the game already has.
  Check(OutcomeFor(false,false,false)==EOutcome::Gone&&OutcomeFor(true,true,true)==EOutcome::Held&&OutcomeFor(true,true,false)==EOutcome::Flood&&OutcomeFor(true,false,true)==EOutcome::Over,TEXT("away it finds nobody; inside with power it holds; inside in the dark the light looks in; in the yard it stands over them"));
+ // T16-14: the held visit's look in at the windows comes on, holds while the lamps hold, and is gone when it has lifted.
+ Check(ShaftsK(-1,-1)==0&&ShaftsK(0,-1)==0&&ShaftsK(ShaftsIn,-1)>.7&&ShaftsK(ShaftsFor,-1)>.7&&ShaftsK(ShaftsFor+ShaftsLift,ShaftsLift)<1e-6&&ShaftsK(ShaftsFor+1,1)<ShaftsK(ShaftsFor,-1)&&ShaftsIn<ShaftsFor&&ShaftsFor+ShaftsLift<VisitOut-VisitLook,
+  TEXT("T16-14: a held visit's light at the windows comes on, holds, and is out once it has lifted, well inside the mains' outage"));
  Check(AfterVisit(EOutcome::Held,false,90)<VisitAt&&AfterVisit(EOutcome::Flood,true,90)<AfterVisit(EOutcome::Held,false,90)&&AfterVisit(EOutcome::Flood,false,90)<VisitAt&&AfterVisit(EOutcome::Gone,false,80)<80&&AfterVisit(EOutcome::Held,false,20)==20,TEXT("after a visit it falls below a visit, lowest when the player went with it, never up"));
  // Sabotage: one kind at a time, in turn, only what can be done.
  {
@@ -847,6 +1366,7 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
    TEXT("KINDS: a body is the kind the dossier knows, the site's marks its visitor's, a light out there the lights', a figure nobody knows nobody's"));
   Check(KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("pale"))))==EKind::Low&&KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("tall"))))==EKind::Tall&&KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("roswell"))))==EKind::Small
    &&KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("cosmic"))))==EKind::Lights&&KindOfDossier(int32(S47Dossier::EKind::None))==EKind::Num
+   &&KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("visor"))))==EKind::Small&&KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("redmist"))))==EKind::Tall&&KindOfDossier(int32(S47Dossier::EKind::Haul))==EKind::Small
    &&KindOfAlien(int32(ES47AlienKind::Pale))==EKind::Low&&KindOfAlien(int32(ES47AlienKind::Tall))==EKind::Tall&&KindOfAlien(int32(ES47AlienKind::Roswell))==EKind::Small&&KindOfAlien(int32(ES47AlienKind::Nordic))==EKind::Lights,
    TEXT("KINDS: a photograph is its group's kind, a take the night's visitor's (the pale one is the low one, the far two are the lights)"));
   bool bNames=true;for(int32 I=0;I<KindN;++I)bNames&=KindFrom(KindName(EKind(I)))==EKind(I);
@@ -910,6 +1430,10 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
   Check(FMath::IsNearlyEqual(B.Value,63.25)&&B.WarnCount==2&&B.WarnNight==5&&B.SabCount==1&&B.Sab==ESab::Relay&&B.VisitCount==1&&B.VisitNight==4&&B.Tracked.Contains(TEXT("j-3-1"))&&B.Claims.Contains(TEXT("strange.body.n5"))&&B.bBaseline,TEXT("what it has counted and done comes back from the save"));
   A.Sab=ESab::Truck;FS47Attention C(nullptr);C.Begin(A.Save());
   Check(C.Sab==ESab::None,TEXT("the truck's sabotage is not saved, as the stall it arms is not"));
+  // LOOP-ATTN-20261124: "they looked back" said, and the week of its last line, come back; an older save has neither.
+  A.bLookedFull=true;A.LookedWeek=3;FS47Attention D(nullptr);D.Begin(S47J::Read(S47J::Write(A.Save())));
+  FS47Attention E(nullptr);E.bLookedFull=true;E.LookedWeek=0;FS47Attention G(nullptr);G.Begin(S47J::Read(S47J::Write(E.Save())));
+  Check(D.bLookedFull&&D.LookedWeek==3&&!B.bLookedFull&&B.LookedWeek==0&&G.bLookedFull&&!C.bLookedFull,TEXT("LOOKED-BACK: whether the full line was said and the week of the last line come back from the save; an older save starts with neither (its per-night records are read at the next warning)"));
  }
  // The scripts it plays: there, and clean (the spoiler rules and the word never said to the player).
  {
@@ -979,6 +1503,20 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
     &&!Sc->Beats.ContainsByPredicate([](const FS47Beat& B){return B.Do==ES47Beat::Tube||B.Do==ES47Beat::CameraSnap;}),
     FString::Printf(TEXT("KINDS: %s starts in silence, says the roof (%.0f s) before the window (%.0f s) before the mains (%.0f s), in the full tier at SARO"),Id,Roof,Window,ScaryCutAt));
   }
+ }
+ // FELT-0212 (s47.attention.Felt): what was earned where is kept with the save (optional), falls with the number, and an older save has none
+ {
+  FS47Attention A(nullptr);A.Begin(S47J::FObj());
+  A.TestSet(30);A.EarnedBy.Add(TEXT("the Alderete place"),6.);A.EarnedBy.Add(TEXT("out there"),1.);
+  FS47Attention B(nullptr);B.Begin(A.Save());
+  FS47Attention Old(nullptr);const S47J::FObj OldSave=A.Save();OldSave->RemoveField(TEXT("earned"));Old.Begin(OldSave);
+  const double Was=B.EarnedBy.FindRef(TEXT("the Alderete place"));const int32 Places=B.EarnedBy.Num();
+  const FString Named=TieBackPlace(B.EarnedBy);
+  B.FallNight=1;B.FallBy(6*3600.);
+  Check(Was==6.&&Places==2&&Named==TEXT("the Alderete place")&&Old.EarnedBy.Num()==0&&Old.Score()==A.Score()&&B.EarnedBy.FindRef(TEXT("the Alderete place"))<Was&&B.EarnedBy.FindRef(TEXT("out there"))<1.,
+   TEXT("FELT: the places it was earned at come back from the save and fall as it does; an older save loads as before with none"));
+  FS47Attention Calm(nullptr);Calm.Begin(S47J::FObj());
+  Check(!S47J::Has(Calm.Save(),TEXT("earned"))&&Calm.FeltSteps()==0,TEXT("FELT: nothing earned, nothing written"));
  }
  return OK;
 }

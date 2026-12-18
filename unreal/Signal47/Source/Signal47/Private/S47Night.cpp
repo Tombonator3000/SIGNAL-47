@@ -1,25 +1,42 @@
 #include "S47Night.h"
+#include "S47DevWaves.h"
+#include "S47MessageQueue.h"
+#include "S47CountyMap.h"
+#include "S47SaroWallWatch.h"
+#include "S47Moths.h"
+#include "S47EastWing.h"
+#include "S47EastWingSound.h"
 #include "S47CameraKit.h"
+#include "S47AlienAIRisk.h"
+#include "S47AlienProfile.h"
+#include "S47AlienSense.h"
 #include "S47SaroSeam.h"
+#include "S47SaroYardReadable.h"
 #include "S47Freeform.h"
+#include "S47Aftermath.h"
+#include "S47GeigerSurvey.h"
+#include "S47HiveAuthor.h"
+#include "S47Hive.h"
+#include "S47NightTally.h"
+#include "S47HiveMark.h"
+#include "S47SkyVisitors.h"
+#include "S47Three.h"
 #include "S47FreeformWorld.h"
 #include "S47Openings.h"
 #include "S47FreeformDirector.h"
+#include "S47TrailCamera.h"
+#include "SS47FieldMap.h"
 #include "S47HighwayUfo.h"
 // main.ts: the night's layer (the seen log, the curve, the night's events, the calls, the glimpses,
 // the flashlight, the album), in the order main.ts builds and steps them
-#include "S47Spine.h"
-#include "S47Horror.h"
 #include "S47MotelV2.h"
-#include "S47Evening.h"
 #include "S47Keys.h"
-#include "S47StationTaken.h"
-#include "S47Chapter3.h"
 #include "S47TownLayer.h"
 #include "S47NinthModel.h"
 #include "S47Town.h"
 
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Base64.h"
@@ -30,11 +47,6 @@
 #include "S47Ambience.h"
 #include "S47Audio.h"
 #include "S47Calls.h"
-#include "S47Chapter1.h"
-#include "S47Anomaly.h"
-#include "S47AnomalyWorld.h"
-#include "S47Chapter2.h"
-#include "S47Chapter5.h"
 #include "S47Curve.h"
 #include "S47FieldCamera.h"
 #include "S47FilmFace.h"
@@ -46,9 +58,11 @@
 #include "S47Legs.h"
 #include "S47Lines.h"
 #include "S47Main.h"
+#include "S47PhotoLab.h"
 #include "S47OldRoad.h"
 #include "S47Phones.h"
 #include "S47Away.h"
+#include "S47Taken.h"
 #include "S47RoadShape.h"
 #include "S47RoadTerrain.h"
 #include "S47SaroNight.h"
@@ -155,7 +169,7 @@ void US47Night::Init(US47Main* InM)
 			Self->Flashlight->bHave = true;
 			// which button switches it, the first time on this device
 			// D45-20261110 (Tom: where is the charger?): in Freeform, once, the first time it is taken: how long it runs and where it charges
-			const FString Battery = Self->M->IsFreeform() ? TEXT(" It runs about half a night lit. ") + S47NightFlashlight::Help(Self->M) : FString();
+			const FString Battery = Self->M->IsFreeform() ? (FS47Flashlight::LampScale() > 1.0 ? TEXT(" A cell lasts most of a night lit. ") : TEXT(" It runs about half a night lit. ")) + S47NightFlashlight::Help(Self->M) : FString();
 			Self->M->UI->Toast(FString(TEXT("You take the flashlight off the passenger seat.")) + (!FirstTime(TEXT("flashlight")) ? FString() : FString::Printf(TEXT(" %s switches it on."), *S47Keys::Said(TEXT("light")))) + Battery, Battery.IsEmpty() ? 4.5f : 8.f);
 		};
 	}
@@ -211,18 +225,34 @@ void US47Night::Init(US47Main* InM)
 	A.Negative = [Self] { return Self.IsValid() && Self->M->IsFreeform(); };
 	A.Extra = [Self] { return Self.IsValid() && !Self->M->IsFreeform() && Self->Hooks.AbductionExtra ? Self->Hooks.AbductionExtra() : 0; };
 	// (ext.dishArray.cull(photoCam): Unreal culls the instances per view by itself)
-	A.Before = [Self] { if (Self.IsValid() && !Self->M->IsFreeform() && Self->M->AnomalyWorld) Self->M->AnomalyWorld->BeforePhoto(); };
-	A.After = [Self] { if (Self.IsValid() && !Self->M->IsFreeform() && Self->M->AnomalyWorld) Self->M->AnomalyWorld->AfterPhoto(); };
+	// (STORY-OUT 26: Before/After hid the Story anomaly pilot's film-only figures; nothing else sets them)
 	// someone on the film only: out in the night where the glimpses are (SARO, the highway, Caliche)
 	A.GhostGround = [Self]() -> TFunction<double(double, double)>
 	{
-		if (!Self.IsValid() || Self->M->IsFreeform()) return nullptr;
+		if (!Self.IsValid()) return nullptr;
+		// GHOST-FREEFORM-20261205 (s47.photo.GhostFreeform): Freeform has no chapters; the scene's own ground, on foot, out of doors
+		if (Self->M->IsFreeform())
+		{
+			const FS47GlimpsesIn G = Self->GlimpseIn(true);
+			const bool bOut = Self->Area() == TEXT("saro") ? Self->M->Space == TEXT("yard") : !(Self->M->World && Self->M->Player && Self->M->World->Indoors(Self->M->Player->Pos));
+			return FreeformGhostGround(!G.Scene.IsEmpty(), bOut, Self->Driving(), G.Ground);
+		}
 		const FS47GlimpsesIn G = Self->GlimpseIn(true);
 		if (G.Scene.IsEmpty() || Self->M->Space != TEXT("yard") || Self->Driving() || !Self->At(TEXT("ch1")) || Self->Phase() == TEXT("ch6") || Self->Dawn() >= 0.3) return nullptr;
 		// (Caliche's own ground by the diner's lot, world/Town.ts floorAt, is the town's: the road's ground here)
 		return G.Ground;
 	};
-	A.Tag = [Self](FS47AlbumShot& Shot) { if (Self.IsValid()) { if(Self->M->IsFreeform() && Self->M->Freeform && Self->M->Freeform->Director) Self->M->Freeform->Director->TagPhoto(Shot); if(!Self->M->IsFreeform() && Self->M->AnomalyWorld) Self->M->AnomalyWorld->TagPhoto(Shot); if(!Self->M->IsFreeform() && Self->M->Horror)Self->M->Horror->TagPhoto(Shot); } };
+	A.Tag = [Self](FS47AlbumShot& Shot) { if (Self.IsValid()) { if(Self->M->IsFreeform() && Self->M->Freeform && Self->M->Freeform->Director) Self->M->Freeform->Director->TagPhoto(Shot); } };
+	// TRAIL-CAM-20261114: a trail camera's frame is registered as any frame is (its claim once an incident), quietly: the player is not there.
+	A.Remote = [Self](const FS47AlbumShot& Shot)
+	{
+		if (!Self.IsValid() || !Self->M->IsFreeform() || !Self->M->Freeform || !Self->M->Freeform->Director) return;
+		// its file is pencilled where the post stands, on the survey sheet's road-local metres (none off the sheet)
+		FString PostArea; FVector PostAt; double Rx = 0, Rz = 0, Hd = 0;
+		const bool bWhere = Self->M->Freeform->TrailCamera && Self->M->Freeform->TrailCamera->StandsAt(PostArea, PostAt) && S47FieldMap::OnSheet(PostArea, PostAt.X, PostAt.Z, 0, Rx, Rz, Hd);
+		const FVector2D Where(Rx, Rz);
+		Self->M->Freeform->Director->PhotoQuiet(Shot, bWhere ? &Where : nullptr);
+	};
 	A.Small = [Self] { return Self.IsValid() && Self->M->Flow && Self->M->Flow->Saves.bFallback; };
 	// CAMERA-UPGRADES-20261116: the flash on the hot shoe (Freeform, in hand), and what comes of it going off (S47CameraKit.h)
 	A.Flash = [Self] { return Self.IsValid() && S47CameraKit::HasFlash(Self->M); };
@@ -231,11 +261,10 @@ void US47Night::Init(US47Main* InM)
 	{
 		if (!Self.IsValid()) return;
 		US47Main* Mn = Self->M;
-		if (!Mn->IsFreeform() && Mn->Anomaly) Mn->Anomaly->Photo(Shot);
-		if (Mn->Horror) Mn->Horror->Photo(Shot);
 		if (Mn->IsFreeform() && Mn->Freeform && Mn->Freeform->Director) Mn->Freeform->Director->Photo(Shot);
-		if (Mn->Audio) Mn->Audio->Shutter();
-		Mn->UI->ShutterFlash();
+		// FELT-0212 (s47.photo.ShutterFeel, LiveFocus): the shutter felt by what the frame caught, the finder's counter turned (FS47PhotoLab)
+		if (Mn->PhotoLab) Mn->PhotoLab->ShutterFelt(Shot, Left);
+		else { if (Mn->Audio) Mn->Audio->Shutter(); Mn->UI->ShutterFlash(); }
 		// the patch with no stars in it, on the print (story/starHole.ts)
 		const TPair<FString, FVector2D>* Hole = Shot.Targets.FindByPredicate([](const TPair<FString, FVector2D>& T) { return T.Key == TEXT("starhole"); });
 		if (Hole && Self->Hooks.StarHolePhotographed) Self->Hooks.StarHolePhotographed(Shot.Id, !Self->OneAtATime() && !(Mn->Audio && Mn->Audio->PhonePlaying()));
@@ -253,7 +282,11 @@ void US47Night::Init(US47Main* InM)
 		{
 			const bool bFirstToday = Mn->Freeform->PhotoToldDay != Mn->Freeform->Day();
 			Mn->Freeform->PhotoToldDay = Mn->Freeform->Day();
-			if (const FString Line = S47Feedback::PhotoLine(bFirstToday, Left); !Line.IsEmpty()) Mn->UI->Toast(Line, bFirstToday ? 4.4f : 3.f);
+			const bool bQuiet = S47UiQuiet::Enabled() && !Mn->Midnight && !FS47DevWaves::On(Mn);
+			// ATMOS-01: under QuietRoute let the mission result own exposure feedback and rely on the camera frame counter; keep empty-roll warning
+			const bool bCounterSays = (S47PhotoLoop::ShutterFeel() && S47PhotoLoop::LiveFocus() && !bFirstToday && Left > 0) || (bQuiet && Left > 0);
+			if (const FString Line = S47Feedback::PhotoLine(bFirstToday && !bQuiet, Left); !Line.IsEmpty() && !bCounterSays)
+				Mn->UI->ToastTagged(Line, (bFirstToday && !bQuiet) ? 4.4f : 3.f, TEXT("photo.roll"), bQuiet ? FS47MessageQueue::EPurpose::ActionResult : FS47MessageQueue::EPurpose::Advice);
 			if (S47Feedback::LastFrame(Left) && Mn->Audio) Mn->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .55f, .Rate = .55f, .When = .12f });
 		}
 		else if (bFirst) Mn->UI->Toast(FString::Printf(TEXT("A free frame, out of the instant back. The print goes in the album in the notebook. %d left."), Left), 4.4f);
@@ -277,18 +310,60 @@ void US47Night::Init(US47Main* InM)
 		Self->M->Story->Note(FString::Printf(TEXT("%s, %s. %s"), *S47Text::ClockText(Shot.Clock, false), *Place, FS47Album::FACE_LINE));
 		Self->RequestAutosave();
 	};
+	// HIVE-MARK3-20261203 (s47.hive.MarkRest; TOTAL-PAKKE.md 2.4 H, K): the lights a free frame may catch, for the fourth point the film keeps:
+	// week 1 any of the low lights on the week's one night, week 2 the lights on a night the Hive lures; never a row already laid as the mark
+	// STOOD-FINALE-20261205 (s47.photo.StoodFinale): the leaving show is under way
+	A.Departure = [Self] { return Self.IsValid() && Self->M->IsFreeform() && Self->M->SkyVisitors && Self->M->SkyVisitors->FormationData().bActive && Self->M->SkyVisitors->FormationData().Show == 1; };
+	// N-90 FILM-FOG-20261205 (s47.body.FilmFog): the body's reading over the background since the last taking (N-64); 0 before any taking
+	A.BodyRead = [Self]() -> float
+	{
+		if (!Self.IsValid() || !Self->M->IsFreeform() || !Self->M->Freeform || !Self->M->Freeform->Aftermath) return 0.f;
+		const double Taken = Self->M->Freeform->Aftermath->TakenClock();
+		if (Taken <= 0) return 0.f;
+		return S47Geiger::BodyReadAt(Self->M->Freeform->Clock() - Taken, true, true);
+	};
+	A.MarkLights = [Self](TArray<FVector>& OutLights, S47HiveMark::FMark& OutMk, int32& OutNight)
+	{
+		if (!Self.IsValid() || !S47HiveMark::RestOn() || !Self->M->IsFreeform() || !Self->M->Freeform || !Self->M->SkyVisitors || !Self->M->FieldCamera) return false;
+		FS47FreeformSession* Fs = Self->M->Freeform.Get();
+		const FS47SkyVisitors& Sky = *Self->M->SkyVisitors;
+		if (!Fs->RulesLive() || Sky.FormationData().MarkStage >= 0) return false;
+		const int32 MkNight = FS47FreeformSession::NightOf(Fs->Clock());
+		const S47HiveMark::EStage MkStage = S47HiveMark::StageFor(MkNight);
+		if (!S47HiveMark::PhotoStage(MkStage)) return false;
+		bool bHiveNight = MkStage == S47HiveMark::EStage::Three, bLureNight = false;
+		if (S47Hive::On()) for (const FS47HiveEmission& E : S47Hive::TonightEmissions()) if (E.Night == MkNight) { bHiveNight = true; bLureNight |= E.bLure; }
+		OutMk = S47HiveMark::For(S47HiveMark::EChannel::Photo, MkNight, Fs->Seed(), bHiveNight, bLureNight);
+		// HORROR-CRIT3-20261203 (s47.hive.FirstFourth, horror critique 3 change 8): week 1's fourth comes: on night 6 or 7 the first print
+		// of the sky carries it, the low lights in it or not (once in the week; more frames that same night too)
+		const bool bFirstFourth = MkStage == S47HiveMark::EStage::Three && S47HiveMark::On() && S47HiveMark::FirstFourthOn()
+			&& S47HiveMark::FirstFourthShows(true, MkNight, S47HiveMark::PhotoNightsWeekOne(MkNight));
+		if (bFirstFourth) OutMk.bShow = true;
+		else if (MkStage == S47HiveMark::EStage::Three && S47HiveMark::On() && S47HiveMark::FirstFourthOn() && S47HiveMark::PhotoNightsWeekOne(MkNight) > 0) OutMk.bShow = false; // (the week's one)
+		if (!OutMk.bShow) return false;
+		const FVector Eye = S47Three::ToThree(Self->M->FieldCamera->PhotoLoc);
+		for (const FVector& Pt : Sky.ShownPoints()) if (Sky.ClearLine(Eye, Pt)) OutLights.Add(Pt);
+		if (bFirstFourth && OutLights.IsEmpty())
+		{
+			// no lights in it: aimed at open sky (nothing over the lens), an unseen point a few degrees off the middle, far out
+			const FVector Fwd = S47Three::ToThree(Self->M->FieldCamera->PhotoRot.Vector()).GetSafeNormal();
+			const FVector Far = Eye + Fwd * 400.;
+			if (S47HiveMark::SkyFrame(Fwd) && Sky.ClearLine(Eye, Far))
+				OutLights.Add(Eye + S47HiveMark::SkyPointDir(Fwd, Fs->Seed(), int32(FMath::FloorToDouble(Fs->Clock()))) * 400.);
+		}
+		OutNight = MkNight;
+		return OutLights.Num() > 0;
+	};
 	Album = MakeShared<FS47Album>(MoveTemp(A));
+	{
+		FS47FreeShots F;
+		F.Left = [Self] { return Self.IsValid() ? Self->Album->Left() : 0; };
+		F.Expose = [Self] { if (Self.IsValid()) Self->Album->Expose(); };
+		if (M->PhotoLab) M->PhotoLab->Free = F; // the camera in hand (FS47PhotoLab)
+	}
 	if (AS47Story* Host = M->Story)
 	{
-		if (US47Chapter1* Ch1 = Cast<US47Chapter1>(Host->Chapter(TEXT("ch1"))))
-		{
-			FS47FreeShots F;
-			F.Left = [Self] { return Self.IsValid() ? Self->Album->Left() : 0; };
-			F.Expose = [Self] { if (Self.IsValid()) Self->Album->Expose(); };
-			Ch1->Free = F;
-		}
 		// chapter two: Ward's second call waits while one of the night's things is going
-		if (US47Chapter2* Ch2 = Cast<US47Chapter2>(Host->Chapter(TEXT("ch2")))) Ch2->Quiet = [Self] { return !Self.IsValid() || (!Self->OneAtATime() && !(Self->M->Audio && Self->M->Audio->PhonePlaying())); };
 	}
 	// the kit's line for the camera (core/album.ts rollText)
 	if (M->Flow) M->Flow->RollText = [Self] { return Self.IsValid() ? (Self->M->IsFreeform() ? FString::Printf(TEXT("%d free frames available"),Self->Album->Left()) : FS47Album::RollText(Self->Album->Left())) : FString(); };
@@ -303,6 +378,8 @@ void US47Night::ToggleLight()
 {
 	// In the cab, with one on the roof: F is that one.
 	if (M->Mode == EMode::Play && !Modal() && !Cinematic() && Driving() && M->IsFreeform() && M->Freeform && M->Freeform->TruckLamp && M->Freeform->TruckLamp->Toggle()) return;
+	// HEADLIGHT-BLINK-20261122 (Tom's question 18): without one, F flashes the headlights: dark a moment, the light signal from the cab
+	if (M->Mode == EMode::Play && !Modal() && !Cinematic() && Driving() && M->IsFreeform() && BlinkHeadlights()) return;
 	if (M->Mode != EMode::Play || Modal() || Cinematic() || Driving()) return;
 	// Freeform: an empty battery is filled with a dry cell from the store (the stock the workbench also uses), or at SARO's charger.
 	// N1110 FLASHLIGHT-BATTERY: a weak or dead lamp that is off takes a spare when F is pressed. The change takes a few seconds on the move, the lamp is dark
@@ -330,6 +407,20 @@ void US47Night::ToggleLight()
 		if (!bTold) { bTold = true; M->UI->Toast(TEXT("Lamp off first, then F again to swap the cell."), 3.5f); }
 	}
 	if (!Flashlight->Toggle()) M->UI->Toast(TEXT("No flashlight. There is one on the passenger seat of the truck."), 3);
+}
+
+bool US47Night::BlinkHeadlights()
+{
+	FS47Truck* T = M->World ? M->World->CabTruck() : nullptr;
+	const FS47DriveController* D = M->World ? M->World->CabDrive() : nullptr;
+	if (!T || !D) return false;
+	// The time away holding the truck (the story's), or Freeform's light already over the player (the flood, the lift, the time away):
+	// the headlights are not the player's then. The dread before it is: they may still flash at it. A stalled or dead engine (D->bEngine,
+	// FS47Trouble's flicker under half) and lamps switched off refuse in FS47Truck::BlinkMay; nothing is changed then.
+	const bool bHeld = (M->Away && M->Away->Holds()) || (M->Freeform && M->Freeform->Taken.IsValid() && M->Freeform->Taken->Stage() >= FS47Taken::EStage::Flood);
+	if (!T->Blink(D->bEngine, bHeld)) return false;
+	if (M->Audio) M->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .35f }); // the stalk's click (the spotlight's own sound, no new file)
+	return true;
 }
 
 // ---------- the deps main.ts reads ----------
@@ -368,9 +459,39 @@ double US47Night::Dawn() const
 	return FMath::Pow(K, 1.6) * (Area() == TEXT("roswell") ? 1 : 0.7);
 }
 
+// S47: photo.GhostFreeform burned in (always enabled)
+
+TFunction<double(double, double)> US47Night::FreeformGhostGround(bool bSceneKnown, bool bOutdoors, bool bDriving, const TFunction<double(double, double)>& SceneGround)
+{
+	if (!bSceneKnown || !bOutdoors || bDriving || !SceneGround) return nullptr;
+	return SceneGround;
+}
+
+TOptional<double> S47CountyMap::StationStructure(double X, double Z)
+{
+	// the slopes: the fire exit's ramp, the truck ramp (a little past its foot), the steps
+	struct FSlope { FR R; bool bX; double Low, High; };
+	const FSlope SLOPES[] = {
+		{ { RAMP.X0, RAMP.X1, RAMP.Z0 - 0.1, RAMP.Z1 + 0.1 }, true, RAMP.X0, RAMP.X1 },
+		{ { TRUCK_RAMP.MinX, TRUCK_RAMP.MaxX, TRUCK_RAMP.Top, TRUCK_RAMP.Foot + 0.1 }, false, TRUCK_RAMP.Foot, TRUCK_RAMP.Top },
+		{ { STEPS.X0 - 0.1, STEPS.X1, STEPS.Z0, STEPS.Z1 }, true, STEPS.X0 - 0.1, STEPS.X1 },
+	};
+	for (const FSlope& S : SLOPES)
+	{
+		if (!Within(S.R, X, Z)) continue;
+		const double V = S.bX ? X : Z;
+		const double K = FMath::Clamp((V - S.Low) / (S.High - S.Low), 0.0, 1.0);
+		return GROUND * (1 - K);
+	}
+	for (const FR& B : RAISED) if (Within(B, X, Z)) return 0.;
+	return {};
+}
+
 double US47Night::SaroFloorAt(const AS47Web* Web, double X, double Z)
 {
  double SeamY=0;if(S47SaroSeam::Height(Web,X,Z,SeamY))return SeamY;
+	// YARD-READABLE-20261121: the truck pad's flights down and the ground strip north of the north-east one (s47.saro.YardReadable)
+	if (S47SaroYard::FloorAt(Web, X, Z, SeamY)) return SeamY;
 	// Native motel slabs, asphalt and pool approaches supply their measured visible top heights.
 	// This comes before the legacy flat court fallback; water has no walking floor override.
 	const double MotelFloor = FS47MotelV2::FloorAt(X, Z);
@@ -390,21 +511,7 @@ double US47Night::SaroFloorAt(const AS47Web* Web, double X, double Z)
 		K = K <= 0 ? 0 : K >= 1 ? 1 : K * K * (3 - 2 * K);
 		return GROUND + (S47RoadShape::HighwayTop(X + S47Geo::SARO_IN_ROAD.X, Z + S47Geo::SARO_IN_ROAD.Z) - GROUND) * K;
 	}
-	// the slopes: the fire exit's ramp, the truck ramp (a little past its foot), the steps
-	struct FSlope { FR R; bool bX; double Low, High; };
-	const FSlope SLOPES[] = {
-		{ { RAMP.X0, RAMP.X1, RAMP.Z0 - 0.1, RAMP.Z1 + 0.1 }, true, RAMP.X0, RAMP.X1 },
-		{ { TRUCK_RAMP.MinX, TRUCK_RAMP.MaxX, TRUCK_RAMP.Top, TRUCK_RAMP.Foot + 0.1 }, false, TRUCK_RAMP.Foot, TRUCK_RAMP.Top },
-		{ { STEPS.X0 - 0.1, STEPS.X1, STEPS.Z0, STEPS.Z1 }, true, STEPS.X0 - 0.1, STEPS.X1 },
-	};
-	for (const FSlope& S : SLOPES)
-	{
-		if (!Within(S.R, X, Z)) continue;
-		const double V = S.bX ? X : Z;
-		const double K = FMath::Clamp((V - S.Low) / (S.High - S.Low), 0.0, 1.0);
-		return GROUND * (1 - K);
-	}
-	for (const FR& B : RAISED) if (Within(B, X, Z)) return 0;
+	if (const auto Floor = S47CountyMap::StationStructure(X,Z)) return *Floor;
 	// the ground's zones (Grounds.ts this.ground, in the export)
 	if (Web)
 	{
@@ -432,6 +539,8 @@ FString US47Night::SurfaceAt() const
 	if (A != TEXT("saro")) return TEXT("dirt");
 	if (M->Web && M->Web->Rect(TEXT("world.motel.zones[2]")).Contains(P)) return TEXT("carpet");
 	if (M->Space != TEXT("yard")) return TEXT("tile");
+	// EASTWING-SOUND-20261120: in the east wing, the room's floor: the lab's sheet vinyl, the slab everywhere else (never the yard's gravel)
+	if (M->EastWing) { const int32 Room = M->EastWing->RoomOfPlayer(); if (Room >= 0) return FS47EastWingSound::Surface(Room); }
 	if (P.Z > 64 && FMath::Abs(P.X + 24) < 6) return TEXT("concrete");   // the highway south and its shoulders
 	return M->Player && M->Player->FloorY < -0.3 ? TEXT("dirt") : TEXT("concrete");
 }
@@ -440,10 +549,6 @@ FString US47Night::SurfaceAt() const
 
 bool US47Night::OneAtATime() const
 {
-	if (M && M->Spine && M->Spine->Protected()) return true;
-	if (M && M->Horror && M->Horror->Busy()) return true;
-	if (M && M->Evening && M->Evening->MealBusy()) return true;
-	if (M && M->AnomalyWorld && M->AnomalyWorld->Busy()) return true;
 	// one of the night's things is going: nothing else starts (the one-at-a-time rule; each of them
 	// also waits for the others itself, as before)
 	return NightGoing() || Is(Hooks.NinthQuiet);
@@ -475,9 +580,9 @@ void US47Night::CurveStep(double Dt, bool bModal)
 	const FString Ph = Phase();
 	const bool bInDiner = Area() == TEXT("diner") && M->World && M->Player && M->World->Indoors(M->Player->Pos);
 	FS47CurveIn In;
-	In.Chapter = Ph; In.Clock = Clock(); In.bEveningTimeline = M->Story && M->Story->bEveningTimeline;
+	In.Chapter = Ph; In.Clock = Clock();
 	// nothing during a cinematic, a panel, a call, Nora's room, or the diner and its map in chapter five
-	In.bHeld = (M->Spine && M->Spine->Protected()) || bModal || Cinematic() || (M->Audio && M->Audio->PhonePlaying()) || Area() == TEXT("room6") || (Ph == TEXT("ch5") && bInDiner);
+	In.bHeld = bModal || Cinematic() || (M->Audio && M->Audio->PhonePlaying()) || Area() == TEXT("room6") || (Ph == TEXT("ch5") && bInDiner);
 	In.bExposed = Driving() || M->Space == TEXT("yard");
 	In.bBusy = OneAtATime();
 	In.bPeaking = Is(Hooks.AbductionBusy) || Is(Hooks.RoofStepsBusy) || Is(Hooks.RoadsideSilent) || FaceQuiet > 0 || Is(Hooks.ReelTapeBusy) || Is(Hooks.SaroDarkBusy)
@@ -505,7 +610,9 @@ void US47Night::CurveSign()
 	FString What;
 	if (Driving())
 	{
-		if (Hooks.CarRadioDrift && FMath::FRand() < 0.65 && Hooks.CarRadioDrift(2.5 + FMath::FRand() * 2.5)) What = TEXT("radio");
+		// NIGHT-TALLY-20261203 (s47.night.Seeded): the radio's slide or the dash, from the Hive's seed, the night and the minute; 0: FMath::FRand.
+		// (how long the slide lasts stays FMath's: how it sounds, not what the night does)
+		if (Hooks.CarRadioDrift && S47NightTally::Draw(S47NightTally::NightOfClock(Clock()), S47NightTally::SaltOf(S47NightTally::SaltCurveSign, int32(FMath::Fmod(FMath::Max(0.0, Clock()), 86400.0) / 60.0)), M->IsFreeform() && M->Freeform ? M->Freeform->Seed() : 0) < 0.65 && Hooks.CarRadioDrift(2.5 + FMath::FRand() * 2.5)) What = TEXT("radio");
 		else if (M->World->Trouble.Kind() == ES47Trouble::None && M->World->Trouble.Start(ES47Trouble::Blink)) What = TEXT("dash");
 	}
 	else if (M->Space == TEXT("yard") && Flashlight->bHave && Flashlight->bOn) { SignFlick = 0.7 + FMath::FRand() * 0.7; What = TEXT("flashlight"); }
@@ -558,6 +665,7 @@ FS47GlimpsesIn US47Night::GlimpseIn(bool bOk) const
 	if (Tr && bRoad) G.Truck = FS47GlimpsesIn::FTruck{ Tr->Position, G.Cam.Forward };
 	G.bFlashlight = Flashlight->bOn;
 	G.Zoom = M->ZoomK; // (the closer look, main.ts zoomK: S47Phones.cpp)
+	G.Lowness = M->Player ? M->Player->Sneak() : 0.; // PHOTO-SNEAK-20261130 (S47Sneak::LowAndDark)
 	return G;
 }
 
@@ -694,8 +802,7 @@ TOptional<FVector> US47Night::EventAt(const FString& What) const
 bool US47Night::Regular() const
 {
 	// !!ch5.s.regular
-	const US47Chapter5* C5 = M->Story ? Cast<US47Chapter5>(M->Story->Chapter(TEXT("ch5"))) : nullptr;
-	return C5 && C5->S.bRegular;
+	return false; // (chapter five is gone, G2-20261119)
 }
 
 double US47Night::EventRange(const FString& What, double Else)
@@ -788,11 +895,21 @@ void US47Night::FlashlightStep(double Dt)
 	// M7 (C): on the station's power: with the feeder down and no generator running, the charger on the shelf is dark too.
 	Flashlight->bDrains = M->IsFreeform();
 	Flashlight->bCalm = M->Flow && M->Flow->bCalmFlash; // NIGHT-20261110: reduced flicker also softens the weak cell
-	if (Flashlight->bDrains && Flashlight->bHave && !Flashlight->bOn && M->Mode == EMode::Play && !M->bPausedByMenu && !Modal()
+	// FLASHLIGHT-20261124 (s47.light.Flashlight): which lamp is in hand, from the kit and the bench (the two-cell flashlight in the Story)
+	{
+		const FS47FreeformSession* F = M->IsFreeform() && M->Freeform ? M->Freeform.Get() : nullptr;
+		Flashlight->Grade = F && F->HasKit(TEXT("lamp_6v")) ? 1 : 0;
+		Flashlight->bPack = Flashlight->Grade >= 1 && F && F->Field.IsValid() && F->Field->Workshop().IsBuilt(TEXT("lamp_pack"));
+	}
+	if (!Flashlight->bOn) Flashlight->bChargeLit = false;
+	if (Flashlight->bDrains && Flashlight->bHave && (!Flashlight->bOn || Flashlight->bChargeLit) && M->Mode == EMode::Play && !M->bPausedByMenu && !Modal()
 		&& M->Space == TEXT("room") && Area() == TEXT("saro") && Flashlight->BatteryLevel() < 1 && (!M->Freeform || M->Freeform->HasPowerForReactiveLight()))
 		Flashlight->Charge(Dt / FS47Flashlight::ChargeSeconds);
 	// (held: the pause menu or a panel open; the battery is not used then, as the charger above does not charge)
-	Flashlight->Update(Dt, M->T, Camera(), M->Mode != EMode::Play || Driving() || Cinematic(), M->bPausedByMenu || Modal());
+	const bool bLampOff = M->Mode != EMode::Play || Driving() || Cinematic(), bLampHeld = M->bPausedByMenu || Modal();
+	Flashlight->Update(Dt, M->T, Camera(), bLampOff, bLampHeld);
+	// MOTHS-SAME-20261115: a few moths near a lit beam drift into it; only a beam the player can see (not in the truck, a cinematic, pause or a panel)
+	S47Moths::NoteBeam(Flashlight->bOn && !bLampOff && !bLampHeld);
 	if (Flashlight->bDrains && Flashlight->TakeSwapDone())
 	{
 		// N1110: the swap ran its time: the spare is spent now, not before, and the lamp comes on
@@ -809,6 +926,7 @@ void US47Night::FlashlightStep(double Dt)
 		const int32 Notice = Flashlight->TakeNotice();
 		// D45-20261110: each says where it charges and where cells are sold
 		if (Notice == 1) M->UI->Toast(TEXT("The flashlight is getting weak. ") + S47NightFlashlight::Help(M), 5);
+		else if (Notice == 3) M->UI->Toast(TEXT("The flashlight is flickering: about an hour of light left. ") + S47NightFlashlight::Help(M), 6); // CRIT-D254
 		else if (Notice == 2) M->UI->Toast(TEXT("The flashlight battery is dead. ") + S47NightFlashlight::Help(M), 5);
 	}
 }
@@ -864,6 +982,8 @@ void US47Night::Step(double Dt)
 	Flashlight->Flicker(!bTownNone && Area() == TEXT("diner") ? 0.35 : 0, TEXT("town"));
 	FS47GlimpsesIn G = GlimpseIn(!bModal && !Cinematic() && At(TEXT("ch1")) && Phase() != TEXT("ch6") && Dawn() < 0.3 && !bSilent && !Is(Hooks.AbductionBusy) && !Is(Hooks.SaroDarkBusy) && !Is(Hooks.ArrayBackBusy));
 	G.May = Curve->May(TEXT("glimpse")); G.Pace = Curve->Pace(TEXT("glimpse"));
+	// HIVE-AUTHOR-20261203 (s47.hive.Author): in Freeform the hive's plan opens or closes the glimpses tonight
+	if (M->Freeform && M->Freeform->RulesLive() && !S47HiveAuthor::Opens(S47HiveAuthor::DGlimpse, FS47FreeformSession::NightOf(M->Freeform->Clock()))) G.May = false;
 	Glimpses->Update(Dt, G);
 	// the lights on B (story/lineLights.ts)
 	if (M->SaroNight) M->SaroNight->StepLights(Dt, bModal);
@@ -896,7 +1016,7 @@ void US47Night::Step(double Dt)
 
 void US47Night::Restore(const S47J::FObj& State)
 {
-	Flashlight->bHave = S47J::Bool(State, TEXT("flashlight")); Flashlight->bOn = false;
+	Flashlight->bHave = S47J::Bool(State, TEXT("flashlight")); Flashlight->bOn = false; Flashlight->bUvFilter = false;
 	// (the battery is kept only in Freeform's saves; an older case or the Story's has none and starts full)
 	Flashlight->SetBattery(S47J::Num(State, TEXT("flashlightBattery"), 1.0));
 	// what was seen in that night, and nothing written down while it is put back (story/seen.ts)
@@ -915,7 +1035,6 @@ void US47Night::Restore(const S47J::FObj& State)
 	// recWalk.reset(); stationTaken.reset() (chapter three's), as main.ts has them before abduction.restore:
 	// the walk gives back the one standing it has before the time away makes its figures again
 	if (M->SaroNight && M->SaroNight->RecWalk.IsValid()) M->SaroNight->RecWalk->Reset();
-	if (US47Chapter3* C3 = M->Story ? Cast<US47Chapter3>(M->Story->Chapter(TEXT("ch3"))) : nullptr) if (C3->StationTaken) C3->StationTaken->Reset();
 	// truckTaken.reset, the odometer, abduction.restore, truckB.reset, starHole.reset (S47Away: before the
 	// thread's reset, which counts the times away)
 	if (M->Away) M->Away->Restore(State);
@@ -939,6 +1058,7 @@ void US47Night::Restored()
 void US47Night::Leave(bool bTitle)
 {
 	if (!bTitle) { NightEvents->Reset(); bSeenQuiet = true; }
+	S47Moths::NoteBeam(false); // the beam flag is a static global: no stale lit beam after the session
 	Curve->Restore(nullptr, false);
 }
 
@@ -1022,6 +1142,12 @@ bool US47Night::SelfTest(TArray<FString>& Lines)
 	const double MotelCourtY = S47Geo::MOTEL_AT().Y - (FMath::IsFinite(FS47MotelV2::FloorAt(-40, 680)) ? 0.08 : 0.0);
 	Check(SaroFloorAt(nullptr, 0, 0) == 0 && FMath::IsNearlyEqual(SaroFloorAt(nullptr, 9.8, 14.5), GROUND * 0.5, 1e-9) && SaroFloorAt(nullptr, -12, -208) == GROUND && FMath::IsNearlyEqual(SaroFloorAt(nullptr, -40, 680), MotelCourtY),
 		TEXT("the ground under SARO's scene"));
+	{ // GHOST-FREEFORM-20261205: in Freeform, on foot out of doors in a known scene, the ground function is there
+		const TFunction<double(double, double)> Flat = [](double, double) { return 0.0; };
+		const bool bOn = FreeformGhostGround(true, true, false, Flat) && FreeformGhostGround(true, true, false, Flat)(3, 4) == 0.0;
+		Check(bOn, TEXT("Freeform ghost ground: in Freeform, out of doors in a known scene, the ground function is returned"));
+		Check(!FreeformGhostGround(false, true, false, Flat) && !FreeformGhostGround(true, false, false, Flat) && !FreeformGhostGround(true, true, true, Flat), TEXT("Freeform ghost ground: none in an unknown scene, indoors or driving"));
+	}
 	// the townSeen key set writes a fresh key down once
 	FS47TownSeen T;
 	TArray<FString> Fresh;
@@ -1035,6 +1161,9 @@ bool US47Night::SelfTest(TArray<FString>& Lines)
 	bOk &= FS47NightEvents::SelfTest(Lines);
 	bOk &= FS47NightCalls::SelfTest(Lines);
 	bOk &= FS47Glimpses::SelfTest(Lines);
+	bOk &= S47AlienAIRisk::SelfTest(Lines); // ALIEN-AI-RISK-20261120: a hidden player, two sounds at once, two hidden routes
+	bOk &= S47AlienProfile::SelfTest(Lines); // ALIEN-PROFILE-20261123: the figures' one profile table, the same play on the cards
+	bOk &= S47AlienSense::SelfTest(Lines); // ALIEN-SENSE-20261123: the shared perception tick, the owners' own senses to the bit
 	bOk &= FS47Flashlight::SelfTest(Lines);
 	// M7 (C): the lamp's battery is a pressure: half a night lit (FS47FreeformSession's night is 2700 s), a quarter hour on the charger
 	Check(FS47Flashlight::RunSeconds >= 1200 && FS47Flashlight::RunSeconds <= 1500 && FS47Flashlight::ChargeSeconds >= 600 && FS47Flashlight::ChargeSeconds <= 1200,
@@ -1044,5 +1173,11 @@ bool US47Night::SelfTest(TArray<FString>& Lines)
 		TEXT("D45: the flashlight's toasts say where it charges (the hall dresser's charger) and where dry cells are sold"));
 	bOk &= S47FilmFace::SelfTest(Lines);
 	bOk &= FS47Album::SelfTest(Lines);
+	{
+		// WORLD-04 (22 November): the wall watch's comparison and Bilde16's hole (finishes drawn without the room's paint), by name
+		FString Why;
+		const bool bWatch = S47SaroWallWatch::SelfTest(Why);
+		Check(bWatch, bWatch ? FString(TEXT("WORLD-04: the SARO wall watch sees a change across Rest and calls Bilde16's hole by what hides it")) : TEXT("WORLD-04: SARO wall watch: ") + Why);
+	}
 	return bOk;
 }

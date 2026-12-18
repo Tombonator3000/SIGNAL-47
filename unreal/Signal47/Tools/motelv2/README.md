@@ -31,14 +31,21 @@ motor- eller byggeprosesser og aktiverer ikke modellen i runtime på egen hånd.
    atomisk. Tidligere metadata sikres ved omkjøring. Pakk og prøv
    kjøring, mottak/telefon, rom 6, TV-program og lagring i isolerte testprofiler.
 
-Den sammenhengende fotruten bruker `-S47Jump=chapter4 -S47MotelV2Route` og en ny
-`-UserDir=/tmp/...`. Den har fire uttrykkelige kollisjonsplasseringer før én fysisk
-Walker-rute langs mottak/TV, telefon/ICE, basseng og romdører, med faktisk bruk av
-rom 6-døren og ordinær isolert disk/title/Continue. TV-bevis leser den faktisk
-bundne GPU-teksturen og programmets bilde-/lydklokker. Kapittel 4 er en eksplisitt
-utviklerfixture; tidligere kapitler, menneskelig input og subjektiv lytting er
-ikke underforstått bestått. Pooldiagnosen identifiserer mesh/siktlinjer uten å
-slette det foreløpig uidentifiserte objektet fra spillerbildet.
+Ruteprøven er `-S47Freeform -S47MotelV2RouteTest` med en ny `-UserDir=/tmp/...`
+(`S47MotelV2RouteTest.cpp`, skive H 19. november 2026). Den gamle prøven gikk inn
+gjennom kapittel fire og forsvant med Story. Spillets egen Walker går 14 ruter,
+hver vei: plassen, nattklokka og kontoret, alle åtte romdørene fra gangen, plassen
+rett til rom 6 og ut nordover, telefon og ismaskin i sørgangen, bakveien til
+bassenget, og fra rom 6 forbi kontoret til bakveien uten å bruke plassen. Ved hvert
+stopp kontrolleres gulvet (`FS47MotelV2::FloorAt` og ni stråler mot den synlige
+flaten), blikk på tingene og E på nattklokka. Freeform har ingen vei inn i rom 6;
+prøven kaller `US47World::GoRoom6`/`LeaveRoom6` direkte, sier det i loggen, og går
+videre til plassen fra der spilleren settes tilbake. Målt 20. november: inne i
+rom 6 er det i Freeform ingen gulvflate under føttene og bildet er mørkt; rommet
+er altså ikke et sted i Freeform nå, bare overgangen inn og ut er prøvd. Resultat: én linje per rute,
+`S47 MotelV2 routes PASS/FAIL n/m`, `result.json` og bilder i
+`Saved/MotelV2RouteTest/<tid>`. TV-avlesningen, pooldiagnosen og Continue fra rom 6
+i den gamle prøven er ikke med. API-styrt gange, ikke en menneskelig spillprøve.
 
 Normaler følger materialradens eksplisitte `normal_convention`: DIRECTX brukes
 uendret, OPENGL får grønnkanalen vendt i teksturasseten. ORM har AO i R, roughness i G

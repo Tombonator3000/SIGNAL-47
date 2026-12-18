@@ -1,0 +1,12 @@
+{
+ "version": 1,
+ "note_nb": "Uttale for 1420-verten: teksten i spillet står urørt, bare det som sendes til stemmen. TB_h02 («two» alene) ga stillhet med radiohost_weathered på seed 42 og 43; med stor forbokstav og punktum blir det et ord. TF_calls1_before («It's» alene) ble stillhet eller for svak på to seeds; sendes som «It's,».",
+ "cues": {
+  "TB_h02": {
+   "spoken": "Two."
+  },
+  "TF_calls1_before": {
+   "spoken": "It's,"
+  }
+ }
+}

@@ -7,6 +7,16 @@ Signal47/.vscode/
 Signal47/*.code-workspace
 # Bought models and sounds, and all audio (big, rebuilt by the import scripts): never in the public repo.
 Signal47/Content/Licensed/
+# Fab plugin imports from the editor (Megaplants, Megascans), bought or licensed: local only, never in Git (Tom 23 Nov)
+Signal47/Content/Fab/
+# E13 local Fab collision variants remain private alongside their licensed sources.
+Signal47/Content/Signal47/Maps/Caliche6B/Scenery/SM_County_CliffXL14.uasset
+Signal47/Content/Signal47/Maps/Caliche6B/Scenery/SM_County_ClusterRock.uasset
+Signal47/Content/Signal47/Maps/Caliche6B/Scenery/SM_County_Formation.uasset
+Signal47/Content/Megascans/
+# TOWN-REMODEL-20261118: half-done and forced (rule-breaking, pictures only) imports of the rebuilt town buildings
+Signal47/Content/TownRemodel/_Incoming_*/
+Signal47/Content/TownRemodel/_Forced_*/
 # Selected local Fab dependencies retain their original package paths during migration.
 # Recipes/provenance belong in Tools/routenature; vendor binaries never enter this public repo.
 Signal47/Content/Northwood/
@@ -26,3 +36,6 @@ Signal47/Content/WebData/
 Signal47/Content/Lived/Truck/
 # Tom 16 Nov 2026: Cosmos "FPS 4K Custom Modern Shotguns VOL.3" (bought, licensed) at its own package path for INVASION; never in Git.
 Signal47/Content/FPSShotguns_VOL3/
+Signal47/Content/FPSHandguns_VOL4/
+# Tom 20 Nov 2026: FAB "Post-Apocalyptic Factory Overgrown Factory Facility & Vehicles" (Indus North, free FAB pack, Personal licence) at its own package path; never in Git.
+Signal47/Content/OvergrownFactoryENV/

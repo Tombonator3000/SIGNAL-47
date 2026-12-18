@@ -1,8 +1,8 @@
 #pragma once
-
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
 #include "S47Bodycam.h"
+#include "S47Drive.h"
 #include "S47Walker.generated.h"
 
 class UCameraComponent;
@@ -72,6 +72,9 @@ public:
 	// it (yaw, pitch, radians), it may turn what is rendered and scale the field of view (FovK times Fov) and return true. The
 	// player keeps walking, looking and picking underneath; false, or unset, is the view as it is. Not asked while CameraOverride holds.
 	TFunction<bool(double Dt, double& Yaw, double& Pitch, float& FovK)> ViewLayer;
+	// GLANCE-20261130: who set ViewLayer (an identity only, never dereferenced; null: nobody said). Whoever sets the layer sets this and
+	// gives back both; a layer is cleared only by its owner (FS47CameraMoment::Stop), so an abduction's layer is never taken off by a snap.
+	const void* ViewLayerOwner = nullptr;
 
 	FVector EyeUE() const;
 	FVector ForwardUE() const;
@@ -88,6 +91,9 @@ public:
 	TFunction<bool(double X, double Z)> OpenLand;
 	// The ground's height on that open land (NaN off it, or in a zone: the area's Floor as before).
 	TFunction<double(double X, double Z)> LandFloor;
+	// SLOPE-STOP-20261123 (s47.drive.SlopeFeel 2): how far the walk goes from X, Z this way (a unit vector) before a bank too steep to
+	// climb stops it, in metres, large where none (US47World: Freeform's hills, as OnLand stops them). Unset or large: the walk as ever.
+	TFunction<double(double X, double Z, double DirX, double DirZ)> BankAhead;
 	// The player's truck standing in an area, as it is turned (US47World::ParkAt). The walk lists keep
 	// the box round it (a collider with the id 'truck', Player.ts's only way), which is far bigger
 	// than the truck when it stands at an angle; the walker keeps to the truck itself instead.
@@ -133,6 +139,20 @@ public:
 	// the head (Web->SetPlayerEye), the walk and the floor stay as they are. US47WorldLife reads Last().
 	FS47Bodycam Bodycam;
 
+	// LADDERS-20261126 (S47Ladders.h, s47.play.Ladders): on a ladder the climb moves the walker (no walking, no picking); on the deck a
+	// ladder leads to (the barn's loft, SARO's roof) the walk is the deck's, its floor and its edges. Place lets go of both.
+	TSharedPtr<class FS47Ladders> Ladders;
+	bool OnLadder() const;
+	bool OnLadderOrDeck() const;
+	// on a ladder or deck out under the sky (SARO's roof ladder and the control room's roof): outdoors, whatever room is under the feet
+	bool OnRoof() const;
+	// a drop from Height over the floor (letting go of a ladder): the jump's own fall and landing
+	void Drop(double Height);
+	// the floor under X, Z read down from FromY (as the walker's own floor, reaching 8 m down)
+	double GroundAt(double X, double Z, double FromY) const;
+	// where a save taken now puts the feet: the ladder's foot while on a ladder or its deck, else where they stand
+	void SavePoint(double& X, double& Z, double& Y) const;
+
 private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Camera;
 	bool bActive = false;
@@ -140,10 +160,13 @@ private:
 	float Settle = 0.f;
 	bool bAir = false;
 	double LiftV = 0, AirT = 0, Top = 0, LandT = -1, LandK = 0;
+	FS47WalkBank Bank;                            // SLOPE-STOP-20261123: slowing at a bank too steep to climb, and the slip back
+	FVector2D BankBack = FVector2D::ZeroVector;   // the way the slip goes (back the way the walk came)
 	void Land(bool bSilent);
 	void Resolve(bool bX, double Old);
 	bool Inside(double MinX, double MaxX, double MinZ, double MaxZ, double X, double Z) const;
 	double FloorAt(double X, double Z) const;
+	double FloorFrom(double X, double Z, double RefY, double Reach) const;
 	// steps the chest camera and places the camera component; returns the field of view factor
 	float StepBodycam(double Dt, bool bHeld, double Turn, double Tilt, double Strafe, bool bRunning, bool bStepped);
 };

@@ -1,35 +1,43 @@
 #include "S47WorldLife.h"
+#include "S47CountyMap.h"
+#include "S47Atmos.h"
 #include "S47Freeform.h"
 #include "S47Weather.h"
 #include "S47FreeformTerrain.h"
 #include "S47TownLayer.h"
 
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Components/LightComponent.h"
 #include "Dom/JsonObject.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "S47Audio.h"
 #include "S47Bodycam.h"
 #include "S47DevWaves.h"
-#include "S47Chapter1.h"
 #include "S47Flora.h"
-#include "S47FarmWorld.h"
 #include "S47Flow.h"
 #include "S47Geo.h"
 #include "S47GroundCover.h"
 #include "S47Legs.h"
 #include "S47Main.h"
+#include "S47MidnightShift.h"
 #include "S47Night.h"
 #include "S47NightLife.h"
 #include "S47OldRoadLayout.h"
+#include "S47RoadEdge.h"
 #include "S47RoadShape.h"
 #include "S47RoadTerrain.h"
 #include "S47Seen.h"
 #include "S47Sky.h"
+#include "S47OrbAscent.h"
 #include "S47SkyEventSpec.h"
 #include "S47Startup.h"
 #include "S47Story.h"
-#include "S47StoryDirector.h"
 #include "S47Three.h"
 #include "S47Picture.h"
 #include "S47Ultra.h"
@@ -42,6 +50,9 @@
 #include "UObject/UObjectIterator.h"
 
 #include "HAL/IConsoleManager.h"
+
+// N92-NIGHT-CLOUD-LIGHT-20261205 (S47Clouds.cpp): the way to the moon's disc as drawn, handed to the clouds' moon light each frame.
+void S47SetCloudMoonDir(const FVector& ToMoon, bool bUp);
 namespace S47WorldLifeMoon
 {
 	// MOON-20261108, for before-and-after pictures: 0 the night as it was before the moon (the same light every night, no disc).
@@ -49,10 +60,7 @@ namespace S47WorldLifeMoon
 }
 namespace S47WorldLifeNight
 {
-	// INVASION-HUD-20261116 (Tom 16 Nov: the night in the ordinary game too dark): Freeform's night minimum, times the night approved at a
-	// half moon (S47Sky.h FreeformLift). 1.8 is the level of 8 November where the hills and the ground can just be made out (s47.night.Base's
-	// note); INVASION's own is 3.2. 0 or 1: as before.
-	TAutoConsoleVariable<float> CvNightFloor(TEXT("s47.night.Floor"), float(FS47Sky::FreeNightFloor), TEXT("Freeform night: the moon's light in the land never under this times the approved half-moon night, whatever the phase (0/1: as before; INVASION's own minimum is 3.2)."));
+	// INVASION-HUD-20261116: Freeform's night minimum (FS47Sky::FreeNightFloor, burned in).
 }
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Life, Log, All);
@@ -127,6 +135,36 @@ namespace
 		for (const TSharedPtr<FJsonValue>& V : Arr(O, K)) Out.Add(int32(V->AsNumber()));
 		return Out;
 	}
+	FVector DirToThree(const FVector& U) { return FVector(U.X, U.Z, U.Y); }
+	FS47Cam ActiveCam(const US47Main* Main, double FarDist, TOptional<FVector>* OutTitleEyeUE = nullptr)
+	{
+		if (OutTitleEyeUE) OutTitleEyeUE->Reset();
+		FS47Cam Cam = FS47Cam::Of(Main ? Main->Player.Get() : nullptr, FarDist);
+		if (!Main || Main->Mode != US47Main::EMode::Title || !Main->Web) return Cam;
+		const UWorld* World = Main->Web->GetWorld();
+		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		const AActor* ViewTarget = PC ? PC->GetViewTarget() : nullptr;
+		if (!ViewTarget || ViewTarget == Main->Player.Get()) return Cam;
+		const FVector EyeUE = ViewTarget->GetActorLocation();
+		if (OutTitleEyeUE) *OutTitleEyeUE = EyeUE;
+		const FRotationMatrix R(ViewTarget->GetActorRotation());
+		Cam.Pos = S47Three::ToThree(EyeUE);
+		Cam.Forward = DirToThree(R.GetUnitAxis(EAxis::X)).GetSafeNormal();
+		Cam.Right = DirToThree(R.GetUnitAxis(EAxis::Y));
+		Cam.Up = DirToThree(R.GetUnitAxis(EAxis::Z));
+		FVector2D Size(16, 9);
+		if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
+		Cam.Aspect = Size.X / FMath::Max(1.0, Size.Y);
+		if (const ACameraActor* CamActor = Cast<ACameraActor>(ViewTarget))
+		{
+			if (const UCameraComponent* CamComp = CamActor->GetCameraComponent())
+			{
+				const double HalfHorizRad = FMath::DegreesToRadians(CamComp->FieldOfView) * 0.5;
+				Cam.Fov = FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(HalfHorizRad) / FMath::Max(0.1, Cam.Aspect)));
+			}
+		}
+		return Cam;
+	}
 }
 
 // ---------- boot ----------
@@ -156,7 +194,7 @@ void US47WorldLife::Init(US47Main* InM)
 	// the ground cover round the camera (world/flora.ts, groundCover.ts)
 	BuildFlora(true);
 	// the light in the air (world/airlight.ts): each area's cones, the haze, the lamps that tint it
-	if (const TSharedPtr<FJsonObject> Air = Obj(L, TEXT("air")))
+	if (const TSharedPtr<FJsonObject> Air = Obj(L, TEXT("air")); Air && !S47CountyMap::IsCountyE(W->GetWorld()))
 	{
 		for (const TSharedPtr<FJsonValue>& V : Arr(Air, TEXT("cones")))
 		{
@@ -196,8 +234,6 @@ void US47WorldLife::Init(US47Main* InM)
 	FParse::Value(FCommandLine::Get(), TEXT("S47Clock="), ClockTest);
 	// -S47Meteor[=seconds]: a shooting star then (three seconds in); with -S47MeteorAim where the camera looks
 	if (!FParse::Value(FCommandLine::Get(), TEXT("S47Meteor="), MeteorAt) && FParse::Param(FCommandLine::Get(), TEXT("S47Meteor"))) MeteorAt = 3;
-	// -S47MeteorPassageContract (with -S47Jump=event): FX-01's targeted runtime check (S47MeteorPassageTest.cpp)
-	if (FParse::Param(FCommandLine::Get(), TEXT("S47MeteorPassageContract"))) PassageTest = MakePassageContract();
 	UE_LOG(LogS47Life, Display, TEXT("S47: the world's own life: live sky %s, %d flora patches, %d cones, haze %s, %d window lights, %d glow sets"),
 		Sky->IsLive() ? TEXT("on") : TEXT("off"), Flora.Num(), Cones.Num(), Haze.IsValid() ? TEXT("yes") : TEXT("no"), Windows.Num(), int32(L.IsValid()));
 }
@@ -205,9 +241,9 @@ void US47WorldLife::Init(US47Main* InM)
 void US47WorldLife::BuildFlora(bool bBind)
 {
 	AS47Web* W = M->Web.Get();
-	// Freeform has the newer rules of nature (S47FarmWorld::Enabled); Story keeps the web version's, as the tests have them
+	// Freeform and Caliche share the authored nature; the legacy Story keeps the web version's plants.
 	S47FreeformTerrain::Reconcile(M);
-	const bool bNaturalNow = S47FarmWorld::Enabled(M);
+	const bool bNaturalNow = S47FreeformTerrain::UsesSharedLandscape(M);
 	bNaturalApplied = bNaturalNow;
 	// arrayLayout.ts FIELD_ZONES: SARO's walk zones of the antenna field
 	TArray<FS47FloraRect> Field, SaroZones, SaroColliders;
@@ -227,11 +263,20 @@ void US47WorldLife::BuildFlora(bool bBind)
 		for (const FS47Rect& Z : W->ZonesMutable(TEXT("road"))) if (!Z.Id.StartsWith(TEXT("rs")) && !Z.Id.StartsWith(TEXT("prop:"))) Walks.Add(FR(Z, O.X, O.Z));
 	};
 	const TPair<const TCHAR*, int32> Groups[] = { { TEXT("world.flora.patches[0].group"), 0 }, { TEXT("world.flora.patches[1].group"), 1 }, { TEXT("world.flora.patches[2].group"), 2 }, { TEXT("world.oldRoad.flora.group"), 3 } };
+	// The exported follow patches sample SaroLand / RoadTerrain, even kilometres
+	// from SARO. County E owns ground cover in the level at Landscape elevation.
+	// Leave the unbound flora self-test and all reference worlds intact.
+	const bool bCountyGroundCover = bBind && S47CountyMap::IsCountyE(W->GetWorld());
 	for (const auto& G : Groups)
 	{
 		const int32 Node = W->Handle(G.Key);
 		const FS47WebNode* N = W->Node(Node);
 		if (!N) continue;
+		if (bCountyGroundCover)
+		{
+			W->SetVisible(Node, false); // Includes any prefilled web cards, never a level HISM.
+			continue;
+		}
 		const FString Name = N->Name.StartsWith(TEXT("flora:")) ? N->Name.Mid(6) : FString();
 		TSharedPtr<FS47Flora> F;
 		if (Name == TEXT("saro"))
@@ -302,8 +347,8 @@ void US47WorldLife::BuildFlora(bool bBind)
 
 // ---------- every frame ----------
 
-FVector US47WorldLife::CamPos() const { return FS47Cam::Of(M->Player).Pos; }
-FVector US47WorldLife::CamDir() const { return FS47Cam::Of(M->Player).Forward; }
+FVector US47WorldLife::CamPos() const { return ActiveCam(M, 5000).Pos; }
+FVector US47WorldLife::CamDir() const { return ActiveCam(M, 5000).Forward; }
 
 double US47WorldLife::Dawn() const { return Sky.IsValid() ? Sky->Dawn : 0; }
 
@@ -315,15 +360,20 @@ void US47WorldLife::Step(double Dt)
 	const FString Area = M->World ? M->World->Area : FString(TEXT("saro"));
 	const bool bTitle = M->Mode == US47Main::EMode::Title;
 	const double Clock = M->Story ? M->Story->Clock() : 0;
-	const FS47Cam Cam = FS47Cam::Of(M->Player, Area == TEXT("roswell") ? 12000 : 5000);
+	TOptional<FVector> TitleEyeUE;
+	const FS47Cam Cam = ActiveCam(M, Area == TEXT("roswell") ? 12000 : 5000, &TitleEyeUE);
+	if (TitleEyeUE.IsSet()) W->SetPlayerEye(*TitleEyeUE);
 	TestFlags(Dt);
 	// the world is built before the mode is chosen: the rules of nature follow it (the cells are made again, on the ground
 	// of the new mode, which is why that comes first)
-	S47FreeformTerrain::Reconcile(M);
-	if (const bool bNat = S47FarmWorld::Enabled(M); bNat != bNaturalApplied)
+	const bool bLandscapeOn = S47FreeformTerrain::Reconcile(M);
+	// Night Shift ticks the landscape here without running the main world's vehicle and area updates.
+	if (M->SessionMode == ES47SessionMode::Midnight) S47RoadEdge::Reconcile(W, bLandscapeOn);
+	const bool bSharedLandscape = S47FreeformTerrain::UsesSharedLandscape(M);
+	if (bSharedLandscape != bNaturalApplied)
 	{
-		bNaturalApplied = bNat;
-		for (const TSharedPtr<FS47Flora>& F : Flora) F->SetNatural(bNat);
+		bNaturalApplied = bSharedLandscape;
+		for (const TSharedPtr<FS47Flora>& F : Flora) F->SetNatural(bSharedLandscape);
 	}
 	// World.update's tail: the light in the air, and the life in it
 	AirStep(Dt, T);
@@ -333,7 +383,7 @@ void US47WorldLife::Step(double Dt)
 	// in the truck the player stays where they got in: the lamps that become real lights are the ones round the truck
 	const FString Quality = M->Flow ? M->Flow->Quality : FString(TEXT("high"));
 	Ultra->Set(Quality == TEXT("ultra"));
-	const FVector LampsAt = M->World && M->World->bDriving ? Cam.Pos : M->Player->Pos;
+	const FVector LampsAt = (TitleEyeUE.IsSet() || (M->World && M->World->bDriving)) ? Cam.Pos : M->Player->Pos;
 	bool bRoomLamps = false;
 	const TArray<FString> Keys = UltraLamps(LampsAt, bRoomLamps);
 	Ultra->Update(Dt, LampsAt, TOptional<TArray<FString>>(Keys), bRoomLamps);
@@ -343,24 +393,33 @@ void US47WorldLife::Step(double Dt)
 	const TOptional<double> Lift = Hooks.SkyLift ? Hooks.SkyLift() : TOptional<double>();
 	Sky->SetDawnLift(Lift.IsSet() ? *Lift : Area == TEXT("roswell") ? 1 : 0.7);
 	// A default EventClock alone cannot arm the hole: actual signal/Turning history is required.
-	// STORY steg 6 (Tom 12 Nov): on a Story night (a Freeform session) the story director opens the same hole (SC05); never in Freeform.
-	Sky->HoleFrom = SignalHoleFrom().Get(FS47StoryDirector::StarHoleFrom(M).Get(TNumericLimits<double>::Max()));
+	Sky->HoleFrom = SignalHoleFrom().Get(TNumericLimits<double>::Max());
 	const TOptional<double> SunElev = !bTitle && Hooks.SunElev ? Hooks.SunElev() : TOptional<double>();
 	// FX-01: the meteor passage follows the graphics menu's Effects (Low: fewer streaks), as the arc does
 	Sky->bPassageLow = M->Flow && M->Flow->Graphics.Effects == 0;
+	// ATMOS-20261119: the longer rose dusk (s47.dusk.Stretch), the light's clock only; a chapter's own sun height has none
+	Sky->DuskStretchMin = SunElev.IsSet() ? 0.0 : S47Atmos::DuskStretchMinutes();
 	Sky->SetClock(bTitle ? 0 : Clock, SunElev);
+	// ATMOS2: the rose afterglow, by the light's sun and gone on the game's clock before the stars (a chapter's own sun: none)
+	S47Atmos::StepRose(W ? W->GetWorld() : nullptr, SunElev.IsSet() || bTitle ? 90.0 : FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Sky->SunDir.Y, -1.0, 1.0))), Sky->ClockOfDay, Sky->Daylight());
 	PassageStep(Dt); // presentation time is independent of story-clock jumps
 	{
 		// The sun under the horizon for the twilight's colour: sunset 18:27, sunrise 05:30, 0.18 degrees a minute (FS47Sky::SetClock).
-		const double Sec = FMath::Fmod(FMath::Fmod(bTitle ? 0 : Clock, 86400.0) + 86400.0, 86400.0);
+		// (on the light's clock, as the sky's sun: FS47Sky::LightClock)
+		const double Sec = FS47Sky::LightClock(bTitle ? 0 : Clock, Sky->DuskStretchMin);
 		const bool bWest = Sec > 12 * 3600;
 		W->SetTwilightSun(bWest, float(bWest ? .33 + (Sec - (18 * 3600 + 27 * 60)) / 60 * .18 : .33 + ((5 * 3600 + 30 * 60) - Sec) / 60 * .18));
 	}
-	// MOON-20261108: the real moon of the date in Freeform (its place, phase and light); elsewhere the night as it was tuned, no disc.
-	if (!bTitle && M->IsFreeform() && M->Freeform && S47WorldLifeMoon::CvMoon.GetValueOnGameThread() != 0)
+	// Both nights use the same moon model with their own clock and calendar.
+	const FS47FreeformSession* Freeform = M->IsFreeform() ? M->Freeform.Get() : nullptr;
+	const FS47MidnightShift* Shift = M->SessionMode == ES47SessionMode::Midnight ? M->Midnight.Get() : nullptr;
+	if (!bTitle && (Freeform || Shift) && S47WorldLifeMoon::CvMoon.GetValueOnGameThread() != 0)
 	{
-		const double MoonClock = M->Freeform->Clock();
-		const S47Weather::FMoon Mo = S47Weather::Moon(M->Freeform->DateOfDay(int32(FMath::FloorToDouble(MoonClock / 86400.0)) + 1), FMath::Fmod(FMath::Fmod(MoonClock, 86400.0) + 86400.0, 86400.0));
+		const double MoonClock = Freeform ? Freeform->Clock() : Clock;
+		const double Seconds = FMath::Fmod(FMath::Fmod(MoonClock, 86400.0) + 86400.0, 86400.0);
+		const FDateTime Date = Freeform ? Freeform->DateOfDay(int32(FMath::FloorToDouble(MoonClock / 86400.0)) + 1)
+		                              : Shift->ShiftDate() + FTimespan::FromDays(Seconds < 12 * 3600. ? 1.0 : 0.0);
+		const S47Weather::FMoon Mo = S47Weather::Moon(Date, Seconds);
 		const FS47Sky::FDevMoon& Dev = FS47Sky::DevMoon;
 		if (!Dev.bOn)
 		{
@@ -395,9 +454,11 @@ void US47WorldLife::Step(double Dt)
 		if (Strike.Cover > 0) Sky->CloudCover = FMath::Max(Sky->CloudCover, FMath::Min(0.9, Strike.Cover));
 		if (Strike.Flash > Sky->Flash) { Sky->Flash = Strike.Flash; Sky->FlashDir = Strike.FlashDir; }
 		if (FS47Sky::InvasionFlash > Sky->Flash) { Sky->Flash = FS47Sky::InvasionFlash; Sky->FlashDir = FS47Sky::InvasionFlashDir; } // INVASION-20261116
+		// ORB-FLASH-20261124: the low lights' bang, a flash high where they went (S47OrbAscent.h)
+		{ FVector OrbDir; const double OrbFlash = FS47OrbAscent::FlashNow(FPlatformTime::Seconds(), OrbDir); if (OrbFlash > Sky->Flash) { Sky->Flash = OrbFlash; Sky->FlashDir = OrbDir; } }
 	}
-	// INVASION-HUD-20261116: Freeform's milder night minimum (S47Sky.h FreeformLift; s47.night.Floor), from the moon as it is tonight
-	FS47Sky::FreeformLift = !bTitle && M->IsFreeform() ? FS47Sky::FreeformNightLift(W->MoonLightNow(), double(S47WorldLifeNight::CvNightFloor.GetValueOnGameThread())) : 1.0;
+	// Use the same outdoor night minimum, independently of the shop's local power and hunt lights.
+	FS47Sky::FreeformLift = !bTitle && bSharedLandscape ? FS47Sky::FreeformNightLift(W->MoonLightNow(), FS47Sky::FreeNightFloor) : 1.0;
 	W->SetSkyLighting(float(Sky->Daylight()), Sky->SunDir, float(Sky->Sun), float(Sky->Flash), float(Sky->Evening), float(Sky->Twilight));
 	// out in the night areas the haze over the far land stays darker than the dawn sky behind the mesas
 	const double DawnK = Smoothstep(Sky->Daylight(), 0, 0.35);
@@ -412,6 +473,8 @@ void US47WorldLife::Step(double Dt)
 	// the painted horizon: the area's air, the land where it ends, the lit places' glow where they are from here
 	Backdrop->Update(*Sky, FogC, W->FogDensity, Area == TEXT("roswell"), Cam.Pos.Y - GroundUnder(Cam.Pos), SkyPlaces(), Cam.Pos, Yaw);
 	Sky->Draw(Cam.Pos, Yaw);
+	// N92-NIGHT-CLOUD-LIGHT-20261205 (s47.clouds.NightLit): the clouds' moon light from the disc as drawn (S47Clouds.cpp; used next frame)
+	{ FVector ToMoon = FVector::ZeroVector; const bool bDisc = Sky->MoonWorldDir(ToMoon); S47SetCloudMoonDir(ToMoon, bDisc); }
 	// ext.update, yard.update, annex.update ...: the glows' blink (glow.update(t)), on main.ts's t
 	W->UpdateGlows(T);
 	// room.updateOutside (the control room's windows on the ground, as bright as its ceiling), and the
@@ -434,6 +497,7 @@ void US47WorldLife::Step(double Dt)
 	S47Wind::WindAt(FPlatformTime::Seconds() - Start);
 	// (WEATHER-20261108: a windy afternoon sways it harder, from the day's quarter)
 	if (Weather.bOn) S47Wind::Storm(Weather.Wind, FVector2D(Weather.DirX, Weather.DirZ));
+	S47Wind::Gusting(); // N-59 DUSK-TRAIL-20261205: a short gust asked from outside (the wind taking the claw prints), none: nothing
 	const S47Wind::FWind& Wd = S47Wind::Wind();
 	W->SetEnvScalar(TEXT("WindTime"), float(Wd.Time));
 	W->SetEnvScalar(TEXT("WindAmp"), float(Wd.Strength));
@@ -469,9 +533,6 @@ void US47WorldLife::Step(double Dt)
 		F->SetWind(Wd.Dir);
 		F->Follow(Cam.Pos, Quality == TEXT("low"));
 	}
-	// The opt-in contract observes this frame's applied component visibility, not the
-	// previous Draw. Its next-frame fixtures must not interrupt the production update.
-	if (PassageTest) PassageTest(Dt);
 }
 
 void US47WorldLife::AirStep(double Dt, double T)
@@ -484,7 +545,7 @@ void US47WorldLife::AirStep(double Dt, double T)
 	const double Light = Sky.IsValid() ? Sky->Daylight() : Dawn();
 	const double Night = 1 - Smoothstep(Light, 0.12, 0.5);
 	for (const TSharedPtr<FS47LightCones>& C : Cones) if (C) C->Update(bOn, AIR_CONES * Night);
-	const FS47Cam Cam = FS47Cam::Of(M->Player);
+	const FS47Cam Cam = ActiveCam(M, 5000);
 	const FVector Cp = Cam.Pos;
 	const FString Area = M->World ? M->World->Area : FString(TEXT("saro"));
 	// World.airOut (main.ts): the title's view, the cab, outdoors
@@ -659,14 +720,20 @@ void US47WorldLife::ShareLights()
 
 void US47WorldLife::TestFlags(double Dt)
 {
-	// -S47Clock=05:20: the night's clock set there once the story runs (the dawn's runs)
-	if (!ClockTest.IsEmpty() && !bClockSet && M->Story && M->Mode == US47Main::EMode::Play && M->T > 2)
+	// -S47Clock=05:20: the night's clock set there once the story runs (the dawn's runs) or in Freeform
+	if (!ClockTest.IsEmpty() && !bClockSet && M->Mode == US47Main::EMode::Play && M->T > 2)
 	{
 		TArray<FString> P;
 		ClockTest.ParseIntoArray(P, TEXT(":"));
 		if (P.Num() >= 2)
 		{
-			M->Story->SetClock(FCString::Atod(*P[0]) * 3600 + FCString::Atod(*P[1]) * 60);
+			const double Want = FCString::Atod(*P[0]) * 3600.0 + FCString::Atod(*P[1]) * 60.0;
+			if (M->IsFreeform() && M->Freeform)
+			{
+				const double Cur = FMath::Fmod(FMath::Max(0.0, M->Freeform->Clock()), 86400.0);
+				M->Freeform->TestAdvance(FMath::Fmod(Want - Cur + 86400.0, 86400.0));
+			}
+			if (M->Story) M->Story->SetClock(Want);
 			UE_LOG(LogS47Life, Display, TEXT("S47: clock set to %s"), *ClockTest);
 		}
 		bClockSet = true;
@@ -713,8 +780,6 @@ TOptional<double> US47WorldLife::SignalHoleFrom() const
 {
 	if (!M || !M->Story || M->IsFreeform() || !M->Story->At(ES47Phase::Turning)) return {};
 	double Event = M->Story->EventClockSec();
-	if (M->Story->At(ES47Phase::Ch1))
-		if (const auto* C = Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1"))); C && C->S.EventClock > 0) Event = C->S.EventClock;
 	return FMath::IsFinite(Event) && Event >= 0 && Event < 86400 ? TOptional<double>(Event + STAR_HOLE.After) : TOptional<double>();
 }
 
@@ -843,6 +908,17 @@ void US47WorldLife::PassageStep(double Dt)
 	Sky->SetPassageTime(Visible ? PassageSeconds : -1, PassageDone());
 }
 
+// N51-CLOUD-NIGHT-20261205 (S47Clouds.cpp; declared here, not in S47Web.h, whose generated header counts its lines): the set or rising sun's
+// glow on the clouds, 0..1, held off at night with bNightGate (s47.clouds.NightGlowFix); the clouds' moon light at full night against the old 0.3.
+float S47CloudGlowAt(const FVector& SunDirection, float Daylight, float Evening, float Sun, bool bNightGate);
+float S47CloudMoonPhase(float SkyMoon, float Daylight, float Evening, bool bOn);
+// N92-NIGHT-CLOUD-LIGHT-20261205 (S47Clouds.cpp, s47.clouds.NightLit): how far into the night, the clouds' night floor and moon-lit body as
+// multiples of the night's own ambient, the way the moon's light travels from the way to its disc (S47SetCloudMoonDir: at the top).
+float S47NightCloudNightK(float Dawn);
+float S47NightCloudFloorK(float Dawn, bool bOn);
+float S47NightCloudMoonBodyK(float SkyMoon, float Dawn, float Deck, bool bOn);
+FVector S47NightCloudMoonTravel(const FVector& ToMoon);
+
 bool US47WorldLife::SelfTest(TArray<FString>& Lines)
 {
 	bool bOk = true;
@@ -925,6 +1001,92 @@ bool US47WorldLife::SelfTest(TArray<FString>& Lines)
 	EveningSky.SetClock(5 * 3600 + 29 * 60, 2.0);
 	Check(EveningSky.Evening == 0 && EveningSky.Sun == 1 && FMath::IsNearlyEqual(EveningSky.SunDir.Y, FMath::Sin(FMath::DegreesToRadians(2.0)), 1e-12),
 		TEXT("evening sky: finale sun elevation override retained"));
+	{
+		// N51-CLOUD-NIGHT-20261205 (NightSunFix, s47.clouds.NightGlowFix): the night's sun stays well under the horizon, the
+		// clouds get no false sunset at 22:30, and every minute outside 19:07-24:00 (the dawn, the day, the dusk) is exactly as before.
+		const bool bSunFixWas = FS47Sky::NightSunFixForTest();
+		const auto GiveBack = [bSunFixWas] { FS47Sky::SetNightSunFixForTest(bSunFixWas); };
+		auto Elev = [](const FS47Sky& K) { return FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(K.SunDir.Y, -1.0, 1.0))); };
+		FS47Sky New, Old;
+		bool bSame = true; FString FirstDiff;
+		double Highest = -90; int32 HighestAt = -1;
+		for (int32 Minute = 0; Minute < 24 * 60; ++Minute)
+		{
+			FS47Sky::SetNightSunFixForTest(true);
+			New.SetClock(Minute * 60.0);
+			FS47Sky::SetNightSunFixForTest(false);
+			Old.SetClock(Minute * 60.0);
+			// the night, 22:00 to 04:30: under -10 degrees
+			if ((Minute >= 22 * 60 || Minute <= 4 * 60 + 30) && Elev(New) > Highest) { Highest = Elev(New); HighestAt = Minute; }
+			if (Minute < 19 * 60 + 7)
+			{
+				const bool bEq = New.SunDir == Old.SunDir && New.Sun == Old.Sun && New.Daylight() == Old.Daylight() && New.SunElevNow == Old.SunElevNow
+					&& New.Twilight == Old.Twilight && New.FogColor == Old.FogColor && New.StarDimming() == Old.StarDimming();
+				if (!bEq && FirstDiff.IsEmpty()) FirstDiff = FString::Printf(TEXT("first at %02d:%02d"), Minute / 60, Minute % 60);
+				bSame &= bEq;
+			}
+		}
+		GiveBack();
+		Check(Highest < -10.0, FString::Printf(TEXT("night sun: under -10 degrees all night, 22:00 to 04:30 (highest %.1f at %02d:%02d)"), Highest, HighestAt / 60, HighestAt % 60));
+		Check(bSame, FString::Printf(TEXT("night sun: the dawn (05:26 on), the day and the dusk (18:27-19:07) are exactly as with NightSunFix off%s%s"), FirstDiff.IsEmpty() ? TEXT("") : TEXT(": "), *FirstDiff));
+		// the clouds' glow at 22:30: none with both fixes and with either alone; as before (both 0) the false sunset, logged
+		const auto GlowAt2230 = [](int32 SunFixOn, bool bGate)
+		{
+			FS47Sky::SetNightSunFixForTest(SunFixOn != 0);
+			FS47Sky G; G.SetClock(22 * 3600 + 30 * 60);
+			return S47CloudGlowAt(G.SunDir, float(G.Daylight()), float(G.Evening), float(G.Sun), bGate);
+		};
+		const float GlowNew = GlowAt2230(1, true), GlowGateOnly = GlowAt2230(0, true), GlowSunFixOnly = GlowAt2230(1, false), GlowOld = GlowAt2230(0, false);
+		GiveBack();
+		FS47Sky K;
+		bool bEnds = true;
+		for (const double At : { 18 * 3600 + 27 * 60.0, 18 * 3600 + 40 * 60.0, 19 * 3600 + 0.0, 19 * 3600 + 6 * 60.0, 5 * 3600 + 15 * 60.0, 5 * 3600 + 26 * 60.0, 5 * 3600 + 40 * 60.0 })
+		{
+			K.SetClock(At);
+			bEnds &= S47CloudGlowAt(K.SunDir, float(K.Daylight()), float(K.Evening), float(K.Sun), true) == S47CloudGlowAt(K.SunDir, float(K.Daylight()), float(K.Evening), float(K.Sun), false);
+		}
+		UE_LOG(LogS47Life, Display, TEXT("S47: night clouds self test: glow at 22:30 %.3f (both fixes), %.3f (NightSunFix alone), %.3f (as before); night sun highest %.1f"),
+			GlowNew, GlowSunFixOnly, GlowOld, Highest);
+		Check(GlowNew == 0.f && GlowGateOnly == 0.f && GlowSunFixOnly == 0.f, FString::Printf(TEXT("night clouds: no set-sun glow at 22:30, either fix alone holds it off (as before %.2f)"), GlowOld));
+		Check(bEnds, TEXT("night clouds: the glow at the dusk (18:27-19:06) and the dawn (05:15-05:40) is the same with s47.clouds.NightGlowFix 0 and 1"));
+		// the clouds' moon at full night: a half moon as before, none with no moon, a full one brighter; the evening and the day as before
+		const float NoMoon = S47Weather::MoonLight(S47Weather::FMoon{ 0, 0, 0, -30 }), FullHigh = S47Weather::MoonLight(S47Weather::FMoon{ 14.8, 1, 180, 60 });
+		const IConsoleVariable* MaxCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.clouds.MoonNightMax"));
+		const float MoonMax = FMath::Max(1.f, MaxCv ? MaxCv->GetFloat() : 1.3f);
+		const float Ramp = S47CloudMoonPhase(NoMoon, .1f, 0.f, true);
+		Check(S47CloudMoonPhase(NoMoon, 0.f, 0.f, true) == 0.f && FMath::IsNearlyEqual(S47CloudMoonPhase(FullHigh, 0.f, 0.f, true), MoonMax, 1e-4f)
+			&& S47CloudMoonPhase(1.f, 0.f, 0.f, true) == 1.f && Ramp > .4f && Ramp < .6f
+			&& S47CloudMoonPhase(NoMoon, .25f, 0.f, true) == 1.f && S47CloudMoonPhase(NoMoon, .3f, .3f, true) == 1.f && S47CloudMoonPhase(NoMoon, 0.f, 0.f, false) == 1.f,
+			FString::Printf(TEXT("night clouds: the moon light follows the moon at night (none %.2f -> 0, full high %.2f -> %.2f, a half moon 1), ramped in from the dusk (%.2f at daylight .1), as before by day"), NoMoon, FullHigh, MoonMax, Ramp));
+		// N92-NIGHT-CLOUD-LIGHT-20261205 (s47.clouds.NightLit): the pure mapping, in named parts. The values are the cvars' (defaults: floor 10,
+		// body 6); each check holds for any non-negative setting.
+		{
+			const IConsoleVariable* FloorCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.clouds.NightFloor"));
+			const IConsoleVariable* BodyCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.clouds.NightMoonBody"));
+			const float FloorWant = FMath::Max(0.f, FloorCv ? FloorCv->GetFloat() : 10.f), BodyWant = FMath::Max(0.f, BodyCv ? BodyCv->GetFloat() : 6.f);
+			const float HalfHigh = S47Weather::MoonLight(S47Weather::FMoon{ 7.4, .5, 180, 60 }), Crescent = S47Weather::MoonLight(S47Weather::FMoon{ 3.7, .25, 180, 60 });
+			const float FullLow = S47Weather::MoonLight(S47Weather::FMoon{ 14.8, 1, 180, 5 });
+			// a: the floor: whole at full night, none from daylight .2, half way at .1, none with the switch off
+			Check(FMath::IsNearlyEqual(S47NightCloudFloorK(0.f, true), FloorWant, 1e-4f) && S47NightCloudFloorK(.2f, true) == 0.f && S47NightCloudFloorK(1.f, true) == 0.f
+				&& FMath::IsNearlyEqual(S47NightCloudFloorK(.1f, true), FloorWant * .5f, 1e-4f) && S47NightCloudFloorK(0.f, false) == 0.f,
+				FString::Printf(TEXT("night clouds lit a: the skyglow floor x%.1f at full night, %.1f at daylight .1, none by day or switched off"), S47NightCloudFloorK(0.f, true), S47NightCloudFloorK(.1f, true)));
+			// b: the moon-lit body by phase: none with no moon, rising crescent < half < full, the whole at a full moon high, none on the deck
+			const float BNone = S47NightCloudMoonBodyK(NoMoon, 0.f, 0.f, true), BCres = S47NightCloudMoonBodyK(Crescent, 0.f, 0.f, true);
+			const float BHalf = S47NightCloudMoonBodyK(HalfHigh, 0.f, 0.f, true), BFull = S47NightCloudMoonBodyK(FullHigh, 0.f, 0.f, true);
+			Check(BNone == 0.f && FMath::IsNearlyEqual(BFull, BodyWant, 1e-3f) && (BodyWant == 0.f || (BCres > 0.f && BCres < BHalf && BHalf < BFull))
+				&& FMath::IsNearlyEqual(BHalf, BodyWant / MoonMax, 1e-3f) && S47NightCloudMoonBodyK(FullHigh, 0.f, 1.f, true) == 0.f && S47NightCloudMoonBodyK(FullHigh, 0.f, 0.f, false) == 0.f,
+				FString::Printf(TEXT("night clouds lit b: the moon-lit body by phase: none %.2f, crescent %.2f, half %.2f, full high %.2f (want %.2f), none on the evening deck or switched off"), BNone, BCres, BHalf, BFull, BodyWant));
+			// c: by height: a full moon low gives less than high, below the horizon none; by day none
+			const float BLow = S47NightCloudMoonBodyK(FullLow, 0.f, 0.f, true), BDown = S47NightCloudMoonBodyK(S47Weather::MoonLight(S47Weather::FMoon{ 14.8, 1, 180, -10 }), 0.f, 0.f, true);
+			Check(BLow < BFull && BDown == 0.f && S47NightCloudMoonBodyK(FullHigh, .2f, 0.f, true) == 0.f,
+				FString::Printf(TEXT("night clouds lit c: the moon-lit body by height: full high %.2f, at 5 degrees %.2f, under the horizon %.2f, none by day"), BFull, BLow, BDown));
+			// d: the light travels from the disc: down and away from it when high, held at 2 degrees when low, nothing with no disc
+			const FVector High = S47NightCloudMoonTravel(FVector(0.f, .6f, .8f)), Low = S47NightCloudMoonTravel(FVector(1.f, 0.f, -.2f));
+			Check(High.Equals(FVector(0.f, -.6f, -.8f), 1e-4f) && FMath::IsNearlyEqual(float(Low.Z), -FMath::Sin(FMath::DegreesToRadians(2.f)), 1e-4f) && Low.X < -.99f
+				&& FMath::IsNearlyEqual(float(Low.Size()), 1.f, 1e-4f) && S47NightCloudMoonTravel(FVector::ZeroVector).IsZero() && S47NightCloudMoonTravel(FVector(0.f, 0.f, -1.f)).IsZero(),
+				FString::Printf(TEXT("night clouds lit d: the moon light travels from the disc (high %s, low %s, held at 2 degrees)"), *High.ToCompactString(), *Low.ToCompactString()));
+		}
+	}
 	{
 		// The land's light with the sun down: rising and falling without a jump, whole at dusk, and nothing at all by day or at night.
 		bool bSmooth = true;

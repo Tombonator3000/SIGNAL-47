@@ -1,0 +1,326 @@
+{
+  "version": 1,
+  "completed_utc": "2026-11-25T19:21:42.715551+00:00",
+  "status": "PASS",
+  "word_status": "CHECKED",
+  "unresolved_asr": [],
+  "required_takes": 13,
+  "present_takes": 13,
+  "missing": [],
+  "failures": [],
+  "format": "WAV PCM16 mono 48000 Hz",
+  "loudness_target": "-20.0 dBFS active RMS, peak <= -2.0 dBFS",
+  "by_actor": {
+    "WOMAN": {
+      "takes": 13,
+      "seconds": 33.75
+    }
+  },
+  "total_seconds": 33.75,
+  "integrated_lufs_range": [
+    -21.0,
+    -19.2
+  ],
+  "asr_summary": {
+    "checked": 13,
+    "strict_exact": 11,
+    "normalized_exact": 12,
+    "reviewed_differences": [
+      "RW_why"
+    ]
+  },
+  "human_listened": false,
+  "speaker_similarity": "UNVERIFIED",
+  "emotional_delivery": "UNVERIFIED",
+  "takes": {
+    "RW_first": {
+      "actor": "WOMAN",
+      "voice_profile": "radio_woman",
+      "file": "RW_first.wav",
+      "sha256": "fe2d5ef2145b92fade85f100e0d4faa1334b4552e09c65b8e1e5ccc70f15a7aa",
+      "seed": 42,
+      "duration_seconds": 1.51,
+      "speech_start_seconds": 0.42,
+      "speech_end_seconds": 1.31,
+      "peak_dbfs": -6.135,
+      "nonsilent_rms_dbfs": -19.692,
+      "integrated_lufs": -19.4,
+      "longest_internal_pause_seconds": 0.03,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "It's louder tonight.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 3
+      },
+      "problems": []
+    },
+    "RW_again": {
+      "actor": "WOMAN",
+      "voice_profile": "radio_woman",
+      "file": "RW_again.wav",
+      "sha256": "452f920b992d9ea7bd45575f0ff7d672198ebfd907a81ad9412235ab32d2c653",
+      "seed": 42,
+      "duration_seconds": 1.24,
+      "speech_start_seconds": 0.31,
+      "speech_end_seconds": 1.03,
+      "peak_dbfs": -7.171,
+      "nonsilent_rms_dbfs": -19.597,
+      "integrated_lufs": -19.8,
+      "longest_internal_pause_seconds": 0.04,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Still Louder.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 2
+      },
+      "problems": []
+    },
+    "RW_radio_1": {
+      "actor": "WOMAN",
+      "voice_profile": "radio_woman",
+      "file": "RW_radio_1.wav",
+      "sha256": "09f9a2ea90f23b48aed5f48ec07964a3087cf7516e1c416adbef302bd06dfccd",
+      "seed": 42,
+      "duration_seconds": 1.82,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.62,
+      "peak_dbfs": -6.866,
+      "nonsilent_rms_dbfs": -19.883,
+      "integrated_lufs": -20.9,
+      "longest_internal_pause_seconds": 0.06,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Nothing, that's the point in between.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 6
+      },
+      "problems": []
+    },
+    "RW_radio_2": {
+      "actor": "WOMAN",
+      "voice_profile": "radio_woman",
+      "file": "RW_radio_2.wav",
+      "sha256": "e268449b7ea1edb01ed2aaa2329de4535b67e97f1a33fbfcfb1d8e9c9553afde",
+      "seed": 42,
+      "duration_seconds": 3.89,
+      "speech_start_seconds": 0.13,
+      "speech_end_seconds": 3.68,
+      "peak_dbfs": -7.174,
+      "nonsilent_rms_dbfs": -19.863,
+      "integrated_lufs": -20.4,
+      "longest_internal_pause_seconds": 0.35,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "My husband said you could hear it in between, if you were quiet enough.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 14
+      },
+      "problems": []
+    },
+    "RW_radio_3": {
+      "actor": "WOMAN",
+      "voice_profile": "radio_woman",
+      "file": "RW_radio_3.wav",
+      "sha256": "48b77b302356e55eb6348d31627c763e8c2fbfd0e7034aaf7e5c51174b7fe7f4",
+      "seed": 42,
+      "duration_seconds": 2.6,
+      "speech_start_seconds": 0.29,
+      "speech_end_seconds": 2.4,
+      "peak_dbfs": -6.695,
+      "nonsilent_rms_dbfs": -19.843,
+      "integrated_lufs": -19.2,
+      "longest_internal_pause_seconds": 0.04,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Most nights it's just this, tonight it's louder.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 8
+      },
+      "problems": []
+    },
+    "RW_husband_1": {
+      "actor": "WOMAN",
+      "voice_profile": "radio_woman",
+      "file": "RW_husband_1.wav",
+      "sha256": "4f1bce872bc15d79f53275b9e27c1b398d2a94b6fd6f99fad1db57ee2fe4b9ba",
+      "seed": 42,
+      "duration_seconds": 3.62,
+      "speech_start_seconds": 0.12,
+      "speech_end_seconds": 3.42,
+      "peak_dbfs": -6.946,
+      "nonsilent_rms_dbfs": -19.786,
+      "integrated_lufs": -20.6,
+      "longest_internal_pause_seconds": 0.32,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "He went out to look at the cattle one night, March three years ago.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 14
+      },
+      "problems": []
+    },
+    "RW_husband_2": {
+      "actor": "WOMAN",
+      "voice_profile": "radio_woman",
+      "file": "RW_husband_2.wav",
+      "sha256": "30ce68d6b11dca87005ea08b1a50887283dd78ba06d97855239bc7b639e8ab30",
+      "seed": 42,
+      "duration_seconds": 3.48,
+      "speech_start_seconds": 0.12,
+      "speech_end_seconds": 3.27,
+      "peak_dbfs": -5.91,
+      "nonsilent_rms_dbfs": -19.859,
+      "integrated_lufs": -19.6,
+      "longest_internal_pause_seconds": 0.14,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "47 minutes, I had the clock right there on the stove.",
+        "strict_word_edits": 2,
+        "normalized_word_edits": 0,
+        "expected_tokens": 12
+      },
+      "problems": []
+    },
+    "RW_husband_3": {
+      "actor": "WOMAN",
+      "voice_profile": "radio_woman",
+      "file": "RW_husband_3.wav",
+      "sha256": "981a96317809ffc352057b2eb71542e83b728d13c097e781b88a6f194524e8b8",
+      "seed": 42,
+      "duration_seconds": 6.05,
+      "speech_start_seconds": 0.32,
+      "speech_end_seconds": 5.93,
+      "peak_dbfs": -6.71,
+      "nonsilent_rms_dbfs": -19.794,
+      "integrated_lufs": -20.1,
+      "longest_internal_pause_seconds": 0.49,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "He came back in and sat down and took off his boots, and he never said one word about it. Not then, not since.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 24
+      },
+      "problems": []
+    },
+    "RW_husband_4": {
+      "actor": "WOMAN",
+      "voice_profile": "radio_woman",
+      "file": "RW_husband_4.wav",
+      "sha256": "5a488eb73de126d62538b70c6e55391e0821cdf743302b48e470b07f542ee793",
+      "seed": 42,
+      "duration_seconds": 1.64,
+      "speech_start_seconds": 0.34,
+      "speech_end_seconds": 1.44,
+      "peak_dbfs": -6.171,
+      "nonsilent_rms_dbfs": -19.728,
+      "integrated_lufs": -19.6,
+      "longest_internal_pause_seconds": 0.04,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "He sleeps fine, I don't.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 5
+      },
+      "problems": []
+    },
+    "RW_why": {
+      "actor": "WOMAN",
+      "voice_profile": "radio_woman",
+      "file": "RW_why.wav",
+      "sha256": "6b41403407e690e50d27df641279260f571c8185424f3f0e7776f227efcc9808",
+      "seed": 44,
+      "duration_seconds": 1.66,
+      "speech_start_seconds": 0.1,
+      "speech_end_seconds": 1.46,
+      "peak_dbfs": -7.212,
+      "nonsilent_rms_dbfs": -19.929,
+      "integrated_lufs": -20.7,
+      "longest_internal_pause_seconds": 0.16,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Washers broke at home.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 1,
+        "expected_tokens": 4,
+        "review": "accepted: ASR drops the apostrophe: \"Washer's\" written \"Washers\" (same words)"
+      },
+      "problems": []
+    },
+    "RW_cattle_1": {
+      "actor": "WOMAN",
+      "voice_profile": "radio_woman",
+      "file": "RW_cattle_1.wav",
+      "sha256": "0777f4c7cfc97b776f608904511a19c151985d89bcb462001145b16b9557daa2",
+      "seed": 42,
+      "duration_seconds": 1.35,
+      "speech_start_seconds": 0.34,
+      "speech_end_seconds": 1.15,
+      "peak_dbfs": -7.64,
+      "nonsilent_rms_dbfs": -19.523,
+      "integrated_lufs": -21.0,
+      "longest_internal_pause_seconds": 0.05,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "You counted them?",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 3
+      },
+      "problems": []
+    },
+    "RW_cattle_2": {
+      "actor": "WOMAN",
+      "voice_profile": "radio_woman",
+      "file": "RW_cattle_2.wav",
+      "sha256": "163daca9de13e6db522538e56589ce5fc97fee98e34fa3f9071e49d9d995594c",
+      "seed": 42,
+      "duration_seconds": 3.54,
+      "speech_start_seconds": 0.41,
+      "speech_end_seconds": 3.34,
+      "peak_dbfs": -6.327,
+      "nonsilent_rms_dbfs": -19.733,
+      "integrated_lufs": -20.4,
+      "longest_internal_pause_seconds": 0.24,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Write both numbers before you start thinking you counted wrong.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 10
+      },
+      "problems": []
+    },
+    "RW_cattle_3": {
+      "actor": "WOMAN",
+      "voice_profile": "radio_woman",
+      "file": "RW_cattle_3.wav",
+      "sha256": "cd5f7113ef1cb02d4bb4606d17b89a6f417416bfa85d5d2d671cd69ef6bb7cd0",
+      "seed": 42,
+      "duration_seconds": 1.35,
+      "speech_start_seconds": 0.41,
+      "speech_end_seconds": 1.15,
+      "peak_dbfs": -5.467,
+      "nonsilent_rms_dbfs": -19.46,
+      "integrated_lufs": -19.3,
+      "longest_internal_pause_seconds": 0.01,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "He never said.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 3
+      },
+      "problems": []
+    }
+  },
+  "voice": "radio_woman",
+  "role": "radio_woman"
+}

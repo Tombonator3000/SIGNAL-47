@@ -86,6 +86,29 @@ float SleeveDose(double Since)
  if(!FMath::IsFinite(Since)||Since<0||Since>=SleeveFor)return 0.f;
  return .14f*float(1.-Since/SleeveFor)+.01f;
 }
+bool BodyKeeps(){return true;}
+float BodyDose(double Since,bool bOn)
+{
+ if(!bOn)return SleeveDose(Since);
+ if(!FMath::IsFinite(Since)||Since<0||Since>=BodyFor)return 0.f;
+ return (.14f*Decay(Since/3600.)+.01f)*float(FMath::Clamp((BodyFor-Since)/BodyTaper,0.,1.));
+}
+float BodyReadAt(double Since,bool bHeld,bool bOn)
+{
+ const float Hour=SleeveDose(Since);
+ if(!bOn)return Hour;
+ return Hour+(bHeld?FMath::Max(0.f,BodyDose(Since,true)-Hour):0.f);
+}
+float StoneDose(double DistM)
+{
+ if(!FMath::IsFinite(DistM)||DistM>=StoneReachM)return 0.f;
+ const float K=float(1.-FMath::Max(0.,DistM)/StoneReachM);
+ return StoneTickMax*K*K;
+}
+float Excess(double Since,bool bHeld,bool bOn,float Places)
+{
+ return bOn?BodyReadAt(Since,bHeld,true)-SleeveDose(Since)+FMath::Max(0.f,Places):0.f;
+}
 FString Ratio(double Cpm,double Against)
 {
  const double R=Cpm/FMath::Max(1.,Against);
@@ -190,11 +213,18 @@ FString FS47GeigerSurvey::Line(const FString& InTitle,double CX,double CZ,const 
  }
  return Head+FString::Printf(TEXT("highest %s. There it reads %s %s."),*Where,*S47Geiger::Ratio(B.Cpm,bStation?Station:FMath::Max(1,Low)).ToLower(),*Against);
 }
-FString FS47GeigerSurvey::Close(int32 Station,const TArray<FMark>& Marks,FHot* OutHot)
+FString FS47GeigerSurvey::Close(int32 Station,const TArray<FMark>& Marks,FHot* OutHot,bool bKeepWalk)
 {
  FString Out;
+ LastWalkPlace.Reset();EvictedPlace.Reset();LastWalkNight=0;
  if(Active()&&Ready())
  {
+  if(bKeepWalk)
+  {
+   FWalk W;W.Place=PlaceId;W.Title=Title;W.Night=SurveyNight;
+   for(const FReading& R:Now)if(W.Pts.Num()<S47Geiger::MaxWalkPts)W.Pts.Add(FVector2D(FMath::RoundToDouble(R.X*10.)/10.,FMath::RoundToDouble(R.Z*10.)/10.));
+   KeepWalk(W);
+  }
   int32 Best=-1;bool bClimbed=false;
   Out=Line(Title,CentreX,CentreZ,Now,Station,Marks,Best,bClimbed);
   if(bClimbed&&Best>=0&&OutHot)
@@ -204,6 +234,18 @@ FString FS47GeigerSurvey::Close(int32 Station,const TArray<FMark>& Marks,FHot* O
  }
  Drop();
  return Out;
+}
+const FS47GeigerSurvey::FWalk* FS47GeigerSurvey::WalkFor(const FString& Place) const
+{
+ for(const FWalk& W:Kept2)if(W.Place==Place)return &W;
+ return nullptr;
+}
+void FS47GeigerSurvey::KeepWalk(const FWalk& W)
+{
+ if(W.Place.IsEmpty()||W.Pts.Num()<S47Geiger::MinReadings)return;
+ for(int32 I=Kept2.Num()-1;I>=0;--I)if(Kept2[I].Place==W.Place)Kept2.RemoveAt(I);
+ Kept2.Add(W);LastWalkPlace=W.Place;LastWalkNight=W.Night;
+ while(Kept2.Num()>S47Geiger::MaxWalkPlaces){EvictedPlace=Kept2[0].Place;Kept2.RemoveAt(0);}
 }
 const FS47GeigerSurvey::FHot* FS47GeigerSurvey::HotNear(double X,double Z,int32 Night,double Within) const
 {
@@ -224,11 +266,11 @@ void FS47GeigerSurvey::Keep(const FHot& H)
 }
 void FS47GeigerSurvey::Reset()
 {
- Drop();Kept.Reset();StationCpm=-1;StationAt=-1;SleeveFrom=-1;SleeveKey.Empty();SleeveAt=-1;FragA=0;FragFrom=-1;StationHeld=SleeveHeld=0;
+ Drop();Kept.Reset();Kept2.Reset();LastWalkPlace.Reset();EvictedPlace.Reset();LastWalkNight=0;StationCpm=-1;StationAt=-1;SleeveFrom=-1;SleeveKey.Empty();SleeveAt=-1;FragA=0;FragFrom=-1;StationHeld=SleeveHeld=0;
 }
 S47J::FObj FS47GeigerSurvey::Save() const
 {
- if(Kept.IsEmpty()&&StationCpm<0&&SleeveFrom<0&&SleeveKey.IsEmpty()&&FragFrom<0)return nullptr;
+ if(Kept.IsEmpty()&&Kept2.IsEmpty()&&StationCpm<0&&SleeveFrom<0&&SleeveKey.IsEmpty()&&FragFrom<0)return nullptr;
  const S47J::FObj O=S47J::New();
  if(StationCpm>=0){S47J::Set(O,TEXT("station"),StationCpm);S47J::Set(O,TEXT("stationAt"),StationAt);}
  if(SleeveFrom>=0)S47J::Set(O,TEXT("sleeveFrom"),SleeveFrom);
@@ -245,6 +287,19 @@ S47J::FObj FS47GeigerSurvey::Save() const
    Rows.Add(MakeShared<FJsonValueObject>(R));
   }
   O->SetArrayField(TEXT("hots"),Rows);
+ }
+ if(!Kept2.IsEmpty()) // N-70 (optional)
+ {
+  TArray<TSharedPtr<FJsonValue>> Rows;
+  for(const FWalk& W:Kept2)
+  {
+   const S47J::FObj R=S47J::New();
+   S47J::Set(R,TEXT("place"),W.Place);S47J::Set(R,TEXT("title"),W.Title);S47J::Set(R,TEXT("night"),W.Night);
+   TArray<double> Flat;for(const FVector2D& P:W.Pts){Flat.Add(P.X);Flat.Add(P.Y);}
+   S47J::Set(R,TEXT("pts"),Flat);
+   Rows.Add(MakeShared<FJsonValueObject>(R));
+  }
+  O->SetArrayField(TEXT("walks"),Rows);
  }
  return O;
 }
@@ -265,6 +320,16 @@ void FS47GeigerSurvey::Load(const S47J::FObj& Saved)
   H.Night=FMath::Clamp(S47J::Int(R,TEXT("night")),0,100000);H.X=Finite(S47J::Num(R,TEXT("x")),0);H.Z=Finite(S47J::Num(R,TEXT("z")),0);H.Cpm=FMath::Clamp(S47J::Int(R,TEXT("cpm")),0,1000000);
   Keep(H);
  }
+ for(const TSharedPtr<FJsonValue>& V:S47J::Arr(Saved,TEXT("walks"))) // N-70 (optional: an older save has none)
+ {
+  const TSharedPtr<FJsonObject>* RO=nullptr;if(!V.IsValid()||!V->TryGetObject(RO)||!RO)continue;
+  const S47J::FObj R=*RO;
+  FWalk W;W.Place=S47J::Str(R,TEXT("place")).Left(64);W.Title=S47J::Str(R,TEXT("title")).Left(80);W.Night=FMath::Clamp(S47J::Int(R,TEXT("night")),0,100000);
+  const TArray<double> Flat=S47J::Nums(R,TEXT("pts"));
+  for(int32 I=0;I+1<Flat.Num()&&W.Pts.Num()<S47Geiger::MaxWalkPts;I+=2)if(FMath::IsFinite(Flat[I])&&FMath::IsFinite(Flat[I+1])&&FMath::Abs(Flat[I])<1e6&&FMath::Abs(Flat[I+1])<1e6)W.Pts.Add(FVector2D(Flat[I],Flat[I+1]));
+  KeepWalk(W);
+ }
+ LastWalkPlace.Reset();EvictedPlace.Reset();LastWalkNight=0;
 }
 
 // ---------------------------------------------------------------- self-test
@@ -290,6 +355,42 @@ bool FS47GeigerSurvey::SelfTest(TArray<FString>& Lines)
   const float U0=CauseDose(TEXT("unknown"),0),U2=CauseDose(TEXT("unknown"),48),U4=CauseDose(TEXT("unknown"),96);
   Check(U0>.2f&&FMath::IsNearlyEqual(U2,U0*.5f,.001f)&&FMath::IsNearlyEqual(U4,U0*.25f,.001f)&&CauseDose(TEXT("transmitter"),0)==0&&CauseDose(TEXT("equipment"),0)==0&&CauseDose(FString(),0)==0&&CauseDose(TEXT("unknown"),-1)==0,
    TEXT("the unknown cause is over the ground and halves every 48 h; a transmitter and the station's equipment add nothing outside"));
+ }
+ { // N-64: the body keeps: falling over three nights, gone after; the switch at 0 is the sleeve's hour
+  const float B0=BodyDose(60,true),B1=BodyDose(24*3600.,true),B2=BodyDose(48*3600.,true),B3=BodyDose(72*3600.,true),B4=BodyDose(80*3600.,true);
+  Check(B0>B1&&B1>B2&&B2>B3&&B3>0.f&&B4==0.f&&BodyDose(-1,true)==0.f&&B2>.03f,TEXT("N-64 the body reads over background and falls: 60 s > 24 h > 48 h > 72 h > 0, gone by 80 h, still well over the ground at two nights"));
+  bool bOff=true;for(const double T:{0.,60.,1800.,3599.,3600.,7200.,-5.})bOff&=BodyDose(T,false)==SleeveDose(T);
+  Check(bOff&&BodyDose(4*3600.,false)==0.f&&BodyWindow(false)==SleeveFor,TEXT("N-64 s47.geiger.BodyKeeps 0 is exactly the sleeve's hour"));
+ }
+ { // N-64 (review): a survey point and the station background never hold the body's excess, whatever the body reads at its most
+  bool bSame=true;
+  for(const double Since:{0.,30.,3000.,20*3600.,60*3600.})
+   for(const bool bHeld:{false,true})
+   {
+    const float Ground=.02f,Places=.12f;
+    const float OffDose=Ground+SleeveDose(Since);                                   // the cvar at 0: the hour's clothes only
+    const float OnDose=Ground+BodyReadAt(Since,bHeld,true)+Places;                  // the cvar at 1: held still beside the chair or cot
+    bSame&=FMath::IsNearlyEqual(FMath::Max(0.f,OnDose-Excess(Since,bHeld,true,Places)),OffDose,1e-5f);
+    bSame&=FMath::IsNearlyEqual(FMath::Max(.005f,OnDose-BodyReadAt(Since,bHeld,true)-Places),FMath::Max(.005f,OffDose-SleeveDose(Since)),1e-5f);
+    bSame&=FMath::IsNearlyEqual(Excess(Since,bHeld,false,Places),0.f,1e-5f);
+   }
+  Check(bSame&&Excess(0,true,true,0)>=0.f&&FMath::IsNearlyEqual(Excess(0,true,true,0),BodyDose(0,true)-SleeveDose(0),1e-5f),TEXT("N-64 a survey point and the station background at the body's most equal what the cvar at 0 reads (no excess in either)"));
+ }
+ { // N-70: the walk kept at a place: to 0.1 m, saved and read back, six places, the latest of a place; stones tick a little within 0.6 m only
+  FS47GeigerSurvey S;
+  const auto Walk=[&](const FString& Id,int32 Night,double Off){S.Start(Id,TEXT("t"),0,0,Night);for(int32 I=0;I<9;++I)S.Log(Off+I*3.04+.013,I*.37-.021,50,I);FHot H;return S.Close(40,{},&H,true);};
+  Walk(TEXT("a"),3,0);
+  const bool bOne=S.Walks().Num()==1&&S.WalkFor(TEXT("a"))&&S.WalkFor(TEXT("a"))->Pts.Num()==9&&S.LastWalkPlace==TEXT("a")&&S.LastWalkNight==3&&FMath::IsNearlyEqual(S.WalkFor(TEXT("a"))->Pts[1].X,3.1,1e-9)&&FMath::IsNearlyEqual(S.WalkFor(TEXT("a"))->Pts[1].Y,.3,1e-9);
+  Walk(TEXT("a"),5,1);bool bLatest=S.Walks().Num()==1&&S.WalkFor(TEXT("a"))->Night==5;
+  for(int32 I=0;I<7;++I)Walk(FString::Printf(TEXT("p%d"),I),6+I,0);
+  const bool bCap=S.Walks().Num()==S47Geiger::MaxWalkPlaces&&!S.WalkFor(TEXT("a"))&&S.WalkFor(TEXT("p6"))&&S.EvictedPlace==TEXT("p0");
+  const S47J::FObj Saved=S.Save();FS47GeigerSurvey Back;Back.Load(S47J::Read(S47J::Write(Saved)));
+  bool bSame=Back.Walks().Num()==S.Walks().Num();
+  for(int32 I=0;bSame&&I<S.Walks().Num();++I){const FWalk& A=S.Walks()[I];const FWalk& B=Back.Walks()[I];bSame&=A.Place==B.Place&&A.Night==B.Night&&A.Pts.Num()==B.Pts.Num();for(int32 K=0;bSame&&K<A.Pts.Num();++K)bSame&=FMath::IsNearlyEqual(A.Pts[K].X,B.Pts[K].X,1e-6)&&FMath::IsNearlyEqual(A.Pts[K].Y,B.Pts[K].Y,1e-6);}
+  FS47GeigerSurvey Plain;Plain.Start(TEXT("a"),TEXT("t"),0,0,3);for(int32 I=0;I<9;++I)Plain.Log(I*3.04,0,50,I);FHot H;Plain.Close(40,{},&H);
+  Check(bOne&&bLatest&&bCap&&bSame&&Plain.Walks().Num()==0&&FS47GeigerSurvey().Save()==nullptr,TEXT("N-70 a survey is kept as a walk (to 0.1 m, the latest of a place, six places) only when asked, and read back from a save"));
+  Check(StoneDose(0)==StoneTickMax&&StoneDose(.3)>0.f&&StoneDose(.3)<StoneDose(.1)&&StoneDose(StoneReachM)==0.f&&StoneDose(1.)==0.f&&StoneDose(-1.)==StoneTickMax&&StoneDose(NAN)==0.f&&StoneTickMax<.07f,
+   TEXT("N-70 held over a stone the counter ticks a little over background (below the climbing mark) and nothing 0.6 m off"));
  }
  { // always a little noise, and about right
   FRandomStream R(1114);TSet<int32> Seen;double Sum=0;

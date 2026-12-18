@@ -1,4 +1,6 @@
 #include "S47PredecessorText.h"
+#include "HAL/IConsoleManager.h"
+#include "S47TextFix.h"
 
 namespace S47PredecessorText
 {
@@ -10,19 +12,19 @@ const TArray<FDocDef>& Docs()
    TEXT("~ MONDAY\n~ call Dale re truck (brakes. he'll yell. call anyway)\n~ coffee filters. the real ones\n~ pay Danny back $20\n~ do NOT sign the fuel sheet till they fix the total\n~ type up RFI list\n~ ask Ward re a Sunday off in May\n~ if one of the small ones comes close: lamp OFF. don't move. I think it's the light they\n   (not all of them. not the"),
    // FELT-WEEK1-20261114 (→ M1, M3): the still rule told once before the first visit, as his hearsay, half finished; the field record
    // (rule-still-held, S47FarmSite) still proves it. The other two lamp rules stay a surprise: only «not all of them».
-   TEXT("Reyes's list for a Monday. Dale, coffee filters, twenty dollars owed, a list to type up. The Monday was April 14. At the bottom, a line about the lamp that Reyes never finished."),nullptr},
+   S47Manus1(TEXT("Reyes's list for a Monday: Dale about the brakes, coffee filters, twenty owed to Danny, the RFI list to type up. The last line, about the lamp, stops halfway."),TEXT("Reyes's list for a Monday. Dale, coffee filters, twenty dollars owed, a list to type up. The Monday was April 14. At the bottom, a line about the lamp that Reyes never finished.")),nullptr},
   {TEXT("list"),TEXT("Dale's interference list, on a clipboard"),TEXT("typed"),TEXT("SARO / FIELD"),
    TEXT("FROM: DALE, FIELD MAINT.\nTO: REYES\n\nRFI SOURCE LIST. YES, ANOTHER ONE.\n\nSomebody's pump is in my receiver and I will find it if I have to dig up New Mexico with my hands. Every motor, every fence charger, every bad ground inside ten miles. You go and you look. You tag it, you date it, you initial it. Daylight only and no overtime, Ward will have my head and I am using it.\n\nDo not be clever. Clever I can get anywhere.\n\n~ start with the windmill on the Baca lease\n~ he underlined \"look\" three times. I'll work it out as I go - R."),
    TEXT("Dale had Reyes driving the land for interference sources, tagging each stop. Reyes's list starts with the windmill on the Baca lease."),TEXT("windmill")},
   {TEXT("home"),TEXT("A letter, stamped, not mailed"),TEXT("hand"),TEXT("NOT SENT"),
    TEXT("April 10\n\nDear Mom,\n\nThe job's fine. It's mostly paper. You sit up all night with the machines and write down what they say, and in the morning somebody you never meet tells you to write it down a different way.\n\nIt's very quiet. You'd like the sky. You'd hate the coffee.\n\nThe money is what they said it would be. I can send something at the end of the month and I will, so stop telling Aunt Lupe I won't.\n\nI drive around some when I get off. Nobody out here minds.\n\nI'll call Sunday before I go on.\n\nLove,\nme"),
-   TEXT("A letter home from Reyes, dated April 10, stamped and never mailed. It says the job is fine. It says Reyes will call on Sunday."),nullptr},
+   S47Manus1(TEXT("Reyes's letter home, April 10, stamped and never mailed. The job is fine, the coffee is bad, and Reyes will call on Sunday."),TEXT("A letter home from Reyes, dated April 10, stamped and never mailed. It says the job is fine. It says Reyes will call on Sunday.")),nullptr},
   {TEXT("mail"),TEXT("A letter that came after, opened by you"),TEXT("hand"),TEXT("POSTMARK APR 18"),
    TEXT("April 18\n\nIt's me.\n\nYou didn't call Sunday. Your father says you're busy and to leave you alone.\n\nA man from the county telephoned here Thursday and asked when we last heard from you. I told him Easter, and then I remembered the call in March, so I told him that too. He thanked me. He didn't say what for.\n\nCall when you get this. It doesn't matter how late.\n\nI put a twenty in. Don't argue.\n\nMom"),
-   TEXT("A letter from Reyes's mother, postmarked April 18, never opened until you did. The county had telephoned. The twenty is still folded in it."),nullptr},
+   S47Manus1(TEXT("Reyes's mother, postmarked April 18: Reyes did not call on Sunday, and a man from the county telephoned her. The twenty is still folded in it."),TEXT("A letter from Reyes's mother, postmarked April 18, never opened until you did. The county had telephoned. The twenty is still folded in it.")),nullptr},
   {TEXT("pay"),TEXT("Final pay voucher"),TEXT("typed"),TEXT("NOT CALLED FOR"),
    TEXT("SOCORRO COUNTY / DISTRICT PAYROLL\n\nPAY TO:          REYES\nPOSITION:        NIGHT OPERATOR, SARO\nLAST DAY WORKED: 04/13/86\nNET:             $312.40\n\nFINAL PAY. HOLD AT SITE FOR PICK-UP.\n\nNOT CALLED FOR."),
-   TEXT("Reyes's final pay, held at the site and not called for. Somebody in payroll has already typed a last day worked: April 13."),nullptr},
+   S47Manus1(TEXT("Reyes's final pay, $312.40, held at the site and never called for. Last day worked: April 13."),TEXT("Reyes's final pay, held at the site and not called for. Somebody in payroll has already typed a last day worked: April 13.")),nullptr},
   // ---- the binder
   {TEXT("gap"),TEXT("April's shift binder"),TEXT("typed"),TEXT("SARO / RECORDS"),
    TEXT("SHIFT BINDER / APRIL 1986\n\nApril 1 to April 13, 18:00: all present, all initialed R.\n\nAfter that the rings hold nothing. The receiver log for the night of the 13th is gone. So is the strip chart, the shift journal and the feeder test journal.\n\n~ Originals not on file. County has asked. Do not reconstruct. - W."),
@@ -40,9 +42,9 @@ const TArray<FDocDef>& Docs()
   {TEXT("tag_cairn"),TEXT("Survey tag at the cairn"),TEXT("hand"),TEXT("SARO RFI / 4"),
    TEXT("SARO RFI SURVEY   POINT 4\nDATE 4-3-86   OPR REYES\nSOURCE: none. Clear line to the array.\n\n~ Good spot. The dishes and the Alderete place both. On a still night you'd see anyone on either road.\n~ Who drives out here to stack rocks? (I drove out here.)\n~ Alderete's boy says one of theirs went through a fence way down south. Going to look."),
    TEXT("Reyes at the cairn, April 3. A good view of the station and the farm. Next, an Alderete cow gone through a fence, far to the south."),TEXT("cow")},
-  {TEXT("tag_cow"),TEXT("Survey tag by the dead cow"),TEXT("hand"),TEXT("SARO RFI / 5"),
-   TEXT("SARO RFI SURVEY   POINT 5\nDATE 4-7-86   OPR REYES\nSOURCE: none. Ear tag.\n\n~ Dead a few days, by the smell. No flies.\n~ Told the deputy, it being an Alderete brand. Deputy wrote down what I saw and not one word of what I said I thought. Fair enough.\n~ Salt lick further along the same fence is next."),
-   TEXT("Reyes's tag at the cow is dated April 7, and says she had been dead a few days. Reyes told the deputy. Next, the salt lick along the fence."),TEXT("trough")},
+  {TEXT("tag_cow"),TEXT("Survey tag by the old bones at the fence"),TEXT("hand"),TEXT("SARO RFI / 5"),
+   TEXT("SARO RFI SURVEY   POINT 5\nDATE 4-7-86   OPR REYES\nSOURCE: none. Ear tag.\n\n~ Alderete cow, down against the fence. Dead a few days, by the smell. No flies.\n~ Told the deputy, it being an Alderete brand. Deputy wrote down what I saw and not one word of what I said I thought. Fair enough.\n~ Put the lath in by her head, so the next one out here knows she was seen.\n~ Salt lick further along the same fence is next."),
+   TEXT("Reyes's tag over the old bones up the fence is dated April 7: an Alderete cow, dead a few days then, against the same fence. Reyes told the deputy. Next, the salt lick along the fence."),TEXT("trough")},
   {TEXT("tag_trough"),TEXT("Survey tag at the salt lick"),TEXT("hand"),TEXT("SARO RFI / 6"),
    TEXT("SARO RFI SURVEY   POINT 6\nDATE 4-9-86   OPR REYES\nSOURCE: none. Iron.\n\n~ Prints stop ten feet short. I paced it. Went back and paced it again so I could say I had.\n~ Two clocks at the station disagreed last night. Not related. I am not saying it's related.\n~ Earl had a caller about a balloon down east of the highway. Should be a nice dull one."),
    TEXT("Reyes at the salt lick, April 9. Paced the prints twice. Next, a balloon east of the highway."),TEXT("balloon")},
@@ -58,24 +60,26 @@ const TArray<FDocDef>& Docs()
   // ---- among the sheets of a case
   {TEXT("case_interval"),TEXT("Note in Reyes's hand, among the interval sheets"),TEXT("hand"),TEXT("REYES"),
    TEXT("~ B1133 again. Extra ticks. Four, a gap, seven. Not on the pulsar's period.\n~ Filed unresolved, like it says to. Ward: \"Retain and compare.\"\n~ If it's local it's close, which is why Dale has me out driving. Started at the windmill."),
-   TEXT("Reyes saw the extra ticks too, and filed them unresolved. Reyes looked for a local source, starting at the windmill."),TEXT("windmill")},
+   S47Manus1(TEXT("Reyes had the same extra ticks on B1133, four, a gap, seven, and filed them unresolved. The search for a local source started at the windmill."),TEXT("Reyes saw the extra ticks too, and filed them unresolved. Reyes looked for a local source, starting at the windmill.")),TEXT("windmill")},
   {TEXT("case_records"),TEXT("Note in Reyes's hand, clipped to a timing sheet"),TEXT("hand"),TEXT("REYES"),
    TEXT("~ Station clock and reference disagree, two nights running. Service says relay.\n~ I wrote both numbers down. Do not pick one.\n~ Thought about it at the salt lick, of all places. Not related."),
-   TEXT("Reyes had two clocks disagreeing as well, and wrote down both numbers. The note mentions the salt lick."),TEXT("trough")},
+   S47Manus1(TEXT("Reyes's note: the station clock and the reference two nights apart, the relay blamed, both numbers written down. It mentions the salt lick."),TEXT("Reyes had two clocks disagreeing as well, and wrote down both numbers. The note mentions the salt lick.")),TEXT("trough")}, // MANUS-20261129: no "as well"
   {TEXT("case_visitors"),TEXT("Note in Reyes's hand, inside the roof log"),TEXT("hand"),TEXT("REYES"),
    TEXT("~ Steps on the roof about 3. Went up with the lamp. A loose plate, maybe. Maybe.\n~ Didn't put it on the sheet. Putting it here.\n~ You can see this roof from the cairn on a clear night. I checked that much."),
-   TEXT("Reyes heard steps on the roof too, and kept it off the sheet. The note says the roof can be seen from the cairn."),TEXT("cairn")},
+   S47Manus1(TEXT("Reyes's note: steps on the roof about three, kept off the sheet. The roof can be seen from the cairn."),TEXT("Reyes heard steps on the roof too, and kept it off the sheet. The note says the roof can be seen from the cairn.")),TEXT("cairn")}, // MANUS-20261129: no "too"
   // ---- wagon 23
   {TEXT("callout"),TEXT("Call-out sheet, from wagon 23's clipboard"),TEXT("typed"),TEXT("DISTRICT MAINT."),
    TEXT("DISTRICT MAINTENANCE / UNIT 23\nTECH: M. ORTIZ\n\nCALL-OUT: NIGHT OF 04/13/86\nFROM: DISTRICT DISPATCH\nAUTH: WARD\nTO: CALICHE, THEN SARO\n\n~ took the big thermos\n~ back by 6"),
    TEXT("Unit 23's call-out sheet. Mara Ortiz, sent on Ward's authority, the night of April 13. Her note says back by six."),nullptr},
   // ---- M7, weeks three and four: wagon 23's second look, and the thermos it led to (S47PredecessorLate.cpp)
+  // MANUS-20261129 (s47.text.Manus1, third slice): the trip meter, the sister's letter, Reyes's late case notes and room 6 without the
+  // conclusions the player draws (the miles, the full thermos, the counts side by side); the sister in her own voice.
   {TEXT("trip"),TEXT("Wagon 23's trip meter"),TEXT("typed"),TEXT("UNIT 23 / THE DASH"),
-   TEXT("TRIP      38.2\nODOMETER  61,904\n\n~ The district yard in Socorro to the pumps at Caliche is thirty-eight miles by the highway. The call-out sheet says TO CALICHE, THEN SARO.\n~ The flat is nine miles past Caliche, by the grade. The trip meter does not have them.\n~ Street tar on the tires. The dust on the mat is the flat's."),
-   TEXT("Wagon 23's trip meter reads 38.2: the district yard to the pumps at Caliche, and not a mile more. The flat it stands on is nine miles past the town."),nullptr},
+   S47Manus1(TEXT("TRIP      38.2\nODOMETER  61,904\n\n~ The district yard in Socorro to the pumps at Caliche is thirty-eight miles by the highway. The call-out sheet says TO CALICHE, THEN SARO.\n~ The flat is nine miles past Caliche, by the grade.\n~ Street tar on the tires. The dust on the mat is the flat's."),TEXT("TRIP      38.2\nODOMETER  61,904\n\n~ The district yard in Socorro to the pumps at Caliche is thirty-eight miles by the highway. The call-out sheet says TO CALICHE, THEN SARO.\n~ The flat is nine miles past Caliche, by the grade. The trip meter does not have them.\n~ Street tar on the tires. The dust on the mat is the flat's.")),
+   S47Manus1(TEXT("Wagon 23's trip meter reads 38.2, the miles from the district yard to the pumps at Caliche. The flat it stands on is nine miles past the town."),TEXT("Wagon 23's trip meter reads 38.2: the district yard to the pumps at Caliche, and not a mile more. The flat it stands on is nine miles past the town.")),nullptr},
   {TEXT("ortiz_reply"),TEXT("A letter to the night operator, by post, from Socorro"),TEXT("hand"),TEXT("BY POST"),
-   TEXT("To the night operator at SARO,\n\nThe district sent me Mara's thermos, with a note that said it was you who found who had it. Thank you.\n\nShe took that thermos on every back-country job and brought it home empty. This time it came back full. That is how I know she never got where she was going. I am not saying anything else by it.\n\nIf the county ever asks you, tell them that. They have stopped asking me.\n\nMara's sister"),
-   TEXT("Mara Ortiz's sister wrote after the district sent the thermos on. It came back full, and she says that is how she knows Mara never got where she was going."),nullptr},
+   S47Manus1(TEXT("To the night operator at SARO,\n\nThe district sent me Mara's thermos, with a note that said it was you who found who had it. Thank you.\n\nShe took that thermos on every back-country job, and it came home empty and went on my drainboard for me to wash. This time it came back full.\n\nIf the county ever asks you, tell them that. They have stopped asking me.\n\nMara's sister"),TEXT("To the night operator at SARO,\n\nThe district sent me Mara's thermos, with a note that said it was you who found who had it. Thank you.\n\nShe took that thermos on every back-country job and brought it home empty. This time it came back full. That is how I know she never got where she was going. I am not saying anything else by it.\n\nIf the county ever asks you, tell them that. They have stopped asking me.\n\nMara's sister")),
+   S47Manus1(TEXT("Mara Ortiz's sister wrote after the district sent the thermos on. Mara brought it home empty from every job. This one came back full."),TEXT("Mara Ortiz's sister wrote after the district sent the thermos on. It came back full, and she says that is how she knows Mara never got where she was going.")),nullptr},
   // ---- M7: the Sky Watch's bulletin, by post (S47PredecessorLate.cpp; THE PRINTED MINUTE)
   {TEXT("skywatch"),TEXT("A mimeographed sheet, by post: the Socorro Sky Watch"),TEXT("typed"),TEXT("SOCORRO SKY WATCH"),
    TEXT("SOCORRO SKY WATCH / BULLETIN\nTo members and friends. Dues are a dollar.\n\nWe have it on good authority that something will be heard on the 1420 dial, and seen from the cairn on the rise past the SARO dishes, on the third night from the postmark on this envelope, at ten minutes to one exactly.\n\nBring warm clothes, binoculars and a watch you trust. No flashlights on the rise, please.\n\nThe people from the station are welcome. They never come."),
@@ -83,10 +87,10 @@ const TArray<FDocDef>& Docs()
   // ---- M7: among the sheets of the late cases
   {TEXT("case_post"),TEXT("Note in Reyes's hand, in the back of the April log"),TEXT("hand"),TEXT("REYES"),
    TEXT("~ Nobody at the gas station's night window Tuesday or Wednesday. Back Thursday. Wouldn't say where.\n~ Deputy says people go to Belen.\n~ Everybody in this county goes to Belen. I have never once seen Belen."),
-   TEXT("In April somebody in Caliche was gone from their post for two nights too, and would not say where. Reyes noted it in the back of the log."),nullptr},
+   S47Manus1(TEXT("Reyes's note: nobody at the gas station's night window two nights in April, back the third, and would not say where."),TEXT("In April somebody in Caliche was gone from their post for two nights too, and would not say where. Reyes noted it in the back of the log.")),nullptr},
   {TEXT("case_minute"),TEXT("Note in Reyes's hand, folded into a Sky Watch bulletin"),TEXT("hand"),TEXT("REYES"),
    TEXT("~ The van people left one of these at the Mesa. On good authority. Whose?\n~ Went up to the cairn at the time it said. Nothing on the dial. Nothing in the sky. Something on the chart when I got back.\n~ Cairn's higher than when I tagged it. Not measuring it again."),
-   TEXT("Reyes had a Sky Watch bulletin too, went up to the cairn at its minute, and found something on the chart afterward. The note says the cairn had grown."),TEXT("cairn")},
+   S47Manus1(TEXT("Reyes's note: a Sky Watch bulletin left at the Mesa, the cairn at its minute, nothing on the dial, something on the chart afterward. The cairn stood higher than when it was tagged."),TEXT("Reyes had a Sky Watch bulletin too, went up to the cairn at its minute, and found something on the chart afterward. The note says the cairn had grown.")),TEXT("cairn")},
   {TEXT("case_raked"),TEXT("Note in Reyes's hand, inside the field folder"),TEXT("hand"),TEXT("REYES"),
    TEXT("~ Two dark cars at the stake Friday, early. They pulled out when I came up the track.\n~ Ground round it raked smooth. I did not walk on it. I don't know why not.\n~ Called the county road office again. They have stopped picking up."),
    TEXT("Reyes saw two dark cars at the stake one Friday morning in April, and the ground raked smooth around it."),TEXT("stake")},
@@ -113,15 +117,37 @@ const TArray<FDocDef>& Docs()
   {TEXT("book_cairn"),TEXT("The rest of Reyes's notebook, under the cairn's top stone"),TEXT("hand"),TEXT("REYES"),
    TEXT("APRIL 12\n\n~ Saturday. Did the mine this morning. Didn't go in.\n~ Up here at six with the book. The station on one side, the old house on the other, and the back room's window looks straight at this rise. I hadn't seen that till I stood here.\n~ Laid it all side by side: the sill, the shack door, my two clocks, the vane. It doesn't line up into anything. Good. I'd rather it didn't.\n~ Shift tomorrow at six. Coffee filters. Danny's twenty.\n~ Bring the book down Monday and start a clean one.\n\n(The rest of the pages are blank.)"),
    TEXT("The rest of Reyes's notebook, under the cairn's top stone. The last page is Saturday, April 12, at six: a shift tomorrow, coffee filters, and the book to be brought down on Monday."),nullptr},
+  // ---- ROOM6-FREEFORM-20261122 (A9, Tom 22 November): room 6 at the Sierra Motor Court, Reyes's room, after night 21 (S47PredecessorRoom6.cpp).
+  // The shop man's postcard by post, and what is in the room: the outside of a life left off, never what came after it.
+  {TEXT("r6_card"),TEXT("A postcard of the dishes at sunset, by post, from Caliche"),TEXT("hand"),TEXT("POSTMARK CALICHE"),
+   TEXT("THE DISHES AT SUNSET / CALICHE, N. MEX.\n\nTo the night operator, SARO\n\nThree weeks. That is longer than most of them stay.\n\nI have had a key of the last one's in my till since April. A motel key, on a brass tag. The deputy never asked me for it, and I never knew who else to give it to.\n\nShop's open ten to five. Knock if it's shut.\n\n- the shop on Main"),
+   TEXT("The shop man on Main sent the station a postcard of the dishes: he has kept a motel key of Reyes's in his till since April, and it is for the night operator."),nullptr},
+  {TEXT("r6_bed"),TEXT("Reyes's bed, in room 6"),TEXT("typed"),TEXT("ROOM 6 / SIERRA MOTOR COURT"),
+   TEXT("THE BED\n\n~ Slept in and left. The spread thrown back to the foot, the top sheet twisted, the pillow pushed up against the headboard.\n~ A work shirt over the foot rail, folded once, the pocket buttoned.\n~ A wind-up alarm clock on the floor by the bed, run down. Its alarm hand stands at half past five."),
+   TEXT("Reyes's bed in room 6 was slept in and left, the spread thrown back. The alarm clock by it has run down, its alarm set for half past five."),nullptr},
+  {TEXT("r6_wall"),TEXT("Reyes's cards on the wall of room 6"),TEXT("hand"),TEXT("REYES"),
+   TEXT("Index cards taped to the wallpaper over the bed, in pencil, a careful hand. Lines ruled from one to the next in ballpoint.\n\nTO THE RISE\n~ tower foot, along the vane\n~ old house, the back window\n~ shack door, the way the count faces\n~ Three lines, and they meet on the rise. I walked the first as far as the fence.\n\nFROM SARO, AFTER 2\n~ AZ 026, EL 32. Every dish.\n~ Nobody sent the command.\n~ That line goes up, not out. It does not meet the others. Good."),
+   TEXT("Reyes's cards on the wall of room 6: from the windmill's tower foot, the old house's back window and the line shack's door, three lines that meet on the cairn's rise; and the array's own 026 after two in the morning, which goes up and meets none of them."),TEXT("cairn")},
+  {TEXT("r6_tally"),TEXT("A card of pencil marks on the wall of room 6"),TEXT("hand"),TEXT("REYES"),
+   S47Manus1(TEXT("A third card beside the other two, in the same pencil.\n\nNIGHTS\nIIII  IIII  IIII  IIII  IIII  IIII  III\n(a stroke through each four)\n\n~ The last group stops at three.\n~ Under it, smaller: SHACK DOOR, and the count from the line shack's door frame, copied a mark a day. It stops at three as well."),TEXT("A third card beside the other two, in the same pencil.\n\nNIGHTS\nIIII  IIII  IIII  IIII  IIII  IIII  III\n(a stroke through each four)\n\n~ The last group stops at three.\n~ Under it, smaller: SHACK DOOR, and the count from the line shack's door frame, copied a mark a day. It stops at three as well.\n~ The two counts are kept side by side on purpose. Nothing on the card says why.")),
+   TEXT("A tally of Reyes's nights on the wall of room 6, in fives: the last group stops at three. Beside it Reyes copied the count from the line shack's door frame, a mark a day, and it stops at three as well."),nullptr},
+  {TEXT("r6_thermos"),TEXT("A thermos on the table in room 6"),TEXT("typed"),TEXT("ROOM 6 / SIERRA MOTOR COURT"),
+   S47Manus1(TEXT("THE THERMOS\n\n~ A steel thermos on the table by the window, SARO on label tape down its side in block capitals.\n~ Heavy. Full to the top, the cap screwed down hard, cold right through.\n~ A paper sack of coffee filters beside it, the real ones, one gone from the stack."),TEXT("THE THERMOS\n\n~ A steel thermos on the table by the window, SARO on label tape down its side in block capitals.\n~ Heavy. Full to the top, the cap screwed down hard, cold right through.\n~ A paper sack of coffee filters beside it, the real ones, one gone from the stack.\n~ Filled for a night shift, and set down here, and not picked up again.")),
+   S47Manus1(TEXT("Reyes's SARO thermos stands on the table in room 6, full to the top and cold, with a sack of the real coffee filters beside it."),TEXT("Reyes's SARO thermos stands on the table in room 6, full to the top and cold, with a sack of the real coffee filters beside it: filled for a night shift, and never carried out to the truck.")),nullptr},
+  {TEXT("r6_photo"),TEXT("The snapshot on the dresser in room 6"),TEXT("typed"),TEXT("ROOM 6 / SIERRA MOTOR COURT"),
+   S47Manus1(TEXT("THE SNAPSHOT\n\n~ A drugstore print in a dime-store frame: the array from the rise at dusk, every dish on the same bearing, the station's lights small under them.\n~ On the back, in pencil: 4-12, 6 PM, from the top stone.\n~ The frame is turned toward the window."),TEXT("THE SNAPSHOT\n\n~ A drugstore print in a dime-store frame: the array from the rise at dusk, every dish on the same bearing, the station's lights small under them.\n~ On the back, in pencil: 4-12, 6 PM, from the top stone.\n~ The frame is turned toward the window, as if somebody kept comparing the two.")),
+   TEXT("A snapshot on the dresser in room 6: the array from the cairn on the rise at dusk, April 12, every dish on the same bearing."),nullptr},
  };
  return Table;
 }
 const FDocDef* Doc(const FString& Id){return Docs().FindByPredicate([&](const FDocDef& D){return Id==D.Id;});}
 const TArray<FTagDef>& Tags()
 {
+ // PT-COWTAG-20261117: the cow's tag is not at the fresh cow in the middle of the place but ten yards up the fence, at the head of
+ // the old bones of the one Reyes found (FS47Places' cow parts draw them there).
  static const TArray<FTagDef> Table={
   {TEXT("windmill"),TEXT("tag_windmill"),6,4},{TEXT("tank"),TEXT("tag_tank"),6.5,3},{TEXT("shack"),TEXT("tag_shack"),5,5},{TEXT("cairn"),TEXT("tag_cairn"),4,3},
-  {TEXT("cow"),TEXT("tag_cow"),-4,3.5},{TEXT("trough"),TEXT("tag_trough"),-1,3.5},{TEXT("balloon"),TEXT("tag_balloon"),-4,3},{TEXT("stake"),TEXT("tag_stake"),3,3},{TEXT("mine"),TEXT("tag_mine"),-3.5,-4.5},
+  {TEXT("cow"),TEXT("tag_cow"),-9,3.5},{TEXT("trough"),TEXT("tag_trough"),-1,3.5},{TEXT("balloon"),TEXT("tag_balloon"),-4,3},{TEXT("stake"),TEXT("tag_stake"),3,3},{TEXT("mine"),TEXT("tag_mine"),-3.5,-4.5},
  };
  return Table;
 }
@@ -186,6 +212,10 @@ const TArray<FPerson>& People()
      {{You,TEXT("The records for that night aren't in the binder.")},{Dep,TEXT("I know they're not. I asked for the receiver log and the strip chart that night, for the Ortiz file.")},{You,TEXT("Did you get them?")},{Dep,TEXT("You tell me. You work there.")}}},
     {TEXT("advice"),TEXT("Ask what you should do if you see something"),nullptr,nullptr,TEXT("The deputy's advice: write the time down, then call."),
      {{You,TEXT("And if I see something out there?")},{Dep,TEXT("Write the time down. Then call me. In that order.")}}},
+    // CASE-TOKENS-20261202 (s47.case.Tokens, access.nightwatch): the county's night log, one night and its hours (FS47Predecessor::ShowTalk
+    // reads it from the night's calls and the patrol: S47CaseTokens::ReadNightLog). The words here stand in only.
+    {TEXT("nightlog"),TEXT("Ask to see the county's night log"),TEXT("access:nightwatch"),nullptr,nullptr,
+     {{You,TEXT("The county says I can see your night log.")}}},
     // T16-17 (→ M3/M7): Reyes's own folder, signed out of the station; and the notebook, which ends with him.
     {TEXT("folder"),TEXT("Ask about the folder signed out of the station"),TEXT("book_signout"),nullptr,TEXT("The deputy signed Reyes's own folder out of the station on April 16. It goes back to the station by post when the county attorney is through with it."),
      {{You,TEXT("Your office signed a folder out of the station in April. R, own time.")},{Dep,TEXT("I did. The county attorney has it now, which means it's on a pile. When he's through, it goes back to the station by post.")},{Dep,TEXT("He's through when he's through. Give it a week. Then give it another.")}}},
@@ -214,6 +244,14 @@ const TArray<FPerson>& People()
    {
     {TEXT("reyes"),TEXT("Ask if Reyes ever came in"),nullptr,TEXT("cairn"),TEXT("Reyes asked the shop man who stacked the rocks on the rise."),
      {{You,TEXT("Did Reyes from the station ever come in?")},{Man,TEXT("Bought nothing. Looked at everything. Asked me who'd been stacking the rocks on that rise out past the array.")},{Man,TEXT("I said kids. There aren't any kids.")}}},
+    // ROOM6-FREEFORM-20261122 (A9): after night 21 (Needs "r6:due", s47.motel.Room6), the key Reyes left on his counter. No note of its
+    // own: handing it over is the record (FS47Predecessor::GiveRoom6Key, as at his counter).
+    {TEXT("key"),TEXT("Ask if he has anything of Reyes's"),TEXT("r6:due"),nullptr,nullptr,
+     {{You,TEXT("Have you got anything of Reyes's?")},{TEXT(""),TEXT("He looks at you a while before he says anything.")},{Man,TEXT("Three weeks. I said to myself, if this one's still here after three weeks.")},
+      {TEXT(""),TEXT("He goes in, rings the till open, and comes back out with a key: brass, on a tag worn smooth. SIERRA MOTOR COURT. 6.")},
+      {Man,TEXT("Reyes set it on my counter the Saturday, to look at the postcards. Looked at every one. Bought none. Went out and left this.")},
+      {Man,TEXT("I kept thinking Reyes would come back for it. Then I kept thinking somebody else would. Nobody did.")},
+      {Man,TEXT("That room's had a light in the window ever since. You'll have seen it from the road. Everybody has.")}}},
    }},
   {TEXT("ward"),TEXT("SARO OPERATIONS LINE / DR. WARD"),
    {{TEXT(""),TEXT("The line clicks twice.")},{Ward,TEXT("Ward.")}},
@@ -227,6 +265,15 @@ const TArray<FPerson>& People()
      {{You,TEXT("The originals for that night are gone.")},{Ward,TEXT("They're not on file. They're not with the county. They're not in my office, if that was next.")},{You,TEXT("Do you know where they are?")},{Ward,TEXT("No. I would very much like to.")}}},
     {TEXT("ortiz"),TEXT("Ask about Mara Ortiz"),TEXT("wagon"),nullptr,TEXT("Ward confirms that she sent Mara Ortiz out that night. It is in the record, over her signature."),
      {{You,TEXT("I've seen wagon 23.")},{Ward,TEXT("I sent her. That's in the record, over my signature.")},{TEXT(""),TEXT("The line is quiet for long enough that you check it.")},{Ward,TEXT("Is there something you need from me regarding the station?")}}},
+    // STORY-REST-20261201 (STORY_ANALYSE T4, s47.story.Rest1201): MERIDIAN, once its traces are in hand (FS47Predecessor::Meets
+    // "meridian:"). Each keeps her ambiguous and gives one new thing: her copy of the contract has no page three; the telex about the
+    // night not sent was on her machine already typed; Reyes rang her about CANDLEWOOD in April.
+    {TEXT("candlewood"),TEXT("Ask about MERIDIAN and CANDLEWOOD"),TEXT("meridian:contract"),nullptr,TEXT("Ward says the district signed with MERIDIAN before she had the desk. Her copy of the contract has two pages. Mine has three, and Schedule B is on the third."),
+     {{You,TEXT("Who is Meridian Systems Group?")},{Ward,TEXT("A contractor. The district signed with them before I had this desk.")},{You,TEXT("Schedule B. CANDLEWOOD. The originals.")},{Ward,TEXT("My copy of that contract has two pages. I would like to know where you got a third.")}}},
+    {TEXT("ahead"),TEXT("Ask how her office knew about that night"),TEXT("meridian:ahead"),nullptr,TEXT("Ward says the telex about the night I never sent was on her machine when she came in, typed before eight. She signed it because it had her name on it."),
+     {{You,TEXT("Your office telexed me about a night I never sent you.")},{Ward,TEXT("It was on my machine when I came in. Typed, before eight. It had my name on it, so I signed it.")},{You,TEXT("Who typed it?")},{Ward,TEXT("Send me your nights first. Then nobody gets there before you.")}}},
+    {TEXT("eight"),TEXT("Ask her about CANDLEWOOD"),TEXT("meridian:all"),nullptr,TEXT("Ward says Reyes rang her about CANDLEWOOD in April, from the station, after midnight. She said she would find out, and says she is still finding out."),
+     {{You,TEXT("CANDLEWOOD. It is on Reyes's page too.")},{TEXT(""),TEXT("The line is quiet long enough that you check it.")},{Ward,TEXT("Reyes rang me about that word in April. From the station, after midnight.")},{Ward,TEXT("I said I would find out. I am still finding out.")}}},
     {TEXT("leave"),TEXT("Ask what happens if you quit"),nullptr,nullptr,TEXT("Ward says that if you want out, you hang your keys on the board by the lockers."),
      {{You,TEXT("And if I quit?")},{Ward,TEXT("The board's by the lockers. Hang your keys on it. You don't have to call me first.")}}},
     {TEXT("dale"),TEXT("Ask about Dale"),nullptr,nullptr,TEXT("Ward says Dale has been in field maintenance with the district for eleven years and files a grievance about the trucks every April. If he shouts, let him finish."),
@@ -308,6 +355,8 @@ const TArray<FBark>& Barks()
   // T16-17 (→ M3/M7): Reyes's notebook, the first page and the last.
   {TEXT("oldhouse"),TEXT("book_backroom"),2,TEXT("You were over in the old house on your break? Reyes did that. Every break. I said it was a waste of a break. That is all I said. Dale out.")},
   {TEXT("notebook"),TEXT("talk_deputy_book"),18,TEXT("The deputy says you brought him a notebook. Good. That is where it goes. Not on my bench, not in your locker. Now do the card. Dale out.")},
+  // ROOM6-FREEFORM-20261122 (A9): once the shop man has given the key to room 6 (FS47Predecessor::GiveRoom6Key, s47.motel.Room6)
+  {TEXT("room6"),TEXT("r6_key"),22,TEXT("A key to a room at the Sierra, from the shop man. Of course. You go in, you move nothing. Not one card. Verstanden? Dale out.")},
  };
  return Table;
 }
@@ -335,6 +384,97 @@ const TArray<FWalkieLine>& WalkieLines()
   {TEXT("array"),TEXT("Antennas down, and you call me? The sheet has the order. Read the sheet, then mend them. Dale out.")},
   {TEXT("far"),TEXT("Where are you, out there with my truck? You bring it back with four tires and gas in it. Dale out.")},
   {TEXT("evening"),TEXT("What. Is it the amber lamps? The amber is normal. Do the card. Dale out.")},
+  // DALE-ORBHINT-20261124 (Tom, 24 November): called soon after the low lights were seen, his word about them instead of the grumble
+  // (S47DaleLights: once a sighting, twice a night). He does not believe in anything; he has seen them for years. A practical word,
+  // never what they are. No takes yet: caption and the set's chatter until Narrative/DaleVoice makes them.
+  {TEXT("lights_first"),TEXT("The lights by the dishes? Ja. I have seen them for years. They come to look, then they go straight up. You do not chase them. Out.")},
+  {TEXT("lights_walk"),TEXT("You walked at them, yes? They do not like that. Stand still and they look longer. Out.")},
+  {TEXT("lights_mended"),TEXT("They go to what was just mended. Every time. So now you know where to look. Out.")},
+  {TEXT("lights_counter"),TEXT("Where they hung, you take the counter there after. Not now. After. Write down what it reads. Out.")},
+  {TEXT("lights_flash"),TEXT("No flash on them. You want a picture, you hold still and you do not use the flash. Out.")},
+  {TEXT("lights_alone"),TEXT("The lights are never alone for long. Some weeks, then something else comes after them. Keep the log tidy. Out.")},
+  {TEXT("lights_up"),TEXT("Straight up and gone, yes? That is what they do. Where to is not your business. Out.")},
+  {TEXT("lights_away"),TEXT("If it is searching, let it search. Mark where. Out.")},
+  {TEXT("lights_week1"),TEXT("Curious, are you? So are they. They look at everything once. Do your card. Out.")},
+  {TEXT("lights_week3"),TEXT("It was at the dish you mended, yes? Check the bolts. Out.")},
+  {TEXT("lights_week4"),TEXT("Lights. I know. Log it. Out.")},
+  // WALKIE-NOISE-20261124: the set keyed out there with something near enough to hear it: the next time he is reached that night.
+  {TEXT("noise_1"),TEXT("You called me from out there with the set wide open. Do not. Whisper or wait. Out.")},
+  {TEXT("noise_2"),TEXT("Your set was screaming on my channel. Out there that carries. Off my channel, and call me later. Out.")},
+  {TEXT("noise_3"),TEXT("I heard you break up. Next time you go somewhere quiet first, then you call. Out.")},
+  {TEXT("noise_4"),TEXT("That was loud, your set. In the dark a radio is a lamp. Think about it. Out.")},
+  {TEXT("noise_5"),TEXT("You key the set out there, everything hears it. Off my channel until you are inside. Out.")},
+  // DALE-PLACES-20261124: his ordinary replies said again in other words (S47DalePlaces::Variant: never the same twice running).
+  {TEXT("array_2"),TEXT("Antennas down again? The sheet, the order, the tools. Not my channel. Dale out.")},
+  {TEXT("array_3"),TEXT("You have dishes down and time to talk to me? Mend them. Dale out.")},
+  {TEXT("array_4"),TEXT("The array sheet is on the desk. It has the order. You do it in that order. Dale out.")},
+  {TEXT("midnight_2"),TEXT("It is after midnight. If nothing burns, it goes in the log. Dale out.")},
+  {TEXT("midnight_3"),TEXT("Midnight, and you call me. Write it in the log and let me sleep. Dale out.")},
+  {TEXT("evening_2"),TEXT("What now. The card says what to do. Do the card. Dale out.")},
+  {TEXT("evening_3"),TEXT("Nothing is due from me tonight. You have the card. Dale out.")},
+  {TEXT("late_out_2"),TEXT("After two and still outside? Inside. Now. Dale out.")},
+  {TEXT("day_2"),TEXT("I am on a job. The service line is for the day. Dale out.")},
+  {TEXT("again_2"),TEXT("Again you? Thumb off the button. Dale out.")},
+  {TEXT("far_2"),TEXT("Out there with my truck again? Four tires, gas in it, back before morning. Dale out.")},
+  // DALE-PLACES-20261124: called where something is going on, a word about that (S47DalePlaces). What to do, never what it is.
+  {TEXT("place_barn_1"),TEXT("That barn has had a lamp in it since Alderete's father. Nobody lives there. You stay outside the door. Out.")},
+  {TEXT("place_barn_2"),TEXT("In threes, yes? Count them, write the hour, keep the barn in the frame from where you stand. You do not go in. Out.")},
+  {TEXT("place_windmill_1"),TEXT("The Baca windmill knocks when there is no wind. Count the knocks, write the hour. You do not climb it. Out.")},
+  {TEXT("place_windmill_2"),TEXT("Leave the windmill. Stand off, listen, count. Then you drive back. Out.")},
+  {TEXT("place_array_1"),TEXT("Turned by itself? Then you write down the bearing and the hour, exactly. You do not touch the remote. Out.")},
+  {TEXT("place_array_2"),TEXT("Nobody commanded it, so nobody touches it. You read the log and the printer, and you write. Out.")},
+  {TEXT("place_array_3"),TEXT("The antennas move when the console says so. If not, you write the bearing and leave the remote alone. Out.")},
+  {TEXT("place_trough_1"),TEXT("Birds at the trough at night? Leave them. Look at the ground around it in the morning. Out.")},
+  {TEXT("place_trough_2"),TEXT("The trough and the salt lick are where the animals come. Other things come to them too. Keep your distance. Out.")},
+  {TEXT("place_carcass_1"),TEXT("A dead one out there? Do not go up to it in the dark. Mark the place, look by daylight, with gloves. Out.")},
+  {TEXT("place_carcass_2"),TEXT("Leave the carcass. The county looks at those. You write where. Out.")},
+  {TEXT("place_cattle_1"),TEXT("Cattle standing in a ring, yes? Leave the animals alone. You do not walk into the middle. Out.")},
+  {TEXT("place_cattle_2"),TEXT("The cattle know before you do. When they stand like that, you go back to the truck. Out.")},
+  {TEXT("place_dogs_1"),TEXT("The dogs gone quiet? Then you are quiet too. Stay by the truck and listen. Out.")},
+  {TEXT("place_car_1"),TEXT("Dead on the road? Lights off, hood down, you wait inside. It starts again or it does not. Out.")},
+  {TEXT("place_car_2"),TEXT("You do not walk the road to look for help. You stay with the truck. Out.")},
+  {TEXT("place_lamps_1"),TEXT("Lamps out in town? Check the breaker first, then look at the street. Ask at the sheriff's office in the morning. Out.")},
+  {TEXT("place_cairn_1"),TEXT("Somebody stacks those stones. You do not move them. You photograph them and you leave. Out.")},
+  {TEXT("place_light_1"),TEXT("A light where nobody lives? Keep it in the frame from where you stand. You do not walk to it. Out.")},
+  {TEXT("place_light_2"),TEXT("Lights, lights. Write the hour and the bearing. Then back in the truck. Out.")},
+  {TEXT("place_light_3"),TEXT("No flash on it. Hold still, take the picture, go. Out.")},
+  {TEXT("place_sound_1"),TEXT("You hear something out there, you count and you write the hour. You do not answer it. Out.")},
+  {TEXT("place_sound_2"),TEXT("Noises at night, every night, for years. Write it down. Do not go looking. Out.")},
+  {TEXT("place_sound_3"),TEXT("Stand still and listen. What repeats, you count. Out.")},
+  {TEXT("place_animals_1"),TEXT("When the animals act wrong, you leave them alone and you watch the ground. Out.")},
+  {TEXT("place_animals_2"),TEXT("Animals know first. Go back to the truck and keep the engine running. Out.")},
+  {TEXT("place_machine_1"),TEXT("Something stopped? Check the breaker first. Then the fuse. Then you call me. Out.")},
+  {TEXT("place_machine_2"),TEXT("It dies, you write the time it died. Then you see if it comes back by itself. Out.")},
+  {TEXT("place_machine_3"),TEXT("A machine is a machine. You check the power, you check the log, and you do not panic. Out.")},
+  {TEXT("place_door_1"),TEXT("Something at the door, you do not open it to look. You stay in and you write the hour. Out.")},
+  {TEXT("place_door_2"),TEXT("Something standing out there? You keep the truck between you and it, and you go. Out.")},
+  {TEXT("place_door_3"),TEXT("Do not walk the fence line at night. It can wait for daylight. Out.")},
+  {TEXT("place_place_1"),TEXT("That place? It is only a place. Look, photograph, write, drive back. Out.")},
+  {TEXT("place_place_2"),TEXT("People get stuck out there every year. You do not go off the road to look. Out.")},
+  {TEXT("place_trace_1"),TEXT("A mark on the ground keeps till morning. Look at it by daylight, and take the counter. Out.")},
+  {TEXT("place_trace_2"),TEXT("Tracks? Photograph them with something beside them for the size. Do not walk in them. Out.")},
+  // DALE-SCEN-20261125: called where a scenario play is going on (S47ScenLive, S47DalePlaces): a word about method, never what it is.
+  // No takes yet: caption and the set's chatter until Narrative/DaleVoice makes them (FF_WALKIE_scen_*).
+  {TEXT("scen_redhill_1"),TEXT("Something red on the ridge, yes? You stay off the slope. Watch it from the road, count the beats, write the hour. Out.")},
+  {TEXT("scen_redhill_2"),TEXT("If the air up there smells sweet, you are too close. Walk back out of it, slowly, and breathe through your sleeve. Out.")},
+  {TEXT("scen_redhill_3"),TEXT("It does not move, so you do not need to. The bearing from the truck, the time, one picture. Then home. Out.")},
+  {TEXT("scen_grade_1"),TEXT("Out on the old grade? Leave the engine running. If the hum comes, you write how long it lasts, nothing else. Out.")},
+  {TEXT("scen_grade_2"),TEXT("Something standing out by the water tank, very straight? Then you stand still too. The spotlight from the truck, never on foot. Out.")},
+  {TEXT("scen_grade_3"),TEXT("Your compass will not point north out there. Ja, it does that. Write the bearing it gives you and do not walk closer. Out.")},
+  {TEXT("scen_pump_1"),TEXT("The water moves and there is no wind? Then you keep the lamp down and the truck between you and the trough. Out.")},
+  {TEXT("scen_pump_2"),TEXT("Whatever wants something at the water, you do not hand it anything and you do not run. You walk to the truck. Out.")},
+  {TEXT("scen_pump_3"),TEXT("The dogs gone quiet at the salt lick? So. Count, write the hour, and look at the rim of the trough by daylight. Out.")},
+  {TEXT("scen_haulroad_1"),TEXT("Eyes in your lights at the pull-off? You stay in the cab, doors locked. You count them from the seat. Out.")},
+  {TEXT("scen_haulroad_2"),TEXT("The engine quits south of Caliche? You do not open the hood out there. You wait, you try it again, the doors stay shut. Out.")},
+  {TEXT("scen_haulroad_3"),TEXT("Prints off the shoulder toward the east wash? You follow them tomorrow, in daylight. Not tonight. Out.")},
+  {TEXT("scen_cattleguard_1"),TEXT("At the cattle guard after midnight? Slow before it, lamps on high, and if something crosses, you do not stop on top of it. Out.")},
+  {TEXT("scen_cattleguard_2"),TEXT("Something went over the road at the cattle guard? Photograph the shoulder from the truck. The prints keep till evening. Out.")},
+  {TEXT("scen_tafoya_1"),TEXT("You are on Tafoya Flat in this weather? Get in the truck. The truck is safe. Your legs are not. Out.")},
+  {TEXT("scen_tafoya_2"),TEXT("If your hair stands up out there, you do not wait to see what comes next. Into the cab, door shut, now. Out.")},
+  {TEXT("scen_tafoya_3"),TEXT("Count from the flash to the thunder, from inside the cab. The burnt brush you look at when the storm has gone. Out.")},
+  {TEXT("scen_wagon_1"),TEXT("You are at wagon 23? Leave the set the way it is. You write what the dash shows and you touch nothing else. Out.")},
+  {TEXT("scen_wagon_2"),TEXT("That set in the wagon has been keyed open longer than you have been here. Leave it. Note where it stands and drive on. Out.")},
+  {TEXT("scen_wagon_3"),TEXT("A county wagon with the door open is county business. You photograph it, you write the hour, you do not sit in it. Out.")},
   // What a stranger rang in, passed on.
   {TEXT("relay_pre"),TEXT("The county put a call through to my bench, so now it is your problem.")},
   {TEXT("relay_post"),TEXT("I am not driving out there. Dale out.")},
@@ -347,22 +487,96 @@ FString WalkieLine(const TCHAR* Id)
  for(const FWalkieLine& L:WalkieLines())if(FCString::Strcmp(L.Id,Id)==0)return L.Line;
  return FString();
 }
+const TArray<FAskLine>& AskLines()
+{
+ // DALEHINT-20261117: called from where he sent the player, once an ask. A practical word, angry and short: no answers, no names.
+ static const TArray<FAskLine> Table={
+  // Lights low over a place (FS47FreeformDirector farm_lights, town_lights).
+  {TEXT("lights"),TEXT(""),TEXT("You are there? Good. Lights off, engine off, and look at the ground before you look up. What hangs in the sky goes away. What it leaves stays. Out.")},
+  {TEXT("lights"),TEXT(""),TEXT("Stand still one minute and let your eyes come. Then you walk the edge, not the middle, and the time goes in the book before anything else. Out.")},
+  {TEXT("lights"),TEXT(""),TEXT("Do not chase it with the flashlight. Camera up, elbows in, hold your breath. A blurred picture is a picture of your nerves. Out.")},
+  {TEXT("lights"),TEXT("farm"),TEXT("The Alderete place. Reyes always stopped at the cattle guard and listened first. Dogs, stock, the windmill. When they all go quiet, you write the time.")},
+  {TEXT("lights"),TEXT("farm"),TEXT("You do not go knocking on that house. You stand in the yard and you listen. The animals know before you do, every time. Out.")},
+  {TEXT("lights"),TEXT("caliche"),TEXT("In town you look at windows, not at the sky. Who has a light on, who does not, who stands in the dark behind the glass. Out.")},
+  {TEXT("lights"),TEXT("caliche"),TEXT("Walk it, do not drive it. In town the walls throw every sound back at you, so you stop at each corner and listen which way it comes from. Out.")},
+  // The second call about lights where they left their marks (FS47FarmSite::SayNudge).
+  {TEXT("marks"),TEXT(""),TEXT("Pressed ground does not shout. You get down low with the flashlight flat along the dirt, and the marks stand up out of it. Out.")},
+  {TEXT("marks"),TEXT(""),TEXT("Listen before you walk in. If the place hums, you write where it is loudest, not where you think it ought to be. Out.")},
+  {TEXT("marks"),TEXT(""),TEXT("You have plaster with you? Then pour it in the sharpest one, and do not stand over it like a cow while it sets. Look around. Out.")},
+  // A call on a calm night (FS47FarmSite::StepEmptyTip).
+  {TEXT("empty"),TEXT(""),TEXT("Somebody rang it in, so you look. Once round, slow, all the way. You write what you saw with your own eyes, not what he said on the phone. Out.")},
+  {TEXT("empty"),TEXT(""),TEXT("Look for tire tracks first. If nobody else drove out here tonight, you know how far the caller came to look. Out.")},
+  {TEXT("empty"),TEXT(""),TEXT("The sky is empty most of the night, Mensch. The ground keeps things. Look at the ground. Out.")},
+  // Something seen to come down, a flash and no sound (FS47FreeformDirector landing_trace).
+  {TEXT("trace"),TEXT(""),TEXT("A flash and no sound, he says. Then look for what a flash leaves: brush that is wrong on one side. All the same side gives you a direction. Out.")},
+  {TEXT("trace"),TEXT(""),TEXT("Take the counter out of the case and walk slow. It ticks like a cheap clock everywhere. Where it ticks faster, there you stop. Out.")},
+  {TEXT("trace"),TEXT(""),TEXT("Do not walk into the middle with your big boots. The edge first. What is pressed down, you press down only once. Out.")},
+  // Lights that came down and went out on the ground (FS47Happenings CallInLanding, and its talk the next evening).
+  {TEXT("landing"),TEXT(""),TEXT("Where they went out on the ground, the ground is different. Walk a wide circle with the counter on. Where it climbs, you go in. Not before. Out.")},
+  {TEXT("landing"),TEXT(""),TEXT("Take your bearing from the truck before you walk off. In the dark every bush is the same bush. Reyes put a stone on the hood. Out.")},
+  {TEXT("landing"),TEXT(""),TEXT("You take a jar of dirt where the counter is loudest, not where it looks worst. The bench reads the jar, not your face. Out.")},
+  // A cow down (FS47Happenings carcass).
+  {TEXT("carcass"),TEXT(""),TEXT("Do not look at the cow. Everybody looks at the cow. Look at the grass around her, the fence, and which way the others stand. Out.")},
+  {TEXT("carcass"),TEXT(""),TEXT("Count the tracks going in to her. Then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.")},
+  {TEXT("carcass"),TEXT(""),TEXT("Hold the counter over her a while, then over the grass ten steps off. Two numbers. The difference goes in the book. Out.")},
+  // A driver sunk in sand (FS47Happenings cb_stranded).
+  {TEXT("stranded"),TEXT(""),TEXT("The sand is soft on the low side. You keep your wheels on the crown of the track, or I am fetching two rigs in the morning. Out.")},
+  {TEXT("stranded"),TEXT(""),TEXT("Stop short of his rig, leave your lights on it and walk the last bit. You see more in your own lights than in his. Out.")},
+  {TEXT("stranded"),TEXT(""),TEXT("If he is in the cab, good. If he is not, you look at the ground before you shout for him. Out.")},
+  // The county's missing man (FS47Happenings missing_person).
+  {TEXT("missing"),TEXT(""),TEXT("A man with a bad knee does not walk far. He drives where it is flat, and out here the flat runs down into the washes. Look in the washes. Out.")},
+  {TEXT("missing"),TEXT(""),TEXT("Look for a truck, not for a man. A truck is big and it does not move. The man is somewhere downhill from it. Out.")},
+  {TEXT("missing"),TEXT(""),TEXT("The county wants a place and a time, not a hero. You find it, you write where, and you call it in on nine from the cab. Out.")},
+  // The night places heard far off, or their marks talked of (S47NightPlaces.cpp).
+  {TEXT("windmill_knock"),TEXT(""),TEXT("A pump rod knocks with no wind? Stand by the tower and count the knocks against your watch. If they keep time, it is not the wind. Out.")},
+  {TEXT("windmill_knock"),TEXT(""),TEXT("Look at the vane before you look at the rod. A vane that does not turn and a rod that knocks, that goes in the book together. Out.")},
+  {TEXT("mine_knock"),TEXT(""),TEXT("Three at a time, he says. Then you count them from the track, not from the hole. You do not go in that mine. Out.")},
+  {TEXT("mine_knock"),TEXT(""),TEXT("Listen from the track. Write how long between the threes, with your watch, not with your nerves. Not one step nearer. Out.")},
+  {TEXT("school_swing"),TEXT(""),TEXT("The swings, ja. Look at the sand under them before you look at the swings. Small feet leave prints too. Out.")},
+  {TEXT("school_swing"),TEXT(""),TEXT("Stand at the fence and wait for it. If it goes again, you write which swing, and the time, and that there was no wind. Out.")},
+  {TEXT("cairn_stones"),TEXT(""),TEXT("Somebody laid stones? Then you count the stones and see which way the ring is open. You do not move one. Out.")},
+  {TEXT("cairn_stones"),TEXT(""),TEXT("Look at the ground where the stones were before, not at the ring. A moved stone leaves a dark patch where it lay. Out.")},
+  {TEXT("trough_birds"),TEXT(""),TEXT("Dead birds at water. You do not touch them with your hands. Look at the water, the salt, and the ground around it. Out.")},
+  {TEXT("trough_birds"),TEXT(""),TEXT("Hold the counter low over the trough, then ten steps off. Two numbers. You write both, and which way the birds lie. Out.")},
+  // The missions' first calls (S47MissionAlderete, S47MissionMine): how to listen there, never where it goes next.
+  {TEXT("mill"),TEXT(""),TEXT("At the windmill you stand still and let the set listen. You do not wave it around like a flashlight. Out.")},
+  {TEXT("mill"),TEXT(""),TEXT("Three short ones. Count them against your watch. If the gap is the same each time, it is not the wind. Out.")},
+  {TEXT("shack"),TEXT(""),TEXT("At the shack you keep your thumb off the button. The set hears better when you are quiet. Out.")},
+  {TEXT("shack"),TEXT(""),TEXT("Listen at the shack, and you go no further than the fix tells you. Not one meter. I mean it. Out.")},
+ };
+ return Table;
+}
+FString AskLine(const FString& Kind,const FString& Place,const FString& Region,int32 Pick)
+{
+ if(Kind.IsEmpty())return FString();
+ TArray<const TCHAR*> Own,Any;
+ for(const FAskLine& L:AskLines())
+ {
+  if(Kind!=L.Kind)continue;
+  if(!*L.Place)Any.Add(L.Line);
+  else if((!Place.IsEmpty()&&Place==L.Place)||(!Region.IsEmpty()&&Region==L.Place))Own.Add(L.Line);
+ }
+ const TArray<const TCHAR*>& From=Own.IsEmpty()?Any:Own;
+ if(From.IsEmpty())return FString();
+ return From[((Pick%From.Num())+From.Num())%From.Num()];
+}
 const FPerson* Person(const FString& Id){return People().FindByPredicate([&](const FPerson& P){return Id==P.Id;});}
 
+// WARD-LETTER-20261124: s47.ward.LetterV2 burned in (V1 texts no longer selected)
 FString Letter(bool bOlderGame,const FString& Dated,const FString& Assess)
 {
- if(bOlderGame)return FString::Printf(TEXT("SARO / OFFICE OF THE DUTY OFFICER\n%s\n\nTo the night operator, SARO.\n\nYou were put on nights in a hurry and nobody sat you down, so I will be plain now.\n\nReyes, who had those nights before you, has not been seen since the morning of April 14. The county has the file and I can't add to it. Since then my office has been asked why the county and the district should keep paying for 27 antennas.\n\nI will assess SARO on %s. If the work is being done, at least one of the station's open questions is carried through to the end on the OPS case board, the array is in repair and the weekly sheet carries less than $80, it stays open and so do you. If not, it closes. One of those cases has to rest on something you brought in from out on the land (a place, a mark, a test or a time noted in the field), not only on what can be read at the desk.\n\nNothing about your pay or the work you've done so far changes. Keep your originals. You'll hear from me every Monday.\n\nField maintenance is Dale, on the service line and on the walkie. You will not meet him. He will shout. He is usually right, and that does not help.\n\nReyes's locker is in the storage room in the east wing, and it has not been cleaned out. Leave it or clean it out, as you like.\n\nIf you decide this isn't for you, there's no need to call. Hang your keys on the board by the lockers.\n\nWard"),*Dated,*Assess);
- // FIX-20261110 (Tom, point 4): the welcome letter out of the box at the road. It says how to get in (the keys are in its
- // envelope, the station is dark, the walkie and the recorder are on the dresser inside the door) and what the job is: the
- // terminals say what to receive and where to go and look, and what comes back is a picture, a sample, a time and a place.
- // LOOP-R3A-20261116 (critic: ~520 words before the first step): page one is the way in and where to start; how she assesses the
- // station comes on a sheet of its own in Monday's post (RulesSheet, FS47Predecessor::StepNews).
- return FString::Printf(TEXT("SARO / OFFICE OF THE DUTY OFFICER\n%s\n\nTo the new night operator, SARO.\n\nWelcome. The keys in this envelope open every outside door. The station is dark: each room has a light switch by its door.\n\nThe field radio and the tape recorder are on the dresser inside the visitor entrance. They are yours now. Carry them. The field camera is on the archive bench in the photo lab. The station truck is in the east-wing garage.\n\nStart at OPS (corner PC) in the control room. Three jobs come up there each morning at 08:00, and it will tell you when something out on the land wants looking at. Keep your originals.\n\nField maintenance is Dale, on the walkie. You will not meet him. He will shout. He is usually right, and that does not help.\n\nHow I will assess the station comes on its own sheet, in Monday's post.\n\nIf you decide this isn't for you, there's no need to call. Hang your keys on the board by the lockers. It has been done before.\n\nWard"),*Dated);
+ if(bOlderGame)return FString::Printf(TEXT("SARO / OFFICE OF THE DUTY OFFICER\n%s\n\nTo the night operator, SARO\nRe: where the station stands\n\nYou were put on nights in a hurry and nobody sat you down. I should have. So, plainly.\n\nReyes had those nights before you and has not been seen since the morning of April 14. The county has the file. I can't add to it. Since then my office has been asked why the county and the district should keep paying for 27 antennas.\n\nI assess SARO on %s. It stays open, and so do you, if the work is being done, at least one of the station's open questions has been carried through to the end on the OPS case board, the array is in repair and the weekly sheet carries less than $80. If not, it closes. One of those cases has to rest on something you brought in from out on the land: a place, a mark, a test, a time noted in the field. What can be read at the desk won't do by itself.\n\nNone of this touches your pay or the work you've already done. Keep your originals. You'll hear from me every Monday.\n\nField maintenance is Dale, on the service line and on the walkie. You won't meet him. He will shout. He's usually right, which doesn't help.\n\nReyes's locker is in the storage room in the east wing. It hasn't been cleaned out. Leave it or clean it out, I won't mind which.\n\nIf you decide this isn't for you, don't call. Hang your keys on the board by the lockers.\n\nDr. E. Ward\nDuty Officer"),*Dated,*Assess);
+ // Page one is the way in and where to start (LOOP-R3A); "in Monday's post" is what FS47Predecessor::MakeDoc turns into
+ // "in tomorrow's post" (RulesDay2), so that phrase stays as it is.
+ // MANUS-20261129: "He shouts" once, in the body; the pencilled P.S. points to Reyes's locker on day one.
+ if(S47Manus1On())return FString::Printf(TEXT("SARO / OFFICE OF THE DUTY OFFICER\n%s\n\nTo the new night operator, SARO\nEnc.: keys\n\nWelcome. I meant to bring these out myself, but the county wants my figures by Friday.\n\nThe keys open every outside door. The station's dark. There's a light switch by each door.\n\nThe field radio and tape recorder are on the dresser inside the visitor entrance. Carry them. Field camera: archive bench, photo lab. Truck: east-wing garage.\n\nStart at OPS (corner PC) in the control room. Three jobs come up there every morning at 08:00, and it tells you when something out on the land wants looking at. Keep your originals.\n\nDale is field maintenance, on the walkie. You won't meet him. He shouts. He's usually right, which doesn't help.\n\nHow I assess the station comes on its own sheet, in Monday's post.\n\nIf this isn't for you, don't call. Hang the keys on the board by the lockers. It has been done before.\n\nDr. E. Ward\n\n~ P.S. Reyes's locker is in the east-wing storage room. Nobody has cleared it.  E.W."),*Dated);
+ return FString::Printf(TEXT("SARO / OFFICE OF THE DUTY OFFICER\n%s\n\nTo the new night operator, SARO\nEnc.: keys\n\nWelcome. I meant to bring these out myself, but the county wants my figures by Friday.\n\nThe keys open every outside door. The station's dark. There's a light switch by each door. Nobody has left one on for you.\n\nThe field radio and tape recorder are on the dresser inside the visitor entrance. Yours now. Carry them. Field camera: archive bench, photo lab. Truck: east-wing garage.\n\nStart at OPS (corner PC) in the control room. Three jobs come up there every morning at 08:00, and it tells you when something out on the land wants looking at. Keep your originals.\n\nDale is field maintenance, on the walkie. You won't meet him. He shouts. He's usually right, which doesn't help.\n\nHow I assess the station comes on its own sheet, in Monday's post.\n\nIf this isn't for you, don't call. Hang the keys on the board by the lockers. It has been done before.\n\nDr. E. Ward\n\n~ P.S. When Dale shouts, let him finish. It's quicker.  E.W."),*Dated);
 }
 FString RulesSheet(const FString& Dated,const FString& Assess)
 {
- // LOOP-R3A-20261116: what the first letter said about the assessment, on its own sheet (the same limits as the code: ArrearsCap)
- return FString::Printf(TEXT("SARO / OFFICE OF THE DUTY OFFICER\n%s\n\nHOW SARO IS ASSESSED\n\nThe part nobody else will have told you. The station has had no night operator since April 14. Reyes, who had the job, has not been seen since that morning. The county has the file and I can't add to it. My office has been asked why the county and the district should keep paying for 27 antennas that nobody is looking after, and I don't have a good answer yet. You are meant to give me one.\n\nI will assess SARO on %s. If the work is being done, at least one of the station's open questions is carried through to the end on the OPS case board, the array is in repair and the weekly sheet carries less than $80, it stays open and so do you. If not, it closes. One of those cases has to rest on something you brought in from out on the land (a place, a mark, a test or a time noted in the field), not only on what can be read at the desk. Register what you measure, file what you register. The station's own files are at OPS under RECORDS: read 02 and 08.\n\nYou should know you got this job because nobody else wanted it. You wrote on your application that you need the pay. So you'll understand that I need the numbers. You'll hear from me every Monday.\n\nReyes's locker is in the storage room in the east wing, and it has not been cleaned out. Leave it or clean it out, as you like.\n\nWard"),*Dated,*Assess);
+ // MANUS-20261129 (s47.text.Manus1): the locker is in the letter's P.S. the day before, not here again.
+ if(S47Manus1On())return FString::Printf(TEXT("SARO / OFFICE OF THE DUTY OFFICER\n%s\n\nHOW SARO IS ASSESSED\n\nThis is the part nobody else will have told you, so I will.\n\nThe station has had no night operator since April 14. Reyes had the job and hasn't been seen since that morning. The county has the file. I can't add to it.\n\nMeanwhile my office keeps being asked why the county and the district should go on paying for 27 antennas that nobody is looking after. I don't have a good answer yet. You're meant to give me one.\n\nI assess SARO on %s. It stays open, and so do you, if on that day\n\n  1. the work is being done,\n  2. at least one of the station's open questions has been carried through to the end on the OPS case board,\n  3. the array is in repair,\n  4. the weekly sheet carries less than $80.\n\nOtherwise it closes. About no. 2: one of those cases has to rest on something you brought in from out on the land. A place, a mark, a test, a time noted in the field. What can be read at the desk isn't enough by itself.\n\nRegister what you measure, then file it. The station's own files are at OPS under RECORDS. Read 02 and 08.\n\nYou got this job because nobody else wanted it, and you should know that. Your application says you need the pay. Then you'll understand that I need the numbers. You'll hear from me every Monday.\n\nWard"),*Dated,*Assess);
+ return FString::Printf(TEXT("SARO / OFFICE OF THE DUTY OFFICER\n%s\n\nHOW SARO IS ASSESSED\n\nThis is the part nobody else will have told you, so I will.\n\nThe station has had no night operator since April 14. Reyes had the job and hasn't been seen since that morning. The county has the file. I can't add to it.\n\nMeanwhile my office keeps being asked why the county and the district should go on paying for 27 antennas that nobody is looking after. I don't have a good answer yet. You're meant to give me one.\n\nI assess SARO on %s. It stays open, and so do you, if on that day\n\n  1. the work is being done,\n  2. at least one of the station's open questions has been carried through to the end on the OPS case board,\n  3. the array is in repair,\n  4. the weekly sheet carries less than $80.\n\nOtherwise it closes. About no. 2: one of those cases has to rest on something you brought in from out on the land. A place, a mark, a test, a time noted in the field. What can be read at the desk isn't enough by itself.\n\nRegister what you measure, then file it. The station's own files are at OPS under RECORDS. Read 02 and 08.\n\nYou got this job because nobody else wanted it, and you should know that. Your application says you need the pay. Then you'll understand that I need the numbers. You'll hear from me every Monday.\n\nReyes's locker is in the storage room in the east wing. It hasn't been cleaned out. Leave it or clean it out, I won't mind which.\n\nWard"),*Dated,*Assess);
 }
 FString WeekNote(int32 Week,int32 Filed,int32 Concluded,int32 Dishes,int32 Clean,int32 Arrears,int32 DaysLeft,const FString& Assess,int32 Points,int32 PointsNeeded,int32 Taken,int32 Land,bool bWouldStay,const FString& Levers,int32 Reprieved,int32 FieldCases)
 {
@@ -401,9 +615,12 @@ FString Levers(bool bLogsCount,bool bTapesCount,int32 TrustPoints,bool bPhotosCo
  if(Arrears>=CarriedWarn)L.Add(FString::Printf(TEXT("$%d is carried on the sheet. Past $%d on that line I can't put my name to keeping the station open, whatever else is in order."),Arrears,Cap));
  return FString::Join(L,TEXT(" "));
 }
-FString Apart(int32 Files)
+FString Apart(int32 Files,bool bTied)
 {
  if(Files<1)return FString();
+ // FELT-WEEK1-REST-20261114 (6), critics 14 Nov: «Keep them apart» read as a rule against the binder's filing as one, while one find
+ // already tied two files (FS47Dossier::Beside). Then she says when two may be one, and keeps the rest apart.
+ if(bTied&&Files>=2)return TEXT(" Keep them apart unless your own notes tie two of them together. Where they do, it may be one thing, and the binder will take them as one.");
  if(Files==1)return TEXT(" One thing in your field notes stands apart from the rest now, by your own notes. Keep it apart, and keep to what you saw.");
  static const TCHAR* const Many[]={TEXT("Two"),TEXT("Three"),TEXT("Four"),TEXT("Five")};
  return FString::Printf(TEXT(" Keep them apart. %s separate things, by your own notes."),Many[FMath::Clamp(Files,2,5)-2]);
@@ -422,12 +639,26 @@ FString KeptNote(int32 Week,int32 Filed,int32 Dishes,int32 Arrears,const FString
 FString Followed(bool bWagon,bool bDeputy,bool bPayReturned,bool bThermos,bool bBook)
 {
  TArray<FString> L;
- if(bBook)L.Add(TEXT("The deputy writes that Reyes's notebook is in his file now, with where each page of it was found. He says it is the first thing in that file in Reyes's own hand."));
- if(bThermos)L.Add(TEXT("The district sent Mara Ortiz's thermos on to her family. Her sister has written to my office to ask that I thank whoever found it."));
+ // MANUS-20261129 (s47.text.Manus1): the sister thanks the player herself by post, and the deputy said "own hand" when he took the book
+ if(bBook)L.Add(S47Manus1(TEXT("The deputy writes that Reyes's notebook is in his file now, with where each page of it was found."),TEXT("The deputy writes that Reyes's notebook is in his file now, with where each page of it was found. He says it is the first thing in that file in Reyes's own hand.")));
+ if(bThermos)L.Add(S47Manus1(TEXT("The district sent Mara Ortiz's thermos on to her family."),TEXT("The district sent Mara Ortiz's thermos on to her family. Her sister has written to my office to ask that I thank whoever found it.")));
  if(bWagon)L.Add(TEXT("The district has sent its flatbed for wagon 23 at last, and the search for Mara Ortiz is back on the sheriff's desk, with your notes in the file."));
  if(bDeputy)L.Add(TEXT("The deputy asked for a copy of your log for the Ortiz file. I sent it. He said it was the first one that gave him times and not ideas."));
  if(bPayReturned)L.Add(TEXT("Reyes's final pay has gone from my office to the family, with a note from me saying who routed it back. If they write, it will come to the station."));
  return FString::Join(L,TEXT(" "));
+}
+FString ReyesCounted(bool bWagon,bool bBook,bool bClosed)
+{
+ if(!bWagon&&!bBook)return FString();
+ if(bClosed)return TEXT(" What you found of Reyes counted with me. It was not enough by itself.");
+ const TCHAR* What=bWagon&&bBook?TEXT("Wagon 23 and Reyes's notebook, with the deputy now, both count"):bWagon?TEXT("Wagon 23 counts"):TEXT("Reyes's notebook, with the deputy now, counts");
+ return FString::Printf(TEXT(" %s with me. The county reads that as a station that looks after its own."),What);
+}
+FString BeforeSign(const FString& Letter,const FString& Sentence)
+{
+ if(Sentence.TrimStart().IsEmpty())return Letter;
+ const int32 Sign=Letter.Find(TEXT("\n\nWard"),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
+ return Sign>=0?Letter.Left(Sign)+TEXT("\n\n")+Sentence.TrimStart()+Letter.Mid(Sign):Letter+TEXT("\n\n")+Sentence.TrimStart();
 }
 FString HoursSaid(int32 Taken)
 {

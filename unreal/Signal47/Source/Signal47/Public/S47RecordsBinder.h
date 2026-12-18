@@ -50,11 +50,13 @@ namespace S47Binder
   int32 Number=0; FString Title,Stage,Body; int32 Opened=0,Latest=0; bool bAtMarks=false;
   FString Name,Suggest; bool bFiled=false;
   TArray<int32> Others,TakeOut; TArray<bool> OthersBeside;
+  bool bNew=false; // STUDY-20261205 (N-74b): UNKNOWN 0 (Number 0, never named or filed), new in INDEX until its page is read
  };
  struct FSource
  {
   int32 Today=1;FDateTime Day1=FDateTime(1986,4,28);
   bool bAtBinder=false; // the operator stands at the binder itself: a packet can go in
+ bool bNaming=true;    // DOSSIER-23-20261122: s47.dossier.Naming; false, UNKNOWNS is read only at the binder too (slice 2)
   FString ToFileId;     // the job whose packet the next filing puts in (FS47FreeformSession::FilePacket's choice); empty for none
   TArray<FJobIn> Jobs;TArray<FFindingIn> Findings;TArray<FCaseIn> Cases;TArray<FFileIn> Files;TArray<FUnknownIn> Unknowns;
   int32 FilesHeld=0; // station files the duty officer has not released yet
@@ -97,6 +99,7 @@ namespace S47Binder
   TArray<FEntry> Entries;FDivider Dividers[SecCount];
   int32 ToFile=-1;        // the entry of the packet in hand, -1 for none
   bool bAtBinder=false;
+  bool bNaming=true;      // DOSSIER-23-20261122: a file of the unknown can be named and filed as one here (FSource::bNaming)
   FString Date,Older,Front,Held;
   TArray<int32> Latest;   // LAST FILED: the originals in the binder, newest first, five at most
   int32 Find(const FString& Key) const;

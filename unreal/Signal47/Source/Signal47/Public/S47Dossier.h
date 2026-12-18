@@ -52,9 +52,27 @@
 // player was taken from the field (the roll still in the camera; FS47FreeformSession::PhotoFogged) is Lost: it stays in the file as
 // seen, never as on film, and its print counts for nothing (saved as "lost": [claim ids]). Both optional: an older save reads as it
 // was. No counters, no empty boxes for what is missing, never what it is.
+//
+// SCEN-DOSSIER-JN-20261122 (ALIEN_SCENARIOS_20261121 part 4; Tom 21 November, answer 6: J to N after the month, each in a folder of
+// its own). Five kinds more, after the first five (additive: the save keeps kinds by id, and a number already saved keeps its kind):
+// the short one with the visor on the old grade (J, "visor"), the clawed one at the water (K, "claws"), the small ones at the siege
+// (L, "siege"), the tall one in the red mist (M, "redmist"), the one on the haul road (N, "haul"). Each leaves its own word in each
+// box it has (none of them shares a word with any other kind, so a find of one never ties into another's file by what a box holds),
+// and by place and night alone a find of one ties only to a file that same one opened (Reach). "Midlertidig stopper alle på MARKS":
+// all five stop at MARKS as the far two do (StopsAtMarks; no HABITS, no Dr. Ward's count). Their scenarios tag what the player gets
+// there (S47GradePlay, S47PumpPlay, S47SiegePlay, S47RedHillPlay, S47HaulroadPlay), and the camera claims each Tripo figure under its
+// own group (S47Tripo5's Group). s47.dossier.Later (1): 0 as before: the scenarios keep their finds in their own records only, the
+// haul road's go in the small ones' file, and the camera files the four small figures under the small ones and the red one under the
+// tall figure (S47Tripo5's Before). A save that has the five keeps them either way.
 namespace S47Dossier
 {
- enum class EKind : int32 { Small=0, Low, Tall, Silver, Shining, Count, None=-1 };
+ enum class EKind : int32 { Small=0, Low, Tall, Silver, Shining, Visor, Claws, Siege, RedMist, Haul, Count, None=-1 };
+ // SCEN-DOSSIER-JN-20261122: the five after the month (Visor to Haul), and whether they are kept as their own kinds now
+ // (s47.dossier.Later; 0: as before). Reach: who a find may tie to by place and night alone (0 the near three, 1 the far two, each
+ // of the five its own).
+ SIGNAL47_API bool Later(EKind Kind);
+ SIGNAL47_API bool LaterOwn();
+ SIGNAL47_API int32 Reach(EKind Kind);
  enum class EType : int32 { Shape=0, Tape, Ground, Lamp, Geiger, Animals, Count, None=-1 };
  enum class EStage : int32 { NoFile=0, Outline, Marks, Habits };
  // A find held against a file's box: the file has nothing in that box yet (Unknown), what it has is the same (Fits), or it differs.
@@ -66,8 +84,8 @@ namespace S47Dossier
  SIGNAL47_API EKind KindOfId(const FString& Id);
  SIGNAL47_API EType TypeOfId(const FString& Id);
  // Which one a source already knows it was. A photograph's group (FS47FreeformDirector's "strange.<group>.n<night>": roswell, pale
- // and crawler, tall and tallfigure, nordic, cosmic; None for the shade, the shadow and everything that is not one of them); a site
- // visit's VisitWho (0, 1, 2).
+ // and crawler, tall and tallfigure, nordic, cosmic; SCEN-DOSSIER-JN-20261122: visor, claws, siege, redmist, haul, the Tripo
+ // figures' own; None for the shade, the shadow and everything that is not one of them); a site visit's VisitWho (0, 1, 2).
  SIGNAL47_API EKind KindOfGroup(const FString& Group);
  SIGNAL47_API EKind KindOfVisit(int32 VisitWho);
  // A photograph claim's id into its kind and night; false when it is not one of the five.
@@ -80,7 +98,7 @@ namespace S47Dossier
  SIGNAL47_API const TCHAR* Note(EKind Kind,EType Type);
  SIGNAL47_API const TCHAR* TypeLabel(EType Type);   // "SHAPE"
  SIGNAL47_API const TCHAR* StageWord(EStage Stage); // "OUTLINE"; empty for no file
- SIGNAL47_API bool StopsAtMarks(EKind Kind);        // the silver man and the one that shines
+ SIGNAL47_API bool StopsAtMarks(EKind Kind);        // the silver man and the one that shines (and, for now, the five after the month)
  // Latest: the last night anything went in; HabitsFrom: the first night HABITS may be had (slice 2; 1: no such wait).
  SIGNAL47_API EStage StageFor(EKind Kind,int32 Types,int32 Nights,bool bLamp,int32 Latest=1<<30,int32 HabitsFrom=1);
  // How a file is kept from here, in the player's pencil: what the next stage takes. Never what the file holds.
@@ -101,6 +119,7 @@ namespace S47Dossier
  SIGNAL47_API FString ExtraSlipWords();
  SIGNAL47_API FString ExtraToast();
  SIGNAL47_API FString ExtraTaskLine();
+ SIGNAL47_API FString BesideTaskLine(const FString& A,const FString& B); // FELT-WEEK1-REST (6): NOW, two files a find ties together
  // "UNKNOWN 2 / Logged so far at 23:00, 01:00, 03:00." Hours 0 to 23 in the night's order (from 08:00), each once; empty for none.
  SIGNAL47_API FString HoursLine(int32 Number,const TArray<int32>& Hours);
  // The night a stage reached at Clock gives its extra to (FS47FreeformSession::NightOf's nights): that night, or from five in the
@@ -132,6 +151,10 @@ namespace S47Dossier
   int32 Figure=10;    // figure_near: the far two's answer to the lamp
   int32 RuleBreak=4;  // FS47RuleBreak::FromNight: the low one's answer to standing still, after the small ones' rule was learned
   int32 HabitsFrom=8; // the curve's first week with danger in it
+  // SCEN-DOSSIER-JN-20261122: the five after the month, each from its scenario's first night (FS47Grade, FS47Pump, FS47Siege,
+  // FS47RedHill, FS47Haulroad::FirstNight): from then every box it has; never before the month is over. SCEN-JN-EARLY-20261122: these are
+  // the nights with s47.scen.EarlyJN 0; the game's own pacing check gives each S47EarlyJN::FirstOpen (8, 15, 22, 8, 22 with it on).
+  int32 Visor=31,Claws=33,Siege=34,RedMist=35,Haul=36;
  };
  SIGNAL47_API int32 Earliest(EKind Kind,EStage Stage,const FGates& Gates,int32 Last=30);
  // Felt, not fired: the moments a source tags. The counter out (held up or standing up on its own), within GeigerNearM of what it
@@ -177,7 +200,9 @@ namespace S47Dossier
  SIGNAL47_API int32 ShownNight(int32 Night);
  // The file typed for the binder: the stage, the six boxes, the photographs as the session names them, the pencil notes.
  // bAtBinder: typed at the binder in the records room; false, the reading copy away from it (REVIEW 14 Nov: says where a name is written).
- SIGNAL47_API FString Sheet(const FFile& File,const TArray<FString>& PhotoLines,bool bAtBinder=true);
+ // bNaming (DOSSIER-23-20261122, s47.dossier.Naming): false, no line says that a name files it (the divider is read only).
+ // bWard (DOSSIER-23-20261122, s47.dossier.WardCount): false, a file filed says it is filed under its name, not that it goes to her review.
+ SIGNAL47_API FString Sheet(const FFile& File,const TArray<FString>& PhotoLines,bool bAtBinder=true,bool bNaming=true,bool bWard=true);
  // Every word the dossier can show, and what is wrong with any of it (empty: nothing): Freeform's spoiler limits
  // (S47Script::LintText), no word for what they are (S47Marginalia::NamesKind), none of Freeform's banned words.
  SIGNAL47_API TArray<FString> Words();
@@ -220,9 +245,32 @@ namespace S47Dossier
  SIGNAL47_API FString MergeSlip(int32 Into,int32 From);
  SIGNAL47_API FString TakeOutSlip(int32 Into,int32 From);
  SIGNAL47_API FString AwayWords();                       // the reading copy: where naming and filing as one are done
- SIGNAL47_API FString FiledWords();                      // the slip's line when a file is FILED: it goes to Dr. Ward's review
+ SIGNAL47_API FString FiledWords(bool bWard=true);       // the slip's line when a file is FILED: it goes to Dr. Ward's review (bWard false: filed only)
  SIGNAL47_API FString NameHint();                        // the empty field's hint
  SIGNAL47_API FString MergedLine(const TArray<int32>& Numbers); // THEM: "Filed in it as one: UNKNOWN 3."; empty for none
+
+ // ---------- DOSSIER-23-20261122 (lane C1): slice 3's consequences each behind its own switch, and a stamp that says what a find did ----------
+ // Each console variable is 1 as now and 0 as before. The session reads them (FS47FreeformSession, FS47Predecessor::Count); the pure
+ // rules here take the setting as an argument, so the self-test holds them whatever the console says. Nothing of it is saved: a save
+ // loads the same either way, and what it already holds (names, filings, allowances paid) is kept and shown.
+ //   s47.dossier.Naming        a file is named, and two are filed as one (and taken out again until 08:00), at the binder in the records
+ //                             room; 0 the UNKNOWNS divider is read only there too, as in slice 2
+ //   s47.dossier.FiledPay      the field allowance once for a file FILED (FS47FreeformSession::FiledAllowance, under the week's cap); 0 none
+ //   s47.dossier.WardCount     Dr. Ward's point for two of the near three filed each to itself, two for all three, and her line; 0 none
+ //   s47.dossier.HabitThoughts a file at HABITS comes to mind as the player's own thought (its hour coming up, the lamp); 0 none
+ //   s47.dossier.LoudStamp     the stamp where evidence is logged also says when the find has put its file beside another, and when it
+ //                             has filed a file already named (the player sees the tie and the filing as they happen); 0 the stamp as before
+ SIGNAL47_API bool NamingOn();
+ SIGNAL47_API bool FiledPayOn();
+ SIGNAL47_API bool WardCountOn();
+ SIGNAL47_API bool HabitThoughtsOn();
+ SIGNAL47_API bool LoudStampOn();
+ // The stamp with what the find did: Beside, the titles of the files it was put beside just now; bFiledNow, it brought a named file to
+ // HABITS (FILED). bLoud false: Stamp as it was. Never what is alike, never whether it is right. Pure.
+ // bWard (s47.dossier.WardCount): false, the filing is stamped without "It goes to Dr. Ward's review." (it counts nothing with her then).
+ SIGNAL47_API FString LoudStampOf(const FString& Stamp,const TArray<FString>& Beside,bool bFiledNow,bool bLoud,bool bWard=true);
+ SIGNAL47_API FString BesideStamp(const FString& Title); // " Kept beside UNKNOWN 1 now."
+ SIGNAL47_API FString FiledStamp(bool bWard=true);       // " Filed under its name. It goes to Dr. Ward's review."; bWard false, " Filed under its name."
 
  // ---------- FIELD-SOURCES-20261114 trinn 3: the phenomenon's entry ----------
  // The entry's head ("FROM ONE PLACE AND NIGHT / NIGHT 03 / THE DRY WASH") and a row of it ("SAMPLE      JAR 2 / ..."): What one of
@@ -234,6 +282,39 @@ namespace S47Dossier
  SIGNAL47_API FString EntryHeading(); // the line over the entries on the sheet
  SIGNAL47_API FString LostLine(int32 Night,const FString& PhotoId);
  SIGNAL47_API TArray<FString> EntryWords(); // every fixed word of the entry (in Words)
+
+ // ---------- STUDY-20261205 (N-74, RANKING-8): UNKNOWN 0, the file in the binder where the case is the operator ----------
+ // One log of the times the player was studied (s47.study.OneGate; S47UfoTropes keeps it in the route book, "study", saved): each
+ // entry is the night, the game's clock, which of the eight it was, where (road-local, when known), the place's name as the player
+ // knows it (when one is near) and a number (Lamp: the minutes stood; Stood: the night the lens stood there before). Kinds: Lamp
+ // (N-69 the night sheet), Route (N-68), Mark (N-67 the pencil read), Notes (N-65 the printer), Readings (N-70 the stones), Stood
+ // (N-66 the film), Fix (N-43 the OPS bearing), Report (N-58 the light logged the player). Pure from here: the file's stage by the
+ // player's own rule, and the sheet typed in the player's own format (Sheet), its contents the player. Never named or filed by the
+ // player; never in Files(), KindsFiled or Dr. Ward's count. The words pass LintWords (no 47, none of Freeform's banned words).
+ //   no file  fewer than three entries, or all from one night
+ //   OUTLINE  three entries from two nights
+ //   MARKS    two kinds from two nights
+ //   HABITS   four kinds from three nights, the lamp among them (the player's own NextMarks)
+ enum class EStudy : int32 { Lamp=0, Route, Mark, Notes, Readings, Stood, Fix, Report, Count, None=-1 };
+ struct FStudy
+ {
+  int32 Night=0; double Clock=0; EStudy Kind=EStudy::None;
+  bool bAt=false; double RoadX=0,RoadZ=0; // where, road-local (FS47Places' and the field map's)
+  FString Place;                         // the place's name as the player knows it; empty: none near (the sheet gives km and bearing)
+  int32 Num=0;                           // Lamp: minutes stood; Stood: the night the lens stood there
+ };
+ inline constexpr int32 StudyMost=60;
+ SIGNAL47_API const TCHAR* StudyId(EStudy Kind); // the save's id ("lamp"); empty for none
+ SIGNAL47_API EStudy StudyOfId(const FString& Id);
+ SIGNAL47_API int32 StudyNights(const TArray<FStudy>& Log);
+ SIGNAL47_API int32 StudyKinds(const TArray<FStudy>& Log);
+ SIGNAL47_API EStage YouStage(const TArray<FStudy>& Log);
+ SIGNAL47_API FString YouTitle();          // "UNKNOWN 0"
+ SIGNAL47_API FString YouThought();        // the one thought the first time: "Someone has been at the binder."
+ SIGNAL47_API FString YouAt(const FStudy& One); // "3.2 KM AT 254" (from SARO; a 47 steps on); empty without a place
+ SIGNAL47_API TArray<FString> YouWhere(const TArray<FStudy>& Log,int32 Most=3); // the places with the most entries, most first
+ SIGNAL47_API FString YouSheet(const TArray<FStudy>& Log);
+ SIGNAL47_API TArray<FString> YouWords(); // every way the sheet can read (in the test's lint)
 }
 
 class SIGNAL47_API FS47Dossier
@@ -330,6 +411,11 @@ public:
  // coming up (OutHour), or whose lamp box holds what Near does in the lamp; 0: none.
  int32 HabitHourFile(double Clock,const TMap<int32,int32>& Came,int32 Night,int32& OutHour) const;
  int32 HabitLampFile(S47Dossier::EKind Near,const TMap<int32,int32>& Came,int32 Night) const;
+ // DOSSIER-23-20261122: the files as they stand, checked against their own rules (F10 "Dossier: check the files now (M3)", and the
+ // self-test): every stage a stage; none with the far two or the five after the month in it past MARKS; every name one the binder would
+ // take; every sheet and suggestion through the word check; a save and a load give the same files; Dr. Ward's count of the near three
+ // only; the pairs side by side files as they stand; with bPay, every file FILED paid. One PASS or FAIL line each; the FAILs counted.
+ int32 Audit(TArray<FString>& Lines,bool bPay) const;
 
  // ---------- FIELD-SOURCES-20261114 trinn 3 ----------
  // The source a find was got at: set once it is known (false: no such tag, an id too long, or the same already); the sources of a

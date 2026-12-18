@@ -11,6 +11,9 @@ struct FS47LogLine
 {
 	double Clock = 0;
 	FString Text;
+	// HIVE-MARK-20261203 (TOTAL-PAKKE.md W6): a line whose stamp is not where it stands (the Hive's: the act's due time, their minute),
+	// shown with no day and its seconds; below 0, no stamp at all. Unset: the line's own clock, as every line.
+	TOptional<double> DisplayClock;
 };
 
 /** What the terminal sees of the night when a command runs. */
@@ -19,8 +22,7 @@ struct FS47OpsView
 	double Clock = 0;             // now
 	TOptional<double> SolveAt;    // when tonight's range came out negative, if it has
 	TArray<FS47LogLine> Log;      // tonight's lines after the seeds, in order
-	bool bEveningTimeline = false;
-	bool bFuture = false;         // RUN860414_0529.DAT is in the directory (All Night)
+	TArray<FString> Month;        // DREAD-SETS-20261202 (s47.dread.PrinterMonth): rows after the solver's own in SHOW EXCEPTIONS (empty: none, as before)
 };
 
 /** Commands from outside Night Shift (the array's ARRAY RESUME): its answer to one of its own

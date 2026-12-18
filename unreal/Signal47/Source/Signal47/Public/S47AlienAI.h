@@ -14,6 +14,8 @@
 // cover, the Pale One round the side in a weave, the Tall One standing in the dark until the gun goes down, the crab low and fast, the
 // Nordics in a group that closes round, the Cosmic one that is not where you looked. FREEFORM (behind -S47AlienAI until it is tried)
 // never lets it touch: it watches, keeps low, slips away and is gone (Tom's rule: frighten, never catch or kill without warning).
+// ALIEN-INPLAY-20261120: in normal play too, from night 5, by their attention and the near-contact rules (S47AlienInPlay.h,
+// s47.alien.InPlay); -S47AlienAI still adds F10's watchers.
 //
 // The death is here too: a real clip where the model has one (FS47ClipBank: Fall), else a collapse in code (the knees go, it goes over,
 // lies, and only then thins away); never simply gone. -S47AlienAIDebug draws each one's state and goal over its head.
@@ -50,7 +52,6 @@ namespace S47AlienAI
  inline constexpr int32 BoldFrom=S47Stare::BoldFrom;
  inline constexpr double BoldKeepM=S47Stare::KeepM, BoldNearM=S47Stare::NearM, FreezeSeconds=S47Stare::FreezeSeconds, LookAwayBelow=S47Stare::LookAwayBelow;
  SIGNAL47_API const FProfile& Profile(EKind K);
- SIGNAL47_API EKind FromAlienKind(ES47AlienKind K);
  SIGNAL47_API const TCHAR* KindName(EKind K);
  SIGNAL47_API const TCHAR* StateName(EState S);
 
@@ -62,6 +63,7 @@ namespace S47AlienAI
   double PlayerLook=0;      // how squarely the player looks at it: 0 away .. 1 straight at it
   double Light=0;           // how lit it stands: 0 dark .. 1 in the lamp's cone
   double PlayerLit=1;       // how plain the player is to see: 1 with the lamp on, less in the dark
+  double PlayerLowness=0;  // S47Sneak scale: standing, crouching, then under cover
   double Noise=0;           // the player's noise now (a shot 1), 0..1
   bool bReloading=false;    // the player's gun is down (a reload, or empty)
   bool bCanSee=true;        // nothing stands between it and the player
@@ -93,6 +95,18 @@ namespace S47AlienAI
   ES47Clip Act=ES47Clip::Num, Stand=ES47Clip::Num;
  };
  SIGNAL47_API void Begin(FBrain& B, EKind K, int32 Serial, EUse Use);
+ // ALIEN-AI-RISK-20261120: where the owner's true reading of the player (Real: distance, heading, the look) becomes what the body
+ // may go on. Mem is the body's own (where it last perceived the player), Body and Player their places on the ground (three-space
+ // x and z), BodyYaw the way it faces. In Freeform, a player neither seen nor heard is where it last perceived him, and it cannot
+ // tell whether he looks at it; in INVASION it gets the true reading (they came for him). Held by S47AlienAIRisk's test.
+ struct FKnown { FVector2D At=FVector2D::ZeroVector; bool bHas=false; };
+ SIGNAL47_API double SightRange(EKind K, const FSense& S);
+ SIGNAL47_API bool Perceives(EKind K, const FSense& S);
+ SIGNAL47_API FSense Observed(FKnown& Mem, EKind K, const FSense& Real, const FVector2D& Body, const FVector2D& Player, double BodyYaw, EUse Use);
+ // ALIEN-AI-CONTRACT-20261122 (S47Observe.h): the one named exception to the observation contract. INVASION's figures came for the
+ // player and are given where he is, seen or not: Real, the owner's true reading, as it stands. Observed calls it for INVASION and
+ // nothing else may: every other brain knows the player only by what it saw, heard or was told.
+ SIGNAL47_API FSense InvasionTrueReading(const FSense& Real);
  SIGNAL47_API FIntent Think(FBrain& B, EKind K, const FSense& S, EUse Use, double Dt);
  // In Freeform it may never touch, whatever comes in (the self-test drives it at the player).
  SIGNAL47_API bool MayEverHurt(EUse Use);
@@ -101,11 +115,17 @@ namespace S47AlienAI
  // A collapse in code, T seconds after it was shot down, for a kind with no fall clip (and the lying and the fade after a clip):
  // the knees go (Kneel), it goes over backward with its weight and a twist to Side (-1 or 1), gives once as it lands, lies, then
  // sinks and thins away. Pitch, Roll degrees; Sink metres; Thin 1 whole .. 0 gone.
- struct FCollapse { double Pitch=0, Roll=0, Sink=0, Bend=0, Thin=1; bool bDown=false, bLying=false, bGone=false; };
+ // Fold (PLAY-1126-14, CrumpleAt only): how far the torso has folded over the knees, 0 .. 1.
+ struct FCollapse { double Pitch=0, Roll=0, Sink=0, Bend=0, Thin=1, Fold=0; bool bDown=false, bLying=false, bGone=false; };
  inline constexpr double KneelSeconds=.32, OverSeconds=.5, LieSeconds=2.4, FadeSeconds=1.3;
  SIGNAL47_API FCollapse CollapseAt(EKind K, double T, double Side);
  // When a clip-fall of ClipSeconds ends, the lying and the fade that follow it (Pitch stays 0: the clip lays it down).
  SIGNAL47_API FCollapse AfterClipAt(double T, double ClipSeconds);
+ // PLAY-1126-14 (s47.invasion.Anim2): a skinned figure with no fall clip crumples instead of tipping over whole: the knees go first
+ // (Bend, CrumpleKneesSeconds), then the torso folds over them (Fold, faster as it goes), all in CrumpleSeconds; a small sag to Side
+ // (Roll) and nothing else turns the root (Pitch stays 0). It then lies and fades as the others do. FS47TripoCreature::Crumple poses it.
+ inline constexpr double CrumpleSeconds=.6, CrumpleKneesSeconds=.3;
+ SIGNAL47_API FCollapse CrumpleAt(double T, double Side);
  SIGNAL47_API double DeathSeconds(double ClipSeconds=0);
 
  // ---- INVASION-R2 (Tom 16 Nov, d77: «Nordic og Cosmic mangler animasjoner», «fiender spawner bak spilleren inne i et rom i

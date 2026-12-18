@@ -18,6 +18,7 @@ import traceback
 
 
 DEST = '/Game/Licensed/TripoFleet'
+JEEP2_GLASS = DEST + '/jeep2/Materials/M_Jeep2_Glass'
 OWNER = 'S47TripoFleet_v1'
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
@@ -126,6 +127,36 @@ def make_plan(filename, selected=()):
     return {'version': 1, 'manifest': str(path), 'destination': DEST,
             'native_mapping': frame['native_mapping'], 'models': models,
             'runtime_replacement': False}
+
+
+def _translucency_mode(unreal, asset_path):
+    # Keep forward lighting on lamps and other glass. The windshield otherwise
+    # samples coarse directional shadow pages directly in the driver's view.
+    if asset_path == JEEP2_GLASS:
+        return unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_PER_VERTEX_NON_DIRECTIONAL
+    return unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING
+
+
+def fix_jeep2_glass():
+    """Recompile only the original Jeep2 windshield. The caller owns saving."""
+    import unreal
+    editor = unreal.EditorAssetLibrary
+    mat = editor.load_asset(JEEP2_GLASS)
+    require(isinstance(mat, unreal.Material) and mat.get_path_name() == JEEP2_GLASS + '.M_Jeep2_Glass',
+            'Expected exact Jeep2 glass material')
+    require(editor.get_metadata_tag(mat, 'S47Owner') == OWNER, 'Unexpected Jeep2 glass owner')
+    require(mat.get_editor_property('blend_mode') == unreal.BlendMode.BLEND_TRANSLUCENT,
+            'Expected translucent Jeep2 glass')
+    key = 'translucency_lighting_mode'
+    old = mat.get_editor_property(key)
+    require(old == unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING,
+            'Unexpected Jeep2 glass lighting mode', old)
+    mode = _translucency_mode(unreal, JEEP2_GLASS)
+    mat.set_editor_property(key, mode)
+    errors = list(unreal.MaterialEditingLibrary.recompile_material(mat))
+    require(not errors, 'Jeep2 glass compile failed', errors)
+    require(mat.get_editor_property(key) == mode, 'Jeep2 glass lighting mode did not persist in memory')
+    return mat
 
 
 def import_candidates(plan, report_path):
@@ -302,7 +333,7 @@ def import_candidates(plan, report_path):
             if masked:
                 mat.set_editor_property('opacity_mask_clip_value', float(row.get('alpha_cutoff', .5)))
             else:
-                mat.set_editor_property('translucency_lighting_mode', unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+                mat.set_editor_property('translucency_lighting_mode', _translucency_mode(unreal, asset_path))
         check('Native original PBR compiles', not list(M.recompile_material(mat)), row['name'])
         check('Native material saved', E.save_loaded_asset(mat, only_if_is_dirty=False), asset_path)
         return mat

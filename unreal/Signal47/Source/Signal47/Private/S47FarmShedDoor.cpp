@@ -1,5 +1,8 @@
 #include "S47FarmShedDoor.h"
+#include "S47CaseShot.h"
+#include "S47TextFix.h"
 #include "S47FarmBuildings.h"
+#include "S47FarmHides.h"
 #include "S47FarmWorld.h"
 #include "S47Inter.h"
 #include "S47Main.h"
@@ -15,6 +18,7 @@
 #include "Engine/StaticMesh.h"
 #include "Misc/PackageName.h"
 #include "UObject/GarbageCollection.h"
+#include <limits>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47ShedDoor,Log,All);
 
@@ -90,6 +94,12 @@ FBox2D FS47FarmShedDoor::ClosedBox()
  const FVector A=S47FarmWorld::RoadToArea(TEXT("saro"),FVector(Way.Min.X,0,Way.Min.Y)),B=S47FarmWorld::RoadToArea(TEXT("saro"),FVector(Way.Max.X,0,Way.Max.Y));
  const double Pad=.06;
  return FBox2D(FVector2D(FMath::Min(A.X,B.X),FMath::Min(A.Z,B.Z)-Pad),FVector2D(FMath::Max(A.X,B.X),FMath::Max(A.Z,B.Z)+Pad));
+}
+bool FS47FarmShedDoor::BreachPush(const FVector2D& RelFromDoor,FVector2D& OutDir)
+{
+ if(!FMath::IsFinite(RelFromDoor.X)||!FMath::IsFinite(RelFromDoor.Y)||RelFromDoor.Size()>=2.8||RelFromDoor.Y<=-.3){OutDir=FVector2D::ZeroVector;return false;}
+ OutDir=FVector2D(RelFromDoor.X*.5,FMath::Max(RelFromDoor.Y,.8)).GetSafeNormal();
+ return true;
 }
 
 // ---------------------------------------------------------------- where
@@ -180,7 +190,8 @@ bool FS47FarmShedDoor::Build()
   It.Examine=[this,Guard]()->FString
   {
    if(!Guard.IsValid())return FString();
-   if(Now==EState::Locked)return TEXT("A chain through the hasp and a new padlock, locked on this side. Fresh scratches by the hinges.");
+   // MANUS-20261129 (s47.text.Manus1): the chain and the padlock are the try's toast (Use); looking closer gives what is new
+   if(Now==EState::Locked)return S47Manus1(TEXT("Fresh scratches by the hinges, bright in the old paint."),TEXT("A chain through the hasp and a new padlock, locked on this side. Fresh scratches by the hinges."));
    return FString();
   };
   M->Inter->Add(It);W->MarkUsable(Object.I,S47ShedDoorLocal::Id);
@@ -255,6 +266,10 @@ void FS47FarmShedDoor::Pose()
   C->SetWorldLocationAndRotation(S47Three::ToUE(P),FRotator(Fly<1?(1-Fly)*(140+I*37):0,BaseYaw+Pieces[I].Yaw+(1-Fly)*90*(I%2?1:-1),Fly<1?(1-Fly)*(70+I*23):0));
   C->SetWorldScale3D(Pieces[I].Size);
  }
+ if(bShow&&Now==EState::Broken&&BrokeAt>=0&&(T-BrokeAt)<S47CaseShot::BreachArmSeconds)
+  S47CaseShot::StepBreachArm(M,H,T-BrokeAt);
+ else if(S47CaseShot::BreachArmLive())
+  S47CaseShot::HideBreachArm();
 }
 
 void FS47FarmShedDoor::Stop()
@@ -262,6 +277,7 @@ void FS47FarmShedDoor::Stop()
  const bool bLive=S47ShedDoorLocal::LiveEnough(M);
  Life.Reset();
  S47FarmBuildings::SetShedDoorShut(false);
+ S47CaseShot::HideBreachArm();
  if(bLive)
  {
   if(Scene.IsValid())for(FS47Rect& R:Scene->CollidersMutable(S47ShedDoorLocal::Walk))if(R.Id==S47ShedDoorLocal::Rect)R.MinX=R.MaxX=R.MinZ=R.MaxZ=1e9;
@@ -308,6 +324,7 @@ void FS47FarmShedDoor::Calm()
 {
  Pending.Reset();CaptureFrom=-1;LastRap=-1;Raps.Reset();Answer.Reset();AnswerAt=-1;bKnocked=false;AnswerCount=0;HushUntil=0;
  Bulge=BulgeV=Jiggle=0;KickIndex=0;NextKick=-1;PushLeft=0;MoodNow=EMood::Still;
+ S47CaseShot::HideBreachArm();
 }
 
 void FS47FarmShedDoor::Due(double After,S47ShedSound::EKind Kind,float Gain,float Rate,bool bInside,float Lp)
@@ -359,6 +376,7 @@ bool FS47FarmShedDoor::DevKnock()
 void FS47FarmShedDoor::Breach()
 {
  BrokeAt=T;Jiggle=1;
+ S47CaseShot::ShowBreachArm(M,Hinge.Get());
  Due(0,S47ShedSound::EKind::Splinter,1.25f);
  Due(0,S47ShedSound::EKind::Kick,1.1f,.88f);
  Due(.22,S47ShedSound::EKind::Chain,.85f,.95f);
@@ -368,7 +386,14 @@ void FS47FarmShedDoor::Breach()
  {
   const FVector Mid=Middle();
   const FVector2D D(M->Player->Pos.X-Mid.X,M->Player->Pos.Z-Mid.Z);
-  if(D.Size()<2.8&&D.Y>-.3){PushLeft=.42;PushDir=FVector2D(D.X*.5,FMath::Max(D.Y,.8)).GetSafeNormal();}
+  FVector2D Dir;
+  const bool bThrown=BreachPush(D,Dir);
+  if(bThrown){PushLeft=.42;PushDir=Dir;}
+  // WEEKPATCH5-20261202 (UKESAKER patch 4, s47.week.BreachHold): the view shakes with it (the walker's own Shake), the most for the
+  // one thrown back, who also gets a heavier, lower thud; the searcher then waits in the shed a few seconds (S47WeekCaseSearch.cpp).
+  const double Shake=S47FarmHides::BreachShake(S47FarmHides::BreachHoldOn(),D.Size(),bThrown,false);
+  if(Shake>0)M->Player->Shake=FMath::Max(M->Player->Shake,Shake);
+  if(bThrown&&Shake>0)Due(.05,S47ShedSound::EKind::Kick,1.2f,.6f);
  }
 }
 
@@ -522,6 +547,22 @@ bool FS47FarmShedDoor::SelfTest(TArray<FString>& Lines)
   S47FarmBuildings::SetShedDoorShut(true);const bool bClosed=S47FarmBuildings::Blocked(C.X,C.Y,.27)||!S47FarmBuildings::Available();
   S47FarmBuildings::SetShedDoorShut(bWas);
   Check(bOpen&&bClosed,TEXT("the gap in the feed shed's wall follows the door: through it when open or broken, stopped when shut"));
+ }
+ {
+  const S47CaseShot::FBreachArmPose AtBreach=S47CaseShot::BreachArmPose(.2,true,true);
+  const S47CaseShot::FBreachArmPose AtOut=S47CaseShot::BreachArmPose(1.5,true,true);
+  S47CaseShot::HideBreachArm();
+  Check(FMath::IsNearlyEqual(S47CaseShot::BreachArmSeconds,1.4)&&AtBreach.bVisible&&!AtOut.bVisible&&!S47CaseShot::BreachArmLive(),
+   TEXT("the breach arm is visible right after the breach and gone before the searcher steps out"));
+ }
+ {
+  FVector2D DirFront,DirFar,DirBack,DirNan;
+  const bool bFront=BreachPush(FVector2D(.4,1.5),DirFront);
+  const bool bFar=BreachPush(FVector2D(0.,3.0),DirFar);
+  const bool bBack=BreachPush(FVector2D(0.,-.5),DirBack);
+  const bool bNan=BreachPush(FVector2D(std::numeric_limits<double>::quiet_NaN(),1.0),DirNan);
+  Check(bFront&&DirFront.Y>0&&FMath::IsNearlyEqual(DirFront.Size(),1.,1e-6)&&!bFar&&!bBack&&!bNan,
+   TEXT("breach knockback throws a player standing in front of the door outward, and ignores far, behind, or NaN"));
  }
  return OK;
 }

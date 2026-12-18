@@ -1,4 +1,5 @@
 #include "S47Town.h"
+#include "S47TownRemodel.h"
 #include "S47Timeline.h"
 
 #include "Components/MaterialBillboardComponent.h"
@@ -87,31 +88,7 @@ void FS47Town::GlowColor(int32 I, uint32 C)
 	}
 }
 
-void FS47Town::SetCutout(bool bOn) { if (bAnomalyCutoutOwned) return; bCutoutOut = bOn; Cutout.SetVisible(bOn); }
-FVector FS47Town::PilotCutoutAt(bool bMoved) const
-{
-	// Near the shuttered studio on the return visit, within the same walkable street segment.
-	const double X = bMoved ? 17.8 : 20.31, Z = bMoved ? 2044.0 : 2062.3;
-	double Y = S47RoadTerrain::SurfaceY(X, Z);
-	if (!bMoved)
-	{
-		// The building floor is level while the pavement slopes: use the actual window anchor.
-		const FS47Obj Window = Proxy(TEXT("souvenir"));
-		Y = Window ? Group.WorldToLocal(Window.WorldPosition()).Y - .62 : Y + 1.22;
-	}
-	return FVector(X, Y, Z);
-}
-void FS47Town::SetPilotCutout(bool bMoved)
-{
-	bAnomalyCutoutOwned = true; bCutoutOut = bMoved;
-	Cutout.SetPosition(PilotCutoutAt(bMoved)); Cutout.SetRotY(PI / 2); Cutout.SetVisible(true);
-}
-void FS47Town::ReleasePilotCutout()
-{
-	bAnomalyCutoutOwned = false; bCutoutOut = false;
-	Cutout.SetPosition(FVector(CutoutAt.X, S47RoadTerrain::SurfaceY(CutoutAt.X, CutoutAt.Z), CutoutAt.Z));
-	Cutout.SetRotY(0); Cutout.SetVisible(false);
-}
+void FS47Town::SetCutout(bool bOn) { bCutoutOut = bOn; Cutout.SetVisible(bOn); }
 TArray<FVector> FS47Town::WaveOrder() const
 {
 	TArray<FVector> Out; for (int32 I = Lamps.Num() - 1; I >= 0; --I) Out.Add(FVector(-3.9 + Origin.X, Origin.Y, Lamps[I].Z + Origin.Z)); return Out;
@@ -132,11 +109,16 @@ void FS47Town::SetDeputy(bool bOn)
 }
 void FS47Town::SetCarOut(bool bOn) { bCarOut = bOn && !bDeputyIn; PlaceCar(); }
 void FS47Town::SetCarHeld(bool bOn) { if (bCarHeld == bOn) return; bCarHeld = bOn; PlaceCar(); }
+void FS47Town::SetDevCar(bool bOn) { if (bDevCar == bOn) return; bDevCar = bOn; PlaceCar(); }
 
 void FS47Town::PlaceCar()
 {
-	const bool bOut = bCarOut, bHere = bDeputyIn || bOut || bCarHeld;
-	const double X = bOut ? CarShoulder.X : -12.3, Z = bOut ? CarShoulder.Z : 2106.5, Y = S47RoadTerrain::SurfaceY(X, Z);
+	const bool bOut = bCarOut, bHere = bDeputyIn || bOut || bCarHeld || bDevCar;
+	double X = bOut ? CarShoulder.X : -12.3, Z = bOut ? CarShoulder.Z : 2106.5;
+	// TOWN-LOOK2-20261119: with the rebuilt substation standing, parked on its contract's `patrol` spot (3 m south, clear of the
+	// reception's street windows: sheriff findings r1, 3).
+	if (FVector Spot; !bOut && S47TownRemodel::On(TEXT("sheriff")) && S47TownRemodel::Point(TEXT("sheriff"), TEXT("patrol"), Spot)) { X = Spot.X - Origin.X; Z = Spot.Z - Origin.Z; }
+	const double Y = S47RoadTerrain::SurfaceY(X, Z);
 	Car.SetVisible(bHere); CarDoor.SetVisible(bOut); Car.SetPosition(FVector(X, Y, Z)); Car.SetRotY(bOut ? 0.04 : 0);
 	FS47Obj P = Proxy(TEXT("patrolCar")); P.SetPosition(FVector(X, Y + 0.8, Z));
 	double HalfW=1,HalfL=2.7;

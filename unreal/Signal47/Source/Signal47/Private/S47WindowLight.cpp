@@ -1,10 +1,12 @@
 #include "S47WindowLight.h"
 
+#include "Components/LightComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
 #include "S47Three.h"
+#include "S47CountyMap.h"
 #include "S47Web.h"
 
 namespace
@@ -21,7 +23,7 @@ namespace
 FS47WindowLights::~FS47WindowLights()
 {
 	FWorldDelegates::OnWorldPostActorTick.Remove(LightTick);
-	for (const FWin& Wn : Wins) if (URectLightComponent* L = Wn.Light.Get()) L->DestroyComponent();
+	for (const FWin& Wn : Wins) if (URectLightComponent* L = Wn.Light.Get(); L && L->GetOwner() == Web.Get()) L->DestroyComponent();
 }
 
 bool FS47WindowLights::Build(AS47Web* W, const TSharedPtr<FJsonObject>& J)
@@ -48,6 +50,7 @@ bool FS47WindowLights::Build(AS47Web* W, const TSharedPtr<FJsonObject>& J)
 	M->SetCastShadow(false);
 	M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh = M;
+	if (S47CountyMap::IsCountyE(W->GetWorld()) && Name != TEXT("saro")) return false;
 	for (const TSharedPtr<FJsonValue>& V : Arr(J, TEXT("wins")))
 	{
 		const TSharedPtr<FJsonObject> Wo = V->AsObject();
@@ -71,7 +74,22 @@ bool FS47WindowLights::Build(AS47Web* W, const TSharedPtr<FJsonObject>& J)
 			// Pane heights are the existing source dimensions in ControlRoom/MotelFront/Town.
 			const double Height = Name == TEXT("saro") ? 1.8 : Wn.Id == TEXT("office") ? 1.36 : Wn.Id == TEXT("room6") ? 1.2 : bTv || Wn.Id == TEXT("warm") ? 1.15 : 1.7;
 			const double CentreY = Name == TEXT("saro") ? 1.85 : Wn.Id == TEXT("office") ? 1.39 : Wn.Id == TEXT("room6") ? 1.38 : bTv || Wn.Id == TEXT("warm") ? 1.5 : 1.55;
-			const FVector Location = Origin + Sill + Out * 0.08 + FVector(0, CentreY - 0.02, 0);
+			FVector Location = Origin + Sill + Out * 0.08 + FVector(0, CentreY - 0.02, 0);
+			// These three rects belong to Web, not to the moving facade. Only use a
+			// committed house offset once, in Three metres, before converting to UE.
+			if (Name == TEXT("town") && N == W->Node(1557) && M->GetOwner() == W
+				&& Parent == 1431 && Parent == W->Handle(TEXT("world.town.group")) && Set >= 0 && Set == W->FloodSet(TEXT("town")))
+			{
+				const TCHAR* Home = nullptr;
+				if (Wn.Id == TEXT("tv1") && Wn.Slot == 14) Home = TEXT("H01");
+				else if (Wn.Id == TEXT("tv2") && Wn.Slot == 15) Home = TEXT("H03");
+				else if (Wn.Id == TEXT("warm") && Wn.Slot == -1) Home = TEXT("H04");
+				if (Home)
+				{
+					FVector Offset = FVector::ZeroVector;
+					if (W->CalicheHomeOffset(Home, Offset) && !Offset.ContainsNaN()) Location += Offset;
+				}
+			}
 			URectLightComponent* L = NewObject<URectLightComponent>(W);
 			L->SetupAttachment(W->GetRootComponent());
 			L->SetMobility(EComponentMobility::Movable);
@@ -88,6 +106,7 @@ bool FS47WindowLights::Build(AS47Web* W, const TSharedPtr<FJsonObject>& J)
 			L->ContactShadowLengthInWS = true; L->ContactShadowLength = 18.f;
 			L->ContactShadowCastingIntensity = 0.65f;
 			L->SetVolumetricScatteringIntensity(0.35f);
+			if ((Name == TEXT("motel") || Name == TEXT("court"))) L->ComponentTags.AddUnique(TEXT("S47Light.motel.window"));
 			L->SetVisibility(false);
 			L->RegisterComponent();
 			L->SetWorldLocationAndRotation(S47Three::ToUE(Location), S47Three::DirToUE(Out).Rotation());
@@ -122,6 +141,51 @@ void FS47WindowLights::Update()
 {
 	AS47Web* W = Web.Get();
 	if (!W) return;
+	if (!bBakedLightsBound && (Name == TEXT("motel") || Name == TEXT("court")) && W->HasBakedOutposts())
+	{
+		const TArray<ULightComponent*> Baked = W->FindBakedLightsByRole(TEXT("S47Light.motel.window"), true);
+		if (!Baked.IsEmpty())
+		{
+			bBakedLightsBound = true;
+			TSet<ULightComponent*> Used;
+			for (FWin& Wn : Wins)
+			{
+				URectLightComponent* Old = Wn.Light.Get();
+				if (!Old || Old->GetOwner() != W) continue;
+				URectLightComponent* Best = nullptr;
+				double BestDistSq = 50.0 * 50.0;
+				for (ULightComponent* Cand : Baked)
+				{
+					if (!Cand || Used.Contains(Cand)) continue;
+					URectLightComponent* Rect = Cast<URectLightComponent>(Cand);
+					if (!Rect) continue;
+					const double DistSq = FVector::DistSquared(Rect->GetComponentLocation(), Old->GetComponentLocation());
+					if (DistSq <= BestDistSq) { BestDistSq = DistSq; Best = Rect; }
+				}
+				if (Best)
+				{
+					Used.Add(Best);
+					Best->SetMobility(EComponentMobility::Movable);
+					Best->SetIntensityUnits(ELightUnits::Lumens);
+					Best->SetSourceWidth(Old->SourceWidth);
+					Best->SetSourceHeight(Old->SourceHeight);
+					Best->SetAttenuationRadius(Old->AttenuationRadius);
+					Best->SetBarnDoorAngle(Old->BarnDoorAngle);
+					Best->SetBarnDoorLength(Old->BarnDoorLength);
+					Best->SetCastShadows(Old->CastShadows);
+					Best->SetCastVolumetricShadow(Old->bCastVolumetricShadow);
+					Best->ContactShadowLengthInWS = Old->ContactShadowLengthInWS;
+					Best->ContactShadowLength = Old->ContactShadowLength;
+					Best->ContactShadowCastingIntensity = Old->ContactShadowCastingIntensity;
+					Best->SetVolumetricScatteringIntensity(Old->VolumetricScatteringIntensity);
+					UE_LOG(LogTemp, Display, TEXT("S47: motel window bound to %s, offset %.2f cm"), *Best->GetPathName(), FMath::Sqrt(BestDistSq));
+					Wn.Light = Best;
+					Old->SetVisibility(false);
+					Old->DestroyComponent();
+				}
+			}
+		}
+	}
 	if (UStaticMeshComponent* M = Mesh.Get()) M->SetVisibility(false);
 	const bool bArea = Parent < 0 || FS47Obj(W, Parent).Shown();
 	const double Scale = FMath::Max(0.f, W->FloodScaleOf(Set)) / BaseScale;

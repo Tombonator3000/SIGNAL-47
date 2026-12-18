@@ -17,10 +17,14 @@ public:
  // Repeat: Tom, 13 November: the repeat-in-the-same-window test is gone ("too poor for gameplay"). Its slot stays in the data so that
  // older saves keep their columns; it is never offered, never planned and never named (Offered), and a result kept in an older save
  // still counts as the evidence it was.
- enum class ECondition : uint8 { Generator, OffSource, Repeat, DoorsSealed, RelaySwap, FieldWork };
+ // PointedOut (PLAN-CHECK-5 / P3, S47PointOut.h): field work at the one place the case points out when it is planned (a thing moved
+ // there yesterday, yesterday's bearing, a place heard of, else one nobody has named). With s47.case.PointOut 0 it is field work as before.
+ enum class ECondition : uint8 { Generator, OffSource, Repeat, DoorsSealed, RelaySwap, FieldWork, PointedOut };
+ static bool FieldCondition(ECondition C){return C==ECondition::FieldWork||C==ECondition::PointedOut;}
  // What the recording shows: the extra pulse group, or the receiver clock offset.
  enum class EObservable : uint8 { ExtraTicks, ClockDelta, FieldTrace };
- static constexpr int32 TestCount=3, CauseCount=3, CaseCount=9, MaxLeads=32;
+ static constexpr int32 TestCount=3, CauseCount=3, MaxLeads=32;
+ static constexpr int32 HiveFollowupLine=9, CaseCount=HiveFollowupLine+1;
  static constexpr int32 MysteryLine=3, LostLine=4, ClueCount=2, CallOutCharge=10;
  // M7, weeks three and four (S47PredecessorLate.cpp finds their traces out in the world): somebody in Caliche gone from their post
  // (FS47Townsfolk), the Sky Watch's printed minute (FS47Visitors, the cairn), and the ground the military raked (FS47Visitors).
@@ -83,9 +87,21 @@ public:
   TArray<FString> Leads; // retained observation ids, first-hand facts only
   int32 FoldedLeads=0; // leads past the cap, oldest first: counted and said on the board, each still a record in the notebook
   int32 LastLeadDay=0; // the newest lead's day: the land's trail goes cold from it, not from the opening (TrailCold)
+ // CASES-WARD-20261124 (s47.loop.SimpleCases, S47CasesWard.cpp): the pieces of evidence brought to the question, each with the one
+ // plain line of what it showed; LandPieces of them came in from out on the land. bByPieces: closed by enough pieces, not by tests
+ // (Load keeps such a close whatever the tests say). Saved only when there are any, so an older save loads as it was.
+ TArray<FString> Pieces,PieceSaid;int32 LandPieces=0;bool bByPieces=false;
+ // PLAN-CHECK-5 / P3 (S47PointOut.h, s47.case.PointOut): with the simple board, the place the question points out for the day
+ // PointedDay. Saved as "pointed" and "pointedDay" only when set; an older save has none.
+ FString Pointed;int32 PointedDay=0;
+ // CASE-HONEST-20261203 (s47.case.Honest, S47CasesWard.h): bHive, a piece came from the Hive's act (the land only; its cause is then held
+ // at LandUnaccounted while the kept records allow it, and it waits for the player's filing); bWardSaid, Dr. Ward has answered the filing
+ // in her Monday note; GoodPieces, pieces that weigh one more (a CLEAR or CLOSE frame). Saved only when set; never set with the switch at 0.
+ bool bHive=false,bWardSaid=false;int32 GoodPieces=0;
  };
  static const FCaseDef& Def(int32 Line);
  static int32 LineForFinding(const FString& FindingId);
+ static bool IsLoggerComparison(const FString& FindingId);
  void Reset(int32 Seed);
  void Load(const S47J::FObj& Saved,int32 Seed);
  S47J::FObj Save() const;
@@ -99,6 +115,8 @@ public:
  static bool IsCaseRecord(const FString& Key);
  // The first original's own clock (the reel deck's case), for the SOURCE line. Only while no test has a result.
  void SetReference(int32 Line,int32 Day,double DayClock);
+ // PLAN-CHECK-5 / P3: the day's pointed-out place of an open question (empty clears it). False for a closed or unopened line.
+ bool SetPointed(int32 Line,const FString& Place,int32 Day);
  const FCase* Get(int32 Line) const { return Cases.IsValidIndex(Line)?&Cases[Line]:nullptr; }
  bool HasAccess(const FString& Id) const { return Access.Contains(Id); }
  // Refused once one explanation is left (CASES-OPS-20261109): the case is then concluded or filed, not tested.
@@ -150,15 +168,40 @@ public:
  static FString ResultText(int32 Line,bool bPresent);
  static FString TestResultText(int32 Line,int32 Test,bool bPresent);
  static FString Clock(double DayClock);
+ // CASES-WARD-20261124 (s47.loop.SimpleCases): one question, a few pieces of evidence, closed. PiecesToClose for a question; a mystery
+ // with its two places (not the land's) closes on ClueCount, its two places' worth. PieceCount counts a test result an older save kept.
+ static constexpr int32 PiecesToClose=3;
+ static int32 PiecesNeeded(int32 Line)
+ {
+  if(Line==HiveFollowupLine)return 1;
+  return Line!=LandLine&&Line>=0&&Line<CaseCount&&Def(Line).Mystery?ClueCount:PiecesToClose;
+ }
+ int32 PieceCount(int32 Line) const;
+ // False: no open case, already closed, or the piece is already there. Said: one plain line, kept as it is.
+ // bGood (CASE-HONEST-20261203): the piece weighs one more in PieceCount.
+ bool AddPiece(int32 Line,const FString& Id,const FString& Said,bool bLand,bool bGood=false);
+ // A piece from the Hive's act changes the open land case or its separate follow-up. On the original case, kept
+ // controls can still contradict LandUnaccounted. A filed case cannot acquire a new cause.
+ static constexpr int32 LandUnaccounted=2;
+ bool MarkHive(int32 Line);
+ // The Hive's rules hold for C: bHive, and s47.case.Honest on (a save made with it and loaded with it at 0 plays by the old rules).
+ static bool HiveRules(const FCase& C);
+ void MarkWardSaid(int32 Line){if(Cases.IsValidIndex(Line))Cases[Line].bWardSaid=true;}
+ // Closes the question on what was brought: on the hidden cause (or the next one still possible), never refused for want of tests.
+ bool ConcludeByPieces(int32 Line,int32 Day);
  // LOOP-WHOLE-20261109: the save loaded had fewer lines than now (from before OUT ON THE LAND): the session gives the land the records
  // it already holds (FS47FreeformSession::Begin). Not saved.
  bool FromBeforeLand() const { return bBeforeLand; }
+ // review 24 Nov: loaded from a save made before the pieces (no "pieceRules"): its kept traces are counted as pieces once
+ // (FS47FreeformSession::FillOlderPieces). Reset and a newer save: false.
+ bool FromBeforePieces() const { return bBeforePieces; }
  static bool SelfTest(TArray<FString>& Lines);
 private:
  TArray<FCase> Cases;
  TSet<FString> Access;
  int32 CaseSeed=0;
  bool bBeforeLand=false;
+ bool bBeforePieces=false;
  static int32 Seeded(int32 Seed,int32 Line);
  // The land: what the trip camera's own frames show is a world record, not drawn from the hidden cause; the cause follows the records
  // kept (to the next cause they all agree with, from the seed's own), and stays put when they disagree.

@@ -156,9 +156,9 @@ TArray<FS47OpsTerminal::FFile> FS47OpsTerminal::Files(const FS47OpsView& V) cons
 	TArray<FFile> F = {
 		{ TEXT("RUN860411_2340.DAT"), 2210, TEXT("11-APR-1986 23:40") },
 		{ TEXT("RUN860412_2338.DAT"), 2214, TEXT("12-APR-1986 23:38") },
-		{ V.bEveningTimeline ? TEXT("RUN860413_1800.DAT") : TEXT("RUN860413_2341.DAT"), V.bEveningTimeline ? FMath::Max(1, int32((V.Clock - S47Timeline::ShiftStart) / 9.6)) : RunBlocks(V.Clock), V.bEveningTimeline ? TEXT("13-APR-1986 18:00") : TEXT("13-APR-1986 23:41") },
+		{ TEXT("RUN860413_2341.DAT"), RunBlocks(V.Clock), TEXT("13-APR-1986 23:41") },
 	};
-	if (V.bFuture) F.Add({ TEXT("RUN860414_0529.DAT"), 0, TEXT("14-APR-1986 05:29") });
+	// (chapter five's RUN860414_0529.DAT went with the chapters, STORY-OUT-20261123)
 	return F;
 }
 
@@ -183,8 +183,6 @@ FString FS47OpsTerminal::Type(const FS47OpsView& V, const FString& Name) const
 	if (!F) return FString::Printf(TEXT("%%TYPE-E-OPENIN, error opening %s\n-RMS-E-FNF, file not found"), *Name);
 	const FString Id = F->Name.Replace(TEXT(".DAT"), TEXT(""));
 	const bool bOpen = F->Name == TEXT("RUN860413_2341.DAT") || F->Name == TEXT("RUN860413_1800.DAT");
-	if (F->Name == TEXT("RUN860414_0529.DAT"))
-		return FString::Printf(TEXT("SARO SURVEY RUN  %s\nOPENED    %s:00\nOPERATOR  REYES\nRECORDS   0\n\nFILE INCOMPLETE. RECORD NOT CLOSED."), *Id, *F->Made);
 	return FString::Printf(TEXT("SARO SURVEY RUN  %s\nOPENED    %s:00\nOPERATOR  %s\nRECORDS   %d\nSTATUS    %s"),
 		*Id, *F->Made, bOpen ? TEXT("REYES") : TEXT("DALE"), F->Blocks, bOpen ? TEXT("OPEN") : TEXT("CLOSED 06:00"));
 }
@@ -197,6 +195,7 @@ FString FS47OpsTerminal::Exceptions(const FS47OpsView& V) const
 		TEXT("19-OCT-85  23:58:31  -38 LY   INPUT ERROR"),
 	};
 	if (V.SolveAt.IsSet()) Rows.Add(FString::Printf(TEXT("14-APR-86  %s  -39 LY   UNCLASSIFIED"), *ClockText(V.SolveAt.GetValue())));
+	Rows.Append(V.Month); // DREAD-SETS-20261202: the month the printer put out (S47DreadPrinter::ExceptionRows)
 	return FString::Printf(TEXT("DATE       TIME      RANGE    CLASS\n%s\n\n%d entries."), *FString::Join(Rows, TEXT("\n")), Rows.Num());
 }
 
@@ -223,13 +222,15 @@ FString FS47OpsTerminal::Log(const FS47OpsView& V) const
 	TArray<FString> Rows;
 	int32 I = 0;
 	for (const FS47LogLine& Line : SEEDS)
- {
-  const double At = V.bEveningTimeline ? S47Timeline::ShiftStart + Line.Clock - START : Line.Clock;
-  FString Text = Line.Text;
-  if (V.bEveningTimeline) Text.ReplaceInline(TEXT("RUN860413_2341"), TEXT("RUN860413_1800"));
-  Rows.Add(PadEnd(Stamp(At, I >= NUM_SEEDS), 17) + Text); I++;
- }
-	for (const FS47LogLine& Line : V.Log) { Rows.Add(PadEnd(Stamp(Line.Clock, I >= NUM_SEEDS), 17) + Line.Text); I++; }
+	{
+		Rows.Add(PadEnd(Stamp(Line.Clock, I >= NUM_SEEDS), 17) + Line.Text); I++;
+	}
+	for (const FS47LogLine& Line : V.Log)
+	{
+		// HIVE-MARK-20261203: a line with a stamp of its own (no day: it is not the station's), or none
+		const FString At = Line.DisplayClock.IsSet() ? (Line.DisplayClock.GetValue() < 0 ? FString() : ClockText(Wrap(Line.DisplayClock.GetValue()), true)) : Stamp(Line.Clock, I >= NUM_SEEDS);
+		Rows.Add(PadEnd(At, 17) + Line.Text); I++;
+	}
 	return FString::Join(Rows, TEXT("\n"));
 }
 
@@ -250,13 +251,17 @@ bool FS47OpsTerminal::SelfTest(TArray<FString>& Out)
 	View.Clock = 2 * 3600 + 16 * 60;
 	View.SolveAt = 2 * 3600 + 15 * 60 + 12;
 	View.Log = { { 2 * 3600 + 15 * 60 + 12, TEXT("SOLVER  RANGE NEGATIVE") }, { 2 * 3600 + 15 * 60 + 40, TEXT("PRINTER  OUT 1 PAGE") } };
-	View.bFuture = false;
 	FS47OpsTerminal T([&View]() { return View; });
 
 	Check(Out, bOk, TEXT("HELP"), T.Run(TEXT("HELP")),
 		TEXT("COMMANDS\n  DIR SURVEY.RAW     SURVEY FILES\n  TYPE <FILE>        FILE HEADER\n  SHOW EXCEPTIONS    SOLVER EXCEPTIONS\n  SHOW TAPES [A-B]   RAW TAPE CATALOGUE\n  SHOW LOG           CONSOLE LOG\n  LOGOUT"));
 	Check(Out, bOk, TEXT("SHOW EXCEPTIONS"), T.Run(TEXT("SHOW EXCEPTIONS")),
 		TEXT("DATE       TIME      RANGE    CLASS\n22-SEP-81  01:52:07  -34 LY   INPUT ERROR\n02-MAR-83  03:10:44  -36 LY   INPUT ERROR\n19-OCT-85  23:58:31  -38 LY   INPUT ERROR\n14-APR-86  02:15:12  -39 LY   UNCLASSIFIED\n\n4 entries."));
+	// DREAD-SETS-20261202: the month's rows come after the solver's own, counted with them; none, as before
+	View.Month = { TEXT("09-NOV-86  23:14:08  -38 LY   INPUT ERROR   PHONE LINE 1") };
+	Check(Out, bOk, TEXT("SHOW EXCEPTIONS + month"), T.Run(TEXT("SHOW EXCEPTIONS")),
+		TEXT("DATE       TIME      RANGE    CLASS\n22-SEP-81  01:52:07  -34 LY   INPUT ERROR\n02-MAR-83  03:10:44  -36 LY   INPUT ERROR\n19-OCT-85  23:58:31  -38 LY   INPUT ERROR\n14-APR-86  02:15:12  -39 LY   UNCLASSIFIED\n09-NOV-86  23:14:08  -38 LY   INPUT ERROR   PHONE LINE 1\n\n5 entries."));
+	View.Month.Reset();
 	Check(Out, bOk, TEXT("SHOW TAPES 040-050"), T.Run(TEXT("SHOW TAPES 040-050")),
 		TEXT("REEL  DATE       CONTENT\n040   03-AUG-79  SURVEY / COMMISSIONING\n041   04-AUG-79  SURVEY / COMMISSIONING\n042   05-AUG-79  SURVEY / COMMISSIONING\n043   06-AUG-79  SURVEY / COMMISSIONING\n044   07-AUG-79  SURVEY / COMMISSIONING\n045   08-AUG-79  SURVEY / COMMISSIONING\n046   09-AUG-79  SURVEY / COMMISSIONING\n048   11-AUG-79  SURVEY / COMMISSIONING\n049   12-AUG-79  SURVEY / COMMISSIONING\n050   13-AUG-79  SURVEY / COMMISSIONING"));
 	Check(Out, bOk, TEXT("DIR SURVEY.RAW"), T.Run(TEXT("DIR SURVEY.RAW")),
@@ -283,13 +288,8 @@ bool FS47OpsTerminal::SelfTest(TArray<FString>& Out)
 		TEXT("SARO SURVEY RUN  RUN860411_2340\nOPENED    11-APR-1986 23:40:00\nOPERATOR  DALE\nRECORDS   2210\nSTATUS    CLOSED 06:00"));
 	Check(Out, bOk, TEXT("empty"), T.Run(TEXT("   ")), TEXT(""));
 
-	// All Night: the future file is in the directory
-	View.bFuture = true;
+	// later in the night (chapter five's future file in the directory went with the chapters, STORY-OUT-20261123)
 	View.Clock = 5 * 3600 + 30 * 60;
-	Check(Out, bOk, TEXT("DIR future"), T.Run(TEXT("DIR")),
-		TEXT("Directory DUA1:[SURVEY.RAW]\n\nRUN860411_2340.DAT    2210   11-APR-1986 23:40\nRUN860412_2338.DAT    2214   12-APR-1986 23:38\nRUN860413_2341.DAT    2181   13-APR-1986 23:41\nRUN860414_0529.DAT       0   14-APR-1986 05:29\n\nTotal of 4 files, 6605 blocks."));
-	Check(Out, bOk, TEXT("TYPE RUN860414_0529.DAT"), T.Run(TEXT("TYPE RUN860414_0529.DAT")),
-		TEXT("SARO SURVEY RUN  RUN860414_0529\nOPENED    14-APR-1986 05:29:00\nOPERATOR  REYES\nRECORDS   0\n\nFILE INCOMPLETE. RECORD NOT CLOSED."));
 	Check(Out, bOk, TEXT("header 05:30"), T.Header(), TEXT("SARO OPERATIONS SYSTEM   V4.2        14-APR-1986 05:30\nTERMINAL 2   OPERATOR REYES"));
 
 	// Before the solve, with nothing logged tonight

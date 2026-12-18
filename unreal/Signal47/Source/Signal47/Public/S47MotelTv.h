@@ -82,7 +82,7 @@ private:
 	FVector TvAt = FVector::ZeroVector;
 	double FrameClock = 0;
 	bool bCanWitness = false;
-	struct FSnd { TSharedPtr<FS47GainNode> Tone, Hum; double HumK = 1; TSharedPtr<FS47GainNode> Hiss, Whine; TFunction<void()> Stop; double HissK = 1; }; // (HissK: FIX10-7, the bed's lift)
+	struct FSnd { TSharedPtr<FS47GainNode> Tone, Hum; double HumK = 1; TSharedPtr<FS47GainNode> Hiss, Whine; TFunction<void()> Stop; double HissK = 1; TSharedPtr<class FS47TvSnow> Snow; }; // (HissK: FIX10-7, the bed's lift; Snow: TV-SNOW-20261127)
 	TOptional<FSnd> Snd;
 	FLinearColor Light;
 	TWeakObjectPtr<ASceneCapture2D> Capture;
@@ -92,6 +92,9 @@ private:
 	TWeakObjectPtr<UMaterialInstanceDynamic> ScreenMat;
 	bool bWarmed = false;
 	double Unrest = 0;
+	// TOMTEST-20261125 (s47.motel.TvSteady): the unrest's waver in the set's sound, drawn again a few times a second, not every frame
+	double WaverHeld = 1, WaverAt = -1;
+	double WaverNow(double U, double AudioNow);
 	struct FRoll { double Y = 0, V = 0; };
 	TOptional<FRoll> Roll;
 	double Dist = TNumericLimits<double>::Max();

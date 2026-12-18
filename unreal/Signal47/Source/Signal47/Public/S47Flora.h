@@ -6,6 +6,8 @@
 class AS47Web;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UTexture;
+namespace S47Megaplants { struct FSet; }
 
 // world/flora.ts: the desert ground cover's streaming. The land is cut into 8 m cells; a cell's
 // plants are drawn from its own random numbers (the same seeds as the web version: hash4, mulberry,
@@ -19,6 +21,8 @@ class UMaterialInstanceDynamic;
 // Yucca, Cholla, Mesquite: Freeform only, the plants of /Game/DesertPlants, one kind to a species and one mesh to each of its
 // variants (S47Flora.cpp EnsureDesert). They take the old succulent copies' place; without their assets the succulents stay.
 // Creosote: in Freeform the same copies stand in the models SM_DP_Creosote_A, _B, _C (EnsureCreosote); without them, in the old cards.
+// MEGAPLANTS-20261123 (s47.look.Megaplants, 0 by default): round the playa and the arroyo a share of those copies stands in Tom's
+// Megaplants greasewood instead (EnsureGreasewood, PutGrease; S47Megaplants.h); the cells are the creosote's, unchanged.
 enum class ES47FloraKind : uint8 { Grass, Sage, Creosote, Stalks, Succulent, Stones, Stain, Rock, Yucca, Cholla, Mesquite };
 
 struct FS47FloraRect { double MinX = 0, MaxX = 0, MinZ = 0, MaxZ = 0; };
@@ -71,12 +75,21 @@ public:
 	/** Keep a bounded circle of plants around the eye; refill after movement or quality changes.
 	 *  CamPos is in world terms, three's; bLow: the Low tier. Camera turns retain the same plants. */
 	void Follow(const FVector& CamPos, bool bLow);
+	/** IMPACT-SITE-20261117: nothing grows on a square of ground (its middle in world terms, three's; HalfM either way in the
+	 *  patch's own axes): burnt off. Its cells are made again; it stays bare until the patch itself is made again. */
+	void Burn(const FVector& WorldAt, double HalfM);
+	/** A temporary building over this patch. Empty footprints restore the next normal fill. */
+	void SetIndoorFootprint(TConstArrayView<FBox2D> WorldXZ);
 	/** The wind's way in this patch's terms, on its materials (world/wind.ts, turned with the group). */
 	void SetWind(const FVector2D& Dir);
 	/** Freeform's rules of nature on or off; the cells are made again when it changes. */
 	void SetNatural(bool bOn);
 	/** The second kind of a pair is drawn when the first is (its mesh is shown and hidden with the area's). */
 	void SyncVisibility();
+	/** SARO-BATCHB-20261126 (S47SaroBatchB): a uniform scale put before every copy's own matrix on one of the meshes, for a real
+	 *  model in place of a card of another size (1: none, the default). The copies already in the mesh are the caller's to rescale. */
+	static void SetPreScale(UInstancedStaticMeshComponent* Mesh, double Scale);
+	static double PreScaleOf(const UInstancedStaticMeshComponent* Mesh);
 
 	/** The copies in the meshes now, by kind (tests). */
 	TMap<ES47FloraKind, int32> Drawn() const;
@@ -97,6 +110,9 @@ private:
 	FVector2D At = FVector2D(TNumericLimits<double>::Max(), TNumericLimits<double>::Max());
 	int32 Q = -1; // the tier the meshes were filled for (0 high, 1 low)
 	bool bDirty = true;
+	TArray<FBox2D> Indoor;
+	FBox2D IndoorExtent=FBox2D(ForceInit);
+	uint16 IndoorSeen=0;
 	struct FBucket { TArray<FS47FloraRect> B, W; };
 	TMap<int64, FBucket> Bucket;
 	bool bWalked = false, bSeamed = false, bSpilt = false;
@@ -112,6 +128,21 @@ private:
 	bool bDesertTried = false, bDesertOn = false;
 	// Freeform's creosote: the same, for its three models apart from the eight (with one of them missing the old cards stay)
 	bool bCreosoteTried = false, bCreosoteOn = false;
+	uint32 BushStamp = 0;   // NATURE-20261201: S47Nature::BushTint's stamp the cells were made with
+	// NATURE-20261201 round 8: the creosote MID's Map as last set (the MID, the atlas wanted and s47.look.Nature then): set again only on a change
+	TWeakObjectPtr<UMaterialInstanceDynamic> CreosoteMapMid;
+	TWeakObjectPtr<UTexture> CreosoteMapWant;
+	int8 CreosoteMapOn = -1;
+	// MEGAPLANTS-20261123: the greasewood among the creosote (S47Megaplants.h): its meshes beside the creosote's once wanted, whether they
+	// were looked for and are in use now; whether this patch is in the road's terms (the road's and SARO's: -1 not asked yet); and each
+	// variant's copies of a fill, kept so that a fill allocates nothing new.
+	TSharedPtr<S47Megaplants::FSet> Grease;
+	bool bGreaseTried = false, bGreaseOn = false;
+	int8 GreaseTerms = -1;
+	TArray<TArray<FTransform>> GreaseT;
+	void EnsureGreasewood();
+	/** A fill's creosote copies (M, Cc, Pt, N as Fill has them): those in greasewood out to the greasewood's meshes, the rest kept. */
+	void PutGrease(TArray<float>& M, TArray<float>& Cc, TArray<uint8>& Pt, int32& N);
 	static int32 DesertMeshes();
 	/** Tests only: copies put in with a kind's own at each fill (TestDesertArc). */
 	struct FTestCopy { int32 Ki = 0; uint8 Part = 0; float M[16] = {}; float Cl[3] = {}; };

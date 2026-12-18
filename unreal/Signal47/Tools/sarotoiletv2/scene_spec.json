@@ -1,0 +1,50 @@
+{
+  "id": "SARO-TOILET-V2-20261125",
+  "todo": "TOILET-LOOK-20261124 (M6): Tom 24 Nov «the toilet at SARO must look more real»; Tom 25 Nov 23:30: use AnyScene's process",
+  "process": "AnyScene (github.com/apekshik/anyscene, MIT, pinned b6ad3ce9): scene spec + prop manifest -> clay layout -> materials/grime -> motivated light + local haze -> validation -> same-camera clay/PBR compare. Only the process and adapted grime/validate ideas are reused; no fal, no generation, no external models.",
+  "scene": {
+    "what": "The single restroom built onto the east side of SARO's annex, a 1986 New Mexico state/federal radio-station restroom: built cheap around 1968, patched since, cleaned by whoever had the night shift.",
+    "story_cluster": "Kept but tired: a scrubbed toilet with old stains it never lost, a basin with a rust run under the cold tap, a mirror going black at its edges, a mop bucket left in the corner with grey water, a tube that stutters.",
+    "size_m": [1.98, 2.02, 2.55],
+    "frame": "SARO three metres (x, y up, z). Blender = (x, -z, y), pivots at the SARO origin, so every mesh is placed with an identity transform (as S47SaroToilet's MeshPart). Export: FBX axis_forward -Y, up Z, FBX_SCALE_UNITS; import force_front_x_axis + MATCH_UP_FORWARD_AXES + yaw 90 => Blender (x,y,z) -> UE (100x,-100y,100z) = S47Three::ToUE(three).",
+    "room_three": {"x": [2.32, 4.30], "z": [4.83, 6.85], "floor_y": 0.004, "ceiling_y": 2.55, "door_west_z": [5.22, 6.18], "door_top": 2.10},
+    "finishes": {
+      "floor": "12 in (305 mm) vinyl composition tile, two near-beige lots (one row replaced in a different lot), waxed in the middle, wax and dirt built up at the walls and round the WC foot, a rust halo round a floor drain, a water mark under the basin",
+      "walls_lower": "4.25 in (108 mm) cream glazed ceramic to 1.40 m, 3 mm grout gone grey-brown (darker at the foot), a green bullnose cap course 1.40-1.48, splash and drip runs under the basin and behind the WC, two chipped tiles",
+      "walls_upper": "cream semi-gloss enamel over plaster, yellowed, scuffed at hip height, a brown streak down from the extract fan, a dried water stain from the ceiling's south-east corner",
+      "ceiling": "kept: M_Office_CeilingTile (S47SaroToilet)"
+    },
+    "light": {
+      "motivated": "one 4 ft wraparound fixture with a prismatic acrylic lens (cool white, about 4100 K, slightly green), the only light inside; it stutters now and then (s47.look.ToiletV2 1) as a tired ballast does",
+      "spill": "the corridor's light under the door (existing strip)",
+      "haze": "Blender preview: a Principled Volume box, density 0.015. Unreal (round 2, s47.look.ToiletV2Haze, default 0): one Local Fog Volume sphere under the tube, shown with the tube lit and the player in the room; r.LocalFogVolume.GlobalStartDistance held at s47.look.ToiletV2HazeStart while it shows (S47EastWing FOG4); 1 a faint glow following the tube, 2 dust lit by the tube's volumetric scattering"
+    },
+    "cameras_three": {
+      "door": {"at": [2.45, 1.60, 5.70], "look": [4.10, 0.85, 5.10], "lens_mm": 18},
+      "wc": {"at": [2.70, 1.55, 6.55], "look": [4.10, 0.55, 5.35], "lens_mm": 22},
+      "basin": {"at": [3.05, 1.55, 5.95], "look": [2.98, 1.10, 4.83], "lens_mm": 24},
+      "corner": {"at": [2.70, 1.40, 5.20], "look": [4.10, 0.30, 6.70], "lens_mm": 22}
+    }
+  },
+  "manifest": [
+    {"id": "SM_SaroToiletV2_Shell", "replaces": ["floor", "tiles", "band", "paint"], "rest": "room", "size_m": [2.30, 2.55, 2.02], "source": "original procedural (Tools/sarotoiletv2/build_toilet.py)", "license": "project-owned", "maps": "floor 2048, lower walls 4096x2048, upper walls 2048x1024 (BC/R/M/N baked)"},
+    {"id": "SM_SaroToiletV2_WC", "replaces": ["tank", "tankLid", "flush", "pedestal", "bowl", "seat", "water", "lid"], "rest": "floor", "h": 0.86, "at_three": [3.98, 0, 5.35], "source": "original procedural", "license": "project-owned", "notes": "close-coupled vitreous china, open-front black commercial seat, chrome lever, angle stop and supply, rust run from the rim jets, limescale at the water line, dirt at the foot; round 2: low off-white plastic closet-bolt caps (wc_boltcap, 31x27x11 mm) instead of porcelain spheres", "maps": 2048},
+    {"id": "SM_SaroToiletV2_Basin", "replaces": ["basin", "basinWell", "tapBody", "spout", "tap", "trap"], "rest": "wall_north", "w": 0.51, "at_three": [2.98, 0.84, 4.83], "source": "original procedural", "license": "project-owned", "notes": "wall-hung lavatory, two cross taps and a centre spout, chrome P-trap into the wall, rust run from the cold tap to the drain", "maps": 1024},
+    {"id": "SM_SaroToiletV2_Mirror", "replaces": ["mirrorFrame", "mirror"], "rest": "wall_north", "w": 0.46, "h": 0.61, "at_three": [2.98, 1.58, 4.83], "source": "original procedural", "license": "project-owned", "notes": "18x24 in glass in a stainless channel frame; silver going black from the edges and the bottom; round 2: M_SaroToiletV2_Mirror scales the clean glass roughness under .08 by GlassRoughScale (.35) so Lumen traces it sharp, frame and desilvered parts as baked", "maps": 1024},
+    {"id": "SM_SaroToiletV2_Towels", "replaces": [], "rest": "wall_north", "w": 0.27, "h": 0.36, "at_three": [3.45, 1.30, 4.83], "source": "original procedural", "license": "project-owned", "notes": "folded paper towel cabinet, enamel, a window slot, a towel edge out of the bottom, dust on the top", "maps": 1024},
+    {"id": "SM_SaroToiletV2_Paper", "replaces": ["paperHolder", "paper"], "rest": "wall_north", "w": 0.15, "at_three": [3.92, 0.72, 4.83], "source": "original procedural", "license": "project-owned", "maps": 512},
+    {"id": "SM_SaroToiletV2_Bucket", "replaces": [], "rest": "floor", "h": 0.30, "at_three": [4.08, 0, 6.62], "source": "original procedural", "license": "project-owned", "notes": "galvanised 3 gal bucket with bail, grey water, a cotton string mop leaning into the south-east corner", "maps": 1024, "collider_three": [3.84, 4.30, 6.36, 6.85]},
+    {"id": "SM_SaroToiletV2_Tube", "replaces": ["tubeHousing", "tubeDiffuser"], "rest": "ceiling", "w": 1.24, "at_three": [3.30, 2.55, 5.84], "source": "original procedural", "license": "project-owned", "notes": "4 ft surface wraparound: enamel channel and end caps (slot 0), prismatic lens with dust and a few dead moths (slot 1, emissive MID driven by S47SaroToilet)", "maps": 1024}
+  ],
+  "references": [
+    "Docs/Research/FREE_ASSET_CATALOG.md: nothing external needed; every model and map here is made by the script",
+    "No assets from ~/Desktop/Gard-modeller-Blender, FAB, Megascans, Tripo or fal"
+  ],
+  "gates": [
+    "1 spec + manifest (this file)",
+    "2 clay layout: renders/clay_*.png (same cameras and light as PBR)",
+    "3 materials/grime: procedural Cycles shading adapted from AnyScene grime.py (AO contact dirt, upward dust, streaks), baked to BC/R/M/N",
+    "4 motivated light + haze: renders/pbr_*.png (Blender); Unreal: s47.look.ToiletV2 stutter, s47.look.ToiletV2Haze (round 2, default 0)",
+    "5 validation: validate.json (floating, into walls, prop overlaps, walk colliders); in game: S47SaroClip 'toilet east/south' slabs, F10 Looks (M6)"
+  ]
+}

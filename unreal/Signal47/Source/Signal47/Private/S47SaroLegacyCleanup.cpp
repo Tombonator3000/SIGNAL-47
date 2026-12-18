@@ -166,6 +166,7 @@ namespace
   RT&=IsRayTracingAllowed();
 #endif
   if (RT && !Plan.Indices.IsEmpty()) Data->InitializeRayTracingRepresentationFromRenderingLODs();
+  Cut->bSupportRayTracing=RT && !Plan.Indices.IsEmpty() && Data->RayTracingProxy!=nullptr;
   Cut->SetRenderData(MoveTemp(Data)); Cut->SetExtendedBounds(FBoxSphereBounds(Plan.Bounds));
   for (auto It=SourcePaths.CreateIterator();It;++It) if (!It.Key().IsValid()) It.RemoveCurrent();
   const FString SourcePath=SourceAssetPath(Plan.Source);

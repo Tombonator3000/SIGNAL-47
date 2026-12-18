@@ -1,8 +1,11 @@
 #include "S47Mail.h"
+#include "S47TextFix.h"
+#include "S47GearEdge.h"
 #include "S47SaroKnows.h"
 #include "S47Audio.h"
 #include "S47Balloon.h"
 #include "S47Docs.h"
+#include "S47Dossier.h"
 #include "S47EventPlaces.h"
 #include "S47FieldCamera.h"
 #include "S47Freeform.h"
@@ -433,6 +436,9 @@ void FS47Mail::Round(int32 OnDay)
  {
   const FOrder Ord=Orders[I];Orders.RemoveAt(I);
   FPiece Pc;Pc.Id=FString::Printf(TEXT("parcel:%d"),Ord.Serial);Pc.Kind=TEXT("parcel");Pc.Ref=FString::FromInt(Ord.Serial);Pc.Day=OnDay;Pc.Goods=Ord.Goods;Pc.Text=SlipText(Ord.Serial,Ord.Goods,Ord.Paid);
+  // GEAR-EDGE-20261124 (s47.loop.ParcelToDepot): the carrier leaves it at GARAGE RECEIVING, unpacked into the stock, its gear signed for;
+  // the slip is filed as a lifted parcel's is. When the stock has no room for it, it goes on the box as before.
+  if(DropAtDepot(Pc)){Posted.Add(Pc.Id);UE_LOG(LogTemp,Display,TEXT("S47: mail: parcel %d left at GARAGE RECEIVING, day %d"),Ord.Serial,OnDay);continue;}
   Box.Add(Pc);Posted.Add(Pc.Id);++Left;
   UE_LOG(LogTemp,Display,TEXT("S47: mail: parcel %d on the box, day %d"),Ord.Serial,OnDay);
  }
@@ -615,6 +621,79 @@ bool FS47Mail::PostWard(const FString& TrayId,bool bNow)
  FPiece Pc;Pc.Id=TEXT("ward:")+TrayId;Pc.Kind=TEXT("ward");Pc.Ref=TrayId;
  Post(Pc,bNow);
  return true;
+}
+// ---------- CATALOG-DIGEST-20261124: catalog news as one flyer ----------
+namespace S47MailLocal
+{
+ const TCHAR* const FlyerHead=TEXT("WESTERN SURPLUS & RADIO SUPPLY\nALBUQUERQUE, NEW MEXICO\n\nNEW THIS WEEK\nOn the catalog since our last mailing, at the catalog price by mail:\n");
+ const TCHAR* const FlyerFoot=TEXT("\nOrder from the catalog's form. Leave a money order in the box with the flag up and the carrier takes it.");
+}
+bool FS47Mail::CatalogDigest(){return true;}
+FString FS47Mail::FlyerRow(const FString& Title,int32 Price,const FString& Words,bool bField)
+{
+ FString Row=FString::Printf(TEXT("- %s, $%d."),*Title,Price);
+ if(!Words.IsEmpty())Row+=TEXT(" ")+Words;
+ if(bField)Row+=TEXT(" Your field record opened it.");
+ return Row;
+}
+FString FS47Mail::FlyerText(const TArray<FString>& Rows)
+{
+ FString T=S47MailLocal::FlyerHead;
+ for(const FString& R:Rows)T+=TEXT("\n")+R;
+ return T+TEXT("\n")+S47MailLocal::FlyerFoot;
+}
+int32 FS47Mail::FlyerRows(const FString& Text)
+{
+ TArray<FString> Lines;Text.ParseIntoArray(Lines,TEXT("\n"),true);
+ int32 N=0;for(const FString& L:Lines)N+=L.StartsWith(TEXT("- "))?1:0;
+ return N;
+}
+bool FS47Mail::PostCatalogNews(const FString& KitId,int32 Price,bool bField){return PostCatalogNewsAs(CatalogDigest(),KitId,Price,bField);}
+bool FS47Mail::PostCatalogNewsAs(bool bDigest,const FString& KitId,int32 Price,bool bField)
+{
+ const FS47KitOffer* O=FS47Openings::Def(KitId);
+ if(!O)return false;
+ const FString Once=TEXT("catalog-new:")+KitId;
+ if(!bDigest)
+ {
+  FPiece P;P.Id=Once;P.Kind=TEXT("letter");P.Ref=FString::Printf(TEXT("Western Surplus: new on the catalog, %s"),O->Title);
+  P.Text=FS47FreeformSession::NewOnCatalogLine(O->Title,Price,bField);
+  return Post(P);
+ }
+ if(Posted.Contains(Once))return false;
+ const FString Row=FlyerRow(O->Title,Price,S47GearEdge::ShopWords(*O),bField);
+ // the flyer on its way, or still in the box: the item joins it
+ const auto Join=[&](TArray<FPiece>& In)->bool
+ {
+  for(FPiece& Pc:In)if(Pc.Kind==TEXT("letter")&&Pc.Id.StartsWith(FlyerPrefix))
+  {
+   TArray<FString> Lines,Rows;Pc.Text.ParseIntoArray(Lines,TEXT("\n"),true);
+   for(const FString& L:Lines)if(L.StartsWith(TEXT("- ")))Rows.Add(L);
+   if(Rows.Num()>=12)return false;
+   Rows.Add(Row);Pc.Text=FlyerText(Rows);
+   return true;
+  }
+  return false;
+ };
+ if(Join(Pending)||Join(Box))
+ {
+  Posted.Add(Once);
+  UE_LOG(LogTemp,Display,TEXT("S47: mail: %s added to Western Surplus's flyer"),*KitId);
+  if(M)M->RequestAutosave();
+  return true;
+ }
+ int32 N=1;for(const FString& Id:Posted)N+=Id.StartsWith(FlyerPrefix)?1:0;
+ FPiece P;P.Id=FString::Printf(TEXT("%s%d"),FlyerPrefix,N);P.Kind=TEXT("letter");P.Ref=TEXT("Western Surplus & Radio Supply / NEW THIS WEEK");
+ P.Text=FlyerText({Row});
+ if(!Post(P))return false;
+ Posted.Add(Once);
+ return true;
+}
+void FS47Mail::SortCame(TArray<FPiece>& Out,bool bDigest)
+{
+ if(!bDigest){Out.StableSort([](const FPiece& A,const FPiece& B){return A.Kind!=TEXT("catalog")&&B.Kind==TEXT("catalog");});return;}
+ const auto Rank=[](const FPiece& Pc){return Pc.Kind==TEXT("ward")?0:Pc.Kind==TEXT("catalog")?3:IsCatalogNews(Pc)?2:1;};
+ Out.StableSort([&Rank](const FPiece& A,const FPiece& B){return Rank(A)<Rank(B);});
 }
 void FS47Mail::PostWeekStatement(int32 Week)
 {
@@ -1036,8 +1115,8 @@ TArray<FS47Mail::FPiece> FS47Mail::Unbox()
   if(Old<0)Old=0;
   Unread.Remove(Fetched[Old].Id);Fetched.RemoveAt(Old);
  }
- // The letters before the catalog: it is a book to sit down with, they are what came.
- Out.StableSort([](const FPiece& A,const FPiece& B){return A.Kind!=TEXT("catalog")&&B.Kind==TEXT("catalog");});
+ // The letters before the catalog: it is a book to sit down with, they are what came (CATALOG-DIGEST: Dr. Ward's first).
+ SortCame(Out,CatalogDigest());
  return Out;
 }
 bool FS47Mail::IsUnread(const FPiece& Pc) const
@@ -1055,7 +1134,7 @@ TArray<FS47Mail::FPiece> FS47Mail::UnreadPieces() const
 {
  TArray<FPiece> Out;
  for(const FPiece& Pc:Fetched)if(Pc.Kind!=TEXT("parcel")&&IsUnread(Pc))Out.Add(Pc);
- Out.StableSort([](const FPiece& A,const FPiece& B){return A.Kind!=TEXT("catalog")&&B.Kind==TEXT("catalog");});
+ SortCame(Out,CatalogDigest());
  return Out;
 }
 FString FS47Mail::UnreadNote() const
@@ -1112,6 +1191,21 @@ void FS47Mail::ReadPiece(const FPiece& Pc)
  D.Page=PieceText(Pc);D.Transcript=D.Page;
  M->UI->Document(D);
 }
+bool FS47Mail::DropAtDepot(const FPiece& Pc)
+{
+ namespace L=S47MailLocal;
+ if(!S47GearEdge::ParcelToDepot()||!M||!M->Freeform||!M->Freeform->Field||Pc.Kind!=TEXT("parcel"))return false;
+ auto& Ses=*M->Freeform;
+ TMap<FString,int32> Stock;TArray<FString> Gear;
+ for(const auto& G:Pc.Goods){const FString Kit=L::KitOf(G.Key);if(Kit.IsEmpty())Stock.Add(G.Key,G.Value);else Gear.Add(Kit);}
+ for(const auto& G:Stock)if(G.Value<1||G.Value>99||FS47FreeformWorld::ShopPrice(G.Key)<=0||Ses.InventoryCount(G.Key)+G.Value*FS47FreeformWorld::SupplyUnits(G.Key)>99)return false;
+ for(const auto& G:Stock)Ses.Field->AddItem(G.Key,G.Value*FS47FreeformWorld::SupplyUnits(G.Key));
+ for(const FString& Kit:Gear)Ses.ReceiveKit(Kit);
+ Fetched.Add(Pc);FileDoc(Pc);
+ if(M->UI)M->UI->Toast(TEXT("The carrier left a parcel at GARAGE RECEIVING. It is unpacked into SARO's stock."),6);
+ M->RequestAutosave();
+ return true;
+}
 bool FS47Mail::LiftParcel(const FString& Id)
 {
  namespace L=S47MailLocal;
@@ -1163,7 +1257,7 @@ void FS47Mail::OpenBox()
   bool bWard=false;
   for(int32 I=0;I<Unopened.Num();++I){Panel.Add(ReadButton(Unopened[I],I==0));bWard|=Unopened[I].Kind==TEXT("ward");}
   // FIX-20261110: the keys came out with the letter, and the panel says so where the letter is listed.
-  if(bWasLocked&&!M->Freeform->bStationLocked)Panel.Add(S47Kit::Paper(TEXT("In the envelope with the letter: a ring of keys on a paper tag, SARO in ballpoint. The station's outside doors are yours to open.")));
+  if(bWasLocked&&!M->Freeform->bStationLocked)Panel.Add(S47Kit::Paper(S47Manus1(TEXT("In the envelope with the letter: a ring of keys on a paper tag, SARO in ballpoint. The letter says what they open."),TEXT("In the envelope with the letter: a ring of keys on a paper tag, SARO in ballpoint. The station's outside doors are yours to open."))));
   if(bWard)Panel.Add(S47Kit::Small(TEXT("Dr. Ward's mail goes to the OPS tray as well, and waits there until it is read.")));
  }
  bool bParcelShown=false;
@@ -1344,6 +1438,7 @@ void FS47Mail::OpenCatalog()
   It.There=It.Kit.IsEmpty()?FS47FreeformWorld::ShopPrice(It.Id):M->Freeform->KitPrice(It.Kit);
   // TOWN-SHOPS-20261114: the special orders say so; the personal field gear is not at OPS any more
   It.Detail=It.Kit.IsEmpty()?FString():FS47Openings::ByMail(It.Kit)?FString(TEXT("special order / about a round longer")):FString::Printf(TEXT("special order / $%d at OPS, SUPPLIES"),It.There);
+  if(!It.Kit.IsEmpty())if(const FString Edge=S47GearEdge::Words(It.Kit);!Edge.IsEmpty())It.Detail+=TEXT(" / ")+Edge; // GEAR-EDGE-20261124: what it eases
   Items->Add(It);
  }
  const bool bWaiting=Orders.ContainsByPredicate([](const FOrder& O){return O.Picked==0;});
@@ -1742,6 +1837,36 @@ bool FS47Mail::SelfTest(TArray<FString>& Lines)
   Check(V.UnreadPieces().Num()==2&&!V.UnreadNote().IsEmpty(),TEXT("PT-MAIL: what is not read yet survives a Continue"));
   U.MarkRead(TEXT("ward:letter"));U.MarkRead(TEXT("bill:week-1"));
   Check(U.UnreadPieces().IsEmpty()&&U.UnreadNote().IsEmpty(),TEXT("PT-MAIL: read, nothing is left to point at"));
+ }
+ {
+  // CATALOG-DIGEST-20261124: three items opened on one day are one flyer with three rows (prices, what each eases); the switch off,
+  // three letters as before; the box lists Dr. Ward's first, the flyer, the catalog last; nothing twice.
+  FS47Mail D(nullptr);D.Begin(nullptr,false);
+  const TCHAR* const Three[]={TEXT("magnetometer"),TEXT("geiger_tube"),TEXT("cot")};
+  int32 Ok=0;for(const TCHAR* Id:Three)Ok+=D.PostCatalogNewsAs(true,Id,30,false)?1:0;
+  const bool bAgain=!D.PostCatalogNewsAs(true,TEXT("cot"),30,false);
+  const FPiece* Fl=D.Pending.FindByPredicate([](const FPiece& Pc){return Pc.Id.StartsWith(FlyerPrefix);});
+  const int32 Letters=D.Pending.FilterByPredicate([](const FPiece& Pc){return Pc.Kind==TEXT("letter");}).Num();
+  const FS47KitOffer* Mag=FS47Openings::Def(TEXT("magnetometer"));
+  const bool bOne=Ok==3&&bAgain&&Fl&&Letters==1&&FlyerRows(Fl->Text)==3&&Fl->Text.Contains(TEXT("NEW THIS WEEK"))&&Fl->Text.Contains(TEXT("$30"))
+   &&Mag&&Fl->Text.Contains(S47GearEdge::ShopWords(*Mag))&&S47Dossier::LintWords({Fl->Text,Fl->Ref}).IsEmpty();
+  FS47Mail E(nullptr);E.Begin(nullptr,false);
+  for(const TCHAR* Id:Three)E.PostCatalogNewsAs(false,Id,30,false);
+  const int32 Old=E.Pending.FilterByPredicate([](const FPiece& Pc){return Pc.Kind==TEXT("letter")&&Pc.Id.StartsWith(TEXT("catalog-new:"));}).Num();
+  // into the box with Dr. Ward's letter: Ward, flyer, catalog
+  FPiece Ward;Ward.Id=TEXT("ward:letter");Ward.Kind=TEXT("ward");Ward.Ref=TEXT("letter");
+  TArray<FPiece> Came={*Fl,Ward};FPiece Cat;Cat.Id=TEXT("catalog");Cat.Kind=TEXT("catalog");Came.Insert(Cat,0);
+  SortCame(Came,true);
+  const bool bOrder=Came.Num()==3&&Came[0].Kind==TEXT("ward")&&IsCatalogNews(Came[1])&&Came[2].Kind==TEXT("catalog");
+  // a flyer still in the box takes the next item; once the box is emptied a new flyer starts
+  const FString FirstId=Fl?Fl->Id:FString();
+  D.Box.Append(D.Pending);D.Pending.Reset();
+  const bool bJoin=D.PostCatalogNewsAs(true,TEXT("truck_tires"),40,true)&&D.Pending.IsEmpty();
+  D.Unbox();
+  const bool bNew=D.PostCatalogNewsAs(true,TEXT("truck_rack"),40,false)&&D.Pending.Num()==1&&D.Pending[0].Id!=FirstId;
+  FS47Mail R(nullptr);R.Begin(S47J::Read(S47J::Write(E.Save())),true);
+  const bool bOldSave=R.Pending.FilterByPredicate([](const FPiece& Pc){return IsCatalogNews(Pc);}).Num()==3;
+  Check(bOne&&Old==3&&bOrder&&bJoin&&bNew&&bOldSave,TEXT("CATALOG-DIGEST: three catalog items on one day are one NEW THIS WEEK flyer with three rows and their prices (0: three letters, and a save's separate letters stay); Dr. Ward's first, the flyer, the catalog last"));
  }
  {
   // M7 (C): two tows on one shift day, before the carrier has been, are two statements in the box.

@@ -42,7 +42,7 @@ public:
 	void Toast(const FString& Text, float Secs = 3.2f);
 	void ShowDocument(const FS47Doc& Doc, TFunction<void()> OnClose);
 	void OpenConsole();
-	void OpenOps();
+	void OpenOps(const FString& RunFirst = FString()); // TUNE-SHOTS-20261203: RunFirst, a command run as it opens (the picture test's SHOW LOG)
 	void OpenNotebook();
 	void Fade(bool bOn, const FString& Text);
 	void CloseModal();
@@ -87,6 +87,9 @@ private:
 	void Start();
 	void StartTests();
 	void Use(const FString& Id);
+	// USE-ONCE-20261124: one physical press, one use (S47Keys::FUseGate); a swallowed second use is logged (USE(swallowed))
+	bool UseOnce(const FString& Target);
+	void UseSwallowed(const FString& Target, double Gap);
 	void SetModal(TSharedPtr<SWidget> Widget, TFunction<void()> OnClosed);
 	void DrawCrts(float DeltaSeconds);
 	void FinishSmokeTest();

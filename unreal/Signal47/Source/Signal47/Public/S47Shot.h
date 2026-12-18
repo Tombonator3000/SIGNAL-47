@@ -34,6 +34,11 @@ namespace S47Shot
  // 0 to 1, the shot's share against the live view at T seconds from the start: eased in over In, 1 through Secs, eased out over
  // Out (S47CameraMoment::Curve). Pure.
  SIGNAL47_API double Weight(double T,double In,double Secs,double Out);
+ // DIRECTOR-MODE-01, step 5: a shot joined Skip seconds into its own time (a preview played from a moment it is under way). Its share
+ // at T (from Skip on) is Weight's, eased in from the live view over its In (at least LeastFade) from where it was joined, so that
+ // it is never a cut; bCut (joined while the preview is paused, to be looked at as it stands) Weight's alone. Skip 0: Weight's, as
+ // every shot before. Pure.
+ SIGNAL47_API double JoinWeight(double T,double Skip,double In,double Secs,double Out,bool bCut=false);
  // The reduced motion's version: no move (the first pose held), In and Out at least ReducedFade. Pure.
  SIGNAL47_API FS47ShotSpec Reduced(const FS47ShotSpec& S);
  // Whether a shot keeps to the limits; Why: the first thing that does not.
@@ -58,12 +63,18 @@ public:
  FS47ShotCamera& operator=(const FS47ShotCamera&)=delete;
  // Takes the camera for In+Secs+Out seconds (Secs capped at MaxSecs). False with Why: no walker, "Camera moments" off, at the wheel,
  // the camera held by something else, one already live, or a shot outside the limits.
- bool Start(const FS47ShotSpec& S,FString& Why);
+ // DIRECTOR-MODE-01, step 5: Skip, seconds into the shot's own time (its in, hold and out) to join it at, eased in from the live view
+ // (S47Shot::JoinWeight; bCut: at once, for a paused preview); 0 from its start, as before.
+ bool Start(const FS47ShotSpec& S,FString& Why,double Skip=0,bool bCut=false);
  // At once, the camera as it was before the shot (its override and its field of view), also mid-shot.
  void Stop();
  // Each frame from outside the walker's own frame (FS47ScriptPlayer::Step): gives the walker's camera back once a shot is over (not
  // from inside the override, which is still running then).
  void Tick();
+ // DIRECTOR-MODE-01, step 5: held, the shot stands where it is (a paused preview: its eye, its look and its lens as they are) and
+ // goes on from there once let go. Let go by Start and Stop.
+ void Hold(bool bOn){bHeld=bOn;}
+ bool Held() const{return bHeld;}
  bool Live() const{return bLive;}
  double Age() const{return T;}
  // The shot as it plays (after the cap and the reduced motion).
@@ -77,6 +88,10 @@ private:
  FS47ShotSpec Spec;
  double T=0,Fov0=70;
  bool bLive=false;
+ double JoinedAt=0;bool bJoinCut=false,bHeld=false; // DIRECTOR-MODE-01, step 5 (Start's Skip and bCut; Hold)
+ // Step 5: the walker this camera gave back by Stop, and the frame it did: the walker's bCameraHeld is a frame behind, so a shot
+ // started again in that frame (a preview taken back) is not refused for the hold it has just let go.
+ TWeakObjectPtr<AS47Walker> GaveBack;uint64 GaveBackFrame=0;
  bool Frame(double Dt,FS47View& Out);
  FS47ArrayShot::FPose LiveView() const;
  void Unhook();

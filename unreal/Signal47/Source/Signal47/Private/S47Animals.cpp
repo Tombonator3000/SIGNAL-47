@@ -1,4 +1,5 @@
 #include "S47Animals.h"
+#include "S47Cryptid.h"
 #include "S47AnimalWarn.h"
 
 #include "Animation/AnimSequence.h"
@@ -31,7 +32,9 @@
 #include "S47Walker.h"
 #include "S47WebAudio.h"
 #include "S47Web.h"
+#include "S47CountyMap.h"
 #include "S47World.h"
+#include "S47WildLife.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Animals, Log, All);
 
@@ -45,6 +48,8 @@ namespace S47AnimalsLocal
 	constexpr double TrotSpeed = 3.2, BoltSpeed = 9.5, CoyoteGone = 120, CoyoteShy = 11, CoyoteCross = 32;
 	constexpr double CoveyRelocate = 90, FlightSeconds = 3.2;
 	constexpr double DogHear = 900, DogClose = 160, DogWhine = 260;
+	constexpr double HatGallop = 6.5; // TOWN-HUMOUR-20261122: metres a second, the dog with the hat
+	const TCHAR* const CylPath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
 	// Where the dogs live, road-local: by the old house on the Alderete place, before the houses on the east side of Caliche, and at
 	// the south end of town (on the ground outside the doors, S47EventPlaces).
 	const FVector2D DogHomes[] = { FVector2D(95, 205), FVector2D(16, 2141), FVector2D(-11, 2231) };
@@ -350,8 +355,7 @@ bool FS47Animals::BuildRig(FRig& Rig, const TCHAR* Animal, double HeightCm, USce
 	// sweeps through the ground as it plays and stands nowhere near its feet. Then it is not shown: the dog is heard, the coyote
 	// is the boxes, until it is imported again (Tools/animals/check_rig.py says which).
 	FString Frames;
-	if (!RigFramesAgree(FVector::DotProduct(PawsAt, Up), FVector::DotProduct(HeadAt, Up), Sole, Tall, Frames)
-		&& !FParse::Param(FCommandLine::Get(), TEXT("S47RigsAsImported")))
+	if (!RigFramesAgree(FVector::DotProduct(PawsAt, Up), FVector::DotProduct(HeadAt, Up), Sole, Tall, Frames))
 	{
 		Rig.Note = TEXT("mesh and skeleton in different frames: ") + Frames;
 		UE_LOG(LogS47Animals, Warning, TEXT("S47: animals %s rig not shown: the mesh and its skeleton are in different frames (%s; %.0f units along up); %s"),
@@ -459,6 +463,7 @@ void FS47Animals::Reset()
 	for (FRig* Rig : { &CoyoteRig, &DogRig })
 		if (USkeletalMeshComponent* Body = Rig->Mesh.Get()) { Body->SetVisibility(false); Body->SetHiddenInGame(true); }
 	DogShown = INDEX_NONE;
+	Hat.Mode = EHat::None; ShowHat(false); // TOWN-HUMOUR-20261122
 	Covey.Mode = ECovey::None; Covey.Wait = 20;
 	Cy.Mode = ECoyote::None; Cy.Wait = -1;
 	for (FDog& Dog : Dogs)
@@ -817,18 +822,22 @@ void FS47Animals::StepCoyote(double Dt)
 	FCoyote& Cy = Coyote;
 	const FVector Eye = EyeNow();
 	const bool bAbout = Outdoors() || (M->World && M->World->bDriving);
-	bool bInTown = false;
+	bool bInTown = false, bHeld = false;
 	{
 		FVector2D RoadAt;
 		if (M->Freeform && M->Freeform->EventPlaces && RoadOf(Eye, RoadAt))
+		{
 			bInTown = M->Freeform->EventPlaces->NearestTo(RoadAt, 90, ES47PlaceTrait::Town) != nullptr;
+			// WORLD-LIFE-20261114 (s47.world.Life): an ordinary one is never out by a place an active scenario holds tonight
+			bHeld = Cy.Mode == ECoyote::None && S47WildLife::LifeOn() && S47WildLife::HeldNear(M, RoadAt, 250);
+		}
 	}
 	DangerSpawnIn = FMath::Max(0.0, DangerSpawnIn - Dt);
 	auto NextWait = [this]() { return CoyoteWait(M->Freeform ? M->Freeform->Seed() : 0, M->Freeform ? FS47FreeformSession::NightOf(M->Freeform->Clock()) : 0, CoyotesOut); };
 	if (Cy.Mode == ECoyote::None)
 	{
 		// Out now and then, on its own (every ten to twenty-five minutes): never put in front of the player because something came.
-		if (!bAbout || !NightNow() || bInTown) return;
+		if (!bAbout || !NightNow() || bInTown || bHeld) return;
 		if (Cy.Wait < 0) Cy.Wait = FMath::Min(NextWait(), 300.0 + FMath::FRandRange(0.f, 600.f));
 		if ((Cy.Wait -= Dt) > 0) return;
 		Cy.Wait = NextWait();
@@ -917,6 +926,7 @@ void FS47Animals::Bark(FDog& Dog, bool bFrantic)
 void FS47Animals::StepDogs(double Dt)
 {
 	using namespace S47AnimalsLocal;
+	if (M && M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld())) return;
 	if (Dogs.IsEmpty()) for (const FVector2D& Home : DogHomes) { FDog Dog; Dog.Home = Home; Dog.Next = FMath::FRandRange(5.f, 30.f); Dogs.Add(Dog); }
 	FVector2D From;
 	if (!RoadOf(EyeNow(), From)) return;
@@ -933,6 +943,13 @@ void FS47Animals::StepDogs(double Dt)
 		if (Away > DogHear || !bNight) { Dog.Left = 0; continue; }
 		Dog.Quiet = FMath::Max(0.0, Dog.Quiet - Dt);
 		const FVector Home = FromRoad(Dog.Home, 0.6);
+		// CRYPTID-QUIET-20261203 (S47Cryptid): near a cryptid the dog does not bark and does not whine; it is simply not heard
+		if (S47Cryptid::QuietAt(Home) >= S47Cryptid::QuietFrom)
+		{
+			if (Dog.Playing.IsValid()) Dog.Playing->Stop(Now0 + 0.04);
+			Dog.Left = 0; Dog.bFrantic = false; Dog.bStopped = true; Dog.Quiet = FMath::Max(Dog.Quiet, 8.0);
+			continue;
+		}
 		FVector Fright = FVector::ZeroVector;
 		const double Felt = M->Omen ? M->Omen->SenseAt(Home, DogWiden, &Fright, nullptr, ES47OmenChannel::Animals) : 0;
 		if (Felt > 0) Dog.Feared = Fright;
@@ -1011,6 +1028,10 @@ void FS47Animals::StepDogBody(double Dt)
 	FRig& Rig = DogRig;
 	USkeletalMeshComponent* Part = Rig.Mesh.Get();
 	if (!Rig.bReady || !Part) return;
+	if (M && M->Web && S47CountyMap::IsCountyE(M->Web->GetWorld())) { if (Part->IsVisible()) Part->SetVisibility(false); Part->SetHiddenInGame(true); DogShown = INDEX_NONE; return; }
+	// TOWN-HUMOUR-20261122: while it runs off with the hat, that is all it does
+	if (Hat.Mode == EHat::Run && StepHat(Dt)) return;
+	if (Hat.Mode == EHat::Lies && (Hour() >= Hat.Until || Hour() < 6)) { Hat.Mode = EHat::None; ShowHat(false); }
 	FVector2D From;
 	int32 Nearest = INDEX_NONE; double Best = 150;
 	if (RoadOf(EyeNow(), From))
@@ -1035,6 +1056,90 @@ void FS47Animals::StepDogBody(double Dt)
 	PlaceRig(Rig, Feet, DogYaw);
 }
 
+// ---------- TOWN-HUMOUR-20261122: the dog with the hat ----------
+
+void FS47Animals::ShowHat(bool bOn)
+{
+	Show(Hat.Crown.Get(), bOn);
+	Show(Hat.Brim.Get(), bOn);
+}
+
+void FS47Animals::PutHat(const FVector& AtUE, const FRotator& Rot)
+{
+	// a brown felt hat: the brim round where it is, the crown standing up out of it, the way it is turned
+	const FVector Up = Rot.RotateVector(FVector(0, 0, 1));
+	Put(Hat.Brim.Get(), AtUE, Rot, FVector(.34, .34, .012));
+	Put(Hat.Crown.Get(), AtUE + Up * 5.5, Rot, FVector(.18, .18, .1));
+}
+
+bool FS47Animals::HatRun(const FVector2D& FromRoad, double LieUntil, FString& Why)
+{
+	if (!M || !M->IsFreeform() || !M->Player || !Build()) { Why = TEXT("Freeform only"); return false; }
+	if (!DogRig.bReady || !DogRig.Mesh.IsValid()) { Why = TEXT("no rigged dog in this build"); return false; }
+	if (Hat.Mode == EHat::Run) { Why = TEXT("the dog is running with it already"); return false; }
+	if (!Hat.Crown.IsValid() || !Hat.Brim.IsValid())
+	{
+		UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, S47AnimalsLocal::CylPath);
+		UMaterialInterface* Lit = LoadObject<UMaterialInterface>(nullptr, S47AnimalsLocal::LitPath);
+		USceneComponent* Holder = Root.Get();
+		AS47Web* Web = M->Web.Get();
+		if (!Cyl || !Lit || !Holder || !Web) { Why = TEXT("no engine cylinder or lit material"); return false; }
+		UMaterialInstanceDynamic* Felt = UMaterialInstanceDynamic::Create(Lit, Web);
+		Felt->SetVectorParameterValue(TEXT("Color"), FLinearColor(.2f, .14f, .09f)); Felt->SetScalarParameterValue(TEXT("Roughness"), .95f); Felt->SetScalarParameterValue(TEXT("NativeLighting"), 1);
+		for (TWeakObjectPtr<UStaticMeshComponent>* Slot : { &Hat.Crown, &Hat.Brim })
+		{
+			UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Web, Slot == &Hat.Crown ? TEXT("S47Animal_HatCrown") : TEXT("S47Animal_HatBrim"));
+			Part->SetupAttachment(Holder); Part->SetMobility(EComponentMobility::Movable); Part->SetStaticMesh(Cyl); Part->SetMaterial(0, Felt);
+			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision); Part->SetCastShadow(true);
+			Part->SetVisibility(false); Part->SetHiddenInGame(true); Part->RegisterComponent();
+			*Slot = Part;
+		}
+	}
+	Hat.From = FromRoad; Hat.T = 0; Hat.Until = LieUntil; Hat.GroundIn = 0; Hat.Ground = M->Player->FloorY;
+	Hat.Len = FMath::Max(1.0, FVector2D::Distance(FromRoad, S47AnimalsLocal::DogHomes[1]));
+	Hat.Mode = EHat::Run;
+	ShowHat(true);
+	return true;
+}
+
+bool FS47Animals::StepHat(double Dt)
+{
+	// Caliche's east-side dog, galloping home along a straight line with the hat in its mouth; then the hat lies by its place.
+	FRig& Rig = DogRig;
+	USkeletalMeshComponent* Part = Rig.Mesh.Get();
+	if (!Rig.bReady || !Part) { Hat.Mode = EHat::None; ShowHat(false); return false; }
+	const FVector2D To = S47AnimalsLocal::DogHomes[1];
+	Hat.T += Dt;
+	const double Gone = FMath::Min(Hat.Len, Hat.T * S47AnimalsLocal::HatGallop);
+	const FVector2D Now = FMath::Lerp(Hat.From, To, Gone / Hat.Len);
+	FVector Feet = FromRoad(Now, 0);
+	if ((Hat.GroundIn -= Dt) <= 0) { Hat.GroundIn = .2; Hat.Ground = GroundAt(FVector(Feet.X, Feet.Y + 1, Feet.Z)); }
+	Feet.Y = Hat.Ground;
+	if (Gone >= Hat.Len)
+	{
+		// home: dropped beside its place, crown up, and it goes back to being the dog it was
+		Hat.Mode = EHat::Lies;
+		FVector Drop = FromRoad(To + FVector2D(.8, -.5), 0);
+		Drop.Y = GroundAt(FVector(Drop.X, Feet.Y + 1, Drop.Z)) + .006;
+		PutHat(S47Three::ToUE(Drop), FRotator(0, Hat.Yaw + 30, 7));
+		return false;
+	}
+	const FVector Way = FromRoad(To, 0) - FromRoad(Hat.From, 0);
+	Hat.Yaw = S47AnimalsLocal::YawOf(FVector(Way.X, 0, Way.Z));
+	if (!Part->IsVisible()) Part->SetVisibility(true);
+	Part->SetHiddenInGame(false);
+	PlayRig(Rig, TEXT("Gallop"), 1.0);
+	PlaceRig(Rig, Feet, Hat.Yaw);
+	DogYaw = Hat.Yaw; DogShown = 1;
+	// in its mouth: just ahead of and under the head, held by the brim, tilted
+	const double Y = FMath::DegreesToRadians(Hat.Yaw);
+	const FVector Fw(FMath::Cos(Y), FMath::Sin(Y), 0);
+	FVector Head = Rig.Head.IsNone() ? FVector::ZeroVector : Part->GetSocketLocation(Rig.Head);
+	if (Rig.Head.IsNone() || Head.IsZero()) Head = S47Three::ToUE(Feet) + Fw * 35. + FVector(0, 0, 48.);
+	PutHat(Head + Fw * 14. - FVector(0, 0, 8.), FRotator(-20, Hat.Yaw + 90, 25 * FMath::Sin(Hat.T * 9.)));
+	return true;
+}
+
 // ---------- in play ----------
 
 void FS47Animals::Step(double Dt)
@@ -1042,7 +1147,7 @@ void FS47Animals::Step(double Dt)
 	if (!bLogChecked) { bLogChecked = true; bLog = FParse::Param(FCommandLine::Get(), TEXT("S47AnimalsLog")); }
 	if (!M || !M->IsFreeform() || M->Mode != US47Main::EMode::Play || !M->Player || !M->Web || !M->Freeform)
 	{
-		if (Covey.Mode != ECovey::None || Coyote.Mode != ECoyote::None || DogShown != INDEX_NONE) Reset();
+		if (Covey.Mode != ECovey::None || Coyote.Mode != ECoyote::None || DogShown != INDEX_NONE || Hat.Mode != EHat::None) Reset();
 		return;
 	}
 	if (M->bPausedByMenu || M->ModalOpen() || !FMath::IsFinite(Dt) || Dt <= 0) return;

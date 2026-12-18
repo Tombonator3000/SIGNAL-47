@@ -5,6 +5,7 @@
 class FS47FreeformSession;
 struct FS47Doc;
 struct FS47NbScribble;
+struct FS47NbWhat;
 
 // MARGINALIA-20261109 (Tom, 9 November: "konspiratoriske skriblerier om de forskjellige aliens og folka man moter"): the player's own
 // pencil in the notebook's WHO & WHAT, PEOPLE on the left page and THEM on the right. Each scribble is unlocked by something that has
@@ -57,5 +58,15 @@ namespace S47Marginalia
  SIGNAL47_API void Fill(const FFacts& Facts, TArray<FS47NbScribble>& Out);
  // Words that name what they are: never in THEM.
  SIGNAL47_API bool NamesKind(const FString& Text);
+ // NOTEBOOK-20261118 (WHO & WHAT's WHAT): what the player's own records already say, and nothing more. KindsMet: the close-encounter
+ // kinds (S47CloseEncounter::OfRecord) of the field records kept, CE-1 to CE-5, only those met, each with how many and the last night
+ // (Night: the record's "DAY n" stamp, 0 unknown). PlacesMet: the places the night log has something seen or heard at (FS47NightLog's
+ // events), newest first, at most Most; "place not noted" is left out. Every line keeps to the spoiler limits or is left out.
+ struct FRecordMet { FString Key; int32 Night = 0; };
+ SIGNAL47_API TArray<FS47NbWhat> KindsMet(const TArray<FRecordMet>& Records);
+ struct FPlaceMet { FString Place; int32 Night = 0; };
+ SIGNAL47_API TArray<FS47NbWhat> PlacesMet(const TArray<FPlaceMet>& Met, int32 Most = 8);
+ // The night a field record's paper is stamped with ("IN THE FIELD / DAY 4"): 4; 0 when it has none.
+ SIGNAL47_API int32 NightOfStamp(const FString& Stamp);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

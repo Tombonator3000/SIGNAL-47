@@ -1,12 +1,15 @@
 #include "S47DevFreeform.h"
 #include "S47DevEvents.h"
 #include "S47Drive.h"
+#include "S47DinerArcade.h"
 #include "S47EventPlaces.h"
+#include "S47FarmAnchors.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Glimpses.h"
 #include "S47Happenings.h"
 #include "S47Legs.h"
+#include "S47Mail.h"
 #include "S47Main.h"
 #include "S47OpenLand.h"
 #include "S47Radio.h"
@@ -17,10 +20,17 @@
 #include "S47TripoNew.h"
 #include "S47Truck.h"
 #include "S47Walker.h"
+#include "S47Flashlight.h"
+#include "S47Night.h"
 #include "S47Web.h"
 #include "S47World.h"
 #include "S47FieldRadio.h"
 #include "S47Keys.h"
+#include "S47FxLift.h"
+#include "S47SaroAnchors.h"
+#include "S47SpineBeats.h"
+#include "S47TextFix.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
@@ -116,6 +126,47 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
      UE_LOG(LogS47HappenDev,Display,TEXT("S47: ignition check %s: key off/on, out with it idling and lit"),bIdle?TEXT("PASS"):TEXT("FAIL"));
      Tell(bIdle,bIdle?TEXT("Out of the truck with the engine running: it idles, headlights on. Walk off and it fades; get in and K turns it off."):TEXT("the truck did not stay running and lit"),8);
     },[this]{Tell(false,TEXT("the truck did not let the player out"));});
+   },[this]{if(M->World)M->World->TestInput=nullptr;Tell(false,TEXT("the truck did not stop"));});
+  });
+ });
+ // TRUCK-SWITCHES-20261118 (Tom: «radio OG CB må kunne slås av og på i bilen, tenningslås ... med muse over trykking»): the three
+ // switches in the cab, as a click on each calls them. The CB off: nothing on 19 is delivered; the key off: full throttle does not drive.
+ E.AddFreeform(TEXT("Truck (ignition)"),TEXT("Radio, CB and key switches"),TEXT("22:00, in the truck on the highway: stop, radio and CB off and on, a CB call while off, the key off blocks driving"),[this,Road]
+ {
+  Road(22,4.5,false,[this]
+  {
+   if(M->World)M->World->TestInput=[this]{FS47DriveIn I;auto* D=M&&M->World?M->World->CabDrive():nullptr;I.Throttle=D&&D->Speed>.5?-1:0;return I;};
+   WaitFor([this]{auto* D=M->World?M->World->CabDrive():nullptr;return !D||FMath::Abs(D->Speed)<.4;},14,[this]
+   {
+    US47World* W=M->World;if(!W)return;W->TestInput=nullptr;
+    const FS47DriveController* D=W->CabDrive();
+    if(!D){Tell(false,TEXT("not in the truck"));return;}
+    const bool bRadio0=M->CabRadioOn();M->RadioPower();const bool bRadio1=M->CabRadioOn()!=bRadio0;M->RadioPower();const bool bRadio=bRadio1&&M->CabRadioOn()==bRadio0;
+    W->bCbOn=true;const bool bCbHere=FS47FieldRadio::CbAtHand(M);
+    const FS47Truck* T=W->CabTruck();const bool bSet=T&&T->HasCbSet();
+    W->CabCb();const bool bCbOff=!W->bCbOn&&!FS47FieldRadio::CbAtHand(M)&&!FS47FieldRadio::CbSay(M,{TEXT("Breaker, breaker, anybody on nineteen.")},TEXT("man"))&&(!bSet||T->CbDark());
+    W->CabCb();const bool bCbOn=W->bCbOn&&FS47FieldRadio::CbAtHand(M)&&(!T||!T->CbDark());
+    // a new game or a Continue puts it back on (US47Flow::StartGame)
+    W->CabCb();W->ResetCabSwitches();const bool bReset=W->bCbOn&&FS47FieldRadio::CbAtHand(M);
+    if(D->bEngine)W->CabIgnition();
+    if(D->bEngine||!bRadio||!bCbHere||!bCbOff||!bCbOn||!bReset)
+    {
+     UE_LOG(LogS47HappenDev,Error,TEXT("S47: truck switches check FAIL: radio %d, CB at hand %d, CB off and dark %d, CB on and lit %d, reset %d, key off %d"),bRadio,bCbHere,bCbOff,bCbOn,bReset,!D->bEngine);
+     Tell(false,TEXT("a switch in the cab did not turn"));return;
+    }
+    W->TestInput=[]{FS47DriveIn I;I.Throttle=1;return I;};
+    WaitFor([this]{auto* Dn=M->World?M->World->CabDrive():nullptr;return !Dn||FMath::Abs(Dn->Speed)>.5;},2.5,[this]
+    {
+     if(M->World)M->World->TestInput=nullptr;
+     UE_LOG(LogS47HappenDev,Error,TEXT("S47: truck switches check FAIL: the truck drove with the key off"));
+     Tell(false,TEXT("the truck drove with the key off"));
+    },[this]
+    {
+     US47World* Wn=M->World;if(!Wn)return;Wn->TestInput=nullptr;Wn->CabIgnition();
+     const FS47DriveController* Dn=Wn->CabDrive();const bool bOk=Dn&&Dn->bEngine;
+     UE_LOG(LogS47HappenDev,Display,TEXT("S47: truck switches check %s: radio off/on, CB off (a call not delivered, its readout dark) and on (lit), reset on a new game, key off blocks the throttle"),bOk?TEXT("PASS"):TEXT("FAIL"));
+     Tell(bOk,bOk?TEXT("Radio and CB switch off and on; with the CB off a call on 19 is not heard; with the key off the throttle does nothing; the key starts it again."):TEXT("the key did not start the engine again"),8);
+    });
    },[this]{if(M->World)M->World->TestInput=nullptr;Tell(false,TEXT("the truck did not stop"));});
   });
  });
@@ -249,6 +300,51 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
   FS47Happenings* H=Haps();FString Why;
   if(H&&!H->HasSite(TEXT("rv"))&&!H->DevStart(TEXT("stranded_rv"),FString(),Why)){Tell(false,Why);return;}
   ToSite(TEXT("rv"),16,TEXT("The camper, every light on. E on the door."));
+ });
+ // TOM-1127-22 (Night 3, FN3State): 19:30..20:40 mailbox before dew, and 20:10+ OPS return.
+ AddDev(E,G,TEXT("Night 3: mailbox dew and OPS return"),TEXT("20:15 on night 3 at the SARO mailbox (before 20:40 dew; OPS return ready from 20:10)"),[this,Haps]
+ {
+  auto* Sess=Session();FS47Happenings* Hap=Haps();
+  if(!Sess||!Hap){Tell(false,TEXT("Freeform only"));return;}
+  if(DevGateRefuses(S47TextFixOn(),DevRun(),true)){Tell(false,TEXT("this needs a developer run, where nothing is saved. F10, Run the night, Go to a test run."));return;}
+  const int32 BigN=Hap->BigHappened()>0?Hap->BigHappened():Hap->BigPlan().Night;
+  if(BigN==3){Tell(false,TEXT("Night 3 is this seed's big night: start another Freeform test run for Night 3's mailbox and OPS return."));return;}
+  const int32 CurNight=FS47FreeformSession::NightOf(Sess->Clock());
+  if(CurNight>3||(CurNight==3&&FS47Happenings::NightHour(Sess->Clock())>=24.))
+  {
+   Tell(false,TEXT("this game is past night 3's evening window: start a new Freeform test run"));
+   return;
+  }
+  const double Night3Eve=2.*86400.+S47SpineBeats::N3FromHour*3600.;
+  if(Sess->Clock()<Night3Eve)Sess->TestAdvance(Night3Eve-Sess->Clock());
+  if(Sess->Mail&&!Sess->Mail->Live())Sess->Mail->TestOn();
+  FString MailArea=TEXT("saro");double MailX=-20.7,MailZ=31.15;
+  if(Sess->Mail)Sess->Mail->WorldSpot(MailArea,MailX,MailZ);
+  const FString StatusPre=Hap->SpineStatusLine();
+  const bool bWasPostedBeforeGo=StatusPre.Contains(TEXT("post:waiting"))||StatusPre.Contains(TEXT("post:picked"))||StatusPre.Contains(TEXT("post:paid"))||StatusPre.Contains(TEXT("post:dew"));
+  FStage Stage;Stage.Day=3;Stage.From=20.25;Stage.To=24.;Stage.Area=MailArea;Stage.bNeedsDev=true;
+  Stage.Where=[MailX,MailZ]{return FVector2D(MailX,MailZ);};
+  Stage.Yaw=-UE_DOUBLE_HALF_PI;
+  Go(Stage,[this,Haps,MailX,MailZ,bWasPostedBeforeGo]
+  {
+   auto* Fs=Session();FS47Happenings* Hs=Haps();
+   if(!Fs||!Hs){Tell(false,TEXT("Freeform only"));return;}
+   if(Fs->Director&&Fs->Director->Busy())Fs->Director->CancelForTest();
+   if(!Hs->Ground().IsEmpty())Hs->DevClear(false);
+   if(Fs->Mail&&!Fs->Mail->Live())Fs->Mail->TestOn();
+   FString Why;
+   const FString Status0=Hs->SpineStatusLine();
+   const bool bPostedNow=Status0.Contains(TEXT("post:waiting"))||Status0.Contains(TEXT("post:picked"))||Status0.Contains(TEXT("post:paid"))||Status0.Contains(TEXT("post:dew"));
+   if(!bPostedNow)Hs->DevSpinePlayLead(Why);
+   else if(bWasPostedBeforeGo&&Status0.Contains(TEXT("ops:pending")))Hs->DevSpinePlayLead(Why);
+   const double EyeY=M&&M->Player?M->Player->FloorY+1.2:1.2;
+   AimAt(FVector(MailX+1.25,EyeY,MailZ-.15));
+   const FString Status=Hs->SpineStatusLine();
+   const FString Row=Hs->SpineBeatRow(Fs->Clock());
+   const bool bOk=Status.Contains(TEXT("n3("))&&(Status.Contains(TEXT("post:waiting"))||Status.Contains(TEXT("post:picked"))||Status.Contains(TEXT("post:paid"))||Status.Contains(TEXT("post:dew"))||Status.Contains(TEXT("ops:done")));
+   UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 Night 3 mailbox/OPS: %s (row=%s)"),*Status,*Row);
+   Tell(bOk,bOk?FString::Printf(TEXT("Night 3 at SARO mailbox (20:15, before 20:40 dew; OPS return ready from 20:10): %s%s"),*Status,Row.IsEmpty()?TEXT(""):*FString::Printf(TEXT(" | %s"),*Row)):(Why.IsEmpty()?FString(TEXT("Night 3 mailbox/OPS did not start")):Why),8);
+  });
  });
  // Humour, once a week in play (never on a night with a danger): here, now.
  const auto Humor=[this,Haps](const FString& Kind,const FString& Say)
@@ -438,6 +534,21 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    Go(Stage,Fire);
   });
  }
+ // ARCADE-WAKES-20261122 (S47ArcadeWakes.h): the arcade cabinet outside the Mesa Diner wakes, at 01:30, from ten metres off its screen on
+ // the diner's east walk, looking at it (forced: past its night, its week and the rhythm). Walk up to keep it going; E on it for its table.
+ E.AddFreeform(NP,TEXT("The arcade cabinet outside the diner wakes"),TEXT("01:30, ten metres off its screen; walk up to keep it going, E on it while it runs"),[this,Haps]
+ {
+  const FVector C=S47DinerArcade::PlanAt(M);
+  FStage Stage;Stage.From=1.5;Stage.To=4.5;Stage.Area=TEXT("diner");Stage.Yaw=0;
+  Stage.Where=[C]{return FVector2D(C.X,C.Z-10.);};
+  Go(Stage,[this,Haps,C]
+  {
+   AimAt(C+FVector(0,1.3,0));
+   FS47Happenings* H=Haps();FString Why;
+   if(!H||!H->DevStart(S47ArcadeWakes::Id,FString(),Why)){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+   Tell(H->Live(S47ArcadeWakes::Id),TEXT("arcade_wakes: started. Walk up to keep it going; E on it while it runs."),6);
+  });
+ });
  // F10-NORDIC-COSMIC-20261109: the figure on the rise as the Nordic or the Cosmic one (S47RoadGlimpse::DevBodies), at 00:30.
  for(const S47RoadGlimpse::FDevBody& D:S47RoadGlimpse::DevBodies())
  {
@@ -516,6 +627,37 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    },[this]{if(M->World)M->World->TestInput=nullptr;Tell(false,TEXT("the truck never stopped under the light"));});
   });
  });
+ // ---- PHOTO-OWN-20261120 (S47PhotoOwn.h): the figure in the beam, to be found by the player ----
+ // -S47DevSweep=/tmp/dir "-S47DevSweepGroup=Photo moments (PHOTO-OWN)" runs it; its pictures are photoown-beam-<when>.png beside the sweep's.
+ // Passes when no camera moment has the view at the sting and the figure still stands five seconds after it was drawn (with
+ // s47.photo.OwnFind 0 it fails on both: the view snaps and the figure is gone after 1.7 s).
+ static const TCHAR* const PO=TEXT("Photo moments (PHOTO-OWN)");
+ E.AddFreeform(PO,TEXT("beam_figure: it stands, and the view is yours"),TEXT("00:30, on foot near the windmill with the lamp on; the figure at the end of the beam, pictures at 1.5 s, 5 s and once it is gone"),[this,Haps]
+ {
+  ToLandPlace(TEXT("windmill"),40,.5,4.5,[this,Haps](double,double)
+  {
+   const auto Picture=[](const TCHAR* Name)
+   {
+    FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("S47DevSweep="),Dir)||Dir.IsEmpty())return;
+    FScreenshotRequest::RequestScreenshot(Dir/(FString(TEXT("photoown-beam-"))+Name+TEXT(".png")),false,false);
+   };
+   if(M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave)M->Night->Flashlight->bOn=true;
+   FS47Happenings* H=Haps();FString Why;
+   if(!H||!H->DevStart(TEXT("beam_figure"),FString(),Why)||!H->Live(TEXT("beam_figure"))){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+   // (the quiet leads three seconds; the sting is at 3.3 s and, with the view taken, the snap holds until 5.4 s)
+   const TSharedRef<bool> Taken=MakeShared<bool>(false);
+   After(3.8,[this,Taken]{*Taken=M->Player&&bool(M->Player->ViewLayer);});
+   After(4.5,[Picture]{Picture(TEXT("1p5s"));});
+   After(8.,[Picture]{Picture(TEXT("5s"));});
+   After(8.3,[this,Haps,Taken]
+   {
+    FS47Happenings* Hn=Haps();const bool bStands=Hn&&Hn->Live(TEXT("beam_figure"));
+    UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 photo-own beam_figure: view taken at the sting %d, still on at 5.3 s after it was drawn %d"),*Taken?1:0,bStands?1:0);
+    Tell(!*Taken&&bStands,FString::Printf(TEXT("beam_figure: the view %s, the figure %s."),*Taken?TEXT("was taken"):TEXT("stayed yours"),bStands?TEXT("still stands after five seconds"):TEXT("is gone already")),5);
+   });
+   After(12.5,[Picture]{Picture(TEXT("gone"));});
+  });
+ });
  // ---- unease (URO.md): each of the 25 where it can be noticed; nothing is kept and nothing is explained ----
  static const TCHAR* const U=TEXT("Unease");
  for(int32 I=0;I<FS47Happenings::UneaseCount();++I)
@@ -588,6 +730,141 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    });
   });
  }
+ // TOM-1127-22 (Night 19, FencePale19 / saro:yard_lamp_edge): pale figure by the east yard fence under the yard lamp edge after Drown19 (~03:10).
+ AddDev(E,G,TEXT("Night 19: pale figure by the east fence"),TEXT("03:12 on night 19, SARO east yard by the lamp edge (after 1420 drowned); look at it to record and drive it back"),[this,Haps]
+ {
+  auto* Sess=Session();FS47Happenings* Hap=Haps();
+  if(!Sess||!Hap){Tell(false,TEXT("Freeform only"));return;}
+  if(DevGateRefuses(S47TextFixOn(),DevRun(),true)){Tell(false,TEXT("this needs a developer run, where nothing is saved. F10, Run the night, Go to a test run."));return;}
+  const S47SpineBeats::FBeat& Fence=S47SpineBeats::Of(S47SpineBeats::EBeat::FencePale19);
+  const int32 CurNight=FS47FreeformSession::NightOf(Sess->Clock());
+  if(CurNight>Fence.Night||(CurNight==Fence.Night&&FS47Happenings::NightHour(Sess->Clock())>=Fence.Until))
+  {
+   Tell(false,FString::Printf(TEXT("this game is past night %d's window: start a new Freeform test run"),Fence.Night));
+   return;
+  }
+  // Ensure we enter Night 19 before Go() advances ToHour (even if currently in Night 18 after midnight, where Day() == 19).
+  const double Night19Eve=double(Fence.Night-1)*86400.+20.*3600.;
+  if(Sess->Clock()<Night19Eve)Sess->TestAdvance(Night19Eve-Sess->Clock());
+  const S47SaroAnchors::FAnchor& Anc=S47SaroAnchors::Get(S47SaroAnchors::EAnchor::YardLampEdge);
+  const FVector2D YardSeat=(Anc.SeatX!=0||Anc.SeatZ!=0)?FVector2D(Anc.SeatX,Anc.SeatZ):FVector2D(9.8,7.9);
+  const double Fx=(Anc.StageX!=0||Anc.StageZ!=0)?Anc.StageX:11.9;
+  const double Fz=(Anc.StageX!=0||Anc.StageZ!=0)?Anc.StageZ:-11.;
+  FStage Stage;Stage.Day=Fence.Night;Stage.From=Fence.From-24.+2./60.;Stage.To=Fence.Until-24.;Stage.Area=TEXT("saro");Stage.bNeedsDev=true;
+  Stage.Where=[YardSeat]{return YardSeat;};
+  Stage.Yaw=UE_DOUBLE_PI;
+  Go(Stage,[this,Haps,Fx,Fz]
+  {
+   auto* Fs=Session();FS47Happenings* Hs=Haps();
+   if(!Fs||!Hs){Tell(false,TEXT("Freeform only"));return;}
+   FString Why;bool bStarted=false;
+   for(int32 Step=0;Step<4;++Step)
+   {
+    if(!Hs->DevSpinePlayLead(Why))break;
+    if(Why.Contains(TEXT("pale figure at the fence"))){bStarted=true;break;}
+    // Clear earlier Night 19 steps (dogs_hush / Truck19 dusk_orb) so FencePale19 is shown cleanly by itself.
+    if(Fs->Director&&Fs->Director->Busy())Fs->Director->CancelForTest();
+    if(!Hs->Ground().IsEmpty())Hs->DevClear(false);
+   }
+   if(!bStarted){Tell(false,Why.IsEmpty()?FString(TEXT("FencePale19 did not start")):Why);return;}
+   const double EyeY=M&&M->Player?M->Player->FloorY+.85:.85;
+   AimAt(FVector(Fx,EyeY,Fz));
+   UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 Night 19 FencePale19 started at (%.1f, %.1f)"),Fx,Fz);
+   Tell(true,TEXT("Something pale stands low by the east yard fence under the lamp edge. Watch it to record it and see it draw back."),7);
+  });
+ });
+ // TOM-1127-22 (Night 21, Flat21 + Attendant21): lights over saucer_rock west of town and gas station attendant watching.
+ AddDev(E,G,TEXT("Night 21: rock lights and gas attendant"),TEXT("21:05 on night 21 at Caliche gas forecourt, looking west at saucer_rock while the attendant watches"),[this,Haps]
+ {
+  auto* Sess=Session();FS47Happenings* Hap=Haps();
+  if(!Sess||!Hap){Tell(false,TEXT("Freeform only"));return;}
+  if(DevGateRefuses(S47TextFixOn(),DevRun(),true)){Tell(false,TEXT("this needs a developer run, where nothing is saved. F10, Run the night, Go to a test run."));return;}
+  const S47SpineBeats::FBeat& Flat=S47SpineBeats::Of(S47SpineBeats::EBeat::Flat21);
+  const int32 CurNight=FS47FreeformSession::NightOf(Sess->Clock());
+  if(CurNight>Flat.Night||(CurNight==Flat.Night&&FS47Happenings::NightHour(Sess->Clock())>=Flat.Until))
+  {
+   Tell(false,FString::Printf(TEXT("this game is past night %d's window: start a new Freeform test run"),Flat.Night));
+   return;
+  }
+  const double Night21Eve=double(Flat.Night-1)*86400.+20.*3600.;
+  if(Sess->Clock()<Night21Eve)Sess->TestAdvance(Night21Eve-Sess->Clock());
+  double GasRoadX=-4.5,GasRoadZ=2063.;
+  double RockRoadX=-760.,RockRoadZ=2240.,RockUp=26.;
+  if(Sess->EventPlaces)
+  {
+   if(const FS47EventPlace* Gas=Sess->EventPlaces->Find(TEXT("gas"))){GasRoadX=Gas->X-.5;GasRoadZ=Gas->Z-3.;}
+   if(const FS47EventPlace* Rock=Sess->EventPlaces->Find(TEXT("saucer_rock"))){RockRoadX=Rock->X;RockRoadZ=Rock->Z;RockUp=Rock->Up;}
+  }
+  const FVector Forecourt=S47OpenLand::FromRoad(TEXT("diner"),GasRoadX,GasRoadZ);
+  const FVector RockWorld=S47OpenLand::FromRoad(TEXT("diner"),RockRoadX,RockRoadZ);
+  FStage Stage;Stage.Day=Flat.Night;Stage.From=Flat.From+5./60.;Stage.To=Flat.Until-24.;Stage.Area=TEXT("diner");Stage.bNeedsDev=true;
+  Stage.Where=[Forecourt]{return FVector2D(Forecourt.X,Forecourt.Z);};
+  Stage.Yaw=UE_DOUBLE_HALF_PI;
+  Go(Stage,[this,Haps,RockWorld,RockUp]
+  {
+   auto* Fs=Session();FS47Happenings* Hs=Haps();
+   if(!Fs||!Hs){Tell(false,TEXT("Freeform only"));return;}
+   if(!Hs->Ground().IsEmpty())Hs->DevClear(false);
+   if(Fs->Director&&Fs->Director->Busy()&&(Fs->Director->ActiveEvent()!=TEXT("farm_lights")||Fs->Director->EventPlace()!=TEXT("saucer_rock")))
+    Fs->Director->CancelForTest();
+   FString Why;
+   if(!Hs->SpineStatusLine().Contains(TEXT("the attendant watches=done")))
+   {
+    for(int32 Step=0;Step<4;++Step)
+    {
+     if(!Hs->DevSpinePlayLead(Why))break;
+     if(Why.Contains(TEXT("the attendant watches")))break;
+     if(!Hs->Ground().IsEmpty())Hs->DevClear(false);
+    }
+   }
+   if(Fs->Director&&(Fs->Director->ActiveEvent()!=TEXT("farm_lights")||Fs->Director->EventPlace()!=TEXT("saucer_rock")))
+   {
+    if(Fs->Director->Busy())Fs->Director->CancelForTest();
+    Fs->Director->ForceAt(TEXT("farm_lights"),TEXT("saucer_rock"));
+   }
+   const double EyeY=M&&M->Player?M->Player->FloorY+1.6:1.6;
+   const FVector RockTarget=Fs->Director&&!Fs->Director->EventAnchor().IsZero()?Fs->Director->EventAnchor():FVector(RockWorld.X,EyeY+RockUp,RockWorld.Z);
+   AimAt(RockTarget);
+   const FString Status=Hs->SpineStatusLine();
+   const bool bOk=Fs->HasFinding(S47SpineBeats::Key(S47SpineBeats::EBeat::Attendant21))||Status.Contains(TEXT("the attendant watches=done"));
+   UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 Night 21 rock lights/attendant: %s"),*Status);
+   Tell(bOk,bOk?FString::Printf(TEXT("Night 21 at Caliche gas forecourt (~21:05), looking west toward saucer_rock: %s"),*Status):(Why.IsEmpty()?FString(TEXT("Flat21/Attendant21 did not start")):Why),8);
+  });
+ });
+ // TOM-1127-22 (Night 25, Desk25): afternoon 15:00..22:00 tidied OPS desk and two ringed strips before round 3.
+ AddDev(E,G,TEXT("Night 25: tidied OPS desk before round 3"),TEXT("15:10 on day 25 inside SARO OPS facing the tidied desk and two ringed strips (02:14)"),[this,Haps]
+ {
+  auto* Sess=Session();FS47Happenings* Hap=Haps();
+  if(!Sess||!Hap){Tell(false,TEXT("Freeform only"));return;}
+  if(DevGateRefuses(S47TextFixOn(),DevRun(),true)){Tell(false,TEXT("this needs a developer run, where nothing is saved. F10, Run the night, Go to a test run."));return;}
+  const S47SpineBeats::FBeat& Desk=S47SpineBeats::Of(S47SpineBeats::EBeat::Desk25);
+  const int32 CurNight=FS47FreeformSession::NightOf(Sess->Clock());
+  if(CurNight>Desk.Night||(CurNight==Desk.Night&&FS47Happenings::NightHour(Sess->Clock())>=Desk.Until))
+  {
+   Tell(false,FString::Printf(TEXT("this game is past day %d's afternoon window: start a new Freeform test run"),Desk.Night));
+   return;
+  }
+  const double Day25Noon=double(Desk.Night-1)*86400.+12.*3600.;
+  if(Sess->Clock()<Day25Noon)Sess->TestAdvance(Day25Noon-Sess->Clock());
+  FStage Stage;Stage.Day=Desk.Night;Stage.From=Desk.From+10./60.;Stage.To=Desk.Until;Stage.Area=TEXT("saro");Stage.bNeedsDev=true;
+  Stage.Where=[]{return S47HapDev::ControlRoom();};
+  Stage.Yaw=0;
+  Go(Stage,[this,Haps]
+  {
+   auto* Fs=Session();FS47Happenings* Hs=Haps();
+   if(!Fs||!Hs){Tell(false,TEXT("Freeform only"));return;}
+   if(Fs->Director&&Fs->Director->Busy())Fs->Director->CancelForTest();
+   if(!Hs->Ground().IsEmpty())Hs->DevClear(false);
+   FString Why;
+   if(!Hs->SpineStatusLine().Contains(TEXT("two strips at the desk=done")))Hs->DevSpinePlayLead(Why);
+   const double EyeY=M&&M->Player?M->Player->FloorY+.85:.85;
+   AimAt(FVector(0.,EyeY,-3.2));
+   const FString Status=Hs->SpineStatusLine();
+   const bool bOk=Fs->HasFinding(S47SpineBeats::Key(S47SpineBeats::EBeat::Desk25))||Status.Contains(TEXT("two strips at the desk=done"));
+   UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 Night 25 Desk25: %s"),*Status);
+   Tell(bOk,bOk?FString::Printf(TEXT("Day 25 afternoon (~15:10) in SARO OPS, tidied desk & two ringed strips (02:14) before round 3: %s"),*Status):(Why.IsEmpty()?FString(TEXT("Desk25 did not trigger")):Why),8);
+  });
+ });
  // ---- M7: the first big night (S47BigNight.cpp), each shape where it can be met, and the day after ----
  // -S47DevSweep=/tmp/dir "-S47DevSweepGroup=First big night (M7)" runs it in turn; its own pictures are bignight-<what>.png beside the
  // sweep's. The natural line comes first: it needs a game that has not reached night 2 or 3 yet.
@@ -643,11 +920,19 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
   FStage Stage;Stage.Day=P.Night;Stage.From=P.Hour-24.;Stage.To=P.Hour-24.+.6;Stage.Area=TEXT("saro");Stage.Where=[]{return S47HapDev::Yard();};Stage.Yaw=UE_DOUBLE_PI;
   Go(Stage,[this,Haps,Shot,Report,Left]
   {
-   WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigLive();},20,[this,Haps,Shot,Report,Left]
+   WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigLive();},8,[this,Haps,Shot,Report,Left]
    {
     FVector At;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At))AimAt(At+FVector(0,220,0));
-    After(30,[Shot]{Shot(TEXT("natural-climax"));});
-    After(50,[this,Report,Left]{Tell(Left({TEXT("seen|felt")}),Report(TEXT("natural")),6);});
+    const TSharedRef<bool> bShot=MakeShared<bool>(false);
+    WaitFor([Haps]{FS47Happenings* Hw=Haps();return !Hw||!Hw->BigLive()||Hw->BigCameUp();},45,[this,Shot,bShot]
+    {
+     After(3,[Shot,bShot]{Shot(TEXT("natural-climax"));*bShot=true;});
+    },[Shot,bShot]{Shot(TEXT("natural-climax"));*bShot=true;});
+    const auto Done=[this,Report,Left]{Tell(Left({TEXT("seen|felt")}),Report(TEXT("natural")),6);};
+    After(45,[this,Haps,Left,Done,bShot]
+    {
+     WaitFor([Haps,Left,bShot]{FS47Happenings* Hw=Haps();return *bShot&&(!Hw||!Hw->BigLive()||Left({TEXT("seen|felt")}));},18,Done,Done);
+    });
    },[this,Haps]{FS47Happenings* Hn=Haps();Tell(false,FString::Printf(TEXT("it did not start at its hour (happened on night %d)"),Hn?Hn->BigHappened():0));});
   });
  });
@@ -666,7 +951,11 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
     After(15,[Shot,V]{Shot(V+TEXT("-yard-turn"));});
     After(24,[this,Haps]{FVector At;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At))AimAt(At+FVector(0,250,0));});
     After(31,[Shot,V]{Shot(V+TEXT("-yard-climax"));});
-    After(52,[this,Report,Left,V]{Tell(Left({TEXT("array"),TEXT("turned"),TEXT("seen|felt")}),Report(V+TEXT(" from the yard")),6);});
+    After(48,[this,Haps,Report,Left,V]
+    {
+     const auto Done=[this,Report,Left,V]{Tell(Left({TEXT("array"),TEXT("turned"),TEXT("seen|felt")}),Report(V+TEXT(" from the yard")),6);};
+     WaitFor([Haps,Left]{FS47Happenings* Hw=Haps();return !Hw||!Hw->BigLive()||Left({TEXT("array"),TEXT("turned"),TEXT("seen|felt")});},25,Done,Done);
+    });
    });
   });
  }
@@ -679,9 +968,14 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    if(!H||!H->DevStart(TEXT("big_night"),TEXT("column"),Why)){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
    // BIGNIGHT-SEEN-20261109: nobody can look out from in here, so its height comes at the latest, 40 s later than before.
    After(12,[Shot]{Shot(TEXT("column-room-flicker"));});
-   After(70,[Shot]{Shot(TEXT("column-room-dark"));});
-   After(87,[Shot]{Shot(TEXT("column-room-back"));});
-   After(92,[this,Report,Left]{Tell(Left({TEXT("array"),TEXT("seen|felt")}),Report(TEXT("column in the control room")),6);});
+   const TSharedRef<bool> bDark=MakeShared<bool>(false);
+   WaitFor([Haps]{FS47Happenings* Hw=Haps();return !Hw||!Hw->BigLive()||Hw->BigCameUp();},76,[Shot,bDark]{Shot(TEXT("column-room-dark"));*bDark=true;},[Shot,bDark]{Shot(TEXT("column-room-dark"));*bDark=true;});
+   const auto Done=[this,Report,Left]{Tell(Left({TEXT("array"),TEXT("seen|felt")}),Report(TEXT("column in the control room")),6);};
+   After(48,[this,Haps,Shot,Left,Done,bDark]
+   {
+    WaitFor([Haps,Left,bDark]{FS47Happenings* Hw=Haps();return *bDark&&(!Hw||!Hw->BigLive()||Left({TEXT("array"),TEXT("seen|felt")}));},48,
+     [Shot,Done]{Shot(TEXT("column-room-back"));Done();},Done);
+   });
   });
  });
  E.AddFreeform(B,TEXT("Big night (fall): in the truck on the highway"),TEXT("02:30, at the wheel north-bound; the lamps blink and die, and something comes down out there"),[this,Road,Haps,Shot,Report,Left]
@@ -692,8 +986,16 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    if(!H||!H->DevStart(TEXT("big_night"),TEXT("fall"),Why)){if(M->World)M->World->TestInput=nullptr;Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
    // BIGNIGHT-SEEN-20261109: at the wheel the eyes are on the road; its height comes when it is looked at, at the latest 40 s later.
    After(9,[Shot]{Shot(TEXT("fall-truck-blink"));});
-   WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigCameUp();},75,[this,Shot]{After(3,[Shot]{Shot(TEXT("fall-truck-climax"));});},[this]{Tell(false,TEXT("its height never came"));});
-   After(92,[this,Report,Left]{if(M->World)M->World->TestInput=nullptr;Tell(Left({TEXT("seen|felt")}),Report(TEXT("fall in the truck")),6);});
+   const TSharedRef<bool> bShot=MakeShared<bool>(false),bEnded=MakeShared<bool>(false);
+   WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigCameUp();},75,[this,Shot,bShot,bEnded]
+   {
+    After(3,[Shot,bShot,bEnded]{if(!*bEnded)Shot(TEXT("fall-truck-climax"));*bShot=true;});
+   },[this,bShot,bEnded]{*bShot=true;*bEnded=true;if(M->World)M->World->TestInput=nullptr;Tell(false,TEXT("its height never came"));});
+   const auto Done=[this,Report,Left,bEnded]{if(*bEnded)return;*bEnded=true;if(M->World)M->World->TestInput=nullptr;Tell(Left({TEXT("seen|felt")}),Report(TEXT("fall in the truck")),6);};
+   After(48,[this,Haps,Left,Done,bShot,bEnded]
+   {
+    WaitFor([Haps,Left,bShot,bEnded]{FS47Happenings* Hw=Haps();return *bEnded||(*bShot&&(!Hw||!Hw->BigLive()||Left({TEXT("seen|felt")})));},46,Done,Done);
+   });
   });
  });
  E.AddFreeform(B,TEXT("Big night (rise): on foot by the windmill"),TEXT("02:30, out on the land with the lamp; it flickers, and lights go up out there"),[this,Haps,Shot,Report,Left]
@@ -704,8 +1006,16 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    if(!H||!H->DevStart(TEXT("big_night"),TEXT("rise"),Why)){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
    FVector At;if(H->LiveAt(At))AimAt(At+FVector(0,200,0));
    After(14,[Shot]{Shot(TEXT("rise-foot-flicker"));});
-   After(32,[Shot]{Shot(TEXT("rise-foot-climax"));});
-   After(48,[this,Report,Left]{Tell(Left({TEXT("seen|felt")}),Report(TEXT("rise on foot")),6);});
+   const TSharedRef<bool> bShot=MakeShared<bool>(false);
+   WaitFor([Haps]{FS47Happenings* Hw=Haps();return !Hw||!Hw->BigLive()||Hw->BigCameUp();},48,[this,Shot,bShot]
+   {
+    After(3,[Shot,bShot]{Shot(TEXT("rise-foot-climax"));*bShot=true;});
+   },[Shot,bShot]{Shot(TEXT("rise-foot-climax"));*bShot=true;});
+   const auto Done=[this,Report,Left]{Tell(Left({TEXT("seen|felt")}),Report(TEXT("rise on foot")),6);};
+   After(48,[this,Haps,Left,Done,bShot]
+   {
+    WaitFor([Haps,Left,bShot]{FS47Happenings* Hw=Haps();return *bShot&&(!Hw||!Hw->BigLive()||Left({TEXT("seen|felt")}));},25,Done,Done);
+   });
   });
  });
  // BIGNIGHT-SEEN-20261109 (Tom, d37): the rise as it is now (soft light, the glow over the horizon first, its height waiting for the
@@ -720,10 +1030,18 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    if(!H||!H->DevStart(TEXT("big_night"),TEXT("rise"),Why)){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
    FVector At;if(H->LiveAt(At))AimAt(At+FVector(0,160,0));
    After(14,[Shot]{Shot(TEXT("rise-caliche-glow"));});
-   After(31,[Shot]{Shot(TEXT("rise-caliche-climax"));});
-   After(34,[this,Haps]{FVector At2;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At2))AimAt(At2+FVector(0,450,0));});
-   After(35,[Shot]{Shot(TEXT("rise-caliche-high"));});
-   After(54,[this,Haps,Report,Left,Held]{FS47Happenings* Hr=Haps();Tell(Left({TEXT("seen")})&&Hr&&Hr->BigHeldFor()<2,Report(TEXT("rise from Caliche"))+Held(),6);});
+   const TSharedRef<bool> bHigh=MakeShared<bool>(false);
+   WaitFor([Haps]{FS47Happenings* Hw=Haps();return !Hw||!Hw->BigLive()||Hw->BigCameUp();},48,[this,Haps,Shot,bHigh]
+   {
+    After(3,[Shot]{Shot(TEXT("rise-caliche-climax"));});
+    After(6,[this,Haps]{FVector At2;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At2))AimAt(At2+FVector(0,450,0));});
+    After(7,[Shot,bHigh]{Shot(TEXT("rise-caliche-high"));*bHigh=true;});
+   },[this,Haps,Shot,bHigh]{Shot(TEXT("rise-caliche-climax"));FVector At2;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At2))AimAt(At2+FVector(0,450,0));Shot(TEXT("rise-caliche-high"));*bHigh=true;});
+   const auto Done=[this,Haps,Report,Left,Held]{FS47Happenings* Hr=Haps();Tell(Left({TEXT("seen")})&&Hr&&Hr->BigHeldFor()<2,Report(TEXT("rise from Caliche"))+Held(),6);};
+   After(48,[this,Haps,Left,Done,bHigh]
+   {
+    WaitFor([Haps,Left,bHigh]{FS47Happenings* Hw=Haps();return *bHigh&&(!Hw||!Hw->BigLive()||Left({TEXT("seen")}));},25,Done,Done);
+   });
   });
  });
  E.AddFreeform(B,TEXT("Big night: rise from SARO"),TEXT("02:30, the yard, looking at the array; its height waits; at 40 s look its way: it comes up then"),[this,Haps,Shot,Report,Left,ArrayMiddle,Held]
@@ -736,10 +1054,92 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    AimAt(ArrayMiddle());
    After(38,[this,Haps,Shot]{Shot(TEXT("rise-saro-waiting"));FS47Happenings* Hw=Haps();UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 big night from SARO: at 38 s, waited %.1f s, came up %d"),Hw?Hw->BigHeldFor():0.,Hw&&Hw->BigCameUp()?1:0);});
    After(40,[this,Haps]{FVector At;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At))AimAt(At+FVector(0,160,0));});
-   After(46,[Shot]{Shot(TEXT("rise-saro-climax"));});
-   After(75,[this,Haps,Report,Left,Held]{FS47Happenings* Hr=Haps();const double W=Hr?Hr->BigHeldFor():0;Tell(Left({TEXT("array"),TEXT("seen")})&&W>8&&W<20,Report(TEXT("rise from SARO"))+Held(),6);});
+   const TSharedRef<bool> bShot=MakeShared<bool>(false);
+   WaitFor([Haps]{FS47Happenings* Hw=Haps();return !Hw||!Hw->BigLive()||Hw->BigCameUp();},58,[this,Shot,bShot]
+   {
+    After(3,[Shot,bShot]{Shot(TEXT("rise-saro-climax"));*bShot=true;});
+   },[Shot,bShot]{Shot(TEXT("rise-saro-climax"));*bShot=true;});
+   const auto Done=[this,Haps,Report,Left,Held]{FS47Happenings* Hr=Haps();const double W=Hr?Hr->BigHeldFor():0;Tell(Left({TEXT("array"),TEXT("seen")})&&W>8&&W<20,Report(TEXT("rise from SARO"))+Held(),6);};
+   After(48,[this,Haps,Left,Done,bShot]
+   {
+    WaitFor([Haps,Left,bShot]{FS47Happenings* Hw=Haps();return *bShot&&(!Hw||!Hw->BigLive()||Left({TEXT("array"),TEXT("seen")}));},25,Done,Done);
+   });
   });
  });
+ // BIGNIGHT-CONTOUR-20261204 (s47.bignight.Contour, RANKING N-08): the formation low over a known outline 1 to 2 km off, from the yard at
+ // SARO and from the Alderete farm's yard (toward the mesa). The switch is put to 2 (every round) for the run, so any game shows it, and
+ // back after 80 s (or when it fails). The view is put on the place's glow (the yard) or the mesa (the farm) before its height would
+ // come; on the formation once it shows (the gaze counts it), then on the shape. Pictures in a sweep: bignight-contour-<yard|farm>-hold,
+ // -withdraw and -climax; the log has "S47: big night: formation over mesa 1.6 km, gaze seen 5.0s, held 5.1s: withdraws toward ...".
+ for(int32 Where=0;Where<2;++Where)
+ {
+  E.AddFreeform(B,Where==0?TEXT("Big night contour: from the yard at SARO (s47.bignight.Contour)"):TEXT("Big night contour: from the farm yard, toward the mesa (s47.bignight.Contour)"),
+   TEXT("02:30; the rise with the contour on this round (the switch at 2 for the run): the formation low over an outline 1 to 2 km off, looked at until it withdraws, then the shape out at its place"),[this,Haps,Shot,Report,Left,Where]
+  {
+   // One value kept for all runs (the player's own, taken by the first run while none is kept); each run restores it once, and only
+   // the latest run does (an earlier run's end or failure never puts it back in the middle of a later one, and none leaves it at 2).
+   static int32 KeptContour=-1,ContourRun=0;
+   IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.bignight.Contour"));
+   if(Cv&&KeptContour<0)KeptContour=Cv->GetInt();
+   if(Cv)Cv->Set(2,ECVF_SetByConsole);
+   const int32 Run=++ContourRun;
+   const TSharedRef<bool> bRestored=MakeShared<bool>(false);
+   const auto Restore=[Cv,Run,bRestored]
+   {
+    if(*bRestored)return;
+    *bRestored=true;
+    if(Run!=ContourRun||!Cv||KeptContour<0)return;
+    Cv->Set(KeptContour,ECVF_SetByConsole);KeptContour=-1;
+   };
+   FStage Stage;Stage.From=2.5;Stage.To=4.5;Stage.Area=TEXT("saro");Stage.Yaw=UE_DOUBLE_PI;
+   if(Where==0)Stage.Where=[]{return S47HapDev::Yard();};
+   else Stage.Where=[]{const FVector P=S47OpenLand::FromRoad(TEXT("saro"),S47FarmAnchors::FarmSeatX,S47FarmAnchors::FarmSeatZ);return FVector2D(P.X,P.Z);};
+   Go(Stage,[this,Haps,Shot,Report,Left,Where,Restore]
+   {
+    FS47Happenings* H=Haps();FString Why;
+    if(!H||!H->DevStart(TEXT("big_night"),TEXT("rise"),Why)){Restore();Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+    const FString Tag=Where==0?TEXT("yard"):TEXT("farm");
+    const auto Face=[this,Haps,Where]
+    {
+     if(Where==1&&M->Player){const FVector P=S47OpenLand::FromRoad(TEXT("saro"),S47FarmAnchors::MesaX,S47FarmAnchors::MesaZ);AimAt(FVector(P.X,M->Player->FloorY+60.,P.Z));return;}
+     FVector At;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At))AimAt(At+FVector(0,160,0));
+    };
+    After(1,Face);After(20,Face);
+    const auto OnIt=[this,Haps]{FVector At;FS47Happenings* Ha=Haps();if(Ha&&Ha->BigContourAt(At))AimAt(At);};
+    const TSharedRef<bool> bClimax=MakeShared<bool>(false),bEnded=MakeShared<bool>(false);
+    WaitFor([Haps]{FVector At;FS47Happenings* Hw=Haps();return Hw&&Hw->BigContourAt(At);},30,[this,Haps,Shot,Tag,Restore,OnIt,bClimax,bEnded]
+    {
+     OnIt();After(.5,OnIt);After(2,OnIt);
+     After(3.5,[Haps,Shot,Tag]{Shot(TEXT("contour-")+Tag+TEXT("-hold"));FS47Happenings* Ha=Haps();UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 big night contour from the %s, holding: %s"),*Tag,Ha?*Ha->BigContourState():TEXT("Freeform only"));});
+     After(7,[Shot,Tag]{Shot(TEXT("contour-")+Tag+TEXT("-withdraw"));});
+     WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigCameUp();},38,[this,Haps,Shot,Tag,bClimax,bEnded]
+     {
+      FVector At;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At))AimAt(At+FVector(0,250,0));
+      After(3,[Shot,Tag,bClimax,bEnded]{if(!*bEnded)Shot(TEXT("contour-")+Tag+TEXT("-climax"));*bClimax=true;});
+     },[this,Restore,bClimax,bEnded]{*bClimax=true;if(!*bEnded){*bEnded=true;Restore();Tell(false,TEXT("its height never came"));}});
+    },[this,Haps,Restore,bClimax,bEnded]{*bClimax=true;if(!*bEnded){*bEnded=true;Restore();FS47Happenings* Hn=Haps();Tell(false,TEXT("no formation over an outline: ")+(Hn?Hn->BigContourState():FString()));}});
+    const auto Done=[this,Haps,Report,Left,Tag,Restore,bEnded]
+    {
+     if(*bEnded)return;
+     *bEnded=true;
+     Restore();
+     FS47Happenings* Hr=Haps();const FString St=Hr?Hr->BigContourState():FString();
+     UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 big night contour from the %s: %s"),*Tag,*St);
+     Tell(Left({TEXT("seen|felt")})&&St.Contains(TEXT(", gaze seen ")),Report(TEXT("contour from the ")+Tag)+TEXT("; ")+St,8);
+    };
+    After(48,[this,Haps,Left,Done,bClimax,bEnded]
+    {
+     WaitFor([Haps,Left,bClimax,bEnded]
+     {
+      if(*bEnded)return true;
+      FS47Happenings* Hw=Haps();
+      const FString St=Hw?Hw->BigContourState():FString();
+      return *bClimax&&(!Hw||!Hw->BigLive()||(Left({TEXT("seen|felt")})&&St.Contains(TEXT(", gaze seen "))));
+     },22,Done,Done);
+    });
+   });
+  });
+ }
  E.AddFreeform(B,TEXT("Big night: rise while driving"),TEXT("02:30, at the wheel north-bound, never looking: the lamps blink, the radio breaks up, and its height comes at the latest"),[this,Road,Haps,Shot,Report,Left,Held]
  {
   Road(2.5,4.5,true,[this,Haps,Shot,Report,Left,Held]
@@ -748,14 +1148,25 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    if(!H||!H->DevStart(TEXT("big_night"),TEXT("rise"),Why)){if(M->World)M->World->TestInput=nullptr;Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
    After(2,[Shot]{Shot(TEXT("rise-drive-blink"));});
    After(16,[Shot]{Shot(TEXT("rise-drive-glow"));});
-   WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigCameUp();},80,[this,Shot]{After(3,[Shot]{Shot(TEXT("rise-drive-climax"));});},[this]{Tell(false,TEXT("its height never came"));});
-   After(98,[this,Haps,Report,Left,Held]{if(M->World)M->World->TestInput=nullptr;FS47Happenings* Hr=Haps();Tell(Left({TEXT("seen|felt")})&&Hr&&(Hr->BigHas(TEXT("seen"))||Hr->BigHeldFor()>=39),Report(TEXT("rise while driving"))+Held(),6);});
+   const TSharedRef<bool> bShot=MakeShared<bool>(false),bEnded=MakeShared<bool>(false);
+   WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigCameUp();},80,[this,Shot,bShot,bEnded]
+   {
+    After(3,[Shot,bShot,bEnded]{if(!*bEnded)Shot(TEXT("rise-drive-climax"));*bShot=true;});
+   },[this,bShot,bEnded]{*bShot=true;*bEnded=true;if(M->World)M->World->TestInput=nullptr;Tell(false,TEXT("its height never came"));});
+   const auto Done=[this,Haps,Report,Left,Held,bEnded]{if(*bEnded)return;*bEnded=true;if(M->World)M->World->TestInput=nullptr;FS47Happenings* Hr=Haps();Tell(Left({TEXT("seen|felt")})&&Hr&&(Hr->BigHas(TEXT("seen"))||Hr->BigHeldFor()>=39),Report(TEXT("rise while driving"))+Held(),6);};
+   After(48,[this,Haps,Left,Done,bShot,bEnded]
+   {
+    WaitFor([Haps,Left,bShot,bEnded]{FS47Happenings* Hw=Haps();return *bEnded||(*bShot&&(!Hw||!Hw->BigLive()||(Left({TEXT("seen|felt")})&&(Hw->BigHas(TEXT("seen"))||Hw->BigHeldFor()>=39))));},50,Done,Done);
+   });
   });
  });
  E.AddFreeform(B,TEXT("Slept through: the morning after at SARO, the walkie"),TEXT("as if slept through tonight; 09:00 the next day in the control room: the array found turned, a hail, answered"),[this,Haps,Shot,Report]
  {
   FS47Happenings* H=Haps();FString Why;
   if(!H||!H->DevBigSlept(FString(),Why)){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+  // BIGNIGHT-HAIL-20261125: the walkie on the player before the jump to the morning. Given only after Go (DevBigMorning), the first
+  // frame at 09:00 already found no set and read Dale's slip by the phone (the game's right answer without a walkie), so no hail came.
+  if(M->FieldRadio.IsValid()&&!M->FieldRadio->Owned())M->FieldRadio->TestOwn();
   FStage Stage;Stage.From=9;Stage.To=12;Stage.Area=TEXT("saro");Stage.Where=[]{return S47HapDev::ControlRoom();};Stage.Yaw=UE_DOUBLE_PI;
   Go(Stage,[this,Haps,Shot,Report]
   {
@@ -766,14 +1177,27 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
     After(2,[this]{if(M->FieldRadio.IsValid())M->FieldRadio->PressTalk();});
     After(6,[Shot]{Shot(TEXT("morning-walkie-1"));});
     After(13.5,[Shot]{Shot(TEXT("morning-walkie-2"));});
-    After(24,[this,Haps,Report]{FS47Happenings* Hr=Haps();Tell(Hr&&Hr->BigHas(TEXT("dale"))&&Hr->BigHas(TEXT("array")),Report(TEXT("the morning after")),6);});
+    const auto Done=[this,Haps,Report]{FS47Happenings* Hr=Haps();Tell(Hr&&Hr->BigHas(TEXT("dale"))&&Hr->BigHas(TEXT("array")),Report(TEXT("the morning after")),6);};
+    After(16,[this,Haps,Done]
+    {
+     WaitFor([Haps]{FS47Happenings* Hw=Haps();return !Hw||(Hw->BigHas(TEXT("dale"))&&Hw->BigHas(TEXT("array")));},16,Done,Done);
+    });
    },[this,Report]{Tell(false,TEXT("no hail came on the walkie: ")+Report(TEXT("the morning after")));});
   });
  });
- E.AddFreeform(B,TEXT("The morning after: the array from the yard"),TEXT("the yard by day; every dish on remote where it went in the night"),[this,Shot,Report,Left,ArrayMiddle]
+ E.AddFreeform(B,TEXT("The morning after: the array from the yard"),TEXT("the yard by day; every dish on remote where it went in the night"),[this,Haps,Shot,Report,Left,ArrayMiddle]
  {
   FStage Stage;Stage.From=9;Stage.To=17;Stage.Area=TEXT("saro");Stage.Where=[]{return S47HapDev::Yard();};Stage.Yaw=UE_DOUBLE_PI;
-  Go(Stage,[this,Shot,Report,Left,ArrayMiddle]{AimAt(ArrayMiddle());After(2,[Shot]{Shot(TEXT("morning-array"));});After(3,[this,Report,Left]{Tell(Left({TEXT("array"),TEXT("turned")}),Report(TEXT("the array by day")),6);});});
+  Go(Stage,[this,Haps,Shot,Report,Left,ArrayMiddle]
+  {
+   AimAt(ArrayMiddle());
+   After(2,[Shot]{Shot(TEXT("morning-array"));});
+   const auto Done=[this,Report,Left]{Tell(Left({TEXT("array"),TEXT("turned")}),Report(TEXT("the array by day")),6);};
+   After(3,[this,Haps,Left,Done]
+   {
+    WaitFor([Haps,Left]{FS47Happenings* Hw=Haps();return !Hw||Left({TEXT("array"),TEXT("turned")});},10,Done,Done);
+   });
+  });
  });
  E.AddFreeform(B,TEXT("The evening after: the CB"),TEXT("20:30, in the truck on the highway (the CB is under its dash); somebody who was out on the road that night"),[this,Haps,Report,Road]
  {
@@ -790,6 +1214,27 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigHas(TEXT("radio"));},55,[this,Report]{Tell(true,Report(TEXT("on 1420")),6);},[this,Report]{Tell(false,TEXT("the program never gave the caller a turn: ")+Report(TEXT("on 1420")));});
   });
  });
+ // IMPACT-SITE-20261117 (Tom: «the impact site must be fancier, something epic»): the fall's mark by night at three ages, from a
+ // little way off, looking at it: the night it came down (coals, the smoke column, arcs), the next evening (wisps only), three days on.
+ for(const double Hours:{.5,20.,72.})
+ {
+  E.AddFreeform(B,FString::Printf(TEXT("Impact site by night: %s"),Hours<1?TEXT("fresh"):Hours<30?TEXT("the next evening"):TEXT("three days on")),
+   Hours<1?TEXT("23:30, 14 m off the fall's mark half an hour after it came down: rim, scorch, glass, coals, smoke with the wind, arcs and their crackle")
+   :Hours<30?TEXT("the same mark twenty hours old: thin wisps, the coals out, the glass still bright in the lamp"):TEXT("the same mark three days old: the scar, the rim and the marks only"),[this,Haps,Shot,Hours]
+  {
+   FS47Happenings* H=Haps();FString Why;
+   if(!H||!H->DevBigSlept(TEXT("fall"),Why)){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+   FStage Stage;Stage.From=23.5;Stage.To=4.5;Stage.Area=TEXT("road");Stage.Yaw=0;Stage.Pitch=-.2;
+   Stage.Where=[Haps]{FVector At;FS47Happenings* Hs=Haps();if(Hs&&Hs->SiteHere(TEXT("bigmark"),At))return FVector2D(At.X+5,At.Z-13);return FVector2D(8000,0);};
+   Go(Stage,[this,Haps,Shot,Hours]
+   {
+    FS47Happenings* Hn=Haps();FVector At;
+    if(!Hn||!Hn->SiteHere(TEXT("bigmark"),At)){Tell(false,TEXT("the mark is not in this area"));return;}
+    Hn->DevMarkAge(Hours);AimAt(At);
+    After(6,[this,Haps,Shot,Hours]{FS47Happenings* Hu=Haps();Shot(FString::Printf(TEXT("impact-%dh"),int32(Hours)));Tell(Hu!=nullptr,Hu?Hu->DevImpact():FString(TEXT("Freeform only")),8);});
+   });
+  });
+ }
  for(const TCHAR* Shape:{TEXT("column"),TEXT("fall"),TEXT("rise")})
  {
   const FString V=Shape;

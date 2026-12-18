@@ -1,0 +1,197 @@
+[
+ {
+  "name": "M_CalicheLift_PumpIsland",
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_PumpIsland_BC.png",
+   "normal": "T_CalicheLift_PumpIsland_N_DX.png",
+   "roughness": "T_CalicheLift_PumpIsland_R.png",
+   "metallic": "T_CalicheLift_PumpIsland_M.png"
+  }
+ },
+ {
+  "name": "M_CalicheLift_Dispenser",
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_Dispenser_BC.png",
+   "normal": "T_CalicheLift_Dispenser_N_DX.png",
+   "roughness": "T_CalicheLift_Dispenser_R.png",
+   "metallic": "T_CalicheLift_Dispenser_M.png"
+  }
+ },
+ {
+  "name": "M_CalicheLift_DispenserUnleaded",
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_Dispenser_Unleaded_BC.png",
+   "normal": "T_CalicheLift_Dispenser_N_DX.png",
+   "roughness": "T_CalicheLift_Dispenser_R.png",
+   "metallic": "T_CalicheLift_Dispenser_M.png"
+  }
+ },
+ {
+  "name": "M_CalicheLift_DispenserDiesel",
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_Dispenser_Diesel_BC.png",
+   "normal": "T_CalicheLift_Dispenser_N_DX.png",
+   "roughness": "T_CalicheLift_Dispenser_R.png",
+   "metallic": "T_CalicheLift_Dispenser_M.png"
+  }
+ },
+ {
+  "name": "M_CalicheLift_PumpLit",
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.3,
+  "specular": 0.5,
+  "emission": [
+   0.96,
+   0.93,
+   0.86,
+   1
+  ],
+  "emission_strength": 1.6,
+  "textures": {
+   "base_color": "T_CalicheLift_Dispenser_BC.png"
+  },
+  "note": "Lysskiltet i kronen. Gloden er BC ganget med EmissiveFactor (som M_CoolerLit i cooler_wall); 1,6 er kildens M_PumpLit."
+ },
+ {
+  "name": "M_CalicheLift_PumpLitUnleaded",
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.3,
+  "specular": 0.5,
+  "emission": [
+   0.96,
+   0.93,
+   0.86,
+   1
+  ],
+  "emission_strength": 1.6,
+  "textures": {
+   "base_color": "T_CalicheLift_Dispenser_Unleaded_BC.png"
+  },
+  "note": "Lysskiltet i kronen. Gloden er BC ganget med EmissiveFactor (som M_CoolerLit i cooler_wall); 1,6 er kildens M_PumpLit."
+ },
+ {
+  "name": "M_CalicheLift_PumpLitDiesel",
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.3,
+  "specular": 0.5,
+  "emission": [
+   0.96,
+   0.93,
+   0.86,
+   1
+  ],
+  "emission_strength": 1.6,
+  "textures": {
+   "base_color": "T_CalicheLift_Dispenser_Diesel_BC.png"
+  },
+  "note": "Lysskiltet i kronen. Gloden er BC ganget med EmissiveFactor (som M_CoolerLit i cooler_wall); 1,6 er kildens M_PumpLit."
+ },
+ {
+  "name": "M_CalicheLift_PumpHose",
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_PumpHose_BC.png",
+   "normal": "T_CalicheLift_PumpHose_N_DX.png",
+   "roughness": "T_CalicheLift_PumpHose_R.png",
+   "metallic": "T_CalicheLift_PumpHose_M.png"
+  }
+ },
+ {
+  "name": "M_CalicheLift_IslandKit",
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "specular": 0.5,
+  "normal_strength": 1.0,
+  "normal_convention": "DirectX",
+  "two_sided": false,
+  "textures": {
+   "base_color": "T_CalicheLift_IslandKit_BC.png",
+   "normal": "T_CalicheLift_IslandKit_N_DX.png",
+   "roughness": "T_CalicheLift_IslandKit_R.png",
+   "metallic": "T_CalicheLift_IslandKit_M.png"
+  }
+ }
+]

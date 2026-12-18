@@ -31,7 +31,7 @@ public:
 	/** The level the gear follows now, smoothed (0 to 1): the strongest of what its pieces feel. */
 	double Level() const { return K; }
 	/** What a clock shows: the real time, or for a moment a jumped one (the watch on the HUD, the truck's dash). */
-	FString ClockSays(const FString& Real) const;
+	FString ClockSays(const FString& Real, bool bWatch = true) const; // bWatch false: the truck dash, its own clock, not the slow watch (N-87)
 	/** A line from the walkie with words lost to the noise, as much as the walkie hears (none below "nearer"). */
 	FString Broken(const FString& Line, int32 Seed) const;
 	/** For the night's log: what the player could have noticed, each counted once a spell. */
@@ -58,12 +58,16 @@ public:
 	static double CoughEvery(double Level);
 	static double DriftEvery(double Level);
 	static double ClockJumpEvery(double Level);
+	/** N-71 (s47.body.SelfSource): how far the player's own hop moves this reading of a clock: 1, or 2 when 1 would show :47. */
+	static int32 SelfHopMinutes(const FString& Real);
 	/** How many minutes a clock jumps at this level (a few, up to forty). */
 	static int32 JumpMinutes(double Level, float Roll);
 	/** The share of a walkie line's words lost. */
 	static double WordLoss(double Level);
 	/** "HH:MM" moved by some minutes, the day wrapped; anything else back as it was. */
 	static FString ShiftClock(const FString& Real, int32 Minutes);
+	/** N-87 (s47.body.WatchSlow): the watch Slow minutes behind, one more when that would show :47; Slow 0 is the real clock. */
+	static FString SlowShown(const FString& Real, int32 Slow);
 
 	// ---------- the ordinary causes (tested) ----------
 	/** A loose contact: how much the lamp flickers for a contact this bad, at this pace on foot (m/s). Walking shakes it. */
@@ -87,6 +91,7 @@ private:
 	int32 LampCutsSeen = -1, RadioDropsSeen = -1;
 	double SinceCut = 1e9, FeetSpeed = 0, LampOrdinary = 0;
 	FVector LastFeet = FVector::ZeroVector;
+	bool bSelfHop = false; // N-71: the jump showing is the player's own hop (SelfHopMinutes per reading)
 	bool bScramble = false, bTouched = false, bLog = false, bLogChecked = false;
 	void Apply(double Dt);
 	void Release();

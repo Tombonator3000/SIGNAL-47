@@ -1,4 +1,6 @@
 #include "S47Convent.h"
+#include "S47ConventPart.h"
+#include "S47TownLevel.h"
 #include "S47Audio.h"
 #include "S47CalicheAccess.h"
 #include "S47FreeformTerrain.h"
@@ -19,6 +21,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
@@ -50,6 +53,7 @@ namespace
 		FVector Root = FVector::ZeroVector, Origin = FVector::ZeroVector;
 		bool bBuilt = false, bOpen = false;
 		double K = 0, Last = -1, SeatIn = 0, Age = 0;
+		double BackDepthM = 0;
 		bool bGroundSaid = false;
 		int32 Applied = -1, Up = 0;
 		TArray<FLandPiece> Land;
@@ -148,6 +152,21 @@ namespace
 		FS47Rect R; R.MinX = Root.X + FMath::Min(X0, X1); R.MaxX = Root.X + FMath::Max(X0, X1); R.MinZ = Root.Z + FMath::Min(Z0, Z1); R.MaxZ = Root.Z + FMath::Max(Z0, Z1); R.Id = Id;
 		return R;
 	}
+	FName BoxKey(const FBoxPart& B) { return FS47TownLevel::RemodelKey(TEXT("convent.box"), B.Id); }
+
+	const FBoxPart* FixedBox(const AS47ConventPart* Part)
+	{
+		return Plan().Boxes.FindByPredicate([Part](const FBoxPart& B) { return !B.bLand && Part->ActorHasTag(BoxKey(B)); });
+	}
+
+	UMaterialInstanceDynamic* BoxFinish(UStaticMeshComponent* C, UMaterialInterface* Plain, const FLinearColor& Color)
+	{
+		auto* Mid = UMaterialInstanceDynamic::Create(Plain, C);
+		Mid->SetVectorParameterValue(TEXT("Color"), Color);
+		Mid->SetScalarParameterValue(TEXT("Roughness"), .95f);
+		return Mid;
+	}
+
 	void Prim(UStaticMeshComponent* C, bool bShadow)
 	{
 		C->SetMobility(EComponentMobility::Movable);
@@ -157,12 +176,43 @@ namespace
 		C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	}
 	double LandY(const FVector& Origin, double WorldX, double WorldZ) { return Origin.Y + S47RoadTerrain::SurfaceY(WorldX - Origin.X, WorldZ - Origin.Z); }
+	// Optional scene marker on sacArch's permanent Placement, never the transient mesh.
+	// Only jamb depth changes. Leave both wall edges, threshold, path and floor intact.
+	double BackMount(const UStaticMeshComponent* Arch, const FVector& Hinge)
+	{
+		const auto* Owner = Arch ? Cast<AS47ConventPart>(Arch->GetOwner()) : nullptr;
+		if (!IsValid(Owner)) return 0.;
+		const auto Marks = Owner->GetComponentsByTag(USceneComponent::StaticClass(), TEXT("S47Hinge.ChurchBack"));
+		if (Marks.IsEmpty()) return 0.;
+		const auto* M = Marks.Num() == 1 ? Cast<USceneComponent>(Marks[0]) : nullptr;
+		if (IsValid(M) && M->GetClass() == USceneComponent::StaticClass() && M->IsRegistered()
+			&& M->GetOwner() == Owner && M->GetAttachParent() == Owner->GetRootComponent()
+			&& !M->IsUsingAbsoluteLocation() && !M->IsUsingAbsoluteRotation() && !M->IsUsingAbsoluteScale()
+#if WITH_EDITORONLY_DATA
+			&& !M->IsEditorOnly()
+#endif
+			&& Owner->StaticMeshComponent.Get() == Arch && Owner->ActorHasTag(TEXT("S47TownPart.convent.sacArch"))
+			&& !Owner->GetAttachParentActor() && !M->GetComponentTransform().ContainsNaN()
+			&& M->GetRelativeTransform().GetRotation().Equals(FQuat::Identity, .00001)
+			&& M->GetComponentScale().Equals(FVector::OneVector, .00001))
+		{
+			const FVector Delta = M->GetComponentLocation() - S47Three::ToUE(Hinge);
+			const double Cm = FMath::RoundToDouble(Delta.X);
+			if (Cm >= 0. && Cm <= 5. && Delta.Equals(FVector(Cm, 0, 0), .001))
+			{
+				UE_LOG(LogS47Convent, Display, TEXT("S47 church back marker depth_cm=%.0f"), Cm);
+				return Cm * .01;
+			}
+		}
+		UE_LOG(LogS47Convent, Warning, TEXT("S47 church: invalid rear hinge marker, using original jamb"));
+		return 0.;
+	}
 	void PoseLeaf()
 	{
 		UStaticMeshComponent* C = S.Leaf.Get(); if (!C) return;
 		const FPlan& P = Plan();
 		// hung on the north jamb, its outside to the east; it swings in to the west
-		C->SetWorldLocation(S47Three::ToUE(S.Root + FVector(P.Back.X, 0, P.Back.Y - P.DoorWidth * .5)));
+		C->SetWorldLocation(S47Three::ToUE(S.Root + FVector(P.Back.X + S.BackDepthM, 0, P.Back.Y - P.DoorWidth * .5)));
 		C->SetWorldRotation(FRotator(0, 180.0 + 95.0 * FMath::Clamp(S.K, 0.0, 1.0), 0));
 	}
 	void ApplyWalk(US47Main* M)
@@ -217,6 +267,207 @@ namespace
 		if (bQuiet) { S.K = bOpen ? 1 : 0; PoseLeaf(); }
 		ApplyWalk(S.Main.Get());
 	}
+
+	// Shared with the ordinary load path. Restoring the whole town in a probe can
+	// call AS47Props::UseDoor and request a save for an unrelated door.
+	void RestoreBack(const TSharedPtr<FJsonObject>& Doors)
+	{
+		SetBackOpen(S47J::Bool(Doors, TEXT("churchBack"), false), true);
+	}
+
+	bool AuditAccess(US47Main* M, TArray<FString>& Lines)
+	{
+		AS47Web* W = M->Web.Get(); // isolated AccessAudit, already in diner
+		UWorld* World = W->GetWorld();
+		if (!World || !M->Player || !M->Inter || W->Area() != TEXT("diner")) return false;
+		const bool Disabled = FParse::Param(FCommandLine::Get(), TEXT("S47NoConvent"));
+		const bool ExpectMissing = FParse::Param(FCommandLine::Get(), TEXT("S47ExpectConventMissing"));
+		const FPlan& P = Plan();
+		if (ExpectMissing)
+		{
+			// This probe hides the whole pack, independently of the explicit legacy switch.
+			TSet<FName> Models, Missing;
+			for (const FPiece& Q : P.Pieces)
+			{
+				const FString Path = P.AssetOf(Q);
+				const FName Key(*Path);
+				Models.Add(Key);
+				if (!S47PropCatalogue::Here(Path)) Missing.Add(Key);
+			}
+			const bool Absent = FParse::Param(FCommandLine::Get(), TEXT("S47ConventBoxAudit"))
+				&& !Disabled && P.bRead && P.MeshRoot == TEXT("/Game/Licensed/CosmosConvent/Convent/Meshes")
+				&& P.Pieces.Num() == 125 && Models.Num() == 28 && Missing.Num() == Models.Num() && !Present();
+			Lines.Add(FString::Printf(TEXT("%s convent missing unique=%d"), Absent ? TEXT("PASS") : TEXT("FAIL"), Missing.Num()));
+			if (!Absent) return false;
+		}
+		const bool Off = Disabled || ExpectMissing;
+		FCollisionResponseContainer Sight(ECR_Ignore);
+		Sight.SetResponse(ECC_Visibility, ECR_Block);
+		auto Live = [&](UStaticMeshComponent* C, const FCollisionResponseContainer& Channels)
+		{
+			return IsValid(C) && C->GetWorld() == World && C->IsRegistered() && C->IsVisible() && !C->bHiddenInGame
+				&& IsValid(C->GetOwner()) && !C->GetOwner()->IsHidden() && C->GetOwner()->GetActorEnableCollision()
+				&& C->GetStaticMesh() && C->GetCollisionEnabled() == ECollisionEnabled::QueryOnly
+				&& C->GetCollisionResponseToChannels() == Channels;
+		};
+		int32 Slots = 0, Bound = 0, BoxSlots = 0, BoxBound = 0;
+		TSet<FName> BoxIds;
+		TSet<FString> Seen;
+		for (TActorIterator<AS47ConventPart> It(World); It; ++It)
+		{
+			const auto* Box = FixedBox(*It);
+			if (Box)
+			{
+				if (BoxIds.Contains(BoxKey(*Box))) return false;
+				BoxIds.Add(BoxKey(*Box));
+				++BoxSlots;
+			}
+			else ++Slots;
+			auto* C = It->StaticMeshComponent.Get();
+			if (Off)
+			{
+				if (C || It->FindComponentByClass<UStaticMeshComponent>() || !It->IsHidden() || It->GetActorEnableCollision()) return false;
+				continue;
+			}
+			if (!Live(C, Sight) || C->GetOwner() != *It) return false;
+			const auto* N = W->Node(W->NodeOf(C));
+			if (Box)
+			{
+				if (!N || N->Comp.Get() != C || N->Name != TEXT("caliche-convent:box:") + Box->Id
+					|| C->GetStaticMesh()->GetPathName() != TEXT("/Engine/BasicShapes/Cube.Cube")
+					|| bool(C->CastShadow) != It->bCastShadow || !C->GetMaterial(0)) return false;
+				if (It->Materials.Num() && !It->Materials[0].IsNull())
+				{
+					if (C->GetMaterial(0) != It->Materials[0].Get()) return false;
+				}
+				else
+				{
+					const auto* Mid = Cast<UMaterialInstanceDynamic>(C->GetMaterial(0));
+					FLinearColor Color; float Roughness = 0;
+					if (!Mid || Mid->GetOuter() != C || !Mid->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Color")), Color)
+						|| !Color.Equals(It->BoxColor, 1.e-5f) || !Mid->GetScalarParameterValue(FMaterialParameterInfo(TEXT("Roughness")), Roughness)
+						|| !FMath::IsNearlyEqual(Roughness, .95f)) return false;
+				}
+				Seen.Add(N->Name);
+				++BoxBound;
+				continue;
+			}
+			const FPiece* Piece = P.Pieces.FindByPredicate([&](const FPiece& Q)
+			{
+				return !Q.bLand && It->ActorHasTag(FS47TownLevel::RemodelKey(TEXT("convent"), Q.Id));
+			});
+			if (!Piece || Seen.Contains(TEXT("caliche-convent:") + Piece->Id) || !N || N->Comp.Get() != C || N->Name != TEXT("caliche-convent:") + Piece->Id
+				|| C->GetStaticMesh()->GetPathName() != P.AssetOf(*Piece)) return false;
+			Seen.Add(N->Name);
+			++Bound;
+		}
+		bool Ok = Slots == 105 && Bound == (Off ? 0 : 105) && Present() == !Off && Standing() == !Off;
+		Ok &= (Off ? S47CalicheAccess::OldChurchParts() > 0 : S47CalicheAccess::OldChurchParts() == 0);
+		Lines.Add(FString::Printf(TEXT("%s convent bindings slots=%d active=%d"), Ok ? TEXT("PASS") : TEXT("FAIL"), Slots, Bound));
+		if (BoxSlots || FParse::Param(FCommandLine::Get(), TEXT("S47ConventBoxAudit")))
+		{
+			const bool BoxesOk = BoxSlots == 33 && BoxBound == (Off ? 0 : 33);
+			Lines.Add(FString::Printf(TEXT("%s convent boxes slots=%d active=%d"), BoxesOk ? TEXT("PASS") : TEXT("FAIL"), BoxSlots, BoxBound));
+			Ok &= BoxesOk;
+		}
+		int32 Nodes = 0;
+		for (int32 I = 0; I < W->PartCount(); ++I)
+			if (const auto* N = W->Node(I); N && N->Name.StartsWith(TEXT("caliche-convent:")))
+			{
+				if (Off) return false;
+				if (Seen.Contains(N->Name)) ++Nodes;
+			}
+		if (Off) return Ok && !M->Inter->Get(BackUse) && !S.Leaf.IsValid();
+		if (Nodes != Bound + BoxBound) return false;
+
+		auto* Leaf = S.Leaf.Get();
+		auto* Use = M->Inter->Get(BackUse);
+		Sight.SetResponse(ECC_GameTraceChannel1, ECR_Block);
+		if (!Ok || S.Main.Get() != M || !Live(Leaf, Sight) || Leaf->GetOwner() != W || W->UsableAt(Leaf) != BackUse
+			|| !Use || !Use->Use || !Use->Label || Use->Object.W != W || Use->Object.I != W->NodeOf(Leaf)
+			|| Leaf->GetStaticMesh()->GetPathName() != TEXT("/Game/CalicheAccess/SM_Access_Church_Door.SM_Access_Church_Door")) return false;
+		const FVector Mid = S.Root + FVector(P.Back.X + S.BackDepthM, 0, P.Back.Y);
+		const FVector Hinge = S47Three::ToUE(Mid - FVector(0, 0, P.DoorWidth * .5));
+		const double R = M->Player->Radius;
+		// Check both collision lists against an actual booth component, independently of
+		// the temporary plan that created them. Legacy levels have no booth box actors.
+		const bool bCheckBooth = W->TownLevel && W->TownLevel->HasConventBoxes();
+		FS47Rect Booth;
+		if (bCheckBooth)
+		{
+			const FRectL* Block = P.Blocks.FindByPredicate([](const FRectL& B) { return B.Id == TEXT("confessional"); });
+			const FPiece* Anchor = P.Pieces.FindByPredicate([](const FPiece& Q) { return Q.Id.StartsWith(TEXT("conf")); });
+			if (!Block || !Anchor || Anchor->bLand) return false;
+			const auto* Component = W->TownLevel->PeekPart(FS47TownLevel::RemodelKey(TEXT("convent"), Anchor->Id));
+			if (!IsValid(Component) || !Component->IsRegistered()) return false;
+			const double Shift = S47Three::ToThree(Component->GetComponentLocation()).Z - S.Root.Z - Anchor->At.Z;
+			Booth = WalkRect(S.Root, Block->X0, Block->X1, Block->Z0 + Shift, Block->Z1 + Shift, TEXT("convent:block:confessional"));
+		}
+		TArray<FS47Rect*> Doors;
+		for (const TCHAR* Area : { TEXT("road"), TEXT("diner") })
+		{
+			int32 Count = Doors.Num(), BoothCount = 0;
+			for (FS47Rect& B : W->CollidersMutable(Area))
+			{
+				if (bCheckBooth && B.Id == Booth.Id)
+				{
+					if (++BoothCount != 1 || !B.bEnabled || !FMath::IsNearlyEqual(B.MinX, Booth.MinX, .0001)
+						|| !FMath::IsNearlyEqual(B.MaxX, Booth.MaxX, .0001) || !FMath::IsNearlyEqual(B.MinZ, Booth.MinZ, .0001)
+						|| !FMath::IsNearlyEqual(B.MaxZ, Booth.MaxZ, .0001)) return false;
+					UE_LOG(LogS47Convent, Display, TEXT("S47: church booth collision %s x=%.4f..%.4f z=%.4f..%.4f"),
+						Area, B.MinX, B.MaxX, B.MinZ, B.MaxZ);
+				}
+				if (B.Id == BackRect) Doors.Add(&B);
+				else if (B.bEnabled && Mid.Y >= B.MinY && Mid.Y <= B.MaxY && Mid.Z > B.MinZ - R && Mid.Z < B.MaxZ + R
+					&& B.MinX - R < Mid.X + .55 && B.MaxX + R > Mid.X - .55) return false;
+			}
+			if (Doors.Num() != Count + 1 || (bCheckBooth && BoothCount != 1)) return false;
+		}
+		const FTransform Before = Leaf->GetComponentTransform();
+		const bool Open = S.bOpen, Wanted = bWantOpen, Pending = bWantSet;
+		const bool Road = Doors[0]->bEnabled, Diner = Doors[1]->bEnabled;
+		const double K = S.K;
+		const int32 Applied = S.Applied;
+		// No early return between first change and restoration. Never invoke UseBack.
+		for (bool Target : { false, true, false })
+		{
+			SetBackOpen(Target, true);
+			const auto State = S47J::New();
+			S47CalicheAccess::Save(State);
+			const auto Saved = S47J::Obj(State, TEXT("calicheAccessDoors"));
+			bool Pass = S47J::Bool(Saved, TEXT("churchBack"), !Target) == Target;
+			SetBackOpen(!Target, true);
+			Pass &= BackOpen() != Target;
+			RestoreBack(Saved);
+			Pass &= BackOpen() == Target && Use->Label() == (Target ? TEXT("Close door") : TEXT("Open door"))
+				&& Leaf->GetComponentLocation().Equals(Hinge, .1) && Leaf->GetComponentScale().Equals(Before.GetScale3D(), .001)
+				&& Leaf->GetComponentQuat().Equals(FRotator(0, Target ? 275. : 180., 0).Quaternion(), .0001);
+			for (const FS47Rect* B : Doors)
+				Pass &= B->bEnabled != Target && B->MinY <= Mid.Y && B->MaxY >= Mid.Y
+					&& FMath::Abs(B->MinX - Mid.X + .11) < .001 && FMath::Abs(B->MaxX - Mid.X - .11) < .001
+					&& B->MinZ < Mid.Z - R && B->MaxZ > Mid.Z + R;
+			const FVector Eye = S47Three::ToUE(Mid + FVector(0, 1.4, 0));
+			for (double X : { -55., 55. }) for (auto Channel : { ECC_Visibility, ECC_GameTraceChannel1 })
+			{
+				FHitResult Hit;
+				const FVector Delta(X, 0, 0);
+				const bool Block = World->LineTraceSingleByChannel(Hit, Eye - Delta, Eye + Delta, Channel);
+				if (Target ? Block : (!Block || Hit.bStartPenetrating || Hit.GetComponent() != Leaf))
+				{
+					Lines.Add(FString::Printf(TEXT("FAIL convent back open=%d X=%g channel=%d hit=%s"), int32(Target), X,
+						int32(Channel), *GetNameSafe(Hit.GetComponent())));
+					Pass = false;
+				}
+			}
+			Lines.Add(FString::Printf(TEXT("%s convent back door restore open=%d both directions"), Pass ? TEXT("PASS") : TEXT("FAIL"), int32(Target)));
+			Ok &= Pass;
+		}
+		S.bOpen = Open; S.K = K; S.Applied = Applied; bWantOpen = Wanted; bWantSet = Pending;
+		Doors[0]->bEnabled = Road; Doors[1]->bEnabled = Diner;
+		Leaf->SetWorldTransform(Before);
+		return Ok && BackOpen() == Open && Leaf->GetComponentTransform().Equals(Before, .001)
+			&& Doors[0]->bEnabled == Road && Doors[1]->bEnabled == Diner;
+	}
 	FVector2D BackDoorRoad()
 	{
 		// (the room's root is fixed by the town's assembly: world x 8021, z 2095.5; the road's metres are the world's less 8000)
@@ -239,48 +490,133 @@ namespace
 		S47GroundEdits::Set(PadId, { Pad }, {});
 		S47FreeformTerrain::SitesChanged(M->Web);
 	}
+	// The booth is a rigid assembly against the west wall. Only a common slide north
+	// keeps both the front door and the metre of aisle before the first pew clear.
+	// Inspect the actual level slots before claiming anything or moving the walker block.
+	static bool AlignBooth(const FS47TownLevel& Town, const FVector& Root, FPlan& Local)
+	{
+		auto* Block = Local.Blocks.FindByPredicate([](const FRectL& R) { return R.Id == TEXT("confessional"); });
+		if (!Block || Local.Blocks.FilterByPredicate([](const FRectL& R) { return R.Id == TEXT("confessional"); }).Num() != 1) return false;
+		TSet<FName> Keys;
+		double Slide = 0;
+		auto Match = [&](FName Key, const FVector& At, double Yaw, const FVector& Scale, const FString& Path)
+		{
+			const auto* C = Town.PeekPart(Key);
+			const auto* A = C ? Cast<AS47ConventPart>(C->GetOwner()) : nullptr;
+			if (!IsValid(A) || Keys.Contains(Key) || !A->ActorHasTag(Key) || A->StaticMeshComponent.Get() != C
+				|| !C->IsRegistered() || C->Mobility != EComponentMobility::Movable || !C->GetStaticMesh()
+				|| C->GetStaticMesh()->GetPathName() != Path || C->GetAttachParent() != A->GetRootComponent()
+				|| C->GetComponentTransform().ContainsNaN() || !C->GetRelativeTransform().Equals(FTransform::Identity, 1.e-5)
+				|| !C->GetComponentQuat().Equals(FRotator(0, Yaw, 0).Quaternion(), 1.e-5)
+				|| !C->GetComponentScale().Equals(Scale, 1.e-5)) return false;
+			const FVector Delta = C->GetComponentLocation() - S47Three::ToUE(Root + At);
+			if (!Keys.Num()) Slide = FMath::RoundToDouble(Delta.Y);
+			Keys.Add(Key);
+			return Slide >= -50 && Slide <= 0 && Delta.Equals(FVector(0, Slide, 0), .01);
+		};
+		for (const auto& Q : Local.Pieces)
+			if (Q.Id.StartsWith(TEXT("conf")) && (Q.bLand || !Match(FS47TownLevel::RemodelKey(TEXT("convent"), Q.Id),
+				Q.At, Q.Yaw, Q.Scale, Local.AssetOf(Q)))) return false;
+		if (Keys.Num() != 6) return false;
+		for (const auto& B : Local.Boxes)
+			if (B.Id.StartsWith(TEXT("conf")) && (B.bLand || !Match(BoxKey(B), B.At, 0,
+				FVector(B.Size.X, B.Size.Z, B.Size.Y), TEXT("/Engine/BasicShapes/Cube.Cube")))) return false;
+		if (Keys.Num() != 25) return false;
+		if (Slide != 0)
+		{
+			Block->Z0 += Slide * .01; Block->Z1 += Slide * .01;
+			int32 Pocket = -1;
+			if (!WayOut(Local, true, true, &Pocket) || Pocket != 0 || !WayOut(Local, false, true)
+				|| !WayOut(Local, true, false) || WayOut(Local, false, false)) return false;
+			for (auto& Q : Local.Pieces) if (Q.Id.StartsWith(TEXT("conf"))) Q.At.Z += Slide * .01;
+			for (auto& B : Local.Boxes) if (B.Id.StartsWith(TEXT("conf"))) B.At.Z += Slide * .01;
+		}
+		UE_LOG(LogS47Convent, Display, TEXT("S47: church booth group=25 slide_cm=%.0f block_z=%.3f..%.3f"), Slide, Block->Z0, Block->Z1);
+		return true;
+	}
+
 	void Build(US47Main* M, const FVector& Root, USceneComponent* Parent, int32 ParentNode, UStaticMesh* DoorLeaf)
 	{
 		S = FState();
 		if (!M || !M->Web || !Parent || !Present()) return;
-		const FPlan& P = Plan();
 		AS47Web* W = M->Web;
+		// Before box actors existed the original six soft parts still had valid
+		// individual claims. Retain that exact path on legacy levels only.
+		FPlan Local = Plan();
+		if (W->TownLevel && W->TownLevel->HasConventBoxes() && !AlignBooth(*W->TownLevel.Get(), Root, Local))
+		{
+			// All level parts remain masked. Omit their runtime replacements and
+			// the walk block in both frames, including after a failed WayOut.
+			Local.Pieces.RemoveAll([](const FPiece& Q) { return Q.Id.StartsWith(TEXT("conf")); });
+			Local.Boxes.RemoveAll([](const FBoxPart& B) { return B.Id.StartsWith(TEXT("conf")); });
+			Local.Blocks.RemoveAll([](const FRectL& R) { return R.Id == TEXT("confessional"); });
+			UE_LOG(LogS47Convent, Error, TEXT("S47: invalid church booth group or blocked exit, omitted all 25 parts and walk block"));
+		}
+		const FPlan& P = Local;
 		S.Main = M; S.Root = Root;
 		if (const FS47Obj G = W->Obj(TEXT("world.town.group"))) S.Origin = G.WorldPosition();
 		LevelGround(M, Root);
 		UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 		UMaterialInterface* Plain = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
 		TMap<FString, UStaticMesh*> Meshes;
-		int32 Tris = 0;
+		int32 Tris = 0, Bound = 0, Fixed = 0;
 		for (const FPiece& Q : P.Pieces)
 		{
 			UStaticMesh*& Mesh = Meshes.FindOrAdd(Q.Mesh);
 			if (!Mesh) Mesh = S47PropCatalogue::LoadIfHere(P.AssetOf(Q));
 			if (!Mesh) continue;
-			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, MakeUniqueObjectName(W, UStaticMeshComponent::StaticClass(), FName(*(TEXT("S47Convent_") + Q.Id))));
-			C->SetupAttachment(Parent); C->SetStaticMesh(Mesh); Prim(C, Q.bShadow);
-			C->RegisterComponent();
 			const double WX = Root.X + Q.At.X, WZ = Root.Z + Q.At.Z;
 			const double Y = Q.bLand ? LandY(S.Origin, WX, WZ) + Q.At.Y : Root.Y + Q.At.Y;
-			C->SetWorldLocation(S47Three::ToUE(WX, Y, WZ)); C->SetWorldRotation(FRotator(0, Q.Yaw, 0)); C->SetWorldScale3D(Q.Scale);
+			const FTransform Pose(FRotator(0, Q.Yaw, 0), S47Three::ToUE(WX, Y, WZ), Q.Scale);
+			UStaticMeshComponent* C = nullptr;
+			if (!Q.bLand)
+			{
+				++Fixed;
+				if (W->TownLevel)
+					C = W->TownLevel->Claim(FS47TownLevel::RemodelKey(TEXT("convent"), Q.Id), &Pose, Mesh, FS47TownLevel::EProp::Access);
+			}
+			if (C)
+			{
+				++Bound;
+				if (Q.Id == TEXT("sacArch"))
+					S.BackDepthM = BackMount(C, Root + FVector(P.Back.X, 0, P.Back.Y - P.DoorWidth * .5));
+			}
+			else
+			{
+				C = NewObject<UStaticMeshComponent>(W, MakeUniqueObjectName(W, UStaticMeshComponent::StaticClass(), FName(*(TEXT("S47Convent_") + Q.Id))));
+				C->SetupAttachment(Parent); C->SetStaticMesh(Mesh); Prim(C, Q.bShadow);
+				C->RegisterComponent();
+				C->SetWorldTransform(Pose);
+			}
 			W->AdoptNode(C, ParentNode, TEXT("caliche-convent:") + Q.Id);
 			if (Q.bLand) S.Land.Add({ C, WX, WZ, Q.At.Y });
 			Tris += Mesh->GetNumTriangles(0);
 			++S.Up;
 		}
+		UE_LOG(LogS47Convent, Display, TEXT("S47: church ownership level=%d fixedRuntime=%d ground=%d"), Bound, Fixed - Bound, S.Land.Num());
+		int32 BoxBound = 0, BoxRuntime = 0, BoxGround = 0;
 		if (Cube && Plain) for (const FBoxPart& B : P.Boxes)
 		{
-			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, MakeUniqueObjectName(W, UStaticMeshComponent::StaticClass(), FName(*(TEXT("S47ConventBox_") + B.Id))));
-			C->SetupAttachment(Parent); C->SetStaticMesh(Cube); Prim(C, B.bShadow);
-			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Plain, C);
-			Mid->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(B.Colour)); Mid->SetScalarParameterValue(TEXT("Roughness"), .95f);
-			C->SetMaterial(0, Mid);
-			C->RegisterComponent();
 			const double BX = Root.X + B.At.X, BZ = Root.Z + B.At.Z;
-			C->SetWorldLocation(S47Three::ToUE(BX, B.bLand ? LandY(S.Origin, BX, BZ) + B.At.Y : Root.Y + B.At.Y, BZ)); C->SetWorldScale3D(FVector(B.Size.X, B.Size.Z, B.Size.Y));
+			const double Y = (B.bLand ? LandY(S.Origin, BX, BZ) : Root.Y) + B.At.Y;
+			const FTransform Pose(FQuat::Identity, S47Three::ToUE(BX, Y, BZ), FVector(B.Size.X, B.Size.Z, B.Size.Y));
+			UStaticMeshComponent* C = nullptr;
+			if (!B.bLand && W->TownLevel)
+				C = W->TownLevel->Claim(BoxKey(B), &Pose, Cube, FS47TownLevel::EProp::Access);
+			if (C) ++BoxBound;
+			else
+			{
+				if (B.bLand) ++BoxGround; else ++BoxRuntime;
+				C = NewObject<UStaticMeshComponent>(W, MakeUniqueObjectName(W, UStaticMeshComponent::StaticClass(), FName(*(TEXT("S47ConventBox_") + B.Id))));
+				C->SetupAttachment(Parent); C->SetStaticMesh(Cube); Prim(C, B.bShadow);
+				C->SetMaterial(0, BoxFinish(C, Plain, S47Three::Hex(B.Colour)));
+				C->RegisterComponent();
+				C->SetWorldLocation(Pose.GetLocation()); C->SetWorldScale3D(Pose.GetScale3D());
+			}
 			W->AdoptNode(C, ParentNode, TEXT("caliche-convent:box:") + B.Id);
 			if (B.bLand) S.Land.Add({ C, BX, BZ, B.At.Y });
 		}
+		UE_LOG(LogS47Convent, Display, TEXT("S47: church boxes level=%d fixedRuntime=%d ground=%d"), BoxBound, BoxRuntime, BoxGround);
 		// Words on a board (the letter board by the street), pale paint; TextRender faces its own +X.
 		for (const FWordsL& Wd : P.Words)
 		{
@@ -300,9 +636,15 @@ namespace
 			TArray<FS47Rect>& Cs = W->CollidersMutable(Area);
 			for (const FRectL& R : P.Walls) Cs.Add(WalkRect(Root, R.X0, R.X1, R.Z0, R.Z1, TEXT("convent:wall:") + R.Id));
 			for (const FRectL& R : P.Blocks) Cs.Add(WalkRect(Root, R.X0, R.X1, R.Z0, R.Z1, TEXT("convent:block:") + R.Id));
-			FS47Rect Door = WalkRect(Root, P.Back.X - .11, P.Back.X + .11, P.Back.Y - P.DoorWidth * .5 + .04, P.Back.Y + P.DoorWidth * .5 - .04, BackRect);
+			FS47Rect Door = WalkRect(Root, P.Back.X + S.BackDepthM - .11, P.Back.X + S.BackDepthM + .11, P.Back.Y - P.DoorWidth * .5 + .04, P.Back.Y + P.DoorWidth * .5 - .04, BackRect);
 			Door.bEnabled = true;
 			Cs.Add(Door);
+			// The room zone ends before the sacristy. Give the rear arch the
+			// same kind of continuous walk zone as the front entrance. Otherwise
+			// OnLand tests the truck's static obstacle even after the leaf opens.
+			// The actual walls, furniture and dynamic door still clip each step.
+			W->ZonesMutable(Area).Add(WalkRect(Root, 13.9 - .7, P.Back.X + 1.,
+				P.Back.Y - P.DoorWidth * .5, P.Back.Y + P.DoorWidth * .5, TEXT("convent:entry:back")));
 		}
 		// The sacristy's floor past the room's own footprint (CalicheAccess gives the room's), level with it.
 		AS47Props::RemoveFloors(FloorTag);
@@ -462,6 +804,21 @@ namespace
 		const bool bBoth = WayOut(P, true, true, &Pocket), bByBack = WayOut(P, false, true), bByFront = WayOut(P, true, false), bNone = WayOut(P, false, false);
 		Check(bByBack && bByFront && !bNone, TEXT("two ways out: with the front door blocked one leaves by the sacristy's back door, with the back door blocked by the front; with both shut the walls hold"));
 		Check(bBoth && Pocket == 0, FString::Printf(TEXT("no collider seals the nave: from the aisle past the pews, round the altar screen and through the sacristy to the open ground; %d cells of floor cut off"), Pocket));
+		{
+			const auto HasPiece = [&P](const TCHAR* Id, const TCHAR* Mesh) { return P.Pieces.ContainsByPredicate([Id, Mesh](const FPiece& Q) { return Q.Id == Id && Q.Mesh == Mesh; }); };
+			const auto HasBox = [&P](const TCHAR* Id) { return P.Boxes.ContainsByPredicate([Id](const FBoxPart& B) { return B.Id == Id; }); };
+			const FRectL* ConfBlock = P.Blocks.FindByPredicate([](const FRectL& R) { return R.Id == TEXT("confessional"); });
+			const FRectL* CabBlock = P.Blocks.FindByPredicate([](const FRectL& R) { return R.Id == TEXT("vestmentCabinet"); });
+			const bool bConfPieces = HasPiece(TEXT("confChair"), TEXT("SM_Chair")) && HasPiece(TEXT("confCross"), TEXT("SM_ChurchTableCross"))
+				&& HasPiece(TEXT("confCurtainNE"), TEXT("SM_ChurchCurtain")) && HasPiece(TEXT("confCurtainNW"), TEXT("SM_ChurchCurtain"))
+				&& HasPiece(TEXT("confCurtainSE"), TEXT("SM_ChurchCurtain")) && HasPiece(TEXT("confCurtainSW"), TEXT("SM_ChurchCurtain"));
+			const bool bConfBoxes = HasBox(TEXT("confBack")) && HasBox(TEXT("confWallN")) && HasBox(TEXT("confWallS")) && HasBox(TEXT("confRoof"))
+				&& HasBox(TEXT("sacCabinetBody")) && HasBox(TEXT("sacCabinetCap"));
+			const bool bConfClear = ConfBlock && ConfBlock->X0 >= 0.2 - 1e-3 && ConfBlock->X1 <= 1.00 + 1e-3 && ConfBlock->Z0 >= 2.50 - 1e-3 && ConfBlock->Z1 <= 4.30 + 1e-3;
+			const bool bCabClear = CabBlock && CabBlock->X0 >= 12.2 - 1e-3 && CabBlock->X1 <= 12.80 + 1e-3 && CabBlock->Z0 >= 1.60 - 1e-3 && CabBlock->Z1 <= 2.05 + 1e-3;
+			Check(bConfPieces && bConfBoxes && bConfClear && bCabClear,
+				TEXT("confessional booth (southwest nave, 1.0 m clear of front pew) and sacristy vestment cabinet have their pieces, boxes and colliders clear of doors and hide spots"));
+		}
 		// the cemetery's path starts at the back door
 		bool bPath = false; double PathX = 0, PathZ = 0;
 		if (const S47TownSites::FSite* C = S47TownSites::Find(TEXT("cemetery")))
@@ -479,4 +836,86 @@ namespace
 			bNew ? TEXT("the mission church") : TEXT("the old church has no back door: the path runs round its corner")));
 		return bOk;
 	}
+}
+
+AS47ConventPart::AS47ConventPart()
+{
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Placement")));
+	RootComponent->SetMobility(EComponentMobility::Movable);
+}
+
+void AS47ConventPart::PostRegisterAllComponents()
+{
+	Super::PostRegisterAllComponents();
+	RefreshPart();
+}
+
+void AS47ConventPart::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	RefreshPart();
+}
+
+bool AS47ConventPart::UsesMissionChurch() const
+{
+	return S47Convent::Present();
+}
+
+FString AS47ConventPart::GetPlacementMaterialPath(int32 Index) const
+{
+	if (!Materials.IsValidIndex(Index) || Materials[Index].IsNull()) return FString();
+	return Materials[Index].ToSoftObjectPath().ToString();
+}
+
+void AS47ConventPart::RefreshPart()
+{
+	if (IsTemplate() || !GetWorld() || !RootComponent || !RootComponent->IsRegistered()) return;
+	const S47Convent::FPlan& Plan = S47Convent::Plan();
+	const bool bActive = UsesMissionChurch()
+		&& Tags.FilterByPredicate([](FName Tag) { return Tag.ToString().StartsWith(TEXT("S47TownPart.")); }).Num() == 1;
+	const S47Convent::FPiece* Piece = bActive ? Plan.Pieces.FindByPredicate(
+		[this](const S47Convent::FPiece& Q)
+		{
+			return !Q.bLand && ActorHasTag(FS47TownLevel::RemodelKey(TEXT("convent"), Q.Id));
+		}) : nullptr;
+	UStaticMesh* Mesh = Piece ? S47PropCatalogue::LoadIfHere(Plan.AssetOf(*Piece)) : nullptr;
+	// The optional actor owns its finish throughout Web loans. A missing mission
+	// pack or an unresolved override must never produce a bare engine cube.
+	const bool bBox = bActive && !Piece && S47Convent::FixedBox(this);
+	UMaterialInterface* Finish = nullptr;
+	UMaterialInterface* Plain = nullptr;
+	if (bBox && Materials.Num() <= 1)
+	{
+		if (!Materials.IsEmpty() && !Materials[0].IsNull()) Finish = Materials[0].LoadSynchronous();
+		else Plain = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+		if (Plain || Finish) Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	}
+	if (!Mesh)
+	{
+		if (IsValid(StaticMeshComponent)) StaticMeshComponent->DestroyComponent();
+		StaticMeshComponent = nullptr;
+		return;
+	}
+	if (!IsValid(StaticMeshComponent))
+	{
+		StaticMeshComponent = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient | RF_DuplicateTransient);
+		StaticMeshComponent->SetupAttachment(RootComponent);
+	}
+	UStaticMeshComponent* C = StaticMeshComponent.Get();
+	C->SetStaticMesh(Mesh);
+	S47Convent::Prim(C, bCastShadow);
+	C->EmptyOverrideMaterials();
+	if (bBox)
+	{
+		// Actor collision starts disabled on the new slots, including before registration.
+		C->SetCollisionObjectType(ECC_WorldDynamic);
+		if (!GetActorEnableCollision()) C->BodyInstance.SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		C->SetMaterial(0, Finish ? Finish : S47Convent::BoxFinish(C, Plain, BoxColor));
+	}
+	else for (int32 I = 0; I < FMath::Min(C->GetNumMaterials(), Materials.Num()); ++I)
+	{
+		if (!Materials[I].IsNull())
+			if (auto* Material = Materials[I].LoadSynchronous()) C->SetMaterial(I, Material);
+	}
+	if (!C->IsRegistered()) C->RegisterComponent();
 }

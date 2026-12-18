@@ -1,6 +1,7 @@
 #include "S47SaroInterior.h"
 
 #include "S47Web.h"
+#include "S47SaroToilet.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -111,5 +112,82 @@ bool Audit(AS47Web* W, TArray<FString>& Lines)
  const bool bLighting = W->RehouseSaroCorridorLights(false);
  Lines.Add(FString::Printf(TEXT("SARO corridor physical lighting %s: two existing tube drivers, original pool suppression/power/flicker retained"),bLighting?TEXT("PASS"):TEXT("FAIL")));
  return bBounds && bMoved && bBay && bLighting;
+}
+
+// ---- ROOM-VIS-20261124: the doorways' bands (S47SaroInterior.h) ----
+namespace
+{
+ // S47: s47.saro.RoomVisBands brent inn til standardverdi 1
+ using S47SaroToilet::WallX0; using S47SaroToilet::RoomX0; using S47SaroToilet::DoorZ0; using S47SaroToilet::DoorZ1;
+ constexpr double BandMargin = .35;
+ // Only where the zones leave a gap or hang on a condition: the restroom (the corridor's zone ends .25 m short of its end wall; the
+ // doorway counts only with the leaf open past .3) and the office (its aperture counts only with the passing bay's contract and no
+ // collider on the point). The south, records and exit doors have zones of their own right through their openings (the self-test
+ // checks all five).
+ const FDoorBand Bands[] = {
+  { TEXT("restroom"), WallX0 - BandMargin, RoomX0 + BandMargin, DoorZ0 - .05, DoorZ1 + .05 },
+  { TEXT("office"), -.08, 1.0, 7.20 - .10 - BandMargin, 7.20 + .10 + BandMargin },
+ };
+}
+
+TConstArrayView<FDoorBand> DoorBands() { return MakeArrayView(Bands); }
+
+bool BandsOn() { return true; }
+
+const TCHAR* DoorBandAt(double X, double Z)
+{
+ for (const FDoorBand& B : Bands) if (X >= B.X0 && X <= B.X1 && Z >= B.Z0 && Z <= B.Z1) return B.Id;
+ return nullptr;
+}
+
+bool InteriorDrawnAt(double X, double Z, TConstArrayView<FBox2D> Inside, bool bBands)
+{
+ for (const FBox2D& R : Inside) if (X >= R.Min.X && X <= R.Max.X && Z >= R.Min.Y && Z <= R.Max.Y) return true;
+ return bBands && DoorBandAt(X, Z) != nullptr;
+}
+
+bool SelfTest(TArray<FString>& Lines)
+{
+ bool bOk = true;
+ auto Check = [&](bool b, const FString& What) { bOk &= b; Lines.Add(FString::Printf(TEXT("SARO room vis %s: %s"), b ? TEXT("PASS") : TEXT("FAIL"), *What)); };
+ using namespace S47SaroToilet;
+ auto R = [](double X0, double X1, double Z0, double Z1) { return FBox2D(FVector2D(X0, Z0), FVector2D(X1, Z1)); };
+ // US47Main's inside zones at SARO with every door open (the export's rects, the corrected corridor, FS47Office::Contains, the passing
+ // bay and its aperture, S47SaroToilet::Contains, room.bounds with the south door open, the stoop with the exit open)
+ const FBox2D Inside[] = {
+  R(-2.88, -1.92, 3.6, 5.8), R(CorridorMinX, CorridorMaxX, CorridorMinZ, CorridorMaxZ), R(-4.38, -3.42, 5.6, 7.7), R(-5.75, -1.25, 7.05, 10.25),
+  R(-6.9, -5, 5.25, 6.15), R(-.82, 1.77, 7.30, 10.31), R(-.82, 1.77, CorridorMaxZ, 7.10), R(-.08, 1, 7.10, 7.30),
+  R(RoomX0 - .02, RoomX1, RoomZ0, RoomZ1), R(WallX0, RoomX0 - .02 - 1e-6, DoorZ0, DoorZ1), R(-5.75, 5.75, -4.22, 4.22), R(-7.75, -6, 4.75, 6.65),
+ };
+ // the annex doors: the opening's middle and the way through it (1, 0) along x or (0, 1) along z
+ struct FDoor { const TCHAR* Id; FVector2D Mid, Through; };
+ const FDoor Doors[] = {
+  { TEXT("restroom"), FVector2D((WallX0 + RoomX0) * .5, (DoorZ0 + DoorZ1) * .5), FVector2D(1, 0) },
+  { TEXT("southDoor"), FVector2D(-2.40, (4.22 + CorridorMinZ) * .5), FVector2D(0, 1) },
+  { TEXT("recordsDoor"), FVector2D(-3.90, (CorridorMaxZ + 7.05) * .5), FVector2D(0, 1) },
+  { TEXT("exitDoor"), FVector2D(-5.875, 5.70), FVector2D(1, 0) },
+  { TEXT("officeDoor"), FVector2D(.46, 7.20), FVector2D(0, 1) },
+ };
+ int32 LegacyMiss = 0; FString LegacyAt;
+ for (const FDoor& D : Doors)
+ {
+  const FVector2D Along(D.Through.Y, D.Through.X);
+  FString Miss;
+  for (const double T : { -.3, 0., .3 })
+   for (const double S : { -.3, 0., .3 })
+   {
+    const FVector2D P = D.Mid + D.Through * T + Along * S;
+    if (!InteriorDrawnAt(P.X, P.Y, Inside, true)) Miss += FString::Printf(TEXT(" (%.2f %.2f)"), P.X, P.Y);
+    if (!InteriorDrawnAt(P.X, P.Y, Inside, false)) { ++LegacyMiss; LegacyAt += FString::Printf(TEXT(" %s(%.2f %.2f)"), D.Id, P.X, P.Y); }
+   }
+  Check(Miss.IsEmpty(), FString::Printf(TEXT("%s: the eye in the opening and .3 m to either side draws the interior%s"), D.Id, Miss.IsEmpty() ? TEXT("") : *(TEXT(", not at") + Miss)));
+ }
+ // the bug as it was: without the bands the restroom's threshold (x 1.85, a step short of its end wall) drew nothing
+ Check(!InteriorDrawnAt(1.85, 5.70, Inside, false) && LegacyMiss > 0 && LegacyAt.Contains(TEXT("restroom")),
+  FString::Printf(TEXT("without the bands the doorways leave %d of 45 eyes undrawn:%s"), LegacyMiss, *LegacyAt));
+ // the bands stay indoors: east of the restroom's outer wall, south of it in the yard, and the yard east of the corridor's end
+ Check(!InteriorDrawnAt(4.70, 5.70, Inside, true) && !InteriorDrawnAt(3.30, 7.40, Inside, true) && !InteriorDrawnAt(2.15, 4.40, Inside, true) && DoorBandAt(2.15, 5.70) != nullptr,
+  TEXT("the bands do not reach outside (x 4.70 east of the restroom, z 7.40 south of it, z 4.40 north of its door)"));
+ return bOk;
 }
 }

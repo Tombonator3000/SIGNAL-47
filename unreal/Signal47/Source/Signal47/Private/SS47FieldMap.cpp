@@ -1,5 +1,10 @@
 #include "SS47FieldMap.h"
+#include "S47CountyMap.h"
+#include "S47Three.h"
+#include "S47CaseTokens.h"
+#include "S47TextCritic.h"
 #include "S47CaseFieldTests.h"
+#include "S47Convent.h"
 #include "S47EventPlaces.h"
 #include "S47FieldLife.h"
 #include "S47FreeformWorld.h"
@@ -10,6 +15,8 @@
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
+#include "S47Gamepad.h"
+#include "S47HighwayUfo.h"
 #include "S47Geo.h"
 #include "S47Main.h"
 #include "S47OpenLand.h"
@@ -26,6 +33,12 @@
 #include "SS47Widgets.h"
 
 #include "Algo/Reverse.h"
+#include "CollisionQueryParams.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/PlatformTime.h"
@@ -402,6 +415,59 @@ namespace S47FieldMapLocal
 		return Sheet;
 	}
 
+	bool CountyMapActive(const US47Main* Mn)
+	{
+		return Mn && Mn->Web && S47CountyMap::IsCountyE(Mn->Web->GetWorld());
+	}
+
+	FVector2D WorldUEToSheet(const FVector& WorldUE)
+	{
+		const FVector Three = S47Three::ToThree(WorldUE);
+		double Rx = Three.X, Rz = Three.Z;
+		S47OpenLand::RoadOf(TEXT("saro"), Three.X, Three.Z, Rx, Rz);
+		return FVector2D(Rx, Rz);
+	}
+
+	FVector SheetToWorldUE(double SheetX, double SheetZ, double ZCm = 0.0)
+	{
+		const FVector Three = S47OpenLand::FromRoad(TEXT("saro"), SheetX, SheetZ);
+		return FVector(Three.X * 100.0, Three.Z * 100.0, ZCm);
+	}
+
+	struct FCountyReliefCache
+	{
+		TWeakObjectPtr<UWorld> World;
+		FBox2D Bounds = FBox2D(ForceInit);
+		FReliefSheet Sheet;
+	};
+	FCountyReliefCache& CountyReliefCache() { static FCountyReliefCache Kept; return Kept; }
+
+	const FReliefSheet& CountyRelief(UWorld* World, const FBox2D& Bounds)
+	{
+		FCountyReliefCache& Cache = CountyReliefCache();
+		if (!World) return Cache.Sheet;
+		if (!Cache.Sheet.bBuilt || Cache.World.Get() != World || !Cache.Bounds.Min.Equals(Bounds.Min, 100.0) || !Cache.Bounds.Max.Equals(Bounds.Max, 100.0))
+		{
+			const double Span = FMath::Max(Bounds.Max.X - Bounds.Min.X, Bounds.Max.Y - Bounds.Min.Y);
+			const double Cell = FMath::Clamp(Span / 64.0, 40.0, 120.0);
+			FCollisionQueryParams Params(TEXT("S47CountyMapContours"), false);
+			BuildRelief(Cache.Sheet, [World, &Params](double X, double Z) -> double
+			{
+				FHitResult Hit;
+				const FVector Start = SheetToWorldUE(X, Z, 200000.0);
+				const FVector End = SheetToWorldUE(X, Z, -50000.0);
+				return World->LineTraceSingleByChannel(Hit, Start, End, ECC_WorldStatic, Params)
+					? double(Hit.ImpactPoint.Z) / 100.0
+					: 0.0;
+			}, Bounds.Min.X, Bounds.Min.Y, Bounds.Max.X, Bounds.Max.Y, Cell);
+			Cache.World = World;
+			Cache.Bounds = Bounds;
+			UE_LOG(LogS47FieldMap, Display, TEXT("S47: survey map Caliche_E contours: %d lines, %d labels, %d spots, %d streams (cell %.0f m, %.0f ms)"),
+				Cache.Sheet.Lines.Num(), Cache.Sheet.Labels.Num(), Cache.Sheet.Spots.Num(), Cache.Sheet.Streams.Num(), Cell, Cache.Sheet.Millis);
+		}
+		return Cache.Sheet;
+	}
+
 	// ---------- drawing ----------
 	struct FPen
 	{
@@ -533,7 +599,7 @@ namespace S47FieldMapLocal
 	FString YardsOrMiles(double Metres)
 	{
 		const double Yards = Metres / .9144;
-		if (Yards < 1500) return FString::Printf(TEXT("%d yards"), FMath::Max(10, FMath::RoundToInt(Yards / 10) * 10));
+		if (Yards < 1500) return FString::Printf(TEXT("%d yards"), FMath::Max(10, FMath::RoundToInt32(Yards / 10) * 10));
 		return FString::Printf(TEXT("%.1f miles"), Metres / MileM);
 	}
 }
@@ -602,10 +668,16 @@ void S47FieldMap::GatherJobs(US47Main* M, FS47MapView& V)
 		double Rx = 0, Rz = 0, Hd = 0;
 		if (OnSheet(Area, X, Z, 0, Rx, Rz, Hd)) Put(Key, Rx, Rz, Text);
 	};
+	// PLAY2-REPAIR-20261124 (s47.loop.RepairRow): the repair chosen on the ARRAY PC says so at its dish
+	const FString Repair = Fs.RepairPicked();
 	// A dish that is down, by its number.
 	if (Fs.Field && Fs.Field->HasArrayFault() && M->Web)
 		for (int32 I = 0; I < M->Web->DishCount(); ++I)
-			if (M->Web->DishId(I) == Fs.Field->ServiceDishId()) { Write(TEXT("fault:") + Fs.Field->ServiceDishId(), TEXT("saro"), M->Web->DishX(I), M->Web->DishZ(I), Fs.Field->ServiceDishId() + TEXT(" drive fault")); break; }
+			if (M->Web->DishId(I) == Fs.Field->ServiceDishId()) { Write(TEXT("fault:") + Fs.Field->ServiceDishId(), TEXT("saro"), M->Web->DishX(I), M->Web->DishZ(I), Fs.Field->ServiceDishId() + (Repair == TEXT("relay") ? TEXT(": your repair") : TEXT(" drive fault"))); break; }
+	// a chosen branch that is not the station goal's next one: its junction, by its number
+	if (const FS47ArrayWear::FBranch* Chosen = !Repair.IsEmpty() && Repair != TEXT("relay") && Fs.Field ? FS47ArrayWear::Branch(Repair) : nullptr; Chosen && M->Web && Chosen != Fs.Field->ArrayWear().NextBranch())
+		for (int32 I = 0; I < M->Web->DishCount(); ++I)
+			if (M->Web->DishId(I) == Chosen->Junction) { Write(FString(TEXT("mend:")) + Chosen->Junction, TEXT("saro"), M->Web->DishX(I), M->Web->DishZ(I), FString::Printf(TEXT("%s: your repair, the %s"), Chosen->Junction, *FString(Chosen->Title).ToLower())); break; }
 	// D45-20261110 (Tom: told to repair S-13, and it was not on the map): the station goal's junction, by its number. Only the next
 	// branch, so the sheet stays clean; the fault lamp on its box says the same out there.
 	if (Fs.Field && Fs.Field->ArrayWear().bActive && M->Web)
@@ -613,7 +685,7 @@ void S47FieldMap::GatherJobs(US47Main* M, FS47MapView& V)
 			for (int32 I = 0; I < M->Web->DishCount(); ++I)
 				if (M->Web->DishId(I) == Goal->Junction)
 				{
-					const FString Mend = FString::Printf(TEXT("%s: mend the %s%s"), Goal->Junction, *FString(Goal->Title).ToLower(), FS47FreeformSession::GoalWaits(Fs.Clock()) ? TEXT(", by daylight") : TEXT(""));
+					const FString Mend = FString::Printf(TEXT("%s: %s the %s%s"), Goal->Junction, Repair == Goal->Id ? TEXT("your repair,") : TEXT("mend"), *FString(Goal->Title).ToLower(), FS47FreeformSession::GoalWaits(Fs.Clock()) ? TEXT(", by daylight") : TEXT(""));
 					Write(FString(TEXT("mend:")) + Goal->Junction, TEXT("saro"), M->Web->DishX(I), M->Web->DishZ(I), Mend);
 					break;
 				}
@@ -622,10 +694,39 @@ void S47FieldMap::GatherJobs(US47Main* M, FS47MapView& V)
 	if (Fs.Director && Fs.EventPlaces && !Fs.Director->ReportDone())
 		if (const FS47EventPlace* Lit = Fs.EventPlaces->Find(Fs.Director->ReportedPlace())) Put(TEXT("reported"), Lit->X, Lit->Z, TEXT("reported: look here"));
 	// MISSION-ALDERETE-20261115: where the planned mission sends the player now (the windmill, the farm, the barn, SARO for the report).
-	if (Fs.Director) { double Mx = 0, Mz = 0; FString Mt; if (Fs.Director->MissionMark(Mx, Mz, Mt)) Put(TEXT("mission"), Mx, Mz, Mt); }
+	const FS47FreeformSession::FErrand Lead = Fs.MainFieldLead();
+	bool bMissionMarksLead = false;
+	if (Fs.Director)
+	{
+		double Mx = 0, Mz = 0;
+		FString Mt;
+		if (Fs.Director->MissionMark(Mx, Mz, Mt))
+		{
+			bMissionMarksLead = Lead.bPlace && FVector2D::Distance(FVector2D(Mx, Mz), FVector2D(Lead.X, Lead.Z)) < 40.;
+			const auto* Shack = FS47Places::Def(TEXT("shack"));
+			const bool bPendingShack = Shack && Fs.LineShackWaitsForLanding() && FVector2D::Distance(FVector2D(Mx, Mz), FVector2D(Shack->X, Shack->Z)) < 40.;
+			const bool bSide = Lead.IsSet() || bPendingShack;
+			const FString Label = bMissionMarksLead ? TEXT("main lead: ") + Lead.Place : bSide ? TEXT("side lead: ") + Mt : Mt;
+			Put(TEXT("mission"), Mx, Mz, Label);
+		}
+	}
+	if (Lead.bPlace && !bMissionMarksLead) Put(TEXT("main-lead"), Lead.X, Lead.Z, TEXT("main lead: ") + Lead.Place);
 	// The feeder, when the station's power is off.
 	if (Fs.PowerFault() && Fs.EventPlaces)
 		if (const FS47EventPlace* Feeder = Fs.EventPlaces->Find(TEXT("feeder"))) Put(TEXT("feeder"), Feeder->EntryX, Feeder->EntryZ, TEXT("fix the feeder"));
+	// CASE-TOKENS-20261202 (s47.case.Tokens): what a concluded case's access opened, written in at its place until it is used
+	if (Fs.EventPlaces)
+		for (const S47CaseTokens::FMark& Mark : S47CaseTokens::Marks(Fs))
+			if (const FS47EventPlace* At = Fs.EventPlaces->Find(Mark.Place)) Put(Mark.Key, At->EntryX, At->EntryZ, Mark.Text);
+	// TOMTEST-20261125: the WORTH A LOOK rows with a place of their own are written in while open and not yet looked at.
+	{
+		if (Fs.Director && Fs.EventPlaces && !Fs.PowerFault())
+			for (const TPair<FString, bool>& Row : Fs.Director->MysteryTrailRows())
+				if (!Row.Value && Row.Key.Contains(TEXT("remote feeder")))
+					if (const FS47EventPlace* Feeder = Fs.EventPlaces->Find(TEXT("feeder"))) Put(TEXT("look:feeder"), Feeder->EntryX, Feeder->EntryZ, TEXT("worth a look: the feeder"));
+		FVector Shoulder;
+		if (M->HighwayUfo && M->HighwayUfo->LookMark(Fs.Clock(), Shoulder)) Write(TEXT("look:shoulder"), TEXT("road"), Shoulder.X, Shoulder.Z, TEXT("worth a look: the shoulder"));
+	}
 	// The round's stops left today.
 	if (Fs.Round && Fs.Field)
 	{
@@ -718,8 +819,22 @@ void S47FieldMap::AddSlipCircle(FS47MapView& V, const FSlipCircle& C)
 {
 	if (!FMath::IsFinite(C.X) || !FMath::IsFinite(C.Z) || !(C.R > 0)) return;
 	FS47MapMark Mk; Mk.Kind = TEXT("slip_circle"); Mk.Line = C.Label; Mk.Clock = C.Fade;
-	FS47MapAt At; At.Spot = C.Where; At.T = C.X; At.M = C.Z; At.Mi = C.R; At.bT = C.bChecked; Mk.At = At;
+	FS47MapAt At; At.Spot = C.Where; At.T = C.X; At.M = C.Z; At.Mi = C.R; At.bT = C.bChecked; At.bM = C.bEmpty; At.bMi = C.bMissed; Mk.At = At;
 	V.Marks.Add(Mk);
+}
+
+bool S47FieldMap::DoneCirclesOn() { return true; }
+double S47FieldMap::NextMorning(double T)
+{
+	if (!FMath::IsFinite(T) || T < 0) return -1;
+	const double Eight = 8 * 3600.;
+	return (FMath::FloorToDouble((T - Eight) / 86400.) + 1) * 86400. + Eight;
+}
+S47FieldMap::ECircleState S47FieldMap::CircleState(bool bDone, double DoneAt, double Now, double ColdAt)
+{
+	if (!bDone) return ColdAt < 0 || Now < ColdAt ? ECircleState::Red : ECircleState::Gone;
+	const double Gone = NextMorning(DoneAt);
+	return Gone > 0 && Now < Gone ? ECircleState::Grey : ECircleState::Gone;
 }
 
 bool S47FieldMap::IsBurstCircle(const FSlipCircle& C) { return C.Label.StartsWith(TEXT("Night ")) && C.Label.Contains(TEXT(" array, ")); }
@@ -727,7 +842,7 @@ bool S47FieldMap::IsBurstCircle(const FSlipCircle& C) { return C.Label.StartsWit
 int32 S47FieldMap::FramedCircle(const TArray<FSlipCircle>& Circles)
 {
 	int32 Slip = INDEX_NONE, Burst = INDEX_NONE;
-	for (int32 I = 0; I < Circles.Num(); ++I) if (!Circles[I].bChecked) (IsBurstCircle(Circles[I]) ? Burst : Slip) = I;
+	for (int32 I = 0; I < Circles.Num(); ++I) if (!Circles[I].bChecked && !Circles[I].bEmpty && !Circles[I].bMissed) (IsBurstCircle(Circles[I]) ? Burst : Slip) = I;
 	return Slip != INDEX_NONE ? Slip : Burst;
 }
 
@@ -737,7 +852,7 @@ TArray<S47FieldMap::FSlipCircle> S47FieldMap::SlipCircles(const FS47MapView& V)
 	for (const FS47MapMark& Mk : V.Marks)
 	{
 		if (Mk.Kind != TEXT("slip_circle") || !Mk.At.IsSet()) continue;
-		FSlipCircle C; C.X = Mk.At->T; C.Z = Mk.At->M; C.R = Mk.At->Mi; C.bChecked = Mk.At->bT; C.Where = Mk.At->Spot; C.Label = Mk.Line; C.Fade = float(Mk.Clock);
+		FSlipCircle C; C.X = Mk.At->T; C.Z = Mk.At->M; C.R = Mk.At->Mi; C.bChecked = Mk.At->bT; C.bEmpty = Mk.At->bM; C.bMissed = Mk.At->bMi; C.Where = Mk.At->Spot; C.Label = Mk.Line; C.Fade = float(Mk.Clock);
 		Found.Add(C);
 	}
 	return Found;
@@ -826,7 +941,7 @@ TArray<FString> S47FieldMap::Description(const FS47MapView& V)
 	for (const FS47MapSector& Sec : V.Sectors) (Sec.bFrom ? FromTruck : Fixes).Add(FString::Printf(TEXT("%s about %03.0f degrees%s"), *Sec.Label, Sec.Az, Sec.Fade < .5f ? TEXT(", runs out at noon") : TEXT("")));
 	if (Fixes.Num()) Said.Add(TEXT("Bearings from SARO: ") + FString::Join(Fixes, TEXT("; ")) + TEXT("."));
 	// D45-20261110: each slip's circle said where it is, and whether it has been looked at
-	for (const FSlipCircle& Cc : SlipCircles(V)) Said.Add(FString::Printf(TEXT("A pencilled circle %s (%s), %s."), *Cc.Where, *Cc.Label, Cc.bChecked ? TEXT("looked at") : TEXT("not looked at yet")));
+	for (const FSlipCircle& Cc : SlipCircles(V)) Said.Add(FString::Printf(TEXT("A pencilled circle %s (%s), %s."), *Cc.Where, *Cc.Label, Cc.bChecked ? TEXT("looked at") : Cc.bEmpty ? TEXT("nothing found") : Cc.bMissed ? TEXT("missed") : TEXT("not looked at yet")));
 	// LOOP-DOSSIER-GIVES-20261113: where each file of the unknown was first logged
 	{
 		TArray<FString> Files;
@@ -841,7 +956,13 @@ TArray<FString> S47FieldMap::Description(const FS47MapView& V)
 	TArray<FString> Struck;
 	for (const FS47MapJob& Job : S47FieldMapLocal::DoneJobs(V)) Struck.Add(Job.Text);
 	if (Struck.Num()) Said.Add(TEXT("Struck through, done today: ") + FString::Join(Struck, TEXT("; ")) + TEXT("."));
-	if (V.Notes.Num()) Said.Add(FString::Printf(TEXT("Your own marks: %d."), V.Notes.Num()));
+	{
+		int32 Own = 0; bool bDot = false, bOwnDot = false;
+		for (const FS47MapNote& N : V.Notes) { Own += N.N > 0 ? 1 : 0; bDot |= N.bRead && N.N > 0; bOwnDot |= N.bRead && N.N <= 0; }
+		if (Own) Said.Add(FString::Printf(TEXT("Your own marks: %d."), Own));
+		if (bDot) Said.Add(TEXT("One of them has a dot you did not make.")); // N-78
+		if (bOwnDot) Said.Add(TEXT("A dot where you did not mark anything."));
+	}
 	return Said;
 }
 
@@ -855,10 +976,10 @@ void SS47FieldMap::Construct(const FArguments& InArgs)
 	auto& Kept = S47FieldMapLocal::Memory();
 	Sc = Kept.Scale;
 	Mid = Kept.Middle;
+	SurveyWorld();
 	// Opened after the player has moved: on them. Turned to another tab and back: where it was left.
 	if (View.bMe && FVector2D::Distance(Kept.LastMe, FVector2D(View.MeX, View.MeZ)) > 1.0) CentreOnMe();
 	Clamp();
-	SurveyWorld();
 	// D45-20261110 (Tom could not find the slip's mark): the first time the sheet opens after a new slip, it shows both the player (or
 	// SARO) and the slip's circle, so the circle is there to be seen; after that it opens as it always has.
 	{
@@ -894,9 +1015,18 @@ FVector2D SS47FieldMap::ToRoad(const FVector2D& Page) const { return S47FieldMap
 
 void SS47FieldMap::Clamp()
 {
-	Sc = FMath::Clamp(Sc, S47FieldMapLocal::ScaleLeast, S47FieldMapLocal::ScaleMost);
-	Mid.X = FMath::Clamp(Mid.X, S47OpenLand::RimX0, S47OpenLand::RimX1);
-	Mid.Y = FMath::Clamp(Mid.Y, S47OpenLand::RimZ0, S47OpenLand::RimZ1);
+	const double MinSc = bCountyE ? 0.06 : S47FieldMapLocal::ScaleLeast;
+	Sc = FMath::Clamp(Sc, MinSc, S47FieldMapLocal::ScaleMost);
+	if (bCountyE)
+	{
+		Mid.X = FMath::Clamp(Mid.X, CountyBounds.Min.X, CountyBounds.Max.X);
+		Mid.Y = FMath::Clamp(Mid.Y, CountyBounds.Min.Y, CountyBounds.Max.Y);
+	}
+	else
+	{
+		Mid.X = FMath::Clamp(Mid.X, S47OpenLand::RimX0, S47OpenLand::RimX1);
+		Mid.Y = FMath::Clamp(Mid.Y, S47OpenLand::RimZ0, S47OpenLand::RimZ1);
+	}
 	auto& Kept = S47FieldMapLocal::Memory();
 	Kept.Middle = Mid; Kept.Scale = Sc;
 	Invalidate(EInvalidateWidgetReason::Paint);
@@ -916,7 +1046,8 @@ void SS47FieldMap::CentreOnMe()
 void SS47FieldMap::ZoomAbout(double Factor, const FVector2D& Page)
 {
 	const FVector2D Before = ToRoad(Page);
-	Sc = FMath::Clamp(Sc * Factor, S47FieldMapLocal::ScaleLeast, S47FieldMapLocal::ScaleMost);
+	const double MinSc = bCountyE ? 0.06 : S47FieldMapLocal::ScaleLeast;
+	Sc = FMath::Clamp(Sc * Factor, MinSc, S47FieldMapLocal::ScaleMost);
 	Mid += Before - ToRoad(Page);
 	Clamp();
 }
@@ -939,6 +1070,17 @@ bool SS47FieldMap::Key(const FKey& K)
 	if (K == EKeys::Equals || K == EKeys::Add || K == EKeys::PageUp) { ZoomAbout(1.4, Middle); return true; }
 	if (K == EKeys::Hyphen || K == EKeys::Subtract || K == EKeys::PageDown) { ZoomAbout(1.0 / 1.4, Middle); return true; }
 	if (K == EKeys::Home || K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom || K == EKeys::Gamepad_LeftThumbstick) { CentreOnMe(); return true; }
+	// PAD-ALDERETE-20261202 (FELT-0212: the map's mark was the right mouse button's, at the pointer, and the pad's only at the sheet's
+	// middle): with s47.input.PadAll on a pad, R3 marks where the pad's right-stick pointer rests on the sheet, else the middle as before
+	// (every face button and bumper is the notebook's here: A centres, B closes, X reads aloud, Y the board, LB/RB the tabs).
+	if (K == EKeys::Gamepad_RightThumbstick && S47Gamepad::PadAll() && S47Gamepad::UsingGamepad())
+	{
+		const FGeometry& G = GetCachedGeometry();
+		const double Sp = PageScale(G);
+		const FVector2D Pointer = Sp > 0 ? FVector2D(G.AbsoluteToLocal(S47Gamepad::PointerAt())) / Sp : FVector2D(-1e9, -1e9);
+		Note(S47FieldMapLocal::InFrame(Pointer) ? ToRoad(Pointer) : Mid);
+		return true;
+	}
 	if (K == EKeys::X || K == EKeys::Insert || K == EKeys::Gamepad_RightThumbstick) { Note(Mid); return true; }
 	return false;
 }
@@ -1007,7 +1149,7 @@ FCursorReply SS47FieldMap::OnCursorQuery(const FGeometry& G, const FPointerEvent
 
 void SS47FieldMap::SurveyWorld() const
 {
-	Blocks.Reset(); Dishes.Reset(); DishIds.Reset(); Paths.Reset(); Features.Reset();
+	Blocks.Reset(); Dishes.Reset(); DishIds.Reset(); Paths.Reset(); Features.Reset(); CountyRoads.Reset(); CountyLabels.Reset();
 	double Sx = 0, Sz = 0;
 	if (S47OpenLand::RoadOf(TEXT("saro"), 9, 0, Sx, Sz)) { SaroAt = FVector2D(Sx, Sz); SaroZ = Sz; }
 	const auto Block = [](const FString& Area, double XMin, double XMax, double ZMin, double ZMax) -> FBox2D
@@ -1020,24 +1162,217 @@ void SS47FieldMap::SurveyWorld() const
 	// site's rooms and the ground round them have it (manifest walks, saro-local).
 	static const double SaroWalls[][4] = { { -6.75, 6.55, -5.95, 5.95 }, { -6.75, 2.65, 5.95, 11.15 }, { 12.65, 19.25, -6.05, 1.05 }, { 20.15, 39.05, -6.05, 5.95 } };
 	for (const auto& W4 : SaroWalls) { const FBox2D B = Block(TEXT("saro"), W4[0], W4[1], W4[2], W4[3]); if (B.bIsValid) Blocks.Add({ B }); }
+	US47Main* Mn = US47Main::Get(nullptr);
+	AS47Web* Web = Mn ? Mn->Web.Get() : nullptr;
+	bCountyE = S47FieldMapLocal::CountyMapActive(Mn);
+	if (bCountyE)
+	{
+		if (Web)
+		{
+			for (int32 I = 0; I < Web->DishCount(); ++I)
+			{
+				double X = 0, Z = 0;
+				if (S47OpenLand::RoadOf(TEXT("saro"), Web->DishX(I), Web->DishZ(I), X, Z)) { Dishes.Add(FVector2D(X, Z)); DishIds.Add(Web->DishId(I)); }
+			}
+			if (Web->HasWalkArea(TEXT("saro")))
+				for (const FS47Rect& Rc : Web->ZonesMutable(TEXT("saro")))
+				{
+					if (!Rc.Id.StartsWith(TEXT("fSpine")) && !Rc.Id.StartsWith(TEXT("fRow")) && !Rc.Id.StartsWith(TEXT("fSpur"))) continue;
+					const bool bLong = Rc.MaxX - Rc.MinX >= Rc.MaxZ - Rc.MinZ;
+					const double Cx = (Rc.MinX + Rc.MaxX) * .5, Cz = (Rc.MinZ + Rc.MaxZ) * .5;
+					double Ax = 0, Az = 0, Bx = 0, Bz = 0;
+					if (bLong) { S47OpenLand::RoadOf(TEXT("saro"), Rc.MinX, Cz, Ax, Az); S47OpenLand::RoadOf(TEXT("saro"), Rc.MaxX, Cz, Bx, Bz); }
+					else { S47OpenLand::RoadOf(TEXT("saro"), Cx, Rc.MinZ, Ax, Az); S47OpenLand::RoadOf(TEXT("saro"), Cx, Rc.MaxZ, Bx, Bz); }
+					Paths.Add({ FVector2D(Ax, Az), FVector2D(Bx, Bz) });
+				}
+		}
+		FBox2D Bounds(ForceInit);
+		Bounds += SaroAt;
+		for (const FVector2D& D : Dishes) Bounds += D;
+		if (UWorld* World = Web ? Web->GetWorld() : nullptr)
+		{
+			for (TActorIterator<AActor> It(World); It; ++It)
+			{
+				AActor* Actor = *It;
+				if (!IsValid(Actor)) continue;
+				FString ActorName = Actor->GetName();
+#if WITH_EDITOR
+				const FString ActorLabel = Actor->GetActorLabel();
+				if (!ActorLabel.IsEmpty()) ActorName = ActorLabel;
+#endif
+				if (!ActorName.Contains(TEXT("6B_Road"))) continue;
+				const bool bPrimary = ActorName.Contains(TEXT("main"), ESearchCase::IgnoreCase)
+					|| ActorName.Contains(TEXT("hwy"), ESearchCase::IgnoreCase)
+					|| ActorName.Contains(TEXT("highway"), ESearchCase::IgnoreCase)
+					|| ActorName.Contains(TEXT("caliche"), ESearchCase::IgnoreCase)
+					|| ActorName.Contains(TEXT("saro"), ESearchCase::IgnoreCase);
+				int32 HismPts = 0;
+				TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Hisms;
+				Actor->GetComponents(Hisms);
+				for (UHierarchicalInstancedStaticMeshComponent* Hism : Hisms)
+				{
+					if (!IsValid(Hism) || Hism->ComponentTags.Contains(FName(TEXT("CountyBandShoulder")))) continue;
+					const FString CompName = Hism->GetName();
+					if (CompName.Contains(TEXT("Shoulder"), ESearchCase::IgnoreCase) || CompName.Contains(TEXT("Verge"), ESearchCase::IgnoreCase)) continue;
+					FCountyRoad Seg;
+					Seg.bPrimary = bPrimary;
+					Seg.Name = ActorName;
+					FVector2D PrevRaw = FVector2D::ZeroVector;
+					bool bHasPrev = false;
+					const int32 Count = Hism->GetInstanceCount();
+					for (int32 I = 0; I < Count; ++I)
+					{
+						FTransform InstT;
+						if (!Hism->GetInstanceTransform(I, InstT, true)) continue;
+						const FVector2D Pt = S47FieldMapLocal::WorldUEToSheet(InstT.GetLocation());
+						Bounds += Pt;
+						++HismPts;
+						if (!bHasPrev)
+						{
+							Seg.Pts.Add(Pt);
+							PrevRaw = Pt;
+							bHasPrev = true;
+							continue;
+						}
+						if (FVector2D::DistSquared(Pt, PrevRaw) > 120.0 * 120.0)
+						{
+							if (Seg.Pts.Num() >= 1 && !Seg.Pts.Last().Equals(PrevRaw, 0.5)) Seg.Pts.Add(PrevRaw);
+							if (Seg.Pts.Num() >= 2) CountyRoads.Add(MoveTemp(Seg));
+							Seg = FCountyRoad();
+							Seg.bPrimary = bPrimary;
+							Seg.Name = ActorName;
+							Seg.Pts.Add(Pt);
+						}
+						else if (Seg.Pts.IsEmpty() || FVector2D::DistSquared(Pt, Seg.Pts.Last()) >= 25.0 * 25.0)
+						{
+							Seg.Pts.Add(Pt);
+						}
+						PrevRaw = Pt;
+					}
+					if (bHasPrev && Seg.Pts.Num() >= 1 && !Seg.Pts.Last().Equals(PrevRaw, 0.5)) Seg.Pts.Add(PrevRaw);
+					if (Seg.Pts.Num() >= 2) CountyRoads.Add(MoveTemp(Seg));
+				}
+				if (HismPts == 0)
+				{
+					TInlineComponentArray<UStaticMeshComponent*> Meshes;
+					Actor->GetComponents(Meshes);
+					FCountyRoad FallbackSeg;
+					FallbackSeg.bPrimary = bPrimary;
+					FallbackSeg.Name = ActorName;
+					for (UStaticMeshComponent* MeshComp : Meshes)
+					{
+						if (!IsValid(MeshComp) || MeshComp->IsA<UHierarchicalInstancedStaticMeshComponent>()) continue;
+						const FString CompName = MeshComp->GetName();
+						if (CompName.Contains(TEXT("Shoulder"), ESearchCase::IgnoreCase) || CompName.Contains(TEXT("Verge"), ESearchCase::IgnoreCase)) continue;
+						const FVector2D Pt = S47FieldMapLocal::WorldUEToSheet(MeshComp->GetComponentLocation());
+						Bounds += Pt;
+						if (FallbackSeg.Pts.IsEmpty() || FVector2D::DistSquared(Pt, FallbackSeg.Pts.Last()) >= 25.0 * 25.0) FallbackSeg.Pts.Add(Pt);
+					}
+					if (FallbackSeg.Pts.Num() >= 2) CountyRoads.Add(MoveTemp(FallbackSeg));
+				}
+			}
+			CountyLabels.Add({ SaroAt, TEXT("SARO"), TEXT("Radio Observatory"), true, true });
+			FTransform FuelT;
+			if (S47CountyMap::FindLayerTransform(World, S47CountyMap::Fuel, FuelT))
+			{
+				const FVector2D FuelPt = S47FieldMapLocal::WorldUEToSheet(FuelT.TransformPosition(S47Three::ToUE(7976.7, 5.446, 2074.5)));
+				CountyLabels.Add({ FuelPt, TEXT("C A L I C H E"), TEXT("Caliche Service"), true, false });
+				Bounds += FuelPt;
+				bool bAddedFuelBlock = false;
+				if (ULevel* FuelLevel = S47CountyMap::FindLayer(World, S47CountyMap::Fuel))
+				{
+					for (AActor* Actor : FuelLevel->Actors)
+					{
+						if (!IsValid(Actor)) continue;
+						TInlineComponentArray<UStaticMeshComponent*> Meshes;
+						Actor->GetComponents(Meshes);
+						for (UStaticMeshComponent* MeshComp : Meshes)
+						{
+							if (!IsValid(MeshComp) || !MeshComp->GetVisibleFlag() || !MeshComp->GetStaticMesh()) continue;
+							const FString MeshName = MeshComp->GetStaticMesh()->GetName();
+							if (MeshName.Contains(TEXT("Road"), ESearchCase::IgnoreCase) || MeshName.Contains(TEXT("Terrain"), ESearchCase::IgnoreCase)
+								|| MeshName.Contains(TEXT("Ground"), ESearchCase::IgnoreCase) || MeshName.Contains(TEXT("Plane"), ESearchCase::IgnoreCase)
+								|| MeshName.Contains(TEXT("Sky"), ESearchCase::IgnoreCase)) continue;
+							const FBox BoxUE = MeshComp->Bounds.GetBox();
+							const FVector SizeM = BoxUE.GetSize() / 100.0;
+							if (SizeM.X < 3.5 || SizeM.Y < 3.5 || SizeM.X > 45.0 || SizeM.Y > 45.0) continue;
+							const FVector2D P0 = S47FieldMapLocal::WorldUEToSheet(BoxUE.Min);
+							const FVector2D P1 = S47FieldMapLocal::WorldUEToSheet(BoxUE.Max);
+							const FBox2D Foot(FVector2D(FMath::Min(P0.X, P1.X), FMath::Min(P0.Y, P1.Y)),
+								FVector2D(FMath::Max(P0.X, P1.X), FMath::Max(P0.Y, P1.Y)));
+							Blocks.Add({ Foot, MeshName.Contains(TEXT("Church"), ESearchCase::IgnoreCase) });
+							Bounds += Foot;
+							bAddedFuelBlock = true;
+						}
+					}
+				}
+				if (!bAddedFuelBlock) Blocks.Add({ FBox2D(FuelPt - FVector2D(6, 8), FuelPt + FVector2D(6, 8)) });
+			}
+			FTransform RadioT;
+			if (S47CountyMap::FindLayerTransform(World, S47CountyMap::Radio, RadioT))
+			{
+				const FVector2D RadioPt = S47FieldMapLocal::WorldUEToSheet(RadioT.TransformPosition(S47Three::ToUE(8025.0, 5.4, 2036.0)));
+				CountyLabels.Add({ RadioPt, TEXT("1420 AM"), TEXT("Caliche Radio"), false, false });
+				Blocks.Add({ FBox2D(RadioPt - FVector2D(5, 6), RadioPt + FVector2D(5, 6)) });
+				Bounds += RadioPt;
+			}
+			// C2 landmarks & outposts baked into Caliche_E
+			struct FCountyLandmark { const TCHAR* Name; const TCHAR* Sub; FVector UE; double HalfW; double HalfH; bool bBlock; };
+			static const FCountyLandmark Landmarks[] = {
+				{ TEXT("SUBSTATION"), TEXT("SARO Power"), FVector(55500.0, -109000.0, 9600.0), 10.0, 8.0, true },
+				{ TEXT("SIERRA MOTOR COURT"), TEXT("Motel"), FVector(25800.0, 133000.0, 800.0), 18.0, 24.0, true },
+				{ TEXT("CALICHE TUNNEL"), TEXT("West Portal"), FVector(12200.0, 155000.0, 750.0), 6.0, 6.0, true },
+				{ TEXT("ESPERANZA MINE"), TEXT("Old Mines"), FVector(-156100.0, -103000.0, 11720.0), 10.0, 8.0, true },
+				{ TEXT("UFO ROCK"), TEXT("East Mesa"), FVector(-4000.0, 8000.0, 12400.0), 8.0, 8.0, false },
+				{ TEXT("TAFOYA FLAT"), TEXT("Lightning Field"), FVector(-134200.0, 143500.0, 1212.0), 10.0, 8.0, true },
+				{ TEXT("TRAILER PARK"), TEXT(""), FVector(94000.0, 173000.0, 885.0), 28.0, 32.0, true },
+				{ TEXT("ALDERETE RANCH"), TEXT(""), FVector(-116800.0, 33600.0, 2700.0), 14.0, 18.0, true },
+				{ TEXT("OLD FARM"), TEXT(""), FVector(-54000.0, 124000.0, 1500.0), 18.0, 22.0, true },
+				{ TEXT("TEST SITE"), TEXT("Field Station"), FVector(168000.0, 145000.0, 2576.0), 12.0, 10.0, true },
+			};
+			for (const FCountyLandmark& Lm : Landmarks)
+			{
+				const FVector2D Pt = S47FieldMapLocal::WorldUEToSheet(Lm.UE);
+				CountyLabels.Add({ Pt, Lm.Name, Lm.Sub, false, false });
+				if (Lm.bBlock) Blocks.Add({ FBox2D(Pt - FVector2D(Lm.HalfW, Lm.HalfH), Pt + FVector2D(Lm.HalfW, Lm.HalfH)) });
+				Bounds += Pt;
+			}
+		}
+		if (View.bMe) Bounds += FVector2D(View.MeX, View.MeZ);
+		if (!Bounds.bIsValid) Bounds = FBox2D(FVector2D(-2200, -1400), FVector2D(2200, 3000));
+		Bounds = Bounds.ExpandBy(450.0);
+		const FVector2D BoundsSz = Bounds.GetSize();
+		if (BoundsSz.X < 1200.0) { const double MidX = Bounds.GetCenter().X; Bounds.Min.X = MidX - 600.0; Bounds.Max.X = MidX + 600.0; }
+		if (BoundsSz.Y < 1200.0) { const double MidY = Bounds.GetCenter().Y; Bounds.Min.Y = MidY - 600.0; Bounds.Max.Y = MidY + 600.0; }
+		CountyBounds = Bounds;
+		return;
+	}
 	// Mesa Diner is walls too (the diner area's colliders, road-local).
 	Blocks.Add({ FBox2D(FVector2D(-28.05, 1990.95), FVector2D(-18.05, 2008.95)) });
 	// Caliche's buildings, road-local, as the web export's town stood them (its colliders) and the native town and CalicheAccess
 	// rebuilt them in place (the sheriff's room, for one: root -16 2106, footprint -10..0 by -6..6). Once a building can be walked
 	// into, what stops a walker is only its walls, so the town is not left to the colliders below.
+	const bool bConvent = S47Convent::Present();
 	static const double TownBlocks[][4] = {
 		{ -27, -17, 2066, 2078 }, { -27, -17.4, 2078, 2088 },   // the gas station
 		{ -26, -16, 2100, 2112 }, { -25, -15, 2126, 2140 },     // the sheriff, the laundromat
 		{ -29, -15, 2152, 2172 }, { -31, -15, 2190, 2214 },     // the Plaza, the feed store
 		{ 20, 30, 2030, 2042 }, { 20.5, 29.5, 2058, 2070 },     // 1420 AM, the souvenir shop
-		{ 21, 35, 2091, 2100 },                                 // the church
 		{ 24, 33, 2128, 2138 }, { 24.5, 32, 2152, 2161 }, { 25, 34, 2180, 2190 }, { -28, -19, 2236, 2246 } }; // the four houses
 	for (const auto& T4 : TownBlocks) Blocks.Add({ FBox2D(FVector2D(T4[0], T4[2]), FVector2D(T4[1], T4[3])) });
+	if (bConvent)
+	{
+		// CHURCH-COLONIAL-20261113: San Isidro stands as the mission church (nave 12 x 9 m, narrower sacristy 3 x 4.5 m behind it; cross on the nave).
+		FBlock Nave; Nave.Box = FBox2D(FVector2D(21, 2091), FVector2D(33, 2100)); Nave.bChurch = true; Blocks.Add(Nave);
+		Blocks.Add({ FBox2D(FVector2D(33, 2093.25), FVector2D(36, 2097.75)) });
+	}
+	else
+	{
+		Blocks.Add({ FBox2D(FVector2D(21, 2091), FVector2D(35, 2100)) }); // the white board church
+	}
 	// M4's temporary boxes (S47TownSites; the sheet is Freeform's): drawn as the buildings they stand for, from their one table.
-	for (const FBox2D& Temp : S47TownSites::SolidFootprints()) Blocks.Add({ Temp });
+	for (const FBox2D& Temp : S47TownSites::SolidFootprints(Web)) Blocks.Add({ Temp });
 	if (S47FarmBuildings::Available()) for (const FBox2D& Plot : S47FarmBuildings::Plots()) Blocks.Add({ Plot });
-	US47Main* Mn = US47Main::Get(nullptr);
-	AS47Web* Web = Mn ? Mn->Web.Get() : nullptr;
 	if (Web)
 	{
 		for (int32 I = 0; I < Web->DishCount(); ++I)
@@ -1105,9 +1440,14 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 	const auto Visible = [&Shown](double X, double Z, double Slack) { return X >= Shown.Min.X - Slack && X <= Shown.Max.X + Slack && Z >= Shown.Min.Y - Slack && Z <= Shown.Max.Y + Slack; };
 
 	Out.PushClip(FSlateClippingZone(Pg.ToPaintGeometry(FVector2f(float(FrameR - FrameL), float(FrameB - FrameT)), FSlateLayoutTransform(FVector2f(float(FrameL), float(FrameT))))));
+	const US47Main* PaintMain = US47Main::Get(nullptr);
 	// Off the land: nothing surveyed. A little darker past the rim's fence.
 	{
-		const FVector2f A = OnPage(S47OpenLand::RimX0, S47OpenLand::RimZ0), B = OnPage(S47OpenLand::RimX1, S47OpenLand::RimZ1);
+		const double BoundX0 = bCountyE ? CountyBounds.Min.X : S47OpenLand::RimX0;
+		const double BoundZ0 = bCountyE ? CountyBounds.Min.Y : S47OpenLand::RimZ0;
+		const double BoundX1 = bCountyE ? CountyBounds.Max.X : S47OpenLand::RimX1;
+		const double BoundZ1 = bCountyE ? CountyBounds.Max.Y : S47OpenLand::RimZ1;
+		const FVector2f A = OnPage(BoundX0, BoundZ0), B = OnPage(BoundX1, BoundZ1);
 		const FLinearColor Beyond = Hue(0xe6dfcd);
 		const float L0 = float(FrameL), T0f = float(FrameT), Wf = float(FrameR - FrameL);
 		Pen.Fill(FVector2f(L0, T0f), FVector2f(Wf, FMath::Max(0.f, A.Y - T0f)), Beyond, LPaper);
@@ -1116,6 +1456,7 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		Pen.Fill(FVector2f(B.X, A.Y), FVector2f(FMath::Max(0.f, float(FrameR) - B.X), B.Y - A.Y), Beyond, LPaper);
 	}
 	// Caliche's built-up tint, as a quadrangle shades a town.
+	if (!bCountyE)
 	{
 		const auto& Town = S47RoadShape::TOWN();
 		const FVector2f A = OnPage(Town.West, Town.Z0), B = OnPage(Town.East, Town.Z1);
@@ -1123,7 +1464,9 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 	}
 
 	// ---- contours ----
-	const FReliefSheet& Hills = Relief();
+	const FReliefSheet& Hills = (bCountyE && PaintMain && PaintMain->Web && PaintMain->Web->GetWorld())
+		? CountyRelief(PaintMain->Web->GetWorld(), CountyBounds)
+		: Relief();
 	// The shaded relief: blocks of the grid, at least 12 page units a side, only where the slope turns from or to the light.
 	if (Hills.GridW > 2)
 	{
@@ -1209,6 +1552,7 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			for (const FVector2f& Q : Wash.P) Way.Add(OnPage(Q.X, Q.Y));
 			Pen.Dashed(Way, Water(.75f), 1.2f, LRoad, { 10, 3, 2, 3 });
 		}
+	if (!bCountyE)
 	{
 		TArray<FVector2f> Wash;
 		for (double Z = -100; Z <= S47OpenLand::RimZ1; Z += 40) Wash.Add(OnPage(-330 - .25 * (Z - 500), Z));
@@ -1223,50 +1567,68 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		Pen.Lines(Way, Ink(), Thick + 2.2f, Lr);
 		Pen.Lines(Way, FillCol, Thick, Lr + 1);
 	};
-	// The state highway: red, cased.
+	if (bCountyE)
 	{
-		const double North = FMath::Max(double(S47RoadTerrain::HWY.Z0), double(S47OpenLand::RimZ0)), South = FMath::Min(double(S47RoadTerrain::HWY.Z1), double(S47OpenLand::RimZ1));
-		Cased({ OnPage(0, North), OnPage(0, South) }, FMath::Max(3.2f, float(9.6 * Sc)), Survey(1.f), LRoad);
-		const double LabelZ = FMath::Clamp((Shown.Min.Y + Shown.Max.Y) * .5 + 420 / Sc, North + 100, South - 100);
-		if (Visible(0, LabelZ, 0)) Pen.Text(TEXT("STATE HIGHWAY"), OnPage(0, LabelZ) + FVector2f(-FMath::Max(10.f, float(6 * Sc)) - 8.f, 0), Printed(17), Ink(), LWords, .5f, 1.f, true, -90.f);
+		Pen.Dashed({ OnPage(CountyBounds.Min.X, CountyBounds.Min.Y), OnPage(CountyBounds.Max.X, CountyBounds.Min.Y), OnPage(CountyBounds.Max.X, CountyBounds.Max.Y), OnPage(CountyBounds.Min.X, CountyBounds.Max.Y), OnPage(CountyBounds.Min.X, CountyBounds.Min.Y) }, Ink(), 1.f, LRoad, { 7, 4 });
+		for (const FCountyRoad& Rd : CountyRoads)
+		{
+			TArray<FVector2f> Way;
+			Way.Reserve(Rd.Pts.Num());
+			for (const FVector2D& Pt : Rd.Pts) Way.Add(OnPage(Pt.X, Pt.Y));
+			if (Rd.bPrimary) Cased(Way, FMath::Max(3.0f, float(8.5 * Sc)), Survey(1.f), LRoad);
+			else Cased(Way, FMath::Max(1.8f, float(4.2 * Sc)), Paper(), LRoad);
+		}
 	}
-	// SARO's service road, off the highway and round to the pad (S47Flow OnRoad, saro-local).
+	else
 	{
-		TArray<FVector2f> Way;
-		const auto Add = [&Way, &OnPage](double Sx, double Sz) { double X = 0, Z = 0; S47OpenLand::RoadOf(TEXT("saro"), Sx, Sz, X, Z); Way.Add(OnPage(X, Z)); };
-		Add(-24, 24.5); Add(5.8, 24.5);
-		for (int32 I = 1; I <= 6; ++I) { const double A = HALF_PI * I / 6; Add(5.8 + 4 * FMath::Sin(A), 20.5 + 4 * FMath::Cos(A)); }
-		Add(9.8, 16.6);
-		Cased(Way, FMath::Max(2.2f, float(5 * Sc)), Paper(), LRoad);
-	}
-	// The ranch road to the Alderete place.
-	{
-		TArray<FVector2f> Way;
-		for (double X = 6; X <= S47RoadTerrain::RANCH_TO; X += 12) Way.Add(OnPage(X, S47RoadTerrain::RanchZ(X)));
-		Cased(Way, FMath::Max(2.f, float(4 * Sc)), Paper(), LRoad);
-	}
-	// The old road's first stretch east, across from the diner.
-	{
-		const auto& Stub = S47RoadTerrain::OldStub();
-		TArray<FVector2f> Way;
-		for (const auto& Q : Stub) Way.Add(OnPage(Q.X, Q.Z));
-		// Unnamed on this sheet: a county road east, as far as the survey went.
-		Cased(Way, FMath::Max(2.f, float(6.4 * Sc)), Paper(), LRoad);
-	}
-	// The survey track out to STATION 01: unimproved, dashed.
-	{
-		TArray<FVector2f> Way;
-		for (const FVector2D& Q : S47RoadTerrain::Track().Pts) Way.Add(OnPage(Q.X, Q.Y));
-		if (Sc >= 2) Pen.Lines(Way, Paper(), float(4.6 * Sc), LRoad);
-		Pen.Dashed(Way, Ink(), 1.5f, LRoad + 1, { 9, 5 });
-	}
-	// Fences: the rim's, and STATION 01's.
-	{
-		Pen.Dashed({ OnPage(S47OpenLand::RimX0, S47OpenLand::RimZ0), OnPage(S47OpenLand::RimX1, S47OpenLand::RimZ0), OnPage(S47OpenLand::RimX1, S47OpenLand::RimZ1), OnPage(S47OpenLand::RimX0, S47OpenLand::RimZ1), OnPage(S47OpenLand::RimX0, S47OpenLand::RimZ0) }, Ink(), 1.f, LRoad, { 7, 4 });
-		const S47Geo::FFence& Gate = S47Geo::STATION_FENCE;
-		TArray<FVector2f> Wire;
-		for (const FVector2D& Cr : { FVector2D(Gate.X0, Gate.Z0), FVector2D(Gate.X1, Gate.Z0), FVector2D(Gate.X1, Gate.Z1), FVector2D(Gate.X0, Gate.Z1), FVector2D(Gate.X0, Gate.Z0) }) { const S47Geo::FXZ Q = S47Geo::StationToRoad(Cr.X, Cr.Y); Wire.Add(OnPage(Q.X, Q.Z)); }
-		Pen.Dashed(Wire, Ink(), 1.f, LRoad, { 5, 3 });
+		// The state highway: red, cased.
+		{
+			const double North = FMath::Max(double(S47RoadTerrain::HWY.Z0), double(S47OpenLand::RimZ0)), South = FMath::Min(double(S47RoadTerrain::HWY.Z1), double(S47OpenLand::RimZ1));
+			TArray<FVector2f> HwyPts;
+			for (double Z = North; Z < South; Z += 40.0) HwyPts.Add(OnPage(S47RoadTerrain::HighwayCenterX(Z), Z));
+			HwyPts.Add(OnPage(S47RoadTerrain::HighwayCenterX(South), South));
+			Cased(HwyPts, FMath::Max(3.2f, float(9.6 * Sc)), Survey(1.f), LRoad);
+			const double LabelZ = FMath::Clamp((Shown.Min.Y + Shown.Max.Y) * .5 + 420 / Sc, North + 100, South - 100);
+			if (Visible(S47RoadTerrain::HighwayCenterX(LabelZ), LabelZ, 0)) Pen.Text(TEXT("STATE HIGHWAY"), OnPage(S47RoadTerrain::HighwayCenterX(LabelZ), LabelZ) + FVector2f(-FMath::Max(10.f, float(6 * Sc)) - 8.f, 0), Printed(17), Ink(), LWords, .5f, 1.f, true, -90.f);
+		}
+		// SARO's service road, off the highway and round to the pad (S47Flow OnRoad, saro-local).
+		{
+			TArray<FVector2f> Way;
+			const auto Add = [&Way, &OnPage](double Sx, double Sz) { double X = 0, Z = 0; S47OpenLand::RoadOf(TEXT("saro"), Sx, Sz, X, Z); Way.Add(OnPage(X, Z)); };
+			Add(-24, 24.5); Add(5.8, 24.5);
+			for (int32 I = 1; I <= 6; ++I) { const double A = HALF_PI * I / 6; Add(5.8 + 4 * FMath::Sin(A), 20.5 + 4 * FMath::Cos(A)); }
+			Add(9.8, 16.6);
+			Cased(Way, FMath::Max(2.2f, float(5 * Sc)), Paper(), LRoad);
+		}
+		// The ranch road to the Alderete place.
+		{
+			TArray<FVector2f> Way;
+			for (double X = 6; X <= S47RoadTerrain::RANCH_TO; X += 12) Way.Add(OnPage(X, S47RoadTerrain::RanchZ(X)));
+			Cased(Way, FMath::Max(2.f, float(4 * Sc)), Paper(), LRoad);
+		}
+		// The old road's first stretch east, across from the diner.
+		{
+			const auto& Stub = S47RoadTerrain::OldStub();
+			TArray<FVector2f> Way;
+			for (const auto& Q : Stub) Way.Add(OnPage(Q.X, Q.Z));
+			// Unnamed on this sheet: a county road east, as far as the survey went.
+			Cased(Way, FMath::Max(2.f, float(6.4 * Sc)), Paper(), LRoad);
+		}
+		// The survey track out to STATION 01: unimproved, dashed.
+		{
+			TArray<FVector2f> Way;
+			for (const FVector2D& Q : S47RoadTerrain::Track().Pts) Way.Add(OnPage(Q.X, Q.Y));
+			if (Sc >= 2) Pen.Lines(Way, Paper(), float(4.6 * Sc), LRoad);
+			Pen.Dashed(Way, Ink(), 1.5f, LRoad + 1, { 9, 5 });
+		}
+		// Fences: the rim's, and STATION 01's.
+		{
+			Pen.Dashed({ OnPage(S47OpenLand::RimX0, S47OpenLand::RimZ0), OnPage(S47OpenLand::RimX1, S47OpenLand::RimZ0), OnPage(S47OpenLand::RimX1, S47OpenLand::RimZ1), OnPage(S47OpenLand::RimX0, S47OpenLand::RimZ1), OnPage(S47OpenLand::RimX0, S47OpenLand::RimZ0) }, Ink(), 1.f, LRoad, { 7, 4 });
+			const S47Geo::FFence& Gate = S47Geo::STATION_FENCE;
+			TArray<FVector2f> Wire;
+			for (const FVector2D& Cr : { FVector2D(Gate.X0, Gate.Z0), FVector2D(Gate.X1, Gate.Z0), FVector2D(Gate.X1, Gate.Z1), FVector2D(Gate.X0, Gate.Z1), FVector2D(Gate.X0, Gate.Z0) }) { const S47Geo::FXZ Q = S47Geo::StationToRoad(Cr.X, Cr.Y); Wire.Add(OnPage(Q.X, Q.Z)); }
+			Pen.Dashed(Wire, Ink(), 1.f, LRoad, { 5, 3 });
+		}
 	}
 
 	// ---- the array, the buildings, the land's own features ----
@@ -1303,6 +1665,12 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			Pen.Lines({ Crest - FVector2f(4, 7), Crest - FVector2f(-4, 7) }, Ink(), 1.4f, LBuilt);
 		}
 	}
+	if (!bCountyE && S47Convent::Present() && Sc >= .5 && Visible(16.5, 2095.5, 20))
+	{
+		// Low forecourt wall with its west gate gap before the mission church's nave.
+		Pen.Lines({ OnPage(21, 2089.5), OnPage(12, 2089.5), OnPage(12, 2094.2) }, Ink(), 1.1f, LBuilt);
+		Pen.Lines({ OnPage(12, 2096.8), OnPage(12, 2101.5), OnPage(21, 2101.5) }, Ink(), 1.1f, LBuilt);
+	}
 	// The land's own names (the catalogue's: the west mesa, the east rim, the playa), and bench marks along the highway.
 	if (Sc >= .1)
 	{
@@ -1318,13 +1686,13 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			Pen.Text(TEXT("Playa"), Pc, Italic(16), Water(1.f), LWords, .5f, .5f);
 		}
 	}
-	if (Sc >= .16)
+	if (!bCountyE && Sc >= .16)
 		for (double Bz = -1500; Bz <= 3000; Bz += 1000)
 		{
 			if (!Visible(0, Bz, 0)) continue;
 			const FVector2f B = OnPage(10, Bz);
 			Pen.Lines({ B + FVector2f(FMath::Max(6.f, float(5 * Sc)), -3), B + FVector2f(FMath::Max(6.f, float(5 * Sc)), 3) }, Ink(), 1.f, LWords);
-			Pen.Text(FString::Printf(TEXT("BM %d"), FMath::RoundToInt(S47FieldMap::Feet(S47FieldMap::LandHeight(0, Bz)))), B + FVector2f(FMath::Max(10.f, float(5 * Sc)) + 4, 0), Small(12), Ink(), LWords, 0.f, .5f, true);
+			Pen.Text(FString::Printf(TEXT("BM %d"), FMath::RoundToInt32(S47FieldMap::Feet(S47FieldMap::LandHeight(0, Bz)))), B + FVector2f(FMath::Max(10.f, float(5 * Sc)) + 4, 0), Small(12), Ink(), LWords, 0.f, .5f, true);
 		}
 	// The features' names go on after the places' names, wherever they are clear of them.
 	struct FLater { FString Words; FVector2f At; FLinearColor Col; };
@@ -1382,6 +1750,20 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		const FVector2f TopLeft = At - FVector2f(Size.X * AlignX, Size.Y * AlignY);
 		Occupied.Add(FBox2f(TopLeft, TopLeft + Size));
 	};
+	if (bCountyE)
+	{
+		if (Dishes.Num()) { FVector2D Sum = FVector2D::ZeroVector; for (const FVector2D& Dish : Dishes) Sum += Dish; Sum /= Dishes.Num(); Name(TEXT("Antenna array"), Sum.X, Sum.Y, FVector2f(0, -8), Italic(16), .5f, 1.f, Revised()); }
+		const FVector2f Beside(FMath::Max(14.f, float(36 * Sc)), 0);
+		for (const FCountyLabel& Lbl : CountyLabels)
+		{
+			const FLinearColor Col = Lbl.bPurple ? Revised() : Ink();
+			const int32 SizePx = Lbl.bMajor ? 22 : 17;
+			Name(Lbl.Title, Lbl.At.X, Lbl.At.Y, Beside, Printed(SizePx), 0.f, Lbl.Sub.IsEmpty() ? .5f : 1.f, Col);
+			if (!Lbl.Sub.IsEmpty())
+				Name(Lbl.Sub, Lbl.At.X, Lbl.At.Y, Beside + FVector2f(0, 2), Italic(16), 0.f, 0.f, Col);
+		}
+	}
+	else
 	{
 		const FVector2f Beside(FMath::Max(14.f, float(36 * Sc)), 0);
 		Name(TEXT("SARO"), SaroAt.X, SaroAt.Y, Beside, Printed(22), 0.f, 1.f, Revised());
@@ -1395,8 +1777,8 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		Name(TEXT("C A L I C H E"), Town.East, (Town.Z0 + Town.Z1) * .5, FVector2f(FMath::Max(16.f, float(10 * Sc)), 0), Printed(Sc >= 1.5 ? 30 : 24), 0.f, .5f);
 		Name(TEXT("Alderete Ranch"), 146, 194, FVector2f(FMath::Max(12.f, float(8 * Sc)), 0), Printed(17), 0.f, .5f);
 		// M4's temporary boxes, named beside them on the side away from the highway, once the town is near enough to read.
-		if (Sc >= .45)
-			for (const S47TownSites::FSite& Site : S47TownSites::Sites())
+		if (const US47Main* Main = US47Main::Get(nullptr); Sc >= .45)
+			for (const S47TownSites::FSite& Site : S47TownSites::Sites(Main ? Main->Web.Get() : nullptr))
 			{
 				double Reach = 0;
 				for (const S47TownSites::FPart& Part : Site.Parts) if (Part.bSolid) for (const FBox2D& Foot : S47TownSites::Footprint(Site, Part))
@@ -1437,7 +1819,7 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		const S47FieldMap::FSlipCircle* Ring = Sec.bFrom ? nullptr : Circles.FindByPredicate([&Sec](const S47FieldMap::FSlipCircle& Cc) { return Cc.Label == Sec.Label; });
 		// D45-20261110 (Tom's d45 map: "D1 12:28" in section 31, far south of the land): the lines end at the rim, or at the slip's circle,
 		// never 9 km out; dotted, so they are not read as the printed fence line (7, 4). The label goes by the circle, or on the land.
-		const auto Reach = [Origin, Ring](double Deg) { const double Rim = S47FieldMap::RimReach(Origin, Deg); return Ring ? FMath::Min(Rim, FVector2D::Distance(Origin, FVector2D(Ring->X, Ring->Z))) : Rim; };
+		const auto Reach = [this, Origin, Ring](double Deg) { const double Rim = bCountyE ? FMath::Max(CountyBounds.GetSize().X, CountyBounds.GetSize().Y) : S47FieldMap::RimReach(Origin, Deg); return Ring ? FMath::Min(Rim, FVector2D::Distance(Origin, FVector2D(Ring->X, Ring->Z))) : Rim; };
 		const auto Ray = [this, Origin, &Reach](double Deg) { const double A = FMath::DegreesToRadians(Deg), Len = Reach(Deg); return ToPage(Origin.X + FMath::Sin(A) * Len, Origin.Y - FMath::Cos(A) * Len); };
 		const FVector2D From = ToPage(Origin.X, Origin.Y);
 		for (const double D : { Sec.Az - Sec.Spread, Sec.Az + Sec.Spread }) Pen.Dashed({ F2(From), F2(Ray(D)) }, Line, 1.2f, LPencil, { 2, 5 });
@@ -1453,7 +1835,8 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 	// red arrow at the edge toward it.
 	for (const S47FieldMap::FSlipCircle& Ring : Circles)
 	{
-		if (!Ring.bChecked && !Visible(Ring.X, Ring.Z, Ring.R * .5))
+		const bool bOver = Ring.bEmpty || Ring.bMissed; // READABLE-FAR-20261127: nothing more to do there
+		if (!Ring.bChecked && !bOver && !Visible(Ring.X, Ring.Z, Ring.R * .5))
 		{
 			const FVector2D At = ToPage(Ring.X, Ring.Z);
 			const FVector2D Rim = EdgeToward(At, 26);
@@ -1469,13 +1852,27 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		const float Rp = FMath::Max(10.f, float(Ring.R * Sc));
 		// Tom 12 Nov: the area to search is marked in a clear red ring (a red grease pencil), drawn twice so it reads at a glance;
 		// once stood in it stays red but paler, with a tick.
-		const FLinearColor Red = Ring.bChecked ? FLinearColor(.62f, .16f, .12f, .75f) : FLinearColor(.86f, .07f, .05f, 1.f);
-		Pen.Lines(Pen.Circle(Ctr, Rp, 64), Red, 3.2f, LPencil);
-		Pen.Lines(Pen.Circle(Ctr, Rp + 2.5f, 64), Red, 1.4f, LPencil);
-		if (Ring.bChecked) Pen.Lines({ Ctr + FVector2f(-7, 0), Ctr + FVector2f(-2, 6), Ctr + FVector2f(9, -9) }, Red, 2.6f, LPencil);
+		// MAP-DONE-CIRCLES-20261124 (s47.map.DoneCircles): a done circle is a thin grey pencil ring, ticked, its label struck through
+		const bool bGrey = Ring.bChecked && S47FieldMap::DoneCirclesOn();
+		// READABLE-FAR-20261127 (PLAY-1126-05): found is the grey tick; nothing found a broken brown ring with a dash; missed a
+		// broken thin ring with a cross, both their words in the label
+		const FLinearColor Red = bOver ? (Ring.bEmpty ? FLinearColor(.42f, .30f, .20f, .75f) : FLinearColor(.48f, .40f, .34f, .6f)) : bGrey ? FLinearColor(.40f, .40f, .40f, .7f) : Ring.bChecked ? FLinearColor(.62f, .16f, .12f, .75f) : FLinearColor(.86f, .07f, .05f, 1.f);
+		if (bOver)
+		{
+			const TArray<FVector2f> Round = Pen.Circle(Ctr, Rp, 48);
+			for (int32 Seg = 0; Seg + 1 < Round.Num(); Seg += 2) Pen.Lines({ Round[Seg], Round[Seg + 1] }, Red, Ring.bEmpty ? 2.f : 1.3f, LPencil);
+			if (Ring.bEmpty) Pen.Lines({ Ctr + FVector2f(-8, 0), Ctr + FVector2f(8, 0) }, Red, 2.2f, LPencil);
+			else { Pen.Lines({ Ctr + FVector2f(-6, -6), Ctr + FVector2f(6, 6) }, Red, 1.8f, LPencil); Pen.Lines({ Ctr + FVector2f(-6, 6), Ctr + FVector2f(6, -6) }, Red, 1.8f, LPencil); }
+		}
+		else
+		{
+		Pen.Lines(Pen.Circle(Ctr, Rp, 64), Red, bGrey ? 1.3f : 3.2f, LPencil);
+		if (!bGrey) Pen.Lines(Pen.Circle(Ctr, Rp + 2.5f, 64), Red, 1.4f, LPencil);
+		if (Ring.bChecked) Pen.Lines({ Ctr + FVector2f(-7, 0), Ctr + FVector2f(-2, 6), Ctr + FVector2f(9, -9) }, Red, bGrey ? 1.8f : 2.6f, LPencil);
 		// FEEL-TIERS-20261117 (the critic: a done circle looked like one still to do): struck through, one pencil stroke corner to corner
-		if (Ring.bChecked) Pen.Lines({ Ctr + FVector2f(-Rp * .8f, Rp * .55f), Ctr + FVector2f(Rp * .8f, -Rp * .55f) }, Red, 2.2f, LPencil);
-		else Pen.Text(TEXT("?"), Ctr + FVector2f(0, 1), Pencil(Rp >= 14.f ? 28.f : 22.f), Red, LPencilWords, .5f, .5f);
+		if (Ring.bChecked && !bGrey) Pen.Lines({ Ctr + FVector2f(-Rp * .8f, Rp * .55f), Ctr + FVector2f(Rp * .8f, -Rp * .55f) }, Red, 2.2f, LPencil);
+		else if (!Ring.bChecked) Pen.Text(TEXT("?"), Ctr + FVector2f(0, 1), Pencil(Rp >= 14.f ? 28.f : 22.f), Red, LPencilWords, .5f, .5f);
+		}
 		const FVector2f Size = FPen::Measure(Ring.Label, Pencil(24));
 		const float Out45 = Rp * .72f + 6.f;
 		static const FVector2f Sides[] = { FVector2f(1, -1), FVector2f(-1, -1), FVector2f(1, 1), FVector2f(-1, 1) };
@@ -1494,6 +1891,11 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			Occupied.Add(FBox2f(TopLeft, TopLeft + Size));
 		}
 		Pen.Text(Ring.Label, Corner, Pencil(24), Red, LPencilWords, AlignX, AlignY, true);
+		if (bGrey)
+		{
+			const FVector2f TopLeft = Corner - FVector2f(Size.X * AlignX, Size.Y * AlignY);
+			Pen.Lines({ TopLeft + FVector2f(-2, Size.Y * .55f), TopLeft + FVector2f(Size.X + 2, Size.Y * .45f) }, Red, 1.5f, LPencilWords + 2);
+		}
 	}
 	// Where two bearings from different places cross: a ring round it, the way one would pencil it.
 	for (const FVector2D& Cross : View.Crossings)
@@ -1548,13 +1950,21 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			const FVector2f Size = FPen::Measure(Job.Text, Pencil(26));
 			static const FVector2f Offsets[] = { FVector2f(34, -30), FVector2f(34, 30), FVector2f(-34, -30), FVector2f(-34, 30), FVector2f(34, -64), FVector2f(-34, -64), FVector2f(34, 64), FVector2f(-34, 64), FVector2f(60, -100), FVector2f(-60, 100) };
 			FVector2f Corner = Spot + Offsets[0]; bool bLeft = false;
-			for (const FVector2f& Off : Offsets)
+			// The words stay inside the sheet: a side that would cross an edge is skipped (flipped to the other side of the mark); only if
+			// none fits clear of the other words is the first one that fits the sheet taken, and the words may then overlap.
+			auto InSheet = [&Size](const FVector2f& TopLeft) { return S47FieldMapLocal::InFrame(FVector2D(TopLeft.X, TopLeft.Y - 2.f), 2) && S47FieldMapLocal::InFrame(FVector2D(TopLeft.X + Size.X, TopLeft.Y + Size.Y + 2.f), 2); };
+			bool bPlaced = false; int32 Fallback = INDEX_NONE;
+			for (int32 Oi = 0; Oi < UE_ARRAY_COUNT(Offsets) && !bPlaced; ++Oi)
 			{
+				const FVector2f& Off = Offsets[Oi];
 				const bool bL = Off.X < 0;
 				const FVector2f TopLeft = Spot + Off - FVector2f(bL ? Size.X : 0.f, Size.Y * .5f);
+				if (!InSheet(TopLeft)) continue;
 				const FBox2f Want(TopLeft - FVector2f(4, 2), TopLeft + Size + FVector2f(4, 2));
-				if (!Written.ContainsByPredicate([&Want](const FBox2f& Had) { return Had.Intersect(Want); })) { Corner = Spot + Off; bLeft = bL; Written.Add(Want); break; }
+				if (!Written.ContainsByPredicate([&Want](const FBox2f& Had) { return Had.Intersect(Want); })) { Corner = Spot + Off; bLeft = bL; Written.Add(Want); bPlaced = true; }
+				else if (Fallback == INDEX_NONE) Fallback = Oi;
 			}
+			if (!bPlaced && Fallback != INDEX_NONE) { Corner = Spot + Offsets[Fallback]; bLeft = Offsets[Fallback].X < 0; }
 			Pen.Lines(Pen.Circle(Spot, 5, 16), Blue, 1.8f, LPencil);
 			const FVector2f From = Corner + FVector2f(bLeft ? 4.f : -4.f, 0);
 			Pen.Lines({ From, Spot + (From - Spot).GetSafeNormal() * 7.f }, Blue, 1.6f, LPencil);
@@ -1589,6 +1999,12 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 	{
 		if (!Visible(Mark.X, Mark.Z, 40)) continue;
 		const FVector2f Ctr = OnPage(Mark.X, Mark.Z);
+		if (Mark.bRead) // N-78 (s47.hive.MapDot): their dot, small and filled, by the ring (a note with N 0 is only the dot)
+		{
+			const FVector2f Dot = Mark.N > 0 ? Ctr + FVector2f(26, -20) : Ctr;
+			for (float R = .6f; R <= 3.f; R += .8f) Pen.Lines(Pen.Circle(Dot, R, 12), Lead, 1.4f, LPencil);
+		}
+		if (Mark.N <= 0) continue;
 		Pen.Lines({ Ctr + FVector2f(-6, -6), Ctr + FVector2f(6, 6) }, Lead, 2.f, LPencil);
 		Pen.Lines({ Ctr + FVector2f(6, -6), Ctr + FVector2f(-6, 6) }, Lead, 2.f, LPencil);
 		const FVector2f Ring = Ctr + FVector2f(14, -12);
@@ -1727,11 +2143,11 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			Row(TEXT("Building"), [&Pen, LMargin](const FVector2f& A, const FVector2f&) { Pen.Fill(A + FVector2f(20, -3), FVector2f(6, 6), Ink(), LMargin); });
 			Row(TEXT("Radio telescope"), [&Pen, LMargin](const FVector2f& A, const FVector2f&) { Pen.Lines(Pen.Circle(A + FVector2f(23, 0), 4, 14), Revised(), 1.3f, LMargin); });
 			Y += 30;
-			for (const TCHAR* Line : { TEXT("Revisions shown in purple compiled from aerial"), TEXT("photographs taken 1984. This information not"), TEXT("field checked.") }) { Pen.Text(Line, FVector2f(Px, Y), Small(11), Revised(), LMargin, 0.f, .5f); Y += 15; }
+			for (const TCHAR* Line : { TEXT("Revisions shown in purple compiled from aerial"), S47TextCritic::T(TEXT("photographs dated 1984. This information not"),TEXT("photographs taken 1984. This information not")), TEXT("field checked.") }) { Pen.Text(Line, FVector2f(Px, Y), Small(11), Revised(), LMargin, 0.f, .5f); Y += 15; }
 			Y += 6;
 			Pen.Text(TEXT("Red lines: Public Land Survey, sections 1 mile square."), FVector2f(Px, Y), Small(11), Survey(.9f), LMargin, 0.f, .5f);
 			Y += 22;
-			for (const TCHAR* Line : { TEXT("Topography by photogrammetric methods from aerial"), TEXT("photographs taken 1977. Field checked 1979.") }) { Pen.Text(Line, FVector2f(Px, Y), Small(11), Ink(), LMargin, 0.f, .5f); Y += 15; }
+			for (const TCHAR* Line : { TEXT("Topography by photogrammetric methods from aerial"), S47TextCritic::T(TEXT("photographs dated 1977. Field checked 1979."),TEXT("photographs taken 1977. Field checked 1979.")) }) { Pen.Text(Line, FVector2f(Px, Y), Small(11), Ink(), LMargin, 0.f, .5f); Y += 15; }
 		}
 		// The night desk's stamp, in the same purple, a little crooked (D69-20261113: only while it is true, DeskStampShows); and a ring
 		// where a cup stood on the sheet.
@@ -1916,6 +2332,17 @@ bool S47FieldMap::SelfTest(TArray<FString>& Lines)
 		for (const FString& Words : Said) bPlain &= !Words.IsEmpty() && Words.Len() <= 28 && S47Script::LintText(Words).IsEmpty();
 		Check(bPlain && FS47CaseFieldTests::MapLabel(0, true) == TEXT("case test: roof plate (set)") && FS47CaseFieldTests::MapLabel(1, false) == TEXT("case test: gate seal"),
 			TEXT("the case test's, the logger's and the key's pencil words are short and plain"));
+	}
+	{ // MAP-DONE-CIRCLES-20261124: found, grey until the next 08:00; cold, gone; unfound, red until cold
+		const double D2 = 86400.;
+		const double Found = D2 + 3 * 3600., Slip = D2 + 2.5 * 3600., Cold = D2 + 12 * 3600.;
+		using E = ECircleState;
+		const bool bStates = CircleState(true, Found, Found + 60, Cold) == E::Grey && CircleState(true, Found, D2 + 8 * 3600. - 1, Cold) == E::Grey
+			&& CircleState(true, Found, D2 + 8 * 3600., Cold) == E::Gone && CircleState(false, -1, Slip + 60, Cold) == E::Red
+			&& CircleState(false, -1, Cold, Cold) == E::Gone && CircleState(false, -1, D2 * 9, -1) == E::Red && CircleState(true, -1, Found, Cold) == E::Gone
+			&& CircleState(true, D2 + 10 * 3600., D2 + 23 * 3600., Cold) == E::Grey && CircleState(true, D2 + 10 * 3600., 2 * D2 + 8 * 3600., Cold) == E::Gone
+			&& NextMorning(D2 + 8 * 3600.) == 2 * D2 + 8 * 3600. && NextMorning(D2 + 7 * 3600.) == D2 + 8 * 3600.;
+		Check(bStates, TEXT("MAP-DONE-CIRCLES: a found circle is grey to the next 08:00, then gone; an unfound one red until cold, then gone"));
 	}
 	// MAP-D62-20261112 (Tom, d62): the sheet opened again, the circle already framed once, zoomed in on the player elsewhere and with
 	// no wedge left: it frames the circle again, which is drawn without its wedge; the map's hand cursor is one that shows.

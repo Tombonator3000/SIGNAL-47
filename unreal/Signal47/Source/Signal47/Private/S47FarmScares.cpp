@@ -29,7 +29,13 @@
 #include "S47Omen.h"
 #include "S47GearFlicker.h"
 #include "S47Dossier.h"
+#include "S47FeltEvents.h"
 #include "S47EyeGlint.h"
+#include "S47FarmLights.h"
+#include "Components/PointLightComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "S47Taken.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -38,6 +44,7 @@
 #include "CollisionQueryParams.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FarmScares,Log,All);
+// S47: s47.farm.{ScareRimLm=1600,ScareKeyLm=450,TallSeen=1,TallKeptFar=1,ScareReadable=1,BarnLightLow=1} brent inn til standardverdier
 
 namespace S47FHor
 {
@@ -193,6 +200,8 @@ struct FS47FarmScares::FLook
  FS47StrangeLights SweepRig,BoardsRig;bool bSweepRig=false,bBoardsRig=false,bBuilt=false;
  FS47StrangeSound Hum{ES47StrangeKind::Low};
  TWeakObjectPtr<UStaticMeshComponent> Leaf,Spheres[3];
+ TWeakObjectPtr<UPointLightComponent> TallRim,TallKey; // NIGHT1-VISIBLE-20261204 (s47.farm.ScareReadable); TALL-READABLE2: the key
+ bool bTallReadable=false;
  double Time=0;
  TSharedPtr<uint8> Life=MakeShared<uint8>(0);
 };
@@ -203,7 +212,7 @@ FS47FarmScares::~FS47FarmScares(){}
 void FS47FarmScares::Begin(const S47J::FObj& Saved)
 {
  St.Load(Saved,Def());bOn=true;bOnFarm=bWasInHouse=false;InsideFor=OutsideFor=AwayFor=InBarnFor=0;SinceTall=1e9;
- Sweep=Pulse=SeenFor=LeaveFor=DoorK=0;bFled=bTallGoing=bDoorShut=bSlammed=bRadio=bToldA=bToldB=bToldDoor=bCredited=false;StepsDone=0;FlipIndex=-1;Flipped.Empty();
+ Sweep=Pulse=SeenFor=LeaveFor=DoorK=TallLit=0;bFled=bTallGoing=bDoorShut=bSlammed=bRadio=bToldA=bToldB=bToldDoor=bCredited=false;StepsDone=0;FlipIndex=-1;Flipped.Empty();
 }
 void FS47FarmScares::Stop()
 {
@@ -276,19 +285,72 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
 {
  FVector2D P;if(!RoadPos(P)||!M->Web->GetWorld())return false;
  const AS47Walker* Pl=M->Player.Get();const FVector E=EyeOf(Pl),F=FwdOf(Pl);const FVector2D Fl=FVector2D(F.X,F.Z).GetSafeNormal();
- const auto Fits=[&](const FVector2D& R,double MinD,double MaxD,bool bHideFromView)->bool
+ // TALL-READABLE2-20261204: why a spot does not fit (nullptr: it fits), for the yard lamp's log line
+ const auto FitsWhy=[&](const FVector2D& R,double MinD,double MaxD,bool bHideFromView)->const TCHAR*
  {
-  const double D=FVector2D::Distance(P,R);if(D<MinD||D>MaxD)return false;
-  if(S47FarmBuildings::OnPlot(R.X,R.Y,1.5)||S47FarmBuildings::Blocked(R.X,R.Y,.6)||HouseBox.ExpandBy(2).IsInside(R))return false;
-  const FVector G=Ground(R.X,R.Y);if(FMath::Abs(G.Y-(Pl->FloorY))>6)return false;
+  const double D=FVector2D::Distance(P,R);if(D<MinD)return TEXT("too near");if(D>MaxD)return TEXT("too far");
+  if(S47FarmBuildings::OnPlot(R.X,R.Y,1.5))return TEXT("on a building's plot");
+  if(S47FarmBuildings::Blocked(R.X,R.Y,.6))return TEXT("blocked");
+  if(HouseBox.ExpandBy(2).IsInside(R))return TEXT("at the house");
+  const FVector G=Ground(R.X,R.Y);if(FMath::Abs(G.Y-(Pl->FloorY))>6)return TEXT("ground height");
   const FVector A=ToArea(G);
   // Never popped in where the player is looking: out of the view when it comes, to be found by turning.
-  if(bHideFromView&&FVector2D::DotProduct(Fl,FVector2D(A.X-E.X,A.Z-E.Z).GetSafeNormal())>.25)return false;
+  if(bHideFromView&&FVector2D::DotProduct(Fl,FVector2D(A.X-E.X,A.Z-E.Z).GetSafeNormal())>.25)return TEXT("in view");
   FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47FarmScareTall),true,M->Player.Get());
   const FVector Head=A+FVector(0,2.3,0);
-  return !M->Web->GetWorld()->LineTraceSingleByChannel(Hit,S47Three::ToUE(E),S47Three::ToUE(Head),ECC_Visibility,Q);
+  return M->Web->GetWorld()->LineTraceSingleByChannel(Hit,S47Three::ToUE(E),S47Three::ToUE(Head),ECC_Visibility,Q)?TEXT("hidden from the eye"):nullptr;
  };
- if(bAgain)
+ const auto Fits=[&](const FVector2D& R,double MinD,double MaxD,bool bHideFromView)->bool{return FitsWhy(R,MinD,MaxD,bHideFromView)==nullptr;};
+ // TALL-READABLE2-20261204: what the yard lamp's spots said, logged with the spot that was taken instead (FindTall is asked each frame
+ // until a spot fits: only the found one is logged)
+ FString LampWhy=TEXT("off (s47.farm.ScareReadable 0)");
+ // N-01-20261204 s47.farm.TallKeptFar: before night 5 and before 22:00 the tall one keeps the unseen distances (40 to 48 m), not the 25 to 32 m of TallSeen
+ const double ClockH=M->Freeform?FMath::Fmod(FMath::Max(0.,M->Freeform->Clock()),86400.)/3600.:0.;
+ const int32 NightN=M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):1; // N-40: the night, not the farm visit count (Visit())
+ const bool bKept=TallKeptFarOn(NightN,ClockH);
+ const bool bSeen=TallSeenOn()&&!bKept;
+ // N-01: kept far, the lamp's pool counts from 36 to 48 m (a 3 m window at 39 to 42 left the lamp spot almost never used); if nothing has fitted for 20 s the dark path may stand as near as 36 m
+ static double KeptWaitSince=-1,KeptLastCall=-1;
+ {const double NowK=FPlatformTime::Seconds();if(!bKept||NowK-KeptLastCall>3.)KeptWaitSince=bKept?NowK:-1;KeptLastCall=NowK;}
+ const bool bKeptLate=bKept&&KeptWaitSince>=0&&FPlatformTime::Seconds()-KeptWaitSince>20.;
+ const double LampFar=bKept?48.:ReadableLampFar;
+ const double NearN=bSeen?TallNearSeen:TallNear,FarN=bSeen?TallFarSeen:TallFar;
+ const auto KeptLog=[&](double Dm)
+ {
+  static double LastKept=-1e9;const double NowS=FPlatformTime::Seconds();
+  if(!bKept||NowS-LastKept<30.)return;LastKept=NowS;
+  UE_LOG(LogS47FarmScares,Display,TEXT("S47: farm scares: tall kept far (night %d, %.0f m)"),NightN,Dm);
+ };
+ const auto Took=[&](const TCHAR* Where)
+ {
+  static double LastTook=-1e9;const double NowS=FPlatformTime::Seconds();
+  if(NowS-LastTook<30.)return;LastTook=NowS; // a fit that waits on another gate is found again each frame: at most one line per 30 s
+  if(ScareReadableOn())UE_LOG(LogS47FarmScares,Display,TEXT("S47 farm scares: the tall one not in the yard lamp's pool (%s); it stands %s"),*LampWhy,Where);
+ };
+ // NIGHT1-VISIBLE-20261204 s47.farm.ScareReadable: first in the yard lamp's pool while it burns (dusk to dawn), where it stands lit
+ // against the dark; still never popped in where the player is looking, and never nearer than the scene's own nearest
+ if(ScareReadableOn())LampWhy=!Ready()||!M->Freeform?TEXT("no farm"):!S47FarmLights::YardOn(M->Freeform->Clock()/3600.)?TEXT("the yard lamp is off at this hour")
+  :FParse::Param(FCommandLine::Get(),TEXT("S47FarmLightsOff"))?TEXT("-S47FarmLightsOff"):TEXT("");
+ const TOptional<FVector> Mount=ScareReadableOn()&&LampWhy.IsEmpty()?S47FarmLights::CurrentYardMount(M):TOptional<FVector>();
+ if(ScareReadableOn()&&LampWhy.IsEmpty()&&!Mount)LampWhy=TEXT("yard lamp placement unavailable");
+ if(ScareReadableOn()&&LampWhy.IsEmpty())
+ {
+  TMap<FString,int32> Why;double Least=1e9,Most=0;
+  const FVector LampHead=Mount.GetValue()+S47FarmLights::YardOut()*1.2;
+  const FVector2D Pool(LampHead.X,LampHead.Z),Out2=FVector2D(S47FarmLights::YardOut().X,S47FarmLights::YardOut().Z).GetSafeNormal();
+  const FVector2D ToMe=(P-Pool).GetSafeNormal(),Side(-ToMe.Y,ToMe.X);
+  const double NearD=bKept?35.:bAgain?16.:NearN-1;
+  for(const double OutM:{2.5,4.,1.5,5.5})for(const double Lat:{0.,1.8,-1.8,3.2,-3.2})
+  {
+   const FVector2D R=Pool+Out2*OutM+Side*Lat;
+   const TCHAR* No=FitsWhy(R,NearD,LampFar,true);
+   if(!No){KeptWaitSince=-1;OutRoad=Ground(R.X,R.Y);OutWhere=TEXT("yard lamp");KeptLog(FVector2D::Distance(P,R));return true;}
+   Why.FindOrAdd(No)++;const double D=FVector2D::Distance(P,R);Least=FMath::Min(Least,D);Most=FMath::Max(Most,D);
+  }
+  TArray<FString> Parts;for(const auto& Kv:Why)Parts.Add(FString::Printf(TEXT("%s x%d"),*Kv.Key,Kv.Value));
+  LampWhy=FString::Printf(TEXT("%d spots %.0f to %.0f m off, wanted %.0f to %.0f: %s"),20,Least,Most,NearD,LampFar,*FString::Join(Parts,TEXT(", ")));
+ }
+ if(bAgain&&!bKept) // N-01: kept far, the second one skips the truck and the fence (3 to 22 m) and takes the dark path at 40 to 48 m
  {
   // Behind the truck, on its far side from the player; or out by the pasture fence.
   if(FS47Truck* T=M->World?M->World->TruckHere():nullptr)
@@ -300,7 +362,7 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
     for(const double Back:{3.4,4.6})for(const double Side:{0.,1.4,-1.4})
     {
      const FVector2D R=Tr+Away*Back+FVector2D(-Away.Y,Away.X)*Side;
-     if(Fits(R,16,TallFar,false)){OutRoad=Ground(R.X,R.Y);OutWhere=TEXT("truck");return true;}
+     if(Fits(R,16,FarN,false)){OutRoad=Ground(R.X,R.Y);OutWhere=TEXT("truck");Took(TEXT("truck"));return true;}
     }
    }
   }
@@ -308,15 +370,16 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
   for(const double Rad:{8.,12.,16.,5.})for(int32 K=0;K<10;++K)
   {
    const double A=K*UE_DOUBLE_PI*2/10;const FVector2D R(V.X+FMath::Cos(A)*Rad,V.Z+FMath::Sin(A)*Rad);
-   if(Fits(R,22,TallFar,true)){OutRoad=Ground(R.X,R.Y);OutWhere=TEXT("fence");return true;}
+   if(Fits(R,22,FarN,true)){OutRoad=Ground(R.X,R.Y);OutWhere=TEXT("fence");Took(TEXT("fence"));return true;}
   }
  }
  const double Yaw=M->Player->Yaw;
- for(const double D:{46.,43.,40.,47.5})for(const double Turn:{double(UE_DOUBLE_PI),2.4,-2.4,1.9,-1.9,2.8,-2.8})
+ const TArray<double> Dists=bSeen?TArray<double>{28.,30.,26.,31.}:bKept?TArray<double>{46.,43.,40.,47.5,38.,36.}:TArray<double>{46.,43.,40.,47.5};
+ for(const double D:Dists)for(const double Turn:{double(UE_DOUBLE_PI),2.4,-2.4,1.9,-1.9,2.8,-2.8})
  {
   const double Y=Yaw+Turn;const FVector A=E+FVector(-FMath::Sin(Y)*D,0,-FMath::Cos(Y)*D);
   double X=0,Z=0;if(!S47OpenLand::RoadOf(Saro,A.X,A.Z,X,Z))continue;
-  if(Fits(FVector2D(X,Z),bAgain?30:TallNear-1,TallFar,true)){OutRoad=Ground(X,Z);OutWhere=TEXT("dark");return true;}
+  if(Fits(FVector2D(X,Z),bAgain&&!bKept?FMath::Min(30.,NearN-1):bKeptLate?35.:NearN-1,FarN,true)){KeptWaitSince=-1;OutRoad=Ground(X,Z);OutWhere=TEXT("dark");Took(TEXT("dark"));KeptLog(D);return true;}
  }
  return false;
 }
@@ -444,7 +507,7 @@ void FS47FarmScares::Warn(const FString& Sc,const FVector& Road)
 void FS47FarmScares::Begun(const FString& Sc)
 {
  UE_LOG(LogS47FarmScares,Display,TEXT("S47 farm scares: %s starts (visit %d)"),*Sc,Visit());
- Sweep=Pulse=SeenFor=LeaveFor=0;bFled=bTallGoing=bToldA=bToldB=bCredited=false;StepsDone=0;NextSound=.6;
+ Sweep=Pulse=SeenFor=LeaveFor=TallLit=0;bFled=bTallGoing=bToldA=bToldB=bCredited=false;StepsDone=0;NextSound=.6;
  for(bool& G:bPaleGone)G=false;
  FVector2D P;RoadPos(P);const FVector Here=Ground(P.X,P.Y);
  if(Sc==TEXT("barn_door"))
@@ -568,11 +631,14 @@ void FS47FarmScares::Scene(double Dt)
    const FVector Me(Pl->Pos.X,A.Y,Pl->Pos.Z);const double Y=YawTo(A,Me);
    B->Act=ES47Clip::Num;B->Stand=FMath::Fmod(T,26.)<17?ES47Clip::Observe:ES47Clip::Idle;
    B->Apply(true,A,Y,Y,0,0,T,FS47PaleBody::EPose::Walk);
+   Readable(true,A);
    const bool bCloser=Dist<TallStart-TallStep;
    const bool bLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn&&Dist<70&&LookingAt(TallFeet+FVector(0,2.2,0),.955,true);
-   if(bCloser||bLamp)
+   // PLAY-1126-07 (s47.farm.TallSeen): caught in the lamp it stands there TallLampHold seconds, looking back, before it goes
+   TallLit=bLamp?TallLit+Dt:0;
+   if(bCloser||(bLamp&&(!TallSeenOn()||TallLit>=TallLampHold)))
    {
-    bTallGoing=true;LeaveFor=0;
+    bTallGoing=true;LeaveFor=0;TallLit=0;
     UE_LOG(LogS47FarmScares,Display,TEXT("S47 farm scares: the tall one goes (%s, %.0f m)"),bLamp?TEXT("the lamp on it"):TEXT("walked toward"),Dist);
    }
   }
@@ -586,6 +652,7 @@ void FS47FarmScares::Scene(double Dt)
    Road+=FVector(Dir.X,0,Dir.Z)*1.5*Dt;Road.Y=S47FarmWorld::FloorRoad(Road.X,Road.Z);TallFeet=Road;
    B->Act=ES47Clip::Num;B->Stand=ES47Clip::Num;
    B->Apply(true,ToArea(TallFeet),Y,Y,.85,LeaveFor*3,T,FS47PaleBody::EPose::Walk);
+   Readable(true,ToArea(TallFeet));
    if((LeaveFor>.4&&!B->Rendered())||LeaveFor>2.8)EndWhole(Sc);
   }
   return;
@@ -649,13 +716,15 @@ void FS47FarmScares::Scene(double Dt)
 bool FS47FarmScares::BuildBodies(bool bTall)
 {
  AS47Web* W=M->Web.Get();if(!IsValid(W)||!W->IsLoaded())return false;
- if(Look->Web.Get()!=W){Look->Web=W;for(auto& P:Look->Pale)P.Reset();Look->Tall.Reset();Look->bBuilt=false;}
+ if(Look->Web.Get()!=W){Look->Web=W;for(auto& P:Look->Pale)P.Reset();Look->Tall.Reset();Look->bBuilt=false;Look->bTallReadable=false;}
  // The game's own bodies: the Pale One's and the Tall One's Tripo meshes with their clips and their eyes' glint (S47EyeGlint, by the
  // body's asset), as the site visits build them (FS47FarmSite::PutBody); without those, SC02's pale parts.
  if(bTall)
  {
-  if(!Look->Tall){Look->Tall=MakeShared<FS47PaleBody>();Look->Tall->CreatureAsset=S47KindBody::Tall;Look->Tall->Style=ES47PaleStyle::Tall;}
-  return Look->Tall->bBuilt||Look->Tall->Build(W,TEXT("#root"),TEXT("FarmScareTall"));
+  if(!Look->Tall){Look->bTallReadable=false;Look->Tall=MakeShared<FS47PaleBody>();Look->Tall->CreatureAsset=S47KindBody::Tall;Look->Tall->Style=ES47PaleStyle::Tall;}
+  if(Look->Tall->bBuilt)return true;
+  Look->bTallReadable=false; // NIGHT1-VISIBLE (review): a body (re)built has its own channels and glints: the rim and glint set again
+  return Look->Tall->Build(W,TEXT("#root"),TEXT("FarmScareTall"));
  }
  bool bAny=false;
  for(int32 I=0;I<3;++I)
@@ -671,7 +740,74 @@ void FS47FarmScares::HideBodies()
  if(!Look)return;
  for(auto& P:Look->Pale)if(P&&P->bBuilt)P->Apply(false,FVector::ZeroVector,0,0,0,0,0,FS47PaleBody::EPose::Walk);
  if(Look->Tall&&Look->Tall->bBuilt)Look->Tall->Apply(false,FVector::ZeroVector,0,0,0,0,0,FS47PaleBody::EPose::Walk);
+ Readable(false,FVector::ZeroVector);
  for(bool& G:bPaleGone)G=true;
+}
+void FS47FarmScares::Readable(bool bShow,const FVector& FeetArea)
+{
+ // NIGHT1-VISIBLE-20261204 s47.farm.ScareReadable (S47FarmScares.h): as the title's Tall One at the fence (MENU-TALL2, S47Flow): a faint
+ // cold light from behind and above on its own lighting channel, which only the body takes (its edge reads, its front stays dark, nothing
+ // round it is lit: no light without a source), and its eyes' glint a fixed few pixels across. Read live; 0 puts the body back as it was.
+ if(!Look||!Look->Tall||!Look->Tall->bBuilt)return;
+ FS47PaleBody& B=*Look->Tall;
+ const bool bWant=bShow&&ScareReadableOn()&&M&&M->Player&&IsValid(M->Web.Get());
+ const auto Channel=[&B](bool bOwn)
+ {
+  if(UPoseableMeshComponent* Skin=B.Creature.Mesh.Get())if(Skin->LightingChannels.bChannel1!=bOwn)Skin->SetLightingChannels(Skin->LightingChannels.bChannel0,bOwn,Skin->LightingChannels.bChannel2);
+  for(const auto& C:B.All)if(UStaticMeshComponent* P=C.Get())if(P->LightingChannels.bChannel1!=bOwn)P->SetLightingChannels(P->LightingChannels.bChannel0,bOwn,P->LightingChannels.bChannel2);
+ };
+ if(!bWant)
+ {
+  if(Look->bTallReadable)
+  {
+   Look->bTallReadable=false;Channel(false);
+   S47EyeGlint::SetTint(B.Creature.Glints,FLinearColor::White);S47EyeGlint::SetSize(B.Creature.Glints,0);
+  }
+  if(UPointLightComponent* Rim=Look->TallRim.Get())if(Rim->IsVisible())Rim->SetVisibility(false);
+  if(UPointLightComponent* Key=Look->TallKey.Get())if(Key->IsVisible())Key->SetVisibility(false);
+  return;
+ }
+ AS47Web* W=M->Web.Get();
+ const bool bFirst=!Look->bTallReadable;
+ if(bFirst){Look->bTallReadable=true;Channel(true);}
+ // TALL-READABLE2-20261204 (d256: still not seen at 28 m): the rim (140 lm straight behind lit only the back, nothing from the front) is now
+ // brighter and off to one side behind it, so the edge toward the player reads; and a dim cold key from the player's side and above (the
+ // moon's share) makes the body a grey shape against the dark. Both on lighting channel 1, which only the body takes.
+ const auto MakeLight=[W](TWeakObjectPtr<UPointLightComponent>& Slot,const TCHAR* Name,double RadiusCm)->UPointLightComponent*
+ {
+  UPointLightComponent* L=Slot.Get();
+  if(L&&L->GetOwner()==W)return L;
+  L=NewObject<UPointLightComponent>(W,MakeUniqueObjectName(W,UPointLightComponent::StaticClass(),Name));
+  L->SetupAttachment(W->GetRootComponent());L->SetMobility(EComponentMobility::Movable);
+  L->SetIntensityUnits(ELightUnits::Lumens);L->SetLightColor(FLinearColor(.55f,.68f,1.f));
+  L->SetAttenuationRadius(float(RadiusCm));L->SetSourceRadius(4);L->SetCastShadows(false);L->SetVolumetricScatteringIntensity(0);
+  L->SetIndirectLightingIntensity(0.f);
+  L->SetLightingChannels(false,true,false);
+  L->RegisterComponent();
+  Slot=L;
+  return L;
+ };
+ UPointLightComponent* Rim=MakeLight(Look->TallRim,TEXT("S47FarmScareTallRim"),600);
+ UPointLightComponent* Key=MakeLight(Look->TallKey,TEXT("S47FarmScareTallKey"),900);
+ const AS47Walker* Pl=M->Player.Get();
+ FVector Away=FeetArea-FVector(Pl->Pos.X,FeetArea.Y,Pl->Pos.Z);Away.Y=0;Away=Away.GetSafeNormal();
+ const FVector Side(-Away.Z,0,Away.X);
+ Rim->SetWorldLocation(S47Three::ToUE(FeetArea+Away*1.2+Side*1.1+FVector(0,2.7,0)));
+ Key->SetWorldLocation(S47Three::ToUE(FeetArea-Away*3.+Side*2.5+FVector(0,3.6,0)));
+ constexpr float RimLm=1600.f,KeyLm=450.f;
+ Rim->SetIntensity(RimLm);Key->SetIntensity(KeyLm);
+ if(!Rim->IsVisible())Rim->SetVisibility(true);
+ if(!Key->IsVisible())Key->SetVisibility(true);
+ // the glint: about ReadableEyePx pixels at 1440 lines (a 59 degree tall view), however far, its strength as the title's
+ const double Metres=FVector::Dist(S47Three::ToUE(FeetArea+FVector(0,2.2,0)),Pl->EyeUE())/100.;
+ S47EyeGlint::SetTint(B.Creature.Glints,FLinearColor(.82f,.92f,1.f)*float(ReadableGlint));
+ S47EyeGlint::SetSize(B.Creature.Glints,ReadableEyePx*.00078*Metres);
+ if(bFirst)
+ {
+  const UPoseableMeshComponent* Skin=B.Creature.Mesh.Get();
+  UE_LOG(LogS47FarmScares,Display,TEXT("S47 farm scares: the tall one readable at %.0f m: rim %.0f lm, key %.0f lm (channel 1 on the skin %s, %d parts), %d eye glints at %.1f cm, %.1f x"),
+   Metres,RimLm,KeyLm,Skin?(Skin->LightingChannels.bChannel1?TEXT("yes"):TEXT("NO")):TEXT("none"),B.All.Num(),B.Creature.Glints.Num(),ReadableEyePx*.078*Metres,ReadableGlint);
+ }
 }
 int32 FS47FarmScares::PalesShown() const{int32 N=0;if(St.Active==TEXT("barn_door"))for(int32 I=0;I<3;++I)N+=!bPaleGone[I]&&Look->Pale[I]&&Look->Pale[I]->bBuilt?1:0;return N;}
 bool FS47FarmScares::TallShown() const{return (St.Active==TEXT("tall")||St.Active==TEXT("tall_again"))&&Look->Tall&&Look->Tall->bBuilt;}
@@ -714,7 +850,7 @@ void FS47FarmScares::Build()
 {
  if(!M||!IsValid(M->Web.Get())||!M->Web->IsLoaded()||!M->Inter||!Ready())return;
  AS47Web* W=M->Web.Get();if(Look->bBuilt&&Look->Web.Get()==W)return;
- if(Look->Web.Get()!=W){for(auto& P:Look->Pale)P.Reset();Look->Tall.Reset();}
+ if(Look->Web.Get()!=W){for(auto& P:Look->Pale)P.Reset();Look->Tall.Reset();Look->bTallReadable=false;}
  Look->Web=W;Look->bBuilt=true;
  const int32 Root=W->Handle(TEXT("ext.group"));
  auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
@@ -752,6 +888,13 @@ void FS47FarmScares::Build()
  // Without the rig (-S47FxOff): plain glowing spheres where the lights are.
  for(int32 I=0;I<3;++I)if(UStaticMeshComponent* C=Make(*FString::Printf(TEXT("S47FarmScareGlow%d"),I),Sphere,0xdfe9ff,12))Look->Spheres[I]=C;
 }
+bool FS47FarmScares::TallSeenOn(){return true;}
+bool FS47FarmScares::TallKeptFarOn(int32 Night,double Hour)
+{
+ const double H=Hour<6.?Hour+24.:Hour; // after midnight is still the same night
+ return !S47FeltEvents::NearContactAllowed(Night,H)||S47FeltEvents::ObserverKeptFar(Night);
+}
+bool FS47FarmScares::ScareReadableOn(){return true;}
 void FS47FarmScares::Draw(double Dt)
 {
  if(!Look||!M||!M->Player||!M->Web)return;
@@ -776,10 +919,10 @@ void FS47FarmScares::Draw(double Dt)
  {
   FS47StrangeLights::FSlot S;S.Seed=8111;S.Show=bHere?Sweep:0;S.Size=.7;S.Color=Cold;S.At=ToArea(FMath::Lerp(SweepFrom,SweepTo,FMath::SmoothStep(0.,1.,U)));SweepSlots.Add(S);
  }
- static const double Behind[2][3]={{3.2,6.3,1.4},{1.8,3.6,3.7}}; // outside the north wall's boards, and up behind the loft's
+ static const double Low[2][3]={{3.2,5.1,1.1},{2.6,3.0,2.15}};
  for(int32 I=0;I<2;++I)
  {
-  FS47StrangeLights::FSlot S;S.Seed=8131+I*17;S.Show=bHere?Pulse*(I==0?1.:.7):0;S.Size=.35;S.Color=Cold;S.At=ToArea(Barn(Behind[I][0],Behind[I][1],Behind[I][2]));BoardSlots.Add(S);
+  FS47StrangeLights::FSlot S;S.Seed=8131+I*17;S.Show=bHere?Pulse*(I==0?1.:.7):0;S.Size=.35;S.Color=Cold;S.At=ToArea(Barn(Low[I][0],Low[I][1],Low[I][2]));BoardSlots.Add(S);
   if(S.Show>0){HumAt.Add(S.At);HumShow.Add(S.Show);}
  }
  const FVector EyeUE=M->Player->EyeUE(),FwdUE=M->Player->ForwardUE();const bool bLow=M->Flow&&M->Flow->Graphics.Effects==0,bCalm=M->Flow&&M->Flow->bCalmFlash;
@@ -812,6 +955,14 @@ bool FS47FarmScares::SelfTest(TArray<FString>& Lines)
  Check(bLinks,TEXT("every scene once a visit, on the mission's own phase"));
  Check(FS47GearFlicker::CoughEvery(WarnSeverity)==0&&FS47GearFlicker::LampFlicker(WarnSeverity)>0&&FS47GearFlicker::RadioBreak(WarnSeverity)>.3,TEXT("the warning: the lamp flickers and the walkie breaks up, the engine never coughs (the truck always starts)"));
  Check(TallFar<=S47EyeGlint::GoneAt&&TallNear>=S47EyeGlint::FadeFrom&&TallStep>=4&&TallStep<=6,TEXT("the tall one stands where only its eyes' glint is seen (40 to 48 m, the glint gone at 50 m) and goes at 5 m nearer"));
+ Check(TallNearSeen>=20&&TallFarSeen<=35&&TallNearSeen<TallFarSeen&&TallLampHold>=1&&TallLampHold<=1.5,TEXT("PLAY-1126-07 (s47.farm.TallSeen): the tall one stands 25 to 32 m off, inside the lamp's reach, and holds 1 to 1.5 s in its light before it goes"));
+ Check(ReadableLampFar>=TallFarSeen&&ReadableLampFar<S47EyeGlint::GoneAt&&ReadableEyePx>=2&&ReadableEyePx<=5&&ReadableGlint>1,TEXT("NIGHT1-VISIBLE (s47.farm.ScareReadable): in the yard lamp's pool it may stand to 42 m, inside the glint's 50 m; its glint a few pixels across, brighter than the game's own"));
+ Check(TallKeptFarOn(1,28.4)&&TallKeptFarOn(1,4.2)&&TallKeptFarOn(4,23)&&TallKeptFarOn(4,28)&&TallKeptFarOn(5,21.5)&&!TallKeptFarOn(5,22)&&!TallKeptFarOn(5,28.4)&&!TallKeptFarOn(8,23)&&!TallKeptFarOn(9,3),TEXT("N-01 (s47.farm.TallKeptFar): the tall one and the second one (tall_again: no truck or fence spot while kept far) keep 40 to 48 m on nights 1 and 4 at any hour and on night 5 before 22:00; from 22:00 on night 5 it may stand at the TallSeen distances"));
+ // N-40: the keep-far rule reads the night (NightOf of the clock), never the visit count: night 2 at 23:00 is kept far however many visits, night 8 is not
+ {
+  const double Nt2=8*3600.+1*86400.+15*3600.;const double Nt8=8*3600.+7*86400.+15*3600.;
+  Check(FS47FreeformSession::NightOf(Nt2)==2&&FS47FreeformSession::NightOf(Nt8)==8&&TallKeptFarOn(FS47FreeformSession::NightOf(Nt2),23.)&&!TallKeptFarOn(FS47FreeformSession::NightOf(Nt8),23.),TEXT("N-40: the tall one is kept far by the night (night 2 at 23:00 kept far, night 8 not), not by the farm visit count"));
+ }
  // A visit on the data: each scene once a visit, waiting for another dramatic event, again on the next visit.
  {
   FS47MissionState S;FS47MissionFacts F;F.bOpen=F.bNight=true;F.Night=1;FString Want=TEXT("barn_door");

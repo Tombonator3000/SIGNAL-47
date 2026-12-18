@@ -1,13 +1,19 @@
 #include "S47Office.h"
+#include "S47CountyMap.h"
+#include "S47TextCritic.h"
 #include "S47SaroFixes.h"
-#include "S47Evening.h"
 #include "S47Flow.h"
+#include "S47Freeform.h"
 #include "S47Inter.h"
 #include "S47Kit.h"
 #include "S47SaroInterior.h"
+#include "S47SaroInside.h"
 #include "S47SaroDoorDetail.h"
 #include "S47OfficeOwned.h"
+#include "S47OfficePapers.h"
+#include "S47Props.h"
 #include "SS47Dev.h"
+#include "SS47DevMenu.h"
 #include "S47OfficeTv.h"
 #include "S47OfficeWindow.h"
 #include "S47Sky.h"
@@ -18,6 +24,18 @@
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47WorldLayer.h"
+#include "S47OptionalMeshPart.h"
+#include "Engine/Level.h"
+#include "Engine/TargetPoint.h"
+#include "Engine/World.h"
+#include "Misc/App.h"
+#include "Misc/MessageDialog.h"
+#if WITH_EDITOR
+#include "Editor.h"
+#endif
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "S47World.h"
 #include "S47WorldLife.h"
 #include "Components/BoxComponent.h"
@@ -168,7 +186,195 @@ namespace
  {
   double Matrix[16]; S47Three::Compose(At, S47Three::Euler(0, Yaw, 0), FVector::OneVector, Matrix); return S47Three::MatToUE(Matrix);
  }
+ constexpr const TCHAR* DaleDeskPath = TEXT("/Game/Free/Office/retro_office_props/StaticMeshes/retro_office_props_PI_TankerDesk.retro_office_props_PI_TankerDesk");
+ bool MaskedOfficePart(AS47Web* W, AS47OptionalMeshPart* Part, UStaticMeshComponent* Component)
+ {
+  // Mirror the masked component requirements of ClaimOfficePart without changing the lease.
+  FCollisionResponseContainer Channels(ECR_Ignore);
+  Channels.SetResponse(ECC_Visibility, ECR_Block);
+  if (!Part->IsHidden() || Part->GetActorEnableCollision() || !Part->bBlockVisibility
+      || !Component->IsRegistered() || Component->GetOwner() != Part || Component->GetAttachParent() != Part->GetRootComponent()
+      || !Component->GetRelativeTransform().Equals(FTransform::Identity, .0001)
+      || Component->GetCollisionObjectType() != ECC_WorldDynamic || Component->Mobility != EComponentMobility::Movable
+      || Component->bHiddenInGame || !Component->GetVisibleFlag()
+      || Component->BodyInstance.GetCollisionEnabled(false) != ECollisionEnabled::QueryOnly
+      || Component->GetCollisionResponseToChannels() != Channels || W->NodeOf(Component) != INDEX_NONE) return false;
+  return true;
+ }
+
+ // The three mesh actors are required together. Observe without loading,
+ // unmasking or adopting anything until all desk and room checks pass.
+ struct FDaleDressing
+ {
+  struct FPiece
+  {
+   const TCHAR* Id;
+   const TCHAR* Asset;
+   FName Tag = FName(*(FString(TEXT("S47SaroPart.dale.")) + Id));
+   AS47OptionalMeshPart* Part = nullptr;
+  };
+  FPiece Pieces[3] = {
+   {TEXT("dale-dressing-fixed"), TEXT("DressingFixed")},
+   {TEXT("dale-desk-accessories"), TEXT("DeskAccessories")},
+   {TEXT("dale-desk-cable"), TEXT("DeskCable")}
+  };
+  const AActor* Marker = nullptr;
+  static constexpr const TCHAR* Base = TEXT("/Game/Signal47/Art/Office/DeskParts/");
+  bool Observe(AActor* A, bool Here)
+  {
+   for (FName Tag : A->Tags)
+    if (Tag == TEXT("S47Schema.DaleDressing1"))
+    {
+     if (!Here || Marker || !A->ActorHasTag(TEXT("S47Schema.DaleDesk1"))) return false;
+     Marker = A;
+    }
+   for (FPiece& Piece : Pieces)
+    if (A->ActorHasTag(Piece.Tag))
+    {
+     if (!Here || Piece.Part || A->Tags.Num() != 1 || !A->IsA<AS47OptionalMeshPart>()) return false;
+     Piece.Part = Cast<AS47OptionalMeshPart>(A);
+     return true;
+    }
+   const auto* Other = Cast<AS47OptionalMeshPart>(A);
+   return !Other || !Other->GetPlacementMeshPath().StartsWith(Base);
+  }
+
+  bool Validate(AS47Web* W, double Dy) const
+  {
+   if (!FMath::IsFinite(Dy) || Dy < 0. || Dy > 2.) return false;
+   const int32 Code = FMath::RoundToInt(Dy * 1000.);
+   if (Marker && ((Dy > 0. && Code == 0) || FMath::Abs(Dy - Code * .001) > .00001)) return false;
+   for (int32 I = 0; I < 3; ++I)
+   {
+    const FPiece& Piece = Pieces[I];
+    auto* Part = Piece.Part;
+    if (!Marker) { if (Part) return false; continue; }
+    const FString Name = FString(TEXT("SM_Office_")) + Piece.Asset +
+     (I == 2 && Code ? FString::Printf(TEXT("_Y%04d"), Code) : FString());
+    const FString Path = FString(Base) + Name + TEXT(".") + Name;
+    const FTransform Pose(FVector(0., I == 1 ? Dy : 0., 0.));
+    if (!IsValid(Part) || Part->GetWorld() != W->GetWorld() || Part->GetLevel() != W->SaroLayer->Get()
+        || Part->IsEditorOnly() || !IsValid(Part->GetRootComponent()) || Part->GetRootComponent()->GetAttachParent()
+        || Part->GetPlacementMeshPath() != Path || !Part->GetActorTransform().Equals(Pose, .00001)) return false;
+    auto* C = Part->StaticMeshComponent.Get();
+    auto* Model = Part->Mesh.Get();
+    if (!IsValid(C) || !IsValid(Model) || Model->GetPathName() != Path || C->GetStaticMesh() != Model
+        || !MaskedOfficePart(W, Part, C) || C->GetComponentTransform().ContainsNaN()
+        || !C->GetComponentTransform().Equals(Pose, .00001) || C->CastShadow != Part->bCastShadow
+        || !C->GetNumMaterials() || Part->Materials.Num() > C->GetNumMaterials()) return false;
+    for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot)
+     if (!IsValid(C->GetMaterial(Slot)) || (Part->Materials.IsValidIndex(Slot) && !Part->Materials[Slot].IsNull()
+         && Part->Materials[Slot].Get() != C->GetMaterial(Slot))) return false;
+   }
+   return true;
+  }
+ };
+ // The level supplies the desk and nine independently editable props.
+ // Only the use surfaces, walking footprint and task lighting are composed here.
+ bool ResolveDaleDesk(AS47Web* W, UStaticMesh* Expected, UStaticMeshComponent*& Out, FVector& Delta, FDaleDressing& Set)
+ {
+  Out = nullptr;
+  Delta = FVector::ZeroVector;
+  ULevel* Level = W->SaroLayer ? W->SaroLayer->Get() : nullptr;
+  const bool Audit = FParse::Param(FCommandLine::Get(), TEXT("S47DaleDeskAudit"));
+  const FName Key(TEXT("S47SaroPart.dale.dale-worktable"));
+  const FName Schema(TEXT("S47Schema.DaleDesk1"));
+  // A rejected borrowed level, or a copy on Main, must not look like an old runtime-only world.
+  if (!W->GetWorld()) return false;
+  for (const ULevel* Other : W->GetWorld()->GetLevels())
+   if (IsValid(Other) && Other != Level)
+    for (AActor* A : Other->Actors)
+     if (IsValid(A) && (A->ActorHasTag(Schema) || A->ActorHasTag(Key) || !Set.Observe(A, false))) return false;
+  // Caliche_E requires the split even if the marker and all three owners were deleted.
+  const bool bCountyMain = S47CountyMap::IsCountyE(W->GetWorld());
+  if (!Level) return !Audit && !bCountyMain;
+  bool bDeclared = false;
+  AActor* Owner = nullptr;
+  for (AActor* Actor : Level->Actors)
+  {
+   if (!IsValid(Actor)) continue;
+   if (!Set.Observe(Actor, true)) return false;
+   for (FName Tag : Actor->Tags)
+    if (Tag == Schema)
+    {
+     if (bDeclared || !Actor->IsA<ATargetPoint>() || Actor->IsEditorOnly()
+         || !Actor->ActorHasTag(TEXT("S47Baked.SARO_Observatory"))) return false;
+     bDeclared = true;
+    }
+   if (Actor->ActorHasTag(Key))
+   {
+    if (Owner) return false;
+    Owner = Actor;
+   }
+   else if (const auto* Other = Cast<AS47OptionalMeshPart>(Actor))
+   {
+    // Refuse an untagged copy instead of drawing two desks at this site.
+    if (FVector::Dist(Actor->GetActorLocation(), FVector(37.,973.,1.)) < 3.
+        && Other->GetPlacementMeshPath() == DaleDeskPath) return false;
+   }
+  }
+  if (bCountyMain && !Set.Marker)
+  {
+   UE_LOG(LogS47Office, Error, TEXT("S47: Main requires S47Schema.DaleDressing1 and all three DeskParts in SARO_Observatory."));
+   return false;
+  }
+  if (!Owner) return !Audit && !bDeclared && Set.Validate(W, 0.); // 630 and earlier.
+  auto* Part = Cast<AS47OptionalMeshPart>(Owner);
+  if (!Part || Part->Tags.Num() != 1 || Part->IsEditorOnly() || !Part->GetRootComponent()
+      || Part->GetRootComponent()->GetAttachParent() || Part->GetPlacementMeshPath() != DaleDeskPath) return false;
+  if (!Expected) Expected = Part->Mesh.Get(); // Preflight never loads or claims an asset.
+  auto* Component = Part->StaticMeshComponent.Get();
+  if (!IsValid(Expected) || Part->Mesh.Get() != Expected || !IsValid(Component)) return false;
+  if (!MaskedOfficePart(W, Part, Component)) return false;
+  if (Component->GetStaticMesh() != Expected || Component->GetNumMaterials() != 1
+      || !IsValid(Component->GetMaterial(0)) || Part->Materials.Num() > 1
+      || (Part->Materials.Num() && !Part->Materials[0].IsNull() && Part->Materials[0].Get() != Component->GetMaterial(0))) return false;
+  const FTransform& T = Component->GetComponentTransform();
+  const double Dy = T.GetLocation().Y - 973.;
+  if (T.ContainsNaN() || Dy < 0. || Dy > 2. || !T.Equals(Transform(FVector(.37, .01, 9.73 + Dy * .01), PI), .00001)) return false;
+  // Props::Build has already claimed the optional actors. Never translate their
+  // components a second time. A missing package can stay absent on this machine.
+  struct FItem { const TCHAR* Suffix; double Y; };
+  const FItem Items[] = {
+   {TEXT("pending-paper-bundle"),1003.7}, {TEXT("pending-folder"),1003.7}, {TEXT("used-stapler"),1005.3},
+   {TEXT("telephone"),1001.5}, {TEXT("typewriter"),995.}, {TEXT("pending-overflow"),1003.3},
+   {TEXT("pending-notebook"),1002.6}, {TEXT("pending-loose-sheet"),1002.}, {TEXT("working-pen"),978.}
+  };
+  for (const auto& Item : Items)
+  {
+   const FString Prop = FString(TEXT("dale-desk-")) + Item.Suffix;
+   const FName Tag(*(TEXT("S47SaroPart.dale.") + Prop));
+   const AS47OptionalMeshPart* Placement = nullptr;
+   for (const AActor* Actor : Level->Actors)
+    if (IsValid(Actor) && Actor->ActorHasTag(Tag))
+    {
+     if (Placement || Actor->Tags.Num() != 1 || !Actor->IsA<AS47OptionalMeshPart>()) return false;
+     Placement = Cast<AS47OptionalMeshPart>(Actor);
+    }
+   if (!Placement || Placement->IsEditorOnly() || !Placement->GetRootComponent() || Placement->GetRootComponent()->GetAttachParent()
+       || Placement->GetActorTransform().ContainsNaN()) return false;
+   const auto* Active = AS47Props::PlacedMesh(Prop);
+   if (Active && (Active->GetOwner() != Placement || Placement->StaticMeshComponent.Get() != Active
+       || !Active->IsRegistered() || W->NodeOf(Active) == INDEX_NONE)) return false;
+   // For the first group placement preserve X, height, angle and material edits.
+   // Verify the saved root even if this machine lacks the optional model.
+   if (FMath::Abs(Placement->GetActorLocation().Y - (Item.Y + Dy)) > .001
+       || (Audit && !Active)
+       || (Active && !Active->GetComponentLocation().Equals(Placement->GetActorLocation(), .001))) return false;
+  }
+  if (!Set.Validate(W, Dy)) return false;
+  Out = Component;
+  Delta.Z = Dy * .01;
+  return true;
+ }
 }
+
+namespace S47OfficeLocal
+{
+ // S47: s47.saro.KeyInDresser brent inn til standardverdi 1
+ const TCHAR* const DresserPackage = TEXT("/Game/Licensed/Models/dresser/StaticMeshes/dresser");
+}
+bool FS47Office::KeyInDresserOn() { return true; }
 
 struct FS47Office::FVisual
 {
@@ -176,6 +382,12 @@ struct FS47Office::FVisual
  TMap<FString, FS47Obj> Objects;
  TArray<TPair<FS47Obj, FVector>> DrawerParts;
  TArray<FS47Obj> KeyParts;
+ // KEY-DRESSER-20261125: the spare on the hall dresser (no cabinet, no drawer); placed from the dresser's bounds once the props are in.
+ bool bKeyOnDresser = false, bKeyPlaced = false;
+ double KeyRetry = 0;
+ // ENTRANCE-USABLE-20261204: the hidden pick box over the key and its tag on the dresser (answers the use ray as office:key)
+ FS47Obj KeyPick;
+ TWeakObjectPtr<UBoxComponent> KeyPickBox;
  TWeakObjectPtr<URectLightComponent> Light, TaskLight, DeskBounce, WindowLight;
  bool bRecoverLegacyPose = false, bRestoredCurrentLayout = false;
  bool bMigrationFailed = false;
@@ -189,6 +401,31 @@ struct FS47Office::FVisual
  // TV-SCHEDULE-20261109: Dale's set on the shelf, on the late station (S47OfficeTv.h).
  TUniquePtr<FS47OfficeTv> Tv;
 };
+
+bool FS47Office::CheckDeskStartup(AS47Web* Web, bool bRoomFailed)
+{
+ UStaticMeshComponent* Desk = nullptr;
+ FVector Delta;
+ if (bRoomFailed && !Web) return true; // No Operations room in a world without a Web.
+ FDaleDressing Set;
+ if (Web && ResolveDaleDesk(Web, nullptr, Desk, Delta, Set) && !(bRoomFailed && Desk)) return true;
+ const TCHAR* Reason = bRoomFailed ? TEXT("Operations failed to bind the desk or room.")
+     : TEXT("Invalid Operations desk group or split dressing.");
+ UE_LOG(LogS47Office, Error, TEXT("S47: SARO placement rejected: %s Check dale-worktable and all nine desk props."), Reason);
+ if (!FApp::IsUnattended() && !IsRunningCommandlet())
+  FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(FString::Printf(
+   TEXT("Cannot start SARO. %s Check dale-worktable and all nine desktop objects in SARO_Observatory. Move the group together (Y +0 to +2 cm)."), Reason)));
+#if WITH_EDITOR
+ if (GIsEditor)
+ {
+  if (GEditor && Web && Web->GetWorld() && Web->GetWorld()->WorldType == EWorldType::PIE)
+   GEditor->RequestEndPlayMap();
+  return false;
+ }
+#endif
+ FPlatformMisc::RequestExitWithStatus(false, 1);
+ return false;
+}
 
 FS47Office::FS47Office(US47Main* InM) : Visual(MakeUnique<FVisual>()), M(InM) {}
 FS47Office::~FS47Office() = default;
@@ -204,20 +441,28 @@ void FS47Office::Init()
  auto Authored = [](const TCHAR* Name) { return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Signal47/Art/Office/%s.%s"), Name, Name)); };
  // Unreal art revision: use the existing authored PBR furniture instead of
  // another layer of details over the simple procedural desk and chair.
- UStaticMesh* Desk = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Free/Office/retro_office_props/StaticMeshes/retro_office_props_PI_TankerDesk.retro_office_props_PI_TankerDesk"));
+ UStaticMesh* Desk = LoadObject<UStaticMesh>(nullptr, DaleDeskPath);
  const TCHAR* ChairPackage = TEXT("/Game/Licensed/DaleRealism/SM_Dale_Chair_H31");
  UStaticMesh* Chair = FPackageName::DoesPackageExist(ChairPackage)
   ? LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Licensed/DaleRealism/SM_Dale_Chair_H31.SM_Dale_Chair_H31"))
   : LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Free/Office/retro_office_props/StaticMeshes/retro_office_props_PI_OfficeChair.retro_office_props_PI_OfficeChair"));
  UStaticMesh* Room = Authored(TEXT("SM_Office_Room"));
- UStaticMesh* Dressing = Authored(TEXT("SM_Office_Dressing"));
+ FDaleDressing Set;
+ UStaticMeshComponent* PlacedDesk = nullptr;
+ FVector DeskOffset;
+ if (!ResolveDaleDesk(W, Desk, PlacedDesk, DeskOffset, Set))
+ {
+  UE_LOG(LogS47Office, Error, TEXT("S47: inconsistent Operations desk or split dressing"));
+  return;
+ }
+ UStaticMesh* Dressing = Set.Marker ? nullptr : Authored(TEXT("SM_Office_Dressing"));
  UStaticMesh* Door = Authored(TEXT("SM_Office_Door"));
  UStaticMesh* Cabinet = Authored(TEXT("SM_Office_ServiceCabinet"));
  UStaticMesh* Drawer = Authored(TEXT("SM_Office_ServiceDrawer"));
  UStaticMesh* Spare = Authored(TEXT("SM_Office_SpareKey"));
  UStaticMesh* Lamp = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Free/Office/retro_office_props/StaticMeshes/retro_office_props_PI_DeskLamp.retro_office_props_PI_DeskLamp"));
  UStaticMesh* TV = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Kelvora/SM_Kelvora_TV.SM_Kelvora_TV"));
- if (!ParentComp || !Cube || !Base || !Desk || !Chair || !Lamp || !TV || !Room || !Dressing || !Door || !Cabinet || !Drawer || !Spare)
+ if (!ParentComp || !Cube || !Base || !Desk || !Chair || !Lamp || !TV || !Room || (!Set.Marker && !Dressing) || !Door || !Cabinet || !Drawer || !Spare)
  { UE_LOG(LogS47Office, Error, TEXT("S47: office unavailable: existing annex or owned office assets absent; original partition retained")); return; }
  TArray<FPortalPatch> Patches; int32 PartitionCount = 0, SkirtingCount = 0, DoorCount = 0; const int32 OriginalNodes = W->PartCount();
  auto Under = [W, Parent](int32 Node)
@@ -242,6 +487,11 @@ void FS47Office::Init()
   Mat->SetScalarParameterValue(TEXT("Roughness"), Roughness); Mat->SetScalarParameterValue(TEXT("Metalness"), Metalness); Mat->SetScalarParameterValue(TEXT("EmissivePower"), 0); return Mat;
  };
  UMaterialInterface* Wall = Material(0xa8a48c), *Green = Material(0x718073), *Wood = Material(0x56432c), *Steel = Material(0x4d5553, .6, .45), *Paper = Material(0xd5c9a6), *Kraft = Material(0x9c895e), *Ink = Material(0x182620);
+ if (PlacedDesk && W->SaroLayer->ClaimOfficePart(W, TEXT("dale-worktable"), FS47WorldLayer::EOfficeGroup::Dale) != PlacedDesk)
+ {
+  UE_LOG(LogS47Office, Error, TEXT("S47: inconsistent Operations desk group, check the desk and nine desktop placements"));
+  return;
+ }
  UBoxComponent* Group = NewObject<UBoxComponent>(W, TEXT("OperationsRoomRoot")); Group->SetMobility(EComponentMobility::Movable);
  Group->SetupAttachment(ParentComp); Group->SetCollisionEnabled(ECollisionEnabled::NoCollision); Group->SetBoxExtent(FVector(1)); Group->RegisterComponent();
  Visual->Root = W->ObjAt(W->AdoptNode(Group, Parent, TEXT("operations:room")));
@@ -283,7 +533,17 @@ void FS47Office::Init()
  Box(TEXT("office:partitionSkirtingRight"), FVector(1.5, .05, 6.585 + FrontOffset), FVector(1, .1, .02), Wood);
  // Original Blender joinery, floor tiles, ceiling grid, door frame and PBR surfaces.
  Mesh(TEXT("office:authoredRoom"), Room, FVector::ZeroVector, FVector::OneVector, nullptr);
- Mesh(TEXT("office:authoredDressing"), Dressing, FVector::ZeroVector, FVector::OneVector, nullptr);
+ if (!Set.Marker) Mesh(TEXT("office:authoredDressing"), Dressing, FVector::ZeroVector, FVector::OneVector, nullptr);
+ else for (const auto& Piece : Set.Pieces)
+ {
+  auto* Component = W->SaroLayer->ClaimOfficePart(W, Piece.Id, FS47WorldLayer::EOfficeGroup::Dale);
+  if (!Component || Component != Piece.Part->StaticMeshComponent.Get()) return;
+  const int32 Node = W->AdoptNode(Component, Root, FString(TEXT("office:")) + Piece.Id);
+  if (Node < 0 || W->NodeOf(Component) != Node
+      || !S47Three::ToUE(W->NodeWorldThree(Node).GetLocation()).Equals(Component->GetComponentLocation(), .0001)) return;
+  UE_LOG(LogS47Office, Display, TEXT("S47: Operations dressing id=%s owner=%s mesh=%s y=%.6f"),
+   Piece.Id, *GetPathNameSafe(Piece.Part), *GetPathNameSafe(Component->GetStaticMesh()), Component->GetComponentLocation().Y);
+ }
  Collider(TEXT("office:recordsPartition"), -3.4, -.94, 6.6, 6.8);
  Collider(TEXT("office:leftPartition"), -.94, -.08, 6.6 + FrontOffset, 6.8 + FrontOffset); Collider(TEXT("office:rightPartition"), 1, 2, 6.6 + FrontOffset, 6.8 + FrontOffset);
  Collider(TEXT("office:westWall"), -.94, -.82, 6.6, 10.43); Collider(TEXT("office:eastWall"), 1.77, 1.89, 6.6, 10.43); Collider(TEXT("office:rearWall"), -.94, 1.89, 10.31, 10.43);
@@ -316,24 +576,64 @@ void FS47Office::Init()
  // PT-HALL: it still stood across the bay's west corner: 0.57 m deep in a 0.5 m bay, so from the corridor its back went into the
  // corner's wall. It now stands out in the corridor against the records partition (its painted face about z 6.586), clear of the
  // bay, the records door (x -4.4..-3.4), the poster (x -2.51..-2.09) and the clock over it (x -1.15, 2.3 m).
+ // KEY-DRESSER-20261125 (Tom: "remove the cabinet with the key, put the key in the dresser ... the same place as the walkie-talkie"):
+ // s47.saro.KeyInDresser 1 builds no cabinet, foot collider or drawer in the hall; the key and its tag are made here and put on the hall
+ // dresser's top beside the walkie (PlaceKeyOnDresser). Without the licensed dresser (or with -S47SaroFixesBefore) the cabinet as before.
+ const bool bOnDresser = KeyInDresserOn() && !bHallBefore && FPackageName::DoesPackageExist(S47OfficeLocal::DresserPackage);
+ Visual->bKeyOnDresser = bOnDresser; Visual->bKeyPlaced = false; Visual->KeyRetry = 0;
  const double CabinetDx = bHallBefore ? .12 : -1.35 + .59, CabinetDz = bHallBefore ? FrontOffset : -.02;
- Mesh(TEXT("office:serviceCabinet"), Cabinet, FVector(-.59 + CabinetDx, .525, 6.32 + CabinetDz), FVector::OneVector, nullptr);
- Collider(TEXT("office:serviceCabinetFoot"), -.94 + CabinetDx, -.26 + CabinetDx, 6.045 + CabinetDz, 6.60 + CabinetDz);
- FS47Obj DrawerFront = Mesh(TEXT("office:serviceDrawer"), Drawer, FVector(-.59 + CabinetDx, .85, 6.22 + CabinetDz), FVector::OneVector, nullptr);
- Visual->DrawerParts.Add({DrawerFront, DrawerFront.Position()});
+ FS47Obj DrawerFront;
+ if (!bOnDresser)
+ {
+  Mesh(TEXT("office:serviceCabinet"), Cabinet, FVector(-.59 + CabinetDx, .525, 6.32 + CabinetDz), FVector::OneVector, nullptr);
+  Collider(TEXT("office:serviceCabinetFoot"), -.94 + CabinetDx, -.26 + CabinetDx, 6.045 + CabinetDz, 6.60 + CabinetDz);
+  DrawerFront = Mesh(TEXT("office:serviceDrawer"), Drawer, FVector(-.59 + CabinetDx, .85, 6.22 + CabinetDz), FVector::OneVector, nullptr);
+  Visual->DrawerParts.Add({DrawerFront, DrawerFront.Position()});
+ }
  FS47Obj KeyBody = Mesh(TEXT("office:taggedSpare"), Spare, FVector(-.59 + CabinetDx, .805, 6.17 + CabinetDz), FVector::OneVector, nullptr);
- Visual->DrawerParts.Add({KeyBody, KeyBody.Position()}); Visual->KeyParts.Add(KeyBody);
+ if (!bOnDresser) Visual->DrawerParts.Add({KeyBody, KeyBody.Position()});
+ Visual->KeyParts.Add(KeyBody);
  // The real paper inset on the plastic tag is the usable face. The bounds centre
  // of the entire cut key falls inside its open split ring and is not a surface.
  FS47Obj KeyTag = Box(TEXT("office:keyTagPaper"), FVector(-.513 + CabinetDx, .8086, 6.215 + CabinetDz), FVector(.053, .001, .025), Paper);
- Visual->DrawerParts.Add({KeyTag, KeyTag.Position()}); Visual->KeyParts.Add(KeyTag);
- if (bHallBefore) Label(TEXT("office:drawerLabel"), TEXT("SERVICE / SPARE"), FVector(-.59 + CabinetDx, 1.14, 6.565 + CabinetDz), -90, 3.f);
+ if (!bOnDresser) Visual->DrawerParts.Add({KeyTag, KeyTag.Position()});
+ Visual->KeyParts.Add(KeyTag);
+ // ENTRANCE-USABLE-20261204 (critic d255: "the spare on the hall dresser cannot be taken: no prompt, E does nothing"): on the dresser
+ // the key's only use surface was the tag's paper, a 5 x 2.5 cm card 1 mm thick lying flat (in the drawer the drawer front took the
+ // key as well). A hidden box over the key and its tag, 26 x 14 x 7 cm, answers the use ray as office:key (PlaceKeyOnDresser puts
+ // it there, Apply lets it answer only while the key lies on the dresser).
+ if (bOnDresser)
+ {
+  UBoxComponent* Pick = NewObject<UBoxComponent>(W, TEXT("OperationsSparePick"));
+  Pick->SetMobility(EComponentMobility::Movable); Pick->SetupAttachment(Group); Pick->SetBoxExtent(FVector(13, 7, 3.5));
+  Pick->SetCollisionEnabled(ECollisionEnabled::QueryOnly); Pick->SetCollisionResponseToAllChannels(ECR_Ignore); Pick->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+  Pick->SetCanEverAffectNavigation(false); Pick->SetGenerateOverlapEvents(false); Pick->SetHiddenInGame(true); Pick->SetVisibility(false);
+  Pick->RegisterComponent(); Pick->SetWorldLocation(S47Three::ToUE(FVector(-.59 + CabinetDx, .82, 6.17 + CabinetDz)));
+  Visual->KeyPick = W->ObjAt(W->AdoptNode(Pick, Root, TEXT("office:sparePick")));
+  Visual->KeyPickBox = Pick;
+ }
+ if (bHallBefore && !bOnDresser) Label(TEXT("office:drawerLabel"), TEXT("SERVICE / SPARE"), FVector(-.59 + CabinetDx, 1.14, 6.565 + CabinetDz), -90, 3.f);
  // The native desk's measured top is .790m. A 10mm height offset retains the
  // existing .800m work surface and all six independent document/use anchors.
- Mesh(TEXT("office:desk"), Desk, FVector(.37, .01, 9.73), FVector::OneVector, nullptr, PI);
+ if (PlacedDesk)
+ {
+  const FQuat LocalYaw = S47Three::Euler(0, PI, 0);
+  const int32 IndexDesk = W->AdoptOrientedNode(PlacedDesk, Root, TEXT("office:desk"), LocalYaw);
+  const FTransform DeskPose = W->NodeWorldThree(IndexDesk);
+  if (IndexDesk < 0 || W->NodeOf(PlacedDesk) != IndexDesk || !DeskPose.GetRotation().Equals(LocalYaw, .00001)
+      || !S47Three::ToUE(DeskPose.GetLocation()).Equals(PlacedDesk->GetComponentLocation(), .0001))
+  {
+   UE_LOG(LogS47Office, Error, TEXT("S47: Operations desk binding failed"));
+   return;
+  }
+  UE_LOG(LogS47Office, Display, TEXT("S47: Operations desk owner=%s component=%s y=%.6f yaw=180 material=%s"),
+   *GetPathNameSafe(PlacedDesk->GetOwner()), *PlacedDesk->GetPathName(), PlacedDesk->GetComponentLocation().Y,
+   *GetPathNameSafe(PlacedDesk->GetMaterial(0)));
+ }
+ else Mesh(TEXT("office:desk"), Desk, FVector(.37, .01, 9.73), FVector::OneVector, nullptr, PI);
  const FS47Obj ChairObj = Mesh(TEXT("office:chair"), Chair, FVector(1.15, 0, 8.73), FVector::OneVector, nullptr, .37);
- Mesh(TEXT("office:deskLamp"), Lamp, FVector(-.24, .79, 9.70), FVector::OneVector, nullptr);
- Collider(TEXT("office:deskFoot"), -.47, 1.21, 9.31, 10.16);
+ Mesh(TEXT("office:deskLamp"), Lamp, FVector(-.24, .79, 9.70) + DeskOffset, FVector::OneVector, nullptr);
+ Collider(TEXT("office:deskFoot"), -.47, 1.21, 9.31 + DeskOffset.Z, 10.16 + DeskOffset.Z);
  // Both chair candidates are authored at metre scale. Walking follows the
  // actual rotated native envelope, including armrests and the caster base.
  const FBox ChairBounds = ChairObj.WorldBox();
@@ -347,8 +647,8 @@ void FS47Office::Init()
  auto PaperBox = [&](const TCHAR* Name, const FVector& At, const FVector& Size, UMaterialInterface* Mat, double YawDegrees)
  {
   const FVector2D* Art = ArtSizes.Find(Name); const FVector Used = Art ? FVector(Art->X, Size.Y, Art->Y) : Size;
-  PaperTops.Add(Name, At + FVector(0, Used.Y * .5, 0));
-  return Mesh(Name, Cube, At, Used, Mat, FMath::DegreesToRadians(YawDegrees));
+  PaperTops.Add(Name, At + DeskOffset + FVector(0, Used.Y * .5, 0));
+  return Mesh(Name, Cube, At + DeskOffset, Used, Mat, FMath::DegreesToRadians(YawDegrees));
  };
  FS47Obj DeskPaper = PaperBox(TEXT("office:deskForms"), FVector(.39, .8044, 9.50), FVector(.40, .0008, .21), Paper, 2.5);
  FS47Obj Folder = PaperBox(TEXT("office:fieldFolder"), FVector(.05, .8055, 9.51), FVector(.31, .003, .31), Kraft, -4);
@@ -414,10 +714,10 @@ void FS47Office::Init()
   if (N && N->Comp.IsValid()) N->Comp->SetWorldRotation(FRotator(90, 0, 0)); return Obj;
  };
  // The plain printed labels remain only where no finished art is bound.
- if (!HasArt(TEXT("office:fieldFolder"))) PaperText(TEXT("office:folderPrint"), TEXT("FIELD CHECKS\nTAKE A COPY"), FVector(.05, .834, 9.51), 2.4f);
- if (!HasArt(TEXT("office:workingIndex"))) PaperText(TEXT("office:indexPrint"), TEXT("WORKING INDEX"), FVector(-.28, .819, 9.52), 1.9f);
- if (!HasArt(TEXT("office:foldedNote"))) PaperText(TEXT("office:notePrint"), TEXT("D. / WORKING NOTE"), FVector(1.02, .823, 9.47), 1.6f);
- if (!HasArt(TEXT("office:contactCard"))) PaperText(TEXT("office:contactPrint"), TEXT("DALE / SERVICE"), FVector(.76, .823, 9.42), 1.4f);
+ if (!HasArt(TEXT("office:fieldFolder"))) PaperText(TEXT("office:folderPrint"), TEXT("FIELD CHECKS\nTAKE A COPY"), FVector(.05, .834, 9.51) + DeskOffset, 2.4f);
+ if (!HasArt(TEXT("office:workingIndex"))) PaperText(TEXT("office:indexPrint"), TEXT("WORKING INDEX"), FVector(-.28, .819, 9.52) + DeskOffset, 1.9f);
+ if (!HasArt(TEXT("office:foldedNote"))) PaperText(TEXT("office:notePrint"), TEXT("D. / WORKING NOTE"), FVector(1.02, .823, 9.47) + DeskOffset, 1.6f);
+ if (!HasArt(TEXT("office:contactCard"))) PaperText(TEXT("office:contactPrint"), TEXT("DALE / SERVICE"), FVector(.76, .823, 9.42) + DeskOffset, 1.4f);
  PaperText(TEXT("office:privatePrint"), TEXT("PRIVATE / NOTES"), FVector(-.64, .692, 8.98), 1.3f);
  PaperText(TEXT("office:arrayServicePrint"), TEXT("ARRAY SERVICE\nROW 1 / A + B"), FVector(-.65, .687, 8.48), 1.2f);
  // Ordinary service boards on the existing gravel row, not encounter-result props.
@@ -448,7 +748,7 @@ void FS47Office::Init()
  // The native banker's lamp has a wide shade, 28cm above its foot. Keep its
  // small warm pool under the shade rather than illuminating the entire room.
  URectLightComponent* Task = NewObject<URectLightComponent>(W, TEXT("OperationsDeskLight")); Task->SetMobility(EComponentMobility::Movable); Task->SetupAttachment(Group);
- Task->SetWorldLocation(S47Three::ToUE(FVector(-.24, 1.030, 9.59))); Task->SetWorldRotation(FRotator(-90, 0, 0));
+ Task->SetWorldLocation(S47Three::ToUE(FVector(-.24, 1.030, 9.59) + DeskOffset)); Task->SetWorldRotation(FRotator(-90, 0, 0));
  Task->SetSourceWidth(38); Task->SetSourceHeight(5); Task->SetIntensityUnits(ELightUnits::Lumens); Task->SetIntensity(2.4f);
  Task->SetLightColor(FLinearColor(1, .72f, .46f)); Task->SetAttenuationRadius(82); Task->SetCastShadows(true); Task->RegisterComponent(); Visual->TaskLight = Task;
  // Unreal room revision: the real rear opening supplies the broad sky key.
@@ -463,13 +763,14 @@ void FS47Office::Init()
  // desktop. It faces up, retains wall occlusion, and is disabled whenever Lumen
  // supplies the reflection itself. Each contribution keeps its own driver.
  URectLightComponent* Bounce = NewObject<URectLightComponent>(W, TEXT("OperationsDesktopBounce")); Bounce->SetMobility(EComponentMobility::Movable); Bounce->SetupAttachment(Group);
- Bounce->SetWorldLocation(S47Three::ToUE(FVector(.37, .84, 9.73))); Bounce->SetWorldRotation(FRotator(90, 0, 0));
+ Bounce->SetWorldLocation(S47Three::ToUE(FVector(.37, .84, 9.73) + DeskOffset)); Bounce->SetWorldRotation(FRotator(90, 0, 0));
  Bounce->SetSourceWidth(150); Bounce->SetSourceHeight(70); Bounce->SetIntensityUnits(ELightUnits::Lumens); Bounce->SetIntensity(2.2f);
  Bounce->SetLightColor(FLinearColor(.86f, .80f, .68f)); Bounce->SetAttenuationRadius(230); Bounce->SetCastShadows(true); Bounce->RegisterComponent(); Visual->DeskBounce = Bounce;
  FS47Obj Depart = Box(TEXT("office:departureCard"), FVector(1.39, 1.45, 6.815 + FrontOffset), FVector(.55, .30, .015), Paper);
  Label(TEXT("office:departureText"), TEXT("SURVEY FILE\nSTATION 01"), FVector(1.39, 1.45, 6.829 + FrontOffset), 90, 3.8f);
  Visual->Objects.Add(TEXT("office:door"), DoorPanel); Visual->Objects.Add(TEXT("officeDoor"), DoorPanel);
- Visual->Objects.Add(TEXT("office:drawer"), DrawerFront); Visual->Objects.Add(TEXT("office:key"), KeyTag);
+ if (DrawerFront) Visual->Objects.Add(TEXT("office:drawer"), DrawerFront);
+ Visual->Objects.Add(TEXT("office:key"), KeyTag);
  Visual->Objects.Add(TEXT("office:desk"), DeskPaper); Visual->Objects.Add(TEXT("office:folder"), Folder); Visual->Objects.Add(TEXT("office:index"), Index);
  Visual->Objects.Add(TEXT("office:private"), PrivateFolder); Visual->Objects.Add(TEXT("office:arrayService"), ArraySheet);
  Visual->Objects.Add(TEXT("office:clippings"), Clippings); Visual->Objects.Add(TEXT("office:note"), Note); Visual->Objects.Add(TEXT("office:contact"), Contact);
@@ -483,7 +784,7 @@ void FS47Office::Init()
    if (!Here() || !AccessAvailable()) return {};
    if (Id == TEXT("office:door") || Id == TEXT("officeDoor")) return !bKey ? TEXT("Operations office / locked") : !bUnlocked ? TEXT("Use the Operations spare") : bDoorTarget ? TEXT("Close Operations door") : TEXT("Open Operations door");
    if (Id == TEXT("office:drawer")) return !bDrawerTarget ? TEXT("Open service drawer") : !bKey ? TEXT("Take Operations spare key") : TEXT("Close service drawer");
-   if (Id == TEXT("office:key")) return !bKey && DrawerK >= .995 ? TEXT("Take Operations spare key") : FString();
+   if (Id == TEXT("office:key")) return !bKey && (Visual->bKeyOnDresser ? Visual->bKeyPlaced : DrawerK >= .995) ? TEXT("Take Operations spare key") : FString();
    if (!Contains(M->Player->Pos) || !WasUnlocked()) return {};
    if (Id == TEXT("office:desk")) return TEXT("Examine the working desk");
    if (Id == TEXT("office:folder")) return bFieldSheet ? TEXT("Read retained field sheet") : TEXT("Take the field sheet");
@@ -502,6 +803,7 @@ void FS47Office::Init()
    // PT-HALL moved the cabinet out into the hall (critic round 7: as the locked door's toast says it, one place to look).
    if (Id == TEXT("office:door") || Id == TEXT("officeDoor")) return FString(S47SaroFixes::Before()
     ? TEXT("OPERATIONS. The spare is in the service drawer at the workbench. The office uses its own tagged key.")
+    : Visual->bKeyOnDresser ? TEXT("OPERATIONS. Dale keeps a spare on the hall dresser, by the walkie. The office uses its own tagged key.")
     : TEXT("OPERATIONS. Dale keeps a spare in the service cabinet in the hall. The office uses its own tagged key."));
    if (Id == TEXT("office:tape")) return FString(TEXT("SERVICE ROAD / FIELD 01. The deck is present, but this tape cannot be played. The paper beside the maintenance forms gives the camera position."));
    return FString(TEXT("An ordinary Operations working copy. Survey-station records keep their separate file."));
@@ -510,6 +812,7 @@ void FS47Office::Init()
  // Replace the old inert officeDoor interaction, then give the physical leaf its new ID.
  Bind(TEXT("officeDoor"));
  for (const auto& Entry : Visual->Objects) if (Entry.Key != TEXT("officeDoor")) Bind(Entry.Key);
+ if (Visual->KeyPick) W->MarkUsable(Visual->KeyPick.I, TEXT("office:key")); // ENTRANCE-USABLE-20261204
  // All guards and all replacement geometry are prepared before touching the old source.
  for (const FPortalPatch& Patch : Patches)
  {
@@ -526,6 +829,7 @@ void FS47Office::Init()
  }
  FS47Obj OldProxy = W->Obj(TEXT("annex.objs.officeDoor")); if (OldProxy) { OldProxy.SetVisible(false); if (const FS47WebNode* N = W->Node(OldProxy.I)) if (UPrimitiveComponent* C = Cast<UPrimitiveComponent>(N->Comp.Get())) C->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
  bReady = true; S47SaroInterior::Build(W); S47SaroDoorDetail::Build(W);
+ S47SaroDoorDetail::BuildFit(W); // DOORFIT2-20261125: the visitor entrance and the service door in their frames (s47.look.DoorFit)
  if (!S47OfficeWindow::Build(W))
   UE_LOG(LogS47Office, Warning, TEXT("S47: Operations rear window unavailable; native Room/Dressing and original CPU-retention update required"));
  const bool bOwnedReady = S47OfficeOwned::Build(W, &Visual->bOwnedPreparing);
@@ -583,6 +887,7 @@ void FS47Office::Begin(const S47J::FObj& Saved, bool bNewNight)
   }
  }
  Init();
+ if (Visual->bKeyOnDresser) bDrawerTarget = false; // KEY-DRESSER-20261125: an old save's open cabinet drawer has no drawer now; its key state stays
  // Rebuild the saved opening before the host validates the restored walking pose.
  // A saved mid-open door resumes fully open; it never traps a valid room occupant.
  DoorK = bDoorTarget ? 1 : 0; DrawerK = bDrawerTarget ? 1 : 0;
@@ -639,9 +944,21 @@ bool FS47Office::WantsDeparture() const
 bool FS47Office::DepartureReleased() const
 { return (!M || !M->IsFreeform()) && bDeparted && HasFieldSheet(); }
 
+namespace
+{
+ // Dale's eleven papers come from Freeform's own holder (FS47FreeformSession::OfficePapers, S47OfficePapers.h).
+ const FS47OfficePaper* DalePaper(US47Main* Main, const FString& Id)
+ {
+  if (!Main || !Main->IsFreeform()) return nullptr;
+  return Main->Freeform && Main->Freeform->OfficePapers ? Main->Freeform->OfficePapers->Find(Id) : nullptr;
+ }
+ bool HasPapers(const US47Main* Main)
+ { return Main && Main->IsFreeform() && Main->Freeform && Main->Freeform->OfficePapers; }
+}
+
 void FS47Office::RefileReadDocuments()
 {
- if (!bReady || !bEntered || !WasUnlocked() || !M || !M->Story || !M->Evening) return;
+ if (!bReady || !bEntered || !WasUnlocked() || !M || !M->Story || !HasPapers(M)) return;
  // Opening saves have no chapter/routine document store. Rebuild only paper that
  // this office controller actually read or copied; do not advance D02 or open UI.
  TArray<TPair<bool, FString>> Read = {
@@ -654,7 +971,7 @@ void FS47Office::RefileReadDocuments()
  for (const auto& Paper : Read)
  {
   if (!Paper.Key || M->Story->Docs().ContainsByPredicate([&](const FS47Doc& D) { return D.Id == Paper.Value; })) continue;
-  if (const FS47EveningDocument* Source = M->Evening->Pack.FindDocument(Paper.Value))
+  if (const FS47OfficePaper* Source = DalePaper(M, Paper.Value))
   {
    FS47Doc Copy; Copy.Id = Source->Id; Copy.Title = Source->Title; Copy.Kind = Source->Kind; Copy.Stamp = Source->Stamp;
    Copy.Page = FString::Join(Source->Body, TEXT("\n\n")); Copy.Transcript = Copy.Page; M->Story->AddDoc(Copy);
@@ -669,12 +986,12 @@ bool FS47Office::OpenDocument(const FString& Id)
  const bool bLibrary = LibraryDocumentIds().Contains(Id);
  // New private pages always show their registered text, even when an older saved
  // notebook copy is blank/corrupt. The original seven papers retain historical copies.
- if (bLibrary && (!M->Evening || !M->Evening->Pack.FindDocument(Id))) return false;
+ if (bLibrary && !DalePaper(M, Id)) return false;
  // Physical paper retrieval remains useful if an authored scene is currently occupied.
  // Filing this actual paper is independent of granting Pack scene/route facts.
- if ((!Doc || bLibrary) && M->Evening)
+ if (!Doc || bLibrary)
  {
-  if (const FS47EveningDocument* Source = M->Evening->Pack.FindDocument(Id))
+  if (const FS47OfficePaper* Source = DalePaper(M, Id))
   {
    FS47Doc Copy; Copy.Id = Source->Id; Copy.Title = Source->Title; Copy.Kind = Source->Kind; Copy.Stamp = Source->Stamp;
    Copy.Page = FString::Join(Source->Body, TEXT("\n\n")); Copy.Transcript = Copy.Page; M->Story->AddDoc(Copy);
@@ -699,13 +1016,13 @@ bool FS47Office::DocumentRead(const FString& Id) const
 
 void FS47Office::OpenLibrary()
 {
- if (!M || !M->UI || !M->Evening) return;
+ if (!M || !M->UI || !HasPapers(M)) return;
  TArray<S47Kit::FW> Rows;
  Rows.Add(S47Kit::Text(TEXT("Personal copies. Choose a page to read; you can leave with the field sheet at any time.")));
  for (const FString& Id : LibraryDocumentIds())
  {
   if (Id == TEXT("EV_DALE_ARRAY_SERVICE")) continue;
-  const auto* Source = M->Evening->Pack.FindDocument(Id); if (!Source) continue;
+  const auto* Source = DalePaper(M, Id); if (!Source) continue;
   Rows.Add(S47Kit::Card(Source->Title, DocumentRead(Id) ? TEXT("Read / retained in notebook") : TEXT("Unread"), [this, Id]
   {
    if (!M || !M->UI) return;
@@ -728,18 +1045,6 @@ bool FS47Office::ReadLibraryDocument(const FString& Id)
 
 void FS47Office::SyncFacts()
 {
- // Physical room use and retained papers also work in Freeform. They must never
- // acknowledge story scenes, even if an evening controller remains allocated.
- if (!bReady || !M || M->IsFreeform() || !M->Evening || (M->Flow && M->Flow->bStarting)) return;
- auto Commit = [this](bool Fact, const TCHAR* Scene) { if (Fact) M->Evening->CommitWorldScene(Scene); };
- Commit(bDoorInspected, TEXT("D02_LOCKED_OFFICE")); Commit(bKey, TEXT("D02_SERVICE_DRAWER"));
- Commit(bEverOpened && WasUnlocked(), TEXT("D02_OPEN_OFFICE")); Commit(bDeskSeen, TEXT("D02_DESK_FIRST_LOOK"));
- Commit(bIndexRead, TEXT("D02_READ_FIELD_INDEX")); Commit(bClippingsRead, TEXT("D02_READ_CLIPPINGS"));
- Commit(bNoteRead, TEXT("D02_READ_DALE_NOTE")); Commit(bContactRead, TEXT("D02_SAVE_CONTACT"));
- Commit(HasFieldSheet(), TEXT("D02_TAKE_FIELD_FOLDER"));
- for (const FString& Id : ReadDocuments) if (DocumentRead(Id))
-  M->Evening->CommitWorldScene(FString(TEXT("D02_READ_")) + Id.Mid(8));
- // There is no produced 72-second tape. Neither tape-start nor vhs_seen is acknowledged.
 }
 
 FS47OfficeTv* FS47Office::Television() const { return Visual ? Visual->Tv.Get() : nullptr; }
@@ -829,24 +1134,55 @@ bool FS47Office::AuditDocumentArt(TArray<FString>& Lines) const
  return bOk;
 }
 
+// KEY-DRESSER-20261125: the tagged spare on the hall dresser's top, beside the walkie. The props come after the web, so Step looks once a
+// second (as FS47FieldRadio::Rest and the flashlight charger do). The walkie lies at (C.X+.34, top, C.Z-.03) and the charger at C.X+.04:
+// the key goes to the walkie's corridor side (+Z, the dresser's face), about 15 cm from it, flat on the top, its tag towards the front edge.
+bool FS47Office::KeyOnDresser() const { return Visual && Visual->bKeyOnDresser; }
+bool FS47Office::KeyPlacedOnDresser() const { return Visual && Visual->bKeyOnDresser && Visual->bKeyPlaced; }
+
+bool FS47Office::PlaceKeyOnDresser()
+{
+ if (!Visual || !Visual->bKeyOnDresser || Visual->KeyParts.Num() < 2 || !Visual->Root) return false;
+ const UStaticMeshComponent* Dresser = AS47Props::PlacedMesh(TEXT("hallDresser"));
+ if (!Dresser) return false;
+ const FBox B = Dresser->Bounds.GetBox(); const FVector C = S47Three::ToThree(B.GetCenter()); const double Top = B.Max.Z / 100.;
+ const FVector KeyAt(C.X + .28, Top + .004, C.Z + .10), TagAt(C.X + .357, Top + .0076, C.Z + .145);
+ Visual->KeyParts[0].SetPosition(Visual->Root.WorldToLocal(KeyAt));
+ Visual->KeyParts[1].SetPosition(Visual->Root.WorldToLocal(TagAt));
+ if (Visual->KeyPick) Visual->KeyPick.SetPosition(Visual->Root.WorldToLocal(FVector(C.X + .32, Top + .025, C.Z + .12))); // ENTRANCE-USABLE-20261204: over key and tag
+ Visual->bKeyPlaced = true; Apply();
+ UE_LOG(LogS47Office, Display, TEXT("S47: office spare: on the hall dresser beside the walkie (%.2f %.2f %.2f)%s"), KeyAt.X, KeyAt.Y, KeyAt.Z, bKey ? TEXT(", already taken") : TEXT(""));
+ return true;
+}
+
+// HORROR-IDEAS-20261106-11 (S47SaroMoved): out at once (nobody sees it slide), the spare left as it was.
+bool FS47Office::OpenDrawerUnseen()
+{
+ if (!bReady || bDrawerTarget || !Visual || Visual->bKeyOnDresser) return false; // KEY-DRESSER: no drawer to open
+ bDrawerTarget = true; DrawerK = 1; Changed();
+ return true;
+}
+
 bool FS47Office::Use(const FString& Id)
 {
  if (!Here() || !AccessAvailable() || !InReach(Id)) return false;
  if (Id == TEXT("office:drawer"))
  {
-  if (!bDrawerTarget) { bDrawerTarget = true; Changed(); M->UI->Toast(TEXT("Fuses, pencils and a tagged brass spare. The drawer has to open before the key can be taken."), 3.5); return true; }
+  if (!bDrawerTarget) { bDrawerTarget = true; Changed(); M->UI->Toast(S47TextCritic::T(TEXT("Fuses, pencils and a tagged brass spare. The drawer has to open before the key can be reached."),TEXT("Fuses, pencils and a tagged brass spare. The drawer has to open before the key can be taken.")), 3.5); return true; }
   if (DrawerK < .995) return true;
   if (!bKey) { bKey = true; Changed(); M->UI->Toast(TEXT("Operations spare key retained. This key belongs to the office latch."), 3.5); return true; }
   bDrawerTarget = false; Changed(); return true;
  }
  if (Id == TEXT("office:key"))
  {
-  if (bKey || !bDrawerTarget || DrawerK < .995) return false;
+  if (bKey || (Visual->bKeyOnDresser ? !Visual->bKeyPlaced : !bDrawerTarget || DrawerK < .995)) return false;
   bKey = true; Changed(); M->UI->Toast(TEXT("Operations spare key retained."), 3); return true;
  }
  if (Id == TEXT("office:door") || Id == TEXT("officeDoor"))
  {
-  if (!bKey) { bDoorInspected = true; Changed(); M->UI->Toast(S47SaroFixes::Before() ? TEXT("OPERATIONS / LOCKED. The paper label reads: SPARE IN SERVICE DRAWER.") : TEXT("OPERATIONS / LOCKED. Dale keeps a spare in the service cabinet in the hall."), 4); return true; }
+  if (!bKey) { bDoorInspected = true; Changed(); M->UI->Toast(S47SaroFixes::Before() ? TEXT("OPERATIONS / LOCKED. The paper label reads: SPARE IN SERVICE DRAWER.")
+   : Visual->bKeyOnDresser ? TEXT("OPERATIONS / LOCKED. Dale keeps a spare on the hall dresser, by the walkie.")
+   : TEXT("OPERATIONS / LOCKED. Dale keeps a spare in the service cabinet in the hall."), 4); return true; }
   if (bDoorTarget && InDoorSweep(M->Player->Pos, M->Player->Radius)) { M->UI->Toast(TEXT("Step clear of the doorway before closing it."), 3); return true; }
   bUnlocked = true; bDoorTarget = !bDoorTarget; Changed(); return true;
  }
@@ -889,7 +1225,12 @@ void FS47Office::Apply()
  Visual->Root.SetVisible(Visible);
  Visual->Leaf.SetRotation(FVector(0, -PI * .5 * DoorK, 0));
  for (auto& Part : Visual->DrawerParts) Part.Key.SetPosition(Part.Value + FVector(0, 0, -.24 * DrawerK));
- for (FS47Obj Part : Visual->KeyParts) Part.SetVisible(!bKey && DrawerK >= .995);
+ for (FS47Obj Part : Visual->KeyParts) Part.SetVisible(!bKey && (Visual->bKeyOnDresser ? Visual->bKeyPlaced : DrawerK >= .995));
+ if (UBoxComponent* Pick = Visual->KeyPickBox.Get()) // ENTRANCE-USABLE-20261204: the key's pick box answers while the key lies there
+ {
+  const ECollisionResponse Want = Visible && !bKey && Visual->bKeyOnDresser && Visual->bKeyPlaced ? ECR_Block : ECR_Ignore;
+  if (Pick->GetCollisionResponseToChannel(ECC_GameTraceChannel1) != Want) Pick->SetCollisionResponseToChannel(ECC_GameTraceChannel1, Want);
+ }
  for (const auto& Entry : Visual->Objects) if (const FS47WebNode* N = M->Web->Node(Entry.Value.I)) if (UPrimitiveComponent* C = Cast<UPrimitiveComponent>(N->Comp.Get()))
   C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, Entry.Value.Shown() ? ECR_Block : ECR_Ignore);
  // bPowered belongs to RX bank 3, not the building lighting circuit. The office
@@ -899,7 +1240,12 @@ void FS47Office::Apply()
  const bool Powered = M->Story && !M->Story->bDark;
  const bool CeilingOn = Powered && (!M->RoomLights || M->RoomLights->RoomEnabled(TEXT("office")));
  if (URectLightComponent* Light = Visual->Light.Get())
- { Light->SetIntensity(CeilingOn ? FMath::Lerp(46.f, 32.f, Daylight) : 0.f); Light->SetVisibility(Visible && CeilingOn); }
+ {
+  Light->SetIntensity(CeilingOn ? FMath::Lerp(46.f, 32.f, Daylight) : 0.f); Light->SetVisibility(Visible && CeilingOn);
+  // SARO-INSIDE-20261201: the station's one 1986 tube colour (s47.look.SaroInside; its own warm white when off), written on a change
+  const FLinearColor Tube = FS47SaroInside::TubeColor(FLinearColor(1, .94f, .84f));
+  if (!Light->GetLightColor().Equals(Tube, .01f)) Light->SetLightColor(Tube);
+ }
  if (URectLightComponent* Light = Visual->TaskLight.Get()) Light->SetVisibility(Visible && M->Story && !M->Story->bDark);
  if (URectLightComponent* Light = Visual->DeskBounce.Get())
  {
@@ -943,7 +1289,7 @@ bool FS47Office::RecoverRestoredChairPose(FVector& P, double Radius)
  if (P.X + Radius < Room->MinX || P.X - Radius > Room->MaxX ||
      P.Z + Radius < Room->MinZ || P.Z - Radius > Room->MaxZ) return false;
  const double NearX = FMath::Clamp(P.X, Chair->MinX, Chair->MaxX), NearZ = FMath::Clamp(P.Z, Chair->MinZ, Chair->MaxZ);
- if (FMath::Square(P.X-NearX) + FMath::Square(P.Z-NearZ) > FMath::Square(Radius + .35)) return false;
+ const bool OutsideChair = FMath::Square(P.X-NearX) + FMath::Square(P.Z-NearZ) > FMath::Square(Radius + .35);
  bool bChairObstruction = false;
  for (const FS47Rect& C : M->Web->Colliders())
   if ((C.Id == TEXT("office:chairFoot") || C.Id == TEXT("office:deskFoot") ||
@@ -959,6 +1305,24 @@ bool FS47Office::RecoverRestoredChairPose(FVector& P, double Radius)
   for (const FS47Rect& C : M->Web->Colliders()) if (Overlaps(X, Z, C)) return false;
   return true;
  };
+ // Only the desk's two-centimetre travel can invalidate an otherwise clear
+ // saved position outside the chair radius. Back out along the front normal.
+ if (OutsideChair)
+ {
+  const FS47Rect* Desk = nullptr;
+  for (const FS47Rect& C : M->Web->Colliders())
+   if (Overlaps(P.X, P.Z, C))
+   {
+    if (Desk || C.Id != TEXT("office:deskFoot")) return false;
+    Desk = &C;
+   }
+  if (!Desk || Desk->MinZ < 9.31 || Desk->MinZ > 9.33 || P.Z + Radius > 9.33 + 1e-8) return false;
+  const double SafeZ = Desk->MinZ - Radius - Clearance;
+  if (!Clear(P.X, SafeZ)) return false;
+  UE_LOG(LogS47Office, Display, TEXT("S47: restored Operations desk edge %.6f %.6f -> %.6f %.6f"), P.X, P.Z, P.X, SafeZ);
+  P.Z = SafeZ;
+  return true;
+ }
  // For the actual axis-aligned collider union, a nearest free point is on an
  // expanded face or its intersection with another face. Use those measured
  // boundaries, not a room-wide grid or an arbitrary fallback spawn.
@@ -1049,6 +1413,7 @@ void FS47Office::Step(double Dt)
  }
  DoorK = FMath::Clamp(DoorK + (bDoorTarget ? 1 : -1) * SafeDt * 1.8, 0., 1.);
  DrawerK = FMath::Clamp(DrawerK + (bDrawerTarget ? 1 : -1) * SafeDt * 3.0, 0., 1.);
+ if (Visual->bKeyOnDresser && !Visual->bKeyPlaced && bReady) { Visual->KeyRetry -= SafeDt; if (Visual->KeyRetry <= 0) { Visual->KeyRetry = 1; PlaceKeyOnDresser(); } }
  Apply();
  if (!WasOpen && DoorOpen()) { bEverOpened = true; Changed(); }
  if (!bEntered && WasUnlocked() && bEverOpened && Here() && Contains(M->Player->Pos)) { bEntered = true; Changed(); }
@@ -1089,6 +1454,9 @@ bool FS47Office::SelfTest(TArray<FString>& Lines)
  auto Unknown = S47J::Clone(Actual); S47J::Set(Unknown, TEXT("readDocuments"), TArray<FString>{TEXT("VHS_DALE_FIELD_01")}); B.Begin(Unknown);
  Check(!B.DocumentRead(TEXT("VHS_DALE_FIELD_01")), TEXT("a film ID cannot be acknowledged as an opened paper"));
  Check(LibraryDocumentIds().Num() == 7 && !LibraryDocumentIds().Contains(TEXT("EV_DALE_INDEX")), TEXT("six optional texts and separate service appendix preserve T02 index identity"));
+ // STORY-OUT-20261123: Freeform's office opens Dale's papers from Freeform's own holder now (slice 5, S47OfficePapers.h), no longer from
+ // the evening host's pack; its check replaces slice 3's (that all eleven are in an evening pack of its own).
+ Ok &= FS47OfficePapers::SelfTest(Lines);
  // No world/renderer required: the production step still animates the physical
  // targets in Freeform, while even a permissive chapter callback cannot depart.
  US47Main* ModeHost=NewObject<US47Main>();ModeHost->SessionMode=ES47SessionMode::Freeform;
@@ -1106,5 +1474,6 @@ bool FS47Office::SelfTest(TArray<FString>& Lines)
  Check(SharedRoom.DepartureReleased(),TEXT("Story retains an explicitly released departure"));
  Ok &= FS47OfficeTv::SelfTest(Lines);
  Ok &= SS47Dev::SelfTest(Lines); // FIX10-6: where a group stands in the F10 screen, and what a search finds
+ Ok &= SS47DevMenu::SelfTest(Lines); // DEV-MENU-20261203: the F10 panel's categories, settings and search
  return Ok;
 }

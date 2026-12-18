@@ -15,14 +15,36 @@
 #include "S47InvasionArenas.h"
 #include "Styling/CoreStyle.h"
 #include "Rendering/DrawElements.h"
+#include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
+#include "Engine/Texture2D.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SWindow.h"
 #include "Widgets/Text/STextBlock.h"
 #include "S47Unlocks.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+bool SS47Title::V2()
+{
+	return true;
+}
+
+bool SS47Title::PlayerBuild()
+{
+	// the project's line between a development build and a player's: UE_BUILD_SHIPPING (as S47ScriptPlayer::DevAllowed and the tests'
+	// #if !UE_BUILD_SHIPPING); Scripts/package-linux.sh packages -clientconfig=Development, so Tom's builds keep DEVELOPER
+#if UE_BUILD_SHIPPING
+	return true;
+#else
+	return FParse::Param(FCommandLine::Get(), TEXT("S47PlayerMenu"));
+#endif
+}
 
 namespace S47MenusLocal
 {
@@ -63,6 +85,41 @@ namespace S47MenusLocal
 			];
 	}
 
+	// LOGO-20261204: the logo picture, white (dark backgrounds) or black (light); null until the import has made it
+	UTexture2D* LogoTexture(bool bLight)
+	{
+		static TStrongObjectPtr<UTexture2D> Tex[2];
+		static bool bTried[2] = { false, false };
+		const int32 I = bLight ? 1 : 0;
+		if (!bTried[I])
+		{
+			bTried[I] = true;
+			const TCHAR* Path = bLight ? TEXT("/Game/Signal47/UI/Logo/T_S47Logo_Black.T_S47Logo_Black") : TEXT("/Game/Signal47/UI/Logo/T_S47Logo_White.T_S47Logo_White");
+			if (UTexture2D* T = LoadObject<UTexture2D>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet)) Tex[I].Reset(T);
+		}
+		return Tex[I].Get();
+	}
+
+	// the picture's rows: SIGNAL above, 47 below, with an empty band between them at 441..449 of the 685 rows; the split in its middle
+	constexpr float LOGO_SPLIT = 445.f / 685.f;
+
+	// one part of the logo (bTop: SIGNAL, else 47) as a brush; the brushes live as long as the game (the texture is held above)
+	const FSlateBrush* LogoBrush(bool bLight, bool bTop)
+	{
+		static FSlateBrush B[2][2];
+		UTexture2D* T = LogoTexture(bLight);
+		FSlateBrush& R = B[bLight ? 1 : 0][bTop ? 1 : 0];
+		if (T && R.GetResourceObject() != T)
+		{
+			R.SetResourceObject(T);
+			R.DrawAs = ESlateBrushDrawType::Image;
+			R.Tiling = ESlateBrushTileType::NoTile;
+			R.ImageSize = FVector2D(T->GetSurfaceWidth(), T->GetSurfaceHeight() * (bTop ? LOGO_SPLIT : 1.f - LOGO_SPLIT));
+			R.SetUVRegion(bTop ? FBox2f(FVector2f(0.f, 0.f), FVector2f(1.f, LOGO_SPLIT)) : FBox2f(FVector2f(0.f, LOGO_SPLIT), FVector2f(1.f, 1.f)));
+		}
+		return &R;
+	}
+
 	// the night's clock on the title: from 23:41:07, in real seconds
 	constexpr double TITLE_CLOCK = 23 * 3600 + 41 * 60 + 7;
 }
@@ -78,6 +135,9 @@ void SS47Title::Construct(const FArguments& InArgs)
 	// Even a completed seed may retry Done on its first visible tick when the
 	// persisted flag could not be written. A persisted bHide47 bypasses callbacks.
 	bEraseDone=false;
+	// MENU-V2-20261127 (Tom 27 Nov): the shorter menu in its own layout; s47.ui.MenuV2 0 builds the menu below exactly as before
+	bV2 = V2();
+	if (bV2) { BuildV2(); return; }
 	// .menu: Continue (and where it would take you), New game, Load case, Settings, INVASION and its look, Developer, Quit.
 	// FREEFORM-ONLY (Tom 16 Nov): Freeform is the base game; NEW GAME is the only way in from the title, there is no Story line.
 	// INVASION (the wave shooter) under Settings, a bonus that is open now.
@@ -85,6 +145,9 @@ void SS47Title::Construct(const FArguments& InArgs)
 	Items.Add({ TEXT("NEW GAME"), O.OnFreeform != nullptr, [this] { if (O.OnFreeform) O.OnFreeform(); } });
 	Items.Add({ TEXT("LOAD CASE"), O.bCanLoad, [this] { if (O.OnLoad) O.OnLoad(); } });
 	Items.Add({ TEXT("SETTINGS"), true, [this] { if (O.OnSettings) O.OnSettings(); } });
+	if (O.OnMidnight) Items.Add({ TEXT("CALICHE NIGHT SHIFT"), true, [this] { O.OnMidnight(); } });
+	if (O.OnLastBroadcast) Items.Add({ TEXT("DEAD AIR COUNTY"), true, [this] { O.OnLastBroadcast(); } });
+	if (O.OnJoinCounty) Items.Add({ TEXT("JOIN COUNTY DESK"), true, [this] { O.OnJoinCounty(); } });
 	InvasionLook = S47Picture::Normalize(O.InvasionLook.IsEmpty() ? FString(TEXT("bodycam")) : O.InvasionLook);
 	if (O.OnDevWaves && O.bInvasionLocked) Items.Add({ S47Unlocks::LockedLabel(), false, [] {} }); // INVASION-UNLOCK-20261116
 	else if (O.OnDevWaves)
@@ -97,7 +160,7 @@ void SS47Title::Construct(const FArguments& InArgs)
 		Items.Add({ TEXT("ARENA"), true, [] { S47InvasionArenas::Cycle(1); } });
 	}
 	if (O.OnDev) Items.Add({ TEXT("DEVELOPER"), true, [this] { if (O.OnDev) O.OnDev(); } });
-	if (O.OnQuit) Items.Add({ TEXT("QUIT"), true, [this] { if (O.OnQuit) O.OnQuit(); } });
+	if (O.OnQuit) { QuitSel = Items.Num(); Items.Add({ TEXT("QUIT"), true, [this] { if (O.OnQuit) O.OnQuit(); } }); }
 	BackSel = Items.Num() - 1;
 	// INVASION-20261116: the old DEV line for the wave shooter is now INVASION above, in the loop.
 	const int32 DevWavesAt = -1;
@@ -107,11 +170,14 @@ void SS47Title::Construct(const FArguments& InArgs)
 	DevSel = -1;
 	Sel = Items[0].bUsable ? 0 : 1;
 
+	// SAVE-VHS2-20261122: O.Cont may carry a second line (after a newline): the newest tape's label and synopsis
+	FString ContMeta = O.Cont, ContTape;
+	{ int32 Nl; if (O.Cont.FindChar(TEXT('\n'), Nl)) { ContMeta = O.Cont.Left(Nl); ContTape = O.Cont.Mid(Nl + 1); } }
 	TSharedRef<SVerticalBox> Menu = SNew(SVerticalBox);
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
 		const bool bDevLine = i == DevWavesAt, bLookLine = i == LookSel || i == ArenaSel;
-		TAttribute<FString> Meta = i == 0 ? TAttribute<FString>(O.Cont.ToUpper()) : i == InvasionSel ? TAttribute<FString>::CreateLambda([] { return S47InvasionArenas::InvasionMeta(); })
+		TAttribute<FString> Meta = i == 0 ? TAttribute<FString>(ContMeta.ToUpper()) : i == InvasionSel ? TAttribute<FString>::CreateLambda([] { return S47InvasionArenas::InvasionMeta(); })
 			: i == ArenaSel ? TAttribute<FString>::CreateLambda([] { return S47InvasionArenas::MenuLine(); })
 			: bLookLine ? TAttribute<FString>::CreateLambda([this] { return S47Picture::Label(InvasionLook).ToUpper() + TEXT("   \u2039 \u203A"); }) : TAttribute<FString>(FString());
 		Menu->AddSlot().AutoHeight().Padding(bLookLine ? 34 * U : 0.f, bDevLine ? 26 * U : 0.f, 0, (bTight ? 2 : 6) * U)
@@ -124,12 +190,29 @@ void SS47Title::Construct(const FArguments& InArgs)
 			.OnHover([this, i] { Sel = i; })
 			.OnClick([this, i] { Sel = i; Choose(); })
 		];
+		// SAVE-VHS2-20261122: the newest tape's label and the first sentence of its synopsis, small, under Continue
+		if (i == 0 && !ContTape.IsEmpty())
+		{
+			const FString Line = ContTape.Len() > 72 ? ContTape.Left(69) + TEXT("...") : ContTape;
+			Menu->AddSlot().AutoHeight().Padding(18 * U, 0, 0, (bTight ? 4 : 8) * U)
+			[
+				SNew(SBox).Clipping(EWidgetClipping::ClipToBounds)
+				[
+					SNew(STextBlock).Text(FText::FromString(Line)).Font(Term(17, 1)).ColorAndOpacity(Items[0].bUsable ? Css(0x9a927f) : Css(0x5a5648))
+				]
+			];
+		}
 	}
 
 	auto MenuVis = [this] { return bHeld ? EVisibility::Collapsed : EVisibility::Visible; };
 	auto FadeIn = [this] { return FLinearColor(1, 1, 1, 1.f - FMath::Square(1.f - FMath::Clamp(InT / 0.5f, 0.f, 1.f))); };
 	// (line-height .86: Oswald's own line is about 1.48 em, so the words sit higher than the box CSS gives them)
 	const float LogoTop = 128 - (150 * 1.482f - 150 * 0.86f) / 2.f;
+	// TOM-0112-20261201: tag line NIGHT SHIFT AT SARO only (MenuSaroLine burned in at 0)
+	const FString SaroLine;
+	const float SubPx = 39.f, SubLetters = 128.f + 129.f + 10.f;
+	const float SubTop = SubLetters - (SubPx * 1.482f - SubPx * 0.86f) / 2.f;
+	const float TagTopV1 = SaroLine.IsEmpty() ? 128.f + 129.f + 18.f : SubLetters + SubPx * 0.86f + 14.f;
 	auto NumberAlpha=[this] { return Number47Opacity(); };
 	auto NumberSample=[this]
 	{
@@ -156,7 +239,11 @@ void SS47Title::Construct(const FArguments& InArgs)
 			+ SOverlay::Slot()[SNew(SBox).RenderTransform(FSlateRenderTransform(FVector2f(-3 * U, 0)))[S47MenusLocal::Logo(FLinearColor(0.06f, 0.52f, 1.f, 0.3f),NumberAlpha,NumberSample)]]
 			+ SOverlay::Slot()[S47MenusLocal::Logo(TOptional<FLinearColor>(),NumberAlpha,NumberSample)]
 		]
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(118, 128 + 129 + 18, 0, 0))
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(120, SubTop, 0, 0))
+		[
+			SNew(STextBlock).Visibility(SaroLine.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible).Text(FText::FromString(SaroLine)).Font(Heading(SubPx, 16)).ColorAndOpacity(Head())
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(118, TagTopV1, 0, 0))
 		[
 			SNew(STextBlock).Text(FText::FromString(TEXT("NIGHT SHIFT AT SARO."))).Font(Term(30, 3)).ColorAndOpacity(Amber())
 		]
@@ -168,6 +255,36 @@ void SS47Title::Construct(const FArguments& InArgs)
 				SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(0).Visibility_Lambda(MenuVis).ColorAndOpacity_Lambda(FadeIn)
 				[
 					Menu
+				]
+			]
+		]
+		// PT159-INPUT-20261121 (playtest of 0.9.159: two Up presses from NEW GAME wrapped onto QUIT, and Enter quit at once): QUIT asks
+		// first, beside the menu, with NO chosen; up, down, left, right and Tab choose, Enter or A answers, Esc or B is NO
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(700, bTight ? 360 : 418, 0, 0))
+		[
+			SNew(SBox).WidthOverride(460 * U).Visibility_Lambda([this] { return bAskQuit && !bHeld ? EVisibility::Visible : EVisibility::Collapsed; })
+			[
+				SNew(SBorder).BorderImage(Box(Night(0.92f), Amber(), 1.f)).Padding(Pad(26, 20, 26, 18))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12 * U)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("QUIT TO DESKTOP?"))).Font(Term(34, 3)).ColorAndOpacity(Amber())
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4 * U)
+					[
+						SNew(SS47MenuItem).Label(TEXT("NO")).Px(34).Spacing(2).Pad(FMargin(15, 4, 18, 4)).bArrow(true)
+						.Selected_Lambda([this] { return !bQuitYes; })
+						.OnHover([this] { bQuitYes = false; })
+						.OnClick([this] { AnswerQuit(false); })
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SS47MenuItem).Label(TEXT("YES")).Px(34).Spacing(2).Pad(FMargin(15, 4, 18, 4)).bArrow(true)
+						.Selected_Lambda([this] { return bQuitYes; })
+						.OnHover([this] { bQuitYes = true; })
+						.OnClick([this] { AnswerQuit(true); })
+					]
 				]
 			]
 		]
@@ -192,6 +309,321 @@ void SS47Title::Construct(const FArguments& InArgs)
 		]
 		+ SOverlay::Slot()[Scanlines()]
 	];
+}
+
+// ---------- MENU-V2-20261127: the title as Tom drew it ----------
+
+void SS47Title::BuildV2()
+{
+	S47_USING_THEME
+	// (1) a natural start: CONTINUE and LOAD CASE only once there is a save; INVASION above SETTINGS, the game's choices together;
+	// (2) INVASION one line, its LOOK, ARENA, top ten and «Nothing is saved» on its own screen; DEVELOPER last, development builds only
+	if (!O.Cont.IsEmpty()) { ContSel = Items.Num(); Items.Add({ TEXT("CONTINUE"), true, [this] { if (O.OnContinue) O.OnContinue(); } }); }
+	NewSel = Items.Num();
+	Items.Add({ TEXT("NEW GAME"), O.OnFreeform != nullptr, [this] { if (O.OnFreeform) O.OnFreeform(); } });
+	if (O.bCanLoad) Items.Add({ TEXT("LOAD CASE"), true, [this] { if (O.OnLoad) O.OnLoad(); } });
+	if (O.OnMidnight) Items.Add({ TEXT("CALICHE NIGHT SHIFT"), true, [this] { O.OnMidnight(); } });
+	if (O.OnLastBroadcast) Items.Add({ TEXT("DEAD AIR COUNTY"), true, [this] { O.OnLastBroadcast(); } });
+	if (O.OnJoinCounty) Items.Add({ TEXT("JOIN COUNTY DESK"), true, [this] { O.OnJoinCounty(); } });
+	InvasionLook = S47Picture::Normalize(O.InvasionLook.IsEmpty() ? FString(TEXT("bodycam")) : O.InvasionLook);
+	if (O.OnDevWaves && O.bInvasionLocked) Items.Add({ S47Unlocks::LockedLabel(), false, [] {} });
+	else if (O.OnDevWaves)
+	{
+		InvasionSel = Items.Num();
+		Items.Add({ TEXT("INVASION"), true, [this] { OpenInvasionPage(true); } });
+		InvStartSel = InvItems.Num(); InvItems.Add({ TEXT("START"), true, [this] { if (O.OnDevWaves) O.OnDevWaves(); } });
+		InvLookSel = InvItems.Num(); InvItems.Add({ TEXT("LOOK"), true, [this] { CycleLook(1); } });
+		InvArenaSel = InvItems.Num(); InvItems.Add({ TEXT("ARENA"), true, [] { S47InvasionArenas::Cycle(1); } });
+	}
+	Items.Add({ TEXT("SETTINGS"), true, [this] { if (O.OnSettings) O.OnSettings(); } });
+	if (O.OnQuit) { QuitSel = Items.Num(); Items.Add({ TEXT("QUIT"), true, [this] { if (O.OnQuit) O.OnQuit(); } }); }
+	const int32 DevLine = O.OnDev && !PlayerBuild() ? Items.Num() : -1;
+	if (DevLine >= 0) Items.Add({ TEXT("DEVELOPER"), true, [this] { if (O.OnDev) O.OnDev(); } });
+	BackSel = QuitSel >= 0 ? QuitSel : Items.Num() - 1;
+	DevSel = -1; // (DEVELOPER is an ordinary last line here: the pad reaches it)
+	Sel = ContSel >= 0 ? ContSel : NewSel;
+	if (!Items[Sel].bUsable) { for (int32 J = 0; J < Items.Num(); ++J) if (Items[J].bUsable) { Sel = J; break; } }
+
+	// the layout in the mockup's units (S47Theme::U each): one left edge for the logo, the tagline, the menu's rule and the keys
+	constexpr float Left = 76.f;
+	const bool bTight = Items.Num() > 5;
+	const bool bFullMenu = Items.Num() > 7;
+	const float RowPx = bFullMenu ? 30.f : bTight ? 36.f : 40.f, MenuTopWords = bTight ? 318.f : 346.f;
+	// LOGO-20261204: Tom's logo picture (white: the title camera is night) when available
+	UTexture2D* const LogoTex = S47MenusLocal::LogoTexture(false);
+	const FMargin RowPad(52, bFullMenu ? 3 : 5, 18, bFullMenu ? 3 : 5); // (the rule at 0, the triangle at 20..33, the words from 55)
+
+	FString ContMeta = O.Cont, ContTape;
+	{ int32 Nl; if (O.Cont.FindChar(TEXT('\n'), Nl)) { ContMeta = O.Cont.Left(Nl); ContTape = O.Cont.Mid(Nl + 1); } }
+	TSharedRef<SVerticalBox> Menu = SNew(SVerticalBox);
+	for (int32 i = 0; i < Items.Num(); ++i)
+	{
+		const bool bDev = i == DevLine;
+		Menu->AddSlot().AutoHeight().Padding(0, bDev ? (bFullMenu ? 8.f : 18.f) * U : 0.f, 0, (bTight ? 4 : 9) * U)
+		[
+			SNew(SS47MenuItem).Label(Items[i].Label).Px(bDev ? RowPx * 0.7f : RowPx).MetaPx(20).Spacing(4).Pad(RowPad).bSlim(true)
+			.Color(bDev ? TOptional<FLinearColor>(Css(0x7f9a86, 0.75f)) : TOptional<FLinearColor>(Paper(0.86f)))
+			.Meta(i == ContSel ? TAttribute<FString>(ContMeta.ToUpper()) : TAttribute<FString>(FString()))
+			.Selected_Lambda([this, i] { return Sel == i && !bHeld; })
+			.Usable(Items[i].bUsable)
+			.OnHover([this, i] { Sel = i; })
+			.OnClick([this, i] { Sel = i; Choose(); })
+		];
+		if (i == ContSel && !ContTape.IsEmpty())
+		{
+			const FString Line = ContTape.Len() > 72 ? ContTape.Left(69) + TEXT("...") : ContTape;
+			Menu->AddSlot().AutoHeight().Padding((RowPad.Left + 3) * U, 0, 0, (bTight ? 6 : 10) * U)
+			[
+				SNew(SBox).Clipping(EWidgetClipping::ClipToBounds)[SNew(STextBlock).Text(FText::FromString(Line)).Font(Term(17, 1)).ColorAndOpacity(Css(0x9a927f))]
+			];
+		}
+	}
+
+	// INVASION's own screen, where the root menu was: its name, the night and «nothing is saved», START, LOOK and ARENA
+	TSharedRef<SVerticalBox> Inv = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding((RowPad.Left + 3) * U, 0, 0, 2 * U)
+		[
+			SNew(STextBlock).Text(FText::FromString(TEXT("INVASION"))).Font(Term(44, 4)).ColorAndOpacity(Head())
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding((RowPad.Left + 3) * U, 0, 0, 22 * U)
+		[
+			SNew(STextBlock).Text_Lambda([] { return FText::FromString(S47InvasionArenas::InvasionMeta()); }).Font(Term(22, 2)).ColorAndOpacity(Css(0xcfc6b0, 0.8f))
+		];
+	for (int32 i = 0; i < InvItems.Num(); ++i)
+	{
+		TAttribute<FString> Meta = i == InvLookSel ? TAttribute<FString>::CreateLambda([this] { return S47Picture::Label(InvasionLook).ToUpper() + TEXT("   ‹ ›"); })
+			: i == InvArenaSel ? TAttribute<FString>::CreateLambda([] { return S47InvasionArenas::MenuLine(); }) : TAttribute<FString>(FString());
+		Inv->AddSlot().AutoHeight().Padding(0, 0, 0, 9 * U)
+		[
+			SNew(SS47MenuItem).Label(InvItems[i].Label).Px(i == InvStartSel ? 40.f : 34.f).MetaPx(20).Spacing(4).Pad(RowPad).bSlim(true)
+			.Color(TOptional<FLinearColor>(Paper(0.86f)))
+			.Meta(Meta)
+			.Selected_Lambda([this, i] { return InvSel == i && !bHeld; })
+			.OnHover([this, i] { InvSel = i; })
+			.OnClick([this, i] { InvSel = i; ChooseInv(); })
+		];
+	}
+
+	auto RootVis = [this] { return bHeld || bInvPage ? EVisibility::Collapsed : EVisibility::Visible; };
+	auto PageVis = [this] { return !bHeld && bInvPage ? EVisibility::Visible : EVisibility::Collapsed; };
+	auto FadeIn = [this] { return FLinearColor(1, 1, 1, 1.f - FMath::Square(1.f - FMath::Clamp(InT / 0.5f, 0.f, 1.f))); };
+	// SIGNAL / 47 about 15 % smaller, on the menu's left edge; its red slash kept, the tape's edges only a trace
+	const float LogoPx = 150.f * .85f;
+	const float LogoTop = 116.f - (LogoPx * 1.482f - LogoPx * 0.86f) / 2.f;
+	const FString SaroLine;
+	// Measure the actual rows, including the optional save metadata and developer entry.
+	// Keep the bottom 96 design units for hints and fit the artwork to the remaining header.
+	constexpr float FrameWidth = 1600.f, FrameHeight = 900.f, FooterSpace = 96.f, PicTop = 100.f;
+	Menu->SlatePrepass(1.f);
+	Inv->SlatePrepass(1.f);
+	const float RowsHeight = FMath::Max(Menu->GetDesiredSize().Y, Inv->GetDesiredSize().Y) / U;
+	const float MenuLimit = FrameHeight - FooterSpace - RowsHeight;
+	const float SubPx = LogoPx * .26f;
+	const float TagGap = SaroLine.IsEmpty() ? 16.f : 24.f + SubPx * .86f;
+	const float MenuGap = bTight ? 50.f : 66.f;
+	const float PictureAspect = LogoTex ? LogoTex->GetSurfaceWidth() / FMath::Max(1.f, LogoTex->GetSurfaceHeight()) : 1.f;
+	const float DesiredWidth = FrameWidth * .4f;
+	const float PicH = FMath::Min(DesiredWidth / PictureAspect, FMath::Max(36.f, MenuLimit - PicTop - TagGap - MenuGap));
+	const float PicW = PicH * PictureAspect;
+	const float TitleBottom = LogoTex ? PicTop + PicH - 2.f : 116.f + LogoPx * .86f;
+	const float SubLetters = TitleBottom + 10.f;
+	const float SubTop = SubLetters - (SubPx * 1.482f - SubPx * 0.86f) / 2.f;
+	const float TagTop = SaroLine.IsEmpty() ? TitleBottom + 16.f : SubLetters + SubPx * 0.86f + 14.f;
+	const float MenuTop = LogoTex ? TagTop + MenuGap : MenuTopWords;
+	auto NumberAlpha = [this] { return Number47Opacity(); };
+	auto NumberSample = [this] { auto Sample = SampleErase47(EraseT, O.bCalm); Sample.Offset *= S47Theme::U; return Sample; };
+	auto LogoV2 = [&](const TOptional<FLinearColor>& Edge) -> TSharedRef<SWidget>
+	{
+		const FSlateFontInfo F = Heading(LogoPx, 2);
+		const FLinearColor Word = Edge.Get(Head()), Slash = Edge.Get(Neon());
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Text(FText::FromString(TEXT("SIGNAL "))).Font(F).ColorAndOpacity(Word)]
+			+ SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).Text(FText::FromString(TEXT("/"))).Font(F).ColorAndOpacity(Slash)]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(STextBlock).Text(FText::FromString(TEXT(" 47"))).Font(F)
+				.ColorAndOpacity_Lambda([NumberAlpha, Word] { auto C = Word; C.A *= NumberAlpha(); return C; })
+				.RenderTransform_Lambda([NumberSample] { const auto S = NumberSample(); return FSlateRenderTransform(FScale2D(S.Scale.X, S.Scale.Y), FVector2D(S.Offset.X, S.Offset.Y)); })
+			];
+	};
+	// LOGO-20261204: the picture in two parts, SIGNAL and the 47 under it, so the 47 still fades and slips as the words' did (Erase47)
+	auto PicV2 = [&](const FLinearColor& Tint) -> TSharedRef<SWidget>
+	{
+		const float TopH = PicH * S47MenusLocal::LOGO_SPLIT, NumH = PicH - TopH;
+		return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SBox).WidthOverride(PicW * U).HeightOverride(TopH * U)[SNew(SImage).Image(S47MenusLocal::LogoBrush(false, true)).ColorAndOpacity(Tint)]
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SBox).WidthOverride(PicW * U).HeightOverride(NumH * U)
+				[
+					SNew(SImage).Image(S47MenusLocal::LogoBrush(false, false))
+					.ColorAndOpacity_Lambda([NumberAlpha, Tint] { auto C = Tint; C.A *= NumberAlpha(); return FSlateColor(C); })
+					.RenderTransform_Lambda([NumberSample] { const auto S = NumberSample(); return FSlateRenderTransform(FScale2D(S.Scale.X, S.Scale.Y), FVector2D(S.Offset.X, S.Offset.Y)); })
+				]
+			];
+	};
+	auto TitleV2 = [&](const TOptional<FLinearColor>& Edge) -> TSharedRef<SWidget>
+	{
+		return LogoTex ? PicV2(Edge.Get(FLinearColor::White)) : LogoV2(Edge);
+	};
+	// the keys: on the root no ESC BACK (there is nothing to go back to); on INVASION's screen ESC (B) goes back
+	const TSharedRef<SWidget> RootKeys = S47MenusLocal::InputHints(
+		{ { TEXT("UP DOWN"), TEXT("SELECT"), nullptr }, { TEXT("ENTER"), TEXT("CONFIRM"), [this] { Choose(); } } },
+		{ { TEXT("D-PAD"), TEXT("SELECT"), nullptr }, { TEXT("A"), TEXT("CONFIRM"), [this] { Choose(); } } });
+	const TSharedRef<SWidget> PageKeys = S47MenusLocal::InputHints(
+		{ { TEXT("UP DOWN"), TEXT("SELECT"), nullptr }, { TEXT("LEFT RIGHT"), TEXT("CHANGE"), nullptr }, { TEXT("ENTER"), TEXT("CONFIRM"), [this] { ChooseInv(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { OpenInvasionPage(false); } } },
+		{ { TEXT("D-PAD"), TEXT("SELECT"), nullptr }, { TEXT("A"), TEXT("CONFIRM"), [this] { ChooseInv(); } }, { TEXT("B"), TEXT("BACK"), [this] { OpenInvasionPage(false); } } });
+
+	ChildSlot
+	[
+		SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+		[SNew(SBox).WidthOverride(FrameWidth * U).HeightOverride(FrameHeight * U)
+		[SNew(SOverlay)
+		// the tape's display keeps its colour edges (Tom: «Behold fargeforskyvningen på PLAY, SP og tidskoden»)
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(56, 40, 0, 0))[SNew(SS47Osd).Text(FString(TEXT("PLAY"))).bPlay(true)]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(Pad(0, 40, 56, 0))[SNew(SS47Osd).Text(FString(TEXT("SP")))]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(Pad(0, 0, 56, 70))
+		[
+			SNew(SS47Osd).Px(30).Text_Lambda([this] { FString D, Clock; return Stamp(S47MenusLocal::TITLE_CLOCK + T).Split(TEXT("  "), &D, &Clock) ? Clock : FString(); })
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(Left, LogoTex ? PicTop : LogoTop, 0, 0))
+		[
+			SNew(SOverlay).Visibility(EVisibility::HitTestInvisible)
+			+ SOverlay::Slot()[SNew(SBox).RenderTransform(FSlateRenderTransform(FVector2f(1.5f * U, 0)))[TitleV2(FLinearColor(1.f, 0.06f, 0.045f, 0.14f))]]
+			+ SOverlay::Slot()[SNew(SBox).RenderTransform(FSlateRenderTransform(FVector2f(-1.5f * U, 0)))[TitleV2(FLinearColor(0.06f, 0.52f, 1.f, 0.12f))]]
+			+ SOverlay::Slot()[TitleV2(TOptional<FLinearColor>())]
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(Left + 2.f, SubTop, 0, 0))
+		[
+			SNew(STextBlock).Visibility(SaroLine.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible).Text(FText::FromString(SaroLine)).Font(Heading(SubPx, 14)).ColorAndOpacity(Head())
+		]
+		// NIGHT SHIFT AT SARO in a muted cream, spaced out (orange is for the chosen line alone)
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(Left + 2.f, TagTop, 0, 0))
+		[
+			SNew(STextBlock).Text(FText::FromString(TEXT("NIGHT SHIFT AT SARO"))).Font(Term(26, 13)).ColorAndOpacity(Css(0xd9d1bd, 0.78f))
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(Pad(Left, MenuTop, 0, FooterSpace))
+		[
+			SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left).VAlign(VAlign_Top)
+			[SNew(SBox).WidthOverride(585 * U)
+			[
+				SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(0).ColorAndOpacity_Lambda(FadeIn)
+				[
+					SNew(SOverlay)
+					+ SOverlay::Slot()[SNew(SBox).Visibility_Lambda(RootVis)[Menu]]
+					+ SOverlay::Slot()[SNew(SBox).Visibility_Lambda(PageVis)[Inv]]
+				]
+			]]
+		]
+		// QUIT asks first, beside the menu, NO chosen (PT159-INPUT-20261121)
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(690, MenuTop, 0, 0))
+		[
+			SNew(SBox).WidthOverride(460 * U).Visibility_Lambda([this] { return bAskQuit && !bHeld ? EVisibility::Visible : EVisibility::Collapsed; })
+			[
+				SNew(SBorder).BorderImage(Box(Night(0.92f), Amber(), 1.f)).Padding(Pad(26, 20, 26, 18))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12 * U)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("QUIT TO DESKTOP?"))).Font(Term(34, 3)).ColorAndOpacity(Amber())
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4 * U)
+					[
+						SNew(SS47MenuItem).Label(TEXT("NO")).Px(34).Spacing(2).Pad(FMargin(44, 4, 18, 4)).bSlim(true)
+						.Selected_Lambda([this] { return !bQuitYes; })
+						.OnHover([this] { bQuitYes = false; })
+						.OnClick([this] { AnswerQuit(false); })
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SS47MenuItem).Label(TEXT("YES")).Px(34).Spacing(2).Pad(FMargin(44, 4, 18, 4)).bSlim(true)
+						.Selected_Lambda([this] { return bQuitYes; })
+						.OnHover([this] { bQuitYes = true; })
+						.OnClick([this] { AnswerQuit(true); })
+					]
+				]
+			]
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(Pad(Left - 4.f, 0, 0, 34))
+		[
+			SNew(SOverlay)
+			+ SOverlay::Slot()[SNew(SBox).Visibility_Lambda(RootVis)[RootKeys]]
+			+ SOverlay::Slot()[SNew(SBox).Visibility_Lambda(PageVis)[PageKeys]]
+		]
+		// the chosen arena's top ten, on INVASION's own screen
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(Pad(0, MenuTop, 96, 0))
+		[
+			SNew(STextBlock).Text_Lambda([] { return FText::FromString(S47InvasionArenas::TopText(S47InvasionArenas::Chosen())); }).Font(Term(22, 1)).ColorAndOpacity(Paper(0.86f))
+			.Visibility_Lambda([this] { return !bHeld && bInvPage ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(Pad(0, 0, 40, 28))
+		[
+			SNew(STextBlock).Text(FText::FromString(O.Version)).Font(Term(22, 1)).ColorAndOpacity(Css(0x9a927f))
+		]
+		// (3) the tape's lines quieter over the words: the left column and the foot get faint lines without tears, the picture the rest
+		+ SOverlay::Slot().HAlign(HAlign_Left)[SNew(SBox).WidthOverride(640 * U)[Scanlines(0.07f, false)]]
+		+ SOverlay::Slot().VAlign(VAlign_Bottom).Padding(Pad(640, 0, 0, 0))[SNew(SBox).HeightOverride(110 * U)[Scanlines(0.07f, false)]]
+		+ SOverlay::Slot().Padding(Pad(640, 0, 0, 110))[Scanlines(0.15f, false)]
+		]]
+	];
+}
+
+void SS47Title::OpenInvasionPage(bool bOpen)
+{
+	if (!bV2 || InvItems.IsEmpty() || bInvPage == bOpen) return;
+	bInvPage = bOpen;
+	bAskQuit = false;
+	if (bOpen) InvSel = FMath::Max(0, InvStartSel);
+	else if (InvasionSel >= 0) Sel = InvasionSel;
+	S47UiSound::Play(nullptr, bOpen ? S47UiSound::EKind::MenuOk : S47UiSound::EKind::MenuMove);
+}
+
+void SS47Title::MoveInv(int32 Dir)
+{
+	if (InvItems.IsEmpty() || Dir == 0) return;
+	InvSel = FMath::Clamp(InvSel + Dir, 0, InvItems.Num() - 1); // (stops at the ends, as the root does)
+}
+
+void SS47Title::ChooseInv()
+{
+	if (bHeld || !bInvPage || !InvItems.IsValidIndex(InvSel) || !InvItems[InvSel].bUsable) return;
+	const TFunction<void()> Fn = InvItems[InvSel].Fn; // (a copy: START takes the title away)
+	if (Fn) Fn();
+}
+
+FReply SS47Title::InvKeyDown(const FKey& K, bool bRepeat)
+{
+	if (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up) { MoveInv(-1); return FReply::Handled(); }
+	if (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down) { MoveInv(1); return FReply::Handled(); }
+	const bool bLeft = K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Left, bRight = K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Right;
+	if (bLeft || bRight)
+	{
+		if (InvSel == InvLookSel) CycleLook(bLeft ? -1 : 1);
+		else if (InvSel == InvArenaSel) S47InvasionArenas::Cycle(bLeft ? -1 : 1);
+		return FReply::Handled();
+	}
+	if ((K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) && !bRepeat) { ChooseInv(); return FReply::Handled(); }
+	if ((K == EKeys::Escape || K == EKeys::BackSpace || K == EKeys::Gamepad_FaceButton_Right) && !bRepeat) { OpenInvasionPage(false); return FReply::Handled(); }
+	return FReply::Handled();
+}
+
+SS47Title::FJolt SS47Title::SampleJolt(float Seconds)
+{
+	// once in 43 s, from 21 s in, for under a quarter of a second: a few torn rows somewhere in the picture's middle band
+	FJolt J;
+	if (!FMath::IsFinite(Seconds) || Seconds < 21.f) return J;
+	const float Since = Seconds - 21.f, Phase = FMath::Fmod(Since, 43.f);
+	if (Phase >= .22f) return J;
+	const int32 Cycle = FMath::FloorToInt32(Since / 43.f);
+	const uint32 N = uint32(Cycle * 2654435761u + 97u);
+	J.bOn = true;
+	J.Y = .30f + float(N % 1000u) / 1000.f * .5f;
+	J.K = FMath::Sin(Phase / .22f * PI);
+	J.Frame = FMath::FloorToInt32(Phase * 30.f);
+	return J;
 }
 
 SS47Title::FErase47Sample SS47Title::SampleErase47(float Seconds, bool bCalm)
@@ -238,6 +670,13 @@ void SS47Title::Tick(const FGeometry& G, const double InCurrentTime, const float
 	InT += InDeltaTime;
 	// BUMPER-20261117: held behind the start tape; when it is over the menu fades in and takes the keys
 	if (bHeld && !S47Bumper::Playing()) { bHeld = false; InT = 0.f; FocusMenu(); }
+	// MENU-V2-20261127: the rare tracking catch in the picture repaints only while it runs
+	if (bV2 && !bHeld)
+	{
+		const bool bWas = SampleJolt(JoltT).bOn;
+		JoltT += FMath::Clamp(InDeltaTime, 0.f, .1f);
+		if (bWas || SampleJolt(JoltT).bOn) Invalidate(EInvalidateWidgetReason::Paint);
+	}
  if(!bHeld && GetVisibility().IsVisible() && FSlateApplication::IsInitialized())
  {
   auto& App=FSlateApplication::Get();const auto Window=App.FindWidgetWindow(SharedThis(this));
@@ -270,9 +709,34 @@ int32 SS47Title::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlat
 	S47_USING_THEME
 	// .shade: linear-gradient(90deg, rgba(5,7,13,.94) 0%, .82 34%, .35 58%, 0 75%) and from the foot, .85 to 0 at 30%; .vig
 	const FVector2f S = FVector2f(G.GetLocalSize());
+	if (bV2)
+	{
+		// MENU-V2-20261127 (Tom: «Behold mørket bak menyen», and SARO the subject): the dark kept behind the left column, ending sooner so
+		// the dishes and the lit SARO sign on the right are clear; the foot lighter so the road's lamps lead in
+		Gradient(Out, Layer, G, FVector2f::ZeroVector, S, { { 0.f, Night(0.93f) }, { 0.27f, Night(0.80f) }, { 0.43f, Night(0.32f) }, { 0.57f, Night(0.f) }, { 1.f, Night(0.f) } }, true);
+		Gradient(Out, Layer, G, FVector2f::ZeroVector, S, { { 0.f, Night(0.f) }, { 0.8f, Night(0.f) }, { 1.f, Night(0.6f) } }, false);
+		Vignette(Out, Layer, G, 0.66f);
+		// a rare small tracking catch in the picture, right of the words (none with calm flashes or a still tape)
+		const FJolt J = SampleJolt(JoltT);
+		if (J.bOn && !O.bCalm && S47Theme::TapeMoves())
+		{
+			const float X0 = S.X * .46f, Y0 = J.Y * S.Y, Row = FMath::Max(1.f, S.Y / 540.f);
+			Fill(Out, Layer, G, FVector2f(X0, Y0 - 3.f * Row), FVector2f(S.X - X0, 7.f * Row), Night(.22f * J.K));
+			for (int32 I = 0; I < 4; ++I)
+			{
+				const float Shift = FMath::Sin(float(J.Frame * 5 + I * 11)) * 9.f * Row * J.K;
+				const float Y = Y0 + (I - 1.5f) * 2.f * Row;
+				Fill(Out, Layer, G, FVector2f(X0 + FMath::Max(0.f, Shift), Y), FVector2f(S.X - X0 - FMath::Abs(Shift), Row), Css(0xbdb7a6, .10f * J.K));
+				Fill(Out, Layer, G, FVector2f(X0 + S.X * .05f + Shift, Y + Row), FVector2f((S.X - X0) * .7f, Row), Css(I % 2 ? 0x7eb7bc : 0xc38b69, .07f * J.K));
+			}
+		}
+	}
+	else
+	{
 	Gradient(Out, Layer, G, FVector2f::ZeroVector, S, { { 0.f, Night(0.94f) }, { 0.34f, Night(0.82f) }, { 0.58f, Night(0.35f) }, { 0.75f, Night(0.f) }, { 1.f, Night(0.f) } }, true);
 	Gradient(Out, Layer, G, FVector2f::ZeroVector, S, { { 0.f, Night(0.f) }, { 0.7f, Night(0.f) }, { 1.f, Night(0.85f) } }, false);
 	Vignette(Out, Layer, G, 0.6f);
+	}
  const auto Pass=SampleTitlePass(PassT);
  if(Pass.bVisible)
  {
@@ -298,14 +762,13 @@ int32 SS47Title::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlat
 void SS47Title::Move(int32 Dir)
 {
 	// UI-TV-20261115: the DEV line (last) is outside the loop; from it, up is QUIT and down the first line
+	// PT159-INPUT-20261121 (playtest of 0.9.159): up and down stop at the first and the last usable line. They wrapped: from NEW GAME
+	// with no CONTINUE, Up went past the grey CONTINUE round to QUIT, and Enter there quit the game.
 	const int32 N = DevSel >= 0 ? DevSel : Items.Num();
-	if (N <= 0) return;
-	const int32 From = Sel >= N ? (Dir > 0 ? N - 1 : 0) : Sel;
-	for (int32 i = 1; i <= N; ++i)
-	{
-		const int32 J = (From + Dir * i + N * 2) % N;
+	if (N <= 0 || Dir == 0) return;
+	const int32 From = Sel >= N ? (Dir > 0 ? -1 : N) : Sel;
+	for (int32 J = From + Dir; J >= 0 && J < N; J += Dir)
 		if (Items[J].bUsable) { Sel = J; return; }
-	}
 }
 
 void SS47Title::CycleLook(int32 Dir)
@@ -319,9 +782,25 @@ void SS47Title::CycleLook(int32 Dir)
 
 void SS47Title::Choose()
 {
-	if (bHeld || !Items.IsValidIndex(Sel) || !Items[Sel].bUsable) return;
+	if (bHeld) return;
+	if (bInvPage) { ChooseInv(); return; } // MENU-V2-20261127
+	if (bAskQuit) { AnswerQuit(false); return; } // (a click on another line puts the question away)
+	if (!Items.IsValidIndex(Sel) || !Items[Sel].bUsable) return;
+	// PT159-INPUT-20261121: QUIT asks first, NO chosen
+	if (Sel == QuitSel) { bAskQuit = true; bQuitYes = false; return; }
 	// (a copy: choosing may take the title away)
 	const TFunction<void()> Fn = Items[Sel].Fn;
+	if (Fn) Fn();
+}
+
+void SS47Title::AnswerQuit(bool bYes)
+{
+	if (!bAskQuit) return;
+	bAskQuit = false;
+	bQuitYes = false;
+	if (!bYes || !Items.IsValidIndex(QuitSel)) return;
+	// (a copy: quitting may take the title away)
+	const TFunction<void()> Fn = Items[QuitSel].Fn;
 	if (Fn) Fn();
 }
 
@@ -329,9 +808,20 @@ FReply SS47Title::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 {
 	if (bHeld) return FReply::Handled(); // (S47Bumper swallows the keys while the tape is up; this is the title's own guard)
 	const FKey K = E.GetKey();
+	if (bInvPage) return InvKeyDown(K, E.IsRepeat()); // MENU-V2-20261127: INVASION's own screen has the keys
+	if (bAskQuit)
+	{
+		// PT159-INPUT-20261121: the question has the keys; a held key's repeat answers nothing
+		if (K == EKeys::Up || K == EKeys::W || K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Up || K == EKeys::Gamepad_DPad_Left) bQuitYes = false;
+		else if (K == EKeys::Down || K == EKeys::S || K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Down || K == EKeys::Gamepad_DPad_Right) bQuitYes = true;
+		else if (K == EKeys::Tab) bQuitYes = !bQuitYes;
+		else if ((K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) && !E.IsRepeat()) AnswerQuit(bQuitYes);
+		else if ((K == EKeys::Escape || K == EKeys::BackSpace || K == EKeys::Gamepad_FaceButton_Right) && !E.IsRepeat()) AnswerQuit(false);
+		return FReply::Handled();
+	}
 	if (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up) { Move(-1); return FReply::Handled(); }
 	if (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down) { Move(1); return FReply::Handled(); }
-	if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) { Choose(); return FReply::Handled(); }
+	if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) { if (!E.IsRepeat()) Choose(); return FReply::Handled(); }
 	// INVASION-20261116: left and right change INVASION's look on its two lines
 	if (Sel == ArenaSel && ArenaSel >= 0 && (K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Left)) { S47InvasionArenas::Cycle(-1); return FReply::Handled(); }
 	if (Sel == ArenaSel && ArenaSel >= 0 && (K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Right)) { S47InvasionArenas::Cycle(1); return FReply::Handled(); }
@@ -348,6 +838,22 @@ FNavigationReply SS47Title::OnNavigation(const FGeometry& G, const FNavigationEv
 {
 	// a gamepad's stick (the d-pad and the keys are OnKeyDown's)
 	if (bHeld) return FNavigationReply::Stop();
+	if (bInvPage) // MENU-V2-20261127: the stick on INVASION's own screen: up and down, left and right change LOOK and ARENA
+	{
+		const EUINavigation N = E.GetNavigationType();
+		if (N == EUINavigation::Up) MoveInv(-1);
+		else if (N == EUINavigation::Down) MoveInv(1);
+		else if ((N == EUINavigation::Left || N == EUINavigation::Right) && InvSel == InvLookSel) CycleLook(N == EUINavigation::Left ? -1 : 1);
+		else if ((N == EUINavigation::Left || N == EUINavigation::Right) && InvSel == InvArenaSel) S47InvasionArenas::Cycle(N == EUINavigation::Left ? -1 : 1);
+		return FNavigationReply::Stop();
+	}
+	if (bAskQuit) // (PT159-INPUT-20261121: the stick chooses NO or YES)
+	{
+		const EUINavigation N = E.GetNavigationType();
+		if (N == EUINavigation::Up || N == EUINavigation::Left) bQuitYes = false;
+		else if (N == EUINavigation::Down || N == EUINavigation::Right) bQuitYes = true;
+		return FNavigationReply::Stop();
+	}
 	if (E.GetNavigationType() == EUINavigation::Up) Move(-1);
 	else if (E.GetNavigationType() == EUINavigation::Down) Move(1);
 	return FNavigationReply::Stop();
@@ -366,8 +872,111 @@ void SS47Title::FocusMenu()
 void SS47Title::FocusStart()
 {
 	if (bHeld) return;
-	Sel = 1;
+	if (bV2) { bInvPage = false; Sel = NewSel >= 0 ? NewSel : 0; } // MENU-V2-20261127: NEW GAME's own line (CONTINUE may be hidden)
+	else Sel = 1;
 	S47MenusLocal::Focus(SharedThis(this));
+}
+
+bool SS47Title::ChooseLineForTest(const FString& Label)
+{
+	if (IsHeld() || bInvPage || bAskQuit) return false;
+	const int32 Target = Items.IndexOfByPredicate([&](const FItem& Item){ return Item.bUsable && Item.Label == Label; });
+	if (Target == INDEX_NONE) return false;
+	const auto Press = [this](const FKey& K) { OnKeyDown(GetCachedGeometry(), FKeyEvent(K, FModifierKeysState(), 0, false, 0, 0)); };
+	for (int32 Remaining = Items.Num(); Sel != Target && Remaining > 0; --Remaining) Press(Sel < Target ? EKeys::Gamepad_DPad_Down : EKeys::Gamepad_DPad_Up);
+	if (Sel != Target) return false;
+	Press(EKeys::Gamepad_FaceButton_Bottom);
+	return true;
+}
+
+bool SS47Title::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bPass, const TCHAR* What) { Lines.Add(FString(bPass ? TEXT("ok   title keys: ") : TEXT("FAIL title keys: ")) + What); bOk &= bPass; };
+	const auto Key = [](const FKey& K, bool bRepeat = false) { return FKeyEvent(K, FModifierKeysState(), 0, bRepeat, 0, 0); };
+	// a first start: no CONTINUE (grey), NEW GAME, LOAD CASE (grey), SETTINGS, QUIT
+	int32 Quit = 0, New = 0, Shifts = 0, Broadcasts = 0;
+	FS47TitleOpts O;
+	O.OnMidnight = [&Shifts] { ++Shifts; };
+	O.OnLastBroadcast = [&Broadcasts] { ++Broadcasts; };
+	O.OnFreeform = [&New] { ++New; };
+	O.OnQuit = [&Quit] { ++Quit; };
+	O.bCanLoad = false;
+	const TSharedRef<SS47Title> T = SNew(SS47Title).Opts(O);
+	if (T->IsHeld()) { Lines.Add(TEXT("INFO title keys: the start tape is up, the title's keys were not tried")); return true; }
+	const FGeometry G;
+	const int32 First = T->Sel;
+	Check(T->Items.IsValidIndex(First) && T->Items[First].Label == TEXT("NEW GAME"), TEXT("a first start begins on NEW GAME"));
+	T->OnKeyDown(G, Key(EKeys::Up));
+	T->OnKeyDown(G, Key(EKeys::Up));
+	Check(T->Sel == First, TEXT("Up from the first usable line stays there (it wrapped round to QUIT)"));
+	for (int32 I = 0; I < 12; ++I) T->OnKeyDown(G, Key(EKeys::Down));
+	Check(T->Sel == T->QuitSel && T->QuitSel >= 0, TEXT("Down stops on the last line, QUIT"));
+	T->OnKeyDown(G, Key(EKeys::Down));
+	Check(T->Sel == T->QuitSel, TEXT("Down on QUIT does not wrap to the top"));
+	T->OnKeyDown(G, Key(EKeys::Enter));
+	Check(T->AskingQuit() && !T->bQuitYes && Quit == 0, TEXT("Enter on QUIT asks QUIT TO DESKTOP? with NO chosen, and does not quit"));
+	T->OnKeyDown(G, Key(EKeys::Enter, true));
+	Check(T->AskingQuit() && Quit == 0, TEXT("a held Enter's repeat answers nothing"));
+	T->OnKeyDown(G, Key(EKeys::Enter));
+	Check(!T->AskingQuit() && Quit == 0, TEXT("Enter on NO puts the question away and the game stays"));
+	T->OnKeyDown(G, Key(EKeys::Enter));
+	T->OnKeyDown(G, Key(EKeys::Escape));
+	Check(!T->AskingQuit() && Quit == 0, TEXT("Esc answers NO"));
+	T->OnKeyDown(G, Key(EKeys::Gamepad_FaceButton_Bottom));
+	T->OnKeyDown(G, Key(EKeys::Gamepad_FaceButton_Right));
+	Check(!T->AskingQuit() && Quit == 0, TEXT("B answers NO"));
+	T->OnKeyDown(G, Key(EKeys::Enter));
+	T->OnKeyDown(G, Key(EKeys::Down));
+	T->OnKeyDown(G, Key(EKeys::Enter));
+	Check(Quit == 1 && !T->AskingQuit(), TEXT("YES quits, once"));
+	T->Sel = First;
+	T->OnKeyDown(G, Key(EKeys::Enter));
+	Check(New == 1 && Quit == 1, TEXT("NEW GAME still starts with one Enter"));
+	Check(T->ChooseLineForTest(TEXT("CALICHE NIGHT SHIFT")) && Shifts == 1 && New == 1, TEXT("D-pad and A open Caliche once"));
+	T->OnKeyDown(G, Key(EKeys::Gamepad_FaceButton_Bottom,true));
+	Check(Shifts == 1,TEXT("holding A does not reopen Caliche"));
+	Check(T->ChooseLineForTest(TEXT("DEAD AIR COUNTY")) && Broadcasts == 1 && Shifts == 1, TEXT("D-pad and A open the radio studio independently"));
+	// MENU-V2-20261127 (Tom 27 Nov): the shorter menu's rows, its start line, INVASION's own screen and DEVELOPER's place
+	if (T->bV2)
+	{
+		const auto Labels = [](const TSharedRef<SS47Title>& W) { TArray<FString> L; for (const FItem& It : W->Items) L.Add(It.Label); return L; };
+		TArray<FString> L = Labels(T);
+		Check(!L.Contains(TEXT("CONTINUE")) && !L.Contains(TEXT("LOAD CASE")), TEXT("V2: with no save, CONTINUE and LOAD CASE are not shown"));
+		int32 Waves = 0, Dev = 0, Cont = 0;
+		FS47TitleOpts O2 = O;
+		O2.Cont = TEXT("CASE 1 \u00B7 FREEFORM \u00B7 23:50 \u00B7 SARO");
+		O2.OnContinue = [&Cont] { ++Cont; };
+		O2.bCanLoad = true;
+		O2.OnLoad = [] {};
+		O2.OnSettings = [] {};
+		O2.OnDevWaves = [&Waves] { ++Waves; };
+		O2.bInvasionLocked = false;
+		O2.OnDev = [&Dev] { ++Dev; };
+		const TSharedRef<SS47Title> V = SNew(SS47Title).Opts(O2);
+		L = Labels(V);
+		Check(V->Items.IsValidIndex(V->Sel) && V->Items[V->Sel].Label == TEXT("CONTINUE"), TEXT("V2: with a save the menu starts on CONTINUE"));
+		Check(L.Contains(TEXT("LOAD CASE")), TEXT("V2: with a save LOAD CASE is shown"));
+		Check(L.IndexOfByKey(TEXT("INVASION")) >= 0 && L.IndexOfByKey(TEXT("INVASION")) + 1 == L.IndexOfByKey(TEXT("SETTINGS")), TEXT("V2: INVASION is the line above SETTINGS"));
+		Check(!L.Contains(TEXT("LOOK")) && !L.Contains(TEXT("ARENA")), TEXT("V2: LOOK and ARENA are not on the main menu"));
+		Check(PlayerBuild() ? !L.Contains(TEXT("DEVELOPER")) : L.Num() > 0 && L.Last() == TEXT("DEVELOPER"), TEXT("V2: DEVELOPER is the last line in a development build and absent in a player's"));
+		V->Sel = L.IndexOfByKey(TEXT("INVASION"));
+		V->OnKeyDown(G, Key(EKeys::Enter));
+		Check(V->OnInvasionPage() && Waves == 0, TEXT("V2: Enter on INVASION opens its own screen and starts nothing"));
+		V->OnKeyDown(G, Key(EKeys::Down));
+		V->OnKeyDown(G, Key(EKeys::Down));
+		Check(V->InvSel == V->InvArenaSel, TEXT("V2: down on INVASION's screen goes START, LOOK, ARENA"));
+		V->OnKeyDown(G, Key(EKeys::Escape));
+		Check(!V->OnInvasionPage() && V->Items[V->Sel].Label == TEXT("INVASION") && Waves == 0, TEXT("V2: Esc goes back to the menu, on INVASION"));
+		V->OnKeyDown(G, Key(EKeys::Enter));
+		V->OnKeyDown(G, Key(EKeys::Gamepad_FaceButton_Right));
+		Check(!V->OnInvasionPage(), TEXT("V2: the pad's B goes back from INVASION's screen"));
+		V->OnKeyDown(G, Key(EKeys::Enter));
+		V->OnKeyDown(G, Key(EKeys::Enter));
+		Check(Waves == 1, TEXT("V2: START on INVASION's screen starts it, once"));
+		Check(Cont == 0 && Dev == 0, TEXT("V2: nothing else was chosen on the way"));
+	}
+	return bOk;
 }
 
 // ---------- the pause menu (UI.pause) ----------
@@ -454,6 +1063,7 @@ void SS47Pause::Construct(const FArguments& InArgs)
 	const TSharedPtr<FS47PauseOpts> P = O;
 	// RESUME, SAVE CASE and LOAD CASE (when offered), SETTINGS, CONTROLS, QUIT TO TITLE
 	Items.Add({ TEXT("RESUME"), [this] { if (OnClose) OnClose(false); } });
+	if (O->OnRestartShift) Items.Add({ TEXT("RESTART SHIFT"), [this] { if (OnSub) OnSub(O->OnRestartShift); } });
 	if (O->OnSave) Items.Add({ TEXT("SAVE CASE"), [this] { if (OnSub) OnSub(O->OnSave); } });
 	if (O->OnLoad) Items.Add({ TEXT("LOAD CASE"), [this] { if (OnSub) OnSub(O->OnLoad); } });
 	Items.Add({ TEXT("SETTINGS"), [this] { if (OnSettings) OnSettings(O->Tab, Sel); } });

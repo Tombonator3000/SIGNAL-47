@@ -1,4 +1,4 @@
-> **Status: Referanse etter samling 6. november 2026.** Gjeldende samordnet design står i [samlet game bible](../GAME_BIBLE.md). Innholdet under er bevart detaljgrunnlag med kildens opprinnelige dato; eldre tidslinje, status og arbeidsfordeling overstyrer ikke hovedbibelen eller Active.
+> **Status: Erstattet som aktivt manus.** Historisk detaljgrunnlag for tidligere Story. Se [gjeldende fortellerforløp](../World/UFOHistorie30/README.md) og [vedtak](../../Active/DECISIONS.md).
 
 > **Status: Gjeldende** · Klassifisert 28.10.2026. Gjelder det dokumenterte omfanget; [gjeldende leveringsstatus](../../Active/STATUS.md).
 

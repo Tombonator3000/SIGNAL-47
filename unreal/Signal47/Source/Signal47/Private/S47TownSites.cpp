@@ -1,41 +1,7 @@
 #include "S47TownSites.h"
-#include "S47Convent.h"
-#include "S47PropCatalogue.h"
-#include "S47GroundEdits.h"
-#include "S47FreeformTerrain.h"
-#include "S47Breather.h"
-#include "S47EventPlaces.h"
-#include "S47FarmWorld.h"
-#include "S47Freeform.h"
-#include "S47Visitors.h"
-#include "Components/PointLightComponent.h"
-#include "Components/DecalComponent.h"
-#include "S47Legs.h"
-#include "S47Main.h"
-#include "S47OpenLand.h"
-#include "S47Props.h"
-#include "S47RoadTerrain.h"
-#include "S47Three.h"
-#include "S47Tripo1115.h"
-#include "S47Walker.h"
-#include "S47Web.h"
-#include "S47World.h"
-#include "Components/InstancedStaticMeshComponent.h"
-#include "Components/HierarchicalInstancedStaticMeshComponent.h"
-#include "Components/StaticMeshComponent.h"
-#include "Components/TextRenderComponent.h"
-#include "Engine/StaticMesh.h"
-#include "Dom/JsonObject.h"
-#include "Misc/FileHelper.h"
-#include "Misc/PackageName.h"
-#include "Misc/Paths.h"
-#include "Serialization/JsonReader.h"
-#include "Serialization/JsonSerializer.h"
-#include "Materials/MaterialInstanceDynamic.h"
-#include "Materials/MaterialInterface.h"
-#include <limits>
+#include "S47TownSitesInternal.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogS47TownSites, Log, All);
+DEFINE_LOG_CATEGORY(LogS47TownSites);
 
 namespace S47TownSitesLocal
 {
@@ -58,16 +24,26 @@ namespace S47TownSitesLocal
 	};
 	// Pale grey, as a model maker's grey box is, with the parts a shade apart so the shapes read.
 	constexpr uint32 Grey = 0xb4b0a6, GreyDark = 0x8e8a82, GreyLight = 0xc9c5bb, Board = 0x2b2a27, Steel = 0x8b8e8a, CarA = 0x6f4a3c, CarB = 0x4d5866;
-	const TCHAR* const CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
-	const TCHAR* const CylPath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
-	const TCHAR* const LitPath = TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
-	constexpr double StripM = 1.5;
+	constexpr double StripM = 1.5, FineStripM = .25;  // FineStripM: a part turned on its own (a trailer, a car): its footprint within .25 m of its walls
 
 	TMap<FString, TArray<S47TownSites::FSite::FDress>> DressOf; // each site's bought pieces as last read (Build)
 	S47TownSites::FPart Box(double X, double Z, double W, double D, double H, uint32 Colour, bool bSolid = true)
 	{
 		S47TownSites::FPart P; P.X = X; P.Z = Z; P.W = W; P.D = D; P.H = H; P.Colour = Colour; P.bSolid = bSolid; return P;
 	}
+	// Fixed parts of the school plan only. The moving third swing belongs to Happenings.
+	const TCHAR* SchoolYardGroup(const S47TownSites::FPart& P, int32 Index)
+	{
+		if (!P.bKeep) return nullptr;
+		if (P.Group == TEXT("swings") && Index >= 4 && Index <= 12) return TEXT("swings");
+		if (!P.Group.IsEmpty()) return nullptr; // never the optional dress groups, even without the pack
+		if (Index == 2) return TEXT("flagpole");
+		if (Index == 3) return TEXT("path");
+		if (Index >= 32 && Index <= 43) return TEXT("fence");
+		if (Index >= 50 && Index <= 56) return TEXT("rack");
+		return nullptr;
+	}
+
 	// SCHOOL-V2 stage 3: the school's inside from its plan (~/Assets/signal47-free/own/caliche_school/src/school_plan.py: centimetres, x east,
 	// y north, the south-west corner at 0,0; the model turned a quarter clockwise on the site, so the plan's north is the site's +x and the
 	// plan's east the site's +z (south)). Walls with the doors as gaps, the floors and the stair, the lights.
@@ -183,6 +159,413 @@ namespace S47TownSitesLocal
 		In(1400, 1500, -.7, 150.f);   // the basement corridor (dark in the first night run)
 		{ FSite::FLight L; L.X = PX(-60); L.Z = PZ(1400); L.Up = 3.0; L.Lumens = 700.f; L.Reach = 16; L.bOutside = true; S.Lights.Add(L); }
 	}
+	// ---- GRANGE-SITE-20261123 (Tom 23 Nov: "skolen og Grange må få runder i blender"; S47GrangePlan.h, PLAN.md section 7.3) ----
+	// The Grange hall as it stood before (M4's grey box with its TEMP board): the site without its model, and its model's stand-in.
+	void GrangeBoxes(S47TownSites::FSite& S)
+	{
+		// A Grange hall: one big room for dances, meetings and bingo, gable end to the highway, a gravel lot in front.
+		S.Sign = TEXT("GRANGE HALL (TEMP)"); S.Title = TEXT("the Grange hall"); S.MapName = TEXT("Grange Hall (temp)");
+		S.Traits = ES47PlaceTrait::Town | ES47PlaceTrait::Road | ES47PlaceTrait::Lot | ES47PlaceTrait::Open;
+		S.Radius = 16; S.Up = 26; S.NameSide = -1;
+		S.PlaceX = 22; S.PlaceZ = 0; S.EntryX = 14.5; S.EntryZ = 0;
+		S.Parts.Add(Box(0, 0, 28, 15, 6, Grey));                 // x -54 to -26, z 2264.5 to 2279.5
+		S.Words.Add({ S.Sign, 14.06, 0, 4.2, 90, .9 });
+	}
+	// The model's dead tube (round 3: grange_plan.FIXTURES[6], caliche_grange.DEAD_FIXTURE, its lens plain M_AC): it gets no light.
+	constexpr double GrangeDeadTubePx = 836.5, GrangeDeadTubePy = 522.0;
+	// The light over the bingo tables (plan X 1127, Y 522: the third of GrangeInside's tubes, Px outer and Py inner, the dead tube at
+	// 836.5/522 left out before it) that breathes at night (BuildLamps).
+	// The hall's inside from its plan, as the school's (SchoolInside): the walker's walls with the doors as gaps, its floors, the
+	// stage and its stairs, the steps and the ramp, the pad, the lights. Site metres; the model stands square (ModelYaw 0: the plan's
+	// +X is the site's +x, its +Y the site's -z). The walls and floors are pasted from the plan's generator, never typed by hand:
+	// python3 src/grange_plan.py --cpp in ~/Assets/signal47-free/own/caliche_grange (run it again after any change to the plan).
+	void GrangeInside(S47TownSites::FSite& S)
+	{
+		using namespace S47TownSites;
+		constexpr double Every = 1e9;
+		// generated by caliche_grange/src/grange_plan.py --cpp (plan cm -> site metres; do not edit by hand, run it again)
+		// walls: { MinX, MaxX, MinZ, MaxZ, Lo, Hi }
+		S.Walls.Add({ -9.000, -8.550, 3.700, 3.900, -Every, Every });
+		S.Walls.Add({ -7.650, -4.950, 3.700, 3.900, -Every, Every });
+		S.Walls.Add({ -4.050, 12.000, 3.700, 3.900, -Every, Every });
+		S.Walls.Add({ -8.550, -7.650, 3.700, 3.900, -Every, 0.60 });
+		S.Walls.Add({ -9.000, 4.000, -3.900, -3.700, -Every, Every });
+		S.Walls.Add({ 5.000, 12.000, -3.900, -3.700, -Every, Every });
+		S.Walls.Add({ 11.800, 12.000, 0.800, 3.900, -Every, Every });
+		S.Walls.Add({ 11.800, 12.000, -3.900, -0.800, -Every, Every });
+		S.Walls.Add({ -9.000, -8.800, 0.500, 3.900, -Every, Every });
+		S.Walls.Add({ -9.000, -8.800, -3.900, -0.500, -Every, Every });
+		S.Walls.Add({ -9.000, -8.800, -0.500, 0.500, -Every, 0.60 });
+		S.Walls.Add({ 9.540, 9.660, 3.150, 3.900, -Every, Every });
+		S.Walls.Add({ 9.540, 9.660, 0.550, 2.350, -Every, Every });
+		S.Walls.Add({ 9.540, 9.660, -2.350, -0.550, -Every, Every });
+		S.Walls.Add({ 9.540, 9.660, -3.900, -3.150, -Every, Every });
+		S.Walls.Add({ 9.600, 10.400, 1.540, 1.660, -Every, Every });
+		S.Walls.Add({ 11.200, 12.000, 1.540, 1.660, -Every, Every });
+		S.Walls.Add({ 9.600, 10.400, -1.660, -1.540, -Every, Every });
+		S.Walls.Add({ 11.200, 12.000, -1.660, -1.540, -Every, Every });
+		S.Walls.Add({ -6.100, -5.900, 2.700, 3.900, 0.60, Every });
+		S.Walls.Add({ -6.100, -5.900, -3.900, -2.700, 0.60, Every });
+		S.Walls.Add({ -5.050, -4.950, 2.600, 3.900, -Every, 0.60 });
+		S.Walls.Add({ -5.050, -4.950, -1.600, 1.600, -Every, 0.60 });
+		S.Walls.Add({ -5.050, -4.950, -3.900, -2.600, -Every, 0.60 });
+		S.Walls.Add({ -9.000, -5.250, 7.300, 7.500, -Every, Every });
+		S.Walls.Add({ -4.350, -3.000, 7.300, 7.500, -Every, Every });
+		S.Walls.Add({ -9.000, -8.800, 3.900, 7.500, -Every, Every });
+		S.Walls.Add({ -3.200, -3.000, 3.900, 7.500, -Every, Every });
+		S.Walls.Add({ -6.060, -5.940, 7.150, 7.500, -Every, Every });
+		S.Walls.Add({ -6.060, -5.940, 3.900, 6.250, -Every, Every });
+		S.Walls.Add({ -7.530, -7.470, 3.900, 5.000, 0.30, Every });
+		S.Walls.Add({ -7.700, -7.500, 4.970, 5.030, 0.30, Every });
+		S.Walls.Add({ -7.730, -7.670, 5.000, 6.400, 0.30, Every });
+		S.Walls.Add({ -8.800, -7.500, 3.900, 5.000, -Every, 0.60 });
+		S.Walls.Add({ 12.000, 14.320, 0.950, 1.200, -Every, Every });
+		S.Walls.Add({ 12.000, 14.320, -1.200, -0.950, -Every, Every });
+		S.Walls.Add({ -10.330, -10.270, -3.700, 0.900, 0.30, Every });
+		S.Walls.Add({ -10.300, -9.000, 0.870, 0.930, 0.30, Every });
+		S.Walls.Add({ -10.300, -9.000, -0.900, 0.900, -Every, 0.60 });
+		S.Walls.Add({ -11.600, -5.600, 8.870, 8.930, -0.50, Every });
+		// floors: { MinX, MaxX, MinZ, MaxZ, Y0, Y1, Axis, bToLand } (Y0 at the low end of Axis in SITE terms)
+		S.Floors.Add({ -3.600, 12.000, -3.900, 3.900, 0.00, 0.00, TEXT("x"), false });
+		S.Floors.Add({ -5.000, -3.600, 2.600, 3.900, 0.00, 0.00, TEXT("x"), false });
+		S.Floors.Add({ -5.000, -3.600, -1.600, 1.600, 0.00, 0.00, TEXT("x"), false });
+		S.Floors.Add({ -5.000, -3.600, -3.900, -2.600, 0.00, 0.00, TEXT("x"), false });
+		S.Floors.Add({ -9.000, -5.000, -3.900, 3.900, 0.90, 0.90, TEXT("x"), false });
+		S.Floors.Add({ -5.000, -3.600, 1.600, 2.600, 0.90, 0.00, TEXT("x"), false });
+		S.Floors.Add({ -5.000, -3.600, -2.600, -1.600, 0.90, 0.00, TEXT("x"), false });
+		S.Floors.Add({ -9.000, -3.000, 6.400, 7.500, 0.00, 0.00, TEXT("x"), false });
+		S.Floors.Add({ -7.700, -3.000, 5.000, 6.400, 0.00, 0.00, TEXT("x"), false });
+		S.Floors.Add({ -7.500, -3.000, 3.900, 5.000, 0.00, 0.00, TEXT("x"), false });
+		S.Floors.Add({ -9.000, -7.500, 3.900, 5.000, 0.90, 0.90, TEXT("x"), false });
+		S.Floors.Add({ -9.000, -7.700, 5.000, 6.400, 0.90, 0.00, TEXT("z"), false });
+		S.Floors.Add({ 12.000, 13.200, -0.950, 0.950, 0.00, 0.00, TEXT("x"), false });
+		S.Floors.Add({ 13.200, 14.320, -0.950, 0.950, 0.00, -0.75, TEXT("x"), true });
+		S.Floors.Add({ -5.600, -4.000, 7.500, 8.900, 0.00, 0.00, TEXT("x"), false });
+		S.Floors.Add({ -5.600, -4.000, 8.900, 10.020, 0.00, -0.75, TEXT("z"), true });
+		S.Floors.Add({ -11.600, -5.600, 7.500, 8.900, -0.75, 0.00, TEXT("x"), false });
+		S.Floors.Add({ -10.300, -9.000, -0.900, 0.900, 0.90, 0.90, TEXT("x"), false });
+		S.Floors.Add({ -10.300, -9.000, -3.700, -0.900, -0.75, 0.90, TEXT("z"), false });
+		S.Floors.Add({ 3.800, 5.200, -5.100, -3.900, 0.00, 0.00, TEXT("x"), false });
+		S.Floors.Add({ 3.800, 5.200, -6.220, -5.100, -0.75, 0.00, TEXT("z"), false });
+		// (the steps' land end is the grade given, not the land asked for: kept off bToLand, so that a pad baked into the ground mesh,
+		// S47GroundEdits::Baked, does not take the steps' own floors away with the banks')
+		for (FSite::FFloorPad& F : S.Floors) if (!FMath::IsNaN(F.Y0) && !FMath::IsNaN(F.Y1)) F.bToLand = false;
+		// What the model has and the generator does not yet (caliche_grange.py round 3): the pipe rail down E2's east side (X 497, from
+		// the wall to the steps' foot) and the two down E4's steps (X 1283, 1417). The porch's cheek walls are the generator's own since
+		// round 2. Every height: nobody steps off a landing's side or up onto it through a wall.
+		S.Walls.Add({ -4.060, -4.000, 7.500, 10.020, -Every, Every });
+		S.Walls.Add({ 3.800, 3.860, -6.220, -3.900, -Every, Every });
+		S.Walls.Add({ 5.140, 5.200, -6.220, -3.900, -Every, Every });
+		// The model's own ground (grange_layout.json "ModelFoot", the bounds of everything exported: the ramp's foot to the porch steps',
+		// E4's steps to E2's) holds the truck and the plants; the pad (the bounds 1.5 m out, level with the land at the front steps) with
+		// banks 3 m wide where the land falls away (5 at the school: here the north bank would reach the junked car by H08).
+		S.ModelFoot = { -11.6, 14.32, -6.24, 10.04 };
+		// TRUCK-FOOT-20261125: the truck is held by the hall itself (the walls above): the main block, the kitchen wing, the porch and
+		// E1's steps, the stage door's landing (E3), the ramp, E2's landing and steps, E4's steps. Not the open ground between them.
+		S.TruckFoot.Add({ -9.000, 12.000, -3.900, 3.900 });    // the main block (walls X -9 to 12, Z +-3.9)
+		S.TruckFoot.Add({ -9.000, -3.000, 3.900, 7.500 });     // the kitchen wing
+		S.TruckFoot.Add({ 12.000, 14.320, -1.200, 1.200 });    // the porch, its cheek walls and E1's steps
+		S.TruckFoot.Add({ -10.330, -9.000, -3.700, 0.930 });   // E3: the stage door's landing and its stair
+		S.TruckFoot.Add({ -11.600, -5.600, 7.500, 8.930 });    // the ramp
+		S.TruckFoot.Add({ -5.600, -4.000, 7.500, 10.020 });    // E2's landing and steps
+		S.TruckFoot.Add({ 3.800, 5.200, -6.220, -3.900 });     // E4's steps
+		S.PadX0 = -13.1; S.PadX1 = 15.82; S.PadZ0 = -7.74; S.PadZ1 = 11.54; S.PadBank = 3;
+		const double Yard = S.ModelLift - S.ModelFloorUp;   // -0.75: the land at the steps' feet (Z_GRADE)
+		const auto Pad = [&S](double MinX, double MaxX, double MinZ, double MaxZ, double Y0, double Y1, const TCHAR* Axis, bool bToLand = false)
+		{
+			FSite::FFloorPad R; R.MinX = MinX; R.MaxX = MaxX; R.MinZ = MinZ; R.MaxZ = MaxZ; R.Y0 = Y0; R.Y1 = Y1; R.Axis = Axis; R.bToLand = bToLand; S.Floors.Add(R);
+		};
+		Pad(S.PadX0, S.PadX1, S.PadZ0, S.PadZ1, Yard, Yard, TEXT("x"));
+		const double NaN = std::numeric_limits<double>::quiet_NaN(), Bk = S.PadBank;
+		Pad(S.PadX1, S.PadX1 + Bk, S.PadZ0, S.PadZ1, Yard, NaN, TEXT("x"), true);   // the banks: east
+		Pad(S.PadX0 - Bk, S.PadX0, S.PadZ0, S.PadZ1, NaN, Yard, TEXT("x"), true);   // west
+		Pad(S.PadX0, S.PadX1, S.PadZ1, S.PadZ1 + Bk, Yard, NaN, TEXT("z"), true);   // south
+		Pad(S.PadX0, S.PadX1, S.PadZ0 - Bk, S.PadZ0, NaN, Yard, TEXT("z"), true);   // north
+		// Lights (PLAN.md 7.3): seven of the hall's surface fluorescent fixtures, two rows of four under its 3.8 m ceiling less the dead
+		// one (400 lm, cool; left on low by day as the school's), and the lamps over the four ways out, warm: the gooseneck over E1 under
+		// the porch hood, the one over the kitchen's screen door E2, bare bulbs over the stage door E3 (at the stage's level) and the
+		// fire exit E4.
+		const auto In = [&S](double Px, double Py, double Up, float Lumens, double Reach, bool bOutside)
+		{
+			const FVector2D At = S47GrangePlan::SiteXZ(Px, Py);
+			FSite::FLight L; L.X = At.X; L.Z = At.Y; L.Up = Up; L.Lumens = Lumens; L.Reach = Reach; L.bOutside = bOutside; S.Lights.Add(L);
+		};
+		// (round 3: grange_plan.FIXTURES, two rows of five between the tie-beams; the west pair by the apron (X 545.5) gets no light of its
+		// own, nor the model's dead tube at 836.5/522 (GrangeDeadTubePx/Py), so the hall has seven; GrangeFlickTube counts in this order)
+		for (const double Px : { 836.5, 1127.0, 1417.5, 1708.5 }) for (const double Py : { 267.0, 522.0 })
+			if (Px != GrangeDeadTubePx || Py != GrangeDeadTubePy) In(Px, Py, 3.7, 400.f, 8, false);
+		In(2130, 390, 3.0, 600.f, 14, true);    // E1
+		In(420, -390, 2.55, 350.f, 10, true);   // E2
+		In(-30, 390, 3.3, 200.f, 8, true);      // E3, over the stage door's landing (0.9 + 2.4)
+		In(1350, 810, 2.4, 200.f, 8, true);     // E4, under its small hood
+	}
+	// The site standing as its model (when /Game/Free/Town/caliche_grange is in this build and s47.place.GrangeV2 is 1). The box stays
+	// as part 0, the stand-in, unseen while the model stands (as the school's); everything added here is the model's own: bKeep, and
+	// Group "model", which Build hides with its colliders where the package is there but will not load.
+	void GrangeModel(S47TownSites::FSite& S)
+	{
+		using namespace S47TownSites;
+		S.Model = S47GrangePlan::ModelPath();
+		// The pivot (the middle of the base of the bounds, Tools/freemodels) in the site's metres, from grange_layout.json "site" (round 3,
+		// 23 Nov: bounds x -2.60..23.32, y -6.14..10.14 m in the plan). ModelLift: the footings 0.30 m into the land; the hall floor 1.05 m
+		// over them. The self test checks the imported mesh's size against these; IMPORT.md: read them again after each Blender build.
+		S.ModelX = 1.36; S.ModelZ = 1.90; S.ModelYaw = 0; S.ModelLift = .30; S.ModelFloorUp = 1.05;
+		GrangeInside(S);
+		constexpr uint32 Concrete = 0xa9a498, Plank = 0xcfc9bb, Tin = 0x8d8c86, Letters = 0xe9e5da, TankWhite = 0xd8d6cf;
+		const auto Keep = [&S](FPart P, double Lift = 0, bool bRound = false) { P.Lift = Lift; P.bRound = bRound; P.bKeep = true; P.Group = TEXT("model"); S.Parts.Add(P); return S.Parts.Num() - 1; };
+		const auto At = [](double Px, double Py) { return S47GrangePlan::SiteXZ(Px, Py); };
+		const auto Lot = [&Keep](FPart P, double Lift = 0, bool bRound = false)
+		{
+			P.bLot = true;
+			Keep(P, Lift, bRound);
+		};
+		// The yard (PLAN.md section 3, "Yard"; not in the GLB; caliche_grange.py's context: round 1's site places, the plan moved by the
+		// front, X + 300, and the axis, Y - 60). The flagpole before the front steps, 6.5 m on a concrete foot.
+		{ const FVector2D F = At(2550, 40); Lot(Box(F.X, F.Y, .1, .1, 6.5, Steel, false), 0, true); Lot(Box(F.X, F.Y, .4, .4, .2, Concrete, false)); }
+		// The changeable-letter marquee at the lot's mouth, end on to the highway on two posts, its letters on both faces.
+		{
+			const FVector2D Mid = At(2950, -220);
+			for (const double Py : { -320.0, -120.0 }) { const FVector2D P = At(2950, Py); Lot(Box(P.X, P.Y, .1, .1, 2.3, GreyDark, false)); }
+			Lot(Box(Mid.X, Mid.Y, .2, 2.4, 1.0, Letters, false), 1.3);
+			S.Words.Add({ TEXT("BINGO FRI 7 PM\nPOTLUCK SAT"), Mid.X + .11, Mid.Y, 1.8, 90, .2, false, true, true });
+			S.Words.Add({ TEXT("BINGO FRI 7 PM\nPOTLUCK SAT"), Mid.X - .11, Mid.Y, 1.8, 270, .2, false, true, true });
+		}
+		// The privy in the west yard (H8, room_graph.json: plan -590, 630, site -14.9, -2.4): board and batten, 1.2 x 1.4 m, its door
+		// standing open to the west, away from the hall, so one can step in and stand out of sight of the stage door. Its three walls hold
+		// the walker; the open front does not.
+		{
+			Keep(Box(-14.325, -2.4, .05, 1.4, 2.1, Plank));               // the back (east) wall
+			Keep(Box(-14.9, -3.075, 1.2, .05, 2.1, Plank));               // north
+			Keep(Box(-14.9, -1.725, 1.2, .05, 2.1, Plank));               // south
+			Keep(Box(-14.9, -2.4, 1.15, 1.35, .08, Plank, false));        // its floor boards
+			Keep(Box(-14.9, -2.4, 1.45, 1.65, .08, Tin, false), 2.1);     // the roof, a tin sheet over all
+			Keep(Box(-16.15, -3.07, 1.3, .04, 1.9, Plank, false), .1);    // the door, swung open flat to the west
+		}
+		// The 250-gal propane tank on its blocks north-west of the hall (H7: crouch behind it, on its north side): the farmyard's tank
+		// (S47Lived, as the trailer court's), a white box of its size where that is not in the build. It holds the walker and the truck.
+		{
+			const int32 T = Keep(Box(-12.0, -5.7, 2.9, 1.03, 1.5, TankWhite, true));   // (plan -300, 960: H7 is its north side, Y 1060)
+			S.Parts[T].Shell = TEXT("/Game/Lived/Farmyard/SM_Yard_PropaneTank.SM_Yard_PropaneTank"); S.Parts[T].bFoot = true;
+		}
+		// The gravel lot (lot gravel laid on the land, CHURCH's decal; flat pieces where it is not in the build): before the hall east of
+		// the porch steps, and the big lot south of it beyond the ramp and E2's steps, to the town's south end. 4 m pieces half a metre
+		// over each other, so each lies on the land and the edges thin out together.
+		{
+			const auto Lay = [&](double X0, double X1, double Z0, double Z1)
+			{
+				for (double X = X0 + 2; X - 2 < X1 - .5; X += 3.5) for (double Z = Z0 + 2; Z - 2 < Z1 - .5; Z += 3.5)
+				{
+					const int32 G = Keep(Box(X, Z, 4, 4, .03, 0xa89e88, false));
+					S.Parts[G].bGround = true;
+				}
+			};
+			Lay(15.0, 21.5, -7.5, 11.5);
+			Lay(-11.0, 21.5, 11.6, 26.0);
+		}
+		// Its own sign, painted on the board in the front gable (caliche_grange.py: Y 330..570, 4.25 to 5.10 m over the floor, 5 cm proud
+		// of the siding): the name and number are invented (PLAN.md decision 6, Tom may change them), cream on the dark board. Inside the
+		// model's footprint, its height counts from the hall floor (Seat). Round 2 paints the lettering into M_Sign: these go then.
+		S.Words.Add({ TEXT("CALICHE GRANGE No. 61"), 12.07, 0, 4.78, 90, .16, true, true });
+		S.Words.Add({ TEXT("ORGANIZED 1914   IN ESSENTIALS, UNITY"), 12.07, 0, 4.44, 90, .07, true, true });
+		// and the flyers in the glazed notice case on the wall south of the door (round 3: Y 205..265, 1.2 to 2.1 m)
+		S.Words.Add({ TEXT("BINGO\nFRIDAY 7 PM\n\nPOTLUCK\nSATURDAY"), 12.08, 1.55, 1.65, 90, .055, true, true });
+	}
+	FVector2D Turn(double X, double Z, double YawDeg);   // (defined below)
+	// ---- TRAILERS-LIVED-20261122 (Tom, 22 Nov: "the trailer park must look well lived in: people live there, a little trash, a little mess"). ----
+	// Each of the eight homes dressed by hand as a 1986 trailer court: garbage cans by the steps, burn barrels, clothes lines, dog houses,
+	// propane, tyres, crates and cardboard, bottles and scatter near the doors and in the gaps, lawn chairs with a cooler box, a kid's
+	// bike, and a C-band satellite dish beside two homes. Every piece is non-solid (no collider: the walker goes among them), turns with its
+	// lot and is placed from this one table (lot index, kind, U out from the trailer's axis (positive: the door side), V along it from the
+	// lane end, own turn), its small extra turn drawn from a stream seeded by lot and row, so it is the same every game. A piece that would
+	// stand on the lane (|z| < 3.5), on a home, on the 1.2 m before a step or the lane ends, on a car, under the tower or on another piece
+	// is left out. s47.town.TrailerLived 0: none of it, and the cooler on each roof a box again.
+	bool TrailerLivedOn();   // (defined below)
+	enum class EProp : uint8 { Can, Barrel, Burn, Line, Dog, Tank, Bottle, Tyre, FabTyre, Crate, Card, Debris, Bottles, Bags, Chair, Cooler, Bike, Dish };
+	struct FProp { int32 Lot; EProp Kind; double U, V, Yaw; };
+	struct FSamp { double A, B, R; };   // a circle of a piece's footprint, in the piece's own frame
+	TArray<FSamp, TInlineAllocator<3>> PropSamples(EProp Kind)
+	{
+		TArray<FSamp, TInlineAllocator<3>> Out;
+		const auto Add = [&Out](double A, double B, double R) { FSamp Sm; Sm.A = A; Sm.B = B; Sm.R = R; Out.Add(Sm); };
+		switch (Kind)
+		{
+		case EProp::Line: Add(-2.4, 0, .8); Add(0, 0, .8); Add(2.4, 0, .8); break;
+		case EProp::Dog: Add(0, -.8, .75); Add(0, 0, .75); Add(0, .8, .75); break;
+		case EProp::Tank: Add(-1, 0, .6); Add(0, 0, .6); Add(1, 0, .6); break;
+		case EProp::Bike: Add(0, -.45, .35); Add(0, 0, .35); Add(0, .45, .35); break;
+		case EProp::Burn: Add(0, 0, .75); break;
+		case EProp::Dish: Add(0, 0, 1.6); break;
+		case EProp::Can: Add(0, 0, .3); break;
+		case EProp::Barrel: case EProp::Bags: Add(0, 0, .4); break;
+		case EProp::Tyre: Add(0, 0, .45); break;
+		case EProp::Debris: Add(0, 0, .5); break;
+		case EProp::Bottle: Add(0, 0, .2); break;
+		case EProp::Bottles: Add(0, 0, .25); break;
+		case EProp::Card: case EProp::Cooler: Add(0, 0, .35); break;
+		case EProp::FabTyre: case EProp::Crate: case EProp::Chair: Add(0, 0, .4); break;
+		}
+		return Out;
+	}
+	void DressTrailerCourt(S47TownSites::FSite& S, const S47TownSites::FTrailerCourt& Court)
+	{
+		using namespace S47TownSites;
+		using K = EProp;
+		static const FProp Props[] = {
+		// lot 0: north, turquoise, 18.3 m
+		{ 0, K::Can, 2.85, 5.7, 0 }, { 0, K::Can, 2.9, 14.7, 25 }, { 0, K::Bottle, 2.9, 8.4, 0 }, { 0, K::Chair, 5.7, 7.2, 140 },
+		{ 0, K::Chair, 5.9, 9.4, 205 }, { 0, K::Cooler, 5.3, 8.3, 15 }, { 0, K::Bottles, 4.4, 1.9, 30 }, { 0, K::Burn, -5.2, 10.5, 0 },
+		{ 0, K::Crate, -3.5, 4.4, 35 }, { 0, K::Card, -3.4, 5.6, 70 }, { 0, K::Tyre, -3.6, 15.8, 0 }, { 0, K::Bags, 3.1, 17.0, 0 },
+		// lot 1: north, cream, 20.1 m
+		{ 1, K::Can, 2.85, 5.5, 0 }, { 1, K::Barrel, 3.0, 15.0, 0 }, { 1, K::Tank, -4.4, 14.5, 0 }, { 1, K::Line, -5.6, 6.0, 90 },
+		{ 1, K::FabTyre, 3.4, 19.0, 20 }, { 1, K::Debris, 4.4, 8.0, 0 }, { 1, K::Crate, -3.4, 18.4, 10 }, { 1, K::Bottles, 3.3, 11.0, 0 },
+		{ 1, K::Bike, -4.0, 1.8, 80 },
+		// lot 2: north, butter yellow, 16.5 m
+		{ 2, K::Dish, 6.4, 8.4, 0 }, { 2, K::Can, 2.85, 5.4, 0 }, { 2, K::Can, 2.85, 1.9, 0 }, { 2, K::Bottle, 2.9, 8.3, 0 }, { 2, K::Burn, 4.9, 10.0, 0 },
+		{ 2, K::Dog, -5.0, 6.5, 90 }, { 2, K::Crate, -3.3, 12.0, 20 }, { 2, K::Card, 3.2, 15.4, 0 }, { 2, K::Tyre, -3.4, 1.9, 0 },
+		// lot 3: north, white, 19.2 m
+		{ 3, K::Can, 2.9, 5.6, 0 }, { 3, K::Can, 2.85, 14.6, 0 }, { 3, K::Line, -5.6, 10.0, 90 }, { 3, K::Bottle, 2.9, 8.3, 0 },
+		{ 3, K::Chair, 5.5, 6.8, 160 }, { 3, K::Cooler, 5.2, 8.0, 0 }, { 3, K::Debris, 3.6, 1.7, 0 }, { 3, K::Tyre, 3.6, 16.8, 0 },
+		{ 3, K::Card, -3.4, 3.4, 0 }, { 3, K::Bags, 3.1, 17.9, 0 },
+		// lot 4: south, salmon, 20.1 m
+		{ 4, K::Can, 2.85, 5.5, 0 }, { 4, K::Barrel, 3.0, 16.2, 0 }, { 4, K::Bottle, 2.9, 8.3, 0 }, { 4, K::Burn, -5.0, 12.5, 0 },
+		{ 4, K::Dog, -5.2, 4.6, 90 }, { 4, K::Chair, 5.4, 7.4, 150 }, { 4, K::Chair, 5.6, 9.6, 195 }, { 4, K::Card, -3.4, 9.0, 0 },
+		{ 4, K::Tyre, 4.0, 18.4, 0 }, { 4, K::Bottles, 4.2, 1.8, 0 },
+		// lot 5: south, pale blue, 16.5 m
+		{ 5, K::Dish, -6.2, 9.5, 0 }, { 5, K::Can, 2.85, 5.4, 0 }, { 5, K::Can, 2.85, 14.5, 0 }, { 5, K::Bottle, 2.9, 8.2, 0 },
+		{ 5, K::Bike, -4.0, 14.8, 100 }, { 5, K::Tyre, -3.5, 3.4, 0 }, { 5, K::Crate, 3.4, 15.9, 0 }, { 5, K::Debris, 3.8, 1.7, 0 },
+		// lot 6: south, tan, 19.2 m
+		{ 6, K::Chair, 5.5, 7.0, 170 }, { 6, K::Chair, 5.4, 9.2, 215 }, { 6, K::Cooler, 5.2, 8.1, 0 }, { 6, K::Burn, -5.0, 6.0, 0 },
+		{ 6, K::Tank, -4.2, 15.0, 0 }, { 6, K::Can, 2.85, 5.5, 0 }, { 6, K::Bags, 3.1, 17.3, 0 }, { 6, K::Crate, -3.4, 10.4, 40 },
+		{ 6, K::Card, -3.4, 11.5, 0 }, { 6, K::FabTyre, 3.0, 18.2, 0 },
+		// lot 7: south, pale green, 18.3 m
+		{ 7, K::Line, -5.6, 10.0, 90 }, { 7, K::Dog, 5.4, 15.8, 0 }, { 7, K::Can, 2.85, 5.6, 0 }, { 7, K::Can, 2.85, 14.6, 0 },
+		{ 7, K::Bottle, 2.9, 8.4, 0 }, { 7, K::Tyre, 3.7, 1.8, 0 }, { 7, K::Debris, 4.2, 9.0, 0 }, { 7, K::Bottles, 4.0, 11.0, 0 },
+		};
+		const TCHAR* const Group = TEXT("trailer_lived");
+		const FString Yard = TEXT("/Game/Lived/Farmyard/");
+		const auto Fab = [](const TCHAR* Name) { return FString::Printf(TEXT("/Game/OvergrownFactoryENV/Meshes/Props/%s.%s"), Name, Name); };
+		const FString PBurn = Yard + TEXT("SM_Yard_BurnBarrel.SM_Yard_BurnBarrel"), PLine = Yard + TEXT("SM_Yard_Clothesline.SM_Yard_Clothesline");
+		const FString PDog = Yard + TEXT("SM_Yard_DogHouse.SM_Yard_DogHouse"), PTank = Yard + TEXT("SM_Yard_PropaneTank.SM_Yard_PropaneTank");
+		const FString PTyre = TEXT("/Game/EastWing/Props/Workshop/SM_EW_TyreStack.SM_EW_TyreStack");
+		TArray<FVector> Taken;   // x, z, radius of every piece placed
+		int32 Placed = 0, Left = 0;
+		for (int32 N = 0; N < UE_ARRAY_COUNT(Props); ++N)
+		{
+			const FProp& Pr = Props[N];
+			if (!Court.Lots.IsValidIndex(Pr.Lot)) continue;
+			const FTrailerLot& L = Court.Lots[Pr.Lot];
+			const double Dir = L.bSouth ? -1. : 1.;
+			FRandomStream Rnd(19860000 + Pr.Lot * 977 + N * 31);
+			const double Jit = Rnd.FRandRange(-8., 8.);
+			const int32 Pick = Rnd.RandRange(0, 3);
+			const bool bDish = Pr.Kind == K::Dish;
+			// (the dish faces south, toward the satellite, whatever the lot's turn; every other piece turns with its lot)
+			const double Yaw = bDish ? -90. + Jit * 1.2 : L.Yaw + (L.bSouth ? 180. : 0.) + Pr.Yaw + Jit;
+			const FVector2D C = FVector2D(L.X, L.Z) + Turn(Dir * Pr.U, Dir * (L.L * .5 - Pr.V), L.Yaw);
+			// -- where it may stand
+			bool bFits = C.X >= -50 && C.X <= 52 && FMath::Abs(C.Y) <= 30;
+			TArray<FVector> Mine;
+			for (const FSamp& Sm : PropSamples(Pr.Kind))
+			{
+				const FVector2D Q = C + Turn(Sm.A, Sm.B, Yaw);
+				Mine.Add(FVector(Q.X, Q.Y, Sm.R));
+			}
+			for (const FVector& Q : Mine)
+			{
+				if (!bFits) break;
+				if (FMath::Abs(Q.Y) - Q.Z < 3.5) { bFits = false; break; }   // the lane itself stays open
+				for (const FTrailerLot& Other : Court.Lots)
+				{
+					const double OD = Other.bSouth ? -1. : 1.;
+					const FVector2D In = Turn(Q.X - Other.X, Q.Y - Other.Z, -Other.Yaw);   // in that home's frame
+					const double OU = OD * In.X, OV = Other.L * .5 - OD * In.Y;
+					if (FMath::Abs(In.X) < 2.15 + Q.Z + .25 && FMath::Abs(In.Y) < Other.L * .5 + Q.Z + .25) bFits = false;   // on a home
+					if (OU > 2.0 - Q.Z && OU < 4.35 + Q.Z && (FMath::Abs(OV - 3.7) < 1.1 + Q.Z || FMath::Abs(OV - 12.7) < 1.1 + Q.Z)) bFits = false;   // the 1.2 m before a step
+					if (OV < 0 && OV > -(1.2 + Q.Z) && FMath::Abs(In.X) < 3.4 + Q.Z) bFits = false;   // the lane end
+				}
+				for (const FTrailerCar& Car : Court.Cars) if (FVector2D::Distance(FVector2D(Q.X, Q.Y), FVector2D(Car.X, Car.Z)) < 3.0 + Q.Z) bFits = false;
+				if (FVector2D::Distance(FVector2D(Q.X, Q.Y), FVector2D(Court.TowerX, Court.TowerZ)) < 4.6 + Q.Z) bFits = false;
+				for (const FVector& Was : Taken) if (FVector2D::Distance(FVector2D(Q.X, Q.Y), FVector2D(Was.X, Was.Y)) < (Q.Z + Was.Z) * .85) bFits = false;
+			}
+			if (!bFits) { ++Left; continue; }
+			Taken.Append(Mine);
+			++Placed;
+			// -- what it is made of
+			const int32 First = S.Parts.Num();
+			// a box or cylinder: Mid is the height of its middle (0: it stands on the ground), Pitch tips it about its middle
+			const auto Put = [&S, &C, Yaw, First, Group](double A, double B, double Wd, double Dp, double Ht, uint32 Colour, double Mid, bool bRound, double Tip)
+			{
+				const FVector2D At = C + Turn(A, B, Yaw);
+				FPart Q = Box(At.X, At.Y, Wd, Dp, Ht, Colour, false);
+				Q.Yaw = Yaw; Q.bRound = bRound; Q.Pitch = Tip; Q.Group = Group;
+				if (Mid - Ht * .5 > .001) { Q.Lift = Mid - Ht * .5; Q.LiftFrom = First; }
+				S.Parts.Add(Q);
+			};
+			// a model by its path (nothing where the pack is missing): stands by the foot of its own bounds, Lift over the piece's ground
+			const auto Mesh = [&S, &C, Yaw, First, Group](const FString& Path, double A, double B, double Wd, double Dp, double Ht, double Lift, double Tip, double Turned)
+			{
+				const FVector2D At = C + Turn(A, B, Yaw);
+				FPart Q = Box(At.X, At.Y, Wd, Dp, Ht, 0x8a8478, false);
+				Q.Yaw = Yaw; Q.ShellYaw = Turned; Q.Shell = Path; Q.bFoot = true; Q.bShellOnly = true; Q.Pitch = Tip; Q.Group = Group;
+				if (Lift > 0) { Q.Lift = Lift; Q.LiftFrom = First; }
+				S.Parts.Add(Q);
+			};
+			switch (Pr.Kind)
+			{
+			case K::Can:   // a galvanized can and its lid
+				Put(0, 0, .5, .5, .72, 0x9a9d98, 0, true, 0); Put(0, 0, .55, .55, .05, 0x777a76, .745, true, 0);
+				break;
+			case K::Barrel: Mesh(Fab(TEXT("SM_Barrel_02")), 0, 0, .68, .68, .9, 0, 0, 0); break;
+			case K::Burn: Mesh(PBurn, 0, 0, 1.4, 1.4, .88, 0, 0, 0); break;
+			case K::Line: Mesh(PLine, 0, 0, 7.06, 1.4, 2.3, 0, 0, 0); break;
+			case K::Dog: Mesh(PDog, 0, 0, 2.2, 3.0, .93, 0, 0, 0); break;
+			case K::Tank: Mesh(PTank, 0, 0, 2.9, 1.03, 1.5, 0, 0, 0); break;
+			case K::Bottle:   // a propane bottle, faded white, its collar dark
+				Put(0, 0, .32, .32, 1.0, 0xd0cdc2, 0, true, 0); Put(0, 0, .16, .16, .1, 0x6a6e6a, 1.05, true, 0);
+				break;
+			case K::Tyre: Mesh(PTyre, 0, 0, .8, .8, .55, 0, 0, 0); break;
+			case K::FabTyre: Mesh(Fab(TEXT("SM_Tyres_01")), 0, 0, .7, .7, .25, 0, 90, 0); Mesh(Fab(TEXT("SM_Tyres_01")), 0, 0, .7, .7, .25, .34, 90, 40); break;
+			case K::Crate:
+			{
+				static const TCHAR* const Crates[] = { TEXT("SM_WoodCrate_01"), TEXT("SM_Plastic_Crate02"), TEXT("SM_Plastic_Crate03"), TEXT("SM_Plastic_Crate04") };
+				Mesh(Fab(Crates[Pick]), 0, 0, Pick ? .6 : .8, Pick ? .45 : .8, Pick ? .4 : .7, 0, 0, 0);
+				break;
+			}
+			case K::Card: Mesh(Fab(TEXT("SM_CardBox_01")), 0, 0, .5, .4, .4, 0, 0, 0); Mesh(Fab(TEXT("SM_CardBox_01")), .55, .25, .5, .4, .4, 0, 0, 27); break;
+			case K::Debris: Mesh(Fab(Pick & 1 ? TEXT("SM_DebrisCardBoard_02") : TEXT("SM_DebrisCardBoard_01")), 0, 0, 1.0, .8, .2, 0, 0, 0); break;
+			case K::Bottles:   // one lying, one standing, one lying the other way
+				Mesh(Fab(TEXT("SM_Bottle_01")), 0, 0, .1, .1, .28, 0, 90, 0); Mesh(Fab(TEXT("SM_Bottle_02")), .35, .2, .1, .1, .28, 0, 0, 0); Mesh(Fab(TEXT("SM_Bottle_01")), -.3, .3, .1, .1, .28, 0, 90, 130);
+				break;
+			case K::Bags: Mesh(Fab(TEXT("SM_GarbageBud_02")), 0, 0, .8, .8, .6, 0, 0, 0); break;
+			case K::Chair:   // a folding lawn chair, aluminium and faded green webbing, facing the piece's +x
+			{
+				constexpr uint32 Web = 0x5d8a62, Alu = 0xb5b8b4;
+				Put(0, 0, .52, .5, .04, Web, .30, false, 0);
+				Put(-.25, 0, .04, .5, .42, Web, .52, false, 12);
+				for (const double Lx : { -.22, .22 }) for (const double Lz : { -.21, .21 }) Put(Lx, Lz, .03, .03, .28, Alu, 0, false, 0);
+				for (const double Lz : { -.26, .26 }) Put(0, Lz, .45, .03, .03, Alu, .5, false, 0);
+				break;
+			}
+			case K::Cooler: Put(0, 0, .62, .4, .38, 0x3a62a0, 0, false, 0); Put(0, 0, .64, .42, .05, 0xe8e6de, .405, false, 0); break;
+			case K::Bike:   // a kid's bike standing on its wheels, heading along the piece's z
+				Put(0, -.42, .5, .5, .04, 0x262624, .25, true, 90); Put(0, .42, .5, .5, .04, 0x262624, .25, true, 90);
+				Put(0, 0, .04, .85, .04, 0xa8302a, .40, false, 0); Put(0, .40, .03, .03, .45, 0xb5b8b4, .40, false, 0); Put(0, .40, .45, .03, .03, 0xb5b8b4, .66, false, 0);
+				Put(0, -.30, .03, .03, .2, 0xb5b8b4, .45, false, 0); Put(0, -.30, .1, .2, .04, 0x262624, .56, false, 0);
+				break;
+			case K::Dish:   // a 1980s C-band dish: 3 m across on a short pole, tipped up toward the south, its feed on a rod
+			{
+				constexpr double Tilt = 38., Ct = .788, St = .616;   // cos and sin of Tilt
+				Put(0, 0, .5, .5, .15, 0x8f8c84, 0, true, 0);
+				Put(0, 0, .12, .12, 2.1, 0x8a8d88, 0, true, 0);
+				Put(0, 0, 3.0, 3.0, .07, 0xd9d4c6, 2.1, true, Tilt);
+				Put(-.65 * St, 0, .07, .07, 1.3, 0x59594f, 2.1 + .65 * Ct, true, Tilt);
+				Put(-1.35 * St, 0, .24, .24, .14, 0x3a3a38, 2.1 + 1.35 * Ct, true, Tilt);
+				break;
+			}
+			}
+		}
+		UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: trailers lived in: %d pieces placed, %d left out (%d parts)"), Placed, Left, S.Parts.Num());
+	}
 	// The shapes on each site's own ground, before it is turned: x east, z south from the middle given in Spots.
 	void Shape(S47TownSites::FSite& S)
 	{
@@ -192,35 +575,104 @@ namespace S47TownSitesLocal
 			// A highway trailer court of the sixties: a gravel lane in from the highway, four single-wides each side of it end on to
 			// the lane (14 by 60 to 70 feet, a little over 3 m to the roof on their skirting), two cars, and the court's own water
 			// tower at the far end. The lane itself is open ground (the place for lights over it, and marks).
-			S.Sign = TEXT("TRAILER PARK (TEMP)"); S.Title = TEXT("the trailer park by the highway"); S.MapName = TEXT("Trailer Park (temp)");
+			S.Sign = TEXT("TRAILER PARK"); S.Title = TEXT("the trailer park by the highway"); S.MapName = TEXT("Trailer Park");
 			S.Traits = ES47PlaceTrait::Open | ES47PlaceTrait::People | ES47PlaceTrait::Road | ES47PlaceTrait::Lot;
-			S.Radius = 40; S.Up = 22; S.NameSide = -1;
+			S.Radius = 40; S.Up = 22; S.NameSide = -1; S.bNamedFinal = true;
 			S.PlaceX = 12; S.PlaceZ = 0; S.EntryX = 58; S.EntryZ = 0;
-			const double Xs[] = { 38, 20, 2, -16 }, Lengths[] = { 18.3, 20.1, 16.5, 19.2 };
 			// TRIPO-1115 (Docs/Design/World/TrailerPark/TRIPO_TRAILERHUS.md): Tom's single-wide shell of each lot's length on each box,
 			// when this build has it (Tools/tripo20261115); its lane end toward the lane (the north row's south end, the south row's
 			// north end: turned half round), so the doors face east on the north row and west on the south row, by the cars.
-			const auto Lot = [&S](FPart P, double ShellYaw) { P.Shell = S47Tripo1115::SingleWidePath(P.D); P.ShellYaw = ShellYaw; S.Parts.Add(P); };
-			for (int32 I = 0; I < 4; ++I)
+			// TRAILERS-SPREAD-20261122: where each stands is the one table S47TownSites::TrailerCourt() (spread out, each a little turned).
+			const FTrailerCourt& Court = TrailerCourt();
+			TArray<int32, TInlineAllocator<8>> LotPartOf;   // each lot's shell part (the strings of lights hang from them)
+			for (int32 I = 0; I < Court.Lots.Num(); ++I)
 			{
-				const uint32 C = I % 2 ? GreyLight : Grey;
-				Lot(Box(Xs[I], -6 - Lengths[I] * .5, 4.3, Lengths[I], 3.3, C), 0);   // north of the lane
-				Lot(Box(Xs[I], 6 + Lengths[(I + 1) % 4] * .5, 4.3, Lengths[(I + 1) % 4], 3.3, I % 2 ? Grey : GreyLight), 180); // south
+				const FTrailerLot& L = Court.Lots[I];
+				FPart P = Box(L.X, L.Z, 4.3, L.L, 3.3, L.Colour ? L.Colour : ((I % 2) != 0) != L.bSouth ? GreyLight : Grey);
+				P.Yaw = L.Yaw; P.Shell = S47Tripo1115::SingleWidePath(L.L); P.ShellYaw = L.ShellYaw();
+				S.Parts.Add(P);
+				const int32 LotPart = S.Parts.Num() - 1;
+				LotPartOf.Add(LotPart);
+				// TRAILERS-SPREAD-20261122 (the 1986 photo target): small weathered steps under each door, a swamp cooler on the roof and a
+				// darker skirting band on both long sides. Only on the spread court (Colour != 0). None is solid (the trailer's own
+				// footprint holds the walker at the wall), each turned with the home about its middle (Turn), so no colliders, nothing per frame.
+				if (L.Colour)
+				{
+					const double Dir = L.bSouth ? -1. : 1.;   // the door side: east on the north row, west on the south
+					const FVector2D Mid(L.X, L.Z);
+					const auto AddOn = [&S, &L, &Mid, LotPart](double LocalX, double LocalZ, double W, double D, double H, uint32 Colour, double Lift)
+					{
+						const FVector2D At = Mid + Turn(LocalX, LocalZ, L.Yaw);
+						FPart Q = Box(At.X, At.Y, W, D, H, Colour, false); Q.Yaw = L.Yaw; Q.Lift = Lift; if (Lift > 0) Q.LiftFrom = LotPart; S.Parts.Add(Q);   // the roof cooler counts from the shell's own base (lot's lowest ground)
+					};
+					// (TRAILERPARK-TEXTURES-20261122: the steps keep their colour: they are weathered wood in Codex's detail sheet, and his Door set
+					// is a door leaf's enamel, his Trim aluminium)
+					for (const double FromEnd : { 3.7, 12.7 })   // each door's middle, from the lane end along the axis
+						AddOn(Dir * (2.15 + .4), Dir * (L.L * .5 - FromEnd), .8, 1.0, .5, 0x7a6a55, 0);
+					AddOn(Dir * .9, double((I % 3) - 1) * L.L / 12., 1.0, 1.0, .8, 0xb9b2a2, 3.3);
+					S.Parts.Last().Tex = ETrailerTex::Trim;   // TRAILERPARK-TEXTURES-20261122: the cooler's box, where it is drawn as one, in the sheet aluminium
+					// TRAILERS-LIVED-20261122: the real swamp cooler of the east wing on the roof where this build has it (the box when not)
+					if (TrailerLivedOn()) { FPart& Cool = S.Parts.Last(); Cool.Shell = TEXT("/Game/EastWing/Props/Extras/SM_EW_SwampCooler.SM_EW_SwampCooler"); Cool.bFoot = true; }
+					const uint32 Band = L.Colour == 0x8fc4bd ? 0x5f9a93 : 0x6f6d66;
+					for (const double Side : { -1., 1. }) { AddOn(Side * 2.18, 0, .06, L.L, .6, Band, 0); S.Parts.Last().Tex = ETrailerTex::Skirting; }
+				}
 			}
-			S.Parts.Add(Box(29, -11, 1.8, 4.6, 1.45, CarA));
-			S.Parts.Add(Box(11, 11, 1.8, 4.6, 1.45, CarB));
+			// TRAILERS-STRINGLIGHTS-20261122 (Tom 22 Nov, the dusk photo): three festoon strings between the homes (TrailerStrings(); none with
+			// s47.town.TrailerLights 0 or on the old court). The wire is thin dark segments about 1.5 m long, tipped to follow the sag; a 7 cm
+			// bulb hangs every .45 m (dull glass by day, emissive while the string's lamps are lit: FS47TownSites::StepLamps); a 3 m wooden pole
+			// carries the third string's far end. All of it is non-solid and tiny, lifted over the ground counted from the string's first
+			// end (its home's lowest ground, or the pole's), placed once from the one table, so nothing is made or searched per frame.
+			for (const FTrailerString& St : TrailerStrings())
+			{
+				int32 From = LotPartOf.IsValidIndex(St.LotA) ? LotPartOf[St.LotA] : -1;
+				if (St.bPole) { FPart Pole = Box(St.B.X, St.B.Y, .16, .16, 3.0, 0x6b5a45, false); Pole.bRound = true; S.Parts.Add(Pole); From = S.Parts.Num() - 1; }
+				const double Len = TrailerStringLen(St);
+				const int32 Segs = FMath::Max(2, FMath::CeilToInt(Len / 1.5)), Bulbs = FMath::Max(2, FMath::RoundToInt(Len / .45));
+				for (int32 K = 0; K < Segs; ++K)
+				{
+					const FVector P0 = TrailerStringAt(St, double(K) / Segs), P1 = TrailerStringAt(St, double(K + 1) / Segs);
+					const double Dx = P1.X - P0.X, Dz = P1.Y - P0.Y, Hor = FMath::Sqrt(Dx * Dx + Dz * Dz), Rise = P1.Z - P0.Z;
+					FPart Wire = Box((P0.X + P1.X) * .5, (P0.Y + P1.Y) * .5, FMath::Sqrt(Hor * Hor + Rise * Rise), .03, .03, 0x1e1d1b, false);
+					Wire.Yaw = FMath::RadiansToDegrees(FMath::Atan2(Dz, Dx)); Wire.Pitch = FMath::RadiansToDegrees(FMath::Atan2(Rise, Hor));   // the piece's x along the wire, its +x end rising with +Pitch
+					Wire.Lift = (P0.Z + P1.Z) * .5 - .015; Wire.LiftFrom = From;
+					S.Parts.Add(Wire);
+				}
+				for (int32 K = 0; K < Bulbs; ++K)
+				{
+					const FVector P = TrailerStringAt(St, (K + .5) / Bulbs);
+					FPart Bulb = Box(P.X, P.Y, .07, .07, .07, 0xffc27a, false);   // (hangs its own radius and a socket under the wire)
+					Bulb.bBulb = true; Bulb.Lift = P.Z - .07 - .035; Bulb.LiftFrom = From;
+					S.Parts.Add(Bulb);
+				}
+			}
+			for (const FTrailerCar& Car : Court.Cars)
+			{
+				FPart P = Box(Car.X, Car.Z, 1.8, 4.6, 1.45, &Car == Court.Cars ? CarA : CarB);
+				P.Yaw = Car.Yaw;
+				P.Shell = &Car == Court.Cars
+					? TEXT("/Game/Free/ServiceFleet/SM_SaroPark_Sedan.SM_SaroPark_Sedan")
+					: TEXT("/Game/Free/ServiceFleet/SM_SaroPark_Pickup.SM_SaroPark_Pickup");
+				P.bFoot = true;
+				S.Parts.Add(P);
+			}
+			// TRAILERS-LIVED-20261122: the court lived in (only on the spread court; s47.town.TrailerLived 0 leaves it as it was)
+			if (TrailerLivedOn() && !Court.Lots.IsEmpty() && Court.Lots[0].Colour != 0) DressTrailerCourt(S, Court);
 			// The water tower: four legs, a tank on them, a ladder's worth of height. Only the legs' square stops anyone.
-			for (const double Lx : { -2.2, 2.2 }) for (const double Lz : { -2.2, 2.2 }) S.Parts.Add(Box(-40 + Lx, Lz, .3, .3, 14, Steel, false));
-			{ FPart Base = Box(-40, 0, 4.8, 4.8, 1, Steel); Base.H = .2; S.Parts.Add(Base); } // the legs' footing, for the colliders and the sheet
-			{ FPart Tank = Box(-40, 0, 6.4, 6.4, 5, GreyLight, false); Tank.Lift = 14; Tank.bRound = true; S.Parts.Add(Tank); }
+			const double Tx = Court.TowerX, Tz = Court.TowerZ;
+			const uint32 Legs = Court.LegColour ? Court.LegColour : Steel, TankPaint = Court.TankColour ? Court.TankColour : GreyLight;
+			// (TRAILERPARK-TEXTURES-20261122: the legs in Codex's rusted tower steel, the footing in his concrete, the tank in his riveted tank
+			// steel, 8 tiles round it and 2 up, as he made it for this tank; their colours where the sets are not here)
+			for (const double Lx : { -2.2, 2.2 }) for (const double Lz : { -2.2, 2.2 }) { FPart Leg = Box(Tx + Lx, Tz + Lz, .3, .3, 14, Legs, false); Leg.Tex = ETrailerTex::TowerSteel; Leg.bTower = true; S.Parts.Add(Leg); }
+			{ FPart Base = Box(Tx, Tz, 4.8, 4.8, 1, Steel); Base.H = .2; Base.Tex = ETrailerTex::Concrete; S.Parts.Add(Base); } // the legs' footing, for the colliders and the sheet
+			{ FPart Tank = Box(Tx, Tz, 6.4, 6.4, 5, TankPaint, false); Tank.Lift = 14; Tank.bRound = true; Tank.Tex = ETrailerTex::TankSteel; Tank.bTower = true; S.Parts.Add(Tank); } // (PHOTO-LOOP-20261122: bTower, a landmark)
 			// The sign by the highway: two posts and a board, end on to the road so both lanes read it.
 			S.Parts.Add(Box(58, -1.3, .14, .14, 2.8, GreyDark, false));
 			S.Parts.Add(Box(58, 1.3, .14, .14, 2.8, GreyDark, false));
 			{ FPart B = Box(58, 0, .1, 3.2, 1.1, Board, false); B.Lift = 1.6; S.Parts.Add(B); }
-			S.Words.Add({ TEXT("TRAILER PARK\n(TEMP)"), 58.07, 0, 2.15, 90, .4 });
-			S.Words.Add({ TEXT("TRAILER PARK\n(TEMP)"), 57.93, 0, 2.15, 270, .4 });
+			S.Words.Add({ TEXT("TRAILER PARK"), 58.07, 0, 2.15, 90, .4 });
+			S.Words.Add({ TEXT("TRAILER PARK"), 57.93, 0, 2.15, 270, .4 });
 			// And big on the tank, toward the highway, where a driver sees it first.
-			S.Words.Add({ TEXT("TRAILER PARK\n(TEMP)"), -36.75, 0, 16.5, 90, .75 });
+			S.Words.Add({ TEXT("TRAILER PARK"), Tx + 3.25, Tz, 16.5, 90, .75 });
 		}
 		else if (S.Id == TEXT("school"))
 		{
@@ -322,11 +774,15 @@ namespace S47TownSitesLocal
 			{
 				FPart P = Box(X, Z, W, D, H, Colour, bSolid); P.Lift = Lift; P.bRound = bRound; if (Use) P.Use = Use; S.Parts.Add(P);
 			};
-			// The outcrop: three blocks of rock in a ragged line, and a cap.
+			// The outcrop: scanned closed desert cluster rocks keeping the cave portal (x=-0.47, z=0.3) open while replacing block cubes.
 			Add(-4.5, .3, 8, 10, 3.6, Rock, true, 0, Gate);
+			{ FPart& R0 = S.Parts.Last(); R0.Shell = TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_ClusterRock.SM_Fab1116_ClusterRock"); R0.bFoot = true; R0.ShellScale = FVector(2.5, 3.5, 4.5); }
 			Add(-3.2, -6.2, 6, 3.6, 2.5, RockDark, true, 0, Gate);
+			{ FPart& R1 = S.Parts.Last(); R1.Shell = TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_ClusterRock.SM_Fab1116_ClusterRock"); R1.bFoot = true; R1.ShellYaw = 35; R1.ShellScale = FVector(1.5, 1.35, 3.2); }
 			Add(-3.8, 6.8, 5.4, 3.4, 2.1, RockLight, true, 0, Gate);
-			Add(-5.5, -.6, 5, 6.5, 1.5, RockDark, false, 3.3, nullptr);
+			{ FPart& R2 = S.Parts.Last(); R2.Shell = TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_ClusterRock.SM_Fab1116_ClusterRock"); R2.bFoot = true; R2.ShellYaw = -28; R2.ShellScale = FVector(1.6, 1.3, 2.7); }
+			Add(-5.2, -.4, 5, 6.5, 1.5, RockDark, false, 2.5, nullptr);
+			{ FPart& R3 = S.Parts.Last(); R3.Shell = TEXT("/Game/Licensed/Fab20261116/Meshes/SM_Fab1116_ClusterRock.SM_Fab1116_ClusterRock"); R3.bFoot = true; R3.ShellYaw = 15; R3.ShellScale = FVector(1.6, 2.1, 2.1); }
 			// The mouth in its concrete surround, and the landing in front of it with its rail.
 			Add(-.47, .3, .1, 2.0, 1.85, Dark, false, 0, Gate);
 			Add(-.38, .3, .26, 2.6, .28, Concrete, false, 1.85, nullptr);
@@ -341,7 +797,7 @@ namespace S47TownSitesLocal
 			// top rail stop the walker.
 			for (const double Fz : { -6.6, -3.75, -.9, 1.5, 4.35, 7.2 }) Add(3.6, Fz, .07, .07, 2.0, Steel, false, 0, nullptr, true);
 			for (const double Cz : { -3.75, 4.35 }) { Add(3.6, Cz, .02, 5.7, 1.75, Mesh, true, .1, Gate); Add(3.6, Cz, .05, 5.7, .05, Steel, false, 1.85, nullptr); }
-			Add(1.65, -6.6, 3.9, .02, 1.75, Mesh, true, .1, Gate);
+			Add(1.2, -6.6, 4.8, .02, 1.75, Mesh, true, .1, Gate);
 			Add(1.2, 7.2, 4.8, .02, 1.75, Mesh, true, .1, Gate);
 			Add(3.6, .3, .05, 2.4, .05, Steel, true, 1.75, Gate);
 			Add(3.6, .3, .05, 2.4, .05, Steel, false, .12, nullptr);
@@ -403,19 +859,27 @@ namespace S47TownSitesLocal
 					for (const double Up : { .22, .6, .98 }) Add(Mx, Mz, bAlongX ? L : .04, bAlongX ? .04 : L, .04, Iron, Up == .6, Up);
 				}
 			};
-			Run(X0, Z0, X0, -GateHalf); Run(X0, GateHalf, X0, Z1);       // west, the gate between
-			Run(X1, Z0, X1, -GateHalf); Run(X1, GateHalf, X1, Z1);       // east, the gap to the open land
-			Run(X0, Z0, NorthA, Z0); Run(NorthB, Z0, X1, Z0);            // north, a panel gone
-			Run(X0, Z1, X1, Z1);                                         // south, whole (the neighbour's yard)
-			// The gate: two taller posts with a bar over them, both leaves standing open into the plot.
-			for (const double Gz : { -GateHalf, GateHalf })
+			// CHURCH-CEMETERY-20261113 (s47.place.CemeteryV2): the adobe wall and its pillars, the iron arch, the wire fence with its three low
+			// places, the lamp's pole and the lived detail from code-made parts (S47CemeteryV2, which also hangs the gate and lights the lamp);
+			// 0: the pipe rail and the open gate of boxes, as before. The paths below are the same either way.
+			const bool bV2 = S47CemeteryV2::On();
+			if (bV2) S47CemeteryV2::Shape(S);
+			else
 			{
-				Add(X0, Gz, .1, .1, 2.35, Iron, false, 0);
-				const double Lz = Gz + (Gz < 0 ? .04 : -.04);
-				for (const double Up : { .2, .98 }) Add(X0 + .55, Lz, 1.0, .03, .03, Iron, false, Up);
-				for (const double Lx : { X0 + .3, X0 + .55, X0 + .8, X0 + 1.05 }) Add(Lx, Lz, .03, .03, .81, Iron, false, .2);
+				Run(X0, Z0, X0, -GateHalf); Run(X0, GateHalf, X0, Z1);       // west, the gate between
+				Run(X1, Z0, X1, -GateHalf); Run(X1, GateHalf, X1, Z1);       // east, the gap to the open land
+				Run(X0, Z0, NorthA, Z0); Run(NorthB, Z0, X1, Z0);            // north, a panel gone
+				Run(X0, Z1, X1, Z1);                                         // south, whole (the neighbour's yard)
+				// The gate: two taller posts with a bar over them, both leaves standing open into the plot.
+				for (const double Gz : { -GateHalf, GateHalf })
+				{
+					Add(X0, Gz, .1, .1, 2.35, Iron, false, 0);
+					const double Lz = Gz + (Gz < 0 ? .04 : -.04);
+					for (const double Up : { .2, .98 }) Add(X0 + .55, Lz, 1.0, .03, .03, Iron, false, Up);
+					for (const double Lx : { X0 + .3, X0 + .55, X0 + .8, X0 + 1.05 }) Add(Lx, Lz, .03, .03, .81, Iron, false, .2);
+				}
+				Add(X0, 0, .05, 2 * GateHalf, .05, Iron, false, 2.3);
 			}
-			Add(X0, 0, .05, 2 * GateHalf, .05, Iron, false, 2.3);
 			// The paths: gravel from the church's south-east corner along its rear wall, in at the gate and through to the east gap;
 			// a trodden footpath from the gap in the north side. Short pieces, so each lies on the land.
 			const int32 Path0 = S.Parts.Num();
@@ -428,20 +892,19 @@ namespace S47TownSitesLocal
 			if (!bConvent) for (double Pz = 1.2; Pz < 5.6; Pz += 1.4) Add(X0 - 1.5, Pz, 1.8, 3.0, .03, Gravel, false, 0);
 			for (double Pz = Z0 - .6; Pz < -1.5; Pz += 1.3) Add((NorthA + NorthB) * .5, Pz, 1.3, 2.8, .02, Dirt, false, 0);
 			for (int32 I = Path0; I < S.Parts.Num(); ++I) S.Parts[I].bGround = true;
-			// The name, on a board on the fence north of the gate, read from the church's side.
-			Add(X0 - .04, -2.2, .03, 1.5, .5, Board, false, .7);
-			S.Words.Add({ TEXT("SAN ISIDRO\nCEMETERY"), X0 - .07, -2.2, .95, 270, .12, true });
+			// The name, on a board on the fence north of the gate, read from the church's side (V2: on the arch over the gate).
+			if (!bV2)
+			{
+				Add(X0 - .04, -2.2, .03, 1.5, .5, Board, false, .7);
+				S.Words.Add({ TEXT("SAN ISIDRO\nCEMETERY"), X0 - .07, -2.2, .95, 270, .12, true });
+			}
 			S.DressFile = TEXT("church_cosmos.json");
 		}
 		else if (S.Id == TEXT("grange"))
 		{
-			// A Grange hall: one big room for dances, meetings and bingo, gable end to the highway, a gravel lot in front.
-			S.Sign = TEXT("GRANGE HALL (TEMP)"); S.Title = TEXT("the Grange hall"); S.MapName = TEXT("Grange Hall (temp)");
-			S.Traits = ES47PlaceTrait::Town | ES47PlaceTrait::Road | ES47PlaceTrait::Lot | ES47PlaceTrait::Open;
-			S.Radius = 16; S.Up = 26; S.NameSide = -1;
-			S.PlaceX = 22; S.PlaceZ = 0; S.EntryX = 14.5; S.EntryZ = 0;
-			S.Parts.Add(Box(0, 0, 28, 15, 6, Grey));                 // x -54 to -26, z 2264.5 to 2279.5
-			S.Words.Add({ S.Sign, 14.06, 0, 4.2, 90, .9 });
+			GrangeBoxes(S);
+			// GRANGE-SITE-20261123 (s47.place.GrangeV2): the real hall where its model is imported; without it, or with 0, the box as before
+			if (S47GrangePlan::On() && S47GrangePlan::ModelHere()) GrangeModel(S);
 		}
 	}
 	FVector2D Turn(double X, double Z, double YawDeg)
@@ -450,12 +913,630 @@ namespace S47TownSitesLocal
 		return FVector2D(X * C - Z * S, X * S + Z * C);
 	}
 	bool Square(double YawDeg) { const double R = FMath::Fmod(FMath::Abs(YawDeg), 90.0); return R < 1e-6 || R > 90 - 1e-6; }
+	// The width of the strips a part of this total yaw is cut into: 0 square (one exact box), narrow for a few degrees off square (a
+	// wide strip would stand 1 m and more out of a long wall that drifts across it), else StripM.
+	double StripWidth(double YawDeg)
+	{
+		if (Square(YawDeg)) return 0;
+		const double R = FMath::Fmod(FMath::Abs(YawDeg), 90.0);
+		return FMath::Min(R, 90 - R) < 10.0 ? FineStripM : StripM;
+	}
+	// d169 gate: the cars (turned 14 and 16 degrees) fell to the 1.5 m strips and stood 1.22 m out of their boxes. A part turned on its
+	// own (the trailer court's) always has the fine strips; a part turned only with its site keeps the site's.
+	double PartStripWidth(double SiteYaw, double PartYaw)
+	{
+		if (Square(SiteYaw + PartYaw)) return 0;
+		return PartYaw != 0 ? FineStripM : StripWidth(SiteYaw + PartYaw);
+	}
+	// A part's corner (Kx, Kz = -1 or 1; 0, 0 the middle), site-local: its half-size turned by its own Yaw about its middle. Turn()
+	// is also what ToRoad does with the site's Yaw, so positive is clockwise seen from above for both, and the stand-in box and the
+	// shell (FRotator yaw = site Yaw + part Yaw, the same sign) turn the way the footprint does.
+	FVector2D PartPoint(const S47TownSites::FPart& P, double Kx, double Kz)
+	{
+		return FVector2D(P.X, P.Z) + Turn(Kx * P.W * .5, Kz * P.D * .5, P.Yaw);
+	}
+	bool TrailerLivedOn() { return true; }
+}
+
+// ---------- TRAILERPARK-TEXTURES-20261122: Codex's material sets (Docs/Design/World/TrailerPark/README.md, texture_manifest.json) ----------
+// Metres a tile covers, U by V, as Codex made them (TankSteel: 8 tiles round the 6.4 m tank and 2 up its 5 m). Tools/trailerpark_textures/
+// trailerpark_sets.py holds the same table and checks it, this one and the manifest against each other. Caliche has no part to wear it
+// yet (the lane is open ground, no box or decal of its own).
+TConstArrayView<S47TownSites::FTrailerTexSet> S47TownSites::TrailerTexSets()
+{
+	using E = ETrailerTex;
+	static const FTrailerTexSet Sets[] = {
+		{ E::Siding, TEXT("Siding"), 1.2, 1.2 },
+		{ E::Trim, TEXT("Trim"), 1.0, 1.0 },
+		{ E::Door, TEXT("Door"), 1.0, 1.0 },
+		{ E::Skirting, TEXT("Skirting"), 1.12, 1.12 },
+		{ E::Roof, TEXT("Roof"), 2.4, 2.4 },
+		{ E::TankSteel, TEXT("TankSteel"), 2.5132741228718345, 2.5 },
+		{ E::TowerSteel, TEXT("TowerSteel"), 1.6, 1.6 },
+		{ E::Concrete, TEXT("Concrete"), 1.25, 1.25 },
+		{ E::Caliche, TEXT("Caliche"), 3.0, 3.0 },
+	};
+	return MakeArrayView(Sets);
+}
+
+FString S47TownSites::TrailerTexPath(ETrailerTex Kind)
+{
+	for (const FTrailerTexSet& T : TrailerTexSets()) if (T.Kind == Kind) return FString::Printf(TEXT("/Game/TrailerPark/Materials/MI_TP_%s.MI_TP_%s"), T.Name, T.Name);
+	return FString();
+}
+
+FVector2D S47TownSites::TrailerTexTiles(const FPart& P, const FVector& Size)
+{
+	const FTrailerTexSet* Set = nullptr;
+	for (const FTrailerTexSet& T : TrailerTexSets()) if (T.Kind == P.Tex) { Set = &T; break; }
+	if (!Set) return FVector2D(1, 1);
+	const double Across = FMath::Max(Size.X, Size.Y), Narrow = FMath::Min(Size.X, Size.Y);
+	// (the engine's cylinder wraps its side once round in U and runs V up it; the engine's cube has each face on the whole 0..1 square, U along
+	// the face and V up it on the sides: one tiling per part, so the broad side is the one made right, or the top where the part is a slab)
+	if (P.bRound) return FVector2D(UE_DOUBLE_PI * Across / Set->TileU, Size.Z / Set->TileV);
+	if (Size.Z < Narrow * .5) return FVector2D(Size.X / Set->TileU, Size.Y / Set->TileV);
+	return FVector2D(Across / Set->TileU, Size.Z / Set->TileV);
+}
+
+const S47TownSites::FTrailerCourt& S47TownSites::TrailerCourt()
+{
+	static const FTrailerCourt Court = []
+	{
+		FTrailerCourt C;
+		// The lots in lane order from the highway: X, L, setback (lane middle to lane end), yaw. The south row's lengths are the north's
+		// shifted by one, as before. A lot is a hand's work: no two spaced or turned alike.
+		struct FRow { double X, L, Setback, Yaw; };
+		const FRow New[2][4] = { { { 40.5, 18.3, 6.0, 2.5 }, { 21.0, 20.1, 7.6, -3.5 }, { 3.5, 16.5, 5.8, 4.5 }, { -14.0, 19.2, 8.2, -1.5 } },
+		                         { { 37.0, 20.1, 7.2, -4.0 }, { 17.5, 16.5, 5.8, 1.5 }, { -1.0, 19.2, 8.4, -2.5 }, { -18.0, 18.3, 6.4, 5.0 } } };
+		for (int32 Row = 0; Row < 2; ++Row) for (int32 I = 0; I < 4; ++I)
+		{
+			const FRow& R = New[Row][I];
+			FTrailerLot L; L.X = R.X; L.L = R.L; L.Setback = R.Setback; L.Yaw = R.Yaw; L.bSouth = Row == 1;
+			L.Z = (Row ? 1. : -1.) * (R.Setback + R.L * .5);
+			L.bPorch = Row == 0 || I == 0 || I == 2;   // the north row's four and two of the south row's
+			// Tom 22 Nov, after the 1986 photo target (Codex, gptref): each home its own faded paint, as bought one at a time over the
+			// sixties: turquoise, cream, butter yellow, white; salmon, pale blue, tan, pale green. Within the panel tint's reach (1.2).
+			static const uint32 Paint[2][4] = { { 0x8fc4bd, 0xcdc3a8, 0xd8c98a, 0xd6d4cc }, { 0xd4a99a, 0xa8b8cc, 0xb79c7c, 0xaabd96 } };
+			L.Colour = Paint[Row][I];
+			C.Lots.Add(L);
+		}
+		C.Cars[0] = FTrailerCar{ 28, -11.5, 14 };
+		C.Cars[1] = FTrailerCar{ 11, 11, -16 };
+		C.TowerX = -41; C.TowerZ = -3;
+		// The tank's chalky paint gone tan with rust, the legs rust brown (the photo target).
+		C.TankColour = 0xa8957a; C.LegColour = 0x6e5140;
+		return C;
+	}();
+	return Court;
+}
+
+const TArray<S47TownSites::FTrailerLot>& S47TownSites::TrailerLots() { return TrailerCourt().Lots; }
+
+FVector2D S47TownSites::TrailerPorch(const FTrailerLot& Lot)
+{
+	// 1.4 m to the door side of the trailer's axis (east on the north row, west on the south), .4 m inside its lane end (as it was: X + 1.4, -6.4),
+	// turned with the trailer about its middle
+	const double Dir = Lot.bSouth ? -1. : 1.;
+	return FVector2D(Lot.X, Lot.Z) + S47TownSitesLocal::Turn(Dir * 1.4, Dir * (Lot.L * .5 - .4), Lot.Yaw);
+}
+
+const TArray<S47TownSites::FTrailerString>& S47TownSites::TrailerStrings()
+{
+	static const TArray<FTrailerString> Strings = []
+	{
+		TArray<FTrailerString> Out;
+		const FTrailerCourt& C = TrailerCourt();
+		if (C.Lots.Num() < 8 || C.Lots[0].Colour == 0) return Out;
+		// a point on a home's wall: U out from its axis (positive: the door side), V along it from the lane end, turned with the home
+		const auto Wall = [&C](int32 I, double U, double V)
+		{
+			const FTrailerLot& L = C.Lots[I]; const double Dir = L.bSouth ? -1. : 1.;
+			return FVector2D(L.X, L.Z) + S47TownSitesLocal::Turn(Dir * U, Dir * (L.L * .5 - V), L.Yaw);
+		};
+		const auto Add = [&Out](const FVector2D& A, const FVector2D& B, double HA, double HB, double Sag, int32 Lot, bool bPole)
+		{
+			FTrailerString S; S.A = A; S.B = B; S.HA = HA; S.HB = HB; S.Sag = Sag; S.LotA = Lot; S.bPole = bPole; Out.Add(S);
+		};
+		// 3 m in from each lane end: 9 m or more from the lane's middle, the gaps between the homes
+		Add(Wall(2, 2.15, 3.0), Wall(1, -2.15, 3.0), 2.8, 2.7, .55, 2, false);   // north row: lot 2's door side to lot 1's far wall, about 14 m
+		Add(Wall(5, -2.15, 3.0), Wall(4, 2.15, 3.0), 2.8, 2.8, .6, 5, false);     // south row: lot 5 to lot 4, about 14.7 m
+		Add(Wall(3, 2.15, 3.0), Wall(3, 2.15 + 9.0, 3.0), 2.8, 2.9, .45, 3, true);   // lot 3's roof edge on its door side across its yard to a 3 m pole, 9 m out
+		return Out;
+	}();
+	return Strings;
+}
+
+FVector S47TownSites::TrailerStringAt(const FTrailerString& S, double T)
+{
+	const FVector2D P = FMath::Lerp(S.A, S.B, T);
+	return FVector(P.X, P.Y, FMath::Lerp(S.HA, S.HB, T) - 4. * S.Sag * T * (1. - T));
+}
+
+double S47TownSites::TrailerStringTop()
+{
+	double Top = 0;
+	for (const FTrailerString& S : TrailerStrings()) Top = FMath::Max(Top, FMath::Max(S.HA, S.HB));
+	return Top;
+}
+
+// ---------- GRANGE-SITE-20261123: the Grange hall's plan (S47GrangePlan.h; grange_plan.py and room_graph.json, plan cm) ----------
+// S47: s47.place.GrangeV2 brent inn til standardverdi 1
+
+TConstArrayView<S47GrangePlan::FRoom> S47GrangePlan::Rooms()
+{
+	// (round 3, 23 Nov: the main block 21 x 7.8 m, the front rooms a 2.4 m strip behind the partition at X 1860, the wing 6 x 3.6 m)
+	static const FRoom Data[] = {
+		{ TEXT("secretary"), TEXT("SECRETARY"), 1860, 2100, 0, 230, 0 },
+		{ TEXT("anteroom"), TEXT("ANTEROOM"), 1860, 2100, 230, 550, 0 },
+		{ TEXT("cloak"), TEXT("CLOAK ROOM"), 1860, 2100, 550, 780, 0 },
+		{ TEXT("hall"), TEXT("HALL"), 400, 1860, 0, 780, 0 },
+		{ TEXT("stage"), TEXT("STAGE"), 0, 400, 0, 780, .9 },
+		{ TEXT("backroom"), TEXT("BACK ROOM"), 0, 300, -360, 0, 0 },
+		{ TEXT("kitchen"), TEXT("KITCHEN"), 300, 600, -360, 0, 0 },
+	};
+	return MakeArrayView(Data);
+}
+
+TConstArrayView<S47GrangePlan::FOpening> S47GrangePlan::Openings()
+{
+	using E = EOpen;
+	static const FOpening Data[] = {
+		{ TEXT("E1"), TEXT("anteroom"), TEXT("front_lot"), 2100, 390, 0, 1.6, true, E::Exit },    // the double doors under the porch hood
+		{ TEXT("K1"), TEXT("anteroom"), TEXT("hall"), 1860, 390, 0, 1.1, true, E::Door },          // the wicket door
+		{ TEXT("D1"), TEXT("anteroom"), TEXT("secretary"), 1980, 230, 0, .8, false, E::Door },
+		{ TEXT("D2"), TEXT("secretary"), TEXT("hall"), 1860, 115, 0, .8, true, E::Door },
+		{ TEXT("D3"), TEXT("anteroom"), TEXT("cloak"), 1980, 550, 0, .8, false, E::Door },
+		{ TEXT("D4"), TEXT("cloak"), TEXT("hall"), 1860, 665, 0, .8, true, E::Door },
+		{ TEXT("K2"), TEXT("hall"), TEXT("kitchen"), 450, 0, 0, .9, false, E::Door },             // the swing door
+		{ TEXT("D5"), TEXT("stage"), TEXT("backroom"), 90, 0, .9, .9, false, E::Door },           // from the stage's wing down the back stair
+		{ TEXT("D6"), TEXT("backroom"), TEXT("kitchen"), 300, -280, 0, .9, true, E::Door },
+		{ TEXT("E2"), TEXT("kitchen"), TEXT("south_lot"), 420, -360, 0, .9, false, E::Exit },     // the screen door: steps south, the ramp west
+		{ TEXT("E3"), TEXT("stage"), TEXT("west_yard"), 0, 390, .9, 1.0, true, E::Exit },         // the stage door: its stair north along the wall
+		{ TEXT("E4"), TEXT("hall"), TEXT("north_yard"), 1350, 780, 0, 1.0, false, E::Exit },      // the fire exit
+		{ TEXT("S1"), TEXT("hall"), TEXT("stage"), 470, 180, .45, 1.0, false, E::Stair },
+		{ TEXT("S2"), TEXT("hall"), TEXT("stage"), 470, 600, .45, 1.0, false, E::Stair },
+	};
+	return MakeArrayView(Data);
+}
+
+TConstArrayView<S47GrangePlan::FHide> S47GrangePlan::Hides()
+{
+	// (round 3: room_graph.json's own places; H7 is already the tank's far side from the hall, the tank's middle at Y 960)
+	static const FHide Data[] = {
+		{ TEXT("H1"), TEXT("stage"), 230, 560, .9, TEXT("stand"), TEXT("behind the closed north half of the main curtain") },
+		{ TEXT("H2"), TEXT("stage"), 200, 65, .9, TEXT("stand"), TEXT("the south wing behind the proscenium, by D5") },
+		{ TEXT("H3"), TEXT("backroom"), 40, -300, 0, TEXT("stand"), TEXT("behind the stage flats leaning off the west wall") },
+		{ TEXT("H4"), TEXT("kitchen"), 395, -250, 0, TEXT("crouch"), TEXT("behind the work table island") },
+		{ TEXT("H5"), TEXT("hall"), 1240, 48, 0, TEXT("stand"), TEXT("inside the tall storage cabinet on the south wall (one door ajar)") },
+		{ TEXT("H6"), TEXT("cloak"), 1910, 740, 0, TEXT("sight"), TEXT("among the coats (breaks sight, not a safe hide)") },
+		{ TEXT("H7"), TEXT("west_yard"), -300, 1060, Yard, TEXT("crouch"), TEXT("behind the propane tank") },
+		{ TEXT("H8"), TEXT("west_yard"), -590, 630, Yard, TEXT("stand"), TEXT("in the privy") },
+	};
+	return MakeArrayView(Data);
+}
+
+TConstArrayView<S47GrangePlan::FShot> S47GrangePlan::Shots()
+{
+	// grange_plan.SHOTS (round 3: the front at plan 21.0 m, the axis at 3.9) without the two a walker cannot stand at (P_AIR, 26 m up,
+	// and the plan view)
+	static const FShot Data[] = {
+		{ TEXT("C01"), 35, 22.4, .85, 12.5, 1.9, 2.2, false, TEXT("the front gable and the long north side: the steps, the stem wall, the roof's pitch, the chimney") },
+		{ TEXT("C10"), 12.5, -30, .85, 10, 1.5, 2.0, false, TEXT("the long south side from the lot: the kitchen wing, the ramp, the window cooler, the swamp cooler") },
+		{ TEXT("C09"), 30, -9, .7, 16, 4.4, 3.6, false, TEXT("close and low on the front gable, the wing beyond: eaves, rakes, wear") },
+		{ TEXT("C08"), 33, 15.4, 1.0, 21, 3.9, 2.6, false, TEXT("the porch hood on its posts, the double door and its transom, the stem wall") },
+		{ TEXT("C03"), 30.5, 3.9, .85, 21, 3.9, 3.4, false, TEXT("square on the entrance: the sign board, the door, the flanking windows, the cheek walls") },
+		{ TEXT("P_SW"), -14, -14, 1.2, 6, 1.5, 1.8, false, TEXT("the back three-quarters: the stage door's stair, the ramp, the wing, the privy and the tank") },
+		{ TEXT("P_NW"), -10, 23.4, 1.2, 9, 3.9, 2.0, false, TEXT("the north-west: the stage door's stair, the fire exit, the chimney") },
+		{ TEXT("I_HALL"), 18, 3.9, 1.6, 2, 3.9, 1.8, true, TEXT("from the wicket door down the hall to the stage") },
+		{ TEXT("I_STAGE"), 3.6, 3.9, 2.5, 20, 3.9, 1.4, true, TEXT("from the stage over the hall to the front") },
+		{ TEXT("I_KITCHEN"), 4.5, .8, 1.6, 4.6, -3.2, 1.0, true, TEXT("through the swing door into the kitchen") },
+		{ TEXT("I_BACK"), 2.6, -3, 1.6, .6, -.6, 1.3, true, TEXT("the back room: its stair up to D5, the flats") },
+		{ TEXT("I_ANTE"), 22, 3.9, 1.6, 12, 3.9, 1.4, true, TEXT("from the porch steps through the front doors and the wicket door") },
+	};
+	return MakeArrayView(Data);
+}
+
+TConstArrayView<S47GrangePlan::FFoot> S47GrangePlan::Feet()
+{
+	static const FFoot Data[] = { { TEXT("E1"), 2360, 390 }, { TEXT("E2"), 420, -640 }, { TEXT("E3"), -65, 790 }, { TEXT("E4"), 1350, 1040 }, { TEXT("ramp"), -285, -430 } };
+	return MakeArrayView(Data);
+}
+
+TConstArrayView<S47GrangePlan::FPlanBox> S47GrangePlan::Envelope()
+{
+	static const FPlanBox Data[] = { { 0, 2100, 0, 780 }, { 0, 600, -360, 0 } };
+	return MakeArrayView(Data);
+}
+
+const TCHAR* S47GrangePlan::ModelPath() { return TEXT("/Game/Free/Town/caliche_grange/StaticMeshes/caliche_grange.caliche_grange"); }
+bool S47GrangePlan::ModelHere() { return FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(ModelPath()))); }
+bool S47GrangePlan::On() { return true; }
+bool S47GrangePlan::Chosen() { const S47TownSites::FSite* G = S47TownSites::Find(TEXT("grange")); return G && !G->Model.IsEmpty(); }
+
+namespace S47TownSitesLocal
+{
+	// GRANGE-SITE-20261123: the walker over a model site's own tables, for the self test (no world): site metres, feet over the ground
+	// floor, as AS47Walker and AS47Props::FloorAt take them. A wall holds the feet between its Lo and Hi within the walker's radius
+	// (0.27 m; a part that stays beside the model holds at every height); a step goes onto the first of the site's floors there that is
+	// no more than a metre over the feet, else the first; a bank's land end (NaN) is the yard's level here, and so is ground with no
+	// floor. A 10 cm grid over the pad and its banks, the feet in 5 cm steps. Made once a test; nothing kept.
+	struct FGrangeWalk
+	{
+		static constexpr double Cell = .1, Step = .05, R = .27, Low = -1.2;
+		static constexpr int32 Levels = 64;
+		double X0 = 0, Z0 = 0, Yard = S47GrangePlan::Yard;
+		int32 NX = 0, NZ = 0, Leaks = 0;
+		TArray<S47TownSites::FSite::FWall> Walls;
+		TArray<S47TownSites::FSite::FFloorPad> Floors;
+		TArray<bool> AlongZ;
+		TArray<int32> WallStart, WallList, FloorStart, FloorList;   // each cell's walls and floors (the first of its run, then the next cell's)
+		TArray<S47TownSites::FSite::FWall> Inside;                   // the building's ground (S47GrangePlan::Envelope) in site metres
+		TBitArray<> Seen;
+		void Make(const S47TownSites::FSite& S)
+		{
+			Walls = S.Walls;
+			for (const S47TownSites::FPart& P : S.Parts) if (P.bSolid && P.bKeep) Walls.Add({ P.X - P.W * .5, P.X + P.W * .5, P.Z - P.D * .5, P.Z + P.D * .5 });
+			Floors = S.Floors;
+			AlongZ.Reset(); for (const S47TownSites::FSite::FFloorPad& F : Floors) AlongZ.Add(F.Axis == TEXT("z"));
+			X0 = S.PadX0 - S.PadBank; Z0 = S.PadZ0 - S.PadBank;
+			NX = FMath::Max(1, int32((S.PadX1 + S.PadBank - X0) / Cell) + 1); NZ = FMath::Max(1, int32((S.PadZ1 + S.PadBank - Z0) / Cell) + 1);
+			WallStart.SetNumUninitialized(NX * NZ + 1); FloorStart.SetNumUninitialized(NX * NZ + 1);
+			WallList.Reset(); FloorList.Reset();
+			for (int32 C = 0; C < NX * NZ; ++C)
+			{
+				const double X = X0 + (C % NX) * Cell, Z = Z0 + (C / NX) * Cell;
+				WallStart[C] = WallList.Num(); FloorStart[C] = FloorList.Num();
+				for (int32 I = 0; I < Walls.Num(); ++I) { const S47TownSites::FSite::FWall& W = Walls[I]; if (X > W.MinX - R && X < W.MaxX + R && Z > W.MinZ - R && Z < W.MaxZ + R) WallList.Add(I); }
+				for (int32 I = 0; I < Floors.Num(); ++I) { const S47TownSites::FSite::FFloorPad& F = Floors[I]; if (X >= F.MinX && X <= F.MaxX && Z >= F.MinZ && Z <= F.MaxZ) FloorList.Add(I); }
+			}
+			WallStart[NX * NZ] = WallList.Num(); FloorStart[NX * NZ] = FloorList.Num();
+			Inside.Reset();
+			for (const S47GrangePlan::FPlanBox& B : S47GrangePlan::Envelope())
+			{
+				const FVector2D A = S47GrangePlan::SiteXZ(B.X0, B.Y1), K = S47GrangePlan::SiteXZ(B.X1, B.Y0);
+				Inside.Add({ A.X, K.X, A.Y, K.Y });
+			}
+		}
+		double CellX(int32 C) const { return X0 + (C % NX) * Cell; }
+		double CellZ(int32 C) const { return Z0 + (C / NX) * Cell; }
+		int32 CellOf(double X, double Z) const { return FMath::Clamp(FMath::RoundToInt((Z - Z0) / Cell), 0, NZ - 1) * NX + FMath::Clamp(FMath::RoundToInt((X - X0) / Cell), 0, NX - 1); }
+		static int32 Level(double Feet) { return FMath::Clamp(FMath::RoundToInt((Feet - Low) / Step), 0, Levels - 1); }
+		double FloorAt(int32 C, double Ref) const
+		{
+			const double X = CellX(C), Z = CellZ(C);
+			double First = std::numeric_limits<double>::quiet_NaN();
+			for (int32 K = FloorStart[C]; K < FloorStart[C + 1]; ++K)
+			{
+				const S47TownSites::FSite::FFloorPad& F = Floors[FloorList[K]];
+				const double T = AlongZ[FloorList[K]] ? (Z - F.MinZ) / FMath::Max(F.MaxZ - F.MinZ, 1e-6) : (X - F.MinX) / FMath::Max(F.MaxX - F.MinX, 1e-6);
+				const double A = FMath::IsNaN(F.Y0) ? Yard : F.Y0, B = FMath::IsNaN(F.Y1) ? Yard : F.Y1;
+				const double Y = A + (B - A) * T;
+				if (Y <= Ref + 1.0) return Y;
+				if (FMath::IsNaN(First)) First = Y;
+			}
+			return FMath::IsNaN(First) ? Yard : First;
+		}
+		bool Held(int32 C, double Feet, const TArray<FBox2D>& Shut) const
+		{
+			for (int32 K = WallStart[C]; K < WallStart[C + 1]; ++K) { const S47TownSites::FSite::FWall& W = Walls[WallList[K]]; if (Feet >= W.Lo && Feet <= W.Hi) return true; }
+			const double X = CellX(C), Z = CellZ(C);
+			for (const FBox2D& B : Shut) if (X > B.Min.X - R && X < B.Max.X + R && Z > B.Min.Y - R && Z < B.Max.Y + R) return true;
+			return false;
+		}
+		bool In(double X, double Z, double Pad = 0) const
+		{
+			for (const S47TownSites::FSite::FWall& B : Inside) if (X > B.MinX + Pad && X < B.MaxX - Pad && Z > B.MinZ + Pad && Z < B.MaxZ - Pad) return true;
+			return false;
+		}
+		// Everywhere the walker gets from a point with its feet there, the shut openings held at every height; true as soon as Stop says
+		// so (then Seen is only part of it). Leaks: the yard's level reached inside the building, under a floor.
+		bool Flood(const FVector2D& From, double Feet, const TArray<FBox2D>& Shut, TFunctionRef<bool(double X, double Z, double Feet)> Stop)
+		{
+			Seen.Init(false, NX * NZ * Levels); Leaks = 0;
+			struct FState { int32 C; double Feet; };
+			TArray<FState> Queue; Queue.Reserve(16384);
+			const int32 C0 = CellOf(From.X, From.Y);
+			Seen[C0 * Levels + Level(Feet)] = true; Queue.Add({ C0, Feet });
+			for (int32 Head = 0; Head < Queue.Num(); ++Head)
+			{
+				const FState St = Queue[Head];
+				const double X = CellX(St.C), Z = CellZ(St.C);
+				if (Stop(X, Z, St.Feet)) return true;
+				if (St.Feet <= Yard + .15 && In(X, Z, .3)) ++Leaks;
+				const int32 I = St.C % NX, J = St.C / NX;
+				for (int32 D = 0; D < 4; ++D)
+				{
+					const int32 NI = I + (D == 0 ? 1 : D == 1 ? -1 : 0), NJ = J + (D == 2 ? 1 : D == 3 ? -1 : 0);
+					if (NI < 0 || NJ < 0 || NI >= NX || NJ >= NZ) continue;
+					const int32 N = NJ * NX + NI;
+					if (Held(N, St.Feet, Shut)) continue;
+					const double F = FloorAt(N, St.Feet);
+					const int32 Bit = N * Levels + Level(F);
+					if (Seen[Bit]) continue;
+					Seen[Bit] = true; Queue.Add({ N, F });
+				}
+			}
+			return false;
+		}
+		// After a whole flood: whether it came within Tol metres of a point with its feet within HTol of Feet (Feet NaN: at any height).
+		bool Reached(double X, double Z, double Feet, double Tol = .35, double HTol = .15) const
+		{
+			const int32 Rc = FMath::CeilToInt(Tol / Cell), CI = FMath::RoundToInt((X - X0) / Cell), CJ = FMath::RoundToInt((Z - Z0) / Cell);
+			const int32 L0 = FMath::IsNaN(Feet) ? 0 : Level(Feet - HTol), L1 = FMath::IsNaN(Feet) ? Levels - 1 : Level(Feet + HTol);
+			for (int32 J = FMath::Max(0, CJ - Rc); J <= FMath::Min(NZ - 1, CJ + Rc); ++J)
+				for (int32 I = FMath::Max(0, CI - Rc); I <= FMath::Min(NX - 1, CI + Rc); ++I)
+					for (int32 L = L0; L <= L1; ++L) if (Seen[(J * NX + I) * Levels + L]) return true;
+			return false;
+		}
+	};
 }
 
 namespace S47TownSitesLocal { TSet<FString> ModelsUpSet; }
 const TSet<FString>& S47TownSites::ModelsUp() { return S47TownSitesLocal::ModelsUpSet; }
 
-const TArray<S47TownSites::FSite>& S47TownSites::Sites()
+namespace S47TownSitesLocal
+{
+	// This site alone. The hall, stairs and H7/H8 hides move together. Keep gravel,
+	// flagpole, marquee and its lettering in the original road frame.
+	bool FitGrange(S47TownSites::FSite& H, const S47TownSites::FSite& Lot, double PivotY, bool& bOriginal)
+	{
+		using namespace S47TownSites;
+		const FBox2D Top = ModelRect(H, { H.PadX0, H.PadX1, H.PadZ0, H.PadZ1 });
+		S47GroundEdits::FPad Pad;
+		Pad.R.X = Top.GetCenter().X; Pad.R.Z = Top.GetCenter().Y;
+		Pad.R.HalfX = Top.GetExtent().X; Pad.R.HalfZ = Top.GetExtent().Y;
+		Pad.Y = PivotY + H.ModelLift - .02; Pad.Bank = H.PadBank; // Seat, in SurfaceY metres
+		// Keep the original hall's legacy seating policy, including its imported height.
+		bOriginal = H.Yaw == 0. && FMath::Abs(H.X - Lot.X) <= 1.e-8 && FMath::Abs(H.Z - Lot.Z) <= 1.e-8
+			&& FMath::Abs(PivotY - 12.272881637573241) <= 1.e-8;
+		bool bMissing = false;
+		if (!S47GroundEdits::BakedSinglePad(H.Id, Pad, bMissing, !bOriginal))
+		{
+			if (!bMissing || !bOriginal) return false;
+			UE_LOG(LogS47TownSites, Display, TEXT("S47 Grange: original pose, no installed pad record, using legacy seating"));
+		}
+
+		// Conservative local envelope only. North of it are H08 and its junker
+		// (last edge z=2259.4); east is the highway. Never approve another lot.
+		const FBox2D Plot(FVector2D(-58., 2260.), FVector2D(-18., 2288.));
+		const FBox2D Bank = Top.ExpandBy(H.PadBank);
+		if (!Plot.IsInside(Bank.Min) || !Plot.IsInside(Bank.Max)) return false;
+		const auto Fixed = [&](double& X, double& Z)
+		{
+			const FVector2D V = ToRoad(Lot, X, Z) - FVector2D(H.X, H.Z);
+			const FVector2D L = Turn(V.X, V.Y, -H.Yaw);
+			X = L.X; Z = L.Y;
+		};
+		const FBox2D Building = ModelRect(H, H.ModelFoot);
+		TArray<FBox2D> Furniture;
+		for (FPart& P : H.Parts) if (P.bLot || P.bGround)
+		{
+			Fixed(P.X, P.Z); P.Yaw += Lot.Yaw - H.Yaw;
+			for (const FBox2D& B : Footprint(H, P))
+			{
+				if (B.Intersect(Building)) return false;
+				if (!P.bGround) Furniture.Add(B.ExpandBy(.27));
+			}
+		}
+		for (FWords& W : H.Words) if (W.bLot) { Fixed(W.X, W.Z); W.Facing += Lot.Yaw - H.Yaw; }
+		for (const FPart& P : H.Parts) if (P.bKeep && !P.bLot && !P.bGround)
+			for (const FBox2D& B : Footprint(H, P))
+			{
+				if (!Plot.IsInside(B.Min) || !Plot.IsInside(B.Max)) return false;
+				for (const FBox2D& F : Furniture) if (B.Intersect(F)) return false;
+			}
+		for (const FSite& Other : Sites()) if (Other.Id != H.Id)
+		{
+			if (!Other.Model.IsEmpty() && Bank.Intersect(ModelRect(Other, Other.ModelFoot))) return false;
+			for (const FPart& P : Other.Parts) if (P.bSolid)
+				for (const FBox2D& B : Footprint(Other, P)) if (Bank.Intersect(B)) return false;
+		}
+		return true;
+	}
+	// Start from all six sites only once. A rejected site stays absent, and
+	// changing a different owner must not reset an already placed building.
+	bool UpdatePlacement(TArray<S47TownSites::FSite>& Plan, const FString& Id, const S47TownSites::FSite* Site)
+	{
+		if (Site && Site->Id != Id) return false;
+		if (Plan.IsEmpty()) Plan = S47TownSites::Sites();
+		const int32 Index = Plan.IndexOfByPredicate([&](const auto& Row){ return Row.Id == Id; });
+		if (Index == INDEX_NONE) return false;
+		if (Site) Plan[Index] = *Site;
+		else Plan.RemoveAt(Index);
+		return true;
+	}
+
+}
+
+namespace S47TownSitesLocal
+{
+	// The admission check and both seating passes must use identical banks and floor levels.
+	void MakeSiteGround(const S47TownSites::FSite& Site, double Pivot,
+		TArray<S47GroundEdits::FPad>& Pads, TArray<S47GroundEdits::FCut>& Cuts)
+	{
+		using namespace S47TownSites;
+		const auto RectOf = [&](const FSite::FWall& R)
+		{
+			const FBox2D B = ModelRect(Site, R);
+			S47GroundEdits::FRect O;
+			O.X = B.GetCenter().X; O.Z = B.GetCenter().Y;
+			O.HalfX = B.GetExtent().X; O.HalfZ = B.GetExtent().Y;
+			return O;
+		};
+		// The apron stands two centimetres above the terrain, independent of comparison tolerance.
+		const auto Pad = [&](const FSite::FWall& Area, double Bank)
+		{
+			S47GroundEdits::FPad P; P.R = RectOf(Area);
+			P.Y = Pivot + Site.ModelLift - .02; P.Bank = Bank;
+			Pads.Add(P);
+		};
+		Pad({Site.PadX0, Site.PadX1, Site.PadZ0, Site.PadZ1}, Site.PadBank);
+		for (const auto& Yard : Site.Yards) Pad(Yard, 3.);
+		for (const auto& Hole : Site.GroundCuts)
+		{
+			S47GroundEdits::FCut K; K.R = RectOf(Hole);
+			K.Y = Pivot + Site.ModelFloorUp + Site.GroundCutY;
+			Cuts.Add(K);
+		}
+	}
+
+	bool SchoolShift(const FVector& Delta)
+	{
+		return !Delta.ContainsNaN() && FMath::Abs(Delta.X) <= 1.e-5 && Delta.Y >= -1.e-5 && Delta.Y <= 10.00001;
+	}
+}
+
+// Check before other systems read the plan, and again just before the site loop.
+// No partial claims. A school in a loaded Town is one owner with 30 fixed yard parts.
+void FS47TownLevel::PlaceSchool(bool bInvalid, const AS47Web* Web)
+{
+	using namespace S47TownSites;
+	using namespace S47TownSitesLocal;
+	if (!Layer.Get()) return;
+	const FString Id = TEXT("school");
+	const FSite* Base = Find(Id);
+	if (!Base || Base->Model.IsEmpty()) return;
+	const auto Reject = [&](const TCHAR* Why)
+	{
+		UpdatePlacement(PlacedSites, Id, nullptr);
+		UE_LOG(LogS47TownSites, Error, TEXT("S47 school: %s, no runtime copy or plan"), Why);
+	};
+	if (Web && !Find(Id, Web)) return; // rejected at load
+	const auto Part = [&](FName Key, const FString& Path) -> UStaticMeshComponent*
+	{
+		auto* C = Parts.FindRef(Key).Get();
+		auto* A = C ? C->GetOwner() : nullptr;
+		if (!SingleHallKey(A, Key) || A->GetLevel() != Layer.Get() || A->GetRootComponent() != C
+			|| !C->IsRegistered() || C->GetAttachParent() || !IsValid(C->GetStaticMesh())
+			|| C->GetStaticMesh()->GetPathName() != Path || C->GetComponentTransform().ContainsNaN()
+			|| C->BodyInstance.GetCollisionEnabled(false) != ECollisionEnabled::QueryOnly
+			|| C->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Block
+			|| C->GetCollisionResponseToChannel(ECC_GameTraceChannel1) != ECR_Block) return nullptr;
+		return C;
+	};
+	const FName Key = RemodelKey(Id, TEXT("Model"));
+	auto* C = Part(Key, Base->Model);
+	if (bInvalid || !C || !C->GetComponentScale().Equals(FVector::OneVector, 1.e-6)
+		|| !C->GetComponentQuat().Equals(FRotator(0, Base->Yaw + Base->ModelYaw, 0).Quaternion(), 1.e-7))
+	{ Reject(TEXT("invalid or duplicate school owner")); return; }
+	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
+	const FVector2D Model = ToRoad(*Base, Base->ModelX, Base->ModelZ);
+	const FVector Location = C->GetComponentLocation();
+	const FVector Delta = Location - S47Three::ToUE(FVector(Road.X + Model.X, Road.Y, Road.Z + Model.Y));
+	if (!SchoolShift(Delta)) { Reject(TEXT("unsupported translation")); return; }
+	const double Pivot = S47Three::ToThree(Location).Y - Road.Y;
+	FSite S = *Base;
+	S.Z += Delta.Y * .01;
+	const bool Moved = FMath::Abs(Delta.Y) > 1.e-5;
+	if (Web && (FMath::Abs(Find(Id, Web)->Z - S.Z) > 1.e-7
+		|| (Moved && (!S47FreeformTerrain::IsOn(Web) || !S47Relief::Active()))))
+	{ Reject(TEXT("changed pose or inactive relief")); return; }
+
+	TArray<S47GroundEdits::FPad> Pads; TArray<S47GroundEdits::FCut> Cuts;
+	MakeSiteGround(S, Pivot, Pads, Cuts);
+	bool Missing = false;
+	if (Pads.Num() != 2 || Cuts.Num() != 1 || (!S47GroundEdits::BakedLayout(Id, Pads, Cuts, Missing, true)
+		&& !(Missing && !Moved && FMath::Abs(Pivot - 7.929466903686524) <= 1.e-7)))
+	{ Reject(TEXT("mismatched terrain or basement")); return; }
+
+	int32 Fixed = 0;
+	for (int32 I = 0; I < S.Parts.Num(); ++I)
+	{
+		const auto& P = S.Parts[I];
+		const TCHAR* Group = SchoolYardGroup(P, I);
+		if (!Group) continue;
+		const FName Role = RemodelKey(Id, FString::Printf(TEXT("Yard_%s_%03d"), Group, I));
+		auto* Yard = Part(Role, P.bRound ? CylPath : CubePath);
+		const FVector2D At = ToRoad(S, P.X, P.Z);
+		if (!Yard || Yard->Mobility != EComponentMobility::Movable
+			|| FVector::Dist2D(Yard->GetComponentLocation(), S47Three::ToUE(FVector(Road.X + At.X, 0., Road.Z + At.Y))) > 1.e-4
+			|| !Yard->GetComponentQuat().Equals(FRotator(P.Pitch, S.Yaw + P.Yaw, 0).Quaternion(), 1.e-7)
+			|| FVector::Dist2D(Yard->GetComponentScale(), FVector(P.W, P.D, 1.)) > 1.e-6
+			|| Yard->GetComponentScale().Z <= 0.)
+		{ Reject(*Role.ToString()); return; }
+		++Fixed;
+	}
+	if (Fixed != 30) { Reject(TEXT("incomplete fixed yard")); return; }
+	if (!Web && Moved && !UpdatePlacement(PlacedSites, Id, &S)) { Reject(TEXT("missing site")); return; }
+	if (Web)
+	{
+		UE_LOG(LogS47TownSites, Display, TEXT("S47 school placement dy_cm=%.6f parts=%d floor=%.6f"), Delta.Y, Fixed, Pivot + S.ModelFloorUp);
+	}
+}
+
+// The Grange has a single authored root with a separable roadside lot.
+// Preserve the source plan. Its local origin is offset from the imported mesh pivot.
+void FS47TownLevel::PlaceGrange(bool bInvalid)
+{
+ using namespace S47TownSites;
+ const FString Id = TEXT("grange");
+ const FSite* Base = Find(Id);
+ if (!Base || Base->Model.IsEmpty()) return; // GrangeV2 off or optional pack absent
+ bGrange = true;
+ const FName Key = RemodelKey(Id, TEXT("Model"));
+ auto* C = Parts.FindRef(Key).Get();
+ auto* Owner = C ? C->GetOwner() : nullptr;
+ const auto Reject = [&]()
+ {
+  bGrangeMoved = false;
+  S47TownSitesLocal::UpdatePlacement(PlacedSites, Id, nullptr);
+  UE_LOG(LogS47TownSites, Error, TEXT("S47 Grange: incompatible map placement, no runtime copy or plan"));
+ };
+ if (bInvalid || !SingleHallKey(Owner, Key) || Owner->GetLevel() != Layer.Get()
+     || Owner->GetRootComponent() != C || !C->IsRegistered()
+     || !C->GetStaticMesh() || C->GetStaticMesh()->GetPathName() != Base->Model
+     || C->GetComponentTransform().ContainsNaN() || !C->GetComponentScale().Equals(FVector::OneVector, 1.e-6))
+ { Reject(); return; }
+ // The walker's rectangles and floor slopes are axis-aligned. Never approximate a diagonal.
+ const double Yaw = 90. * FMath::RoundToInt((C->GetComponentRotation().Yaw - Base->ModelYaw) / 90.);
+ if (!C->GetComponentQuat().Equals(FRotator(0, Yaw + Base->ModelYaw, 0).Quaternion(), 1.e-7))
+ { Reject(); return; }
+ HallFrame = C->GetComponentTransform();
+ const FVector P = S47Three::ToThree(C->GetComponentLocation()) - S47Legs::ORIGINS(TEXT("road"));
+ const FVector2D Origin = FVector2D(P.X, P.Z) - S47TownSitesLocal::Turn(Base->ModelX, Base->ModelZ, Yaw);
+ // A height-only edit must also agree with the installed ground.
+ if (FMath::Abs(Yaw) != 180. && Yaw != 0.) { Reject(); return; }
+ FSite H = *Base;
+ H.X = Origin.X; H.Z = Origin.Y; H.Yaw = Yaw;
+ bool bOriginal = false;
+ if (!S47TownSitesLocal::FitGrange(H, *Base, P.Y, bOriginal)) { Reject(); return; }
+ if (bOriginal) return;
+ if (!S47TownSitesLocal::UpdatePlacement(PlacedSites, Id, &H)) { Reject(); return; }
+ bGrangeMoved = true;
+ UE_LOG(LogS47TownSites, Display, TEXT("S47 Grange editor plan origin=%.6f,%.6f yaw=%.0f pivot=%s"), H.X,H.Z,H.Yaw,*P.ToString());
+}
+
+UStaticMeshComponent* FS47TownLevel::ClaimGrange(const AS47Web* Web)
+{
+ if (!bGrange) return nullptr;
+ const FString Id = TEXT("grange");
+ const auto* G = PlacedSites.IsEmpty() ? S47TownSites::Find(Id)
+     : PlacedSites.FindByPredicate([&](const auto& Row){ return Row.Id == Id; });
+ if (!G) return nullptr; // already rejected during Load
+ // Load runs before Reconcile. Only the original pose may use the legacy flat ground.
+ if (bGrangeMoved && (!S47FreeformTerrain::IsOn(Web) || !S47Relief::Active()))
+ {
+  PlaceGrange(true);
+  return nullptr;
+ }
+ const FName Key = RemodelKey(Id, TEXT("Model"));
+ auto* C = Parts.FindRef(Key).Get();
+ auto* Owner = C ? C->GetOwner() : nullptr;
+ if (SingleHallKey(Owner, Key) && Owner->GetLevel() == Layer.Get() && Owner->GetRootComponent() == C
+     && C->IsRegistered() && IsValid(C->GetStaticMesh()) && C->GetStaticMesh()->GetPathName() == G->Model
+     && !C->GetComponentTransform().ContainsNaN() && C->GetComponentTransform().Equals(HallFrame, 1.e-7))
+ {
+  const FVector Road = S47Legs::ORIGINS(TEXT("road"));
+  const FVector2D At = S47TownSites::ToRoad(*G, G->ModelX, G->ModelZ);
+  const FTransform Plan(FRotator(0, G->Yaw + G->ModelYaw, 0), S47Three::ToUE(FVector(Road.X + At.X, 0, Road.Z + At.Y)));
+  if (auto* Hall = Claim(Key, &Plan)) return Hall;
+ }
+ // Revalidate before the site loop. Never abort the other five sites on a stale hall.
+ PlaceGrange(true);
+ return nullptr;
+}
+
+const TArray<S47TownSites::FSite>& S47TownSites::Sites(const AS47Web* Web)
 {
 	using namespace S47TownSitesLocal;
 	static const TArray<FSite> All = []
@@ -469,12 +1550,13 @@ const TArray<S47TownSites::FSite>& S47TownSites::Sites()
 		}
 		return Out;
 	}();
-	return All;
+	if (Web && Web->TownLevel && !Web->TownLevel->SitePlan().IsEmpty()) return Web->TownLevel->SitePlan();
+ return All;
 }
 
-const S47TownSites::FSite* S47TownSites::Find(const FString& Id)
+const S47TownSites::FSite* S47TownSites::Find(const FString& Id, const AS47Web* Web)
 {
-	return Sites().FindByPredicate([&](const FSite& S) { return S.Id == Id; });
+ return Sites(Web).FindByPredicate([&](const FSite& S) { return S.Id == Id; });
 }
 
 FVector2D S47TownSites::ToRoad(const FSite& S, double LocalX, double LocalZ)
@@ -482,15 +1564,23 @@ FVector2D S47TownSites::ToRoad(const FSite& S, double LocalX, double LocalZ)
 	return FVector2D(S.X, S.Z) + S47TownSitesLocal::Turn(LocalX, LocalZ, S.Yaw);
 }
 
+double S47TownSites::FootprintStrip(const FSite& S, const FPart& P)
+{
+	return S47TownSitesLocal::PartStripWidth(S.Yaw, P.Yaw);
+}
+
 TArray<FBox2D> S47TownSites::Footprint(const FSite& S, const FPart& P)
 {
 	using namespace S47TownSitesLocal;
 	TArray<FVector2D> C;
 	for (const FVector2D& K : { FVector2D(-1, -1), FVector2D(1, -1), FVector2D(1, 1), FVector2D(-1, 1) })
-		C.Add(ToRoad(S, P.X + K.X * P.W * .5, P.Z + K.Y * P.D * .5));
+	{
+		const FVector2D Q = PartPoint(P, K.X, K.Y);
+		C.Add(ToRoad(S, Q.X, Q.Y));
+	}
 	FBox2D All(ForceInit);
 	for (const FVector2D& V : C) All += V;
-	if (Square(S.Yaw)) return { All };
+	if (Square(S.Yaw + P.Yaw)) return { All };
 	// Strips across x: in each, the z the turned rectangle reaches (at the strip's two edges, and at any corner inside it).
 	TArray<FBox2D> Out;
 	const auto ZAt = [&C](double X, double& Lo, double& Hi)
@@ -503,9 +1593,10 @@ TArray<FBox2D> S47TownSites::Footprint(const FSite& S, const FPart& P)
 			Lo = FMath::Min(Lo, Z); Hi = FMath::Max(Hi, Z);
 		}
 	};
-	for (double X0 = All.Min.X; X0 < All.Max.X - 1e-6; X0 += StripM)
+	const double Step = PartStripWidth(S.Yaw, P.Yaw);
+	for (double X0 = All.Min.X; X0 < All.Max.X - 1e-6; X0 += Step)
 	{
-		const double X1 = FMath::Min(All.Max.X, X0 + StripM);
+		const double X1 = FMath::Min(All.Max.X, X0 + Step);
 		double Lo = TNumericLimits<double>::Max(), Hi = -TNumericLimits<double>::Max();
 		ZAt(X0, Lo, Hi); ZAt(X1, Lo, Hi);
 		for (const FVector2D& V : C) if (V.X >= X0 && V.X <= X1) { Lo = FMath::Min(Lo, V.Y); Hi = FMath::Max(Hi, V.Y); }
@@ -549,25 +1640,27 @@ FBox2D S47TownSites::ModelRect(const FSite& S, const FSite::FWall& R)
 	return Out;
 }
 
-bool S47TownSites::WalkOver(double MinX, double MaxX, double MinZ, double MaxZ)
+bool S47TownSites::WalkOver(double MinX, double MaxX, double MinZ, double MaxZ, const AS47Web* Web)
 {
-	static const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("S47SchoolWalkOld")); // (the walk test's proof: d60 as it was)
-	if (bOld) return false;
 	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
 	const auto Same = [&](const FBox2D& B) { return FMath::Abs(Road.X + B.Min.X - MinX) < .01 && FMath::Abs(Road.X + B.Max.X - MaxX) < .01 && FMath::Abs(Road.Z + B.Min.Y - MinZ) < .01 && FMath::Abs(Road.Z + B.Max.Y - MaxZ) < .01; };
-	for (const FSite& S : Sites())
+	for (const FSite& S : Sites(Web))
 	{
 		if (!ModelsUp().Contains(S.Id)) continue;
 		if (Same(ModelRect(S, S.ModelFoot))) return true;
 		for (const FSite::FWall& Y : S.Yards) if (Same(ModelRect(S, Y))) return true;
+		for (const FSite::FWall& T : S.TruckFoot) if (Same(ModelRect(S, T))) return true; // (TRUCK-FOOT: the hall's walls hold the walker)
 	}
 	return false;
 }
 
-TArray<FBox2D> S47TownSites::SolidFootprints()
+namespace S47TownSitesLocal { std::atomic<bool> GPlantsStale{ false }; }
+void S47TownSites::PlantsStale() { S47TownSitesLocal::GPlantsStale = true; }
+
+TArray<FBox2D> S47TownSites::SolidFootprints(const AS47Web* Web)
 {
 	TArray<FBox2D> Out;
-	for (const FSite& S : Sites())
+	for (const FSite& S : Sites(Web))
 	{
 		const bool bModel = ModelsUp().Contains(S.Id);
 		for (const FPart& P : S.Parts) if (P.bSolid && (!bModel || P.bKeep)) Out.Append(Footprint(S, P));
@@ -576,10 +1669,194 @@ TArray<FBox2D> S47TownSites::SolidFootprints()
 	return Out;
 }
 
-TArray<FS47EventPlace> S47TownSites::EventPlaces()
+namespace S47TownSitesLocal
+{
+	// BLOCKERS-20261109: baked rock outlines (Config/Walk/rock_strips.json) and hull-strip slicing for large shell rocks
+	// (such as the Breather's ClusterRocks) so walk/drive boxes hug the turned rock foot instead of sticking past its hull.
+	struct FBakedRockBand { double Z = 0; TArray<FVector2D> Hull; };
+	struct FBakedRockFoot { FBox Bounds = FBox(ForceInit); TArray<FBakedRockBand> Bands; };
+	const TMap<FString, FBakedRockFoot>& BakedRockFeet()
+	{
+		static const TMap<FString, FBakedRockFoot> Data = []
+		{
+			TMap<FString, FBakedRockFoot> Out;
+			FString Text;
+			TSharedPtr<FJsonObject> Root;
+			const TSharedPtr<FJsonObject>* Meshes = nullptr;
+			const FString Path = FPaths::ProjectConfigDir() / TEXT("Walk/rock_strips.json");
+			if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid() || !Root->TryGetObjectField(TEXT("meshes"), Meshes))
+				return Out;
+			for (const auto& Pair : (*Meshes)->Values)
+			{
+				const TSharedPtr<FJsonObject>* M = nullptr;
+				if (!Pair.Value.IsValid() || !Pair.Value->TryGetObject(M)) continue;
+				const TArray<TSharedPtr<FJsonValue>>* Lo = nullptr, *Hi = nullptr, *Bands = nullptr;
+				if (!(*M)->TryGetArrayField(TEXT("bounds_min"), Lo) || !(*M)->TryGetArrayField(TEXT("bounds_max"), Hi) || Lo->Num() != 3 || Hi->Num() != 3 || !(*M)->TryGetArrayField(TEXT("bands"), Bands)) continue;
+				FBakedRockFoot F;
+				F.Bounds = FBox(FVector((*Lo)[0]->AsNumber(), (*Lo)[1]->AsNumber(), (*Lo)[2]->AsNumber()), FVector((*Hi)[0]->AsNumber(), (*Hi)[1]->AsNumber(), (*Hi)[2]->AsNumber()));
+				for (const TSharedPtr<FJsonValue>& V : *Bands)
+				{
+					const TSharedPtr<FJsonObject>* B = nullptr;
+					const TArray<TSharedPtr<FJsonValue>>* H = nullptr;
+					double Z = 0;
+					if (!V.IsValid() || !V->TryGetObject(B) || !(*B)->TryGetNumberField(TEXT("z"), Z) || !(*B)->TryGetArrayField(TEXT("hull"), H) || H->Num() < 6 || H->Num() % 2) continue;
+					FBakedRockBand Band;
+					Band.Z = Z;
+					for (int32 I = 0; I + 1 < H->Num(); I += 2) Band.Hull.Add(FVector2D((*H)[I]->AsNumber(), (*H)[I + 1]->AsNumber()));
+					F.Bands.Add(MoveTemp(Band));
+				}
+				F.Bands.Sort([](const FBakedRockBand& A, const FBakedRockBand& B) { return A.Z < B.Z; });
+				if (!F.Bands.IsEmpty()) Out.Add(FString(Pair.Key.ToView()), MoveTemp(F));
+			}
+			return Out;
+		}();
+		return Data;
+	}
+
+	bool SliceRockFoot(const TArray<FVector2D>& Ground, const FBox& Foot, double InsetCm, TArray<FBox2D>& Out, double StripCm = 60.0)
+	{
+		if (Ground.Num() < 3 || !Foot.IsValid) return false;
+		TArray<FVector2D> P = Ground;
+		P.Sort([](const FVector2D& A, const FVector2D& B) { return A.X < B.X || (A.X == B.X && A.Y < B.Y); });
+		const auto Turn = [](const FVector2D& O, const FVector2D& A, const FVector2D& B) { return (A.X - O.X) * (B.Y - O.Y) - (A.Y - O.Y) * (B.X - O.X); };
+		TArray<FVector2D> Hull;
+		Hull.SetNum(2 * P.Num());
+		int32 K = 0;
+		for (int32 I = 0; I < P.Num(); ++I) { while (K >= 2 && Turn(Hull[K - 2], Hull[K - 1], P[I]) <= 0) --K; Hull[K++] = P[I]; }
+		for (int32 I = P.Num() - 2, Lower = K + 1; I >= 0; --I) { while (K >= Lower && Turn(Hull[K - 2], Hull[K - 1], P[I]) <= 0) --K; Hull[K++] = P[I]; }
+		Hull.SetNum(FMath::Max(K - 1, 0));
+		if (Hull.Num() < 3) return false;
+		const FVector Size = Foot.GetSize();
+		const int32 Along = Size.X >= Size.Y ? 0 : 1, Across = 1 - Along;
+		const double A0 = Foot.Min[Along], A1 = Foot.Max[Along];
+		const int32 N = FMath::Max(1, FMath::CeilToInt((A1 - A0) / StripCm));
+		const int32 StartCount = Out.Num();
+		for (int32 S = 0; S < N; ++S)
+		{
+			const double S0 = A0 + (A1 - A0) * S / N, S1 = A0 + (A1 - A0) * (S + 1) / N, Mid = (S0 + S1) * .5;
+			double C0 = 1e18, C1 = -1e18;
+			for (int32 I = 0; I < Hull.Num(); ++I)
+			{
+				const FVector2D& Pa = Hull[I], &Pb = Hull[(I + 1) % Hull.Num()];
+				const double Ha = Pa[Along] - Mid, Hb = Pb[Along] - Mid;
+				if (Ha * Hb > 0 || Ha == Hb) continue;
+				const double C = Pa[Across] + (Pb[Across] - Pa[Across]) * (Ha / (Ha - Hb));
+				C0 = FMath::Min(C0, C);
+				C1 = FMath::Max(C1, C);
+			}
+			C0 += InsetCm;
+			C1 -= InsetCm;
+			if (C1 - C0 < 10.0) continue;
+			FVector2D Lo(0, 0), Hi(0, 0);
+			Lo[Along] = S == 0 ? S0 + InsetCm : S0;
+			Hi[Along] = S == N - 1 ? S1 - InsetCm : S1;
+			Lo[Across] = C0;
+			Hi[Across] = C1;
+			if (Hi.X > Lo.X && Hi.Y > Lo.Y) Out.Add(FBox2D(Lo / 100.0, Hi / 100.0)); // UE cm -> world metres (X, Z)
+		}
+		return Out.Num() > StartCount;
+	}
+
+	bool ShellRockStrips(const UStaticMeshComponent* C, TArray<FBox2D>& Out)
+	{
+		UStaticMesh* Mesh = C ? C->GetStaticMesh() : nullptr;
+		if (!Mesh) return false;
+		const FBakedRockFoot* Baked = BakedRockFeet().Find(Mesh->GetName());
+		if (!Baked) return false; // only rock meshes listed in Config/Walk/rock_strips.json
+		const FTransform T = C->GetComponentTransform();
+		const FBox Local = Mesh->GetBoundingBox();
+		const FBox B = Local.TransformBy(T);
+		const double Low = B.Min.Z + 150.0;
+		FBox Foot(ForceInit);
+		TArray<FVector2D> Ground;
+		bool bExact = false;
+		const TArray<FVector3f>& V = S47SaroClip::Vertices(Mesh, bExact);
+		if (bExact)
+		{
+			for (const FVector3f& Corner : V)
+			{
+				const FVector At = T.TransformPosition(FVector(Corner));
+				if (At.Z <= Low) { Foot += At; Ground.Add(FVector2D(At.X, At.Y)); }
+			}
+		}
+		else if (Local.Min.Equals(Baked->Bounds.Min, 2.0) && Local.Max.Equals(Baked->Bounds.Max, 2.0))
+		{
+			const double Scale = FMath::Max(T.GetMaximumAxisScale(), 1e-3), Under = Local.Min.Z + 150.0 / Scale;
+			const FBakedRockBand* Band = &Baked->Bands[0];
+			for (const FBakedRockBand& Each : Baked->Bands) if (Each.Z <= Under + .01) Band = &Each;
+			for (const FVector2D& P : Band->Hull)
+			{
+				const FVector At = T.TransformPosition(FVector(P.X, P.Y, Band->Z));
+				Foot += At;
+				Ground.Add(FVector2D(At.X, At.Y));
+			}
+		}
+		if (!Foot.IsValid) return false;
+		// 5 cm inset keeps strip edges inside the drawn mesh while holding Breather gaps (< 0.54 m walker width) closed.
+		return SliceRockFoot(Ground, Foot, 5.0, Out, 60.0);
+	}
+
+	bool PartActiveInCollision(const S47TownSites::FSite& S, const S47TownSites::FPart& P, bool bModel, const TSet<FString>& DressedGroups)
+	{
+		return P.bSolid && (!bModel || P.bKeep) && (P.Group.IsEmpty() || !DressedGroups.Contains(S.Id + TEXT(":") + P.Group));
+	}
+
+	void AppendModelDriveRects(const S47TownSites::FSite& S, bool bTruckFoot, TArray<FBox2D>& Out)
+	{
+		if (!bTruckFoot || S.TruckFoot.IsEmpty()) Out.Add(S47TownSites::ModelRect(S, S.ModelFoot));
+		else for (const S47TownSites::FSite::FWall& T : S.TruckFoot) Out.Add(S47TownSites::ModelRect(S, T));
+		if (!bTruckFoot) for (const S47TownSites::FSite::FWall& Y : S.Yards) Out.Add(S47TownSites::ModelRect(S, Y));
+	}
+
+	// Bounds of a colliding Cosmos dress piece, 5 cm inset (Unreal x is three x, Unreal y is three z).
+	bool DressBox(UPrimitiveComponent* DC, FBox2D& Out)
+	{
+		if (!DC || !DC->IsRegistered() || DC->bHiddenInGame) return false;
+		if (const UStaticMeshComponent* SMC = Cast<UStaticMeshComponent>(DC); SMC && !SMC->GetStaticMesh()) return false;
+		DC->UpdateBounds();
+		const FBox Bd = DC->Bounds.GetBox();
+		const double MinX = Bd.Min.X / 100.0 + .05, MaxX = Bd.Max.X / 100.0 - .05;
+		const double MinZ = Bd.Min.Y / 100.0 + .05, MaxZ = Bd.Max.Y / 100.0 - .05;
+		if (MaxX <= MinX || MaxZ <= MinZ) return false;
+		Out = FBox2D(FVector2D(MinX, MinZ), FVector2D(MaxX, MaxZ));
+		return true;
+	}
+}
+
+TArray<FBox2D> S47TownSites::WalkFootprints(const TSet<FString>* DressedGroups)
+{
+	const TSet<FString> Empty;
+	const TSet<FString>& Dressed = DressedGroups ? *DressedGroups : Empty;
+	TArray<FBox2D> Out;
+	for (const FSite& S : Sites())
+	{
+		const bool bModel = ModelsUp().Contains(S.Id);
+		if (bModel) for (const FSite::FWall& Wl : S.Walls) Out.Add(ModelRect(S, Wl));
+		for (const FPart& P : S.Parts) if (S47TownSitesLocal::PartActiveInCollision(S, P, bModel, Dressed)) Out.Append(Footprint(S, P));
+	}
+	return Out;
+}
+
+TArray<FBox2D> S47TownSites::DriveFootprints(const TSet<FString>* DressedGroups)
+{
+	const bool bTruckFoot = true;
+	const TSet<FString> Empty;
+	const TSet<FString>& Dressed = DressedGroups ? *DressedGroups : Empty;
+	TArray<FBox2D> Out;
+	for (const FSite& S : Sites())
+	{
+		const bool bModel = ModelsUp().Contains(S.Id);
+		for (const FPart& P : S.Parts) if (S47TownSitesLocal::PartActiveInCollision(S, P, bModel, Dressed)) Out.Append(Footprint(S, P));
+		if (!bModel) continue;
+		S47TownSitesLocal::AppendModelDriveRects(S, bTruckFoot, Out);
+	}
+	return Out;
+}
+
+TArray<FS47EventPlace> S47TownSites::EventPlaces(const AS47Web* Web)
 {
 	TArray<FS47EventPlace> Out;
-	for (const FSite& S : Sites())
+	for (const FSite& S : Sites(Web))
 	{
 		if (S.bLandmark) continue;
 		FS47EventPlace P; P.Id = S.Id; P.Title = S.Title; P.Region = S.Id == TEXT("baca") ? TEXT("land") : TEXT("caliche");
@@ -590,20 +1867,113 @@ TArray<FS47EventPlace> S47TownSites::EventPlaces()
 	return Out;
 }
 
+
+TArray<FS47SchoolWalk::FStep> S47TownSitesLocal::BuildSchoolWalkSteps(bool bAltRoute)
+{
+	constexpr double G = 0, Y = -.6, B = -3.4, L = -1.7;
+	if (bAltRoute)
+	{
+		return {
+			{ TEXT("class 1 by D3"), 300, 1400, G }, { TEXT("class 3 through D3"), 300, 1750, G },
+			{ TEXT("class 3 by E2"), 150, 2100, G }, { TEXT("out E2 on its landing"), -90, 2100, G },
+			{ TEXT("the yard west of E2"), -320, 2100, Y }, { TEXT("the yard's north-west corner"), -300, 2600, Y },
+			{ TEXT("the yard behind the school"), 2900, 2690, Y }, { TEXT("down S2 to the areaway"), 2900, 2100, B },
+			{ TEXT("the archive through E4"), 2600, 2100, B }, { TEXT("the archive by D6"), 2400, 1700, B },
+			{ TEXT("the workshop through D6"), 2400, 1450, B }, { TEXT("the workshop by K11"), 1800, 1400, B },
+			{ TEXT("the basement corridor through K11"), 1400, 1400, B }, { TEXT("the basement corridor at K12"), 1400, 1700, B },
+			{ TEXT("the archive through K12"), 1800, 1700, B }, { TEXT("the archive by E4"), 2600, 2100, B },
+			{ TEXT("out E4 in the areaway"), 2900, 2100, B }, { TEXT("up S2 to the yard"), 2900, 2690, Y },
+			{ TEXT("east of the areaway's wall"), 3060, 2690, Y, false, .9 }, { TEXT("along the areaway's wall"), 3060, 1820, Y, false, .9 },
+			{ TEXT("the foot of E3's steps"), 2880, 1820, Y }, { TEXT("E3's deck"), 2880, 2090, G },
+			{ TEXT("class 4 through E3"), 2600, 2100, G }, { TEXT("class 4 by D4"), 2400, 1700, G },
+			{ TEXT("class 2 through D4"), 2400, 1450, G }, { TEXT("class 2 by K7"), 1800, 1100, G },
+			{ TEXT("class 2 back to D4"), 2400, 1450, G }, { TEXT("class 4 back through D4"), 2400, 1700, G },
+			{ TEXT("class 4 back by E3"), 2600, 2100, G }, { TEXT("out E3 on its deck"), 2880, 2090, G },
+			{ TEXT("the yard by E3's steps"), 2880, 1820, Y },
+		};
+	}
+	TArray<FS47SchoolWalk::FStep> Steps = {
+		{ TEXT("the yard before the front steps"), 1560, -450, Y }, { TEXT("E1's landing"), 1400, -150, G }, { TEXT("in through E1"), 1400, 120, G },
+		{ TEXT("the corridor at K3"), 1400, 1100, G }, { TEXT("class 1 through K3"), 1000, 1100, G }, { TEXT("class 1 by D3"), 300, 1400, G },
+		{ TEXT("class 3 through D3"), 300, 1750, G }, { TEXT("class 3 by K4"), 1000, 1700, G }, { TEXT("the corridor through K4"), 1400, 1700, G },
+		{ TEXT("S1's top landing through S1a"), 1400, 1890, G },
+		{ TEXT("held by the rail over the well"), 1500, 2080, G, true },
+		{ TEXT("the landing's west half"), 1285, 1890, G }, { TEXT("down the upper flight to the mid landing"), 1285, 2300, L },
+		{ TEXT("the mid landing's east half"), 1500, 2300, L }, { TEXT("down the lower flight"), 1500, 1900, B },
+		{ TEXT("under the top landing's west half"), 1285, 1890, B }, { TEXT("held by the wall under the upper flight"), 1285, 2100, B, true },
+		{ TEXT("before S1b"), 1400, 1890, B }, { TEXT("the basement corridor through S1b"), 1400, 1700, B }, { TEXT("the basement corridor at K9"), 1400, 1400, B },
+		{ TEXT("held by the basement's south wall"), 1400, 1000, B, true },
+		{ TEXT("back at K9"), 1400, 1400, B }, { TEXT("the storage through K9"), 1000, 1400, B }, { TEXT("the storage by D5"), 300, 1450, B },
+		{ TEXT("the boiler room through D5"), 300, 1750, B }, { TEXT("the boiler room by K10"), 1000, 1700, B }, { TEXT("the basement corridor through K10"), 1400, 1700, B },
+		{ TEXT("under the landing through S1b"), 1400, 1890, B }, { TEXT("the lower flight's foot"), 1500, 1900, B }, { TEXT("up the lower flight"), 1500, 2300, L },
+		{ TEXT("the mid landing's west half"), 1285, 2300, L }, { TEXT("up the upper flight"), 1285, 1890, G }, { TEXT("S1a from the landing"), 1400, 1890, G },
+		{ TEXT("the corridor again"), 1400, 1700, G }, { TEXT("class 3 through K4"), 1000, 1700, G }, { TEXT("class 3 by E2"), 150, 2100, G },
+		{ TEXT("out E2 on its landing"), -90, 2100, G }, { TEXT("the yard west of E2"), -320, 2100, Y },
+		{ TEXT("held by the rail of a light well"), -40, 1800, Y, true },
+		{ TEXT("the yard's north-west corner"), -300, 2600, Y }, { TEXT("the yard behind the school"), 2900, 2690, Y },
+		{ TEXT("down S2 to the areaway"), 2900, 2100, B }, { TEXT("the archive through E4"), 2600, 2100, B }, { TEXT("the archive by D6"), 2400, 1700, B },
+		{ TEXT("the workshop through D6"), 2400, 1450, B }, { TEXT("the workshop by K11"), 1800, 1400, B }, { TEXT("the basement corridor through K11"), 1400, 1400, B },
+		{ TEXT("the archive through K12"), 1800, 1700, B, false }, { TEXT("the archive by E4"), 2600, 2100, B }, { TEXT("out E4 in the areaway"), 2900, 2100, B },
+		{ TEXT("up S2 to the yard"), 2900, 2690, Y }, { TEXT("east of the areaway's wall"), 3060, 2690, Y, false, .9 }, { TEXT("along the areaway's wall"), 3060, 1820, Y, false, .9 },
+		{ TEXT("the foot of E3's steps"), 2880, 1820, Y }, { TEXT("E3's deck"), 2880, 2090, G },
+		{ TEXT("held by the deck's rail"), 3100, 2090, G, true },
+		{ TEXT("class 4 through E3"), 2600, 2100, G }, { TEXT("class 4 by D4"), 2400, 1700, G }, { TEXT("class 2 through D4"), 2400, 1450, G },
+		{ TEXT("class 2 by K7"), 1800, 1100, G }, { TEXT("the corridor through K7"), 1400, 1100, G }, { TEXT("the front door from inside"), 1400, 120, G },
+		{ TEXT("out E1"), 1400, -150, G }, { TEXT("the yard again"), 1560, -450, Y },
+	};
+	// (K10 and K12 are at py 1700; K12's row goes from K11's corridor point up the corridor first)
+	Steps.Insert(FS47SchoolWalk::FStep{ TEXT("the basement corridor at K12"), 1400, 1700, B }, Steps.IndexOfByPredicate([](const FS47SchoolWalk::FStep& St) { return FCString::Strcmp(St.Name, TEXT("the archive through K12")) == 0; }));
+	return Steps;
+}
+
 bool S47TownSites::SelfTest(TArray<FString>& Lines)
 {
 	using namespace S47TownSitesLocal;
 	bool bAll = true;
 	const auto Check = [&](bool bOk, const FString& What) { bAll &= bOk; Lines.Add(FString(bOk ? TEXT("PASS ") : TEXT("FAIL ")) + TEXT("temp sites: ") + What); };
+	if (const FSite* School = Find(TEXT("school")))
+	{
+		if (const FSite* Hall = Find(TEXT("grange")))
+		{
+			TArray<FSite> Plan;
+			FSite A = *School, B = *Hall;
+			Check(SchoolShift(FVector::ZeroVector) && SchoolShift(FVector(0.,10.,0.))
+				&& !SchoolShift(FVector(.01,10.,0.)) && !SchoolShift(FVector(0.,10.1,0.))
+				&& !SchoolShift(FVector(0.,-.01,0.)), TEXT("school translation stays inside the validated yard"));
+			const auto Layout = [&](const FSite& Site)
+			{
+				TArray<S47GroundEdits::FPad> Pads; TArray<S47GroundEdits::FCut> Cuts;
+				MakeSiteGround(Site, 7.929466903686524, Pads, Cuts);
+				return Pads.Num() == 2 && Cuts.Num() == 1 && FMath::Abs(Pads[0].R.Z - Site.Z + 1.) < 1.e-6
+					&& FMath::Abs(Pads[1].R.Z - Site.Z - 23.) < 1.e-6 && FMath::Abs(Cuts[0].R.Z - Site.Z - .5) < 1.e-6
+					&& FMath::Abs(Cuts[0].Y - 8.129466903686524) < 1.e-6;
+			};
+			A.Z += .1; B.X += .1;
+			Check(Layout(*School) && Layout(A), TEXT("both school pads and the basement move with the owner"));
+			const auto SchoolKept = [&]() {
+				const FSite* Moved = Plan.FindByPredicate([&](const FSite& Row){ return Row.Id == A.Id; });
+				return Moved && Moved->Z == A.Z && Moved->Z != School->Z;
+			};
+			Check(UpdatePlacement(Plan, A.Id, &A) && UpdatePlacement(Plan, B.Id, &B)
+				&& Plan.Num() == 6 && SchoolKept(), TEXT("placing the hall preserves the school plan"));
+			Check(UpdatePlacement(Plan, B.Id, nullptr) && Plan.Num() == 5 && SchoolKept()
+				&& !UpdatePlacement(Plan, B.Id, &B) && !UpdatePlacement(Plan, A.Id, &B)
+				&& SchoolKept(), TEXT("a rejected hall cannot reset the school or return through another owner"));
+		}
+	}
 	Check(Sites().Num() == 6 && Find(TEXT("trailers")) && Find(TEXT("school")) && Find(TEXT("grange")) && Find(TEXT("baca")) && Find(TEXT("breather")) && Find(TEXT("cemetery")), TEXT("the trailer park, the school, the Grange hall, the Baca place, the Breather and the cemetery are in the table"));
 	bool bNamed = true, bTitled = true, bInRim = true, bOffRoad = true, bWords = true;
 	int32 Trailers = 0, Cars = 0;
 	for (const FSite& S : Sites())
 	{
 		// (N1110: a landmark is there for good, and says so nowhere.)
-		bNamed &= S.bLandmark ? !S.Sign.Contains(TEXT("TEMP")) && !S.MapName.Contains(TEXT("temp")) && !S.Words.IsEmpty() : S.Sign.EndsWith(TEXT("(TEMP)")) && S.MapName.EndsWith(TEXT("(temp)")) && !S.Words.IsEmpty();
+		// The cemetery V2 hangs its name on the arch itself (S47CemeteryV2, its own text), not in S.Words.
+		const bool bOwnSign = S.Id == TEXT("cemetery") && S47CemeteryV2::On();
+		const bool bFinalName = S.bLandmark || S.bNamedFinal;
+		bNamed &= bFinalName ? !S.Sign.Contains(TEXT("TEMP")) && !S.MapName.Contains(TEXT("temp")) && (bOwnSign || !S.Words.IsEmpty()) : S.Sign.EndsWith(TEXT("(TEMP)")) && S.MapName.EndsWith(TEXT("(temp)")) && !S.Words.IsEmpty();
 		bTitled &= !S.Title.IsEmpty() && FChar::IsLower(S.Title[0]) && S.Title.StartsWith(TEXT("the "));
-		for (const FWords& W : S.Words) bWords &= S.bLandmark ? !W.Text.Contains(TEXT("TEMP")) : W.Text.Contains(TEXT("(TEMP)"));
+		// (GRANGE-SITE-20261123: a model's own words, kept beside it, are its painted sign and its marquee: no TEMP on them; the box's board is still TEMP)
+		for (const FWords& W : S.Words) bWords &= bFinalName || (W.bKeep && !S.Model.IsEmpty()) ? !W.Text.Contains(TEXT("TEMP")) : W.Text.Contains(TEXT("(TEMP)"));
 		for (const FPart& P : S.Parts)
 		{
 			if (!P.bSolid) continue;
@@ -622,6 +1992,67 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 	Check(bTitled, TEXT("each title reads in a radio line (lower case, with its article)"));
 	Check(bInRim && bOffRoad, TEXT("every box stands on the land, off the highway and clear of the power line"));
 	Check(Trailers >= 6 && Trailers <= 10 && Cars >= 2, FString::Printf(TEXT("the trailer park has %d trailers and %d cars"), Trailers, Cars));
+	// TRAILERS-LIVED-20261122: what the court is lived in with is never solid, never on the lane, and there is a lot of it when it is on
+	{
+		int32 Lived = 0; bool bLived = true;
+		if (const FSite* T = Find(TEXT("trailers"))) for (const FPart& P : T->Parts) if (P.Group == TEXT("trailer_lived")) { ++Lived; bLived &= !P.bSolid && FMath::Abs(P.Z) >= 3.5; }
+		const bool bExpected = TrailerLivedOn() && TrailerCourt().Lots[0].Colour != 0;
+		Check(bLived && (bExpected ? Lived >= 60 : Lived == 0), FString::Printf(TEXT("the trailer park is lived in: %d parts, none solid, none on the lane (%s)"), Lived, bExpected ? TEXT("on") : TEXT("off")));
+	}
+	// TRAILERS-STRINGLIGHTS-20261122: three festoon strings (or none with the cvar off, or on the old court): 8 to 15 m long, their ends 2.6 to
+	// 2.9 m up, a sag of .4 to .7 m, never over the lane (|z| 3.5), a bulb every .45 m and all of it non-solid; one string ends on a 3 m pole
+	{
+		const TArray<FTrailerString>& Strs = TrailerStrings();
+		const bool bExpected = TrailerCourt().Lots[0].Colour != 0;
+		bool bGeom = true; int32 Poles = 0, WantBulbs = 0;
+		for (const FTrailerString& St : Strs)
+		{
+			const double Len = TrailerStringLen(St);
+			bGeom &= Len >= 8. && Len <= 15. && St.HA >= 2.6 && St.HA <= 2.9 && St.HB >= 2.6 && St.HB <= 2.9 && St.Sag >= .4 && St.Sag <= .7;
+			for (double T = 0; T <= 1.0001; T += .05) bGeom &= FMath::Abs(TrailerStringAt(St, T).Y) >= 3.5;
+			Poles += St.bPole ? 1 : 0; WantBulbs += FMath::Max(2, FMath::RoundToInt(Len / .45));
+		}
+		int32 Bulbs = 0; bool bSoft = true;
+		if (const FSite* T = Find(TEXT("trailers"))) for (const FPart& P : T->Parts) if (P.bBulb) { ++Bulbs; bSoft &= !P.bSolid; }
+		Check(bExpected ? (Strs.Num() == 3 && Poles == 1 && bGeom && Bulbs == WantBulbs && bSoft) : (Strs.IsEmpty() && Bulbs == 0),
+			FString::Printf(TEXT("the trailer park's festoon strings: %d strings, %d bulbs, %d pole (%s)"), Strs.Num(), Bulbs, Poles, bExpected ? TEXT("on") : TEXT("off")));
+	}
+	// TRAILERPARK-TEXTURES-20261122: Codex's nine sets, one row each in ETrailerTex order, named apart, each tile .5 to 5 m and its instance at
+	// /Game/TrailerPark/Materials/MI_TP_<Set>; the 6.4 by 5 m tank shows 8 tiles round and 2 up (Codex's TankSteel is made for exactly that);
+	// the court's tank, four legs, footing, skirting plates (two a home) and roof cooler boxes (one a home) wear the sets the plan gives them,
+	// only boxes and cylinders (no bulb, no house shell), and nothing else does (the steps keep their colour). The game's table against the
+	// tool's and Codex's manifest: Tools/trailerpark_textures/trailerpark_sets.py.
+	{
+		const TConstArrayView<FTrailerTexSet> Sets = TrailerTexSets();
+		bool bTable = Sets.Num() == 9 && TrailerTexPath(ETrailerTex::None).IsEmpty();
+		for (int32 I = 0; I < Sets.Num(); ++I)
+		{
+			const FTrailerTexSet& T = Sets[I];
+			bTable &= int32(T.Kind) == I + 1 && T.TileU >= .5 && T.TileU <= 5. && T.TileV >= .5 && T.TileV <= 5.
+				&& TrailerTexPath(T.Kind) == FString::Printf(TEXT("/Game/TrailerPark/Materials/MI_TP_%s.MI_TP_%s"), T.Name, T.Name);
+			for (int32 J = 0; J < I; ++J) bTable &= FCString::Strcmp(Sets[J].Name, T.Name) != 0;
+		}
+		int32 Worn[10] = {};
+		bool bParts = true;
+		FVector2D Tank(0, 0), Foot(0, 0);
+		if (const FSite* T = Find(TEXT("trailers")))
+			for (const FPart& P : T->Parts)
+			{
+				if (P.Tex == ETrailerTex::None) continue;
+				const int32 K = int32(P.Tex);
+				if (K > 0 && K < 10) ++Worn[K];
+				bParts &= !P.bBulb && !P.bShellOnly && (P.Shell.IsEmpty() || P.bFoot);
+				if (P.Tex == ETrailerTex::TankSteel) Tank = TrailerTexTiles(P, FVector(P.W, P.D, P.H));   // (lifted: drawn exactly H tall)
+				if (P.Tex == ETrailerTex::Concrete) Foot = TrailerTexTiles(P, FVector(P.W, P.D, P.H + .3));   // (standing: .3 into the ground)
+			}
+		const int32 Homes = TrailerCourt().Lots.Num() && TrailerCourt().Lots[0].Colour != 0 ? TrailerCourt().Lots.Num() : 0;
+		const auto Of = [&Worn](ETrailerTex K) { return Worn[int32(K)]; };
+		bParts &= Of(ETrailerTex::TankSteel) == 1 && Of(ETrailerTex::TowerSteel) == 4 && Of(ETrailerTex::Concrete) == 1 && Of(ETrailerTex::Skirting) == 2 * Homes
+			&& Of(ETrailerTex::Trim) == Homes && Of(ETrailerTex::Siding) + Of(ETrailerTex::Door) + Of(ETrailerTex::Roof) + Of(ETrailerTex::Caliche) == 0;
+		const bool bTiles = FMath::IsNearlyEqual(Tank.X, 8., 1e-3) && FMath::IsNearlyEqual(Tank.Y, 2., 1e-3) && FMath::IsNearlyEqual(Foot.X, 3.84, 1e-3) && FMath::IsNearlyEqual(Foot.Y, 3.84, 1e-3);
+		Check(bTable && bParts && bTiles, FString::Printf(TEXT("the trailer park's material sets: %d in the table (%s), tank %.3f x %.3f tiles, footing %.2f x %.2f; worn by %d tank, %d legs, %d footing, %d skirting, %d coolers (%d homes)"),
+			Sets.Num(), bTable ? TEXT("named and pathed") : TEXT("BROKEN"), Tank.X, Tank.Y, Foot.X, Foot.Y, Of(ETrailerTex::TankSteel), Of(ETrailerTex::TowerSteel), Of(ETrailerTex::Concrete), Of(ETrailerTex::Skirting), Of(ETrailerTex::Trim), Homes));
+	}
 	// Nothing on top of what is there already: Caliche's buildings as the sheet has them (SS47FieldMap's TownBlocks), the diner and
 	// its lot, the two town signs, and the boxes not on each other.
 	static const double Built[][4] = {
@@ -638,6 +2069,178 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 		for (const auto& B : Mine) if (A.Key != B.Key && A.Value.ExpandBy(-.01).Intersect(B.Value)) { bClear = false; Hit = A.Key + TEXT("/") + B.Key; }
 	}
 	Check(bClear, bClear ? FString(TEXT("no box stands on a building, the diner's lot, a town sign or another site")) : TEXT("overlap at ") + Hit);
+	// GRANGE-SITE-20261123 (s47.place.GrangeV2, S47GrangePlan.h): both of the Grange hall's shapes, whatever this build has: the box as
+	// before (no model imported, or the cvar 0), and the site standing as its model once /Game/Free/Town/caliche_grange is imported.
+	// The model's walker tables are held to the plan's building rule (room_graph.json): every room has two ways out, each opening shut
+	// in turn leaves every room a way out, the stage gets to the hall with both its stairs shut, one way out on each side, every hiding
+	// place reached on its floor, the walls where the plan has them, and the yard's level never under a floor.
+	{
+		using namespace S47GrangePlan;
+		FSite Old; Old.Id = TEXT("grange");
+		for (const FSpot& Sp : Spots) if (FCString::Strcmp(Sp.Id, TEXT("grange")) == 0) { Old.X = Sp.X; Old.Z = Sp.Z; Old.Yaw = Sp.Yaw; }
+		GrangeBoxes(Old);
+		FSite New = Old; GrangeModel(New);
+		const FPart& P0 = Old.Parts[0];
+		const bool bBox = Old.Parts.Num() == 1 && P0.X == 0 && P0.Z == 0 && P0.W == 28 && P0.D == 15 && P0.H == 6 && P0.bSolid && !P0.bKeep && Old.Words.Num() == 1
+			&& Old.Words[0].Text == TEXT("GRANGE HALL (TEMP)") && Old.Model.IsEmpty() && Old.Walls.IsEmpty() && Old.Floors.IsEmpty() && Old.Lights.IsEmpty() && Old.PadX1 <= Old.PadX0
+			&& Old.Sign == TEXT("GRANGE HALL (TEMP)") && Old.MapName == TEXT("Grange Hall (temp)") && Old.PlaceX == 22 && Old.EntryX == 14.5;
+		Check(bBox, TEXT("grange: without its model (not imported, or s47.place.GrangeV2 0) the Grange hall is the box as before: 28 x 15 x 6 m, GRANGE HALL (TEMP), no model, walls, floors or lights"));
+		const FSite* Here = Find(TEXT("grange"));
+		const bool bWant = On() && ModelHere();
+		Check(Here && Here->Model.IsEmpty() != bWant && Here->Parts.Num() == (bWant ? New.Parts.Num() : 1) && Here->Words.Num() == (bWant ? New.Words.Num() : 1) && Chosen() == bWant,
+			FString::Printf(TEXT("grange: this build stands it as %s (s47.place.GrangeV2 %d, %s %s)"), bWant ? TEXT("its model") : TEXT("the box"), On() ? 1 : 0, ModelPath(), ModelHere() ? TEXT("imported") : TEXT("not imported")));
+		// the same place on the map and for the night's events; the box is the model's stand-in, part 0
+		Check(New.MapName == Old.MapName && New.Sign == Old.Sign && New.Title == Old.Title && New.Traits == Old.Traits && New.PlaceX == Old.PlaceX && New.PlaceZ == Old.PlaceZ
+			&& New.EntryX == Old.EntryX && New.EntryZ == Old.EntryZ && New.Radius == Old.Radius && New.Up == Old.Up && New.NameSide == Old.NameSide && !New.bLandmark
+			&& New.Parts[0].W == P0.W && New.Parts[0].D == P0.D && New.Parts[0].H == P0.H && !New.Parts[0].bKeep && New.Model == ModelPath() && New.ModelYaw == 0 && Square(New.Yaw)
+			&& FMath::IsNearlyEqual(New.ModelLift, .30) && FMath::IsNearlyEqual(New.ModelFloorUp, 1.05) && FMath::IsNearlyEqual(New.ModelLift - New.ModelFloorUp, Yard),
+			TEXT("grange: as its model it keeps its map name, title, traits, place and way in; the box is its stand-in; the footings 0.30 m into the land, the floor 0.75 m over it"));
+		int32 Own = 0, Temp = 0; bool bOwn = true;
+		for (const FWords& W : New.Words) { if (W.bKeep) { ++Own; bOwn &= !W.Text.Contains(TEXT("TEMP")); } else Temp += W.Text.Contains(TEXT("(TEMP)")) ? 1 : 0; }
+		Check(bOwn && Own >= 3 && Temp == 1 && New.Words.ContainsByPredicate([](const FWords& W) { return W.bKeep && W.Text.StartsWith(TEXT("CALICHE GRANGE")) && W.Facing == 90 && W.bLight; }),
+			FString::Printf(TEXT("grange: its own sign (CALICHE GRANGE No. 61 on the gable, toward the highway), the marquee and the notice case: %d boards, none TEMP; the TEMP board is the box's"), Own));
+		// what stays beside the model: on the land, off the highway and the power line, on no building, lot or other site
+		{
+			int32 Kept = 0, Gravel = 0, Solid = 0; bool bKept = true, bLand = true; FString OnWhat;
+			TArray<FBox2D> Others;
+			for (const FSite& S : Sites()) if (S.Id != TEXT("grange")) for (const FPart& P : S.Parts) Others.Append(Footprint(S, P));
+			for (int32 I = 1; I < New.Parts.Num(); ++I)
+			{
+				const FPart& P = New.Parts[I];
+				++Kept; Gravel += P.bGround ? 1 : 0;
+				bKept &= P.bKeep && P.Group == TEXT("model");
+				for (const FBox2D& B : Footprint(New, P))
+				{
+					if (P.bSolid)
+					{
+						++Solid;
+						bLand &= S47OpenLand::InRim(B.Min.X, B.Min.Y, 50) && S47OpenLand::InRim(B.Max.X, B.Max.Y, 50) && (B.Min.X > 8 || B.Max.X < -8) && !(B.Min.X < 15.6 && B.Max.X > 14.4 && B.Min.Y < 2300 && B.Max.Y > 1640);
+					}
+					for (const auto& K : Built) if (B.Intersect(FBox2D(FVector2D(K[0], K[2]), FVector2D(K[1], K[3])))) OnWhat = TEXT("a building");
+					for (const FBox2D& O : Others) if (B.ExpandBy(-.01).Intersect(O)) OnWhat = TEXT("another site");
+				}
+			}
+			Check(bKept && bLand && OnWhat.IsEmpty() && Gravel >= 30 && Solid == 4,
+				FString::Printf(TEXT("grange: %d parts stay beside the model (the flagpole, the marquee, the privy, the tank, %d pieces of the gravel lot), %d of them solid, on the land, off the highway%s"), Kept, Gravel, Solid, OnWhat.IsEmpty() ? TEXT("") : *(TEXT(", but on ") + OnWhat)));
+		}
+		// the walker's tables: the plan's 40 walls and 21 floors (round 3), the three rails the generator lacks, the pad and its four banks, all
+		// inside the pad; the seven tubes (8 lit until 23 Nov: round 3's dead tube at 836.5/522 has no light now) and the four door lamps,
+		// none at the dead tube; no steps marked as the land's (a baked pad would drop them)
+		{
+			bool bTables = New.Walls.Num() == 43 && New.Floors.Num() == 26 && New.Lights.Num() == 11 && New.PadX1 > New.PadX0 && New.PadZ1 > New.PadZ0;
+			const FBox2D Pad(FVector2D(New.PadX0 - New.PadBank, New.PadZ0 - New.PadBank), FVector2D(New.PadX1 + New.PadBank, New.PadZ1 + New.PadBank));
+			for (const FSite::FWall& W : New.Walls) bTables &= W.MinX < W.MaxX && W.MinZ < W.MaxZ && W.Lo < W.Hi && Pad.IsInside(FVector2D(W.MinX, W.MinZ)) && Pad.IsInside(FVector2D(W.MaxX, W.MaxZ));
+			int32 Land = 0;
+			for (const FSite::FFloorPad& F : New.Floors) { bTables &= F.MinX < F.MaxX && F.MinZ < F.MaxZ && Pad.ExpandBy(.01).IsInside(FVector2D(F.MinX, F.MinZ)) && Pad.ExpandBy(.01).IsInside(FVector2D(F.MaxX, F.MaxZ)); Land += F.bToLand ? 1 : 0; bTables &= !F.bToLand || FMath::IsNaN(F.Y0) || FMath::IsNaN(F.Y1); }
+			int32 Tubes = 0, Doors = 0;
+			const FVector2D Dead = SiteXZ(GrangeDeadTubePx, GrangeDeadTubePy);
+			for (const FSite::FLight& L : New.Lights) { (L.bOutside ? Doors : Tubes) += 1; bTables &= !(FMath::IsNearlyEqual(L.X, Dead.X) && FMath::IsNearlyEqual(L.Z, Dead.Y)); }
+			const FVector2D Flick = SiteXZ(1127, 522);
+			bTables &= Land == 4 && Tubes == 7 && Doors == 4 && New.Lights.IsValidIndex(GrangeFlickTube) && !New.Lights[GrangeFlickTube].bOutside
+				&& FMath::IsNearlyEqual(New.Lights[GrangeFlickTube].X, Flick.X) && FMath::IsNearlyEqual(New.Lights[GrangeFlickTube].Z, Flick.Y);
+			bTables &= New.ModelFoot.MinX >= New.PadX0 && New.ModelFoot.MaxX <= New.PadX1 && New.ModelFoot.MinZ >= New.PadZ0 && New.ModelFoot.MaxZ <= New.PadZ1;
+			// (clear of H08 at road x -34.9 to -27.1, z 2253.1 to 2255.9, and its junked car at x -40.6 to -37.4, z 2257.8 to 2259.4)
+			const FBox2D Banked = ModelRect(New, { New.PadX0 - New.PadBank, New.PadX1 + New.PadBank, New.PadZ0 - New.PadBank, New.PadZ1 + New.PadBank });
+			bTables &= !Banked.Intersect(FBox2D(FVector2D(-34.9, 2253.1), FVector2D(-27.1, 2255.9))) && !Banked.Intersect(FBox2D(FVector2D(-40.6, 2257.8), FVector2D(-37.4, 2259.4)));
+			Check(bTables, FString::Printf(TEXT("grange: the walker's tables: %d walls, %d floors (4 banks to the land), %d tubes and %d door lamps, the model's ground inside its pad, the pad and banks clear of H08 and its junked car"), New.Walls.Num(), New.Floors.Num(), Tubes, Doors));
+		}
+		// the building rule over those tables, as the walker goes (FGrangeWalk)
+		{
+			FGrangeWalk Wk; Wk.Make(New);
+			const TArray<FBox2D> None;
+			const auto Out = [&Wk](double X, double Z, double Feet) { return Feet <= Wk.Yard + .15 && !Wk.In(X, Z); };
+			const auto Mid = [](const FRoom& R) { return SiteXZ((R.X0 + R.X1) * .5, (R.Y0 + R.Y1) * .5); };
+			const auto ShutOf = [](const FOpening& O) -> FBox2D
+			{
+				if (O.Kind == EOpen::Stair) return FBox2D(SiteXZ(400, O.Y + O.Width * 50), SiteXZ(540, O.Y - O.Width * 50));
+				const FVector2D C = SiteXZ(O.X, O.Y); const double H = O.Width * .5;
+				return O.bAlongY ? FBox2D(FVector2D(C.X - .15, C.Y - H), FVector2D(C.X + .15, C.Y + H)) : FBox2D(FVector2D(C.X - H, C.Y - .15), FVector2D(C.X + H, C.Y + .15));
+			};
+			FString Stuck;
+			for (const FRoom& R : Rooms()) if (!Wk.Flood(Mid(R), R.Floor, None, Out)) Stuck += FString::Printf(TEXT(" %s"), R.Id);
+			Check(Stuck.IsEmpty(), FString::Printf(TEXT("grange: every one of its %d rooms has a way out to the yard%s"), Rooms().Num(), Stuck.IsEmpty() ? TEXT("") : *(TEXT(", but not:") + Stuck)));
+			Stuck.Reset();
+			for (const FOpening& O : Openings())
+			{
+				const TArray<FBox2D> Shut = { ShutOf(O) };
+				for (const FRoom& R : Rooms()) if (!Wk.Flood(Mid(R), R.Floor, Shut, Out)) Stuck += FString::Printf(TEXT(" %s shut: %s;"), O.Id, R.Id);
+			}
+			Check(Stuck.IsEmpty(), FString::Printf(TEXT("grange: with any one of its %d openings shut (a door, a way out, a stage stair), every room still gets out%s"), Openings().Num(), Stuck.IsEmpty() ? TEXT("") : *(TEXT(", but:") + Stuck)));
+			{
+				// (the apron's front and the stage door shut too: no jumping down, no way round outside)
+				TArray<FBox2D> Stairs;
+				for (const FOpening& O : Openings()) if (O.Kind == EOpen::Stair || FCString::Strcmp(O.Id, TEXT("E3")) == 0) Stairs.Add(ShutOf(O));
+				Stairs.Add(FBox2D(SiteXZ(390, 780), SiteXZ(410, 0)));
+				const FRoom* Stage = Rooms().FindByPredicate([](const FRoom& R) { return FCString::Strcmp(R.Id, TEXT("stage")) == 0; });
+				const FVector2D HallX = SiteXZ(570, 0), HallX1 = SiteXZ(1860, 0);
+				const bool bRound = Stage && Wk.Flood(Mid(*Stage), Stage->Floor, Stairs, [&](double X, double Z, double Feet) { return FMath::Abs(Feet) < .05 && X > HallX.X && X < HallX1.X && Z > -3.7 && Z < 3.7; });
+				// and the other way: from the hall floor, with the stairs, the swing door and the four ways out shut, nobody climbs onto the stage
+				const FRoom& Hall = Rooms()[3];
+				TArray<FBox2D> Ring;
+				for (const FOpening& O : Openings()) if (O.Kind != EOpen::Door || FCString::Strcmp(O.Id, TEXT("K2")) == 0) Ring.Add(ShutOf(O));
+				const double ApronX = SiteXZ(400, 0).X;
+				const bool bClimbed = Wk.Flood(Mid(Hall), Hall.Floor, Ring, [&Wk, ApronX](double X, double Z, double Feet) { return Feet > .6 && X < ApronX && Wk.In(X, Z); });
+				Check(Stairs.Num() == 4 && bRound && !bClimbed, FString::Printf(TEXT("grange: with both stage stairs, the apron's front and the stage door shut the stage still gets to the hall (D5's stair, the back room, the kitchen, K2); the apron's edge holds one on the hall floor%s"), bClimbed ? TEXT(", but NOT: climbed from the hall") : TEXT("")));
+			}
+			// a whole walk from the hall: the four ways out, one on each side, each down to the land; no yard under a floor
+			{
+				const FRoom& Hall = Rooms()[3];
+				Wk.Flood(Mid(Hall), Hall.Floor, None, [](double, double, double) { return false; });
+				FString Missing;
+				for (const FFoot& F : Feet()) { const FVector2D P = SiteXZ(F.X, F.Y); if (!Wk.Reached(P.X, P.Y, Yard)) Missing += FString::Printf(TEXT(" %s"), F.Id); }
+				Check(Missing.IsEmpty() && Wk.Leaks == 0 && FCString::Strcmp(Hall.Id, TEXT("hall")) == 0,
+					FString::Printf(TEXT("grange: from the hall the walker gets down to the land at E1's steps (east), E2's steps and the ramp (south), E3's stair (west) and E4's steps (north)%s; %d yard steps under a floor"), Missing.IsEmpty() ? TEXT("") : *(TEXT(", but not at:") + Missing), Wk.Leaks));
+			}
+			// a whole walk in from the lot before the porch: every room, every opening, every hiding place on its floor; the walls stand
+			{
+				const FVector2D Lot = SiteXZ(2450, 390);   // (site 15.5, 0: a metre past the porch steps' foot)
+				Wk.Flood(Lot, Yard, None, [](double, double, double) { return false; });
+				FString Missing;
+				for (const FRoom& R : Rooms()) { const FVector2D P = Mid(R); if (!Wk.Reached(P.X, P.Y, R.Floor)) Missing += FString::Printf(TEXT(" %s"), R.Id); }
+				for (const FOpening& O : Openings())
+				{
+					const FVector2D C = SiteXZ(O.X, O.Y);
+					const FVector2D Across = O.Kind == EOpen::Stair ? FVector2D(.6, 0) : O.bAlongY ? FVector2D(.35, 0) : FVector2D(0, .35);
+					// (a stair: its middle at half the stage's height, its foot on the hall floor and its top at the stage's)
+					const bool bOpen = O.Kind == EOpen::Stair ? Wk.Reached(C.X, C.Y, O.Floor, .2) && Wk.Reached(C.X + Across.X, C.Y, 0, .2) && Wk.Reached(C.X - Across.X, C.Y, .9, .2)
+						: Wk.Reached(C.X, C.Y, O.Floor, .2) && Wk.Reached(C.X + Across.X, C.Y + Across.Y, O.Floor, .2) && Wk.Reached(C.X - Across.X, C.Y - Across.Y, O.Floor, .2);
+					if (!bOpen) Missing += FString::Printf(TEXT(" %s"), O.Id);
+				}
+				FString HidesOff;
+				for (const FHide& H : S47GrangePlan::Hides())
+				{
+					const FVector2D P = SiteXZ(H.X, H.Y);
+					const FRoom* R = Rooms().FindByPredicate([&H](const FRoom& Q) { return FCString::Strcmp(Q.Id, H.Room) == 0; });
+					const bool bWhere = R ? H.X >= R->X0 && H.X <= R->X1 && H.Y >= R->Y0 && H.Y <= R->Y1 && H.Floor == R->Floor : !Wk.In(P.X, P.Y) && H.Floor == Yard;
+					if (!bWhere || !Wk.Reached(P.X, P.Y, H.Floor)) HidesOff += FString::Printf(TEXT(" %s"), H.Id);
+				}
+				// points inside walls the plan has (any height), and the proscenium's side on the stage
+				struct FHeld { double X, Y, Feet; };
+				const double Any = std::numeric_limits<double>::quiet_NaN();
+				const FHeld Walled[] = { { 880, 770, Any }, { 1100, 10, Any }, { 2090, 150, Any }, { 10, 200, Any }, { 1860, 330, Any }, { 1920, 230, Any }, { 300, -350, Any }, { 590, -200, Any }, { 300, 60, .9 } };
+				FString Through;
+				for (const FHeld& Hd : Walled) { const FVector2D P = SiteXZ(Hd.X, Hd.Y); if (Wk.Reached(P.X, P.Y, Hd.Feet, .04, .1)) Through += FString::Printf(TEXT(" (%.0f %.0f)"), Hd.X, Hd.Y); }
+				Check(Missing.IsEmpty() && HidesOff.IsEmpty() && Through.IsEmpty() && Wk.Leaks == 0 && S47GrangePlan::Hides().Num() == 8,
+					FString::Printf(TEXT("grange: in from the lot the walker reaches all %d rooms and %d openings on their floors and all %d hiding places (H1 to H8: the curtain, the stage's wing, the flats, the work table, the cabinet, the coats, the tank, the privy); the walls stand where the plan has them%s%s%s"),
+						Rooms().Num(), Openings().Num(), S47GrangePlan::Hides().Num(), Missing.IsEmpty() ? TEXT("") : *(TEXT("; not reached:") + Missing), HidesOff.IsEmpty() ? TEXT("") : *(TEXT("; hides not reached or misplaced:") + HidesOff), Through.IsEmpty() ? TEXT("") : *(TEXT("; walked through walls at") + Through)));
+			}
+		}
+		// the imported mesh against the numbers its pivot was placed by (grange_layout.json round 3: 25.92 x 16.28 x 9.07 m, the pivot at the middle
+		// of its base): only where it is in this build
+		if (ModelHere())
+		{
+			const UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, ModelPath(), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			const FBox B = Mesh ? Mesh->GetBoundingBox() : FBox(ForceInit);
+			const FVector Size = B.IsValid ? B.GetSize() : FVector::ZeroVector;
+			const double FootX = (New.ModelFoot.MaxX - New.ModelFoot.MinX) * 100, FootZ = (New.ModelFoot.MaxZ - New.ModelFoot.MinZ) * 100;
+			const bool bFits = Mesh && FMath::Abs(Size.X - FootX) < 10 && FMath::Abs(Size.Y - FootZ) < 10 && FMath::Abs(Size.Z - 907) < 15 && FMath::Abs(B.Min.Z) < 2
+				&& FMath::Abs(B.Min.X + B.Max.X) < 4 && FMath::Abs(B.Min.Y + B.Max.Y) < 4
+				&& FMath::IsNearlyEqual(New.ModelX, (New.ModelFoot.MinX + New.ModelFoot.MaxX) * .5, .01) && FMath::IsNearlyEqual(New.ModelZ, (New.ModelFoot.MinZ + New.ModelFoot.MaxZ) * .5, .01);
+			Check(bFits, FString::Printf(TEXT("grange: the imported model is %.0f x %.0f x %.0f cm (the site's numbers want %.0f x %.0f x 907, the pivot at the middle of its base)%s"),
+				Size.X, Size.Y, Size.Z, FootX, FootZ, bFits ? TEXT("") : TEXT(": read ModelX/Z, ModelFoot and the pad from grange_layout.json again (IMPORT.md)")));
+		}
+		else Lines.Add(FString::Printf(TEXT("INFO temp sites: grange: the model is not imported (%s, IMPORT.md): the box stands, as before"), ModelPath()));
+	}
 	// The strips cover a turned box and do not reach far past it.
 	{
 		FSite T; T.X = 0; T.Z = 0; T.Yaw = 30; FPart P = Box(0, 0, 4.3, 18, 3, Grey);
@@ -649,8 +2252,24 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 			const FVector2D Q = ToRoad(T, U, V);
 			bCovers &= Strips.ContainsByPredicate([&Q](const FBox2D& B) { return B.ExpandBy(1e-6).IsInside(Q); });
 		}
-		FSite Square0 = Sites()[0]; Square0.Yaw = 0;
-		Check(bCovers && Area >= 4.3 * 18 && Area < 4.3 * 18 * 1.6 && Footprint(Square0, Square0.Parts[0]).Num() == 1, FString::Printf(TEXT("a box turned 30 degrees is covered by %d strips (%.0f m2 for 77), a square one by one box"), Strips.Num(), Area));
+		FSite Square0; Square0.X = 0; Square0.Z = 0; Square0.Yaw = 0; const FPart Plain = Box(0, 0, 4.3, 18, 3, Grey);   // built fresh: the lots' own Yaw must not enter
+		Check(bCovers && Area >= 4.3 * 18 && Area < 4.3 * 18 * 1.6 && Footprint(Square0, Plain).Num() == 1, FString::Printf(TEXT("a box turned 30 degrees is covered by %d strips (%.0f m2 for 77), a square one by one box"), Strips.Num(), Area));
+	}
+	// A box only a little turned (every lot of the court, as it is): the strips stand under .3 m out of the true rectangle.
+	{
+		double Worst = 0;
+		for (const FSite& S : Sites()) for (const FPart& P : S.Parts)
+		{
+			if (FMath::IsNearlyZero(P.Yaw) || !P.bSolid) continue;
+			const FVector2D Mid = ToRoad(S, P.X, P.Z);
+			for (const FBox2D& B : Footprint(S, P))
+				for (const FVector2D& V : { B.Min, B.Max, FVector2D(B.Min.X, B.Max.Y), FVector2D(B.Max.X, B.Min.Y) })
+				{
+					const FVector2D In = S47TownSitesLocal::Turn(V.X - Mid.X, V.Y - Mid.Y, -(S.Yaw + P.Yaw));   // in the box's own frame
+					Worst = FMath::Max(Worst, FVector2D(FMath::Max(FMath::Abs(In.X) - P.W * .5, 0.0), FMath::Max(FMath::Abs(In.Y) - P.D * .5, 0.0)).Size());
+				}
+		}
+		Check(Worst < .3, FString::Printf(TEXT("the strips of a slightly turned box stand %.2f m out of it at most"), Worst));
 	}
 	// On the catalogue, with what an event needs of them.
 	const TArray<FS47EventPlace> Places = EventPlaces();
@@ -682,6 +2301,46 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 		Check(Uses.Num() == 4 && Uses.Contains(TEXT("ff:breather:gate")) && bClosed && FVector2D::Distance(Mouth, Out) < 6,
 			FString::Printf(TEXT("the Breather: %d uses on its pieces (gate, sign, plaque, hut), and no way from the mouth out to the street but through the fence"), Uses.Num()));
 	}
+	// BLOCKERS-20261109: school's open playground yard stays in SolidFootprints (plants/visitors) but not DriveFootprints (no unfenced drive rectangle),
+	// and SliceRockFoot turns a rotated cluster-rock foot into tight <= 60 cm hull strips that stay inside the drawn rock.
+	{
+		const bool bWasSchool = S47TownSitesLocal::ModelsUpSet.Contains(TEXT("school"));
+		if (!bWasSchool) S47TownSitesLocal::ModelsUpSet.Add(TEXT("school"));
+		const FSite* Sch = Find(TEXT("school"));
+		const FBox2D Yard = Sch && Sch->Yards.Num() ? ModelRect(*Sch, Sch->Yards[0]) : FBox2D(ForceInit);
+		const auto HasBox = [](const TArray<FBox2D>& Boxes, const FBox2D& Target)
+		{
+			return Boxes.ContainsByPredicate([&Target](const FBox2D& B)
+			{
+				return FMath::Abs(B.Min.X - Target.Min.X) < .05 && FMath::Abs(B.Max.X - Target.Max.X) < .05
+					&& FMath::Abs(B.Min.Y - Target.Min.Y) < .05 && FMath::Abs(B.Max.Y - Target.Max.Y) < .05;
+			});
+		};
+		const bool bYardSolidOnly = Yard.bIsValid && HasBox(SolidFootprints(), Yard) && !HasBox(DriveFootprints(), Yard);
+		if (!bWasSchool) S47TownSitesLocal::ModelsUpSet.Remove(TEXT("school"));
+		Check(bYardSolidOnly, TEXT("school playground yard (23x14 m) stays in SolidFootprints without adding an unfenced DriveFootprints wall"));
+
+		TArray<FVector2D> Oval;
+		FBox Foot(ForceInit);
+		const double C = FMath::Cos(FMath::DegreesToRadians(-28.0)), Sn = FMath::Sin(FMath::DegreesToRadians(-28.0));
+		for (int32 A = 0; A < 16; ++A)
+		{
+			const double Th = 2.0 * PI * A / 16.0, Lx = 240.0 * FMath::Cos(Th), Ly = 155.0 * FMath::Sin(Th);
+			const FVector2D Pt(Lx * C - Ly * Sn, Lx * Sn + Ly * C);
+			Oval.Add(Pt);
+			Foot += FVector(Pt.X, Pt.Y, 0.0);
+		}
+		TArray<FBox2D> Strips;
+		const bool bSliced = S47TownSitesLocal::SliceRockFoot(Oval, Foot, 5.0, Strips, 60.0);
+		bool bTight = bSliced && Strips.Num() >= 4;
+		const FVector2D CornerMin(Foot.Min.X / 100.0, Foot.Min.Y / 100.0), CornerMax(Foot.Max.X / 100.0, Foot.Max.Y / 100.0);
+		for (const FBox2D& St : Strips)
+		{
+			const FVector2D Sz = St.GetSize();
+			bTight &= FMath::Min(Sz.X, Sz.Y) <= .65 && !St.IsInside(CornerMin) && !St.IsInside(CornerMax);
+		}
+		Check(bTight, FString::Printf(TEXT("Breather rock SliceRockFoot cuts rotated cluster hull into %d tight strips without bare corners"), Strips.Num()));
+	}
 	// SCHOOL-PLAYGROUND: the bought pieces' file (passes with and without the assets)
 	for (const FSite& S : Sites()) if (!S.DressFile.IsEmpty())
 	{
@@ -700,6 +2359,126 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 		}
 		Check(bGood, FString::Printf(TEXT("%s: %s reads%s: %d pieces with an id, a licensed path and a sane scale, each on the site's own yard, each standing in for a known group of boxes or none; %d of the assets are here"), *S.Id, *S.DressFile, bRead ? TEXT("") : *(TEXT(" NOT (") + Error + TEXT(")")), Dress.Num(), Here));
 	}
+	// BLOCKERS-20261109: DressedGroups (such as school_cosmos.json's seesaw and benches, and missing-model :model groups)
+	// leave both walk (SetColliders) and drive (SetDrive) via PartActiveInCollision; non-replaced parts stay active, and
+	// without DressedGroups the stand-in groups stay active for both walk and drive.
+	if (const FSite* Sch = Find(TEXT("school")))
+	{
+		TArray<FSite::FDress> Dress; FString Error;
+		const bool bRead = ReadDress(Sch->DressFile, Dress, &Error);
+		TSet<FString> Dressed;
+		for (const FSite::FDress& D : Dress) if (!D.Replaces.IsEmpty()) Dressed.Add(Sch->Id + TEXT(":") + D.Replaces);
+		const TSet<FString> Empty;
+		int32 Seesaw = 0, Benches = 0, Swings = 0, ReplacedActive = 0, UnreplacedActive = 0, KeptActive = 0;
+		for (const FPart& P : Sch->Parts)
+		{
+			if (!P.bSolid) continue;
+			const bool bWithDress = PartActiveInCollision(*Sch, P, true, Dressed);
+			const bool bWithoutDress = PartActiveInCollision(*Sch, P, true, Empty);
+			if (P.Group == TEXT("seesaw")) { ++Seesaw; ReplacedActive += bWithDress ? 1 : 0; UnreplacedActive += bWithoutDress ? 1 : 0; }
+			else if (P.Group == TEXT("benches")) { ++Benches; ReplacedActive += bWithDress ? 1 : 0; UnreplacedActive += bWithoutDress ? 1 : 0; }
+			else if (P.Group == TEXT("swings")) { ++Swings; KeptActive += bWithDress ? 1 : 0; }
+		}
+		bool bGrangeModel = false;
+		if (const FSite* Gr = Find(TEXT("grange")))
+		{
+			const TSet<FString> GrDressed = { TEXT("grange:model") };
+			for (const FPart& P : Gr->Parts) if (P.bSolid && P.Group == TEXT("model")) bGrangeModel |= PartActiveInCollision(*Gr, P, false, GrDressed);
+		}
+		Check(bRead && Seesaw > 0 && Benches > 0 && Swings > 0 && ReplacedActive == 0 && UnreplacedActive == Seesaw + Benches && KeptActive == Swings && !bGrangeModel,
+			FString::Printf(TEXT("DressedGroups retire replaced solid parts for both walk and drive (school seesaw=%d, benches=%d, swings=%d kept)"), Seesaw, Benches, Swings));
+	}
+	// Reconciliation between SolidFootprints() (plants/visitors/sheet) and WalkFootprints()/DriveFootprints() (walker/truck):
+	// without models or dress, every solid footprint holds both; with standing ModelsUp() and school_cosmos DressedGroups active,
+	// only explicitly replaced footprints (ModelFoot->Walls, Yards, TruckFoot->ModelFoot, DressedGroups) differ, with 0 unexpected misses.
+	{
+		const TSet<FString> SavedModels = S47TownSitesLocal::ModelsUpSet;
+		const auto ContainsCenter = [](const TArray<FBox2D>& Boxes, const FBox2D& Target)
+		{
+			const FVector2D C = Target.GetCenter();
+			return Boxes.ContainsByPredicate([&C](const FBox2D& B) { return C.X >= B.Min.X && C.X <= B.Max.X && C.Y >= B.Min.Y && C.Y <= B.Max.Y; });
+		};
+		S47TownSitesLocal::ModelsUpSet.Reset();
+		const TArray<FBox2D> PlainSolid = SolidFootprints();
+		const TArray<FBox2D> PlainWalk = WalkFootprints();
+		const TArray<FBox2D> PlainDrive = DriveFootprints();
+		int32 PlainWalkMiss = 0, PlainDriveMiss = 0;
+		for (const FBox2D& B : PlainSolid)
+		{
+			if (!ContainsCenter(PlainWalk, B)) ++PlainWalkMiss;
+			if (!ContainsCenter(PlainDrive, B)) ++PlainDriveMiss;
+		}
+		Check(PlainSolid.Num() > 0 && PlainWalk.Num() == PlainSolid.Num() && PlainDrive.Num() == PlainSolid.Num() && PlainWalkMiss == 0 && PlainDriveMiss == 0,
+			FString::Printf(TEXT("SolidFootprints matches WalkFootprints and DriveFootprints 1:1 without models/dress (%d boxes, walk miss=%d, drive miss=%d)"), PlainSolid.Num(), PlainWalkMiss, PlainDriveMiss));
+
+		for (const FSite& S : Sites()) if (!S.Model.IsEmpty() && Square(S.Yaw)) S47TownSitesLocal::ModelsUpSet.Add(S.Id);
+		TSet<FString> Dressed;
+		if (const FSite* Sch = Find(TEXT("school")))
+		{
+			TArray<FSite::FDress> Dress; FString Error;
+			if (ReadDress(Sch->DressFile, Dress, &Error))
+				for (const FSite::FDress& D : Dress) if (!D.Replaces.IsEmpty()) Dressed.Add(Sch->Id + TEXT(":") + D.Replaces);
+		}
+		const bool bTruckFoot = true;
+		const TArray<FBox2D> ModelSolid = SolidFootprints();
+		const TArray<FBox2D> ModelWalk = WalkFootprints(&Dressed);
+		const TArray<FBox2D> ModelDrive = DriveFootprints(&Dressed);
+		int32 TotalChecked = 0, ExpectedWalkExcluded = 0, ExpectedDriveExcluded = 0, UnexpectedWalkMiss = 0, UnexpectedDriveMiss = 0;
+		for (const FSite& S : Sites())
+		{
+			const bool bModel = ModelsUp().Contains(S.Id);
+			for (const FPart& P : S.Parts)
+			{
+				if (!P.bSolid || (bModel && !P.bKeep)) continue;
+				const bool bDressed = !P.Group.IsEmpty() && Dressed.Contains(S.Id + TEXT(":") + P.Group);
+				for (const FBox2D& B : Footprint(S, P))
+				{
+					++TotalChecked;
+					if (bDressed)
+					{
+						if (!ContainsCenter(ModelWalk, B)) ++ExpectedWalkExcluded;
+						if (!ContainsCenter(ModelDrive, B)) ++ExpectedDriveExcluded;
+					}
+					else
+					{
+						if (!ContainsCenter(ModelWalk, B)) ++UnexpectedWalkMiss;
+						if (!ContainsCenter(ModelDrive, B)) ++UnexpectedDriveMiss;
+					}
+				}
+			}
+			if (!bModel) continue;
+			const FBox2D MF = ModelRect(S, S.ModelFoot);
+			++TotalChecked;
+			if (S.Walls.Num() > 0 && !ContainsCenter(ModelWalk, MF)) ++ExpectedWalkExcluded;
+			else if (!ContainsCenter(ModelWalk, MF)) ++UnexpectedWalkMiss;
+			if (bTruckFoot && !S.TruckFoot.IsEmpty())
+			{
+				if (!ContainsCenter(ModelDrive, MF)) ++ExpectedDriveExcluded;
+			}
+			else if (!ContainsCenter(ModelDrive, MF)) ++UnexpectedDriveMiss;
+			for (const FSite::FWall& Y : S.Yards)
+			{
+				const FBox2D YF = ModelRect(S, Y);
+				++TotalChecked;
+				if (!ContainsCenter(ModelWalk, YF)) ++ExpectedWalkExcluded;
+				if (bTruckFoot) { if (!ContainsCenter(ModelDrive, YF)) ++ExpectedDriveExcluded; }
+				else if (!ContainsCenter(ModelDrive, YF)) ++UnexpectedDriveMiss;
+			}
+		}
+		bool bAllValid = TotalChecked == ModelSolid.Num() && !ModelWalk.IsEmpty() && !ModelDrive.IsEmpty();
+		for (const FBox2D& B : ModelWalk) bAllValid &= B.Min.X < B.Max.X && B.Min.Y < B.Max.Y;
+		for (const FBox2D& B : ModelDrive) bAllValid &= B.Min.X < B.Max.X && B.Min.Y < B.Max.Y;
+		for (const FSite& S : Sites())
+		{
+			if (!ModelsUp().Contains(S.Id)) continue;
+			for (const FSite::FWall& Wl : S.Walls) bAllValid &= ContainsCenter(ModelWalk, ModelRect(S, Wl));
+			for (const FSite::FWall& Tf : S.TruckFoot) bAllValid &= ContainsCenter(ModelDrive, ModelRect(S, Tf));
+		}
+		S47TownSitesLocal::ModelsUpSet = SavedModels;
+		Check(bAllValid && UnexpectedWalkMiss == 0 && UnexpectedDriveMiss == 0 && ExpectedWalkExcluded > 0 && ExpectedDriveExcluded > 0,
+			FString::Printf(TEXT("SolidFootprints (%d) reconciles with WalkFootprints (%d excluded, %d unexpected miss) and DriveFootprints (%d excluded, %d unexpected miss) with models and dress active"),
+				ModelSolid.Num(), ExpectedWalkExcluded, UnexpectedWalkMiss, ExpectedDriveExcluded, UnexpectedDriveMiss));
+	}
 	// CHURCH: the cemetery is not a trap: three ways through its fence a walker fits (0.3 m each side), and whole runs between them.
 	if (const FSite* C = Find(TEXT("cemetery")))
 	{
@@ -712,770 +2491,33 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 		Check(C->bLandmark && Ways == 3 && bHeld && Yard.Min.X > 35.5 && Yard.Max.Y < 2108,
 			FString::Printf(TEXT("the cemetery: behind the church (road x %.1f to %.1f, z %.1f to %.1f), %d ways through its fence (the gate, the east gap, the north gap), the rest of it whole"), Yard.Min.X, Yard.Max.X, Yard.Min.Y, Yard.Max.Y, Ways));
 	}
+	{
+		const TArray<FS47SchoolWalk::FStep> PrimarySteps = S47TownSitesLocal::BuildSchoolWalkSteps(false);
+		const TArray<FS47SchoolWalk::FStep> AltSteps = S47TownSitesLocal::BuildSchoolWalkSteps(true);
+		bool bStepsOk = PrimarySteps.Num() == 65 && AltSteps.Num() > 0;
+		bool bAltGround = false, bAltYard = false, bAltBasement = false, bAvoidsE1S1 = true;
+		const auto ValidStep = [](const FS47SchoolWalk::FStep& St)
+		{
+			return St.Name != nullptr && *St.Name != 0 && FMath::IsFinite(St.Px) && FMath::IsFinite(St.Py) && FMath::IsFinite(St.Floor) && St.Tol > 0;
+		};
+		for (const FS47SchoolWalk::FStep& St : PrimarySteps) bStepsOk &= ValidStep(St);
+		for (const FS47SchoolWalk::FStep& St : AltSteps)
+		{
+			bStepsOk &= ValidStep(St);
+			bAltGround |= FMath::IsNearlyEqual(St.Floor, 0.0, 1e-3);
+			bAltYard |= FMath::IsNearlyEqual(St.Floor, -0.6, 1e-3);
+			bAltBasement |= FMath::IsNearlyEqual(St.Floor, -3.4, 1e-3);
+			bAvoidsE1S1 &= !(FMath::Abs(St.Px - 1400.0) < 120.0 && FMath::Abs(St.Py) < 40.0);
+			bAvoidsE1S1 &= !(St.Px >= 1180.0 && St.Px <= 1620.0 && FMath::Abs(St.Py - 1800.0) < 40.0);
+		}
+		Check(bStepsOk && bAltGround && bAltYard && bAltBasement && bAvoidsE1S1,
+			FString::Printf(TEXT("school walk step builder: primary %d steps, alt-route %d steps (ground=%d, yard=%d, basement=%d, avoids E1/S1=%d)"),
+				PrimarySteps.Num(), AltSteps.Num(), bAltGround ? 1 : 0, bAltYard ? 1 : 0, bAltBasement ? 1 : 0, bAvoidsE1S1 ? 1 : 0));
+	}
+	bAll &= S47CemeteryV2::SelfTest(Lines);   // CHURCH-CEMETERY-20261113: the gate, the low places, the lamp, the lived detail
 	bAll &= S47Breather::SelfTest(Lines);
 	return bAll;
 }
 
 // ---------- in the world ----------
 
-double FS47TownSites::Ground(double RoadX, double RoadZ, bool bWithFloor) const
-{
-	// The walker's own floor where the player is on the road's land; otherwise the land's shape, as FS47Places seats its props.
-	if (bWithFloor && M && M->Player && M->Player->Floor && M->Web && (M->Web->Area() == TEXT("road") || M->Web->Area() == TEXT("diner")))
-	{
-		const FVector Road = S47Legs::ORIGINS(TEXT("road"));
-		const double F = M->Player->Floor(Road.X + RoadX, Road.Z + RoadZ);
-		if (FMath::IsFinite(F)) return F;
-	}
-	return S47Legs::ORIGINS(TEXT("road")).Y + S47RoadTerrain::SurfaceY(RoadX, RoadZ);
-}
-
-bool FS47TownSites::Build()
-{
-	using namespace S47TownSitesLocal;
-	using namespace S47TownSites;
-	if (bBuilt) return true;
-	if (!M || !IsValid(M->Web.Get())) return false;
-	AS47Web* W = M->Web.Get();
-	const int32 Root = W->Handle(TEXT("world.legs.road.area.group"));
-	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, CubePath);
-	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, CylPath);
-	UMaterialInterface* Lit = LoadObject<UMaterialInterface>(nullptr, LitPath);
-	if (Root < 0 || !Cube || !Cyl || !Lit) return false;
-	TMap<uint32, UMaterialInstanceDynamic*> Mats;
-	const auto Mat = [&](uint32 Hex)
-	{
-		if (UMaterialInstanceDynamic** Had = Mats.Find(Hex)) return *Had;
-		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Lit, W);
-		D->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(Hex)); D->SetScalarParameterValue(TEXT("Roughness"), .9f); D->SetScalarParameterValue(TEXT("NativeLighting"), 1);
-		return Mats.Add(Hex, D);
-	};
-	// CHURCH: the lot gravel S47Lived lays in front of Caliche's buildings, for a path on the land
-	const TCHAR* const GravelPath = TEXT("/Game/Lived/Town/Materials/M_Lived_LotGravel");
-	UMaterialInterface* GravelDecal = FPackageName::DoesPackageExist(GravelPath) ? LoadObject<UMaterialInterface>(nullptr, *(FString(GravelPath) + TEXT(".M_Lived_LotGravel"))) : nullptr;
-	int32 Models = 0;
-	S47TownSitesLocal::ModelsUpSet.Reset();
-	DressedGroups.Reset();
-	for (const FSite& S : Sites())
-	{
-		// CHURCH: a landmark's own yard is kept bare of plants as the land lies (no pad)
-		if (S.bLandmark && S.Yards.Num() && S47TownSitesLocal::Square(S.Yaw))
-		{
-			TArray<S47GroundEdits::FRect> Bare;
-			for (const FSite::FWall& Y : S.Yards) { const FBox2D B = ModelRect(S, Y); S47GroundEdits::FRect O; O.X = B.GetCenter().X; O.Z = B.GetCenter().Y; O.HalfX = B.GetExtent().X + .5; O.HalfZ = B.GetExtent().Y + .5; Bare.Add(O); }
-			S47GroundEdits::SetBare(S.Id, Bare);
-		}
-		// SCHOOL-PLAYGROUND: the bought pieces that are here, each on the land where the file says; the boxes they stand in for go unseen.
-		if (!S.DressFile.IsEmpty())
-		{
-			FString Error;
-			TArray<FSite::FDress> Dress;
-			if (!ReadDress(S.DressFile, Dress, &Error)) UE_LOG(LogS47TownSites, Warning, TEXT("S47: temp sites: %s: %s"), *S.Id, *Error);
-			TArray<FString> Missing;
-			int32 Up = 0;
-			for (int32 I = 0; I < Dress.Num(); ++I)
-			{
-				const FSite::FDress& D = Dress[I];
-				UStaticMesh* Mesh = FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(D.Asset)) ? LoadObject<UStaticMesh>(nullptr, *D.Asset) : nullptr;
-				// (CHURCH: a piece with a box stands as that box while its asset is not here)
-				const bool bBox = !Mesh && D.BoxH > 0;
-				if (!Mesh) { Missing.Add(D.Id); if (!bBox) continue; Mesh = Cube; }
-				UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, *FString::Printf(TEXT("S47SiteDress_%s_%s"), *S.Id, *D.Id));
-				C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent());
-				C->SetStaticMesh(Mesh); C->SetCastShadow(true);
-				if (bBox) C->SetMaterial(0, Mat(0x8f8d86));
-				C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore);
-				C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
-				C->RegisterComponent();
-				FBuiltPart B; B.Site = S.Id; B.Dress = I; B.Comp = C; Parts.Add(B);
-				if (bBox) continue;
-				if (!D.Replaces.IsEmpty()) DressedGroups.Add(S.Id + TEXT(":") + D.Replaces);
-				++Up;
-			}
-			S47TownSitesLocal::DressOf.Add(S.Id, Dress);
-			if (Missing.Num()) UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s: %d of %d Cosmos pieces not here (Tools/cosmosplayground), the boxes stand for them: %s"), *S.Id, Missing.Num(), Dress.Num(), *FString::Join(Missing, TEXT(", ")));
-			if (Up) UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s: %d Cosmos pieces stand on the site, in place of %d groups of boxes"), *S.Id, Up, DressedGroups.Num());
-		}
-		// The site's real model, when its asset is there (SCHOOL-V2 stage 2); the stand-in boxes and their words go unseen then.
-		UStaticMesh* Model = S.Model.IsEmpty() ? nullptr : LoadObject<UStaticMesh>(nullptr, *S.Model);
-		if (!S.Model.IsEmpty() && !Model) { UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s has no model at %s (Tools/freemodels/import_free.sh): its boxes stand"), *S.Id, *S.Model); }
-		if (Model)
-		{
-			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, *FString::Printf(TEXT("S47Site_%s_Model"), *S.Id));
-			C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent());
-			C->SetStaticMesh(Model); C->SetCastShadow(true);
-			// As the boxes: sight, camera and use rays stop at its walls (complex collision from the import); the walker and the truck are
-			// still held by the stand-in boxes' footprints until the walls get colliders of their own (stage 3).
-			C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore);
-			C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
-			C->RegisterComponent();
-			FBuiltPart B; B.Site = S.Id; B.bModel = true; B.Comp = C; Parts.Add(B);
-			++Models;
-			if (S47TownSitesLocal::Square(S.Yaw)) S47TownSitesLocal::ModelsUpSet.Add(S.Id);
-			if (S.PadX1 > S.PadX0)
-				for (int32 Side = -FMath::Max(1, S.PadTops.Num()); Side < 4; ++Side)
-				{
-					// (the top's pieces first, then the four banks)
-					UStaticMeshComponent* PC = NewObject<UStaticMeshComponent>(W, *FString::Printf(TEXT("S47Site_%s_Pad%d"), *S.Id, Side + 100));
-					PC->SetMobility(EComponentMobility::Movable); PC->SetupAttachment(W->GetRootComponent());
-					PC->SetStaticMesh(Cube); PC->SetMaterial(0, Mat(S.PadColour)); PC->SetCastShadow(true);
-					PC->SetCollisionEnabled(ECollisionEnabled::QueryOnly); PC->SetCollisionResponseToAllChannels(ECR_Ignore);
-					PC->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); PC->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
-					PC->RegisterComponent();
-					FBuiltPart PB; PB.Site = S.Id; PB.PadSide = FMath::Max(Side, -1); PB.PadPiece = Side < 0 ? -Side - 1 : 0; PB.Comp = PC; Parts.Add(PB);
-				}
-			const FBox MB = Model->GetBoundingBox();
-			UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s stands as its model (bounds x %.0f..%.0f y %.0f..%.0f z %.0f..%.0f cm; %d walls, %d floors, %d lights)"), *S.Id, MB.Min.X, MB.Max.X, MB.Min.Y, MB.Max.Y, MB.Min.Z, MB.Max.Z, S.Walls.Num(), S.Floors.Num(), S.Lights.Num());
-		}
-		int32 Shells = 0;
-		for (int32 I = 0; I < S.Parts.Num(); ++I)
-		{
-			const FPart& P = S.Parts[I];
-			const FString Name = FString::Printf(TEXT("S47TempSite_%s_%d"), *S.Id, I);
-			if (P.bGround && GravelDecal)
-			{
-				UDecalComponent* D = NewObject<UDecalComponent>(W, *Name);
-				D->SetupAttachment(W->GetRootComponent()); D->SetDecalMaterial(GravelDecal); D->SetFadeScreenSize(0.f); D->SortOrder = -1;
-				D->RegisterComponent();
-				FBuiltPart B; B.Site = S.Id; B.Part = I; B.Comp = D; Parts.Add(B);
-				continue;
-			}
-			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, *Name);
-			C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent());
-			// TRIPO-1115: the part's own model when it is here (a single-wide on its lot), its panel in the box's colour
-			UStaticMesh* Shell = P.Shell.IsEmpty() ? nullptr : S47Tripo1115::Load(*P.Shell);
-			C->SetStaticMesh(Shell ? Shell : P.bRound ? Cyl : Cube); C->SetCastShadow(true);
-			if (Shell) S47Tripo1115::TintPanel(C, P.Colour, W); else C->SetMaterial(0, Mat(P.Colour));
-			// The view, the camera's sight and a use ray stop at a wall; the walker and the truck are held by the colliders below.
-			C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore);
-			C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
-			C->RegisterComponent();
-			FBuiltPart B; B.Site = S.Id; B.Part = I; B.bByModel = (Model && !P.bKeep) || (!P.Group.IsEmpty() && DressedGroups.Contains(S.Id + TEXT(":") + P.Group)); B.bShell = Shell != nullptr; B.Comp = C; Parts.Add(B);
-			if (Shell) ++Shells;
-		}
-		if (Shells) UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s: %d boxes stand as their Tripo model (TRIPO-1115)"), *S.Id, Shells);
-		for (int32 I = 0; I < S.Words.Num(); ++I)
-		{
-			const FWords& Wd = S.Words[I];
-			UTextRenderComponent* T = NewObject<UTextRenderComponent>(W, *FString::Printf(TEXT("S47TempSite_%s_Words%d"), *S.Id, I));
-			T->SetMobility(EComponentMobility::Movable); T->SetupAttachment(W->GetRootComponent());
-			T->SetText(FText::FromString(Wd.Text)); T->SetWorldSize(float(Wd.Size * 100.0));
-			T->SetHorizontalAlignment(EHTA_Center); T->SetVerticalAlignment(EVRTA_TextCenter);
-			// White on the dark board; near black on a grey wall.
-			const bool bOnBoard = Wd.bLight || (S.Id == TEXT("trailers") && Wd.Size < .6);
-			T->SetTextRenderColor(bOnBoard ? FColor(236, 232, 214) : FColor(32, 30, 28));
-			T->SetCollisionEnabled(ECollisionEnabled::NoCollision); T->SetCastShadow(false);
-			T->RegisterComponent();
-			FBuiltPart B; B.Site = S.Id; B.bWords = true; B.Words = I; B.bByModel = Model && !Wd.bKeep; B.Comp = T; Parts.Add(B);
-		}
-	}
-	for (const FSite& S : Sites()) Seat(S.Id, false);
-	ShowAll(true);
-	// Into the road's area, so that they come and go with it as the town does. A part with a use is what a look picks for it (N1110).
-	UseNodes.Reset();
-	for (const FBuiltPart& B : Parts)
-	{
-		UPrimitiveComponent* C = Cast<UPrimitiveComponent>(B.Comp.Get());
-		if (!C) continue;
-		const int32 Node = W->AdoptNode(C, Root, C->GetName());
-		const FSite* Owner = B.bWords || Node < 0 ? nullptr : Find(B.Site);
-		const FString Use = Owner && Owner->Parts.IsValidIndex(B.Part) ? Owner->Parts[B.Part].Use : FString();
-		if (Use.IsEmpty()) continue;
-		W->MarkUsable(Node, Use);
-		if (!UseNodes.Contains(Use)) UseNodes.Add(Use, Node);
-	}
-	bBuilt = true;
-	UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites built: %d sites, %d parts and boards, %d real models"), Sites().Num(), Parts.Num(), Models);
-	return true;
-}
-
-void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
-{
-	using namespace S47TownSites;
-	const FSite* S = Find(Site);
-	if (!S) return;
-	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
-	// Each box sits as deep as its lowest corner and reaches its height over its highest one: no gap under it on a slope.
-	TArray<double> Bottom, Top;
-	for (const FPart& P : S->Parts)
-	{
-		double Lo = TNumericLimits<double>::Max(), Hi = -TNumericLimits<double>::Max();
-		for (const FVector2D& K : { FVector2D(0, 0), FVector2D(-1, -1), FVector2D(1, -1), FVector2D(1, 1), FVector2D(-1, 1) })
-		{
-			const FVector2D At = ToRoad(*S, P.X + K.X * P.W * .5, P.Z + K.Y * P.D * .5);
-			const double G = Ground(At.X, At.Y, bWithFloor);
-			Lo = FMath::Min(Lo, G); Hi = FMath::Max(Hi, G);
-		}
-		Bottom.Add(Lo); Top.Add(Hi);
-	}
-	// (the model first: it gives the land its pad, and what stands on the yard is seated on that)
-	for (int32 Pass = 0; Pass < 2; ++Pass)
-	for (const FBuiltPart& B : Parts)
-	{
-		if (B.Site != Site || (Pass == 0) != B.bModel) continue;
-		USceneComponent* C = B.Comp.Get();
-		if (!C) continue;
-		if (B.bModel)
-		{
-			// The real model stands on the highest ground under its footprint (its floor 0.6 m over the yard at the front door, the
-			// foundation showing more where the land falls away), its pivot ModelLift under that.
-			const UStaticMeshComponent* SMC = Cast<UStaticMeshComponent>(C);
-			const FBox Bounds = SMC && SMC->GetStaticMesh() ? SMC->GetStaticMesh()->GetBoundingBox() : FBox(FVector(-100), FVector(100));
-			const double Yaw = FMath::DegreesToRadians(S->ModelYaw);
-			double Hi = -TNumericLimits<double>::Max();
-			for (const FVector2D& K : { FVector2D(0, 0), FVector2D(Bounds.Min.X, Bounds.Min.Y), FVector2D(Bounds.Max.X, Bounds.Min.Y), FVector2D(Bounds.Max.X, Bounds.Max.Y), FVector2D(Bounds.Min.X, Bounds.Max.Y) })
-			{
-				// a corner of the mesh (Unreal centimetres, x east, y south) turned by the model's own yaw, in the site's metres
-				const double LX = (K.X * FMath::Cos(Yaw) - K.Y * FMath::Sin(Yaw)) * .01, LZ = (K.X * FMath::Sin(Yaw) + K.Y * FMath::Cos(Yaw)) * .01;
-				const FVector2D At = ToRoad(*S, S->ModelX + LX, S->ModelZ + LZ);
-				// (the land as it is without any site's pad: S47GroundEdits changes SurfaceY under this very model)
-				Hi = FMath::Max(Hi, Road.Y + S47RoadTerrain::NaturalY(At.X, At.Y));
-			}
-			const FVector2D At = ToRoad(*S, S->ModelX, S->ModelZ);
-			C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, Hi - S->ModelLift, Road.Z + At.Y)), FRotator(0, S->Yaw + S->ModelYaw, 0));
-			// SCHOOL-V2 stage 3: the walker's floors inside, over the ground floor (Hi - ModelLift + ModelFloorUp), laid down again at
-			// each seating; the exits' steps run down to the land at their far end.
-			const double FloorY = Hi - S->ModelLift + S->ModelFloorUp;
-			ModelFloorY.Add(S->Id, FloorY);
-			// CALICHE-GROUND: the pad, the yards beside it and the cuts go to the land itself (S47GroundEdits: SurfaceY follows them while
-			// the relief is on). bLand: the installed ground mesh holds them too, so the land draws the pad and its banks, not boxes.
-			bool bLand = false;
-			if (S->PadX1 > S->PadX0 && S47TownSitesLocal::Square(S->Yaw))
-			{
-				const auto RectOf = [&](const FSite::FWall& R) { const FBox2D B = ModelRect(*S, R); S47GroundEdits::FRect O; O.X = B.GetCenter().X; O.Z = B.GetCenter().Y; O.HalfX = B.GetExtent().X; O.HalfZ = B.GetExtent().Y; return O; };
-				TArray<S47GroundEdits::FPad> Pads; TArray<S47GroundEdits::FCut> Cuts;
-				constexpr double LandUnder = .02;   // the land lies 2 cm under the yard's level: the model's apron is at that level and would flicker with it
-				{ S47GroundEdits::FPad P; P.R = RectOf({ S->PadX0, S->PadX1, S->PadZ0, S->PadZ1 }); P.Y = Hi - Road.Y - LandUnder; P.Bank = S->PadBank; Pads.Add(P); }
-				for (const FSite::FWall& Y : S->Yards) { S47GroundEdits::FPad P; P.R = RectOf(Y); P.Y = Hi - Road.Y - LandUnder; P.Bank = 3; Pads.Add(P); }
-				for (const FSite::FWall& G : S->GroundCuts) { S47GroundEdits::FCut K; K.R = RectOf(G); K.Y = FloorY + S->GroundCutY - Road.Y; Cuts.Add(K); }
-				S47GroundEdits::Set(S->Id, Pads, Cuts);
-				S47FreeformTerrain::SitesChanged(M->Web.Get());
-				bLand = S47GroundEdits::Baked(S->Id);
-			}
-			if (S->PadX1 > S->PadX0)
-			{
-				// the pad's top level with the yard (Hi), 2 m thick; a bank on each side where the land is more than a step lower
-				const bool bQuarter = FMath::IsNearlyEqual(FMath::Fmod(FMath::Abs(S->Yaw), 180.0), 90.0, 1e-6);
-				for (FBuiltPart& PB : Parts)
-				{
-					UStaticMeshComponent* PC = PB.Site == Site && PB.PadSide > -2 ? Cast<UStaticMeshComponent>(PB.Comp.Get()) : nullptr;
-					if (!PC) continue;
-					const double CX = (S->PadX0 + S->PadX1) * .5, CZ = (S->PadZ0 + S->PadZ1) * .5, WX = S->PadX1 - S->PadX0, WZ = S->PadZ1 - S->PadZ0;
-					if (PB.PadSide < 0)
-					{
-						// (2 m thick: 5 where it is a ring, so its inner sides stand as the ground's wall behind the model's wells and areaway)
-						const bool bRing = S->PadTops.IsValidIndex(PB.PadPiece);
-						const FSite::FWall Piece = bRing ? S->PadTops[PB.PadPiece] : FSite::FWall{ S->PadX0, S->PadX1, S->PadZ0, S->PadZ1 };
-						const double Deep = bRing ? 5.0 : 2.0, PWX = Piece.MaxX - Piece.MinX, PWZ = Piece.MaxZ - Piece.MinZ;
-						const FVector2D PAt = ToRoad(*S, (Piece.MinX + Piece.MaxX) * .5, (Piece.MinZ + Piece.MaxZ) * .5);
-						// (bLand: the land lies on it; it stays 3 cm under as the ground's wall behind the wells and the areaway)
-						PC->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + PAt.X, Hi - Deep * .5 - (bLand ? .06 : 0), Road.Z + PAt.Y)), FRotator(0, S->Yaw, 0));
-						PC->SetWorldScale3D(FVector(bQuarter ? PWZ : PWX, bQuarter ? PWX : PWZ, Deep));
-						PC->SetHiddenInGame(false);
-						continue;
-					}
-					// the bank: outward along the side, from the pad's edge down to the land PadBank out (the land sampled there)
-					const double OutX = PB.PadSide == 0 ? 1 : PB.PadSide == 1 ? -1 : 0, OutZ = PB.PadSide == 2 ? 1 : PB.PadSide == 3 ? -1 : 0;
-					const double EdgeX = OutX > 0 ? S->PadX1 : OutX < 0 ? S->PadX0 : CX, EdgeZ = OutZ > 0 ? S->PadZ1 : OutZ < 0 ? S->PadZ0 : CZ;
-					const double L = S->PadBank;
-					const FVector2D Far = ToRoad(*S, EdgeX + OutX * L, EdgeZ + OutZ * L);
-					const double Drop = Hi - Ground(Far.X, Far.Y, bWithFloor);
-					if (Drop < .25 || bLand) { PC->SetHiddenInGame(true); PC->SetCollisionEnabled(ECollisionEnabled::NoCollision); continue; }
-					PC->SetCollisionEnabled(ECollisionEnabled::QueryOnly); PC->SetHiddenInGame(false);
-					const FVector2D Mid = ToRoad(*S, EdgeX + OutX * L * .5, EdgeZ + OutZ * L * .5);
-					const FVector2D OutDir = S47TownSitesLocal::Turn(OutX, OutZ, S->Yaw);
-					const FVector Along = S47Three::DirToUE(FVector(OutDir.X * L, -Drop, OutDir.Y * L)).GetSafeNormal();
-					FVector Up = FVector::CrossProduct(FVector::CrossProduct(Along, FVector::UpVector), Along).GetSafeNormal();
-					if (Up.Z < 0) Up = -Up;
-					const FRotator Rot = FRotationMatrix::MakeFromXZ(Along, Up).Rotator();
-					const double Len = FMath::Sqrt(L * L + Drop * Drop) + .4, Wide = OutX != 0 ? WZ + 2 * L : WX + 2 * L;
-					PC->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + Mid.X, Hi - Drop * .5 - .35, Road.Z + Mid.Y)), Rot);
-					PC->SetWorldScale3D(FVector(Len, Wide, .7));
-				}
-			}
-			const FString Tag = TEXT("site:") + S->Id;
-			AS47Props::RemoveFloors(Tag);
-			for (int32 FI = S->Floors.Num() - 1; FI >= 0; --FI)
-			{
-				const FSite::FFloorPad& F = S->Floors[FI];
-				const FBox2D FB = ModelRect(*S, { F.MinX, F.MaxX, F.MinZ, F.MaxZ });
-				const bool bZ = F.Axis == TEXT("z");
-				double Y0 = F.Y0, Y1 = F.Y1;
-				if (F.bToLand && bLand) continue; // (the bank is the land's own: SurfaceY has it)
-				if (F.bToLand)
-				{
-					const FVector2D Lo(bZ ? FB.GetCenter().X : FB.Min.X, bZ ? FB.Min.Y : FB.GetCenter().Y), HiEnd(bZ ? FB.GetCenter().X : FB.Max.X, bZ ? FB.Max.Y : FB.GetCenter().Y);
-					if (FMath::IsNaN(Y0)) Y0 = Ground(Lo.X, Lo.Y, bWithFloor) - FloorY;
-					if (FMath::IsNaN(Y1)) Y1 = Ground(HiEnd.X, HiEnd.Y, bWithFloor) - FloorY;
-				}
-				// (the site turned: the rectangle's low end of its axis may have swapped with its high end)
-				const bool bFlip = S47TownSitesLocal::Square(S->Yaw) && (bZ ? ToRoad(*S, F.MinX, F.MinZ).Y > ToRoad(*S, F.MaxX, F.MaxZ).Y : ToRoad(*S, F.MinX, F.MinZ).X > ToRoad(*S, F.MaxX, F.MaxZ).X);
-				if (bFlip) Swap(Y0, Y1);
-				AS47Props::AddFloor(Road.X + FB.Min.X, Road.X + FB.Max.X, Road.Z + FB.Min.Y, Road.Z + FB.Max.Y, FloorY + Y0, FloorY + Y1, bZ ? TEXT("z") : TEXT("x"), true, Tag);
-			}
-			WallLevels(*S);
-		}
-		else if (B.PadSide > -2) {} // the pad and its banks: placed with the model above
-		else if (B.Dress >= 0)
-		{
-			const TArray<FSite::FDress>* Dress = S47TownSitesLocal::DressOf.Find(Site);
-			UStaticMeshComponent* DC = Cast<UStaticMeshComponent>(C);
-			if (!Dress || !Dress->IsValidIndex(B.Dress) || !DC || !DC->GetStaticMesh()) continue;
-			const FSite::FDress& D = (*Dress)[B.Dress];
-			// the bottom centre of its turned and scaled bounds on the land at its place (the packs' pivots are not in the middle)
-			const FRotator Rot(0, S->Yaw + D.Yaw, 0);
-			// (a stand-in box: the engine's metre cube stretched to the piece's size)
-			const FVector Size = DC->GetStaticMesh()->GetPathName() == S47TownSitesLocal::CubePath ? FVector(D.BoxW, D.BoxD, D.BoxH) : FVector(D.Scale);
-			const FBox Bd = DC->GetStaticMesh()->GetBoundingBox().TransformBy(FTransform(Rot, FVector::ZeroVector, Size));
-			const FVector2D At = ToRoad(*S, D.X, D.Z);
-			DC->SetWorldTransform(FTransform(Rot, S47Three::ToUE(FVector(Road.X + At.X, Ground(At.X, At.Y, bWithFloor), Road.Z + At.Y)) - FVector(Bd.GetCenter().X, Bd.GetCenter().Y, Bd.Min.Z), Size));
-		}
-		else if (!B.bWords)
-		{
-			const FPart& P = S->Parts[B.Part];
-			const FVector2D At = ToRoad(*S, P.X, P.Z);
-			// Standing parts go into the ground to the lowest corner; a raised one (the tank, the board) hangs over the highest.
-			if (UDecalComponent* D = Cast<UDecalComponent>(C))
-			{
-				// thrown straight down on the land: the decal's y is the land's z, its z the land's x (S47Lived's lots); every other piece turned round
-				D->DecalSize = FVector(80.f, float(P.D * 50), float(P.W * 50));
-				D->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, (Bottom[B.Part] + Top[B.Part]) * .5, Road.Z + At.Y)), FRotator(-90.f, 0.f, S->Yaw + (B.Part % 2 ? 180.f : 0.f)));
-				continue;
-			}
-			if (B.bShell)
-			{
-				// TRIPO-1115: the model's base on the lowest ground under the box (its skirting into the ground where the land rises),
-				// unscaled, turned with the site and by its own yaw
-				C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, Bottom[B.Part], Road.Z + At.Y)), FRotator(0, S->Yaw + P.ShellYaw, 0));
-				C->SetWorldScale3D(FVector(1));
-				continue;
-			}
-			const double Y0 = P.Lift > 0 ? Top[B.Part] + P.Lift : Bottom[B.Part] - .3;
-			const double Y1 = (P.Lift > 0 ? Top[B.Part] + P.Lift : Top[B.Part]) + P.H;
-			C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, (Y0 + Y1) * .5, Road.Z + At.Y)), FRotator(0, S->Yaw, 0));
-			C->SetWorldScale3D(FVector(P.W, P.D, Y1 - Y0));
-		}
-		else
-		{
-			const FWords& Wd = S->Words[B.Words];
-			const FVector2D At = ToRoad(*S, Wd.X, Wd.Z);
-			// The ground under the words' own wall: the highest of the part they are on, so a sign on a slope still reads at its height.
-			double G = Ground(At.X, At.Y, bWithFloor);
-			for (int32 I = 0; I < S->Parts.Num(); ++I)
-			{
-				const FPart& P = S->Parts[I];
-				if (FMath::Abs(Wd.X - P.X) <= P.W * .5 + .2 && FMath::Abs(Wd.Z - P.Z) <= P.D * .5 + .2 && P.Lift <= 0) { G = Top[I]; break; }
-			}
-			// TextRender faces its own +X: the compass bearing it faces, as Unreal yaw (east 0, south 90), turned with the site.
-			C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, G + Wd.Up, Road.Z + At.Y)), FRotator(0, Wd.Facing - 90 + S->Yaw, 0));
-		}
-	}
-	if (bWithFloor) SeatedSites.Add(Site);
-}
-
-void FS47TownSites::WallLevels(const S47TownSites::FSite& S)
-{
-	// The walls' floors as world heights, from where the model's ground floor stands now (set again at each seating).
-	const double* FY = ModelFloorY.Find(S.Id);
-	if (!M || !M->Web || !FY) return;
-	const FString Head = FString::Printf(TEXT("temp:%s:wall:"), *S.Id);
-	for (FS47Rect& R : M->Web->CollidersMutable(TEXT("road")))
-	{
-		if (!R.Id.StartsWith(Head)) continue;
-		const int32 I = FCString::Atoi(*R.Id.Mid(Head.Len()));
-		if (!S.Walls.IsValidIndex(I)) continue;
-		R.MinY = S.Walls[I].Lo < -1e8 ? -1e9 : *FY + S.Walls[I].Lo;
-		R.MaxY = S.Walls[I].Hi > 1e8 ? 1e9 : *FY + S.Walls[I].Hi;
-	}
-}
-
-int32 FS47TownSites::ColliderCount() const
-{
-	if (!M || !M->Web) return 0;
-	int32 N = 0;
-	for (const FS47Rect& R : M->Web->CollidersMutable(TEXT("road"))) N += R.Id.StartsWith(TEXT("temp:")) && R.bEnabled ? 1 : 0;
-	return N;
-}
-
-bool FS47TownSites::Seated(const FString& Id) const { return SeatedSites.Contains(Id); }
-
-void FS47TownSites::SetColliders(bool bOn)
-{
-	using namespace S47TownSites;
-	if (!M || !M->Web) return;
-	TArray<FS47Rect>& Walk = M->Web->CollidersMutable(TEXT("road"));
-	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
-	bool bHave = false;
-	for (FS47Rect& R : Walk) if (R.Id.StartsWith(TEXT("temp:"))) { R.bEnabled = bOn; bHave = true; }
-	if (bHave || !bOn) return;
-	// The walker's list (the diner's area walks the road's): world terms, the road's land at x + 8000.
-	for (const FSite& S : Sites()) for (int32 I = 0; I < S.Parts.Num(); ++I)
-	{
-		const bool bModel = ModelsUp().Contains(S.Id);
-		if (bModel && I == 0)
-		{
-			// SCHOOL-V2 stage 3: the model's walls, the doors as gaps, in the stand-in boxes' place
-			int32 KW = 0;
-			for (const FSite::FWall& Wl : S.Walls)
-			{
-				const FBox2D B = ModelRect(S, Wl);
-				FS47Rect R; R.MinX = Road.X + B.Min.X; R.MaxX = Road.X + B.Max.X; R.MinZ = Road.Z + B.Min.Y; R.MaxZ = Road.Z + B.Max.Y;
-				R.Id = FString::Printf(TEXT("temp:%s:wall:%d"), *S.Id, KW++); R.bEnabled = true;
-				Walk.Add(R);
-			}
-			WallLevels(S);
-		}
-		if (bModel && I == 0 && S.Id == TEXT("school"))
-		{
-			// Evidence for the log: the walker's own lists at the school's key spots (the ground floor stands FloorUp over the yard at E1).
-			const auto Free = [&Walk, &Road](const FVector2D& P) { for (const FS47Rect& R : Walk) if (R.bEnabled && Road.X + P.X >= R.MinX && Road.X + P.X <= R.MaxX && Road.Z + P.Y >= R.MinZ && Road.Z + P.Y <= R.MaxZ) return false; return true; };
-			const double* FY = ModelFloorY.Find(S.Id);
-			const auto Spot = [&](const TCHAR* Name, double Py, double Px, double RefOver)
-			{
-				const FVector2D At = ToRoad(S, S.ModelX + (Py - 1200) * .01, S.ModelZ + (Px - 1400) * .01);
-				const double X = Road.X + At.X, Z = Road.Z + At.Y;
-				const double F = FY ? AS47Props::FloorAt(X, Z, *FY + RefOver) : TNumericLimits<double>::Max();
-				return FString::Printf(TEXT("%s %s floor %+.2f"), Name, Free(At) ? TEXT("free") : TEXT("WALLED"), FY ? F - *FY : 99.0);
-			};
-			UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: school inside: %s; %s; %s; %s; %s; %s; %s; wall test %s"),
-				*Spot(TEXT("E1"), 0, 1400, 0), *Spot(TEXT("corridor"), 900, 1400, 0), *Spot(TEXT("K3"), 1100, 1200, 0), *Spot(TEXT("class1"), 1200, 600, 0),
-				*Spot(TEXT("S1 mid-flight"), 2080, 1275, 0), *Spot(TEXT("S1 landing"), 2300, 1400, -1.7), *Spot(TEXT("basement corridor"), 1500, 1400, -3.4),
-				Free(ToRoad(S, S.ModelX + (900 - 1200) * .01, S.ModelZ + (1200 - 1400) * .01)) ? TEXT("FAILED (the corridor wall is not there)") : TEXT("ok"));
-		}
-		if (I == 0)
-			if (const TArray<FSite::FDress>* Dress = S47TownSitesLocal::DressOf.Find(S.Id))
-				for (const FBuiltPart& B : Parts)
-				{
-					// a bought piece's walk block from its bounds (Unreal x is the world's x, Unreal y its z), 5 cm in
-					UPrimitiveComponent* DC = B.Site == S.Id && Dress->IsValidIndex(B.Dress) && (*Dress)[B.Dress].bCollide ? Cast<UPrimitiveComponent>(B.Comp.Get()) : nullptr;
-					if (!DC) continue;
-					DC->UpdateBounds();
-					const FBox Bd = DC->Bounds.GetBox();
-					FS47Rect R; R.MinX = Bd.Min.X / 100.0 + .05; R.MaxX = Bd.Max.X / 100.0 - .05; R.MinZ = Bd.Min.Y / 100.0 + .05; R.MaxZ = Bd.Max.Y / 100.0 - .05;
-					R.Id = FString::Printf(TEXT("temp:%s:dress:%s"), *S.Id, *(*Dress)[B.Dress].Id); R.bEnabled = true;
-					if (R.MaxX > R.MinX && R.MaxZ > R.MinZ) Walk.Add(R);
-				}
-		if (!S.Parts[I].bSolid || (bModel && !S.Parts[I].bKeep) || (!S.Parts[I].Group.IsEmpty() && DressedGroups.Contains(S.Id + TEXT(":") + S.Parts[I].Group))) continue;
-		int32 K = 0;
-		for (const FBox2D& B : Footprint(S, S.Parts[I]))
-		{
-			FS47Rect R; R.MinX = Road.X + B.Min.X; R.MaxX = Road.X + B.Max.X; R.MinZ = Road.Z + B.Min.Y; R.MaxZ = Road.Z + B.Max.Y;
-			R.Id = FString::Printf(TEXT("temp:%s:%d:%d"), *S.Id, I, K++); R.bEnabled = true;
-			Walk.Add(R);
-		}
-	}
-}
-
-void FS47TownSites::SetDrive(bool bOn)
-{
-	using namespace S47TownSites;
-	if (!M || !M->World) return;
-	IS47DriveArea* Area = M->World->LegArea(TEXT("road"));
-	if (!Area) return;
-	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
-	if (Obstacles.IsEmpty())
-		for (const FBox2D& B : SolidFootprints()) Obstacles.Add(FS47Obstacle::Box(Road.X + B.Min.X, Road.X + B.Max.X, Road.Z + B.Min.Y, Road.Z + B.Max.Y));
-	// Others keep places in the list by index (the farm's controlled spans): never removed, only sent far off and brought back.
-	constexpr double Away = 1000000;
-	for (const FS47Obstacle& Mine : Obstacles)
-	{
-		FS47Obstacle* Found = Area->Obstacles.FindByPredicate([&Mine](const FS47Obstacle& O)
-		{
-			return !O.bCircle && FMath::IsNearlyEqual(O.MinZ, Mine.MinZ, 1e-6) && FMath::IsNearlyEqual(O.MaxZ, Mine.MaxZ, 1e-6) &&
-				(FMath::IsNearlyEqual(O.MinX, Mine.MinX, 1e-6) || FMath::IsNearlyEqual(O.MinX, Mine.MinX + Away, 1e-6));
-		});
-		if (Found) { Found->MinX = Mine.MinX + (bOn ? 0 : Away); Found->MaxX = Mine.MaxX + (bOn ? 0 : Away); }
-		else if (bOn) Area->Obstacles.Add(Mine);
-	}
-	bDriveAdded = bOn;
-}
-
-void FS47TownSites::HidePlants(bool bHide)
-{
-	if (!bHide)
-	{
-		TSet<UInstancedStaticMeshComponent*> Touched;
-		for (const FHidden& H : Hidden) if (UInstancedStaticMeshComponent* C = H.Comp.Get()) { C->UpdateInstanceTransform(H.Index, H.Was, true, false, true); Touched.Add(C); }
-		for (UInstancedStaticMeshComponent* C : Touched) { C->MarkRenderStateDirty(); if (auto* H = Cast<UHierarchicalInstancedStaticMeshComponent>(C)) H->BuildTreeIfOutdated(false, true); }
-		Hidden.Reset();
-		return;
-	}
-	if (!Hidden.IsEmpty() || !M || !M->Web) return;
-	// Caliche's desert plants and the route's (S47CalicheNature, S47RouteNature) where a box stands, a metre round it: a juniper
-	// would otherwise stand up through a trailer's roof. Shrunk to nothing, never removed, so that every count they keep is as it was.
-	TArray<FBox2D> Under;
-	for (const FBox2D& B : S47TownSites::SolidFootprints()) Under.Add(B.ExpandBy(1.0));
-	for (const FBox2D& B : S47GroundEdits::ClearBoxes()) Under.Add(B.ExpandBy(.5)); // CALICHE-GROUND: pads, banks and cuts
-	// (N1110: and the Breather's landing and surround, inside its fence.)
-	for (const S47TownSites::FSite& S : S47TownSites::Sites()) if (S.bLandmark)
-	{
-		for (const S47TownSites::FPart& P : S.Parts) if (!P.bSolid && P.Lift <= 0) for (const FBox2D& B : S47TownSites::Footprint(S, P)) Under.Add(B.ExpandBy(.5));
-		for (const S47TownSites::FSite::FWall& Y : S.Yards) Under.Add(S47TownSites::ModelRect(S, Y).ExpandBy(.5)); // CHURCH: no shrub among the graves
-	}
-	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
-	TArray<UInstancedStaticMeshComponent*> All;
-	M->Web->GetComponents<UInstancedStaticMeshComponent>(All);
-	int32 Kinds = 0, Seen = 0;
-	FVector2D First(0, 0);
-	for (UInstancedStaticMeshComponent* C : All)
-	{
-		const FString Name = C ? C->GetName() : FString();
-		if (!C || !(Name.StartsWith(TEXT("Nature_")) || Name.StartsWith(TEXT("RouteNature_")))) continue;
-		++Kinds; Seen += C->GetInstanceCount();
-		if (Kinds == 1 && C->GetInstanceCount() > 0) { FTransform T0; C->GetInstanceTransform(0, T0, true); First = FVector2D(T0.GetLocation().X / 100.0 - Road.X, T0.GetLocation().Y / 100.0 - Road.Z); }
-		bool bAny = false;
-		for (int32 I = 0; I < C->GetInstanceCount(); ++I)
-		{
-			FTransform T;
-			if (!C->GetInstanceTransform(I, T, true)) continue;
-			const FVector L = T.GetLocation();
-			const FVector2D At(L.X / 100.0 - Road.X, L.Y / 100.0 - Road.Z);
-			if (!Under.ContainsByPredicate([&At](const FBox2D& B) { return B.IsInside(At); })) continue;
-			FHidden H; H.Comp = C; H.Index = I; H.Was = T; Hidden.Add(H);
-			FTransform Gone = T; Gone.SetScale3D(FVector(.0001));
-			C->UpdateInstanceTransform(I, Gone, true, false, true);
-			bAny = true;
-		}
-		if (bAny) { C->MarkRenderStateDirty(); if (auto* H = Cast<UHierarchicalInstancedStaticMeshComponent>(C)) H->BuildTreeIfOutdated(false, true); }
-	}
-	UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %d plants under the boxes hidden (%d plant kinds, %d plants looked at, %d components; the first at road %.0f %.0f)"), Hidden.Num(), Kinds, Seen, All.Num(), First.X, First.Y);
-}
-
-void FS47TownSites::ShowAll(bool bShow)
-{
-	for (const FBuiltPart& B : Parts)
-		if (UPrimitiveComponent* C = Cast<UPrimitiveComponent>(B.Comp.Get()))
-		{
-			// A stand-in the site's real model replaces stays unseen (and does not stop a ray) for good.
-			const bool bOn = bShow && !B.bByModel;
-			C->SetHiddenInGame(!bOn);
-			if (!B.bWords) C->SetCollisionEnabled(bOn ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
-		}
-		else if (UDecalComponent* D = Cast<UDecalComponent>(B.Comp.Get())) D->SetVisibility(bShow);
-}
-
-void FS47TownSites::Begin()
-{
-	if (!M || !M->IsFreeform() || !IsValid(M->Web.Get())) return;
-	// A new world (a load that built the scene again): everything is made afresh in it.
-	if (Scene.Get() != M->Web.Get()) { Parts.Reset(); Hidden.Reset(); SeatedSites.Reset(); Obstacles.Reset(); UseNodes.Reset(); bBuilt = false; bDriveAdded = false; }
-	Scene = M->Web;
-	if (!Build()) return;
-	if (!BreatherPart) BreatherPart = MakeShared<FS47Breather>(M);
-	BreatherPart->Begin(M->Web.Get(), UseNodes);
-	ShowAll(true); SetColliders(true); HidePlants(true);
-	bActive = true; SeatIn = 0;
-	SetDrive(true);
-}
-
-void FS47TownSites::Stop()
-{
-	if (BreatherPart) BreatherPart->Stop();
-	if (!bActive) return;
-	bActive = false;
-	if (!IsValid(Scene.Get())) return;
-	ShowAll(false); SetColliders(false); HidePlants(false); SetDrive(false);
-	for (const FLamp& L : Lamps) if (UPointLightComponent* C = L.L.Get()) C->SetVisibility(false);
-}
-
-void FS47TownSites::BuildLamps()
-{
-	using namespace S47TownSites;
-	AS47Web* W = M ? M->Web.Get() : nullptr;
-	if (!IsValid(W) || !Lamps.IsEmpty()) return;
-	const auto Add = [&](const FString& Site, double LocalX, double LocalZ, double Up, float Lumens, double Reach, double From, double To, const FLinearColor& Colour = FLinearColor(1.f, .78f, .52f), const double* OverY = nullptr, float Day = 0.f)
-	{
-		const FSite* S = Find(Site);
-		if (!S) return;
-		const FVector2D At = ToRoad(*S, LocalX, LocalZ);
-		UPointLightComponent* C = NewObject<UPointLightComponent>(W, *FString::Printf(TEXT("S47TempLamp_%s_%d"), *Site, Lamps.Num()));
-		C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent());
-		C->SetIntensityUnits(ELightUnits::Lumens); C->SetIntensity(Lumens); C->SetAttenuationRadius(float(Reach * 100.)); C->SetLightColor(Colour); C->SetCastShadows(false);
-		C->RegisterComponent(); C->SetVisibility(false);
-		C->SetWorldLocation(S47Three::ToUE(FVector(8000 + At.X, (OverY ? *OverY : S47FarmWorld::FloorRoad(At.X, At.Y)) + Up, At.Y)));
-		FLamp L; L.Site = Site; L.L = C; L.From = From; L.To = To; L.Lumens = Lumens; L.Day = Day; Lamps.Add(L);
-	};
-	// SCHOOL-V2 stage 3: a site standing as its model lights its rooms from the plan (cool fluorescent tubes under the ceilings, the lamp
-	// over the door warm), at heights over its ground floor; its stand-in lamps are left out.
-	for (const FSite& S : Sites()) if (const double* FloorY = ModelFloorY.Find(S.Id))
-		for (const FSite::FLight& Lt : S.Lights) Add(S.Id, Lt.X, Lt.Z, Lt.Up, Lt.Lumens, Lt.Reach, 19, 31, Lt.bOutside ? FLinearColor(1.f, .78f, .52f) : FLinearColor(.86f, .92f, 1.f), FloorY, Lt.bOutside ? 0.f : .45f);
-	// The trailers' porch lights at the lane ends (north row, and two of the south row), until midnight; the court's yard light under
-	// the tank and the school's over its front door, all night.
-	for (const double X : { 38.0, 20.0, 2.0, -16.0 }) Add(TEXT("trailers"), X + 1.4, -6.4, 2.4, 260.f, 7, 19, 24);
-	for (const double X : { 38.0, 2.0 }) Add(TEXT("trailers"), X - 1.4, 6.4, 2.4, 260.f, 7, 19, 24);
-	Add(TEXT("trailers"), -40, 3.6, 13.2, 900.f, 26, 19, 31);
-	if (!ModelFloorY.Contains(TEXT("school"))) Add(TEXT("school"), -18.8, 0, 3.6, 700.f, 16, 19, 31);
-}
-
-void FS47TownSites::StepLamps()
-{
-	Lamps.RemoveAll([](const FLamp& L) { return !L.L.IsValid(); }); // a new scene: made again
-	if (Lamps.IsEmpty()) BuildLamps();
-	if (!M || !M->Freeform || !M->Web) return;
-	const FS47FreeformSession& F = *M->Freeform;
-	const FString Area = M->Web->Area();
-	const bool bHere = Area == TEXT("road") || Area == TEXT("diner");
-	double H = FMath::Fmod(F.Clock(), 86400.) / 3600.;
-	if (H < 8) H += 24; // the night's hours, 19 to 31
-	const int32 Night = FS47FreeformSession::NightOf(F.Clock());
-	for (const FLamp& L : Lamps)
-	{
-		UPointLightComponent* C = L.L.Get();
-		if (!C) continue;
-		// Out where something big came tonight: nobody switches it on again.
-		const bool bDark = F.EventPlaces && F.EventPlaces->LastNight(L.Site) == Night && FS47Visitors::Big(F.EventPlaces->LastKind(L.Site));
-		const bool bHours = H >= L.From && H < L.To;
-		C->SetVisibility(bHere && !bDark && (bHours || L.Day > 0.f));
-		if (L.Day > 0.f && L.Lumens > 0.f) C->SetIntensity(L.Lumens * (bHours ? 1.f : L.Day));
-	}
-}
-
-void FS47TownSites::Step(double Dt)
-{
-	if (!bActive) { if (M && M->IsFreeform() && IsValid(M->Web.Get())) Begin(); return; }
-	if (!M || M->Web.Get() != Scene.Get()) { Begin(); return; }
-	StepSchoolWalk(Dt);
-	// The truck's list is made once the world has its legs, which may be after the session began.
-	if (!bDriveAdded) SetDrive(true);
-	if (BreatherPart) BreatherPart->Step(Dt); // (N1110: every frame: the draft's level follows the player)
-	if (Hidden.IsEmpty() && PlantTries < 6 && (PlantIn -= Dt) <= 0) { PlantIn = 5; ++PlantTries; HidePlants(true); }
-	SeatIn -= Dt;
-	if (SeatIn > 0 || !M->Player || !M->Web) return;
-	SeatIn = 1;
-	StepLamps();
-	const FString Area = M->Web->Area();
-	if (Area != TEXT("road") && Area != TEXT("diner")) return;
-	double RX = 0, RZ = 0;
-	if (!S47OpenLand::RoadOf(Area, M->Player->Pos.X, M->Player->Pos.Z, RX, RZ)) return;
-	// On the ground the walker really stands on, once the player is near enough for it to be the land's own floor.
-	for (const S47TownSites::FSite& S : S47TownSites::Sites())
-		if (!SeatedSites.Contains(S.Id) && FVector2D::Distance(FVector2D(RX, RZ), FVector2D(S.X, S.Z)) < 400) Seat(S.Id, true);
-}
-
-// ---------- -S47SchoolWalkTest (Tom, d60: nobody got into the school; no human needed to know it again) ----------
-// The walker itself, by its own keys' path (TestMove, the walker's Resolve and floors): from the footpath by the highway in at E1,
-// the corridor, class 1 and D3, down S1 to the basement, the storage and the boiler room, up again, out E2, round the back and
-// down S2 in at E4, out again and up E3's steps, and out the front. Points are the plan's centimetres (school_plan.py).
-// A step: walk to the point (PASS: arrived, the floor as said); Hold: walk at it and be held (a rail, a wall).
-struct FS47SchoolWalk
-{
-	struct FStep { const TCHAR* Name; double Px, Py, Floor; bool bHold = false; double Tol = .3; };
-	TArray<FStep> Steps;
-	int32 At = -1, Fails = 0, Passes = 0;
-	double T = 0, Since = 0, Best = 1e9, BestAt = 0, StartFloor = 0, Begun = 0;
-	bool bDone = false;
-};
-
-void FS47TownSites::StepSchoolWalk(double Dt)
-{
-	using namespace S47TownSites;
-	static const bool bWanted = FParse::Param(FCommandLine::Get(), TEXT("S47SchoolWalkTest"));
-	if (!bWanted || !M || !M->Player || !M->World || !M->Web) return;
-	const FSite* S = Find(TEXT("school"));
-	const double* FY = ModelFloorY.Find(TEXT("school"));
-	if (!S) return;
-	if (!SchoolWalk) SchoolWalk = MakeShared<FS47SchoolWalk>();
-	FS47SchoolWalk& K = *SchoolWalk;
-	if (K.bDone) return;
-	K.T += Dt;
-	if (K.T < 6) return;
-	AS47Walker* P = M->Player;
-	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
-	const auto World = [&](double Px, double Py) { const FVector2D R = ToRoad(*S, S->ModelX + (Py - 1200) * .01, S->ModelZ + (Px - 1400) * .01); return FVector2D(Road.X + R.X, Road.Z + R.Y); };
-	const auto PlanOf = [&](double X, double Z) { return FVector2D((Z - Road.Z - S->Z - S->ModelZ) * 100 + 1400, (X - Road.X - S->X - S->ModelX) * 100 + 1200); };
-	if (K.At < 0)
-	{
-		if (!FY || !ModelsUp().Contains(TEXT("school"))) { UE_LOG(LogS47TownSites, Warning, TEXT("S47: school walk test: FAIL, the school's model does not stand")); K.bDone = true; return; }
-		constexpr double G = 0, Y = -.6, B = -3.4, L = -1.7;
-		K.Steps = {
-			{ TEXT("the yard before the front steps"), 1560, -450, Y }, { TEXT("E1's landing"), 1400, -150, G }, { TEXT("in through E1"), 1400, 120, G },
-			{ TEXT("the corridor at K3"), 1400, 1100, G }, { TEXT("class 1 through K3"), 1000, 1100, G }, { TEXT("class 1 by D3"), 300, 1400, G },
-			{ TEXT("class 3 through D3"), 300, 1750, G }, { TEXT("class 3 by K4"), 1000, 1700, G }, { TEXT("the corridor through K4"), 1400, 1700, G },
-			{ TEXT("S1's top landing through S1a"), 1400, 1890, G },
-			{ TEXT("held by the rail over the well"), 1500, 2080, G, true },
-			{ TEXT("the landing's west half"), 1285, 1890, G }, { TEXT("down the upper flight to the mid landing"), 1285, 2300, L },
-			{ TEXT("the mid landing's east half"), 1500, 2300, L }, { TEXT("down the lower flight"), 1500, 1900, B },
-			{ TEXT("under the top landing's west half"), 1285, 1890, B }, { TEXT("held by the wall under the upper flight"), 1285, 2100, B, true },
-			{ TEXT("before S1b"), 1400, 1890, B }, { TEXT("the basement corridor through S1b"), 1400, 1700, B }, { TEXT("the basement corridor at K9"), 1400, 1400, B },
-			{ TEXT("held by the basement's south wall"), 1400, 1000, B, true },
-			{ TEXT("back at K9"), 1400, 1400, B }, { TEXT("the storage through K9"), 1000, 1400, B }, { TEXT("the storage by D5"), 300, 1450, B },
-			{ TEXT("the boiler room through D5"), 300, 1750, B }, { TEXT("the boiler room by K10"), 1000, 1700, B }, { TEXT("the basement corridor through K10"), 1400, 1700, B },
-			{ TEXT("under the landing through S1b"), 1400, 1890, B }, { TEXT("the lower flight's foot"), 1500, 1900, B }, { TEXT("up the lower flight"), 1500, 2300, L },
-			{ TEXT("the mid landing's west half"), 1285, 2300, L }, { TEXT("up the upper flight"), 1285, 1890, G }, { TEXT("S1a from the landing"), 1400, 1890, G },
-			{ TEXT("the corridor again"), 1400, 1700, G }, { TEXT("class 3 through K4"), 1000, 1700, G }, { TEXT("class 3 by E2"), 150, 2100, G },
-			{ TEXT("out E2 on its landing"), -90, 2100, G }, { TEXT("the yard west of E2"), -320, 2100, Y },
-			{ TEXT("held by the rail of a light well"), -40, 1800, Y, true },
-			{ TEXT("the yard's north-west corner"), -300, 2600, Y }, { TEXT("the yard behind the school"), 2900, 2690, Y },
-			{ TEXT("down S2 to the areaway"), 2900, 2100, B }, { TEXT("the archive through E4"), 2600, 2100, B }, { TEXT("the archive by D6"), 2400, 1700, B },
-			{ TEXT("the workshop through D6"), 2400, 1450, B }, { TEXT("the workshop by K11"), 1800, 1400, B }, { TEXT("the basement corridor through K11"), 1400, 1400, B },
-			{ TEXT("the archive through K12"), 1800, 1700, B, false }, { TEXT("the archive by E4"), 2600, 2100, B }, { TEXT("out E4 in the areaway"), 2900, 2100, B },
-			{ TEXT("up S2 to the yard"), 2900, 2690, Y }, { TEXT("east of the areaway's wall"), 3060, 2690, Y, false, .9 }, { TEXT("along the areaway's wall"), 3060, 1820, Y, false, .9 },
-			{ TEXT("the foot of E3's steps"), 2880, 1820, Y }, { TEXT("E3's deck"), 2880, 2090, G },
-			{ TEXT("held by the deck's rail"), 3100, 2090, G, true },
-			{ TEXT("class 4 through E3"), 2600, 2100, G }, { TEXT("class 4 by D4"), 2400, 1700, G }, { TEXT("class 2 through D4"), 2400, 1450, G },
-			{ TEXT("class 2 by K7"), 1800, 1100, G }, { TEXT("the corridor through K7"), 1400, 1100, G }, { TEXT("the front door from inside"), 1400, 120, G },
-			{ TEXT("out E1"), 1400, -150, G }, { TEXT("the yard again"), 1560, -450, Y },
-		};
-		// (K10 and K12 are at py 1700; K12's row goes from K11's corridor point up the corridor first)
-		K.Steps.Insert(FS47SchoolWalk::FStep{ TEXT("the basement corridor at K12"), 1400, 1700, B }, K.Steps.IndexOfByPredicate([](const FS47SchoolWalk::FStep& St) { return FCString::Strcmp(St.Name, TEXT("the archive through K12")) == 0; }));
-		const FVector2D From = World(1560, -1050);
-		if (M->Web->Area() != TEXT("diner")) M->World->Enter(TEXT("diner"));
-		P->Place(From.X, From.Y, P->Yaw);
-		K.At = 0; K.Since = K.T; K.Best = 1e9; K.BestAt = K.T; K.Begun = K.T;
-		if (!SeatedSites.Contains(TEXT("school"))) Seat(TEXT("school"), true);
-		FY = ModelFloorY.Find(TEXT("school"));
-		// the land against the yard where the model is open to it: a well or the areaway shows the land in it if the land is higher than its floor
-		FString Land;
-		for (const FVector2D& Q : { FVector2D(-45, 1400), FVector2D(-45, 1800), FVector2D(-45, 2300), FVector2D(400, 2445), FVector2D(900, 2445), FVector2D(1900, 2445), FVector2D(2400, 2445), FVector2D(2845, 1400), FVector2D(2900, 2100), FVector2D(2900, 2500), FVector2D(1400, 1800), FVector2D(1400, -300) })
-		{
-			const FVector2D R = ToRoad(*S, S->ModelX + (Q.Y - 1200) * .01, S->ModelZ + (Q.X - 1400) * .01);
-			Land += FString::Printf(TEXT(" (%.0f,%.0f) %+.2f"), Q.X, Q.Y, Road.Y + S47RoadTerrain::SurfaceY(R.X, R.Y) - (*FY - .6));
-		}
-		UE_LOG(LogS47TownSites, Display, TEXT("S47: school walk test: the land against the yard, metres, at plan points:%s"), *Land);
-		UE_LOG(LogS47TownSites, Display, TEXT("S47: school walk test: begins on the footpath at %.1f %.1f in %s, floor %+.2f over the school's, %s; %d steps%s"), P->Pos.X, P->Pos.Z, *M->Web->Area(), P->FloorY - *FY,
-			P->Walkable(P->Pos.X, P->Pos.Z) ? TEXT("walkable") : TEXT("NOT WALKABLE"), K.Steps.Num(), FParse::Param(FCommandLine::Get(), TEXT("S47SchoolWalkOld")) ? TEXT(" (as d60 was: the pad in the walker's way)") : TEXT(""));
-		return;
-	}
-	if (!FY) return;
-	if (K.At >= K.Steps.Num())
-	{
-		P->TestMove.Reset(); P->bTestRun = false; K.bDone = true;
-		if (K.Fails) { UE_LOG(LogS47TownSites, Warning, TEXT("S47: school walk test: FAIL, %d of %d steps failed (%.0f s)"), K.Fails, K.Steps.Num(), K.T - K.Begun); }
-		else { UE_LOG(LogS47TownSites, Display, TEXT("S47: school walk test: PASS, %d of %d steps (%.0f s)"), K.Passes, K.Steps.Num(), K.T - K.Begun); }
-		return;
-	}
-	const FS47SchoolWalk::FStep& St = K.Steps[K.At];
-	const FVector2D To = World(St.Px, St.Py);
-	const double Dx = To.X - P->Pos.X, Dz = To.Y - P->Pos.Z, D = FMath::Sqrt(Dx * Dx + Dz * Dz);
-	const FVector2D Plan = PlanOf(P->Pos.X, P->Pos.Z);
-	const double Rel = P->FloorY - *FY;
-	P->Yaw = FMath::Atan2(-Dx, -Dz); P->Pitch = -0.06; P->TestMove = FVector2D(0, -1); P->bTestRun = true;
-	if (D < K.Best - .02) { K.Best = D; K.BestAt = K.T; }
-	const auto Next = [&](bool bPass, const FString& Why)
-	{
-		if (bPass) { ++K.Passes; UE_LOG(LogS47TownSites, Display, TEXT("S47: school walk test: step %d PASS: %s: at plan %.0f %.0f, floor %+.2f%s"), K.At + 1, St.Name, Plan.X, Plan.Y, Rel, *Why); }
-		else
-		{
-			++K.Fails;
-			UE_LOG(LogS47TownSites, Warning, TEXT("S47: school walk test: step %d FAIL: %s: at plan %.0f %.0f, floor %+.2f, %.2f m short of %.0f %.0f%s"), K.At + 1, St.Name, Plan.X, Plan.Y, Rel, D, St.Px, St.Py, *Why);
-			// put where the step would have ended (a hold: back where it began), so the rest of the way is still tried
-			const FVector2D Put = St.bHold && K.At > 0 ? World(K.Steps[K.At - 1].Px, K.Steps[K.At - 1].Py) : To;
-			P->FloorY = *FY + (St.bHold && K.At > 0 ? K.Steps[K.At - 1].Floor : St.Floor);
-			P->Pos.X = Put.X; P->Pos.Z = Put.Y; P->MoveFrom = P->Pos;
-		}
-		++K.At; K.Since = K.T; K.Best = 1e9; K.BestAt = K.T;
-	};
-	if (St.bHold)
-	{
-		// held: 3 s of walking at it, never there, and the floor never left
-		if (D < .45 || FMath::Abs(Rel - St.Floor) > .35) Next(false, D < .45 ? TEXT(" (walked through: nothing held)") : TEXT(" (fell off the floor)"));
-		else if (K.T - K.Since > 3) Next(true, FString::Printf(TEXT(", held %.2f m short"), D));
-		return;
-	}
-	if (D < .3)
-	{
-		if (FMath::Abs(Rel - St.Floor) < St.Tol || K.T - K.BestAt > 1.0) Next(FMath::Abs(Rel - St.Floor) < St.Tol, FMath::Abs(Rel - St.Floor) < St.Tol ? FString() : FString::Printf(TEXT(" (the floor should be %+.2f)"), St.Floor));
-		return;
-	}
-	if (K.T - K.BestAt > 3.5) Next(false, FString::Printf(TEXT(" (held there; %s)"), P->Walkable(P->Pos.X + Dx / D * .5, P->Pos.Z + Dz / D * .5) ? TEXT("the ground ahead is walkable: a collider") : TEXT("the ground ahead is NOT WALKABLE")));
-}

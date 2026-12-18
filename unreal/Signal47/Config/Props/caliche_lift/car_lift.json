@@ -1,0 +1,880 @@
+{
+ "_comment": "Bolge 5 (BRIEF-MODEL-3, 8. des 2026): tostolpers bilheis i verkstedet. Laget av build_car_lift.py. Ikke koblet inn: integrasjonsagenten leser denne. Denne fila skrives av make_config.py.",
+ "name": "car_lift",
+ "cvar": "s47.look.GasModels.CarLift",
+ "master_cvar": "s47.look.GasModels",
+ "unreal_folder": "/Game/CalicheService/Lift/CarLift",
+ "source": "Tools/calicheservice/lift/car_lift/build_car_lift.py (lift_spec.py, lift_geo.py, lift_paint.py)",
+ "import": "Tools/calicheservice/lift/car_lift/import_car_lift.py",
+ "exports_dir": "~/scratch-bm/night-20261207/lift/car_lift/out",
+ "units": "FBX i meter (FBX_SCALE_UNITS). Blender (x,y,z) m -> UE (x,-y,z) cm med import_recipe.import_mesh, som pumpeoya.",
+ "axes": {
+  "blender": "X = byens x (ost), Y = -byens z, Z = opp",
+  "unreal_local": "X = tre-verden X, Y = tre-verden Z, Z = opp. Ingen rotasjon for nett i heisens origo.",
+  "lift_frame": "lift (x, y, z) = (tre X - 7977.4, 2083.0 - tre Z, hoyde over hallgulvet)"
+ },
+ "origin": {
+  "three_world": [
+   7977.4,
+   6.158,
+   2083.0
+  ],
+  "town": [
+   -22.6,
+   2083.0
+  ],
+  "floor_y": 6.158,
+  "floor_note": "Bay = 6.158 i S47MidnightBackrooms.cpp:23 (FLB i gs_interior.py). Maal gulvet der om bolter eller fotplate svever.",
+  "what": "gulvet midt mellom stolpene"
+ },
+ "scene_triangles": {
+  "lod0": 11782,
+  "lod1": 4037,
+  "budget_lod0": 20000,
+  "instances": {
+   "Column": 2,
+   "Carriage": 2,
+   "Ram": 2,
+   "Arm": 4,
+   "ArmExt": 4,
+   "Overhead": 1,
+   "PowerUnit": 1,
+   "Lever": 1
+  }
+ },
+ "parts": [
+  {
+   "mesh": "SM_CalicheLift_CarLiftColumn",
+   "file": "SM_CalicheLift_CarLiftColumn.fbx",
+   "material_slots": [
+    "M_CalicheLift_CarLift"
+   ],
+   "pivot": "gulvet, midt i stolpens tverrsnitt; innsiden (vogna) vender lokal -y i Blender = UE +Y",
+   "bounds_local_m": [
+    [
+     -0.3,
+     -0.3,
+     0.0
+    ],
+    [
+     0.3,
+     0.3,
+     3.712
+    ]
+   ],
+   "triangles": 994,
+   "lod_triangles": [
+    994,
+    422
+   ],
+   "moves": false,
+   "instances": [
+    {
+     "three_world": [
+      7977.4,
+      6.158,
+      2080.95
+     ],
+     "yaw_ue_deg": 0.0,
+     "town_z": 2080.95,
+     "what": "nordre stolpe (lavest Z), med kraftenheten",
+     "id": "A"
+    },
+    {
+     "three_world": [
+      7977.4,
+      6.158,
+      2085.05
+     ],
+     "yaw_ue_deg": 180.0,
+     "town_z": 2085.05,
+     "what": "sondre stolpe",
+     "id": "B"
+    }
+   ],
+   "note": "Ett nett for begge stolpene: B er A dreid 180 grader. Fotplate, 6 ankerbolter, knekter, sylinderroer, adapterhylle, merkeplate (+x), varselmerke (-x).",
+   "lod1_file": "SM_CalicheLift_CarLiftColumn_LOD1.fbx",
+   "collision": {
+    "in_fbx": true,
+    "names": [
+     "UCX_SM_CalicheLift_CarLiftColumn_01"
+    ],
+    "boxes_local_m": [
+     [
+      [
+       -0.17,
+       -0.18,
+       0.0
+      ],
+      [
+       0.17,
+       0.18,
+       3.7
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_CarLiftCarriage",
+   "file": "SM_CalicheLift_CarLiftCarriage.fbx",
+   "material_slots": [
+    "M_CalicheLift_CarLift"
+   ],
+   "pivot": "som stolpen (gulvet, stolpens midte)",
+   "bounds_local_m": [
+    [
+     -0.265,
+     -0.4,
+     0.02
+    ],
+    [
+     0.328,
+     -0.03,
+     1.01
+    ]
+   ],
+   "triangles": 1020,
+   "lod_triangles": [
+    1020,
+    378
+   ],
+   "moves": true,
+   "instances": [
+    {
+     "three_world": [
+      7977.4,
+      6.158,
+      2080.95
+     ],
+     "yaw_ue_deg": 0.0,
+     "town_z": 2080.95,
+     "what": "nordre stolpe (lavest Z), med kraftenheten",
+     "id": "A"
+    },
+    {
+     "three_world": [
+      7977.4,
+      6.158,
+      2085.05
+     ],
+     "yaw_ue_deg": 180.0,
+     "town_z": 2085.05,
+     "what": "sondre stolpe",
+     "id": "B"
+    }
+   ],
+   "note": "Loftes rett opp: hoyde = gulv + raise, raise 0..1.80 m. Baerer armboltene, orene, sperrehaken.",
+   "lod1_file": "SM_CalicheLift_CarLiftCarriage_LOD1.fbx",
+   "collision": null
+  },
+  {
+   "mesh": "SM_CalicheLift_CarLiftRam",
+   "file": "SM_CalicheLift_CarLiftRam.fbx",
+   "material_slots": [
+    "M_CalicheLift_CarLift"
+   ],
+   "pivot": "som stolpen (gulvet, stolpens midte)",
+   "bounds_local_m": [
+    [
+     -0.03,
+     -0.058,
+     0.35
+    ],
+    [
+     0.03,
+     0.158,
+     2.174
+    ]
+   ],
+   "triangles": 196,
+   "lod_triangles": [
+    196,
+    128
+   ],
+   "moves": true,
+   "instances": [
+    {
+     "three_world": [
+      7977.4,
+      6.158,
+      2080.95
+     ],
+     "yaw_ue_deg": 0.0,
+     "town_z": 2080.95,
+     "what": "nordre stolpe (lavest Z), med kraftenheten",
+     "id": "A"
+    },
+    {
+     "three_world": [
+      7977.4,
+      6.158,
+      2085.05
+     ],
+     "yaw_ue_deg": 180.0,
+     "town_z": 2085.05,
+     "what": "sondre stolpe",
+     "id": "B"
+    }
+   ],
+   "note": "Stempelstang, kjedehjul og kjede inne i stolpen. Loftes raise * 0.5 (kjede over hjul). Kan staa stille om koden ikke vil animere den; da ser kanalen over vogna tommere ut naar heisen er oppe.",
+   "lod1_file": "SM_CalicheLift_CarLiftRam_LOD1.fbx",
+   "collision": null
+  },
+  {
+   "mesh": "SM_CalicheLift_CarLiftArm",
+   "file": "SM_CalicheLift_CarLiftArm.fbx",
+   "material_slots": [
+    "M_CalicheLift_CarLift"
+   ],
+   "pivot": "armboltens akse; nettets +X peker langs armen; z = 0 er gulvet naar vogna er nede",
+   "bounds_local_m": [
+    [
+     -0.058,
+     -0.09,
+     0.038
+    ],
+    [
+     0.864,
+     0.075,
+     0.126
+    ]
+   ],
+   "triangles": 410,
+   "lod_triangles": [
+    410,
+    126
+   ],
+   "moves": true,
+   "instances": [
+    {
+     "id": "AE",
+     "pin_three_world": [
+      7977.59,
+      6.158,
+      2081.275
+     ],
+     "pin_lift_xy": [
+      0.19,
+      1.725
+     ],
+     "column": "A"
+    },
+    {
+     "id": "AW",
+     "pin_three_world": [
+      7977.21,
+      6.158,
+      2081.275
+     ],
+     "pin_lift_xy": [
+      -0.19,
+      1.725
+     ],
+     "column": "A"
+    },
+    {
+     "id": "BW",
+     "pin_three_world": [
+      7977.21,
+      6.158,
+      2084.725
+     ],
+     "pin_lift_xy": [
+      -0.19,
+      -1.725
+     ],
+     "column": "B"
+    },
+    {
+     "id": "BE",
+     "pin_three_world": [
+      7977.59,
+      6.158,
+      2084.725
+     ],
+     "pin_lift_xy": [
+      0.19,
+      -1.725
+     ],
+     "column": "B"
+    }
+   ],
+   "note": "Fire like armer. Plasser i bolten (hoyde = gulv + raise) og drei om Z (yaw). Se poses.",
+   "lod1_file": "SM_CalicheLift_CarLiftArm_LOD1.fbx",
+   "collision": null
+  },
+  {
+   "mesh": "SM_CalicheLift_CarLiftArmExt",
+   "file": "SM_CalicheLift_CarLiftArmExt.fbx",
+   "material_slots": [
+    "M_CalicheLift_CarLift"
+   ],
+   "pivot": "samme som armen (boltens akse)",
+   "bounds_local_m": [
+    [
+     0.12,
+     -0.062,
+     0.0525
+    ],
+    [
+     1.012,
+     0.062,
+     0.14
+    ]
+   ],
+   "triangles": 272,
+   "lod_triangles": [
+    272,
+    130
+   ],
+   "moves": true,
+   "instances": [
+    {
+     "id": "AE",
+     "pin_three_world": [
+      7977.59,
+      6.158,
+      2081.275
+     ],
+     "column": "A"
+    },
+    {
+     "id": "AW",
+     "pin_three_world": [
+      7977.21,
+      6.158,
+      2081.275
+     ],
+     "column": "A"
+    },
+    {
+     "id": "BW",
+     "pin_three_world": [
+      7977.21,
+      6.158,
+      2084.725
+     ],
+     "column": "B"
+    },
+    {
+     "id": "BE",
+     "pin_three_world": [
+      7977.59,
+      6.158,
+      2084.725
+     ],
+     "column": "B"
+    }
+   ],
+   "note": "Innerarm med pute. Samme transform som sin arm, pluss forskyvning ext (0..0.55 m) langs armens +X. Putesenter = bolt + (0.95 + ext) langs armen.",
+   "lod1_file": "SM_CalicheLift_CarLiftArmExt_LOD1.fbx",
+   "collision": null
+  },
+  {
+   "mesh": "SM_CalicheLift_CarLiftOverhead",
+   "file": "SM_CalicheLift_CarLiftOverhead.fbx",
+   "material_slots": [
+    "M_CalicheLift_CarLift"
+   ],
+   "pivot": "heisens origo (gulvet midt mellom stolpene)",
+   "bounds_local_m": [
+    [
+     -0.114,
+     -2.246,
+     3.501
+    ],
+    [
+     0.203,
+     2.246,
+     3.872
+    ]
+   ],
+   "triangles": 594,
+   "lod_triangles": [
+    594,
+    160
+   ],
+   "moves": false,
+   "instances": [
+    {
+     "id": "one",
+     "three_world": [
+      7977.4,
+      6.158,
+      2083.0
+     ],
+     "yaw_ue_deg": 0.0
+    }
+   ],
+   "note": "Overligger (aapen kanal ned) med slange og to utjevningsvaiere, skjoteplate, stoppboyle med bryter og ror.",
+   "lod1_file": "SM_CalicheLift_CarLiftOverhead_LOD1.fbx",
+   "collision": {
+    "in_fbx": true,
+    "names": [
+     "UCX_SM_CalicheLift_CarLiftOverhead_01"
+    ],
+    "boxes_local_m": [
+     [
+      [
+       -0.1,
+       -2.24,
+       3.712
+      ],
+      [
+       0.1,
+       2.24,
+       3.8720000000000003
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_CarLiftPowerUnit",
+   "file": "SM_CalicheLift_CarLiftPowerUnit.fbx",
+   "material_slots": [
+    "M_CalicheLift_CarLift"
+   ],
+   "pivot": "heisens origo",
+   "bounds_local_m": [
+    [
+     0.1593,
+     1.91,
+     0.2815
+    ],
+    [
+     0.416,
+     2.2106,
+     3.7801
+    ]
+   ],
+   "triangles": 3892,
+   "lod_triangles": [
+    3892,
+    849
+   ],
+   "moves": false,
+   "instances": [
+    {
+     "id": "one",
+     "three_world": [
+      7977.4,
+      6.158,
+      2083.0
+     ],
+     "yaw_ue_deg": 0.0
+    }
+   ],
+   "note": "Kraftenhet paa stolpe A sin +X-side (mot porten): motor, manifold, tank, koblingsboks, slanger opp og ned, ror. Henger 0,80..1,58 m over gulvet.",
+   "lod1_file": "SM_CalicheLift_CarLiftPowerUnit_LOD1.fbx",
+   "collision": {
+    "in_fbx": true,
+    "names": [
+     "UCX_SM_CalicheLift_CarLiftPowerUnit_01"
+    ],
+    "boxes_local_m": [
+     [
+      [
+       0.17,
+       1.9099999999999997,
+       0.8
+      ],
+      [
+       0.402,
+       2.19,
+       1.58
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "mesh": "SM_CalicheLift_CarLiftLever",
+   "file": "SM_CalicheLift_CarLiftLever.fbx",
+   "material_slots": [
+    "M_CalicheLift_CarLift"
+   ],
+   "pivot": "hengselet paa manifolden; dreies om lokal Y (UE pitch)",
+   "bounds_local_m": [
+    [
+     -0.011,
+     -0.024,
+     -0.011
+    ],
+    [
+     0.1074,
+     0.024,
+     0.2142
+    ]
+   ],
+   "triangles": 148,
+   "lod_triangles": [
+    148
+   ],
+   "moves": true,
+   "instances": [
+    {
+     "id": "one",
+     "three_world": [
+      7977.778,
+      7.373,
+      2080.99
+     ],
+     "yaw_ue_deg": 0.0
+    }
+   ],
+   "note": "Senkespaken. Hvile 0 grader; trekk -18 grader (kula mot +X og ned) for senking. Fortegnet maa sees i spillet.",
+   "collision": null
+  }
+ ],
+ "animation": {
+  "raise_m": [
+   0.0,
+   1.8
+  ],
+  "carriage": "SetWorldLocation(ToUE(kolonne.three_world + (0, raise, 0))), samme yaw som stolpen",
+  "ram": "som vogna, men hoyde + raise * 0.5",
+  "arm": "ToUE(pin_three_world + (0, raise, 0)), FRotator(0, yaw_ue_deg, 0)",
+  "arm_ext": "armens transform + ext_m langs armens retning (direction_three_xz)",
+  "latch_click_every_m": 0.1,
+  "latch_note": "Sperrehullene i stolpens leppe staar hver 10. cm fra 0,50 til 3,40 m. Lyd: ett klikk per 10 cm paa vei opp."
+ },
+ "dimensions_m": {
+  "column_section_xy": [
+   0.34,
+   0.36
+  ],
+  "column_height": 3.7,
+  "overall_height": 3.872,
+  "overall_width_over_base_plates": 4.7,
+  "base_plate": [
+   0.6,
+   0.6,
+   0.019
+  ],
+  "column_centre_distance": 4.1,
+  "clear_between_column_faces": 3.74,
+  "clear_between_carriage_plates": 3.628,
+  "clear_between_ear_tips": 3.3,
+  "drive_through_under_beam": 3.712,
+  "under_shutoff_bar": 3.501,
+  "ceiling": 4.142,
+  "pin_offset_from_column_centre": {
+   "along_x": 0.19,
+   "toward_car": 0.325
+  },
+  "pad_reach_from_pin": [
+   0.95,
+   1.5
+  ],
+  "pad_radius": 0.062,
+  "pad_top_lowered": 0.14,
+  "pad_top_raised_max": 1.94,
+  "arm_tube_top_lowered": 0.115,
+  "arm_swing": "fra rett langs kjoreretningen (tre X) til rett inn mot den andre stolpen (90 grader per arm)"
+ },
+ "poses": {
+  "home": {
+   "what": "tom heis: armene trukket inn og svingt 20 grader inn fra kjoreretningen (dagens armer peker 38 grader inn)",
+   "arms": {
+    "AE": {
+     "yaw_ue_deg": 20.0,
+     "direction_three_xz": [
+      0.9397,
+      0.342
+     ],
+     "ext_m": 0.0,
+     "pad_centre_three_world_xz": [
+      7978.4827,
+      2081.5999
+     ],
+     "pad_centre_lift_xy": [
+      1.0827,
+      1.4001
+     ]
+    },
+    "AW": {
+     "yaw_ue_deg": 160.0,
+     "direction_three_xz": [
+      -0.9397,
+      0.342
+     ],
+     "ext_m": 0.0,
+     "pad_centre_three_world_xz": [
+      7976.3173,
+      2081.5999
+     ],
+     "pad_centre_lift_xy": [
+      -1.0827,
+      1.4001
+     ]
+    },
+    "BW": {
+     "yaw_ue_deg": -160.0,
+     "direction_three_xz": [
+      -0.9397,
+      -0.342
+     ],
+     "ext_m": 0.0,
+     "pad_centre_three_world_xz": [
+      7976.3173,
+      2084.4001
+     ],
+     "pad_centre_lift_xy": [
+      -1.0827,
+      -1.4001
+     ]
+    },
+    "BE": {
+     "yaw_ue_deg": -20.0,
+     "direction_three_xz": [
+      0.9397,
+      -0.342
+     ],
+     "ext_m": 0.0,
+     "pad_centre_three_world_xz": [
+      7978.4827,
+      2084.4001
+     ],
+     "pad_centre_lift_xy": [
+      1.0827,
+      -1.4001
+     ]
+    }
+   }
+  },
+  "car_el_alamo_78": {
+   "what": "putene under antatte loftepunkter 1.10 m foran/bak bilens midte og 0.68 m ut fra midtlinja",
+   "lift_points_assumed_m": {
+    "along": 1.1,
+    "across": 0.68
+   },
+   "arms": {
+    "AE": {
+     "yaw_ue_deg": 48.95,
+     "direction_three_xz": [
+      0.6567,
+      0.7541
+     ],
+     "ext_m": 0.4357,
+     "pad_centre_three_world_xz": [
+      7978.5,
+      2082.32
+     ],
+     "pad_centre_lift_xy": [
+      1.1,
+      0.68
+     ]
+    },
+    "AW": {
+     "yaw_ue_deg": 131.05,
+     "direction_three_xz": [
+      -0.6567,
+      0.7541
+     ],
+     "ext_m": 0.4357,
+     "pad_centre_three_world_xz": [
+      7976.3,
+      2082.32
+     ],
+     "pad_centre_lift_xy": [
+      -1.1,
+      0.68
+     ]
+    },
+    "BW": {
+     "yaw_ue_deg": -131.05,
+     "direction_three_xz": [
+      -0.6567,
+      -0.7541
+     ],
+     "ext_m": 0.4357,
+     "pad_centre_three_world_xz": [
+      7976.3,
+      2083.68
+     ],
+     "pad_centre_lift_xy": [
+      -1.1,
+      -0.68
+     ]
+    },
+    "BE": {
+     "yaw_ue_deg": -48.95,
+     "direction_three_xz": [
+      0.6567,
+      -0.7541
+     ],
+     "ext_m": 0.4357,
+     "pad_centre_three_world_xz": [
+      7978.5,
+      2083.68
+     ],
+     "pad_centre_lift_xy": [
+      1.1,
+      -0.68
+     ]
+    }
+   }
+  },
+  "rule": "For andre loftepunkter (a langs, b paa tvers): rekkevidde = hypot(a - 0.19, 1.725 - b) maa ligge i 0.95..1.50; ext = rekkevidde - 0.95; retning fra bolt mot punktet."
+ },
+ "vehicle": {
+  "mesh": "/Game/Free/Vehicles/el_alamo_78/StaticMeshes/el_alamo_78",
+  "size_cm": [
+   512.6,
+   190.9,
+   138.2
+  ],
+  "centre_three_world_xz": [
+   7977.4,
+   2083.0
+  ],
+  "heading": "lengdeaksen langs tre-verden X (nesen mot porten i ost eller mot vest)",
+  "wheels_bottom_height": "gulv + raise + 0.140 - c, der c er hoyden fra hjulenes underkant til terskelen/ramma der putene tar (antatt 0,17 m; maa maales paa nettet)",
+  "recommended_raise_m": 1.8,
+  "why": "Ved 1,80 ligger putene og bilens bunn 1,94 m over gulvet, saa spilleren gaar under. Ved 1,60 (ROM.md) ligger bunnen paa 1,74 m og hodet gaar gjennom: da trengs en gangblokk under bilen.",
+  "roof_height_at_recommended": 3.152,
+  "clearance_to_shutoff_bar": 0.349,
+  "side_clearance_to_carriage_plates": 0.8595,
+  "footprint_three_world": {
+   "x": [
+    7974.837,
+    7979.963
+   ],
+   "z": [
+    2082.0455,
+    2083.9545
+   ]
+  },
+  "route_note": "Bilen stenger ikke gangen rundt stolpene; linja dor 6 - porten gaar utenfor (VerkstedOgRenhold). Armene ligger 4,5..12 cm over gulvet og har ingen blokk (som i dag)."
+ },
+ "collision": {
+  "walk_blocks_kept": [
+   [
+    -6.144,
+    -5.744,
+    15.823,
+    16.263
+   ],
+   [
+    -6.144,
+    -5.744,
+    19.923,
+    20.363
+   ]
+  ],
+  "walk_blocks_note": "Stolpene (0,34 x 0,36) staar inne i dagens to rektangler i town.json gasStation.blocks (0,40 x 0,44). Vogna og orene stikker 0,17 m lenger inn mot bilen enn rektangelet; armene har ingen blokk.",
+  "optional_block_power_unit_local": [
+   -5.774,
+   -5.534,
+   15.893,
+   16.193
+  ],
+  "optional_note": "Kraftenheten stikker 0,23 m ut paa stolpe A sin ostside, 0,80..1,58 m over gulvet (dagens kloss gjorde det samme uten blokk).",
+  "ucx": "UCX-bokser ligger i FBX for Column, Overhead og PowerUnit. Bevegelige deler har ingen."
+ },
+ "strip": [
+  {
+   "what": "gammel heis, nordre stolpe med fotplate, armer, puter, skinne, kraftenhet og slange",
+   "materials": [
+    "M_PaintBlueLift",
+    "M_SteelDark",
+    "M_Rubber"
+   ],
+   "box_three_world_m": {
+    "x": [
+     7976.26,
+     7978.54
+    ],
+    "y": [
+     6.138,
+     9.863
+    ],
+    "z": [
+     2080.58,
+     2082.04
+    ]
+   }
+  },
+  {
+   "what": "gammel heis, sondre stolpe med fotplate, armer, puter og skinne",
+   "materials": [
+    "M_PaintBlueLift",
+    "M_SteelDark",
+    "M_Rubber"
+   ],
+   "box_three_world_m": {
+    "x": [
+     7976.26,
+     7978.54
+    ],
+    "y": [
+     6.138,
+     9.863
+    ],
+    "z": [
+     2083.96,
+     2085.42
+    ]
+   }
+  },
+  {
+   "what": "gammel overligger",
+   "materials": [
+    "M_PaintBlueLift"
+   ],
+   "box_three_world_m": {
+    "x": [
+     7977.26,
+     7977.54
+    ],
+    "y": [
+     9.853,
+     10.048
+    ],
+    "z": [
+     2080.93,
+     2085.07
+    ]
+   }
+  }
+ ],
+ "strip_note": "Regnet fra gs_interior.py:343-357 (LX -22.6, lz 2080.95/2085.05, FLB = 6.158). Sluket (M_SteelDark, tre X 7978.5, Z 2083.0), liggebrettet og oljeflekkene ligger utenfor boksene. Bare Night Shift bak bryteren: stasjonen i SARO og Dead Air beholder den gamle heisen. Ikke kjort: kontroller i strip.log (straddling, face claimed twice).",
+ "textures": {
+  "set": "T_CalicheLift_CarLift",
+  "resolution": 4096,
+  "px_per_m": 1036.7,
+  "charts": 538,
+  "uv_covered_share": 0.7,
+  "density_factors": "stolpens ytterhud 1,0; armer 1,2; puter 1,5..2,2; merkeplater 3,0; overligger 0,62; innsider 0,3..0,5",
+  "files": {
+   "base_color": "T_CalicheLift_CarLift_BC.png",
+   "normal_opengl": "T_CalicheLift_CarLift_N.png",
+   "normal_directx": "T_CalicheLift_CarLift_N_DX.png",
+   "roughness": "T_CalicheLift_CarLift_R.png",
+   "metallic": "T_CalicheLift_CarLift_M.png",
+   "ao_reference_only": "T_CalicheLift_CarLift_AO.png"
+  },
+  "note": "AO er ganget inn i BC. materials.json bruker N_DX (import_recipe.material() snur ikke gronn kanal). Ett materiale paa alle atte nett."
+ },
+ "text_in_textures": [
+  "VANTREL (stolpene, loddrett)",
+  "VANTREL  TWIN-POST 7  CAPACITY 7000 LBS. (overliggeren)",
+  "VANTREL HOIST CO. / TULSA, OKLA. U.S.A. / MODEL TP-7 SERIAL 6-2291 / CAPACITY 7000 LBS. MAX. 2200 PSI / MOTOR 2 HP 230 V 1 PH 60 CY (merkeplate)",
+  "CAUTION ... (varselmerke)",
+  "LATCH MUST CLICK WHILE RISING",
+  "CAP. 7000 LBS",
+  "1750 LBS PER ARM",
+  "LOWERING VALVE PULL TO LOWER",
+  "A.C. MOTOR 2 HP 1725 RPM ...",
+  "USE HYDRAULIC OIL ONLY"
+ ],
+ "integration_notes": [
+  "Plasser etter pivot (SetWorldLocation/Rotation), ikke med Prop(): alle nett er usymmetriske.",
+  "Atten komponenter: 2 Column, 2 Carriage, 2 Ram, 4 Arm, 4 ArmExt, Overhead, PowerUnit, Lever.",
+  "Stolpe B, vogn B og stempel B er de samme nettene dreid 180 grader om Z. Merkeplata sitter derfor mot ost paa A og mot vest paa B.",
+  "UE-yaw i poses forutsetter UE X = tre X og UE Y = tre Z (som pumpeoya). Blir armene speilvendt, bytt fortegn paa yaw; kontroller mot pad_centre_three_world_xz.",
+  "Lyskilde: heisen har ingen lysende flater og ingen egne spor."
+ ]
+}

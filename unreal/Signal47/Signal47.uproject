@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "UE_5.8",
+	"EngineAssociation": "5.9",
 	"Category": "",
 	"Description": "SIGNAL / 47 in Unreal: a test of the prologue, with room for the whole game.",
 	"Modules": [
@@ -13,12 +13,13 @@
 	"Plugins": [
 		{ "Name": "ModelContextProtocol", "Enabled": true },
 		{ "Name": "AllToolsets", "Enabled": true },
+		{ "Name": "PCG", "Enabled": true },
 		{ "Name": "PythonScriptPlugin", "Enabled": true },
-		{ "Name": "RigLogic", "Enabled": true },
-		{ "Name": "HairStrands", "Enabled": true },
+		{ "Name": "RigLogic", "Enabled": false },
+		{ "Name": "HairStrands", "Enabled": false },
 		{ "Name": "Niagara", "Enabled": true },
 		{ "Name": "ControlRig", "Enabled": true },
-		{ "Name": "MetaHumanSDK", "Enabled": true }
+		{ "Name": "MetaHumanSDK", "Enabled": false }
 	],
 	"TargetPlatforms": [ "Linux" ]
 }

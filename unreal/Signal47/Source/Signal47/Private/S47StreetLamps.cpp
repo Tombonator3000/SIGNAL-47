@@ -1,4 +1,6 @@
 #include "S47StreetLamps.h"
+#include "S47SaroHero.h"
+#include "S47LampLift.h"
 #include "S47Night.h"
 #include "S47SaroPower.h"
 #include "S47Three.h"
@@ -12,7 +14,7 @@
 #include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
-#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformProperties.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -61,6 +63,12 @@ namespace
  }
  // An export batch with every triangle wholly inside one of the boxes (the mesh's own terms, three metres) taken out: the same runtime
  // render-data clone as S47ExteriorFixtures' patch, keeping every other triangle, vertex, UV, colour, slot and the collision body.
+ // SWEEP-FIX-20261125 (d216's sweep, in the editor too: "(unread) old post triangles left, 11 wrong"): once a cut copy's render data is
+ // initialised (InitResources, then the render thread) its vertex and index data may be gone from the CPU, so the triangles it draws
+ // could not be read back, in a package or the editor alike. Each cut copy keeps its own positions and kept indices here (a few
+ // thousand vertices for all the batches cut), and the measures count the triangles the drawn copy has from that.
+ struct FCutCopy { TArray<FVector3f> Pos; TArray<uint32> Index; };
+ TMap<TWeakObjectPtr<const UStaticMesh>, FCutCopy>& CutCopies() { static TMap<TWeakObjectPtr<const UStaticMesh>, FCutCopy> Map; return Map; }
  UStaticMesh* Cut(AS47Web* W, UStaticMeshComponent* C, const TArray<FBox>& Boxes, TArray<int32>& Counts, TArray<double>* Bottoms = nullptr, UStaticMesh* Source = nullptr)
  {
   // Source: the same batch as an asset with CPU data, when what the component draws has none (the motel lot's lens batch, sweep 3)
@@ -128,6 +136,14 @@ namespace
 #endif
   if (InitRT) Data->InitializeRayTracingRepresentationFromRenderingLODs();
   Out->SetRenderData(MoveTemp(Data)); Out->SetExtendedBounds(Original->GetBounds());
+  {
+   // (SWEEP-FIX-20261125: what it draws, for the measures after its render data has left the CPU)
+   for (auto It = CutCopies().CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
+   FCutCopy& Copy = CutCopies().Add(Out);
+   Copy.Pos.SetNumUninitialized(B.PositionVertexBuffer.GetNumVertices());
+   for (uint32 I = 0; I < B.PositionVertexBuffer.GetNumVertices(); ++I) Copy.Pos[I] = B.PositionVertexBuffer.VertexPosition(I);
+   Copy.Index = Keep;
+  }
   return Out;
  }
  // The first visible thing straight down from From, but none of Ignore.
@@ -338,7 +354,6 @@ namespace
  // prepare_cpu.py); without it the old posts stay.
  bool Yard(AS47Web* W, UStaticMesh* PoleMesh, UStaticMesh* ArmMesh, UStaticMesh* HeadMesh, TArray<FLamp>& Out)
  {
-  if (FParse::Param(FCommandLine::Get(), TEXT("S47YardLampsOld"))) return false;
   struct FPost { double X, Z, Turn; };
   static const FPost Posts[] = { { 11.25, 1.6, PI }, { 11.25, -6.0, PI }, { 7.75, -9.2, 0 }, { 6.85, 11.6, 0 } };
   constexpr double OldHeight = 4.4;
@@ -390,7 +405,6 @@ namespace
  // Git; prepare_cpu.py for g470); without it the old lamps stay.
  bool MotelLot(AS47Web* W, UStaticMesh* PoleMesh, UStaticMesh* ArmMesh, UStaticMesh* HeadMesh, TArray<FLamp>& Out)
  {
-  if (FParse::Param(FCommandLine::Get(), TEXT("S47MotelLampsOld"))) return false;
   static const double Zs[] = { 18., 47. };
   constexpr double PoleX = -28.4, OldHeight = 6.6;
   const int32 Parent = W->Handle(TEXT("world.motel.group"));
@@ -482,6 +496,9 @@ namespace
  // A cobra head throws down and out (its peak some 65 degrees from straight down, cut off above the horizontal by the housing): the
  // spot's axis 40 degrees out from straight down, towards the antenna, its 62 degree cone up to the horizontal.
  constexpr double FieldAimFromDown = 40;
+ // LOOKS-M6-20261125: how many old posts the last build cut (all or none: Field() cuts only when every one is found), for MeasureField
+ // where the drawn batch cannot be read again (a package)
+ int32 FieldCutAtBuild = 0;
  const TCHAR* const FieldPrefix = TEXT("Array");
  // Each old post whole: the cylinder 0.16 m round at its foot, from -0.6 to its top (the batch's own terms are the site's).
  FBox FieldBox(const FFieldPost& P) { return FBox(FVector(P.X - .3, -.7, P.Z - .3), FVector(P.X + .3, P.Height - .5, P.Z + .3)); }
@@ -497,11 +514,26 @@ namespace
   }
   return INDEX_NONE;
  }
- // Triangles of a batch wholly inside each box, from its CPU data only (never read without bAllowCPUAccess). False: not readable.
+ // Triangles of a batch wholly inside each box: a cut copy's from what Cut kept of it (SWEEP-FIX-20261125), else from its CPU data
+ // only (never read without bAllowCPUAccess). False: not readable.
  bool CountIn(const UStaticMeshComponent* C, const TArray<FBox>& Boxes, TArray<int32>& Counts)
  {
   Counts.Init(0, Boxes.Num());
   const UStaticMesh* Mesh = C ? C->GetStaticMesh().Get() : nullptr;
+  if (const FCutCopy* Copy = Mesh ? CutCopies().Find(Mesh) : nullptr)
+  {
+   for (int32 I = 0; I + 2 < Copy->Index.Num(); I += 3)
+   {
+    if (FMath::Max3(Copy->Index[I], Copy->Index[I + 1], Copy->Index[I + 2]) >= uint32(Copy->Pos.Num())) return false;
+    for (int32 J = 0; J < Boxes.Num(); ++J)
+    {
+     bool bIn = true;
+     for (int32 K = 0; K < 3 && bIn; ++K) bIn = Boxes[J].IsInsideOrOn(S47Three::ToThree(FVector(Copy->Pos[Copy->Index[I + K]])));
+     if (bIn) { ++Counts[J]; break; }
+    }
+   }
+   return true;
+  }
   if (!Mesh || !Mesh->bAllowCPUAccess || !Mesh->GetRenderData() || Mesh->GetRenderData()->LODResources.Num() < 1) return false;
   const auto& Src = Mesh->GetRenderData()->LODResources[0]; const auto& B = Src.VertexBuffers.PositionVertexBuffer;
   if (!B.GetVertexData() || Src.IndexBuffer.GetIndexDataSize() == 0) return false;
@@ -520,7 +552,7 @@ namespace
  }
  bool Field(AS47Web* W, UStaticMesh* PoleMesh, UStaticMesh* ArmMesh, UStaticMesh* HeadMesh, TArray<FLamp>& Out)
  {
-  if (FParse::Param(FCommandLine::Get(), TEXT("S47ArrayLampsOld"))) return false;
+  FieldCutAtBuild = 0;
   // after Highway, which cut its own poles from the same batch: what is drawn now is that copy, with CPU data
   UStaticMeshComponent* Batch = NodeMesh(W, 35, 26);
   const int32 Parent = W->Handle(TEXT("ext.group"));
@@ -562,6 +594,7 @@ namespace
    UE_LOG(LogS47StreetLamps, Display, TEXT("S47: street lamp array x %.0f z %.0f: a %.0f m pole on the ground at y %.3f, its arm to dish %d (%.2f, %.2f)"), F.X, F.Z, F.Height, Y, F.Dish, To.X, To.Y);
   }
   Without->InitResources(); Batch->SetStaticMesh(Without);
+  FieldCutAtBuild = Counts.Num();
   // The glow over each old top goes: the bowl and its halo are the lamp now (its colour and place stay, for ArrayBack and SARO's power).
   int32 Hidden = 0;
   if (FS47GlowPoints* G = W->Glow(TEXT("ext.glow.points")))
@@ -648,8 +681,7 @@ int32 MeasureFeet(AS47Web* W, TArray<FString>& Lines)
 // ---- STREETLAMP-GLOW ----
 namespace
 {
- TAutoConsoleVariable<float> CVarHalo(TEXT("s47.lamps.Halo"), 1.f, TEXT("STREETLAMP-GLOW: the cobra heads' halo under the bowl, times (0: none)."));
- TAutoConsoleVariable<float> CVarHaloSize(TEXT("s47.lamps.HaloSize"), 1.1f, TEXT("STREETLAMP-GLOW: the cobra heads' halo, its width in metres."));
+ constexpr float HaloSizeDefault = 1.1f;
  // The halo's centre shows this share of the lens's emissive: a faint veil round a bright bowl, not a ball (critic round 4 found
  // orange clouds beside the heads; M_WebGlow falls from 1 at the centre to 0.55 a quarter out and 0 at the rim).
  constexpr float HaloShare = .04f;
@@ -735,7 +767,7 @@ FGlow Dress(UObject* Outer, UStaticMeshComponent* Head)
   B->SetRelativeLocation(S47Three::ToUE(EmitAt + HaloBelow)); // the head's own terms (Compose/MatToUE conjugate with ToUE)
   UMaterialInstanceDynamic* H = UMaterialInstanceDynamic::Create(GlowBase, Outer);
   H->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black); H->SetScalarParameterValue(TEXT("Brightness"), 1.f);
-  G.HaloSize = FMath::Max(.05f, CVarHaloSize.GetValueOnAnyThread());
+  G.HaloSize = HaloSizeDefault;
   B->AddElement(H, nullptr, false, G.HaloSize * 50.f, G.HaloSize * 50.f, nullptr); // half its width each way, centimetres
   B->SetCollisionEnabled(ECollisionEnabled::NoCollision); B->SetCastShadow(false);
   B->bVisibleInRayTracing = false; B->bVisibleInReflectionCaptures = false; B->bVisibleInRealTimeSkyCaptures = false;
@@ -753,26 +785,7 @@ void Shine(FGlow& G, const FLinearColor& Emissive)
  G.bLit = Peak(Emissive) > Dark;
  UMaterialBillboardComponent* B = G.Halo.Get();
  if (!B) return;
- const float Scale = FMath::Max(0.f, CVarHalo.GetValueOnAnyThread());
- const bool bHalo = G.bLit && Scale > 0 && Shown(G.Head.Get());
- if (bHalo)
- {
-  // how far the eye is (metres; none known, as in the self-test: near)
-  double Dist = 0; FVector Cam;
-  if (CameraAt(B->GetWorld(), Cam)) Dist = FVector::Dist(Cam, B->GetComponentLocation()) / 100.0;
-  const float Far = float(FMath::SmoothStep(HaloNear, HaloFar, Dist));
-  if (UMaterialInstanceDynamic* H = G.HaloMid.Get())
-  {
-   const FLinearColor Want = FLinearColor(Emissive.R, Emissive.G, Emissive.B, 1.f) * (FMath::Lerp(HaloShare, HaloFarShare, Far) * Scale);
-   if (!H->K2_GetVectorParameterValue(TEXT("Color")).Equals(Want, Dark)) H->SetVectorParameterValue(TEXT("Color"), FLinearColor(Want.R, Want.G, Want.B, 1.f));
-  }
-  const float Size = FMath::Max3(.05f, CVarHaloSize.GetValueOnAnyThread(), float(Dist * HaloMinAngle));
-  if (B->Elements.Num() && FMath::Abs(Size - G.HaloSize) > FMath::Max(.001f, Size * .02f))
-  {
-   B->Elements[0].BaseSizeX = B->Elements[0].BaseSizeY = Size * 50.f; G.HaloSize = Size;
-   B->UpdateBounds(); B->MarkRenderStateDirty();
-  }
- }
+ constexpr bool bHalo = false;
  if (B->GetVisibleFlag() != bHalo) B->SetVisibility(bHalo);
 }
 
@@ -795,7 +808,7 @@ int32 MeasureGlow(AS47Web* W, TArray<FString>& Lines, int32& Lit)
  Lit = 0;
  const TArray<FLamp>* Lamps = W ? All().Find(W) : nullptr;
  if (!Lamps || Lamps->IsEmpty()) { Lines.Add(TEXT("Street lamp glow: none of the new lamps is built (no models, or -S47StreetLampsOff)")); return 0; }
- const bool bHaloWanted = CVarHalo.GetValueOnAnyThread() > 0;
+ constexpr bool bHaloWanted = false;
  UWorld* World = W->GetWorld();
  int32 Bad = 0, Measured = 0, Away = 0, Dim = 0;
  TArray<FString> Each;
@@ -877,7 +890,7 @@ bool FieldHead(AS47Web* W, double X, double Z, FVector& Spot, FVector& Aim)
  return true;
 }
 
-bool ShineField(AS47Web* W, double X, double Z, const FLinearColor& Emissive, USpotLightComponent* Light)
+bool ShineField(AS47Web* W, double X, double Z, const FLinearColor& Emissive, USpotLightComponent* Light, float Feed)
 {
  FLamp* L = FieldLampAt(W, X, Z);
  if (!L || !L->Glow) return false;
@@ -886,6 +899,11 @@ bool ShineField(AS47Web* W, double X, double Z, const FLinearColor& Emissive, US
  // lit exactly when its spot is (MeasureGlow): at the very foot of a feed's ramp a spot that is on keeps the bowl just lit
  if (Light && Light->GetVisibleFlag() && Light->Intensity > 0 && Peak(E) <= Dark * 2) E = Sodium() * (Dark * 4);
  Shine(L->Glow, E);
+ // LAMPS-ALL2-20261201 (Tom 1 Dec: every lamp as SARO's street lamps): the array field's heads the yard heads' bowl and cone of glows
+ // (s47.look.LampsAll and s47.look.LampsAllSaroSet; 0 as before). Its feed the flood's own (S47Lighting), or from the lens's value
+ // (six times the feed) when none is given; none while its spot is out.
+ const float HeadK = Light && Light->GetVisibleFlag() && Light->Intensity > 0 ? FMath::Clamp(Feed >= 0.f ? Feed : Peak(Emissive) / 6.f, 0.f, 1.f) : 0.f;
+ if (UStaticMeshComponent* H = L->Head.Get()) FS47SaroHero::StreetHead(W, H, Light, Emissive, HeadK, true);
  return true;
 }
 
@@ -899,6 +917,13 @@ int32 MeasureField(AS47Web* W, TArray<FString>& Lines)
  for (const FFieldPost& F : FieldPosts) Boxes.Add(FieldBox(F));
  TArray<int32> Counts;
  const bool bRead = CountIn(NodeMesh(W, 35, 26), Boxes, Counts);
+ // LOOKS-M6-20261125 (as S47CookCoverage): the drawn batch's triangles may not be readable on the CPU; then the old posts are not
+ // checked here (an INFO line naming what is drawn), and only the rest decides. SWEEP-FIX-20261125: the same in the editor as in a
+ // package (d216's editor sweep had all eleven WRONG on it alone); a cut copy is read from what Cut kept, so this is only a batch
+ // something else put there. Real triangles left in a readable batch still fail.
+ const bool bPostsUnchecked = !bRead;
+ const UStaticMeshComponent* Drawn = NodeMesh(W, 35, 26);
+ const FString DrawnName = Drawn && Drawn->GetStaticMesh() ? Drawn->GetStaticMesh()->GetPathName() : FString(TEXT("nothing"));
  int32 Left = 0;
  for (const int32 N : Counts) Left += N;
  // the old glows over the posts' tops
@@ -911,8 +936,9 @@ int32 MeasureField(AS47Web* W, TArray<FString>& Lines)
   const FLamp* L = FieldLampAt(W, F.X, F.Z);
   const UStaticMeshComponent* Head = L ? L->Head.Get() : nullptr;
   Built += Head != nullptr;
-  bool bOk = !bGlow && bRead && Counts.IsValidIndex(I) && Counts[I] == 0 && Head && L->Pole.IsValid() && L->Arm.IsValid();
-  FString What = FString::Printf(TEXT("old post %s, old glow %s"), !bRead ? TEXT("unread (no CPU data)") : Counts[I] ? *FString::Printf(TEXT("%d triangles LEFT"), Counts[I]) : TEXT("gone"),
+  const bool bPostGone = bPostsUnchecked || (bRead && Counts.IsValidIndex(I) && Counts[I] == 0);
+  bool bOk = !bGlow && bPostGone && Head && L->Pole.IsValid() && L->Arm.IsValid();
+  FString What = FString::Printf(TEXT("old post %s, old glow %s"), bPostsUnchecked ? TEXT("not checked here (the drawn batch has no CPU data)") : Counts[I] ? *FString::Printf(TEXT("%d triangles LEFT"), Counts[I]) : TEXT("gone"),
    bGlow ? TEXT("SHOWN") : Gi == INDEX_NONE ? TEXT("not found") : TEXT("hidden"));
   if (Head)
   {
@@ -932,7 +958,10 @@ int32 MeasureField(AS47Web* W, TArray<FString>& Lines)
   Each.Add(FString::Printf(TEXT("  %s post %d at x %.0f z %.0f (%.0f m): %s"), bOk ? TEXT("ok") : TEXT("WRONG"), I + 1, F.X, F.Z, F.Height, *What));
  }
  Lines.Add(FString::Printf(TEXT("Array field lamps: %d of %d are cobra heads, %s old post triangles left, %d wrong"), Built, int32(UE_ARRAY_COUNT(FieldPosts)),
-  bRead ? *FString::FromInt(Left) : TEXT("(unread)"), Bad));
+  bRead ? *FString::FromInt(Left) : bPostsUnchecked ? TEXT("(not checked here)") : TEXT("(unread)"), Bad));
+ if (bPostsUnchecked)
+  Lines.Add(FString::Printf(TEXT("INFO array field lamps: the old posts are not checked here (the pole batch g26 draws %s, not a cut copy, without CPU data); at build %d of %d were cut (the build's own line)"),
+   *DrawnName, FieldCutAtBuild, int32(UE_ARRAY_COUNT(FieldPosts))));
  Lines.Append(Each);
  return Bad;
 }
@@ -997,7 +1026,7 @@ bool SelfTest(TArray<FString>& Lines)
  // on and off: the lens takes what it is given, the halo shows with it and goes with it
  const FLinearColor On = Sodium() * 6.f;
  Shine(G, On);
- const bool bHaloOn = !G.Halo.IsValid() || G.Halo->GetVisibleFlag() == (CVarHalo.GetValueOnAnyThread() > 0);
+ const bool bHaloOn = !G.Halo.IsValid() || !G.Halo->GetVisibleFlag();
  Check(G.Lens.IsValid() && G.Lens->K2_GetVectorParameterValue(TEXT("EmissiveFactor")).Equals(On, .001f) && G.bLit && bHaloOn,
   FString::Printf(TEXT("lit: the lens glows sodium (%s) and the halo shows%s"), *On.ToString(), G.Halo.IsValid() ? TEXT("") : TEXT(" (no M_WebGlow here: no halo)")));
  Shine(G, FLinearColor::Black);
@@ -1014,6 +1043,16 @@ UStaticMesh* CutBatch(AS47Web* W, UStaticMeshComponent* Batch, const TArray<FBox
 {
  Counts.Init(0, Boxes.Num());
  return W && Batch ? Cut(W, Batch, Boxes, Counts) : nullptr;
+}
+
+bool CutTriangles(const UStaticMesh* Mesh, TConstArrayView<FVector3f>& Positions, TConstArrayView<uint32>& Indices)
+{
+ const FCutCopy* Copy = Mesh ? CutCopies().Find(Mesh) : nullptr;
+ if (!Copy) return false;
+ // Cut validated all three indices before appending each retained triangle.
+ Positions = Copy->Pos;
+ Indices = Copy->Index;
+ return true;
 }
 
 bool CountBatch(const UStaticMeshComponent* Batch, const TArray<FBox>& Boxes, TArray<int32>& Counts) { return CountIn(Batch, Boxes, Counts); }

@@ -73,7 +73,7 @@ class EveningImportTest(unittest.TestCase):
     def test_preserve_other_banks_and_pcm(self):
         raw = self.root / "Raw"
         raw.mkdir()
-        old = {"artbell": {"catalog": {"clips": [{"id": "earl", "text": "Old programme."}]}}, "other": {"sentinel": 47}}
+        old = {"serling": {"catalog": {"clips": [{"id": "earl", "text": "Old programme."}]}}, "other": {"sentinel": 47}}
         (raw / "voices.json").write_text(json.dumps(old))
         (raw / "untouched.wav").write_bytes(b"old raw data")
         catalog.import_bank(self.entry(), self.wavs, raw)

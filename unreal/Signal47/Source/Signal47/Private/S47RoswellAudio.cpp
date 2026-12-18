@@ -1,5 +1,6 @@
 #include "S47RoswellAudio.h"
 #include "S47Audio.h"
+#include "S47SoundTakes.h"
 #include "S47Three.h"
 #include "Misc/FileHelper.h"
 
@@ -43,16 +44,17 @@ namespace
   return Bank;
  }
 
+ // SOUND-CONTENT-20261202: Rate above 0 and When/GainK are a bought take's (s47.audio.AlienStepsReal); else the made Foley's, as before
  TSharedPtr<FS47BufferSourceNode> PlayContact(const TSharedRef<FS47AudioContext>& C,
   const TSharedPtr<FS47AudioNode>& Out,const TSharedPtr<FS47AudioBuffer>& Buffer,
-  const FVector& AtThree,const FS47RoswellFoley& Surface,double Energy,int32 Variant)
+  const FVector& AtThree,const FS47RoswellFoley& Surface,double Energy,int32 Variant,double Rate=0.,double When=0.,double GainK=1.)
  {
   FS47AudioContext::FBatch Batch(*C);
   auto Source=C->CreateBufferSource(); Source->Buffer=Buffer;
-  Source->PlaybackRate.SetValue(.97+Variant*.017+(Surface.Crouch>.5?.035:0.));
+  Source->PlaybackRate.SetValue(Rate>0.?Rate:.97+Variant*.017+(Surface.Crouch>.5?.035:0.));
   auto Gain=C->CreateGain();
   const double Quiet=FMath::Lerp(1.,.48,FMath::Clamp(Surface.Crouch,0.,1.));
-  Gain->Gain.SetValue((.45+Energy*.42)*Quiet*(Surface.bOccluded?.65:1.));
+  Gain->Gain.SetValue((.45+Energy*.42)*Quiet*(Surface.bOccluded?.65:1.)*GainK);
   auto HP=C->CreateBiquadFilter(); HP->SetType(TEXT("highpass")); HP->Frequency.SetValue(Surface.bRoof?65.:100.);
   auto LP=C->CreateBiquadFilter(); LP->SetType(TEXT("lowpass"));
   LP->Frequency.SetValue(Surface.bOccluded?(Surface.bRoof?1250.:1750.):(Surface.Crouch>.5?4800.:6800.));
@@ -62,7 +64,7 @@ namespace
   Source->Connect(HP); HP->Connect(LP); LP->Connect(Gain); Gain->Connect(Pan); Pan->Connect(Out);
   // No callbacks capture the owning actor. The graph and active source retain
   // one another only until the bounded sample ends; Reset can stop it safely.
-  Source->Start(C->CurrentTime());
+  Source->Start(C->CurrentTime()+FMath::Max(0.,When));
   return Source;
  }
 }
@@ -78,6 +80,39 @@ void FS47RoswellAudio::Step(US47Audio* Audio,const FS47RoswellContacts& Contacts
  {
   Bank=MakeBank();
   Pick=GetTypeHash(Contacts.AtUE[Contacts.bLeft?0:1])^47031u;
+ }
+ // SOUND-CONTENT-20261202 (s47.audio.AlienStepsReal): real feet on real ground. The bought crouched-walk takes of the ground the
+ // listener stands on (out in the yard, the cab: dirt; indoors: the slab; a roof that is not metal: boards), pitched up for a small,
+ // light body, irregular. The metal roof keeps its made ring; without the takes, the made Foley as before.
+ const bool RealRing=Surface.bRoof && Surface.bMetal;
+ if (!RealRing && S47SoundTakes::AlienStepsRealOn())
+ {
+  const FString& Space=Audio->SpaceNow();
+  const FString Kind=Surface.bRoof?TEXT("wood"):(Space==TEXT("yard")||Space==TEXT("cab"))?TEXT("dirt"):TEXT("concrete");
+  const TArray<FString> Takes=S47SoundTakes::Takes(Audio,TEXT("stepc"),Kind);
+  if (Takes.Num()>=2)
+  {
+   for (int32 Side=0;Side<2;++Side)
+   {
+    if (!(Side==0?Contacts.bLeft:Contacts.bRight)) continue;
+    Pick=Pick*1664525u+1013904223u;
+    int32 V=int32((Pick>>16)%uint32(Takes.Num())); if (V==Last) V=(V+1)%Takes.Num(); Last=V;
+    const TSharedPtr<FS47AudioBuffer> Real=Audio->Buf.FindRef(Takes[V]);
+    if (!Real) continue;
+    const S47SoundTakes::FAlienStep St=S47SoundTakes::AlienStep(Pick);
+    const FVector At=S47Three::ToThree(Contacts.AtUE[Side]);
+    const double Energy=FMath::Clamp(Contacts.Energy,0.,1.);
+    ++PlayedCount;
+    Sources.Add(PlayContact(Audio->Ctx.ToSharedRef(),Audio->SfxBus,Real,At,Surface,Energy,V,St.Rate,St.Late,.8));
+    if (St.bDrag)
+    {
+     // the foot dragged on: a second, fainter scuff of another take, a hair higher
+     const TSharedPtr<FS47AudioBuffer> Drag=Audio->Buf.FindRef(Takes[(V+1)%Takes.Num()]);
+     if (Drag) Sources.Add(PlayContact(Audio->Ctx.ToSharedRef(),Audio->SfxBus,Drag,At,Surface,Energy,V,St.Rate*1.06,St.Late+St.DragAfter,.8*St.DragGain));
+    }
+   }
+   return;
+  }
  }
  for (int32 Side=0;Side<2;++Side)
  {

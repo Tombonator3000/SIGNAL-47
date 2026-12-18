@@ -59,6 +59,14 @@ public:
  // "dollars" in its Goods, a check in it, cashed to the budget when it is taken out. The flag goes up for it as for an order.
  // False: posted before, or no reply to come.
  bool PostOut(const FString& Id,const FString& What,int32 InRounds,const FPiece& Reply);
+ // CATALOG-DIGEST-20261124 (Tom 24 Nov, the box full of "Western Surplus: new on the catalog" letters). s47.mail.CatalogDigest 1: what
+ // the catalog opens is one flyer, "Western Surplus & Radio Supply / NEW THIS WEEK", that gathers every item opened while it is on its
+ // way or still in the box (until the box is emptied), each with its price and what it eases (S47GearEdge::ShopWords); 0: one letter
+ // for each, as before. Old saves keep their separate letters. False: posted before (each item once in a game).
+ static bool CatalogDigest();
+ bool PostCatalogNews(const FString& KitId,int32 Price,bool bField);
+ static constexpr const TCHAR* FlyerPrefix=TEXT("catalog-flyer:");
+ static bool IsCatalogNews(const FPiece& Pc){return Pc.Kind==TEXT("letter")&&(Pc.Id.StartsWith(FlyerPrefix)||Pc.Id.StartsWith(TEXT("catalog-new:")));}
  bool OutWaiting(const FString& Id) const;
  // LOOP-R3C-20261116: SARO's Account 7 letter ("saro:payment") of a d83 save still carries its $40 as "dollars" and would cash itself
  // when taken out, beside the check's own choice (FS47SaroKnows::CashCheck): the money is taken out of it at loading. True: it had some.
@@ -205,11 +213,20 @@ private:
  // Everything but a parcel out of the box onto the desk, not read yet (the pure part of TakeOut): letters first, the catalog last.
  TArray<FPiece> Unbox();
  bool IsUnread(const FPiece& Piece) const;
+ // CATALOG-DIGEST-20261124: the box's order: Dr. Ward's first, then the other papers, then catalog news, the catalog last
+ // (with the switch off: the catalog last, the rest as they came).
+ static void SortCame(TArray<FPiece>& Out,bool bDigest);
+ bool PostCatalogNewsAs(bool bDigest,const FString& KitId,int32 Price,bool bField);
+ static FString FlyerRow(const FString& Title,int32 Price,const FString& Words,bool bField);
+ static FString FlyerText(const TArray<FString>& Rows);
+ static int32 FlyerRows(const FString& Text);
  void MarkRead(const FString& Id);
  TArray<FPiece> TakeOut();
  void ReadPiece(const FPiece& Piece);
  void FileDoc(const FPiece& Piece);
  bool LiftParcel(const FString& Id);
+ // GEAR-EDGE-20261124 (s47.loop.ParcelToDepot): a parcel the round brings, unpacked at GARAGE RECEIVING at once; false: it goes on the box.
+ bool DropAtDepot(const FPiece& Piece);
  void Clip(const FString& CouponId,int32 Until);
  bool Clipped(const FString& CouponId) const;
  int32 LinePrice(const FLine& L) const;

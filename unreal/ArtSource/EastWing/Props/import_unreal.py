@@ -28,6 +28,50 @@ def require(condition, message, detail=None):
         raise RuntimeError(f'{message}: {detail}')
 
 
+# The original Extras exports include a generated zero-height UCX on each floor finish.
+# Never remove collision from revised FBX files or assets with unrelated names.
+FLAT_SOURCES = {
+    'SM_EW_VinylFloor': '24e83667cef50f9cea48469551f200d4858a916ace4d173144702c0b7dd2abdd',
+    'SM_EW_GarageSlab': '88a38a340ee81449cd29e00350693ca72ad09dc9df255b326333faffbb4f9d94',
+}
+
+
+# Reviewed original and repaired packages. Unknown or unsaved edits must survive a reimport.
+FLAT_TARGETS = {
+    'SM_EW_VinylFloor': (
+        '43af7d31b4b8b4bb0d448255d2bc4b65bba38ef824a8e35b42f97c507794d0ce',
+        '75450b326fe86eebe3797f376f16ad6519b1742434767db3ad7ec46e6ff3a17d'),
+    'SM_EW_GarageSlab': (
+        '9674ec62576f1beac20f0823cf03c311f7ddfb4575558ed0dbd7a0208ddfd6ef',
+        '77c5cbac7ed12a4670650a9d3496b7907201cf23cd41d541e188026f482a52cb'),
+}
+
+
+def preflight_finish(model, content, dirty, exists):
+    row = model['row']
+    name = row['asset']
+    if name not in FLAT_TARGETS:
+        return False
+    package = model['destination'] + '/' + name
+    require(package == DEST + '/Extras/' + name and package not in dirty, 'Unverified or dirty floor', package)
+    path = content / (package.removeprefix('/Game/') + '.uasset')
+    require(not path.is_symlink() and path.resolve().is_relative_to(content)
+            and (not os.path.lexists(path) and not exists(package)
+                 or path.is_file() and exists(package) and digest(path) in FLAT_TARGETS[name]),
+            'Refusing to replace an edited floor', package)
+    require(flat_finish(row, Path(model['source']).parent / row['fbx']), 'Unexpected floor source', name)
+    return True
+
+
+def flat_finish(row, path):
+    expected = FLAT_SOURCES.get(row['asset'])
+    if not expected or row['dimensions_m'][2] != 0:
+        return False
+    require(digest(path) == expected or (row['collision'] == 'NoCollision: flat floor finish'
+            and b'UCX_' not in path.read_bytes()), 'Inspect revised floor collision before import', path)
+    return True
+
+
 def read(path):
     return json.loads(path.read_text())
 
@@ -115,6 +159,8 @@ def make_plan():
         require(source.is_file(), 'Missing asset manifest', str(source))
         row = read(source)
         require(row['asset'] == item['id'], 'Asset identity mismatch', str(source))
+        require(row['fbx'] == row['asset'] + '.fbx' and Path(row['fbx']).name == row['fbx'],
+                'Source filename would import a different target', row['fbx'])
         require(row['front'] == '-Y' and row['up'] == 'Z', 'Unexpected source axes', row['asset'])
         require(len(row['lods']) == 2, 'Expected two authored reduced LODs', row['asset'])
         lods = [{'file': row['fbx'], 'triangles': row['triangles']}] + row['lods']
@@ -165,6 +211,16 @@ def import_plan(plan, report_path):
                 'GeometryScript_MeshQueries', 'GeometryScript_List')),
             'GeometryScripting is required for native geometry readback')
     E = unreal.EditorAssetLibrary
+    def preflight(model):
+        if model['row']['asset'] not in FLAT_TARGETS:
+            return False
+        content = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())).resolve()
+        require(content == (UNREAL_ROOT / 'Signal47/Content').resolve(), 'Wrong project for floor import')
+        dirty = {p.get_path_name() for p in unreal.EditorLoadingAndSavingUtils.get_dirty_content_packages()}
+        return preflight_finish(model, content, dirty, E.does_asset_exist)
+
+    for model in plan['models']:
+        preflight(model)  # Before any texture, material or mesh can be changed.
     T = unreal.AssetToolsHelpers.get_asset_tools()
     M = unreal.MaterialEditingLibrary
     S = (unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
@@ -292,14 +348,25 @@ def import_plan(plan, report_path):
             dest = model['destination']
             mats = {item['recipe']['name']: material(item['recipe'], item['extra'], dest + '/Materials')
                     for item in model['materials']}
+            finish = preflight(model)
             own(dest + '/' + row['asset'])
             if EXTRAS and E.does_asset_exist(dest + '/' + row['asset']):
                 # Reimport keeps the old slot list; an owned Extras mesh whose authored material set
                 # changed (photo pass PBR) is removed first so its slots follow the source again.
                 old = E.load_asset(dest + '/' + row['asset'])
                 if set(str(x.material_slot_name) for x in old.get_editor_property('static_materials')) != set(row['materials']):
+                    require(not finish, 'Refusing to delete a floor with revised slots', row['asset'])
                     E.delete_asset(dest + '/' + row['asset'])
+            if finish:
+                preflight(model)
             mesh = R.import_mesh(source.parent / row['fbx'], dest)
+            if finish:
+                require(S.get_simple_collision_count(mesh) == 0 and S.get_convex_collision_count(mesh) in (0, 1),
+                        'Unexpected imported collision on floor finish', row['asset'])
+                if S.get_convex_collision_count(mesh):
+                    require(digest(source.parent / row['fbx']) == FLAT_SOURCES[row['asset']] and
+                            S.remove_collisions(mesh), 'Cannot retire empty UCX', row['asset'])
+                require(S.get_convex_collision_count(mesh) == 0, 'Residual convex on floor finish', row['asset'])
             # Mark immediately so an interrupted owned import is safely restartable.
             mark(mesh)
             mesh.set_editor_property('allow_cpu_access', True)
@@ -325,7 +392,7 @@ def import_plan(plan, report_path):
                     require(0 <= index < len(slots), 'LOD material section is unbound',
                             [row['asset'], lod, section, index])
             require(S.set_lod_screen_sizes(mesh, [1., .42, .16]), 'LOD screen sizes')
-            E.set_metadata_tag(mesh, 'S47CollisionNote', row['collision'])
+            E.set_metadata_tag(mesh, 'S47CollisionNote', 'NoCollision: flat floor finish' if finish else row['collision'])
             E.set_metadata_tag(mesh, 'S47License', row['license']['id'])
             if model['private']:
                 E.set_metadata_tag(mesh, 'S47Attribution', 'Tektronix RM565 Oscilloscope by Thusko, CC-BY-4.0')

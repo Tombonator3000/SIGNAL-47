@@ -6,13 +6,14 @@ Kjøres av Tom eller koordinatoren når ingen spiller og ingen annen motorjobb g
         -ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=0
 
 S47_FAB_1116_OUT: den forberedte mappa (standard ~/Assets/fab-20261116, med manifest.json). S47_FAB_1116_ONLY: kommaliste av deler
-(ground, asphalt, decals, meshes). Rapport: <OUT>/import-report.json. Eier bare /Game/Licensed/Fab20261116 (Content/Licensed er ignorert
+(ground, asphalt, lot, decals, meshes). Rapport: <OUT>/import-report.json. Eier bare /Game/Licensed/Fab20261116 (Content/Licensed er ignorert
 av Git; /Game/Licensed kokes i sin helhet).
 
 - ground: lagteksturene (2K maks, sRGB av, normal som TC_NORMALMAP uten grønnvending: prepare.py har gjort dem DirectX), så
   M_Fab1116_FreeformGround: bakkematerialets egen graf (freeformterrain/import_ground_relief.build, urørt) med Megascans-lagene, og
   M_Fab1116_RoadEdge: veikanten laget fra den kopien (roadedge/import_assets.build_material, urørt). Spillet bruker begge eller ingen.
 - asphalt: T_Fab1116_AsphaltDetail (SurfaceDetailTex for motorveistripene) og M_Fab1116_Asphalt (hele skanningen, verdensprojisert).
+- lot: M_Fab1116_AsphaltLot, dekalkopien av M_Fab1116_Asphalt for Caliche-tomtene (asphalt-delens teksturer; Shape og Opacity).
 - decals: M_Fab1116_Decal_{OilStain,LargeOilStain,AsphaltPatch,RoadDebris} (mesh-uavhengige dekaler: farge, opasitet, normal, ruhet).
 - meshes: SM_Fab1116_{ClusterRock,PileRock,Mound,Formation,Cactus} med FBX-oppskriften (fieldintegration/import_recipe.py), ett
   materiale (brukbart på instanser), tre LOD-er og mål kontrollert mot Megascans' egne mål. Feil mål: meshen slettes igjen.
@@ -238,6 +239,84 @@ def asphalt(m):
     out.update(detail=detail.get_path_name(), lot=mat.get_path_name(), span_cm=span)
 
 
+def lot(m):
+    """FAB-WORLD-20261119 (Tom 19 Nov: «bruk fab asfalt så det blir likt over alt med fab»): the Caliche street lots are decals
+    with a ragged edge (S47Lived's LivedLot_<Id>), so the scan they take is a decal copy of M_Fab1116_Asphalt: the same textures,
+    the same 2 m world projection and second turned colour sample, Tint and NormalStrength; the lot's outline from the old lot
+    picture's alpha (Shape, set by S47Fab1116::DressLot; white when unset) times Opacity. Uses the asphalt part's textures."""
+    a = m['asphalt']
+    span = float(a.get('span_m', 2.0)) * 100.
+    out = REPORT['parts'].setdefault('lot', {})
+    tex = {}
+    for k in ('BaseColor', 'Normal', 'Roughness'):
+        t = E.load_asset(DEST + '/Asphalt/T_Fab1116_Asphalt_' + k)
+        require('lot uses T_Fab1116_Asphalt_' + k, isinstance(t, unreal.Texture2D))
+        tex[k] = t
+    white = unreal.load_asset('/Engine/EngineResources/WhiteSquareTexture')
+    require('white square texture', isinstance(white, unreal.Texture2D))
+    mat = new_material('Asphalt', 'M_Fab1116_AsphaltLot')
+    mat.set_editor_property('material_domain', unreal.MaterialDomain.MD_DEFERRED_DECAL)
+    mat.set_editor_property('blend_mode', unreal.BlendMode.BLEND_TRANSLUCENT)
+    wp = node(mat, unreal.MaterialExpressionWorldPosition, -1600, 0)
+    xy = node(mat, unreal.MaterialExpressionComponentMask, -1450, 0, r=True, g=True, b=False, a=False)
+    wire(wp, '', xy, '')
+    uv = node(mat, unreal.MaterialExpressionDivide, -1300, 0, const_b=span)
+    wire(xy, '', uv, 'A')
+    big = node(mat, unreal.MaterialExpressionCustom, -1300, 150)
+    big.set_editor_property('code', 'return float2(UV.x * 0.28 - UV.y * 0.96, UV.x * 0.96 + UV.y * 0.28) * 0.31 + float2(0.37, 0.11);')
+    big.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT2)
+    pin = unreal.CustomInput()
+    pin.set_editor_property('input_name', 'UV')
+    big.set_editor_property('inputs', [pin])
+    wire(uv, '', big, 'UV')
+    colour = unreal.MaterialSamplerType.SAMPLERTYPE_COLOR
+    linear = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+    c1 = node(mat, unreal.MaterialExpressionTextureSample, -1000, -200, texture=tex['BaseColor'], sampler_type=colour)
+    wire(uv, '', c1, 'UVs')
+    c2 = node(mat, unreal.MaterialExpressionTextureSample, -1000, -50, texture=tex['BaseColor'], sampler_type=colour)
+    wire(big, '', c2, 'UVs')
+    mix = node(mat, unreal.MaterialExpressionLinearInterpolate, -750, -150, const_alpha=.33)
+    wire(c1, 'RGB', mix, 'A')
+    wire(c2, 'RGB', mix, 'B')
+    tint = node(mat, unreal.MaterialExpressionVectorParameter, -750, -300, parameter_name='Tint', default_value=unreal.LinearColor(1, 1, 1, 1))
+    tinted = node(mat, unreal.MaterialExpressionMultiply, -550, -200)
+    wire(mix, '', tinted, 'A')
+    wire(tint, 'RGB', tinted, 'B')
+    prop(tinted, '', unreal.MaterialProperty.MP_BASE_COLOR)
+    n = node(mat, unreal.MaterialExpressionTextureSample, -1000, 100, texture=tex['Normal'], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    wire(uv, '', n, 'UVs')
+    flat = node(mat, unreal.MaterialExpressionConstant3Vector, -800, 250, constant=unreal.LinearColor(0, 0, 1, 0))
+    strength = node(mat, unreal.MaterialExpressionScalarParameter, -800, 330, parameter_name='NormalStrength', default_value=.8)
+    nl = node(mat, unreal.MaterialExpressionLinearInterpolate, -600, 150)
+    wire(flat, '', nl, 'A')
+    wire(n, 'RGB', nl, 'B')
+    wire(strength, '', nl, 'Alpha')
+    nn = node(mat, unreal.MaterialExpressionNormalize, -450, 150)
+    wire(nl, '', nn, 'VectorInput')
+    prop(nn, '', unreal.MaterialProperty.MP_NORMAL)
+    r = node(mat, unreal.MaterialExpressionTextureSample, -1000, 400, texture=tex['Roughness'], sampler_type=linear)
+    wire(uv, '', r, 'UVs')
+    prop(r, 'R', unreal.MaterialProperty.MP_ROUGHNESS)
+    # The outline: the decal's own UV on the shape picture's alpha.
+    duv = node(mat, unreal.MaterialExpressionTextureCoordinate, -1300, 600)
+    shape = node(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1000, 650, parameter_name='Shape', texture=white, sampler_type=colour)
+    wire(duv, '', shape, 'UVs')
+    k = node(mat, unreal.MaterialExpressionScalarParameter, -800, 800, parameter_name='Opacity', default_value=1.)
+    am = node(mat, unreal.MaterialExpressionMultiply, -550, 700)
+    wire(shape, 'A', am, 'A')
+    wire(k, '', am, 'B')
+    prop(am, '', unreal.MaterialProperty.MP_OPACITY)
+    finish(mat, 'M_Fab1116_AsphaltLot')
+    # The surface copy goes on the old asphalt of other meshes too (S47Fab1116::DressSurfaces), some of them instanced or Nanite:
+    # the usages are set and saved here, as the packaged game cannot set them.
+    surface = E.load_asset(DEST + '/Asphalt/M_Fab1116_Asphalt')
+    require('M_Fab1116_Asphalt there', isinstance(surface, unreal.Material))
+    for flag in ('used_with_instanced_static_meshes', 'used_with_nanite'):
+        surface.set_editor_property(flag, True)
+    finish(surface, 'M_Fab1116_Asphalt')
+    out.update(lot_decal=mat.get_path_name(), span_cm=span, surface_usages=['instanced', 'nanite'])
+
+
 # ---------------------------------------------------------------- decals
 
 def decals(m):
@@ -333,7 +412,7 @@ def main():
         for d in ('', '/Ground', '/Asphalt', '/Decals', '/Meshes', '/Meshes/Materials'):
             if not E.does_directory_exist(DEST + d):
                 E.make_directory(DEST + d)
-        for part, fn in (('asphalt', asphalt), ('decals', decals), ('meshes', meshes), ('ground', ground)):
+        for part, fn in (('asphalt', asphalt), ('lot', lot), ('decals', decals), ('meshes', meshes), ('ground', ground)):
             if only and part not in only:
                 continue
             try:

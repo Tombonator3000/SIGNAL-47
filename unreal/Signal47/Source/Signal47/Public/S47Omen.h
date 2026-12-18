@@ -33,10 +33,15 @@ struct FS47OmenSource
 	double Reach = 0;                // metres: nothing of it at or beyond this
 	bool bComing = false;            // its first sign only: the body or the light is not here yet
 	bool bResidual = false;          // what one left (marks, a ring): a faint touch on the gear, no silence, no animal
+	// HORROR-LADDER-20261202 (S47Felt::HushAt; set only by the s47.felt.OneLadder / s47.farm.Aftermath hush): a hush only. The night's
+	// sounds (FS47Soundscape, reading Sources) go still for it; nothing else reads it: not the level, SenseAt (animals, the tape, the farm's
+	// lights), the onsets, nor the truck's direction finder.
+	bool bHushOnly = false;
 };
 
-/** The things that read the signs, each of which may miss a real source on its own. */
-enum class ES47OmenChannel : uint8 { Lamp, Radio, Truck, Clock, Hush, Animals, Count };
+/** The things that read the signs, each of which may miss a real source on its own. UFO-TROPES-20261203: Compass, the dash compass and
+ *  the magnetometer's needle (S47UfoTropes::DashCompass, NeedleTarget; s47.ufo.Compass), which swing toward what is really out there. */
+enum class ES47OmenChannel : uint8 { Lamp, Radio, Truck, Clock, Hush, Animals, Compass, Count };
 
 /** The ordinary causes of the same signs. */
 enum class ES47Ordinary : uint8 { None, Gust, Contact, Skip, Traffic, Shy, Count };
@@ -62,6 +67,16 @@ public:
 	const TArray<FS47OmenSource>& Sources() const { return Now; }
 	/** At the player's eyes, 0 to 1: the strongest of severity by distance. A source only coming counts for less. */
 	double Level() const { return LevelNow; }
+	/** HORROR-LADDER-20261202 (s47.sneak.RealHeart, horror critique 6): the same with only what is really out there: the signs other
+	 *  systems post as their own felt cues ("script:", IsScript: the attention ladder, the visit's interest, a hush) left out. */
+	double LevelReal() const { return LevelRealNow; }
+	static bool IsScript(const FString& Id) { return Id.StartsWith(TEXT("script:")); }
+	static double LevelRealAt(const FVector& Eye, const TArray<FS47OmenSource>& In);
+	/** LIGHT-EYE-20261203 (s47.night.FloorDip): LevelReal without the dread layer's own cues as well ("dread:", posted by S47DreadEcho
+	 *  when s47.dread.Quiet is 0): only a creature or an encounter really out there. */
+	double LevelThreat() const { return LevelThreatNow; }
+	static bool IsDread(const FString& Id) { return Id.StartsWith(TEXT("dread:")); }
+	static double LevelThreatAt(const FVector& Eye, const TArray<FS47OmenSource>& In);
 	/** The same for one reader: the sources that reader misses tonight are left out. */
 	double LevelFor(ES47OmenChannel Channel) const;
 	/** What a creature or the night at this place feels, 0 to 1, out to Widen times each source's reach (and never less than
@@ -114,9 +129,10 @@ public:
 	static constexpr double ComingShare = 0.6;
 	/** About this share of what a real source should show, each reader misses. */
 	static constexpr double MissShare = 0.2;
-	static bool MissesFor(int32 Seed, int32 Night, const FString& SourceId, ES47OmenChannel Channel);
+	// N-22 (s47.omen.WeekOneTrue): WeekOne -1 reads the cvar, 0 forces the old odds, 1 forces the honest first week (nights 1-7: no miss, at most one ordinary sign a night).
+	static bool MissesFor(int32 Seed, int32 Night, const FString& SourceId, ES47OmenChannel Channel, int32 WeekOne = -1);
 	/** The ordinary cause running at this world clock, if any: one at most per half hour, at night more than by day. */
-	static bool OrdinaryAt(int32 Seed, double Clock, FS47OmenOrdinary& Out);
+	static bool OrdinaryAt(int32 Seed, double Clock, FS47OmenOrdinary& Out, int32 WeekOne = -1);
 	static constexpr double SlotSeconds = 1800;
 	/** Which way the wind is from on this day (radians, road-local, 0 north, clockwise): mostly out of the south-west. */
 	static double WindFrom(int32 Seed, int32 OnDay);
@@ -133,7 +149,7 @@ private:
 	US47Main* M = nullptr;
 	TArray<FS47OmenSource> Now;
 	TSet<FString> Sensed;
-	double ReadIn = 0, LevelNow = 0, OnsetAge = 1e9;
+	double ReadIn = 0, LevelNow = 0, LevelRealNow = 0, LevelThreatNow = 0, OnsetAge = 1e9;
 	double LevelBy[int32(ES47OmenChannel::Count)] = {};
 	int32 OnsetCount = 0;
 	FVector OnsetAt = FVector::ZeroVector;
@@ -153,7 +169,7 @@ private:
 	double SinceFelt = 1e9;
 	bool bFeltReal = false, bFeltWay = false, bModalWas = false;
 	FVector FeltFrom = FVector::ZeroVector;
-	FString FeltWatch;
+	FString FeltWatch, PendingNoteToast;
 	int32 NoteCount = 0, NotesEver = 0, FeltCount = 0, FeltRealCount = 0, LoggedNight = 0;
 	int32 NightNow() const;
 	void Gather(TArray<FS47OmenSource>& Out) const;

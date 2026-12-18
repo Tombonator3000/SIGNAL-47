@@ -1,7 +1,12 @@
 #include "S47FieldSources.h"
+#include "S47CasesWard.h"
 #include "S47Freeform.h" // (the self-test: the cause the game uses, FS47FreeformSession::PulseCauseRule)
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+
+namespace { bool bTellsOwed = true; }
+bool FS47FieldSources::TellsKept(){return bTellsOwed;}
+void S47LoopTest::SetTellsKept(bool bOn){bTellsOwed=bOn;}
 
 // FIELD-SOURCES-20261114 trinn 1: the register, its save and its pure tests. See S47FieldSources.h. Trinn 2: the extra pulse's causes.
 
@@ -90,6 +95,11 @@ bool FS47FieldSources::SetCause(const FString& Id,ECause C)
  FSource* S=FindMut(Id);if(!S||C==ECause::None)return false;
  S->Cause=CauseName(C);return true;
 }
+bool FS47FieldSources::SetSignature(const FString& Id,const FString& Sig)
+{
+ FSource* S=FindMut(Id);if(!S)return false;
+ S->Signature=Sig.Left(64);return true;
+}
 bool FS47FieldSources::Settle(const FString& Id,double At)
 {
  FSource* S=FindMut(Id);if(!S||S->Settled>=0)return false;
@@ -173,8 +183,15 @@ bool FS47FieldSources::Link(const FString& Id,const FString& What,const FString&
 }
 S47J::FObj FS47FieldSources::Save() const
 {
- if(List.IsEmpty())return S47J::FObj();
+ const bool bTells=TellsKept()&&Tells.Trust>=0&&(Tells.bTrustOwed||Tells.bWardOwed);
+ if(List.IsEmpty()&&Cases.IsEmpty()&&!bTells)return S47J::FObj();
  auto O=S47J::New();
+ if(bTells)
+ {
+  auto T=S47J::New();S47J::Set(T,TEXT("t"),Tells.Trust);S47J::Set(T,TEXT("w"),Tells.Ward);S47J::Set(T,TEXT("turn"),Tells.Turn);
+  S47J::Set(T,TEXT("to"),Tells.bTrustOwed);S47J::Set(T,TEXT("wo"),Tells.bWardOwed);
+  S47J::Set(O,TEXT("tells"),T);
+ }
  TArray<TSharedPtr<FJsonValue>> Out;
  for(const FSource& S:List)
  {
@@ -197,15 +214,64 @@ S47J::FObj FS47FieldSources::Save() const
    }
    X->SetArrayField(TEXT("links"),Ls);
   }
+  if(!S.Out.IsEmpty())
+  {
+   // FELT-0212 slice D (optional): what it came to and its one consequence
+   auto Y=S47J::New();S47J::Set(Y,TEXT("o"),S.Out);
+   if(!S.Cq.IsEmpty())S47J::Set(Y,TEXT("c"),S.Cq);
+   if(S.CqState>0)S47J::Set(Y,TEXT("s"),S.CqState);
+   if(S.CqAt>=0)S47J::Set(Y,TEXT("at"),S.CqAt);
+   S47J::Set(X,TEXT("out"),Y);
+  }
   Out.Add(MakeShared<FJsonValueObject>(X));
  }
- O->SetArrayField(TEXT("list"),Out);
+ if(!Out.IsEmpty())O->SetArrayField(TEXT("list"),Out);
+ if(!Cases.IsEmpty())
+ {
+  TArray<TSharedPtr<FJsonValue>> Cs;
+  for(const FCaseOut& C:Cases)
+  {
+   auto X=S47J::New();S47J::Set(X,TEXT("k"),C.Key);S47J::Set(X,TEXT("n"),C.Night);S47J::Set(X,TEXT("o"),C.Outcome);
+   if(!C.Place.IsEmpty())S47J::Set(X,TEXT("p"),C.Place);
+   if(!C.Cq.IsEmpty())S47J::Set(X,TEXT("c"),C.Cq);
+   S47J::Set(X,TEXT("s"),C.CqState);
+   if(C.CqAt>=0)S47J::Set(X,TEXT("at"),C.CqAt);
+   Cs.Add(MakeShared<FJsonValueObject>(X));
+  }
+  O->SetArrayField(TEXT("cases"),Cs);
+ }
  return O;
+}
+bool FS47FieldSources::AddCaseOut(const FCaseOut& In)
+{
+ if(In.Key.IsEmpty()||In.Key.Len()>16||In.Night<=0||In.Night>=100000||In.Outcome<1||In.Outcome>5)return false;
+ const FString Id=In.Id();
+ if(Cases.ContainsByPredicate([&Id](const FCaseOut& C){return C.Id()==Id;}))return false;
+ if(Cases.Num()>=MaxCaseOuts)Cases.RemoveAt(0);
+ FCaseOut C=In;C.Place=C.Place.Left(64);C.Cq=C.Cq.Left(16);C.CqState=FMath::Clamp(C.CqState,0,3);C.CqAt=FMath::IsFinite(C.CqAt)&&C.CqAt>=0?C.CqAt:-1;
+ Cases.Add(C);
+ return true;
 }
 void FS47FieldSources::Begin(const S47J::FObj& Saved)
 {
- List.Reset();
+ List.Reset();Cases.Reset();Tells=FTells();bTellsBound=false;
  if(!Saved.IsValid())return;
+ if(TellsKept())if(const S47J::FObj T=S47J::Obj(Saved,TEXT("tells")))
+ {
+  // N-26 (optional)
+  FTells K;K.Trust=FMath::Clamp(S47J::Int(T,TEXT("t"),-1),-1,1000);K.Ward=FMath::Clamp(S47J::Int(T,TEXT("w"),-1),-1,1000);K.Turn=FMath::Clamp(S47J::Int(T,TEXT("turn")),0,1000);
+  K.bTrustOwed=S47J::Bool(T,TEXT("to"));K.bWardOwed=S47J::Bool(T,TEXT("wo"));
+  if(K.Trust>=0&&(K.bTrustOwed||K.bWardOwed))Tells=K;
+ }
+ for(const auto& V:S47J::Arr(Saved,TEXT("cases")))
+ {
+  // FELT-0212 slice D (optional): the week cases' ways out and their world changes
+  if(!V||V->Type!=EJson::Object)continue;
+  const auto O=V->AsObject();
+  FCaseOut C;C.Key=S47J::Str(O,TEXT("k"));C.Night=S47J::Int(O,TEXT("n"));C.Outcome=S47J::Int(O,TEXT("o"));C.Place=S47J::Str(O,TEXT("p"));
+  C.Cq=S47J::Str(O,TEXT("c"));C.CqState=S47J::Int(O,TEXT("s"),1);C.CqAt=S47J::Num(O,TEXT("at"),-1);
+  AddCaseOut(C);
+ }
  for(const auto& V:S47J::Arr(Saved,TEXT("list")))
  {
   if(!V||V->Type!=EJson::Object||List.Num()>=MaxSources)continue;
@@ -228,6 +294,13 @@ void FS47FieldSources::Begin(const S47J::FObj& Saved)
    if(!FMath::IsFinite(L.At))L.At=-1;
    if(!LinkKind(L.What)||L.Ref.IsEmpty()||S.Links.ContainsByPredicate([&L](const FLink& H){return H.What==L.What&&H.Ref==L.Ref;}))continue;
    S.Links.Add(L);
+  }
+  if(const S47J::FObj Y=S47J::Obj(O,TEXT("out")))
+  {
+   // FELT-0212 slice D (optional)
+   S.Out=S47J::Str(Y,TEXT("o")).Left(16);S.Cq=S47J::Str(Y,TEXT("c")).Left(16);
+   S.CqState=FMath::Clamp(S47J::Int(Y,TEXT("s")),0,3);S.CqAt=S47J::Num(Y,TEXT("at"),-1);
+   if(!FMath::IsFinite(S.CqAt)||S.CqAt<0)S.CqAt=-1;
   }
   List.Add(S);
  }

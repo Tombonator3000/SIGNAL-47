@@ -63,9 +63,6 @@ public:
 	bool bCommuteVehicle = false;
 	void BeginCommute(const S47J::FObj& SavedCar = nullptr);
 	void FinishCommute();
-	/** STORY-DRIVE-OWN-CAR-20261113: a Story night's wagon let go without parking anything (the night stopped, or the drive could not
-	 *  start): the cab and rigs are the truck's again and no second vehicle is kept. SARO 07's own pose is not touched. */
-	void EndPersonalVehicle();
 	void SetArrivalServiceWaiting(bool bVisible);
 	void SetPersonalPark(const FVector& Position, double Heading, bool bVisible, const FString& WalkArea = TEXT("saro"), bool bService = false);
 	bool PersonalTransport() const { return bPersonalTransport; }
@@ -80,8 +77,6 @@ public:
 	S47J::FObj TransportSave() const;
 	void RestoreTransport(const S47J::FObj& Saved);
 	bool SelectTransport(bool bPersonal);
-	/** The final courier journey uses the service truck; fetch it first if it was left elsewhere. */
-	bool PrepareCourierTruck();
 	/** Where the truck stands when nobody drives it ('saro', 'station01', 'motel', 'diner', or
 	 *  'roswell': left on the old road); empty while it is out on a trip. */
 	FString TruckAt = TEXT("saro");
@@ -101,6 +96,15 @@ public:
 	TFunction<bool()> TroubleOk;
 	/** The truck's radio (main.ts turnRadio: R, or Use while looking at it in the cab). Set by main.ts when the airwaves are made. */
 	TFunction<void()> OnRadio;
+	/** TRUCK-SWITCHES-20261118: a click on the radio's faceplate: on or off, the station kept (US47Main::RadioPower). */
+	TFunction<void()> OnRadioPower;
+	/** TRUCK-SWITCHES-20261118 (Tom: «radio OG CB må kunne slås av og på i bilen»): the CB under the dash is on (the default). Off,
+	 *  nothing on 19 is heard in the cab (FS47FieldRadio::CbAtHand is false): the callers wait and try again, as when it is busy.
+	 *  Not saved, as the truck's radio is not. CabCb: the click on the set, on or off, the squelch heard as it comes on. */
+	bool bCbOn = true;
+	bool CabCb();
+	/** A new game or a Continue (US47Flow::StartGame): the CB back on; within a session it stays as the player left it. */
+	void ResetCabSwitches() { bCbOn = true; }
 	/** The night's own claims on Use in the cab before the trouble's key and getting out (main.ts
 	 *  useCurrent: Chapter6.turnKey, truckTaken.useKey, the abduction's hold): true takes the press. */
 	TFunction<bool()> OnCabUse;
@@ -108,7 +112,6 @@ public:
 	 *  the truck's warning on B: story/truckOnB.ts, truckTaken.ts); the way out offered with Q (in that
 	 *  warning, and chapter six's door); held at the wheel on waking (the key not offered). */
 	TFunction<bool()> CabStay, CabRunOffered, CabHeld;
-	TFunction<bool()> CabWantsKey; // main.ts: ch6.wantsKey, after trouble.wantsKey
 	/** FATIGUE-COFFEE-20261114: a second choice in the cab (the alt key, its prompt's second slot) when nothing of the night has it:
 	 *  Freeform's thermos (FS47Fatigue). Empty label: nothing offered. CabSecondUse: true when it took the press. */
 	TFunction<FString()> CabSecondLabel;
@@ -130,11 +133,12 @@ public:
 	double CabShake = 0;
 
 	void Enter(const FString& NewArea);
-	void PlaceAtStation();
 	void PlaceAtDiner(const FString& At = TEXT("arrive"));
-	void GoDiner(const FString& At = TEXT("arrive"));
 	void GoRoom6();
 	void LeaveRoom6();
+	/** ROOM6-FREEFORM-20261122: out of room 6 another way than its door (FS47Predecessor: the bathroom window, onto the court's back
+	 *  road), the same fade as LeaveRoom6, to SARO's x and z facing Yaw (the walker's: forward is (-sin, -cos)). */
+	void LeaveRoom6To(double X, double Z, double Yaw);
 	/** How the sky is turned in the current area (the station's terms are the road's turned a quarter round). */
 	double SkyYaw() const;
 	/** The places the truck any time can reach, as the story stands (main.ts, every frame). */
@@ -202,6 +206,9 @@ public:
 	void EndIdle(bool bDied = false);
 	/** The key, stopped in the cab (the ignition action; F10's check). */
 	bool CabIgnition();
+	/** AIM-DOT-20261124: in the cab, whether Use or a click now lands on something aimed at (the radio, the key, the CB), by the
+	 *  same rules as the cab's prompt (Frame) and CabUse: not while the key is wanted or in a cinematic. */
+	bool CabAimReady() const;
 	/** Getting out by hand, as Use does in the cab (the engine left as it is). */
 	bool CabGetOut();
 	/** The idling truck's headlights, 0..1 (0 when none idles). */
@@ -224,13 +231,11 @@ public:
 	FS47Truck* SaroTruck() const { return SaroTruckP.Get(); }
 	FS47Truck* OldTruck() const { return OldTruckP.Get(); }
 	FS47OldRoad* OldRoad() const;
-	FS47DriveController* OldDrive() const;
 
 	// ---------- free drive (the developer menu) ----------
 	/** Which road the truck is out on in a free drive ('road', 'oldroad'), or empty. */
 	FString Free;
 	void FreeDrive(const FString& Which);
-	void EndFreeDrive();
 
 	/** The frame while the truck is driven (World.update's drivingStep, with the road's cattle
 	 *  guard and the engine's sound): the walker asks it for the view each tick. True: the cab's
@@ -261,6 +266,7 @@ public:
 	/** T16-10: the SARO drive leg keeps a copy of the east wing's enabled colliders as obstacles (OnLand reads it on foot) and
 	 *  refreshed it only when something drove. A door leaf that opens afterwards must refresh it (S47EastWing::Step). */
 	void RefreshWingObstacles();
+	bool EngineOn() const; // public for the script condition engine_off (TOM-1127-03 slice 5)
 private:
 	UPROPERTY() TObjectPtr<US47Main> M;
 	UPROPERTY() TArray<TObjectPtr<UObject>> Keep;
@@ -379,7 +385,6 @@ private:
 	/** CAB-CLICK-20261117 / CB-IN-CAB-20261117: the view's centre on the key in the ignition, or on the CB set under the dash. */
 	bool IgnitionAimed() const;
 	bool CbAimed() const;
-	bool EngineOn() const;
 	void Place(double X, double Z, double Yaw);
 	void PlaceAnchor(const FString& Path);
 	void Hold(bool bOn);
@@ -392,5 +397,6 @@ private:
 	bool bTruckHintSaid = false;
 	// the stopped-in-the-cab key hint (Frame): once per stop, the first few stops of a session
 	bool bStopHintSaid = false; int32 StopHints = 0; double StoppedFor = 0;
+	FVector StopHintAt = FVector::ZeroVector; double StopHintClock = -1e9; // PLAYLOG-20261124: where and when the stop hint was last said
 	TSet<FString> TruckHintFor;
 };

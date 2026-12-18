@@ -1,5 +1,6 @@
 #include "S47CaptureSound.h"
 #include "S47ReceiverTexture.h"
+#include "S47SignalBasis.h"
 #include "S47WebAudio.h"
 #include "HAL/PlatformTime.h"
 
@@ -15,6 +16,26 @@ namespace S47CaptureSound
    const double T=Time-At;if(T<0||T>=Length)return 0;
    const double Edge=FMath::Min3(1.,T/.001,(Length-T)/.001);
    return float(Level*Edge*(FMath::Sin(2*PI*Hz*T)>=0?1:-1));
+  }
+  // SIGNAL-EXT-02 (S47SignalBasis.h): only pulsar cards are captured (S47Freeform.cpp, Integrate). With the shared basis the original
+  // carries the pulsar's own pulse from the one basis the receiver, the deck and the trace use (its faint second strike, bright and
+  // faint pulses, as clear as each frame was received); the control (the station's own reference) and s47.signal.SharedBasis 0 keep
+  // the old even pulse. The extra ticks are the plain old ones on the pulsar either way. bBasis is read once a buffer, not a sample.
+  float Render(const FTrack& Track,double At,bool bBasis)
+  {
+   if(At<0||At>=Track.Duration||Track.Frames.IsEmpty())return 0;
+   int Lo=0,Hi=Track.Frames.Num();while(Lo<Hi){const int Mid=(Lo+Hi)/2;if(Track.Frames[Mid].End<=At)Lo=Mid+1;else Hi=Mid;}
+   if(Lo>=Track.Frames.Num()||At<Track.Frames[Lo].Start)return 0;
+   const auto& F=Track.Frames[Lo];const auto& Prev=Track.Frames[FMath::Max(0,Lo-1)];
+   const double Blend=FMath::Clamp((At-F.Start)/.008,0.,1.);
+   const double Gain=FMath::Lerp(Prev.Gain,F.Gain,Blend)/100.,BW=FMath::Lerp(Prev.Bandwidth,F.Bandwidth,Blend)/100.,Q=FMath::Lerp(Prev.Quality,F.Quality,Blend);
+   // v3 deliberately renders both live and retained background via this same
+   // stateless v2 texture, not the old monitor's stateful filter reconstruction.
+   float V=.42f*S47ReceiverTexture::Sample(S47ReceiverTexture::Seed(TEXT("freeform-source-1")),At,float(Q),float(Gain),float(BW),2);
+   if(bBasis&&!Track.Control)V+=S47SignalBasis::Sample(1,At,Track.Duration,S47SignalBasis::Clarity(Q));
+   else for(double P=Period;P<Track.Duration;P+=Period)V+=Pulse(At,P,820,.012,.16);
+   if(!Track.Control)for(double P:Track.Ticks)V+=Pulse(At,P,1240,.008,.1);
+   return V*float(FMath::Min3(1.,At/.008,(Track.Duration-At)/.008));
   }
  }
  void FTrack::Begin(const FString& InId,bool InControl,const TArray<double>& ActualTicks)
@@ -37,21 +58,7 @@ namespace S47CaptureSound
   }
   FFrame F;F.Start=From;F.End=To;F.Frequency=Frequency;F.Gain=FMath::Clamp(Gain,0.,100.);F.Bandwidth=FMath::Clamp(BW,0.,100.);F.Quality=FMath::Clamp(Quality,0.,1.);Frames.Add(F);return true;
  }
- float FTrack::Sample(double At)const
- {
-  if(At<0||At>=Duration||Frames.IsEmpty())return 0;
-  int Lo=0,Hi=Frames.Num();while(Lo<Hi){const int Mid=(Lo+Hi)/2;if(Frames[Mid].End<=At)Lo=Mid+1;else Hi=Mid;}
-  if(Lo>=Frames.Num()||At<Frames[Lo].Start)return 0;
-  const auto& F=Frames[Lo];const auto& Prev=Frames[FMath::Max(0,Lo-1)];
-  const double Blend=FMath::Clamp((At-F.Start)/.008,0.,1.);
-  const double Gain=FMath::Lerp(Prev.Gain,F.Gain,Blend)/100.,BW=FMath::Lerp(Prev.Bandwidth,F.Bandwidth,Blend)/100.,Q=FMath::Lerp(Prev.Quality,F.Quality,Blend);
-  // v3 deliberately renders both live and retained background via this same
-  // stateless v2 texture, not the old monitor's stateful filter reconstruction.
-  float V=.42f*S47ReceiverTexture::Sample(S47ReceiverTexture::Seed(TEXT("freeform-source-1")),At,float(Q),float(Gain),float(BW),2);
-  for(double P=Period;P<Duration;P+=Period)V+=Pulse(At,P,820,.012,.16);
-  if(!Control)for(double P:Ticks)V+=Pulse(At,P,1240,.008,.1);
-  return V*float(FMath::Min3(1.,At/.008,(Duration-At)/.008));
- }
+ float FTrack::Sample(double At)const{return Render(*this,At,S47SignalBasis::On());}
  S47J::FObj FTrack::Save()const
  {
   if(!Enabled())return nullptr;auto O=S47J::New();S47J::Set(O,TEXT("v"),3);S47J::Set(O,TEXT("id"),Id);S47J::Set(O,TEXT("control"),Control);S47J::Set(O,TEXT("duration"),Duration);S47J::Set(O,TEXT("failure"),Failure);S47J::Set(O,TEXT("complete"),Complete);S47J::Set(O,TEXT("ticks"),Ticks);
@@ -76,8 +83,8 @@ namespace S47CaptureSound
  TSharedPtr<FS47AudioBuffer> Buffer(const FTrack& T,const TSharedRef<FS47AudioContext>& Ctx,int64 First,int64 Last)
  {
   if(First<0||Last<=First||Last>FMath::RoundToInt64(T.Duration*Ctx->SampleRate))return nullptr;
-  auto B=Ctx->CreateBuffer(1,int32(Last-First),Ctx->SampleRate);float* P=B->GetChannelData(0);
-  for(int64 I=First;I<Last;++I)P[I-First]=T.Sample(double(I)/Ctx->SampleRate);return B;
+  auto B=Ctx->CreateBuffer(1,int32(Last-First),Ctx->SampleRate);float* P=B->GetChannelData(0);const bool bBasis=S47SignalBasis::On();
+  for(int64 I=First;I<Last;++I)P[I-First]=Render(T,double(I)/Ctx->SampleRate,bBasis);return B;
  }
 }
 
@@ -173,6 +180,13 @@ bool S47CaptureSound::SelfTest(TArray<FString>& Lines)
   Check(Back.Playable()&&Back.Frames.Num()==Slow.Frames.Num(),TEXT("a slow capture survives a reload as playable"));
   FTrack Wrong;Wrong.Begin(TEXT("worn/original"),false,{});
   Check(!Wrong.Append(0,.05,.05,.5,1420.11,40,20,.9)&&!Wrong.Eligible(),TEXT("a step that does not match its rate still interrupts"));
+ }
+ { // SIGNAL-EXT-02: the pulsar's own pulse from the shared basis on the original; the control and the hiss between pulses unchanged
+  FTrack Own;Own.Begin(TEXT("basis/original"),false,{9.3});for(int I=0;I<360;++I)Own.Append(I*.05,(I+1)*.05,.05,1,1419.6,70,95,1);Own.Complete=true;
+  FTrack Ref;Ref.Begin(TEXT("basis/control"),true,{});for(int I=0;I<160;++I)Ref.Append(I*.05,(I+1)*.05,.05,1,1419.6,70,95,1);Ref.Complete=true;
+  const double Strike=S47SignalBasis::SecondAt(1,2)+.004,Between=.5,TickAt=9.3+.004;
+  Check(Own.Playable()&&Render(Own,Strike,true)!=Render(Own,Strike,false)&&Render(Own,Between,true)==Render(Own,Between,false)&&Render(Own,TickAt,true)==Render(Own,TickAt,false)
+   &&Render(Ref,Strike,true)==Render(Ref,Strike,false),TEXT("SIGNAL-EXT-02: the captured original carries the pulsar's own second strike; its extra tick, the hiss between pulses and the control are as before"));
  }
  for(const int TestRate:{8000,48000})
  {

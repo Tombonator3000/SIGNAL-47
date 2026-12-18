@@ -1,4 +1,6 @@
 #include "S47FarmLights.h"
+#include "S47PassCurve.h"
+#include "S47OneNear.h"
 
 #include "S47FarmBuildings.h"
 #include "S47FarmHouse.h"
@@ -9,26 +11,28 @@
 #include "S47Main.h"
 #include "S47Omen.h"
 #include "S47StreetLamps.h"
+#include "S47SaroHero.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Weather.h"
 #include "S47Web.h"
+#include "Components/LightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Level.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 
+namespace S47FarmWorld { S47StreetLamps::FGlow DressYardHead(AS47Web* W,UStaticMeshComponent* Head); }
+
 DEFINE_LOG_CATEGORY_STATIC(LogS47FarmLights,Log,All);
 
-static TAutoConsoleVariable<float> CvBarn(TEXT("s47.farmlights.Barn"),300.f,TEXT("FARM-LIGHTS: the barn's bulb, lumens. 0: dark."));
-static TAutoConsoleVariable<float> CvHouse(TEXT("s47.farmlights.House"),320.f,TEXT("FARM-LIGHTS: the old house's sitting room lamp, lumens. 0: dark."));
-static TAutoConsoleVariable<float> CvYard(TEXT("s47.farmlights.Yard"),950.f,TEXT("FARM-LIGHTS: the yard's dusk-to-dawn lamp, candela. 0: dark."));
-static TAutoConsoleVariable<float> CvSway(TEXT("s47.farmlights.Sway"),1.f,TEXT("FARM-LIGHTS: how hard the draught pushes the barn's bulb (1 as made)."));
+// S47: s47.farmlights.{Barn=300,House=320,Yard=950,Sway=1} brent inn til standardverdier
+constexpr float FarmLightBarnLm=300.f,FarmLightHouseLm=320.f,FarmLightYardCd=950.f;
 
 namespace
 {
@@ -71,6 +75,66 @@ namespace
 
  struct FPart{TWeakObjectPtr<UStaticMeshComponent> C;FVector At=FVector::ZeroVector;FQuat Q=FQuat::Identity;FVector Scale=FVector::OneVector;bool bMesh=false;};
  struct FGlowRow{int32 Node=-1,Index=-1;};
+ // Only the common slide along the clear strip of the south gable is supported.
+ // The assembly is unique by mesh and light role in FarmRoad. No editor labels in cooked builds.
+ FVector GableAxis()
+ {
+  const FVector Out=S47FarmLights::YardOut();
+  return FVector(Out.Z,0,-Out.X);
+ }
+ bool GableSlide(const FVector& Arm,const FVector& Head,const FVector& Spot,FVector& Shift)
+ {
+  if(Arm.ContainsNaN()||Head.ContainsNaN()||Spot.ContainsNaN())return false;
+  const FVector Axis=GableAxis();
+  const double Along=FVector::DotProduct(Arm,Axis);
+  const FVector Slide=Axis*Along;
+  for(const FVector& Offset:{Arm,Head,Spot})
+  {
+   const double X=FVector::DotProduct(Offset,Axis);
+   if(X<-.150001||X>.100001||FVector::Dist(Offset,Slide)>.0002)return false;
+  }
+  if(FVector::Dist(Head,Arm)>.0002||FVector::Dist(Spot,Arm)>.0002||FVector::Dist(Head,Spot)>.0002)return false;
+  Shift=Arm;
+  return true;
+ }
+ struct FYardRig
+ {
+  TWeakObjectPtr<UStaticMeshComponent> Arm,Head;
+  TWeakObjectPtr<USpotLightComponent> Spot;
+  bool bDuplicate=false;
+  void Inspect(AActor* A,UStaticMesh* WoodArm,UStaticMesh* Cobra)
+  {
+   if(auto* C=Cast<UStaticMeshComponent>(A->GetRootComponent()))
+   {
+    if(!C->GetStaticMesh()||(C->GetStaticMesh()!=WoodArm&&C->GetStaticMesh()!=Cobra))return;
+    auto& Slot=C->GetStaticMesh()==WoodArm?Arm:Head;
+    bDuplicate|=Slot.IsValid();Slot=C;
+   }
+   else if(auto* L=Cast<USpotLightComponent>(A->GetRootComponent()); L&&A->ActorHasTag(TEXT("S47Light.farm.exterior")))
+   {
+    bDuplicate|=Spot.IsValid();Spot=L;
+   }
+  }
+  bool Read(const FString& Area,const FVector& BaseLight,FVector& Shift)const
+  {
+   if(bDuplicate||!Arm.IsValid()||!Head.IsValid()||!Spot.IsValid())return false;
+   const FVector Out=S47FarmLights::YardOut();
+   const FRotator Facing=S47Three::DirToUE(Out).Rotation();
+   const auto Aligned=[&](USceneComponent* C,bool bSpot)
+   {
+    const FRotator R=C->GetComponentRotation();
+    return !C->GetAttachParent()&&!C->GetComponentTransform().ContainsNaN()
+     &&C->GetComponentScale().Equals(FVector::OneVector,.0001)
+     &&R.Equals(FRotator(bSpot?-23.315773906843564:0.,Facing.Yaw,0.),.01);
+   };
+   if(!Aligned(Arm.Get(),false)||!Aligned(Head.Get(),false)||!Aligned(Spot.Get(),true))return false;
+   const FVector Origin=S47FarmWorld::RoadToArea(Area,FVector::ZeroVector);
+   const FVector Pivot=S47FarmLights::YardMount();
+   return GableSlide(S47Three::ToThree(Arm->GetComponentLocation())-Origin-Pivot,
+     S47Three::ToThree(Head->GetComponentLocation())-Origin-(Pivot+Out*ArmReach),
+     S47Three::ToThree(Spot->GetComponentLocation())-Origin-BaseLight,Shift);
+  }
+ };
  struct FState
  {
   TWeakObjectPtr<AS47Web> Web;
@@ -81,21 +145,24 @@ namespace
   // barn
   TWeakObjectPtr<UStaticMeshComponent> Cord,Shade,Bulb;
   TWeakObjectPtr<UMaterialInstanceDynamic> BulbMat;
-  TWeakObjectPtr<UPointLightComponent> BarnLight;
+  TWeakObjectPtr<UPointLightComponent> BarnLight,BakedBarnMain,BakedBarnSaro,ActiveBarnLight;
   FVector BarnLightAt=FVector(1e9); // where the bulb's light was last put (UE): moved again only when the bulb has
   S47FarmLights::FSwing Swing;
   double BarnK=0,BarnNear=0;
   // yard
   TArray<FPart> YardParts;
-  S47StreetLamps::FGlow YardGlow;
+  S47StreetLamps::FGlow YardGlow,BakedYardGlowMain,BakedYardGlowSaro;
+  FYardRig YardMain,YardSaro;
+  FVector YardShift=FVector::ZeroVector;
+  bool bBakedYardMeshes=false,bYardReady=true;
   TWeakObjectPtr<UMaterialInstanceDynamic> YardLensBox; // the box head's lens when the street lamps' models are missing
-  TWeakObjectPtr<USpotLightComponent> YardLight;
+  TWeakObjectPtr<USpotLightComponent> YardLight,BakedYardMain,BakedYardSaro,ActiveYardLight;
   FVector YardAt=FVector::ZeroVector,YardAim=FVector::ZeroVector;
   double YardFrom=-1,YardK=0,YardNear=0;
   // house
   TWeakObjectPtr<UStaticMeshComponent> Bowl;
   TWeakObjectPtr<UMaterialInstanceDynamic> BowlMat;
-  TWeakObjectPtr<UPointLightComponent> HouseLight;
+  TWeakObjectPtr<UPointLightComponent> HouseLight,BakedHouseMain,BakedHouseSaro,ActiveHouseLight;
   double HouseK=0,HouseNear=0;
   int32 EventOutNight=-1;
   FString HouseWhy;
@@ -145,7 +212,7 @@ namespace
    auto* L=NewObject<UPointLightComponent>(W,MakeUniqueObjectName(W,UPointLightComponent::StaticClass(),Name));
    L->SetupAttachment(W->GetRootComponent());L->SetMobility(EComponentMobility::Movable);
    L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(0);L->SetLightColor(Colour);L->SetAttenuationRadius(Radius);
-   L->SetSourceRadius(Source);L->SetCastShadows(true);L->SetVolumetricScatteringIntensity(0);L->SetVisibility(false);L->RegisterComponent();
+   L->SetSourceRadius(Source);L->SetCastShadows(true);L->SetVolumetricScatteringIntensity(0);L->ComponentTags.AddUnique(TEXT("S47Light.farm.exterior"));L->SetVisibility(false);L->RegisterComponent();
    return L;
   };
   UMaterialInterface* Steel=Optional(TEXT("/Game/FarmBuildings/Materials/M_Farm_Steel"));
@@ -167,14 +234,17 @@ namespace
   UStaticMesh* Cobra=WoodArm?Mesh(TEXT("/Game/Signal47/Art/StreetLamps/SM_StreetLamp_Head.SM_StreetLamp_Head")):nullptr;
   if(WoodArm&&Cobra)
   {
-   auto* A=Part(TEXT("S47FarmLightYardArm"),WoodArm,nullptr,true);S47StreetLamps::MatchLodSlots(A);
-   auto* H=Part(TEXT("S47FarmLightYardHead"),Cobra,nullptr,true);
-   // STREETLAMP-GLOW: the lens on every LOD and its halo, as the street lamps' own
-   S.YardGlow=S47StreetLamps::Dress(W,H);
-   S.YardParts.Add({A,Pivot,Q,FVector::OneVector,true});S.YardParts.Add({H,Head,Q,FVector::OneVector,true});
    S.YardAt=Head+Q.RotateVector(S47StreetLamps::SpotLocal());
+   if(!W->HasBakedOutposts())
+   {
+    auto* A=Part(TEXT("S47FarmLightYardArm"),WoodArm,nullptr,true);S47StreetLamps::MatchLodSlots(A);
+    auto* H=Part(TEXT("S47FarmLightYardHead"),Cobra,nullptr,true);
+    // STREETLAMP-GLOW: the lens on every LOD and its halo, as the street lamps' own
+    S.YardGlow=S47StreetLamps::Dress(W,H);
+    S.YardParts.Add({A,Pivot,Q,FVector::OneVector,true});S.YardParts.Add({H,Head,Q,FVector::OneVector,true});
+   }
   }
-  else
+  else if(!W->HasBakedOutposts())
   {
    auto* Dark=Mat(FLinearColor(.09f,.09f,.085f),.6f,.3f);
    auto* Lens=Mat(FLinearColor(.5f,.55f,.55f),.3f,0);S.YardLensBox=Lens;
@@ -186,12 +256,13 @@ namespace
    S.YardAt=Head+Out*.32+FVector(0,-.17,0);
   }
   S.YardAim=Head+Out*9;S.YardAim.Y=S47FarmWorld::FloorRoad(S.YardAim.X,S.YardAim.Z);
+  if(!W->HasBakedOutposts())
   {
    auto* L=NewObject<USpotLightComponent>(W,MakeUniqueObjectName(W,USpotLightComponent::StaticClass(),TEXT("S47FarmLightYardLight")));
    L->SetupAttachment(W->GetRootComponent());L->SetMobility(EComponentMobility::Movable);
    L->SetIntensityUnits(ELightUnits::Candelas);L->SetIntensity(0);L->SetLightColor(Mercury);
    L->SetInnerConeAngle(38.f);L->SetOuterConeAngle(70.f);L->SetAttenuationRadius(3200.f);L->SetSourceRadius(6.f);
-   L->SetCastShadows(false);L->SetVolumetricScatteringIntensity(.3f);L->SetVisibility(false);L->RegisterComponent();
+   L->SetCastShadows(false);L->SetVolumetricScatteringIntensity(.3f);L->ComponentTags.AddUnique(TEXT("S47Light.farm.exterior"));L->SetVisibility(false);L->RegisterComponent();
    S.YardLight=L;
   }
 
@@ -199,6 +270,59 @@ namespace
   auto* BowlMat=Mat(FLinearColor(.95f,.92f,.85f),.3f,0);S.BowlMat=BowlMat;
   S.Bowl=Part(TEXT("S47FarmLightHouseBowl"),Sphere,BowlMat,false);
   S.HouseLight=Point(TEXT("S47FarmLightHouseLight"),Warm,900.f,10.f);
+
+  if(W->HasBakedOutposts())
+  {
+   auto InspectLevel=[&](ULevel* Lvl,bool bSaro)
+   {
+    if(!Lvl)return;
+    const FString LvlArea=bSaro?TEXT("saro"):TEXT("road");
+    FYardRig& Rig=bSaro?S.YardSaro:S.YardMain;
+    const FVector BarnUE=S47Three::ToUE(S47FarmWorld::RoadToArea(LvlArea,S47FarmLights::BarnPivot()));
+    const FVector HouseUE=S47Three::ToUE(S47FarmWorld::RoadToArea(LvlArea,S47FarmLights::HouseLamp()));
+    for(AActor* A:Lvl->Actors)
+    {
+     if(!IsValid(A)||!A->ActorHasTag(TEXT("S47Scope.FarmRoad")))continue;
+     Rig.Inspect(A,WoodArm,Cobra);
+     if(A->ActorHasTag(TEXT("S47Light.farm.exterior")))
+     {
+      if(A->FindComponentByClass<USpotLightComponent>())continue;
+      if(auto* Pt=A->FindComponentByClass<UPointLightComponent>())
+      {
+       Pt->SetMobility(EComponentMobility::Movable);Pt->SetIntensityUnits(ELightUnits::Lumens);
+       Pt->SetLightColor(Warm);Pt->SetCastShadows(true);Pt->SetVolumetricScatteringIntensity(0);
+       if(FVector::Dist(Pt->GetComponentLocation(),HouseUE)<150.f){Pt->SetAttenuationRadius(900.f);Pt->SetSourceRadius(10.f);(bSaro?S.BakedHouseSaro:S.BakedHouseMain)=Pt;}
+       else if(FVector::Dist(Pt->GetComponentLocation(),BarnUE)<400.f){Pt->SetAttenuationRadius(1000.f);Pt->SetSourceRadius(3.f);(bSaro?S.BakedBarnSaro:S.BakedBarnMain)=Pt;}
+      }
+     }
+    }
+   };
+   InspectLevel(W->BakedOutpostsMainLevel(),false);
+   InspectLevel(W->BakedOutpostsFarmSaroLevel(),true);
+   if(S.BakedBarnMain.IsValid()&&S.BakedBarnSaro.IsValid()&&S.BarnLight.IsValid()){S.BarnLight->SetVisibility(false);S.BarnLight->DestroyComponent();S.BarnLight.Reset();}
+   S.bBakedYardMeshes=true;
+   S.bYardReady=S.YardMain.Read(TEXT("road"),S.YardAt,S.YardShift);
+   if(S.bYardReady)
+   {
+    S.YardAt+=S.YardShift;
+    S.BakedYardMain=S.YardMain.Spot;
+    S.BakedYardGlowMain=S47FarmWorld::DressYardHead(W,S.YardMain.Head.Get());
+    if(S.YardSaro.Head.IsValid()&&S.YardSaro.Spot.IsValid()&&!S.YardSaro.bDuplicate)
+    {
+     S.BakedYardSaro=S.YardSaro.Spot;
+     S.BakedYardGlowSaro=S47StreetLamps::Dress(W,S.YardSaro.Head.Get());
+    }
+    for(USpotLightComponent* Sp:{S.BakedYardMain.Get(),S.BakedYardSaro.Get()})if(Sp)
+    {
+     Sp->SetMobility(EComponentMobility::Movable);Sp->SetIntensityUnits(ELightUnits::Candelas);
+     Sp->SetLightColor(Mercury);Sp->SetInnerConeAngle(38.f);Sp->SetOuterConeAngle(70.f);
+     Sp->SetAttenuationRadius(3200.f);Sp->SetSourceRadius(6.f);Sp->SetCastShadows(false);Sp->SetVolumetricScatteringIntensity(.3f);
+    }
+   }
+   else UE_LOG(LogS47FarmLights,Error,TEXT("S47: invalid yard lamp on the barn. Check the arm, head and spotlight as one assembly."));
+   if(S.BakedHouseMain.IsValid()&&S.BakedHouseSaro.IsValid()&&S.HouseLight.IsValid()){S.HouseLight->SetVisibility(false);S.HouseLight->DestroyComponent();S.HouseLight.Reset();}
+  }
+  S.ActiveBarnLight=S.BarnLight;S.ActiveYardLight=S.YardLight;S.ActiveHouseLight=S.HouseLight;
   UE_LOG(LogS47FarmLights,Display,TEXT("S47: farm lights built: barn bulb at road %s, yard lamp (%s) at %s, house lamp at %s"),
    *S47FarmLights::BarnPivot().ToString(),WoodArm&&Cobra?TEXT("wood arm and cobra head"):TEXT("boxes"),*S.YardAt.ToString(),*S47FarmLights::HouseLamp().ToString());
   return true;
@@ -209,19 +333,44 @@ namespace
 
  void PlaceStatic(FState& S,const FString& Area)
  {
-  for(const FPart& P:S.YardParts)if(auto* C=P.C.Get())
+  const bool bSaro=Area==TEXT("saro");
+  S.ActiveBarnLight=(bSaro&&S.BakedBarnSaro.IsValid())?S.BakedBarnSaro:(!bSaro&&S.BakedBarnMain.IsValid())?S.BakedBarnMain:S.BarnLight;
+  S.ActiveYardLight=(bSaro&&S.BakedYardSaro.IsValid())?S.BakedYardSaro:(!bSaro&&S.BakedYardMain.IsValid())?S.BakedYardMain:S.YardLight;
+  S.ActiveHouseLight=(bSaro&&S.BakedHouseSaro.IsValid())?S.BakedHouseSaro:(!bSaro&&S.BakedHouseMain.IsValid())?S.BakedHouseMain:S.HouseLight;
+  for(ULocalLightComponent* L:{Cast<ULocalLightComponent>(S.BarnLight.Get()),Cast<ULocalLightComponent>(S.BakedBarnMain.Get()),Cast<ULocalLightComponent>(S.BakedBarnSaro.Get())})
+   if(L&&L!=S.ActiveBarnLight.Get())Dark(L);
+  for(ULocalLightComponent* L:{Cast<ULocalLightComponent>(S.YardLight.Get()),Cast<ULocalLightComponent>(S.BakedYardMain.Get()),Cast<ULocalLightComponent>(S.BakedYardSaro.Get())})
+   if(L&&L!=S.ActiveYardLight.Get())Dark(L);
+  for(ULocalLightComponent* L:{Cast<ULocalLightComponent>(S.HouseLight.Get()),Cast<ULocalLightComponent>(S.BakedHouseMain.Get()),Cast<ULocalLightComponent>(S.BakedHouseSaro.Get())})
+   if(L&&L!=S.ActiveHouseLight.Get())Dark(L);
+  S.BarnLightAt=FVector(1e9);
+
+  if(!S.bBakedYardMeshes)for(const FPart& P:S.YardParts)if(auto* C=P.C.Get())
   {
    const FVector At=S47FarmWorld::RoadToArea(Area,P.At);
    if(P.bMesh){double Mx[16];S47Three::Compose(At,P.Q,FVector::OneVector,Mx);C->SetWorldTransform(S47Three::MatToUE(Mx));}
    else{C->SetWorldLocationAndRotation(S47Three::ToUE(At),FRotator::ZeroRotator);C->SetWorldScale3D(P.Scale);}
   }
-  if(auto* L=S.YardLight.Get())
+  // Hidden streamed levels may not have received their transform yet. Check
+  // the active projection only after the area switch. Never move a saved light.
+  if(S.bBakedYardMeshes)
+  {
+   FVector Delta;
+   S.bYardReady=S.ActiveYardLight.IsValid()&&(bSaro?S.YardSaro:S.YardMain).Read(Area,S.YardAt-S.YardShift,Delta)
+    &&Delta.Equals(S.YardShift,.0002);
+   if(!S.bYardReady)
+   {
+    Dark(S.ActiveYardLight.Get());S.ActiveYardLight.Reset();S.YardK=0;
+    UE_LOG(LogS47FarmLights,Error,TEXT("S47: yard light assembly missing or misaligned in %s"),*Area);
+   }
+  }
+  else if(auto* L=S.ActiveYardLight.Get())
   {
    const FVector At=S47FarmWorld::RoadToArea(Area,S.YardAt),Aim=S47FarmWorld::RoadToArea(Area,S.YardAim);
    L->SetWorldLocationAndRotation(S47Three::ToUE(At),S47Three::DirToUE(Aim-At).Rotation());
   }
   const FVector Lamp=S47FarmWorld::RoadToArea(Area,S47FarmLights::HouseLamp());
-  if(auto* L=S.HouseLight.Get())L->SetWorldLocation(S47Three::ToUE(Lamp));
+  if(auto* L=S.ActiveHouseLight.Get())L->SetWorldLocation(S47Three::ToUE(Lamp));
   if(auto* C=S.Bowl.Get())
   {
    // A flat lens of light at the bowl's underside (the bowl itself is in the house's model).
@@ -251,8 +400,15 @@ namespace
   S.bShown=false;
   for(UStaticMeshComponent* C:{S.Cord.Get(),S.Shade.Get(),S.Bulb.Get(),S.Bowl.Get()})Show(C,false);
   for(const FPart& P:S.YardParts)Show(P.C.Get(),false);
-  Dark(S.BarnLight.Get());Dark(S.YardLight.Get());Dark(S.HouseLight.Get());
-  if(S.YardGlow)S47StreetLamps::Shine(S.YardGlow,FLinearColor::Black);
+  for(ULocalLightComponent* L:{Cast<ULocalLightComponent>(S.BarnLight.Get()),Cast<ULocalLightComponent>(S.BakedBarnMain.Get()),Cast<ULocalLightComponent>(S.BakedBarnSaro.Get()),
+   Cast<ULocalLightComponent>(S.YardLight.Get()),Cast<ULocalLightComponent>(S.BakedYardMain.Get()),Cast<ULocalLightComponent>(S.BakedYardSaro.Get()),
+   Cast<ULocalLightComponent>(S.HouseLight.Get()),Cast<ULocalLightComponent>(S.BakedHouseMain.Get()),Cast<ULocalLightComponent>(S.BakedHouseSaro.Get())})Dark(L);
+  for(S47StreetLamps::FGlow* YGP:{&S.YardGlow,&S.BakedYardGlowMain,&S.BakedYardGlowSaro})
+  {
+   S47StreetLamps::FGlow& YG=*YGP;
+   if(YG)S47StreetLamps::Shine(YG,FLinearColor::Black);
+   if(UStaticMeshComponent* YardHead=YG.Head.Get())FS47SaroHero::StreetHead(nullptr,YardHead,S.ActiveYardLight.Get(),FLinearColor::Black,0.f);
+  }
   // The sprite as S47FarmWorld leaves it: lit at night (18:45 to 06:15) in Freeform, as exported elsewhere.
   if(S.bGlowTouched&&S.Web.IsValid())
   {
@@ -318,6 +474,15 @@ namespace S47FarmLights
   const FVector2D A=S47FarmBuildings::LocalToRoad(Barn(),0,0),B=S47FarmBuildings::LocalToRoad(Barn(),0,-1);
   return FVector(B.X-A.X,0,B.Y-A.Y).GetSafeNormal();
  }
+ TOptional<FVector> CurrentYardMount(US47Main* M)
+ {
+  if(!M||!M->Web)return {};
+  if(!M->Web->HasBakedOutposts())return YardMount();
+  const FState* S=StateOf(M);
+  if(!S||S->Web.Get()!=M->Web.Get()||!S->bBuilt||!S->bShown||!S->bYardReady||!S->ActiveYardLight.IsValid()
+    ||S->Area!=M->Web->Area())return {};
+  return YardMount()+S->YardShift;
+ }
  FVector HouseLamp(){return S47FarmHouse::Point(BowlPlanX,BowlPlanY)+FVector(0,LampUnder,0);}
 
  void Update(US47Main* M,double Dt)
@@ -365,7 +530,7 @@ namespace S47FarmLights
      if(S.Onsets>=0&&S.BarnNear>.05){const double A=Hash(Omen->Onsets(),5)*UE_DOUBLE_PI;S.Swing.VA+=FMath::Cos(A)*(.06+.08*S.BarnNear);S.Swing.VB+=FMath::Sin(A)*(.06+.08*S.BarnNear);}
      S.Onsets=Omen->Onsets();
     }
-    const double Strength=DriveStrength(Wind,Gust,S.BarnNear)*FMath::Max(0.f,CvSway.GetValueOnGameThread());
+    const double Strength=DriveStrength(Wind,Gust,S.BarnNear);
     const int32 Steps=FMath::Clamp(FMath::CeilToInt(Dt*60.),1,15);const double H=Dt/Steps;
     for(int32 I=0;I<Steps;++I)
     {
@@ -386,12 +551,13 @@ namespace S47FarmLights
    }
    for(UStaticMeshComponent* C:{S.Cord.Get(),S.Shade.Get(),S.Bulb.Get()})Show(C,bNear);
    S.BarnK=BarnOn(Hour)?Flicker(S.BarnNear,S.T):0.;
+   if(S.BarnK>0)S.BarnK*=S47PassCurve::FarmLampFactor(S47Three::ToUE(Pivot)); // FARM-PASS-LAMPS-20261204 (s47.near.LampsCrickets): a passing craft's curve on the bulb, its glow with it (exactly 1 else; asked, and counted, only while lit)
    if(auto* D=S.BulbMat.Get())
    {
     D->SetScalarParameterValue(TEXT("EmissivePower"),float(3.*S.BarnK));
     D->SetVectorParameterValue(TEXT("Emissive"),S.BarnK>0?FLinearColor(1.f,.72f,.42f):FLinearColor::Black);
    }
-   if(auto* L=S.BarnLight.Get())
+   if(auto* L=S.ActiveBarnLight.Get())
    {
     const bool bLit=bNear&&Away(Pivot)<90&&S.BarnK>.001;
     // Critics, round 8: a shadowed point light that moves redraws all six of its shadow faces every frame. The swinging
@@ -404,12 +570,13 @@ namespace S47FarmLights
      const FVector Want=S47Three::ToUE(End+Down*BulbMid);
      if(FVector::DistSquared(Want,S.BarnLightAt)>1.){L->SetWorldLocation(Want);S.BarnLightAt=Want;}
     }
-    L->SetIntensity(bLit?float(CvBarn.GetValueOnGameThread()*S.BarnK):0.f);
+    L->SetIntensity(bLit?float(FarmLightBarnLm*S.BarnK):0.f);
     if(L->IsVisible()!=bLit)L->SetVisibility(bLit);
    }
   }
 
   // ---- the yard ----
+  if(S.bYardReady)
   {
    const FVector At=S47FarmWorld::RoadToArea(Area,S.YardAt);
    S.YardNear=Near(At);
@@ -426,19 +593,25 @@ namespace S47FarmLights
    const bool bStruck=YardOn(Hour)&&Clock>=S.YardFrom;
    double K=bStruck?.12+.88*FMath::SmoothStep(0.,1.,Cold):0.;
    if(K>0&&S.YardNear>.15)K*=1-.3*FMath::Clamp((S.YardNear-.15)/.3,0.,1.)*(.5+.5*Noise(S.T*9.1,31));
+   K*=S47PassCurve::LampFactor(S47Three::ToUE(At)); // PASS-CURVE-20261203 (s47.night.PassCurve): a passing craft's curve on the lamp, its head and lens with it (exactly 1 else)
    S.YardK=K;
    const FLinearColor Colour=FMath::Lerp(MercuryCold,Mercury,float(Cold));
-   const bool bNear=Away(At)<500;
-   for(const FPart& P:S.YardParts)Show(P.C.Get(),bNear);
-   if(S.YardGlow)S47StreetLamps::Shine(S.YardGlow,bNear&&K>0?Colour*float(6.*K):FLinearColor::Black);
+   // The snapshot covers the whole road area, regardless of the observer's distance.
+   static const bool bSnapshot=[](){FString Path;return FParse::Value(FCommandLine::Get(),TEXT("S47DumpWorldSnapshot="),Path);}();
+   const bool bNear=bSnapshot||Away(At)<500;
+   if(!S.bBakedYardMeshes)for(const FPart& P:S.YardParts)Show(P.C.Get(),bNear);
+   S47StreetLamps::FGlow& YG=S.bBakedYardMeshes?(Area==TEXT("saro")?S.BakedYardGlowSaro:S.BakedYardGlowMain):S.YardGlow;
+   if(YG)S47StreetLamps::Shine(YG,bNear&&K>0?Colour*float(6.*K):FLinearColor::Black);
+   // LAMPS-ALL2-20261201 (Tom 1 Dec: every lamp as SARO's street lamps): the cobra head the yard heads' bowl and cone of glows (s47.look.LampsAll; 0 as before)
+   if(UStaticMeshComponent* YardHead=YG.Head.Get())FS47SaroHero::StreetHead(nullptr,YardHead,S.ActiveYardLight.Get(),Colour,bNear&&K>0?float(K):0.f);
    if(auto* D=S.YardLensBox.Get())
    {
     D->SetScalarParameterValue(TEXT("EmissivePower"),float(2.4*K));D->SetVectorParameterValue(TEXT("Emissive"),K>0?Colour:FLinearColor::Black);
    }
-   if(auto* L=S.YardLight.Get())
+   if(auto* L=S.ActiveYardLight.Get())
    {
     const bool bLit=bNear&&K>.001;
-    L->SetIntensity(bLit?float(CvYard.GetValueOnGameThread()*K):0.f);L->SetLightColor(Colour);
+    L->SetIntensity(bLit?float(FarmLightYardCd*K):0.f);L->SetLightColor(Colour);
     // Shadows only close enough to see them: the truck, the cattle and one's own in the yard. It never moves, so they keep.
     const bool bShadow=bLit&&Away(At)<80;if(L->CastShadows!=bShadow)L->SetCastShadows(bShadow);
     if(L->IsVisible()!=bLit)L->SetVisibility(bLit);
@@ -469,6 +642,7 @@ namespace S47FarmLights
    S.HouseWhy=bEvent?TEXT("the night's light in an empty house"):bTimer?TEXT("the timer, dusk to 22:30"):bOutTonight?TEXT("out since one came up to it tonight"):TEXT("off");
    double K=bTimer||bEvent?Flicker(S.HouseNear,S.T+17.):0.;
    if(S.HouseNear>.75)K=0; // the bulb goes with something that close
+   if(K>0)K*=S47PassCurve::FarmLampFactor(S47Three::ToUE(Lamp)); // FARM-PASS-LAMPS-20261204 (only while lit, so the pass's count is honest) (s47.near.LampsCrickets): the room's lamp, its bowl and the window's glow on the curve (exactly 1 else)
    S.HouseK=K;
    const double Far=Away(Lamp);
    Show(S.Bowl.Get(),Far<200);
@@ -476,11 +650,11 @@ namespace S47FarmLights
    {
     D->SetScalarParameterValue(TEXT("EmissivePower"),float(2.2*K));D->SetVectorParameterValue(TEXT("Emissive"),K>0?FLinearColor(1.f,.78f,.5f):FLinearColor::Black);
    }
-   if(auto* L=S.HouseLight.Get())
+   if(auto* L=S.ActiveHouseLight.Get())
    {
     // Inside walls a light needs its shadows, or it leaks out through them: it is on only within sight of the window's light.
     const bool bLit=Far<160&&K>.001;
-    L->SetIntensity(bLit?float(CvHouse.GetValueOnGameThread()*K):0.f);
+    L->SetIntensity(bLit?float(FarmLightHouseLm*K):0.f);
     if(L->IsVisible()!=bLit)L->SetVisibility(bLit);
    }
    // The exported glow at the window: from afar only, where the room's own light is too small to read; near it was a ball of light.
@@ -495,12 +669,47 @@ namespace S47FarmLights
   if(FState* S=StateOf(M)){S->Swing.VA+=VA;S->Swing.VB+=VB;}
  }
 
+#if WITH_EDITOR
+ bool CheckYardPlacement(US47Main* M,int32 View)
+ {
+  const TOptional<FVector> Mount=CurrentYardMount(M);
+  if(!Mount)return false;
+  if(!M->Web->HasBakedOutposts())return false;
+  const FState& S=*StateOf(M);
+  const bool bSaro=View==0||View==2;
+  const FYardRig& Rig=bSaro?S.YardSaro:S.YardMain;
+  const auto* Other=bSaro?S.BakedYardMain.Get():S.BakedYardSaro.Get();
+  const auto* Level=bSaro?M->Web->BakedOutpostsFarmSaroLevel():M->Web->BakedOutpostsMainLevel();
+  const auto* L=S.ActiveYardLight.Get();
+  const auto& Glow=bSaro?S.BakedYardGlowSaro:S.BakedYardGlowMain;
+  const FVector Offset=Mount.GetValue()-YardMount();
+  const double Shift=100.*FVector::DotProduct(Offset,GableAxis());
+  FVector Delta;
+  const double Expected=FParse::Param(FCommandLine::Get(),TEXT("S47YardStock"))?0.:.1;
+  const bool bValid=(bSaro||View==1)&&S.Area==(bSaro?TEXT("saro"):TEXT("road"))
+   &&Level&&L&&L==Rig.Spot.Get()&&S.bBakedYardMeshes&&!S.YardLight.IsValid()&&S.YardParts.IsEmpty()
+   &&Rig.Read(S.Area,S.YardAt-S.YardShift,Delta)&&Delta.Equals(GableAxis()*Expected,.0002)&&Delta.Equals(Offset,.0002)
+   &&Rig.Head->GetOwner()->GetLevel()==Level&&Rig.Arm->GetOwner()->GetLevel()==Level&&L->GetOwner()->GetLevel()==Level
+   &&Rig.Head->IsVisible()&&Rig.Arm->IsVisible()&&!Rig.Head->GetOwner()->IsHidden()&&!Rig.Arm->GetOwner()->IsHidden()
+   &&Rig.Head->IsRegistered()&&Rig.Arm->IsRegistered()&&Glow.Head.Get()==Rig.Head.Get()
+   &&L->IsRegistered()&&L->IsVisible()&&!L->GetOwner()->IsHidden()&&L->CastShadows&&S.YardK>.001
+   &&FMath::IsNearlyEqual(L->Intensity,float(950.*S.YardK),.01f)
+   &&FMath::IsNearlyEqual(L->InnerConeAngle,38.f)&&FMath::IsNearlyEqual(L->OuterConeAngle,70.f)
+   &&FMath::IsNearlyEqual(L->AttenuationRadius,3200.f)&&FMath::IsNearlyEqual(L->SourceRadius,6.f)
+   &&FMath::IsNearlyEqual(L->VolumetricScatteringIntensity,.3f)
+   &&Other&&Other!=L&&!Other->IsVisible()&&Other->Intensity==0;
+  UE_LOG(LogTemp,Display,TEXT("S47 yard placement view=%d area=%s shift=%.2f valid=%d"),View,*S.Area,Shift,int32(bValid));
+  return bValid;
+ }
+#endif
  FString DevState(US47Main* M)
  {
   const FState* S=StateOf(M);
   if(!S||!S->bBuilt)return TEXT("farm lights: not built (Freeform, at the farm, with its buildings)");
-  return FString::Printf(TEXT("farm lights: barn %.2f (swing %.1f deg, near %.2f), yard %.2f (near %.2f), house %.2f: %s (near %.2f), window glows %d"),
-   S->BarnK,FMath::RadiansToDegrees(FMath::Sqrt(S->Swing.A*S->Swing.A+S->Swing.B*S->Swing.B)),S->BarnNear,S->YardK,S->YardNear,S->HouseK,*S->HouseWhy,S->HouseNear,S->Glows.Num());
+  // (PASS-EXPOSURE-20261204: the levels are as drawn now, the pass curve's factor in them; its K said beside them)
+  return FString::Printf(TEXT("farm lights: barn %.2f (swing %.1f deg, near %.2f), yard %.2f (near %.2f), house %.2f: %s (near %.2f), window glows %d; pass curve K %.2f%s"),
+   S->BarnK,FMath::RadiansToDegrees(FMath::Sqrt(S->Swing.A*S->Swing.A+S->Swing.B*S->Swing.B)),S->BarnNear,S->YardK,S->YardNear,S->HouseK,*S->HouseWhy,S->HouseNear,S->Glows.Num(),
+   S47PassCurve::CurrentK(),!S47OneNear::LampsCrickets()?TEXT(" (s47.near.LampsCrickets 0: barn and house not on it)"):TEXT(""));
  }
 
  bool SelfTest(TArray<FString>& Lines)
@@ -559,6 +768,12 @@ namespace S47FarmLights
    bBounds&=S47FarmHouse::Inside(H.X,H.Z)&&H.Y-S47FarmHouse::PadY()>2.2&&H.Y-S47FarmHouse::PadY()<2.5;
   }
   Lines.Add(FString(bBounds?TEXT("PASS"):TEXT("FAIL"))+TEXT(" farm lights: the bulb under its tie and clear of the posts at its widest, the yard lamp out from the gable, the house's lamp under its ceiling"));
-  return bSwing&&bHours&&bFlicker&&bBounds;
+  const FVector Slide=GableAxis()*.10,Left=GableAxis()*-.15,Off(0,.01,0);
+  FVector D;
+  const bool bSlide=GableSlide(Slide,Slide,Slide,D)&&D.Equals(Slide,.000001)&&GableSlide(Left,Left,Left,D)
+   &&!GableSlide(Slide,Slide,FVector::ZeroVector,D)&&!GableSlide(Off,Off,Off,D)
+   &&!GableSlide(Slide*2,Slide*2,Slide*2,D)&&!GableSlide(Slide,Left,Slide,D);
+  Lines.Add(FString(bSlide?TEXT("PASS"):TEXT("FAIL"))+TEXT(" yard lamp: coherent slide only, clear of the window and door rail"));
+  return bSwing&&bHours&&bFlicker&&bBounds&&bSlide;
  }
 }

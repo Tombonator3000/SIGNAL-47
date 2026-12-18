@@ -8,6 +8,14 @@
 // D45-20261115: the tube's light bleed. Replacing the tonemapper drops Unreal's bloom and lens flare unless this pass
 // adds them: BodyGlow.x (Glow) adds PostProcessInput2 (the combined bloom with the lens flare's bokeh ghosts) to the
 // scene light, before the fog-free tone curve, in Bodycam only. FS47Bodycam::Bleed sets their strength on the camera.
+// NOEDGEHALO-20261123 (Tom, 23 Nov 2026: «omriss rundt fjell formasjoner og objekter litt unna spiller»): BodyGlow.y (Glow.y,
+// 0..1) moves the picture's read from the scene buffer's mapping to PostProcessInput0's own. b below is the mapping of the
+// render-resolution scene textures (depth, custom depth, stencil): the render view in a buffer padded to 8 pixels (961 of 968
+// across at 1600 x 900 and 60 %). PostProcessInput0 is TSR's output-resolution picture with a viewport and padding of its own,
+// so reading it at b drew the picture 0.3-0.8 % too large from the top-left corner (measured 0.993 across, 0.998 down at
+// 1600 x 900): the colour no longer lay on its depth, and M_Photo86's sky/land split by depth left a strip of ungraded sky
+// along every silhouette against the day sky (4-11 px at 1600 x 900). FS47Photo86::EdgeAlign() sets it: the day grade's
+// amount with s47.look.NoEdgeHalo 1, so at night it is 0 and the picture, the star sky included, is read exactly as before.
 struct W {
   float K, Dens, HazeK;
   float3 FogCol;
@@ -15,12 +23,19 @@ struct W {
   float Bend, Edge, Aspect, Osd;
   float2 Pan;
   float Bloom;
+  float Align;
   float4 Stamp;
   float3 scene(float2 uv) {
     // Clamp to pixel centres so off-screen bloom taps never sample a neighbouring view.
     float2 edge = View.ViewSizeAndInvSize.zw * 0.5;
     float2 b = ViewportUVToBufferUV(clamp(uv, edge, 1.0 - edge));
-    float3 c = max(SceneTextureLookup(b, 14, true).rgb, 0);
+    float2 pb = b;
+    [branch] if (Align > 0.0) {
+      // NOEDGEHALO-20261123: the picture through its own mapping, clamped inside its own viewport (above)
+      float2 own = ClampSceneTextureUV(ViewportUVToSceneTextureUV(clamp(uv, 0.0, 1.0), 14), 14);
+      pb = lerp(b, own, saturate(Align));
+    }
+    float3 c = max(SceneTextureLookup(pb, 14, true).rgb, 0);
     c = any(isnan(c)) ? 0 : min(c, 10.0);
     [branch] if (Dens > 0) {
       float d = SceneTextureLookup(b, 1, false).r * 0.01;
@@ -170,6 +185,7 @@ w.Pan = body ? clamp(Cam.yz, -6.0, 6.0) * float2(0.004, 0.003) * moving * lensGa
 w.Osd = body ? saturate(Cam.w) * strength : 0.0;
 w.Stamp = Stamp;
 w.Bloom = body ? saturate(Glow.x) * strength : 0.0;
+w.Align = saturate(Glow.y); // NOEDGEHALO-20261123 (above): 0 at night, so the night is read exactly as before
 float3 clean = w.sc(UV);
 [branch] if (!lookOn) return clean;
 float2 r = UV - 0.5;

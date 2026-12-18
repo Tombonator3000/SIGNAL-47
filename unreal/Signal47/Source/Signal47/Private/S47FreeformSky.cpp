@@ -1,5 +1,6 @@
 #include "S47Freeform.h"
 #include "S47Audio.h"
+#include "S47Dossier.h"
 #include "S47FieldRadio.h"
 #include "S47Flow.h"
 #include "S47FreeformTerminal.h"
@@ -40,6 +41,42 @@ namespace
 	const TCHAR* const S47SkySoundNames[] = { TEXT("sweep_tick"), TEXT("converge"), TEXT("line_lock"), TEXT("lock_ring"), TEXT("lock_confirm"), TEXT("lock_confirm_open"), TEXT("blurt"), TEXT("key_blip"), TEXT("hint") };
 	const TCHAR* const S47SkySoundDir = TEXT("RxAcquire/Audio");
 	FString S47SkySoundKey(const TCHAR* Name) { return FString(TEXT("rxa:")) + Name; }
+	// ACQUIRE-GATE-20261124 & TRACK-REQUIRED-20261124 (burned in at 0; test hold preserved)
+	bool S47SkyTrackingCarries() { return false; }
+	int32 S47FindOnReceiverTest = -1;
+}
+
+bool FS47FreeformSession::FindOnReceiver() { return S47FindOnReceiverTest > 0; }
+
+bool FS47FreeformSession::PointOffered()
+{
+	AimAzEl();
+	const FJob* PointJob = CurrentJob();
+	return PointJob && PointOffers(FindOnReceiver(), PointJob->Stage <= EJobStage::Pointed, AimOnTarget(), EveningGated(*PointJob));
+}
+
+bool FS47FreeformSession::TuneOpen() const
+{
+	// (the big night's take is kept from TUNE's key, whatever the card: the array is on the night by itself, S47BigNight.cpp)
+	// TRACK-REQUIRED-20261124: whatever s47.rx.FindOnReceiver says (SkyAcquired holds where the rule is not live: a developer run)
+	return CurrentJob() && TuneOpens(SkyAcquired(), BigTakeOpen());
+}
+
+int32 FS47FreeformSession::ReceiverTabFor(int32 Want) const
+{
+	return Want == RxTune && !TuneOpen() ? int32(RxAcquire) : Want;
+}
+
+void FS47FreeformSession::PickReceiverTab(int32 Want)
+{
+	const int32 Tab = ReceiverTabFor(Want);
+	if (Tab != Want)
+	{
+		Feedback = TEXT("RECEIVER (centre PC): ACQUIRE first. Find the source on the sky chart; TUNE opens once the fix is held.");
+		Changed(Feedback);
+	}
+	ReceiverTab = Tab;
+	OpenReceiver();
 }
 
 namespace
@@ -183,6 +220,12 @@ void FS47FreeformSession::StepRxSearch(double Dt)
 		const FS47Profile P = EffectiveProfile(*SearchJob);
 		In.Use = EUse::Tune; In.Closeness = M->Story->Rx.Quality(P); In.bLocked = M->Story->Rx.Pass(P);
 	}
+	// CROSSTALK-20261125 (S47Crosstalk.h): an unscheduled carrier on the air: on TUNE the layer follows the dial onto it too (the nearer of the two)
+	{
+		double XtClose = 0; bool bXtLocked = false;
+		if (bHeard && ReceiverTab == 1 && CrosstalkTune(XtClose, bXtLocked) && XtClose > (In.Use == EUse::Tune ? In.Closeness : 0.))
+		{ In.Use = EUse::Tune; In.Closeness = XtClose; In.bLocked = bXtLocked; }
+	}
 	In.bDuck = bAudioPlaying || M->Audio->PhonePlaying() || (M->FieldRadio.IsValid() && M->FieldRadio->DaleSpeaking());
 	In.bCalm = M->Flow && M->Flow->bCalmFlash;
 	if (In.Use == EUse::Off && !RxSearch.IsValid()) return; // nothing heard yet: nothing loaded
@@ -199,7 +242,7 @@ void FS47FreeformSession::SkyChartStep(double Dt)
 	SkySound(SkyFix->Step(Dt), -1);
 }
 
-void FS47FreeformSession::SkyHeld(FJob& HeldJob, bool bByHand)
+void FS47FreeformSession::SkyHeld(FJob& HeldJob, bool bByHand, bool bCarried)
 {
 	HeldJob.bSky = true;
 	// LOOP-CAREFUL-PAYS-20261113 (-> M3, M2): a fix the assist pulled in (it had begun before the lock) earns no clean bonus on this card;
@@ -211,7 +254,8 @@ void FS47FreeformSession::SkyHeld(FJob& HeldJob, bool bByHand)
 	if (HeldJob.TakeDecided < 0 && HeldJob.CaseTest < 0 && Tutorial != 1) DecideTake(HeldJob);
 	// By hand the page stays a moment on the held fix, then goes over to TUNE; a script goes at once.
 	SkyHandAt = FPlatformTime::Seconds() + (bByHand ? 1.6 : 0.);
-	Feedback = bAssisted ? TEXT("RECEIVER (centre PC): Source acquired by the assist. FIX BY ASSIST / NO CLEAN BONUS on this card. Now tune the work card on the TUNE page.")
+	Feedback = bCarried ? TEXT("RECEIVER (centre PC): Fix carried over from TRACKING, where you found the source. Clean bonus kept. Now tune the work card on the TUNE page.")
+		: bAssisted ? TEXT("RECEIVER (centre PC): Source acquired by the assist. FIX BY ASSIST / NO CLEAN BONUS on this card. Now tune the work card on the TUNE page.")
 		: TEXT("RECEIVER (centre PC): Source acquired. Now tune the work card on the TUNE page.");
 	Changed(Feedback);
 }
@@ -221,6 +265,9 @@ void FS47FreeformSession::StepSkyFix()
 	// A job back at the start has lost its fix with its pointing.
 	for (FJob& Each : Work) if (Each.Stage == EJobStage::New && (Each.bSky || Each.SkyBy != 0)) { Each.bSky = false; Each.SkyBy = 0; }
 	FJob* SkyJob = Job();
+	// PT159-S6 (playtest d159: "double source search"): a source found by hand on TRACKING is the fix; the receiver's chart is not
+	// solved a second time with the assist's 6 s clock running and NO CLEAN BONUS at the end of it.
+	if (SkyJob && CarrySkyFix(*SkyJob)) return;
 	if (SkyJob && SkyJob->Stage == EJobStage::Pointed && !SkyJob->bSky && SkyFix.IsValid() && SkyFixJob == SkyJob->Id && SkyFix->Locked()) SkyHeld(*SkyJob, true);
 	if (SkyHandAt >= 0 && FPlatformTime::Seconds() >= SkyHandAt)
 	{
@@ -228,6 +275,23 @@ void FS47FreeformSession::StepSkyFix()
 		// still on the chart, at the receiver: the page goes over to the frequency search
 		if (SkyJob && SkyJob->bSky && SkyJob->Stage == EJobStage::Pointed && ActiveTerminal == 1 && ReceiverTab == 0 && TerminalOnGlass()) { ReceiverTab = 1; OpenReceiver(); }
 	}
+}
+
+bool FS47FreeformSession::CarrySkyFix(FJob& SkyJob)
+{
+	// Found on TRACKING this job (FoundJobs: the search tick settled on the source, or the array already stood on it), pointed, and
+	// the array standing steady on the card: the model's fix is taken at once, as a fix made by hand (SkyBy 1, clean bonus kept). The
+	// chart then shows FIX HELD and the page goes over to TUNE. Until the array is steady the model has no bearings to hold; the
+	// next step tries again, before the assist's clock (FS47SkyAcquire::AssistAfter) can run out on a steady array.
+	if (!S47SkyTrackingCarries()) return false; // ACQUIRE-GATE-20261124: off by default, ACQUIRE is asked for
+	if (FindOnReceiver()) return false; // FIND-ONCE-20261124: there is no TRACKING find to carry
+	if (SkyJob.Stage != EJobStage::Pointed || SkyJob.bSky || !FoundJobs.Contains(SkyJob.Id)) return false; // (cheap, every step)
+	if (!CarriesFix(true, false, true, SkyRuleLive(), HasPower(), PointReady(), Settle >= 1)) return false;
+	SyncSkyFix();
+	if (!SkyFix.IsValid() || SkyFixJob != SkyJob.Id || !SkyFix->Solve()) return false;
+	SkyHeld(SkyJob, false, true);
+	SkyHandAt = FPlatformTime::Seconds() + 1.6; // the held fix shows a moment on the chart, as a hand fix does
+	return true;
 }
 
 bool FS47FreeformSession::AcquireSky()
@@ -496,6 +560,157 @@ bool FS47FreeformSession::SkySelfTest(TArray<FString>& Lines)
 		Check(bDropped && bLockedAlone && Waited > FS47SkyAcquire::AssistAfter && S.Work[0].bSky && S.Work[0].SkyBy == 2,
 			*FString::Printf(TEXT("back at the start the fix is dropped; pointed again and left alone, the assist takes the fix after %.1f s and it is counted as assisted (how it was made: %d)"), Waited, S.Work[0].SkyBy));
 		S.SkyHandAt = -1; // (by hand the page would go over to TUNE a moment later: there is no page here)
+	}
+	{
+		// PT159-S6: a source found by hand on TRACKING carries over to the receiver: no second search, no assist, the clean bonus kept
+		Check(CarriesFix(true, false, true, true, true, true, true) && !CarriesFix(true, false, false, true, true, true, true)
+			&& !CarriesFix(true, true, true, true, true, true, true) && !CarriesFix(false, false, true, true, true, true, true)
+			&& !CarriesFix(true, false, true, true, true, false, true) && !CarriesFix(true, false, true, true, true, true, false),
+			TEXT("the tracking fix carries over only for a job found on TRACKING, pointed, its array on target and settled, and not held yet"));
+		FS47FreeformSession C(nullptr); C.Begin(nullptr);
+		if (C.Work.Num() > 0)
+		{
+			C.TestSkyRule(); C.Work[0].Stage = EJobStage::Pointed;
+			C.SyncSkyFix();
+			const bool bCarryModel = C.SkyFix.IsValid() && !C.SkyFix->HasBearings();
+			if (C.SkyFix.IsValid()) C.SkyFix->SetArray(Standing(FVector2D(C.TargetAz(), C.TargetEl())), true, true);
+			const bool bCarrySolved = C.SkyFix.IsValid() && C.SkyFix->Solve();
+			C.SkyHeld(C.Work[0], false, true); C.SkyHandAt = -1;
+			Check(bCarryModel && bCarrySolved && C.Work[0].bSky && C.Work[0].SkyBy == 1 && CleanBonusFor(C.Work[0]) && C.SkyAcquired()
+				&& C.Feedback.Contains(TEXT("carried over from TRACKING")) && !C.Feedback.Contains(TEXT("NO CLEAN BONUS")),
+				*FString::Printf(TEXT("a carried tracking fix is held as a hand fix (how it was made: %d), keeps the clean bonus and says so"), C.Work[0].SkyBy));
+		}
+		else Check(false, TEXT("a fresh session has a job to carry a tracking fix for"));
+		C.Stop();
+	}
+	{
+		// ACQUIRE-GATE-20261124 (Tom 24 Nov, burned in): TUNE cannot begin until the source is acquired on the sky chart, on every card kind
+		Check(!S47SkyTrackingCarries(), TEXT("TrackingCarriesFix is false: ACQUIRE is asked for"));
+		FS47FreeformSession G(nullptr); G.Begin(nullptr);
+		int32 Kinds = 0;
+		FString Skipped;
+		if (G.Work.Num() > 0)
+		{
+			G.TestSkyRule();
+			for (int32 Src = 0; Src < FS47Observing::Runs().Num(); ++Src)
+			{
+				FJob& GJob = G.Work[0];
+				GJob.Stage = EJobStage::New; G.StepSkyFix(); // (any fix from the kind before is dropped with the pointing)
+				GJob.Source = Src; GJob.Stage = EJobStage::Pointed; G.FoundJobs.Add(GJob.Id);
+				G.SyncSkyFix(); G.StepSkyFix(); G.SkyHandAt = -1;
+				++Kinds;
+				if (GJob.bSky || G.SkyAcquired()) Skipped += FString::Printf(TEXT(" %d"), Src);
+			}
+		}
+		Check(Kinds > 0 && Skipped.IsEmpty(), *FString::Printf(TEXT("on every card kind (%d), pointed and found on TRACKING, TUNE waits for the ACQUIRE fix%s"), Kinds, Skipped.IsEmpty() ? TEXT("") : *(TEXT(": NOT for sources") + Skipped)));
+		G.Stop();
+	}
+	{
+		// FIND-ONCE-20261124 / TRACK-REQUIRED-20261124 (burned in at 0; both values tried via test hold)
+		Check(!FindOnReceiver(), TEXT("TRACK-REQUIRED: FindOnReceiver defaults false: TRACKING is required"));
+		Check(PointOffers(true, true, false, false) && !PointOffers(false, true, false, false) && PointOffers(false, true, true, false)
+			&& !PointOffers(true, false, false, false) && !PointOffers(true, true, true, true),
+			TEXT("FIND-ONCE: POINT ARRAY is offered without a search where the receiver finds the source; with the switch at 0 only on the source; never past the pointing or before the card's window"));
+		Check(!TuneOpens(false, false) && TuneOpens(true, false) && TuneOpens(false, true),
+			TEXT("TRACK-REQUIRED: TUNE waits for the ACQUIRE fix whatever FindOnReceiver says (the big night's take excepted)"));
+		for (const int32 Value : { -1, 0, 1 })
+		{
+			S47FindOnReceiverTest = Value;
+			const bool bFind = FindOnReceiver();
+			FS47FreeformSession P(nullptr); P.Begin(nullptr);
+			int32 Kinds = 0;
+			FString Failed;
+			if (P.Work.Num() > 0)
+			{
+				P.TestSkyRule();
+				for (int32 Src = 0; Src < FS47Observing::Runs().Num(); ++Src)
+				{
+					FJob& PJob = P.Work[0];
+					PJob.Stage = EJobStage::New; P.StepSkyFix(); P.SyncSkyFix();
+					PJob.Source = Src; P.FoundJobs.Remove(PJob.Id); P.AimJob.Empty(); P.bAimLocked = false; P.TestEndFirstShift();
+					// on TRACKING, nothing aimed and nothing found: at 0 no POINT ARRAY, no figures, the reason says BY EAR; at 1 both at once
+					const bool bBefore = bFind ? (P.PointOffered() && P.SourceFound() && !P.PointWhy().Contains(TEXT("BY EAR")))
+						: (!P.PointOffered() && !P.SourceFound() && P.PointWhy().Contains(TEXT("BY EAR")) && P.JobNextAction(PJob).Contains(TEXT("BY EAR")));
+					const bool bNewShut = !P.TuneOpen() && P.ReceiverTabFor(RxTune) == RxAcquire;
+					// the find by ear: the + on the source (as SetAim leaves it there)
+					P.AimJob = PJob.Id; P.Aim = FVector2D(FMath::Clamp(P.TargetAz(), 0., 180.), FMath::Clamp(P.TargetEl(), 0., 90.));
+					const bool bFound = P.AimOnTarget() && P.PointOffered() && P.SourceFound() && !P.PointWhy().Contains(TEXT("BY EAR")) && !P.TuneOpen();
+					// pointed, with the TRACKING find on record: TUNE stays shut until the chart's fix
+					PJob.Stage = EJobStage::Pointed; P.FoundJobs.Add(PJob.Id);
+					P.SyncSkyFix(); P.StepSkyFix(); P.SkyHandAt = -1;
+					const bool bPointedShut = !PJob.bSky && !P.TuneOpen() && P.ReceiverTabFor(RxTune) == RxAcquire && P.ReceiverTabFor(RxArray) == RxArray;
+					if (P.SkyFix.IsValid()) P.SkyFix->SetArray(Standing(FVector2D(P.TargetAz(), P.TargetEl())), true, true);
+					const bool bFixMade = P.SkyFix.IsValid() && P.SkyFix->Solve();
+					P.StepSkyFix(); P.SkyHandAt = -1;
+					const bool bOpen = bFixMade && PJob.bSky && PJob.SkyBy == 1 && P.TuneOpen() && P.ReceiverTabFor(RxTune) == RxTune;
+					++Kinds;
+					if (!(bBefore && bNewShut && bFound && bPointedShut && bOpen)) Failed += FString::Printf(TEXT(" %d(%d%d%d%d%d)"), Src, bBefore ? 1 : 0, bNewShut ? 1 : 0, bFound ? 1 : 0, bPointedShut ? 1 : 0, bOpen ? 1 : 0);
+				}
+			}
+			S47FindOnReceiverTest = -1;
+			P.Stop();
+			const TCHAR* Which = Value < 0 ? TEXT("the defaults") : Value == 0 ? TEXT("FindOnReceiver hold 0") : TEXT("FindOnReceiver hold 1");
+			const TCHAR* Rule = bFind ? TEXT("POINT ARRAY is offered without a search") : TEXT("POINT ARRAY is not enabled before the find by ear on TRACKING");
+			Check(Kinds > 0 && Failed.IsEmpty(), *FString::Printf(TEXT("TRACK-REQUIRED: with %s, on every card kind (%d) %s, and TUNE cannot open before ACQUIRE on the receiver; the hand fix opens it%s"), Which, Kinds, Rule, Failed.IsEmpty() ? TEXT("") : *(TEXT(": NOT for sources") + Failed)));
+		}
+		// the texts: the four steps in order, none said to be skipped
+		const FString Accept = TutorialAcceptLine(TEXT("FF-D0001-J1"), 20, 4, true), Track = TutorialAcceptLine(TEXT("FF-D0001-J1"), 20, 4, true, true);
+		const FString Steps = JobSteps(true, true), StepsOne = JobSteps(false, true);
+		const auto InOrder = [](const FString& Text, std::initializer_list<const TCHAR*> Words) { int32 From = -1; for (const TCHAR* W : Words) { const int32 At = Text.Find(W, ESearchCase::IgnoreCase, ESearchDir::FromStart, From + 1); if (At <= From) return false; From = At; } return true; };
+		Check(Accept.Contains(TEXT("sky chart (ACQUIRE)")) && !Accept.Contains(TEXT("TRACKING")) && InOrder(Track, { TEXT("by ear at TRACKING"), TEXT("point the array"), TEXT("(ACQUIRE)"), TEXT("tune") })
+			&& InOrder(Steps, { TEXT("1 TRACKING: FIND THE SOURCE BY EAR"), TEXT("2 POINT ARRAY"), TEXT("3 RECEIVER: ACQUIRE"), TEXT("4 TUNE") }) && InOrder(StepsOne, { TEXT("1 TRACKING: POINT ARRAY"), TEXT("2 RECEIVER: ACQUIRE"), TEXT("3 TUNE") })
+			&& SlewLine(true, 0, true).EndsWith(TEXT("THEN ACQUIRE")) && SlewLine(true, 0).EndsWith(TEXT("THEN TUNE")),
+			TEXT("TRACK-REQUIRED: the first job's acceptance, the work card's steps and the settling line name TRACKING, POINT ARRAY, ACQUIRE and TUNE in that order"));
+		const FString Lint = S47Dossier::LintWords({ Accept, Track, Steps, StepsOne, JobSteps(true, false), TEXT("SEARCHING: FIND THE SOURCE BY EAR"), TEXT("ON SOURCE / LOCKED: POINT ARRAY"), TEXT(">> ON SOURCE / LOCKED <<"),
+			TEXT("FIND THE SOURCE BY EAR: MOVE THE YELLOW + (DRAG, OR AZ / EL KEYS). THE TICK GROWS LOUD AND LOCKS ON IT."), TEXT("TRACKING (right PC): FIND PSR B1133+16 BY EAR, THEN POINT THE ARRAY") });
+		Check(Lint.IsEmpty(), *FString::Printf(TEXT("TRACK-REQUIRED: the new lines pass the word check%s"), *Lint.Left(200)));
+	}
+	{
+		// TRACK-PEAK-20261124 (Tom 24 Nov, burned in)
+		Check(TrackPeak(), TEXT("TRACK-PEAK: TrackPeak defaults true"));
+		const FProbeLevel Far = ProbeLevel(0, true), Half = ProbeLevel(.5f, true), Close = ProbeLevel(.9f, true), On = ProbeLevel(1, true);
+		const bool bSteep = Far.Gain < Half.Gain && Half.Gain < Close.Gain && Close.Gain < On.Gain && (Close.Gain - Half.Gain) > 3.f * (Half.Gain - Far.Gain)
+			&& On.Gain >= 1.8f * Close.Gain && On.Gain >= 2.5f * ProbeLevel(1, false).Gain && On.Gain <= .1f && On.Dur > Close.Dur;
+		const bool bHiss = Far.Hiss > Close.Hiss && Close.Hiss > 0.f && On.Hiss == 0.f;
+		const FProbeLevel Old0 = ProbeLevel(0, false), Old5 = ProbeLevel(.5f, false), Old1 = ProbeLevel(1, false);
+		const bool bOld = Old0.Gain == .016f && Old0.Freq == 420.f && Old0.Hiss == 0.f && FMath::IsNearlyEqual(Old5.Gain, .022f) && Old1.Gain == .030f && Old1.Freq == 1480.f && Old1.Dur == .022f && Old1.Gap == .07;
+		Check(bSteep && bHiss && bOld, *FString::Printf(TEXT("TRACK-PEAK: the tick climbs steeply to the source (gain %.3f far, %.3f half, %.3f close, %.3f on), its hiss thins (%.3f, %.3f, none on it); at 0 as before"), Far.Gain, Half.Gain, Close.Gain, On.Gain, Far.Hiss, Close.Hiss));
+	}
+	{
+		// TUNE-VARIETY-20261124 (Tom 24 Nov, burned in): the TUNE zoom's own look per job.
+		Check(FS47FreeformJobs::TuneVariety(), TEXT("TUNE-VARIETY: TuneVariety defaults true"));
+		FS47FreeformSession V(nullptr); V.Begin(nullptr);
+		int32 Pairs = 0, Plain = 0, LookKept = 0, Shown = 0;
+		bool bFair = true, bKinds = true, bOff = true;
+		for (int32 Src = 0; Src < 4; ++Src)
+		{
+			float Lo = 9, Hi = -9;
+			S47FreeformTerminal::FTuneLook Was;
+			for (int32 Day = 2; Day <= 17; ++Day)
+			{
+				FJob Each; Each.Id = FString::Printf(TEXT("FF-D%04d-J%d"), Day, Src < 2 ? Src + 1 : 3); Each.Day = Day; Each.Source = Src;
+				const auto Look = S47FreeformTerminal::TuneLook(V.TuneSeed(Each), Src, true), LookAgain = S47FreeformTerminal::TuneLook(V.TuneSeed(Each), Src, true);
+				LookKept += Look.Same(LookAgain) ? 1 : 0; ++Shown;
+				bKinds &= Look.Kind == S47FreeformTerminal::TuneKind(Src);
+				// fair: the target off the centre but inside the window, the lobe past the hold window and weaker, the spurs clear of it
+				bFair &= FMath::Abs(Look.Place) >= .15f && FMath::Abs(Look.Place) <= .6f && Look.Width >= .75f && (Look.LobeGain == 0.f || (FMath::Abs(Look.LobeAt) >= 2.6f && Look.LobeGain <= .38f));
+				for (int32 K = 0; K < Look.Spurs; ++K) bFair &= FMath::Abs(Look.SpurAt[K] - Look.Place) >= .4f - 1e-4f && Look.SpurGain[K] <= 22.f;
+				const auto Off = S47FreeformTerminal::TuneLook(V.TuneSeed(Each), Src, false);
+				bOff &= !Off.bOn && Off.Place == 0.f && Off.Spurs == 0 && Off.LobeGain == 0.f;
+				if (Day > 2) { ++Pairs; Plain += Look.Apart(Was) >= 1.f && !Look.Same(Was) ? 1 : 0; }
+				Was = Look; Lo = FMath::Min(Lo, Look.Place); Hi = FMath::Max(Hi, Look.Place);
+			}
+			bFair &= Hi - Lo >= .6f; // the target stands in many places across the kind's jobs
+		}
+		bKinds &= S47FreeformTerminal::TuneKind(0) == 0 && S47FreeformTerminal::TuneKind(1) == 1 && S47FreeformTerminal::TuneKind(2) == 2 && S47FreeformTerminal::TuneKind(3) == 0;
+		// a Continue keeps every job's look: the seed comes from saved figures only
+		FS47FreeformSession Back(nullptr); Back.Begin(S47J::Read(S47J::Write(V.Save())));
+		bool bContinue = Back.Work.Num() == V.Work.Num() && V.Work.Num() > 0;
+		for (int32 I = 0; bContinue && I < V.Work.Num(); ++I) bContinue &= Back.TuneSeed(Back.Work[I]) == V.TuneSeed(V.Work[I]);
+		Back.Stop(); V.Stop();
+		Check(LookKept == Shown && Pairs > 0 && Plain * 20 >= Pairs * 19 && bFair && bKinds && bOff && bContinue,
+			*FString::Printf(TEXT("TUNE-VARIETY: two different jobs of the same kind get visibly different tune looks (%d of %d), the same job the same one twice (%d of %d) and after a Continue (%d); the kind keeps its shape; the peak stays findable (%d); at 0 the look as before (%d)"),
+				Plain, Pairs, LookKept, Shown, bContinue ? 1 : 0, bFair ? 1 : 0, bOff ? 1 : 0));
 	}
 	// a save from before the sky chart: no field, no fix, and none written back for it
 	auto Old = S.Save();

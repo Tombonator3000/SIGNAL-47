@@ -6,9 +6,9 @@
 # Kjør med --hjelp for valg og feilsøking.
 set -euo pipefail
 
-tag='playtest-linux-2026-11-11'
+tag='playtest-linux-2026-12-18'
 base="https://github.com/Tombonator3000/SIGNAL-47/releases/download/$tag"
-archives=(Signal47-Linux-2026-11-11.zip Signal47-Linux-2026-11-11-Data1.zip Signal47-Linux-2026-11-11-Data2.zip)
+archives=(Signal47-Linux-2026-12-18.zip Signal47-Linux-2026-12-18-Data1.zip Signal47-Linux-2026-12-18-Data2.zip Signal47-Linux-2026-12-18-Data3.zip Signal47-Linux-2026-12-18-Data4.zip Signal47-Linux-2026-12-18-Data5.zip)
 
 repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 game_dir="$repo_dir/Spill/$tag"
@@ -147,7 +147,7 @@ system_check() {
     [[ -r /sys/module/nvidia/version ]] && ver="$(cat /sys/module/nvidia/version)"
     if [[ -n $ver ]]; then
       note "Nvidia-driver: $ver"
-      ((${ver%%.*} >= 570)) || warn "Nvidia-driver $ver er gammel. UE 5.8 oppgir 570 eller nyere; driveren må også støtte ditt konkrete kort."
+      ((${ver%%.*} >= 570)) || warn "Nvidia-driver $ver er gammel. UE 5.9 oppgir 570 eller nyere; driveren må også støtte ditt konkrete kort."
     else
       warn "Nvidia-kort, men den proprietære/åpne nvidia-driveren er ikke lastet (nouveau støttes ikke)."
     fi
@@ -174,7 +174,7 @@ system_check() {
 
   if [[ ! -x $play ]]; then
     local free_kb; free_kb="$(df -Pk "$repo_dir" | awk 'NR==2 {print $4}')"
-    ((free_kb >= 15000000)) || warn "Nedlasting og utpakking trenger om lag 15 GB ledig plass, du har $((free_kb / 1024 / 1024)) GB."
+    ((free_kb >= 24000000)) || warn "Nedlasting og utpakking trenger om lag 24 GB ledig plass, du har $((free_kb / 1024 / 1024)) GB."
   fi
   if [[ -n $package_override || -e $download_complete || -f $play ]]; then
     local internal="$linux_root/Signal47.sh"
@@ -272,7 +272,7 @@ if [[ -z $package_override ]] && [[ ! -x "$play" || ! -f "$download_complete" ]]
   done
   cd "$game_dir/Signal47-Linux"
   for required in Play.sh Play-Low.sh Linux/Signal47.sh Linux/Signal47/Binaries/Linux/Signal47; do
-    [[ -s $required ]] || { printf 'Ufullstendig utpakking: %s mangler i %s. Behold arkivene og pakk ut alle tre i samme mappe.\n' "$required" "$PWD" >&2; exit 2; }
+    [[ -s $required ]] || { printf 'Ufullstendig utpakking: %s mangler i %s. Behold arkivene og pakk ut alle arkivene i samme mappe.\n' "$required" "$PWD" >&2; exit 2; }
   done
   chmod +x Play.sh Play-Low.sh Linux/Signal47.sh Linux/Signal47/Binaries/Linux/Signal47
   printf '%s\n' "$tag" > "$download_complete"

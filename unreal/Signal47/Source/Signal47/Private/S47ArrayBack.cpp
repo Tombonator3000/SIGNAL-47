@@ -269,7 +269,7 @@ void FS47ArrayBack::Slew(double Dt, const FS47ArrayIn& S)
 			if (!bMotors)
 			{
 				bMotors = true;
-				if (A) A->StartMotors();
+				if (A) A->StartMotors(TEXT("arrayBack"));
 				if (Count() == 0)
 				{
 					if (S.bOutside) Toast(TEXT("Across the field the drives start up, one after another."), 3.2);
@@ -305,7 +305,7 @@ void FS47ArrayBack::OnSchedule(const FS47ArrayIn& S)
 	Stage = TEXT("hold"); T = 0;
 	Run.On = JsRound(Clock());
 	Log(TEXT("ARRAY  S-01 TO S-27  ON SCHEDULE  AZ 042 EL 48"), *Run.On);
-	if (bMotors) { bMotors = false; if (A) A->StopMotors(); }
+	if (bMotors) { bMotors = false; if (A) A->StopMotors(TEXT("arrayBack")); }
 	for (FRig& R : Rigs) { if (D.Dishes) D.Dishes->Dishes[R.I].Spin = 0; if (R.bLoud && R.bMine) Clunk(R.I, false, S.bCalm, Rnd(0, 0.5)); }
 	// the one they slide to: the nearest lamp's
 	Lamps();
@@ -458,7 +458,7 @@ void FS47ArrayBack::End(bool bSeen)
 	US47Audio* A = D.Audio.Get();
 	if (bHushed && !bCut && D.Hush) D.Hush(0, 1, 0.4, 2.5);
 	bHushed = false;
-	if (bMotors) { bMotors = false; if (A) A->StopMotors(); }
+	if (bMotors) { bMotors = false; if (A) A->StopMotors(TEXT("arrayBack")); }
 	FS47ArraySave V = Kept();
 	const FS47ArrayTry R = Run;
 	const int32 N = V.Runs.Num() + 1;
@@ -488,7 +488,7 @@ void FS47ArrayBack::Leave()
 	bCut = true;
 	HoldBeacons({});
 	Field({});
-	if (bMotors) { bMotors = false; if (A) A->StopMotors(); }
+	if (bMotors) { bMotors = false; if (A) A->StopMotors(TEXT("arrayBack")); }
 	if (Stage == TEXT("settle")) return;
 	const double C = JsRound(Clock());
 	if (!Run.On) Run.On = C;
@@ -596,7 +596,7 @@ void FS47ArrayBack::Clunk(int32 I, bool bStart, bool bCalm, double When)
 void FS47ArrayBack::Reset()
 {
 	US47Audio* A = D.Audio.Get();
-	if (bMotors && A) A->StopMotors();
+	if (bMotors && A) A->StopMotors(TEXT("arrayBack"));
 	if (bHushed && !bCut && D.Hush) D.Hush(0, 1, 0.3, 1);
 	bMotors = bHushed = bCut = bDrifting = false;
 	HoldBeacons({});

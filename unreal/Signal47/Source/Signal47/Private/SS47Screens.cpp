@@ -7,6 +7,7 @@
 #include "Rendering/DrawElements.h"
 #include "S47Kit.h"
 #include "S47Opening.h"
+#include "S47Theme.h"
 #include "S47Gamepad.h"
 #include "SS47Widgets.h"
 #include "Styling/CoreStyle.h"
@@ -194,7 +195,9 @@ void SS47Opening::Construct(const FArguments& InArgs)
 				SNew(SBox).WidthOverride(64 * 18 * 0.62f * PX)
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 24 * PX)[SNew(STextBlock).Text(FText::FromString(TEXT("SIGNAL / 47"))).Font(H1).ColorAndOpacity(C(0x8cffa4))]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, S47Theme::TitleSub().IsEmpty() ? 24 * PX : 4 * PX)[SNew(STextBlock).Text(FText::FromString(TEXT("SIGNAL / 47"))).Font(H1).ColorAndOpacity(C(0x8cffa4))]
+					// (TOM-0112-20261201, s47.ui.TitleSaro: SARO a smaller line of its own under it, never one long line in the fixed width)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 24 * PX)[SNew(STextBlock).Visibility(S47Theme::TitleSub().IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible).Text(FText::FromString(S47Theme::TitleSub())).Font(Term(24)).ColorAndOpacity(C(0x8cffa4))]
 					+ SVerticalBox::Slot().AutoHeight()[Copy]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 24 * PX - 16 * PX, 0, 0)
 					[
@@ -264,76 +267,3 @@ FNavigationReply SS47Opening::OnNavigation(const FGeometry& G, const FNavigation
 	return SCompoundWidget::OnNavigation(G, E);
 }
 
-// ---------- the chapter card (UI.chapterCard) ----------
-
-void SS47ChapterCard::Construct(const FArguments& InArgs)
-{
-	const FS47ChapterCardOpts& Op = InArgs._Opts;
-	FSlateFontInfo Closed = Term(24), Next = Term(24), H2 = Display(64);
-	Closed.LetterSpacing = 120; Next.LetterSpacing = 300; H2.LetterSpacing = 60;
-	auto Phase = [this](bool bA) { return FLinearColor(1, 1, 1, (bA ? AlphaA() : AlphaB()) * AlphaOut()); };
-	auto Lift = [this](bool bA)
-	{
-		// ccIn: up from 6 px below
-		const float K = bA ? FMath::Clamp((T - 0.3f) / 0.9f, 0.f, 1.f) : FMath::Clamp((T - 3.8f) / 1.1f, 0.f, 1.f);
-		return TOptional<FSlateRenderTransform>(FSlateRenderTransform(FVector2f(0.f, 6.f * PX * (1.f - Ease(K)))));
-	};
-	ChildSlot
-	[
-		SNew(SOverlay)
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(24 * PX)
-		[
-			SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(0)
-			.ColorAndOpacity_Lambda([Phase] { return Phase(true); })
-			.RenderTransform_Lambda([Lift] { return Lift(true); })
-			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Text(FText::FromString(Op.Closed)).Font(Closed).ColorAndOpacity(C(0x8cffa4)).Justification(ETextJustify::Center)]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 10 * PX, 0, 0)
-				[
-					SNew(SBox).MaxDesiredWidth(52 * 19 * 0.62f * PX)
-					[
-						SNew(STextBlock).Text(FText::FromString(Op.Recap)).Font(Type(19)).ColorAndOpacity(C(0xcfc8b5)).AutoWrapText(true).LineHeightPercentage(1.5f).Justification(ETextJustify::Center)
-					]
-				]
-			]
-		]
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(24 * PX)
-		[
-			SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(0)
-			.ColorAndOpacity_Lambda([Phase] { return Phase(false); })
-			.RenderTransform_Lambda([Lift] { return Lift(false); })
-			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Text(FText::FromString(Op.Next)).Font(Next).ColorAndOpacity(C(0xffb052))]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 6 * PX)[SNew(STextBlock).Text(FText::FromString(Op.Title)).Font(H2).ColorAndOpacity(C(0xe8e2d2))]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[SNew(STextBlock).Text(FText::FromString(Op.Clock)).Font(Term(30)).ColorAndOpacity(C(0x8cffa4))]
-			]
-		]
-	];
-}
-
-void SS47ChapterCard::Tick(const FGeometry& G, const double InCurrentTime, const float InDeltaTime)
-{
-	SCompoundWidget::Tick(G, InCurrentTime, InDeltaTime);
-	T += InDeltaTime;
-	if (bOut) OutT += InDeltaTime;
-}
-
-float SS47ChapterCard::AlphaA() const
-{
-	// .voiced: no animation; phase a shows the first half, b the second
-	if (!VoicePhase.IsEmpty()) return VoicePhase == TEXT("a") ? 1.f : 0.f;
-	// .cc-a: ccIn .9s ease .3s, ccOut .7s ease 3.2s
-	if (T < 0.3f) return 0.f;
-	if (T < 1.2f) return Ease((T - 0.3f) / 0.9f);
-	if (T < 3.2f) return 1.f;
-	return 1.f - Ease((T - 3.2f) / 0.7f);
-}
-
-float SS47ChapterCard::AlphaB() const
-{
-	if (!VoicePhase.IsEmpty()) return VoicePhase == TEXT("b") ? 1.f : 0.f;
-	// .cc-b: ccIn 1.1s ease 3.8s
-	return T < 3.8f ? 0.f : Ease((T - 3.8f) / 1.1f);
-}

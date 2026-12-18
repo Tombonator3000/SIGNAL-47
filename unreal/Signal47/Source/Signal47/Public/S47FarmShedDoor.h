@@ -48,6 +48,8 @@ public:
  static constexpr double FirstKick=3.6;
  // The doorway shut, three-space in the SARO area (the walker's collider).
  static FBox2D ClosedBox();
+ // Pure: knockback at the breach for a player RelFromDoor metres from the door's middle (outward direction when thrown back).
+ static bool BreachPush(const FVector2D& RelFromDoor,FVector2D& OutDir);
  static bool SelfTest(TArray<FString>& Lines);
 
  explicit FS47FarmShedDoor(US47Main* Main):M(Main){}
@@ -63,6 +65,7 @@ public:
  void Stop();
  EState State() const{return Now;}
  EMood Mood() const{return MoodNow;}
+ bool Tried() const{return bTried;}
  bool Knocked() const{return bKnocked;}
  int32 Answers() const{return AnswerCount;}
  bool Waiting() const{return AnswerAt>=0;}

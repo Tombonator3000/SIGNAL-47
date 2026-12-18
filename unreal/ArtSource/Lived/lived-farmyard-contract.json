@@ -1,0 +1,702 @@
+{
+ "export_dir": "Export",
+ "lods": true,
+ "meshes": {
+  "SM_Yard_HayBale": {
+   "triangles": 92,
+   "materials": [
+    "M_Yard_Hay",
+    "M_Yard_Twine"
+   ],
+   "bounds_local_m": [
+    [
+     -0.46000000834465027,
+     -0.23649999499320984,
+     -0.0043301270343363285
+    ],
+    [
+     0.46000000834465027,
+     0.23899999260902405,
+     0.36833012104034424
+    ]
+   ]
+  },
+  "SM_Yard_BaleStack": {
+   "triangles": 13406,
+   "materials": [
+    "M_Yard_Hay",
+    "M_Yard_Twine",
+    "M_Yard_Tarp",
+    "M_Yard_Rubber"
+   ],
+   "bounds_local_m": [
+    [
+     -3.084953546524048,
+     -1.697986125946045,
+     -0.0043301270343363285
+    ],
+    [
+     2.7765848636627197,
+     1.5640000104904175,
+     1.99399995803833
+    ]
+   ],
+   "collision": "complex"
+  },
+  "SM_Yard_RoundBale": {
+   "triangles": 764,
+   "materials": [
+    "M_Yard_Hay",
+    "M_Yard_Twine"
+   ],
+   "bounds_local_m": [
+    [
+     -0.6100000143051147,
+     -0.7683300971984863,
+     -0.03833013027906418
+    ],
+    [
+     0.6100000143051147,
+     0.7683300971984863,
+     1.4982768297195435
+    ]
+   ],
+   "collision": "complex"
+  },
+  "SM_Yard_BaleFeeder": {
+   "triangles": 1892,
+   "materials": [
+    "M_Yard_PaintRed",
+    "M_Yard_Rust",
+    "M_Yard_Hay",
+    "M_Yard_Twine"
+   ],
+   "bounds_local_m": [
+    [
+     -1.2177984714508057,
+     -1.2177984714508057,
+     -0.03833013027906418
+    ],
+    [
+     1.2176461219787598,
+     1.2177984714508057,
+     1.4982768297195435
+    ]
+   ],
+   "collision": "complex"
+  },
+  "SM_Yard_PipePanel": {
+   "triangles": 126,
+   "materials": [
+    "M_Yard_Rust"
+   ],
+   "bounds_local_m": [
+    [
+     -0.035999998450279236,
+     -0.035999998450279236,
+     -0.30000001192092896
+    ],
+    [
+     3.635999917984009,
+     0.035999998450279236,
+     1.6799999475479126
+    ]
+   ]
+  },
+  "SM_Yard_PipeGate": {
+   "triangles": 156,
+   "materials": [
+    "M_Yard_PaintGreen",
+    "M_Yard_Rust",
+    "M_Yard_Wire"
+   ],
+   "bounds_local_m": [
+    [
+     -0.05000000074505806,
+     -0.05000000074505806,
+     -0.30000001192092896
+    ],
+    [
+     3.028329849243164,
+     0.05000000074505806,
+     1.75
+    ]
+   ]
+  },
+  "SM_Yard_BarbedSpan": {
+   "triangles": 744,
+   "materials": [
+    "M_Farm_Wood",
+    "M_Yard_Wire"
+   ],
+   "bounds_local_m": [
+    [
+     -0.057883717119693756,
+     -0.0892278179526329,
+     -0.3510093688964844
+    ],
+    [
+     3.6001603603363037,
+     0.05189904943108559,
+     1.3819572925567627
+    ]
+   ]
+  },
+  "SM_Yard_FencePost": {
+   "triangles": 56,
+   "materials": [
+    "M_Farm_Wood"
+   ],
+   "bounds_local_m": [
+    [
+     -0.08445470035076141,
+     -0.06199860945343971,
+     -0.35041543841362
+    ],
+    [
+     0.05376583710312843,
+     0.08988644182682037,
+     1.3838465213775635
+    ]
+   ]
+  },
+  "SM_Yard_LoadingChute": {
+   "triangles": 1020,
+   "materials": [
+    "M_Farm_Board",
+    "M_Farm_Wood",
+    "M_Yard_Rust"
+   ],
+   "bounds_local_m": [
+    [
+     -0.06759999692440033,
+     -0.5299999713897705,
+     -0.30000001192092896
+    ],
+    [
+     4.559999942779541,
+     0.5299999713897705,
+     2.549999952316284
+    ]
+   ],
+   "collision": "complex"
+  },
+  "SM_Yard_FeedBunk": {
+   "triangles": 154,
+   "materials": [
+    "M_Farm_Steel",
+    "M_Yard_Galv",
+    "M_Yard_Rust",
+    "M_Yard_Hay"
+   ],
+   "bounds_local_m": [
+    [
+     -1.5,
+     -0.4382189214229584,
+     -0.0054656811989843845
+    ],
+    [
+     1.5,
+     0.4382189214229584,
+     0.7200000286102295
+    ]
+   ]
+  },
+  "SM_Yard_SaltLick": {
+   "triangles": 362,
+   "materials": [
+    "M_Yard_Rubber",
+    "M_Yard_Salt",
+    "M_Yard_Black",
+    "M_Yard_Mineral"
+   ],
+   "bounds_local_m": [
+    [
+     -0.36000001430511475,
+     -0.5509740710258484,
+     0.0
+    ],
+    [
+     1.3600000143051147,
+     0.36000001430511475,
+     0.3199999928474426
+    ]
+   ]
+  },
+  "SM_Yard_StockTrailer": {
+   "triangles": 1862,
+   "materials": [
+    "M_Yard_PaintRed",
+    "M_Farm_Board",
+    "M_Yard_Rust",
+    "M_Yard_Rubber",
+    "M_Yard_PaintWhite",
+    "M_Yard_Print"
+   ],
+   "bounds_local_m": [
+    [
+     -2.4800000190734863,
+     -1.25,
+     0.0
+    ],
+    [
+     3.869999885559082,
+     1.2000000476837158,
+     2.5199999809265137
+    ]
+   ],
+   "collision": "complex"
+  },
+  "SM_Yard_Tractor": {
+   "triangles": 2936,
+   "materials": [
+    "M_Yard_Rubber",
+    "M_Yard_PaintRed",
+    "M_Yard_Rust",
+    "M_Yard_Black",
+    "M_Farm_Glass"
+   ],
+   "bounds_local_m": [
+    [
+     -1.7823981046676636,
+     -1.1399999856948853,
+     -0.05372609943151474
+    ],
+    [
+     1.6100000143051147,
+     1.1399999856948853,
+     1.9800000190734863
+    ]
+   ],
+   "collision": "complex"
+  },
+  "SM_Yard_DiscHarrow": {
+   "triangles": 2292,
+   "materials": [
+    "M_Yard_Rust"
+   ],
+   "bounds_local_m": [
+    [
+     -1.2673217058181763,
+     -1.6174039840698242,
+     0.0
+    ],
+    [
+     2.5,
+     1.6174039840698242,
+     0.6600181460380554
+    ]
+   ]
+  },
+  "SM_Yard_HayRake": {
+   "triangles": 3004,
+   "materials": [
+    "M_Yard_PaintYellow",
+    "M_Yard_Rust",
+    "M_Yard_Rubber"
+   ],
+   "bounds_local_m": [
+    [
+     -2.236022472381592,
+     -1.3839375972747803,
+     -0.020097283646464348
+    ],
+    [
+     3.0126492977142334,
+     1.3307077884674072,
+     1.460097312927246
+    ]
+   ]
+  },
+  "SM_Yard_FuelTank": {
+   "triangles": 400,
+   "materials": [
+    "M_Yard_PaintWhite",
+    "M_Yard_Rust",
+    "M_Yard_Black",
+    "M_Yard_Print"
+   ],
+   "bounds_local_m": [
+    [
+     -0.8500000238418579,
+     -0.647707462310791,
+     -0.2049332857131958
+    ],
+    [
+     0.8999999761581421,
+     0.647707462310791,
+     2.7899999618530273
+    ]
+   ],
+   "collision": "complex"
+  },
+  "SM_Yard_PropaneTank": {
+   "triangles": 434,
+   "materials": [
+    "M_Yard_PaintWhite",
+    "M_Farm_Concrete",
+    "M_Yard_Rust",
+    "M_Yard_Print"
+   ],
+   "bounds_local_m": [
+    [
+     -1.4500000476837158,
+     -0.562000036239624,
+     -0.10000000149011612
+    ],
+    [
+     1.4500000476837158,
+     0.4699999988079071,
+     1.409999966621399
+    ]
+   ],
+   "collision": "complex"
+  },
+  "SM_Yard_Clothesline": {
+   "triangles": 504,
+   "materials": [
+    "M_Yard_Galv",
+    "M_Yard_Wire",
+    "M_Yard_Cloth",
+    "M_Farm_Wood",
+    "M_Yard_Blanket",
+    "M_Yard_Rope"
+   ],
+   "bounds_local_m": [
+    [
+     -3.5299999713897705,
+     -0.7699999809265137,
+     -0.30000001192092896
+    ],
+    [
+     3.5299999713897705,
+     0.6069902777671814,
+     2.0007846355438232
+    ]
+   ]
+  },
+  "SM_Yard_DogHouse": {
+   "triangles": 228,
+   "materials": [
+    "M_Farm_Board",
+    "M_Yard_Black",
+    "M_Farm_Wood",
+    "M_Farm_Tin",
+    "M_Yard_Rust",
+    "M_Yard_Wire",
+    "M_Yard_Galv"
+   ],
+   "bounds_local_m": [
+    [
+     -0.8999999761581421,
+     -2.4101288318634033,
+     -0.10000000149011612
+    ],
+    [
+     1.3115755319595337,
+     0.6050000190734863,
+     0.9300000071525574
+    ]
+   ],
+   "collision": "complex"
+  },
+  "SM_Yard_ChickenCoop": {
+   "triangles": 874,
+   "materials": [
+    "M_Farm_Board",
+    "M_Farm_Wood",
+    "M_Farm_Tin",
+    "M_Yard_Black",
+    "M_Yard_Wire",
+    "M_Yard_Galv"
+   ],
+   "bounds_local_m": [
+    [
+     -1.0499999523162842,
+     -0.8500000238418579,
+     -0.20000000298023224
+    ],
+    [
+     4.224999904632568,
+     1.0299999713897705,
+     1.7799999713897705
+    ]
+   ],
+   "collision": "complex"
+  },
+  "SM_Yard_ScrapPile": {
+   "triangles": 1726,
+   "materials": [
+    "M_Yard_Rubber",
+    "M_Yard_Rust",
+    "M_Yard_Wire",
+    "M_Farm_Tin"
+   ],
+   "bounds_local_m": [
+    [
+     -1.5,
+     -1.4515154361724854,
+     -0.05999999865889549
+    ],
+    [
+     2.8117525577545166,
+     2.0,
+     1.0789999961853027
+    ]
+   ],
+   "collision": "complex"
+  },
+  "SM_Yard_Wheelbarrow": {
+   "triangles": 296,
+   "materials": [
+    "M_Yard_Rust",
+    "M_Yard_Rubber",
+    "M_Farm_Wood"
+   ],
+   "bounds_local_m": [
+    [
+     -1.1046489477157593,
+     -0.3400000035762787,
+     -0.0024735420010983944
+    ],
+    [
+     0.8199999928474426,
+     0.3400000035762787,
+     0.6000000238418579
+    ]
+   ]
+  },
+  "SM_Yard_BurnBarrel": {
+   "triangles": 334,
+   "materials": [
+    "M_Yard_Rust",
+    "M_Yard_Black"
+   ],
+   "bounds_local_m": [
+    [
+     -0.699999988079071,
+     -0.699999988079071,
+     0.0
+    ],
+    [
+     0.699999988079071,
+     0.699999988079071,
+     0.8799999952316284
+    ]
+   ]
+  },
+  "SM_Yard_Woodpile": {
+   "triangles": 714,
+   "materials": [
+    "M_Farm_Wood",
+    "M_Farm_Steel"
+   ],
+   "bounds_local_m": [
+    [
+     -0.5681755542755127,
+     -0.4969615638256073,
+     0.0
+    ],
+    [
+     1.430909514427185,
+     0.22827045619487762,
+     0.8693228363990784
+    ]
+   ]
+  },
+  "SM_Yard_Hydrant": {
+   "triangles": 202,
+   "materials": [
+    "M_Yard_Galv",
+    "M_Yard_PaintRed",
+    "M_Yard_Wire"
+   ],
+   "bounds_local_m": [
+    [
+     -0.2053665667772293,
+     -0.1899999976158142,
+     -0.20000000298023224
+    ],
+    [
+     0.3442768156528473,
+     0.09000000357627869,
+     1.0907331705093384
+    ]
+   ]
+  },
+  "SM_Yard_Headgate": {
+   "triangles": 380,
+   "materials": [
+    "M_Farm_Concrete",
+    "M_Yard_Rust"
+   ],
+   "bounds_local_m": [
+    [
+     -0.18400000035762787,
+     -1.2999999523162842,
+     -0.44999998807907104
+    ],
+    [
+     1.0,
+     1.2999999523162842,
+     1.7340000867843628
+    ]
+   ]
+  },
+  "SM_Yard_GatedPipe": {
+   "triangles": 220,
+   "materials": [
+    "M_Yard_Galv",
+    "M_Yard_Black"
+   ],
+   "bounds_local_m": [
+    [
+     0.0,
+     -0.11500000208616257,
+     0.004999999888241291
+    ],
+    [
+     9.0,
+     0.11500000208616257,
+     0.23499999940395355
+    ]
+   ]
+  },
+  "SM_Yard_HouseDressing": {
+   "triangles": 4240,
+   "materials": [
+    "M_Yard_PaintRed",
+    "M_Yard_Print",
+    "M_Yard_PaintGreen",
+    "M_Yard_Rope",
+    "M_Yard_Leather",
+    "M_Yard_Black",
+    "M_Yard_Galv",
+    "M_Farm_Wood",
+    "M_Yard_Blanket",
+    "M_Yard_Hay",
+    "M_Yard_Enamel",
+    "M_Yard_Cloth",
+    "M_Farm_Steel",
+    "M_Yard_PaintYellow",
+    "M_Yard_PaintBlue",
+    "M_Farm_Glass"
+   ],
+   "bounds_local_m": [
+    [
+     -5.630000114440918,
+     -5.0365214347839355,
+     -0.0430000014603138
+    ],
+    [
+     4.949999809265137,
+     4.199999809265137,
+     2.5799999237060547
+    ]
+   ]
+  },
+  "SM_Yard_HouseDressingV2": {
+   "triangles": 5348,
+   "materials": [
+    "M_Farm_Wood",
+    "M_Yard_Black",
+    "M_Yard_PaintRed",
+    "M_Yard_Print",
+    "M_Yard_PaintGreen",
+    "M_Yard_Rope",
+    "M_Yard_Leather",
+    "M_Yard_Blanket",
+    "M_House_Rug",
+    "M_Yard_Galv",
+    "M_Yard_Hay",
+    "M_Farm_Steel",
+    "M_Farm_Board",
+    "M_Yard_Enamel",
+    "M_Farm_Glass",
+    "M_Yard_PaintYellow",
+    "M_Yard_Cloth",
+    "M_Yard_PaintBlue",
+    "M_Yard_Rust",
+    "M_Yard_Wire",
+    "M_Yard_Burlap"
+   ],
+   "bounds_local_m": [
+    [
+     -5.699999809265137,
+     -4.986521244049072,
+     -0.009999999776482582
+    ],
+    [
+     5.699999809265137,
+     4.207011699676514,
+     4.71999979019165
+    ]
+   ]
+  },
+  "SM_Yard_BarnDressing": {
+   "triangles": 19636,
+   "materials": [
+    "M_Yard_Hay",
+    "M_Yard_Twine",
+    "M_Farm_Board",
+    "M_Farm_Wood",
+    "M_Yard_Burlap",
+    "M_Yard_Print",
+    "M_Yard_Galv",
+    "M_Yard_Rust",
+    "M_Farm_Steel",
+    "M_Yard_PaintRed",
+    "M_Yard_PaintBlue",
+    "M_Yard_Black",
+    "M_Yard_Rubber",
+    "M_Yard_Leather",
+    "M_Yard_Blanket",
+    "M_Yard_Rope",
+    "M_Farm_Glass",
+    "M_Yard_Wire",
+    "M_Yard_Salt"
+   ],
+   "bounds_local_m": [
+    [
+     -4.5357866287231445,
+     -5.372000217437744,
+     0.1015683189034462
+    ],
+    [
+     7.862353324890137,
+     5.119524955749512,
+     3.8903300762176514
+    ]
+   ],
+   "collision": "complex"
+  },
+  "SM_Yard_ShedDressing": {
+   "triangles": 2442,
+   "materials": [
+    "M_Yard_Rust",
+    "M_Farm_Steel",
+    "M_Yard_PaintBlue",
+    "M_Yard_PaintRed",
+    "M_Yard_Black",
+    "M_Farm_Board",
+    "M_Farm_Wood",
+    "M_Yard_Wire",
+    "M_Yard_Galv",
+    "M_Yard_PaintYellow",
+    "M_Yard_Rubber"
+   ],
+   "bounds_local_m": [
+    [
+     -4.199999809265137,
+     0.30000001192092896,
+     0.05000000074505806
+    ],
+    [
+     4.0,
+     2.619999885559082,
+     1.9500000476837158
+    ]
+   ]
+  }
+ }
+}

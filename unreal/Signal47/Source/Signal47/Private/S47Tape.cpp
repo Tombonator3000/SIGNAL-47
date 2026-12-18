@@ -1,9 +1,17 @@
 #include "S47Tape.h"
+#include "UObject/GarbageCollection.h"
+#include "S47SelfSource.h"
+#include "S47Aftermath.h"
 #include "S47AlienKinds.h"
 #include "S47Audio.h"
 #include "S47Dossier.h"
+#include "S47Dread30.h"
 #include "S47EventPlaces.h"
+#include "S47FieldQuestions.h"
+#include "S47FieldSources.h"
 #include "S47FarmSite.h"
+#include "S47Happenings.h"
+#include "S47NightTally.h"
 #include "S47Freeform.h"
 #include "S47Inter.h"
 #include "S47Kit.h"
@@ -11,13 +19,17 @@
 #include "S47Main.h"
 #include "S47Omen.h"
 #include "S47Props.h"
+#include "S47Rumble.h"
+#include "S47Crosstalk.h"
 #include "S47Script.h"
+#include "S47Taken.h"
 #include "S47Three.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
 #include "SS47FieldMap.h"
+#include "SS47FieldInstruments.h"
 #include "Components/StaticMeshComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Tape, Log, All);
@@ -27,6 +39,8 @@ namespace S47TapeLocal
 	const TCHAR* const DeskProp = TEXT("cassette");   // Config/Props/saro.json: the portable recorder by the array's PC
 	const TCHAR* const DeskUse = TEXT("ff:tape:desk");
 	const TCHAR* const HissKey = TEXT("tape-hiss"), * const BedKey = TEXT("tape-bed");
+	// SLEEP-TAPE-20261205 (N-35; S47Tape.h)
+	// S47: SleepTape always enabled (dread cvar burned in)
 	const TCHAR* const SigKey = TEXT("tape"); // EVIDENCE-DOSSIER slice 2: a known one's signature at the desk (S47AlienKinds::Follow)
 	// The odd-sound generator's kind for a take whose one is known, -1 for none.
 	int32 AlienOf(const FS47Tape::FTake& Tk) { return Tk.Odd.IsEmpty() ? -1 : S47Dossier::AlienKindOf(S47Dossier::KindOfId(Tk.OddKind)); }
@@ -35,14 +49,18 @@ namespace S47TapeLocal
 	// REVIEW (dossier slice 2): the counter and the clock as the player reads them never print 47 (S47Script's shared rule)
 	FString Counter(double Seconds) { return S47Script::PlayerCounter(Seconds); }
 	FString ClockText(double Clock) { return S47Script::PlayerClock(Clock); }
+	// The cassette's number as the player reads it: counted past any that would read 47, so no two cassettes share a number.
+	int32 ShownTape(int32 N)
+	{
+		int32 Out = 0;
+		for (int32 K = 0; K < FMath::Clamp(N, 0, 5000); ++K) { ++Out; while (FString::FromInt(Out).Contains(TEXT("47"))) { ++Out; } }
+		return Out;
+	}
 	// The record of a take whose odd sound was heard through at the desk (and the self-test's sweep of it).
 	FString HeardText(int32 N, const FString& Where, int32 Day, double Clock, double OddAt, const FString& Words)
 	{
-		// (the cassette's number is counted past any that would read 47, so no two cassettes share a number)
-		int32 Shown=0;
-		for(int32 K=0;K<FMath::Clamp(N,0,5000);++K){++Shown;while(FString::FromInt(Shown).Contains(TEXT("47"))){++Shown;}}
 		return FString::Printf(TEXT("Cassette %d, recorded %s, day %d, %s. Played back at SARO: at %s on the counter you can hear %s. I did not hear it out there. It is on the tape."),
-			Shown, *Where, Day, *ClockText(Clock), *Counter(OddAt), *Words);
+			ShownTape(N), *Where, Day, *ClockText(Clock), *Counter(OddAt), *Words);
 	}
 }
 
@@ -52,6 +70,11 @@ float FS47Tape::GainAt(double Metres)
 {
 	if (!FMath::IsFinite(Metres) || Metres >= 70) return 0.f;
 	return float(FMath::Pow(FMath::Clamp(4.0 / FMath::Max(4.0, Metres), 0.0, 1.0), 1.1));
+}
+
+bool FS47Tape::SelfOddDue(int32 TakenNight, int32 Night, int32 GivenFor)
+{
+	return S47SelfSource::On() && S47SelfSource::SelfDue(TakenNight, Night) && GivenFor != TakenNight;
 }
 
 bool FS47Tape::Unheard(double Sense, double Level)
@@ -91,8 +114,17 @@ FString FS47Tape::OddWordsOf(const FString& Sound, const FString& KindId)
 int32 FS47Tape::OddHeardCount() const
 {
 	int32 Count = 0;
-	for (const FTake& Tk : Kept) Count += Tk.bOddHeard ? 1 : 0;
+	for (const FTake& Tk : Kept) Count += Tk.bOddHeard && !Tk.bSelf ? 1 : 0; // N-71: the player's own odd is never counted
 	return Count;
+}
+
+FString FS47Tape::StopLine(int32 N, const FString& Counter, const FString& Top, bool bCaught, bool bQuiet)
+{
+	// HORROR-MEMORY-20261202 (s47.signal.ArrivalQuiet): the stop does not answer for the tape; the player finds it at SARO
+	if (bCaught && bQuiet) return FString::Printf(TEXT("Tape %d stopped at %s. The meter jumped. Nothing I heard."), S47TapeLocal::ShownTape(N), *Counter);
+	// FELT-0212: the stop says what the meter showed: a kick nobody heard is something on the tape
+	if (bCaught) return FString::Printf(TEXT("Tape %d stopped at %s. The meter jumped on its own out here. Something on the tape. Play it at SARO."), S47TapeLocal::ShownTape(N), *Counter);
+	return FString::Printf(TEXT("Tape %d stopped at %s. Only what you heard yourself, as far as the meter showed. Play it back on the %s at SARO."), S47TapeLocal::ShownTape(N), *Counter, *Top);
 }
 
 // ---------- a game's life ----------
@@ -101,11 +133,14 @@ void FS47Tape::Begin(const S47J::FObj& Saved)
 {
 	Stop();
 	Life = MakeShared<uint8>(0);
-	Kept.Reset(); Next = 1; bCarried = false;
+	Kept.Reset(); Next = 1; bCarried = false; SelfOddFor = 0; Unbidden = 0; bForceSleep = false;
+	EchoIndex = INDEX_NONE; EchoNeedle = 0; // HORROR-MEMORY-20261202
 	if (Saved.IsValid())
 	{
 		bCarried = S47J::Bool(Saved, TEXT("carried"));
+		SelfOddFor = FMath::Max(0, S47J::Int(Saved, TEXT("selfOddFor"), 0)); // N-71
 		Next = FMath::Clamp(S47J::Int(Saved, TEXT("next"), 1), 1, 100000);
+		Unbidden = FMath::Clamp(S47J::Int(Saved, TEXT("slept"), 0), 0, 100); // SLEEP-TAPE-20261205 (optional)
 		for (const auto& V : S47J::Arr(Saved, TEXT("takes")))
 		{
 			const S47J::FObj* O = nullptr;
@@ -119,6 +154,10 @@ void FS47Tape::Begin(const S47J::FObj& Saved)
 			Tk.Odd = S47J::Str(*O, TEXT("odd")).Left(40); Tk.OddAt = float(S47J::Num(*O, TEXT("oddAt"), -1)); Tk.OddGain = FMath::Clamp(float(S47J::Num(*O, TEXT("oddGain"))), 0.f, 1.f);
 			{ const FString Kind = S47J::Str(*O, TEXT("oddKind")); if (!Tk.Odd.IsEmpty() && S47Dossier::KindOfId(Kind) != S47Dossier::EKind::None) Tk.OddKind = Kind; } // slice 2
 			Tk.bPlayed = S47J::Bool(*O, TEXT("played")); Tk.bOddHeard = S47J::Bool(*O, TEXT("oddHeard"));
+			Tk.bSelf = !Tk.Odd.IsEmpty() && S47J::Bool(*O, TEXT("oddSelf")); // N-71
+			Tk.bUnbidden = S47J::Bool(*O, TEXT("unbidden")); // SLEEP-TAPE-20261205 (optional)
+			// DREAD-HOLE-20261202: a blank span (optional)
+			if ((*O)->HasField(TEXT("blankFrom"))) { Tk.BlankFrom = float(S47J::Num(*O, TEXT("blankFrom"), -1)); Tk.BlankTo = float(S47J::Num(*O, TEXT("blankTo"), -1)); if (!(Tk.BlankFrom >= 0 && Tk.BlankTo > Tk.BlankFrom && Tk.BlankTo <= SideSeconds + 1)) Tk.BlankFrom = Tk.BlankTo = -1; }
 			for (const auto& Sv : S47J::Arr(*O, TEXT("sounds")))
 			{
 				const S47J::FObj* So = nullptr;
@@ -141,20 +180,60 @@ void FS47Tape::Begin(const S47J::FObj& Saved)
 
 void FS47Tape::Stop()
 {
+	// The session also stops from US47Main's destructor during final UObject purge.
+	// Audio can already be destroyed. Invalidate its weak tap without dereferencing it.
+	if (IsEngineExitRequested() || IsGarbageCollecting() || !IsValid(M) || M->HasAnyFlags(RF_BeginDestroyed | RF_FinishDestroyed))
+	{
+		Life.Reset();
+		bRec = false;
+		PlayIndex = INDEX_NONE;
+		return;
+	}
 	if (bRec) Finish();
 	StopPlay();
 	if (M && IsValid(M->Audio)) M->Audio->Tap = nullptr;
 	Life.Reset();
 }
 
+namespace S47TapeLocal
+{
+	bool bForceTapeTake = true;
+}
+bool FS47Tape::LiveOn() { return true; }
+
+// N-31 (TapeTake) and N-61 (TapeLive) burned in: the running take is saved (with test hold)
+TArray<FS47Tape::FTake> FS47Tape::TakesToSave(int32& NextOut) const
+{
+	TArray<FTake> Out = Kept;
+	NextOut = Next;
+	if (bRec && S47TapeLocal::bForceTapeTake && LiveOn())
+	{
+		FTake Part = Rec;
+		Part.Seconds = float(FMath::Min(FMath::Max(RecT, double(HoleEnd)), double(SideSeconds)));
+		if (BestSense > 0) { Part.Odd = OddSound(BestSource); Part.OddGain = float(FMath::Clamp(BestSense, .15, .6)); Part.OddKind = BestKind; Part.bSelf = BestSource == S47SelfSource::Id; }
+		else { Part.Odd.Empty(); Part.OddAt = -1; Part.OddKind.Empty(); Part.bSelf = false; }
+		if (Part.Seconds >= 2 && Part.N > 0)
+		{
+			Out.Add(Part); NextOut = FMath::Max(Next, Part.N + 1);
+			while (Out.Num() > MostTakes) Out.RemoveAt(0);
+			if (LiveLogged != Part.N) { LiveLogged = Part.N; UE_LOG(LogS47Tape, Display, TEXT("S47: tape %d saved while running: %.0f s, %d sounds"), Part.N, Part.Seconds, Part.Sounds.Num()); }
+		}
+	}
+	return Out;
+}
+
 S47J::FObj FS47Tape::Save() const
 {
 	auto O = S47J::New();
-	if (!bCarried && Kept.IsEmpty()) return O;
+	int32 NextSave = Next;
+	const TArray<FTake> Takes = TakesToSave(NextSave);
+	if (!bCarried && Takes.IsEmpty()) return O;
 	S47J::Set(O, TEXT("carried"), bCarried);
-	S47J::Set(O, TEXT("next"), Next);
+	if (SelfOddFor > 0) S47J::Set(O, TEXT("selfOddFor"), SelfOddFor); // N-71
+	S47J::Set(O, TEXT("next"), NextSave);
+	if (Unbidden > 0) S47J::Set(O, TEXT("slept"), Unbidden); // SLEEP-TAPE-20261205
 	TArray<TSharedPtr<FJsonValue>> List;
-	for (const FTake& Tk : Kept)
+	for (const FTake& Tk : Takes)
 	{
 		auto E = S47J::New();
 		S47J::Set(E, TEXT("n"), Tk.N); S47J::Set(E, TEXT("day"), Tk.Day); S47J::Set(E, TEXT("clock"), Tk.Clock); S47J::Set(E, TEXT("where"), Tk.Where);
@@ -162,6 +241,9 @@ S47J::FObj FS47Tape::Save() const
 		if (Tk.bPlaced) { S47J::Set(E, TEXT("x"), FMath::RoundToDouble(Tk.RoadX * 10) / 10); S47J::Set(E, TEXT("z"), FMath::RoundToDouble(Tk.RoadZ * 10) / 10); }
 		if (!Tk.Odd.IsEmpty()) { S47J::Set(E, TEXT("odd"), Tk.Odd); S47J::Set(E, TEXT("oddAt"), double(Tk.OddAt)); S47J::Set(E, TEXT("oddGain"), double(Tk.OddGain)); if (!Tk.OddKind.IsEmpty()) S47J::Set(E, TEXT("oddKind"), Tk.OddKind); }
 		S47J::Set(E, TEXT("played"), Tk.bPlayed); S47J::Set(E, TEXT("oddHeard"), Tk.bOddHeard);
+		if (Tk.bSelf && !Tk.Odd.IsEmpty()) S47J::Set(E, TEXT("oddSelf"), true); // N-71
+		if (Tk.bUnbidden) S47J::Set(E, TEXT("unbidden"), true); // SLEEP-TAPE-20261205
+		if (Tk.BlankFrom >= 0) { S47J::Set(E, TEXT("blankFrom"), double(Tk.BlankFrom)); S47J::Set(E, TEXT("blankTo"), double(Tk.BlankTo)); } // DREAD-HOLE-20261202
 		TArray<TSharedPtr<FJsonValue>> Snds;
 		for (const FSound& Clip : Tk.Sounds)
 		{
@@ -264,7 +346,7 @@ void FS47Tape::OpenDesk()
 	for (int32 I = Kept.Num() - 1, Shown = 0; I >= 0 && Shown < 6; --I, ++Shown)
 	{
 		const FTake& Tk = Kept[I];
-		const FString Label = FString::Printf(TEXT("PLAY / Tape %d, day %d, %s, %s / %s"), Tk.N, Tk.Day, *ClockText(Tk.Clock), *Tk.Where, *Counter(Tk.Seconds));
+		const FString Label = FString::Printf(TEXT("PLAY / Tape %d, day %d, %s, %s / %s"), ShownTape(Tk.N), Tk.Day, *ClockText(Tk.Clock), *Tk.Where, *Counter(Tk.Seconds));
 		Offer.Add(S47Kit::Button(Label, [this, Guard, I] { if (Guard.IsValid()) { if (M && M->UI) M->UI->Close(); PlayTake(I); } }, I == Kept.Num() - 1));
 	}
 	Offer.Add(S47Kit::Button(TEXT("Take the recorder with you"), [this, Guard]
@@ -292,8 +374,9 @@ bool FS47Tape::ToggleRecord()
 		return true;
 	}
 	if (!IsValid(M->Audio)) return false;
-	bRec = true; RecT = 0; SenseTry = 0; BestSense = 0; BestSource.Empty(); BestKind.Empty();
-	Rec = FTake();
+	EchoIndex = INDEX_NONE; EchoNeedle = 0; // HORROR-MEMORY (review): recording stops an echo, its needle is the recorder's own
+	bRec = true; RecT = 0; SenseTry = 0; BestSense = 0; BestSource.Empty(); BestKind.Empty(); MeterLevel = 0; MeterKick = 0;
+	Rec = FTake(); HoleEnd = 0; // DREAD-HOLE-20261202
 	Rec.N = Next; Rec.Day = M->Freeform->Day(); Rec.Clock = M->Freeform->Clock(); Rec.Where = PlaceTitle();
 	Rec.bOutdoors = !(M->World && M->World->Indoors(Ear()));
 	{
@@ -303,7 +386,7 @@ bool FS47Tape::ToggleRecord()
 	const TWeakPtr<uint8> Guard = Life;
 	M->Audio->Tap = [this, Guard](const FString& Name, const FS47Sound& O) { if (Guard.IsValid()) Heard(Name, O); };
 	M->Audio->Play(TEXT("click"), .45f);
-	if (M->UI) M->UI->Toast(FString::Printf(TEXT("Recording. Tape %d. %s stops it."), Rec.N, *S47Keys::Said(TEXT("tape"))), 3.5f);
+	if (M->UI) M->UI->Toast(FString::Printf(TEXT("Recording. Tape %d. %s stops it."), S47TapeLocal::ShownTape(Rec.N), *S47Keys::Said(TEXT("tape"))), 3.5f);
 	UE_LOG(LogS47Tape, Display, TEXT("S47: tape %d recording at %s, %s"), Rec.N, *Rec.Where, Rec.bOutdoors ? TEXT("outdoors") : TEXT("indoors"));
 	return true;
 }
@@ -319,8 +402,48 @@ void FS47Tape::Heard(const FString& Name, const FS47Sound& O)
 	if (O.At.IsSet()) G *= GainAt(FVector::Distance(*O.At, Ear()) * (bGun ? 0.5 : 1.0));
 	else G *= O.Dest == TEXT("radio") || O.Dest == TEXT("radioBus") ? .6f : .5f;
 	if (G < .01f) return;
+	MeterLevel = FMath::Max(MeterLevel, FMath::Clamp(G * .9f, 0.f, .8f)); // FELT-0212: the meter rides what the microphone takes
 	FSound Clip; Clip.At = float(RecT + O.When); Clip.Name = Name; Clip.Gain = G; Clip.Rate = O.Rate; Clip.Lp = O.Lp;
-	if (Clip.At <= SideSeconds) Rec.Sounds.Add(Clip);
+	if (Clip.At > SideSeconds) return;
+	// DREAD-HOLE-20261202 (s47.dread.GapTape): nothing goes on a blank span, and a clip due after what is already on the take (a hole
+	// written ahead) goes in at its place, so the take stays in order of its times (playback, the echo and the meter walk it in order).
+	// Off: appended as before.
+	if (FS47Aftermath::GapTapeOn())
+	{
+		if (Rec.InBlank(Clip.At)) return;
+		Rec.Sounds.Insert(Clip, SortedSlot(Rec.Sounds, Clip.At));
+	}
+	else Rec.Sounds.Add(Clip);
+}
+
+int32 FS47Tape::SortedSlot(const TArray<FSound>& Sounds, float At)
+{
+	int32 I = Sounds.Num();
+	while (I > 0 && Sounds[I - 1].At > At) --I; // from the end: in the usual case (in order) this is the end at once
+	return I;
+}
+
+bool FS47Tape::WriteHole(const TArray<FSound>& Block, float Span, bool bBlank)
+{
+	if (!bRec || Span <= 0) return false;
+	const float From = float(RecT), Left = SideSeconds - From;
+	if (Left < MinHole) return false;
+	const float K = Span > Left ? Left / Span : 1.f; // squeezed to the side
+	const float To = FMath::Min(From + Span * K, SideSeconds);
+	if (bBlank)
+	{
+		Rec.BlankFrom = From; Rec.BlankTo = To;
+		Rec.Sounds.RemoveAll([this](const FSound& S) { return Rec.InBlank(S.At); });
+	}
+	else for (const FSound& Cue : Block)
+	{
+		if (Rec.Sounds.Num() >= MostSounds) break;
+		FSound Clip = Cue; Clip.At = FMath::Min(From + FMath::Clamp(Cue.At, 0.f, Span) * K, SideSeconds);
+		if (Clip.At <= SideSeconds) Rec.Sounds.Insert(Clip, SortedSlot(Rec.Sounds, Clip.At));
+	}
+	HoleEnd = FMath::Max(HoleEnd, To);
+	UE_LOG(LogS47Tape, Display, TEXT("S47: tape %d: the hole from %.1f to %.1f s%s"), Rec.N, From, To, bBlank ? TEXT(", blank") : TEXT(""));
+	return true;
 }
 
 void FS47Tape::Finish()
@@ -328,15 +451,30 @@ void FS47Tape::Finish()
 	if (!bRec) return;
 	bRec = false;
 	if (M && IsValid(M->Audio)) { M->Audio->Tap = nullptr; M->Audio->Play(TEXT("click"), .45f); }
-	Rec.Seconds = float(FMath::Min(RecT, double(SideSeconds)));
+	Rec.Seconds = float(FMath::Min(FMath::Max(RecT, double(HoleEnd)), double(SideSeconds))); // DREAD-HOLE-20261202: a hole written is kept whole (HoleEnd 0 otherwise)
+	HoleEnd = 0;
 	// What the microphone had that the player did not: the nearest it came, if it came at all.
-	if (BestSense > 0) { Rec.Odd = OddSound(BestSource); Rec.OddGain = float(FMath::Clamp(BestSense, .15, .6)); Rec.OddKind = BestKind; }
-	else { Rec.Odd.Empty(); Rec.OddAt = -1; Rec.OddKind.Empty(); }
+	if (BestSense > 0) { Rec.Odd = OddSound(BestSource); Rec.OddGain = float(FMath::Clamp(BestSense, .15, .6)); Rec.OddKind = BestKind; Rec.bSelf = BestSource == S47SelfSource::Id; }
+	else { Rec.Odd.Empty(); Rec.OddAt = -1; Rec.OddKind.Empty(); Rec.bSelf = false; }
 	if (Rec.Seconds >= 2)
 	{
 		Kept.Add(Rec); ++Next;
 		while (Kept.Num() > MostTakes) Kept.RemoveAt(0); // taped over
-		if (M && M->UI) M->UI->Toast(FString::Printf(TEXT("Tape %d stopped at %s. Play it back on the %s at SARO."), Rec.N, *S47TapeLocal::Counter(Rec.Seconds), Top()), 4);
+		if (S47FieldQuestions::TapeFeel())
+		{
+			// FELT-0212 (s47.field.TapeFeel): the stop differs: something on the tape has its own line and its own sound
+			const bool bCaught = !Rec.Odd.IsEmpty() && !Rec.bSelf; // N-71: the player's own odd stops as a plain tape (no line of its own, no sound, no SayOnce)
+			// HORROR-CRIT3-20261203 (s47.hive.QuietToasts): "Something on the tape. Play it at SARO." at most once in a save, then the quiet stop
+			const bool bTapeQuiet = S47Crosstalk::ArrivalQuietOn() || (bCaught && !S47Crosstalk::SayOnce(M && M->Freeform ? M->Freeform->Attention.Get() : nullptr, TEXT("tape_odd")));
+			if (M && M->UI) M->UI->Toast(StopLine(Rec.N, S47TapeLocal::Counter(Rec.Seconds), Top(), bCaught, bTapeQuiet), bCaught ? 6.f : 4.f);
+			if (bCaught && M && IsValid(M->Audio))
+			{
+				// the transport's thunk, then the low hum of the playback head as the tape stops on it
+				FS47Sound Thunk; Thunk.Gain = .4f; Thunk.Rate = .7f; Thunk.When = .08f; M->Audio->Sfx(TEXT("thudSoft"), Thunk);
+				M->Audio->Beep(110.f, .5f, .05f, .15f, TEXT("sine")); M->Audio->Beep(165.f, .35f, .03f, .3f, TEXT("sine"));
+			}
+		}
+		else if (M && M->UI) M->UI->Toast(FString::Printf(TEXT("Tape %d stopped at %s. Play it back on the %s at SARO."), S47TapeLocal::ShownTape(Rec.N), *S47TapeLocal::Counter(Rec.Seconds), Top()), 4);
 		UE_LOG(LogS47Tape, Display, TEXT("S47: tape %d stopped: %.0f s, %d sounds, %s"), Rec.N, Rec.Seconds, Rec.Sounds.Num(), Rec.Odd.IsEmpty() ? TEXT("nothing else") : *FString::Printf(TEXT("%s at %.1f s (sense %.2f, %s)"), *Rec.Odd, Rec.OddAt, BestSense, *BestSource));
 		if (M) M->RequestAutosave();
 	}
@@ -348,7 +486,8 @@ bool FS47Tape::PlayTake(int32 Index)
 {
 	if (!Kept.IsValidIndex(Index) || bCarried || !M || !IsValid(M->Audio)) return false;
 	StopPlay();
-	PlayIndex = Index; PlayNext = 0; PlayT = -.6; bOddPlayed = false;
+	EchoIndex = INDEX_NONE; EchoNeedle = 0; // HORROR-MEMORY (review): the desk's playback stops an echo on the monitor
+	PlayIndex = Index; PlayNext = 0; PlayT = -.6; bOddPlayed = false; bBlankHush = false;
 	const FVector At = Desk();
 	M->Audio->Play(TEXT("click"), .5f, At);
 	M->Audio->Loop(S47TapeLocal::HissKey, TEXT("static_noise"), .035f, At);
@@ -363,13 +502,66 @@ void FS47Tape::StopPlay()
 	if (Kept.IsValidIndex(PlayIndex)) Kept[PlayIndex].bPlayed = true;
 	PlayIndex = INDEX_NONE;
 	S47AlienKinds::Hush(S47TapeLocal::SigKey); // EVIDENCE-DOSSIER slice 2
-	if (M && IsValid(M->Audio) && !IsEngineExitRequested()) { M->Audio->Stop(S47TapeLocal::HissKey, .1f); M->Audio->Stop(S47TapeLocal::BedKey, .1f); M->Audio->Play(TEXT("click"), .5f, Desk()); }
+	if (!IsEngineExitRequested() && !IsGarbageCollecting() && IsValid(M) && IsValid(M->Audio)) { M->Audio->Stop(S47TapeLocal::HissKey, .1f); M->Audio->Stop(S47TapeLocal::BedKey, .1f); M->Audio->Play(TEXT("click"), .5f, Desk()); }
+}
+
+// ---------- HORROR-MEMORY-20261202: the player's own tape on the receiver's monitor (s47.hive.EchoQuiet "taped") ----------
+
+float FS47Tape::EchoKickAt(const FTake& Tk)
+{
+	if (!Tk.Odd.IsEmpty() && Tk.OddAt >= 0) return FMath::Min(Tk.OddAt, Tk.Seconds);
+	float Loud = -1.f, At = Tk.Seconds * .5f;
+	for (const FSound& S : Tk.Sounds) if (S.Gain > Loud && S.At <= Tk.Seconds) { Loud = S.Gain; At = S.At; }
+	return FMath::Clamp(At, 0.f, FMath::Max(0.f, Tk.Seconds));
+}
+
+bool FS47Tape::PlayEcho()
+{
+	if (Kept.IsEmpty() || Echoing() || Playing() || bRec || !M || !IsValid(M->Audio)) return false; // (review: never while recording)
+	const FTake& Tk = Kept.Last();
+	if (Tk.Seconds < 2) return false;
+	EchoIndex = Kept.Num() - 1; EchoKick = EchoKickAt(Tk);
+	EchoT = FMath::Max(0., double(EchoKick) - EchoLead); EchoEnd = FMath::Min(double(Tk.Seconds), double(EchoKick) + EchoTail);
+	EchoNext = 0; while (EchoNext < Tk.Sounds.Num() && Tk.Sounds[EchoNext].At < EchoT) ++EchoNext;
+	bEchoKicked = false; EchoNeedle = 0;
+	UE_LOG(LogS47Tape, Display, TEXT("S47: tape %d echoed on the receiver's monitor from %s, the kick at %s"), Tk.N, *S47TapeLocal::Counter(EchoT), *S47TapeLocal::Counter(EchoKick));
+	return true;
+}
+
+float FS47Tape::EchoLevel() const { return Echoing() ? FMath::Clamp(EchoNeedle, 0.f, 1.f) : -1.f; }
+
+void FS47Tape::StepEcho(double Dt)
+{
+	if (!Echoing()) return;
+	if (!Kept.IsValidIndex(EchoIndex) || !M || !IsValid(M->Audio) || bRec || Playing()) { EchoIndex = INDEX_NONE; EchoNeedle = 0; return; }
+	const FTake& Tk = Kept[EchoIndex];
+	EchoT += Dt;
+	// its own sounds, through the monitor's small speaker: thin, low, unplaced
+	while (EchoNext < Tk.Sounds.Num() && Tk.Sounds[EchoNext].At <= EchoT)
+	{
+		const FSound& Clip = Tk.Sounds[EchoNext++];
+		FS47Sound O; O.Gain = Clip.Gain * S47TapeLocal::TapeGain * .55f; O.Rate = Clip.Rate; O.Lp = 1900.f;
+		M->Audio->Sfx(Clip.Name, O);
+	}
+	EchoNeedle = FMath::Max(.05f, EchoNeedle - float(Dt) * 1.2f) + .02f * FMath::Sin(float(EchoT) * 9.1f);
+	if (!bEchoKicked && EchoT >= EchoKick)
+	{
+		bEchoKicked = true; EchoNeedle = 1.f;
+		if (!Tk.Odd.IsEmpty()) { FS47Sound O; O.Gain = Tk.OddGain * .4f; O.Rate = .85f; O.Lp = 900; O.Dur = 4.f; M->Audio->Sfx(Tk.Odd, O); }
+		S47Rumble::Pulse(M, .35f, .2f, S47Rumble::Tick);
+	}
+	// the recorder's own needle and counter, as it was out there (never over a recording's own: the echo stops when one starts)
+	S47FieldInstruments::FTape View; View.Seconds = float(EchoT); View.Take = Tk.N; View.bCaught = bEchoKicked && !Tk.Odd.IsEmpty();
+	View.Level = FMath::Clamp(EchoNeedle, 0.f, 1.f); View.Kick = bEchoKicked ? FMath::Max(0.f, 1.f - float(EchoT - EchoKick) * .8f) : 0.f;
+	S47FieldInstruments::Tape(View);
+	if (EchoT >= EchoEnd) { EchoIndex = INDEX_NONE; EchoNeedle = 0; }
 }
 
 void FS47Tape::Step(double Dt)
 {
 	if (!M || !M->Freeform || !M->Freeform->Active()) return;
 	if (!bHooked) Hook();
+	StepEcho(Dt);
 	const bool bHeld = M->Freeform->Held();
 	if (bRec)
 	{
@@ -384,10 +576,16 @@ void FS47Tape::Step(double Dt)
 			const double Sense = M->Omen->SenseAt(Ear(), M->Freeform && M->Freeform->HasKit(TEXT("field_recorder")) ? 3.6 : 2.4, &From, &bComing);
 			if (Unheard(Sense, M->Omen->Level()) && Sense > BestSense)
 			{
+				if (BestSense <= 0) // FELT-0212: the needle kicks the first time, on its own
+				{
+					MeterKick = 1.f;
+					if (S47Crosstalk::ArrivalQuietOn()) S47Rumble::Pulse(M, .35f, .2f, S47Rumble::Tick); // HORROR-MEMORY-20261202 (critique 15): the tick the kick lacked
+				}
 				BestSense = Sense; Rec.OddAt = float(RecT);
 				double Nearest = 1e18;
 				for (const FS47OmenSource& Src : M->Omen->Sources())
 				{
+					if (Src.bHushOnly) continue; // HORROR-LADDER-20261202: a felt hush is no source
 					const double D = FVector::DistSquared(Src.At, From);
 					if (D < Nearest) { Nearest = D; BestSource = Src.Id; }
 				}
@@ -395,6 +593,25 @@ void FS47Tape::Step(double Dt)
 				const S47Dossier::EKind Was = S47Dossier::KindOfOmen(BestSource, M->Freeform && M->Freeform->FarmSite ? M->Freeform->FarmSite->VisitKind() : 0);
 				BestKind = Was == S47Dossier::EKind::None ? FString() : FString(S47Dossier::KindId(Was));
 			}
+		}
+		// N-71 (s47.body.SelfSource): the first recording of the two nights after a taking takes the player themselves, once, when
+		// nothing out there was on it yet (something real after it still takes its place, as a nearer source would)
+		if (bRec && BestSense <= 0 && RecT >= SelfOddAfter && S47SelfSource::Active() && M->Freeform->Aftermath)
+		{
+			const int32 Taken = M->Freeform->Aftermath->TakenOn();
+			if (SelfOddDue(Taken, FS47FreeformSession::NightOf(M->Freeform->Clock()), SelfOddFor))
+			{
+				SelfOddFor = Taken; BestSense = .15; BestSource = S47SelfSource::Id; BestKind.Empty(); Rec.OddAt = float(RecT); MeterKick = 1.f;
+				UE_LOG(LogS47Tape, Display, TEXT("S47: body: tape %d took the player at %s (the nights after the taking on night %d)"), Rec.N, *S47TapeLocal::Counter(RecT), Taken);
+			}
+		}
+		// FELT-0212 (s47.field.TapeFeel): REC, the reels and the level needle while it runs
+		if (bRec && S47FieldQuestions::TapeFeel() && S47FieldQuestions::InstrumentsLive(M))
+		{
+			MeterLevel = FMath::Max(0.f, MeterLevel - float(Dt) * 1.4f); MeterKick = FMath::Max(0.f, MeterKick - float(Dt) * .8f);
+			S47FieldInstruments::FTape View; View.Seconds = float(RecT); View.Take = Rec.N; View.bCaught = BestSense > 0;
+			View.Level = FMath::Clamp(.06f + MeterLevel + .03f * FMath::Sin(float(RecT) * 7.3f), 0.f, 1.f); View.Kick = MeterKick;
+			S47FieldInstruments::Tape(View);
 		}
 		if (RecT >= SideSeconds) Finish();
 	}
@@ -406,8 +623,16 @@ void FS47Tape::Step(double Dt)
 		while (PlayNext < Tk.Sounds.Num() && Tk.Sounds[PlayNext].At <= PlayT)
 		{
 			const FSound& Clip = Tk.Sounds[PlayNext++];
+			if (Tk.InBlank(Clip.At)) continue; // DREAD-HOLE-20261202
 			FS47Sound O; O.Gain = Clip.Gain * S47TapeLocal::TapeGain; O.Rate = Clip.Rate; O.At = At; O.Lp = Clip.Lp > 0 ? FMath::Min(Clip.Lp, S47TapeLocal::TapeLp) : S47TapeLocal::TapeLp;
 			M->Audio->Sfx(Clip.Name, O);
+		}
+		// DREAD-HOLE-20261202 (s47.dread.GapTape): over a blank span not even the hiss or the bed; they come back after it
+		if (Tk.InBlank(float(PlayT)) != bBlankHush)
+		{
+			bBlankHush = !bBlankHush;
+			if (bBlankHush) { M->Audio->Stop(S47TapeLocal::HissKey, .02f); M->Audio->Stop(S47TapeLocal::BedKey, .02f); }
+			else { M->Audio->Loop(S47TapeLocal::HissKey, TEXT("static_noise"), .035f, At); if (Tk.bOutdoors) M->Audio->Loop(S47TapeLocal::BedKey, TEXT("wind"), .07f, At); }
 		}
 		const int32 Alien = S47TapeLocal::AlienOf(Tk);
 		if (!Tk.Odd.IsEmpty() && !bOddPlayed && Tk.OddAt >= 0 && PlayT >= Tk.OddAt)
@@ -423,6 +648,12 @@ void FS47Tape::Step(double Dt)
 			S47AlienKinds::Follow(M->Audio, S47TapeLocal::SigKey, true, PlayT - Tk.OddAt + S47AlienKinds::SignalFrom, ES47AlienKind(Alien), S47AlienKinds::TakeSeed(M->Freeform->Seed(), FString::Printf(TEXT("tape%d"), Tk.N)), Level);
 		}
 		// Heard through to a little past it: it is in the record now, as the player has it.
+		if (bOddPlayed && !Tk.bOddHeard && Tk.bSelf && HeardThrough(PlayT, Tk.OddAt))
+		{
+			// N-71: the player's own odd: heard, and that is all (no record, no pay, no case, not counted)
+			Tk.bOddHeard = true;
+			UE_LOG(LogS47Tape, Display, TEXT("S47: body: tape %d heard back: the odd sits on the player, not in the records"), Tk.N);
+		}
 		if (bOddPlayed && !Tk.bOddHeard && HeardThrough(PlayT, Tk.OddAt))
 		{
 			Tk.bOddHeard = true;
@@ -431,7 +662,9 @@ void FS47Tape::Step(double Dt)
 			// LOOP-R1-20261116 (Tom: a cassette with something on it never paid): field work, once a tape (type "logger"), under the cap
 			{
 				const FString Pay = M->Freeform->PayRecording(Key, TEXT("cassette"), FS47FreeformSession::TapePay);
-				if (M->UI) M->UI->Toast(FString::Printf(TEXT("Tape %d: it is on the tape, in the records. %s"), Tk.N, *Pay), 5);
+				if (M->UI) M->UI->Toast(FString::Printf(TEXT("Tape %d: it is on the tape, in the records. %s"), S47TapeLocal::ShownTape(Tk.N), *Pay), 5);
+				// FELT-0212 (s47.field.Questions): the tape is the WHEN of the source it was taped by
+				if (Tk.bPlaced) S47FieldQuestions::Tie(*M->Freeform, M, M->Freeform->FieldSources.Near(FS47FreeformSession::NightOf(Tk.Clock), Tk.RoadX, Tk.RoadZ), TEXT("tape"));
 			}
 			// EVIDENCE-DOSSIER slice 2: heard, a known one's tape goes in the files, with the hour and the place it was taped
 			if (Alien >= 0)
@@ -444,6 +677,91 @@ void FS47Tape::Step(double Dt)
 		}
 		if (PlayT >= Tk.Seconds + .5) StopPlay();
 	}
+}
+
+// ---------- SLEEP-TAPE-20261205 (N-35, s47.dread.SleepTape): the recorder ran while the player slept ----------
+
+bool FS47Tape::SleepTapeOn() { return true; }
+
+double FS47Tape::SleepClock(double From, double To, float Draw)
+{
+	return From + FMath::Max(0., To - From) * (1. / 3. + FMath::Clamp(double(Draw), 0., 1.) / 3.);
+}
+
+bool FS47Tape::SleepTapeDue(int32 Night, double Hour, double Slept, int32 Had, bool bRhythm, float Draw)
+{
+	return Night >= SleepFromNight && Hour >= S47Dread30::LateHour && Hour < 30 && Slept >= SleepMin && Had < (bRhythm ? 2 : 1) && Draw < SleepChance;
+}
+
+bool FS47Tape::AddUnbidden(double Clock, const TArray<FSound>& Sounds, float Span, const FString& Where)
+{
+	// a running take is never touched (N-31 keeps partial ones), and nothing of the player's is taped over to make room
+	if (bRec || Kept.Num() >= MostTakes || Sounds.IsEmpty() || !(Span >= MinHole) || Span > SideSeconds || !FMath::IsFinite(Clock)) return false;
+	FTake Tk;
+	Tk.N = Next; Tk.Day = FS47FreeformSession::NightOf(Clock); Tk.Clock = Clock; Tk.Where = Where.Left(120); Tk.bOutdoors = false; Tk.Seconds = Span; Tk.bUnbidden = true;
+	for (const FSound& Clip : Sounds)
+	{
+		if (Tk.Sounds.Num() >= MostSounds) break;
+		if (Clip.Name.IsEmpty() || !(Clip.At >= 0) || Clip.At > Span) continue;
+		Tk.Sounds.Insert(Clip, SortedSlot(Tk.Sounds, Clip.At));
+	}
+	if (Tk.Sounds.IsEmpty()) return false;
+	Kept.Add(Tk); ++Next;
+	return true;
+}
+
+bool FS47Tape::AfterSleep(double From, double To)
+{
+	const bool bForce = bForceSleep;
+	bForceSleep = false;
+	if (!SleepTapeOn() || !M || !M->Freeform || !M->Freeform->Active() || M->Freeform->InTutorial()) return false;
+	// the recorder lies on the dresser with nothing running on it
+	if (bCarried || bRec || Playing() || Echoing()) return false;
+	FS47FreeformSession& F = *M->Freeform;
+	const int32 Seed = S47NightTally::Seed(F.Seed());
+	const double Mid = SleepClock(From, To, S47NightTally::DrawWith(Seed, FS47FreeformSession::NightOf(From), S47NightTally::SaltOf(SaltSleepTape, 1)));
+	const int32 Night = FS47FreeformSession::NightOf(Mid);
+	const double Hour = FS47Happenings::NightHour(Mid);
+	int32 Variant = Unbidden;
+	if (bForce) { if (To - From < 1800) return false; }
+	else
+	{
+		const float Roll = S47NightTally::DrawWith(Seed, Night, S47NightTally::SaltOf(SaltSleepTape, 2 + Unbidden));
+		if (!SleepTapeDue(Night, Hour, To - From, Unbidden, S47Dread30::Rhythm(), Roll)) return false;
+		if (S47Dread30::On())
+		{
+			// asked on the sleep's own night and hour; tonight's plan is left as it was (the ledger's plan is drawn once a night)
+			const FName Beat(TEXT("SleepTape")), Op(TEXT("NightOperator"));
+			S47Dread30::FLedger& L = S47Dread30::Live();
+			S47Dread30::FIn In = S47Dread30::InFor(F, Mid); // the sleep's own night and hour (the hive's list for that night)
+			In.bSleep = true; // the row is a candidate only here: no night's own plan ever holds it
+			if (S47Dread30::FLedger::Barred(In, Night, Beat)) return false;
+			if (L.Done.ContainsByPredicate([Night, Op](const S47Dread30::FDone& D) { return D.Night == Night && D.Beat == Op; })) return false; // not the night of the take while away
+			const TArray<FName> KeepPlan = L.Plan; const int32 KeepPlanNight = L.PlanNight, KeepAsked = L.AskedNight; const uint32 KeepKey = L.PlanKey;
+			int32 V = -1;
+			L.PlanNight = 0; // drawn again for the sleep's night with the row in it; the plan as it was is put back below
+			const bool bWant = L.Want(In, Beat, V);
+			L.Plan = KeepPlan; L.PlanNight = KeepPlanNight; L.AskedNight = KeepAsked; L.PlanKey = KeepKey;
+			if (!bWant) return false;
+			Variant = V;
+		}
+	}
+	TArray<FS47Taken::FTapeCue> Cues; FS47Taken::SleepTapeCues(Variant, Cues);
+	const float Span = FS47Taken::SleepTapeSpan(Cues);
+	TArray<FSound> Block;
+	for (const FS47Taken::FTapeCue& C : Cues) { FSound Clip; Clip.At = C.When; Clip.Name = C.Name; Clip.Gain = C.Gain; Clip.Rate = C.Rate; Clip.Lp = C.Lp; Block.Add(Clip); }
+	const FString Where = bHall ? TEXT("the hall") : TEXT("the control room");
+	if (!AddUnbidden(Mid, Block, Span, Where))
+	{
+		UE_LOG(LogS47Tape, Display, TEXT("S47: dread: the recorder could not take anything while the player slept (cassette full: %d takes)"), Kept.Num());
+		return false;
+	}
+	++Unbidden;
+	if (!bForce) S47Dread30::Record(Night, FName(TEXT("SleepTape")), Variant);
+	UE_LOG(LogTemp, Display, TEXT("S47: dread: the recorder took %.0f s in %s at %s while the player slept (tape %d, night %d, variant %d%s)"),
+		Span, *Where, *S47TapeLocal::ClockText(Mid), Kept.Last().N, Night, Variant, bForce ? TEXT(", forced") : TEXT(""));
+	M->RequestAutosave();
+	return true;
 }
 
 void FS47Tape::DevGive()
@@ -528,9 +846,106 @@ bool FS47Tape::SelfTest(TArray<FString>& Lines)
 			Check(Old.Kept.Num() == 1 && Old.Kept[0].OddKind.IsEmpty() && S47TapeLocal::AlienOf(Old.Kept[0]) == -1 && Back.Kept.Num() == 1 && Back.Kept[0].OddKind.IsEmpty(),
 				TEXT("EVIDENCE-DOSSIER slice 2: a tape from before has no kind and plays as it did; no kind is kept without something odd on it"));
 		}
+		{ // N-71 (s47.body.SelfSource): the player's own odd: once for the two nights after a taking, kept over a Continue, never counted
+			const bool bOn = S47SelfSource::On();
+			Check(!bOn || (SelfOddDue(12, 13, 0) && SelfOddDue(12, 14, 0) && !SelfOddDue(12, 13, 12) && !SelfOddDue(12, 12, 0) && !SelfOddDue(12, 15, 0) && !SelfOddDue(0, 1, 0)),
+				TEXT("N-71: the player's own odd is due the two nights after a taking, once for that taking"));
+			FS47Tape Own(nullptr); Own.bCarried = true; Own.Next = 7; Own.SelfOddFor = 12;
+			FTake Mine; Mine.N = 6; Mine.Day = 13; Mine.Seconds = 40; Mine.Odd = OddSound(S47SelfSource::Id); Mine.OddAt = 6.f; Mine.OddGain = .15f; Mine.bSelf = true; Mine.bOddHeard = true;
+			Own.Kept.Add(Mine);
+			FS47Tape Back(nullptr); Back.Begin(S47J::Read(S47J::Write(Own.Save())));
+			FS47Tape Plain(nullptr); Plain.bCarried = true; Plain.Kept.Add(Tk);
+			const FString PlainSaved = S47J::Write(Plain.Save());
+			Check(Back.SelfOddFor == 12 && Back.Kept.Num() == 1 && Back.Kept[0].bSelf && Back.Kept[0].OddKind.IsEmpty() && S47TapeLocal::AlienOf(Back.Kept[0]) == -1 && Back.OddHeardCount() == 0
+				&& !PlainSaved.Contains(TEXT("oddSelf")) && !PlainSaved.Contains(TEXT("selfOddFor")),
+				TEXT("N-71: the player's own odd and its once survive a Continue, never count for the assessment, and an ordinary save has neither"));
+		}
+		{ // N-61 (s47.save.TapeLive): a take running when the game is saved comes back as a tape as long as it was
+			FS47Tape Run(nullptr); Run.bCarried = true; Run.Next = 4; Run.bRec = true; Run.RecT = 37.5; Run.Rec.N = 4; Run.Rec.Where = TEXT("the windmill");
+			{ FSound C; C.At = 20.f; C.Name = TEXT("dog0"); C.Gain = .3f; Run.Rec.Sounds.Add(C); }
+			FS47Tape Back(nullptr); Back.Begin(S47J::Read(S47J::Write(Run.Save())));
+			FS47Tape Short(nullptr); Short.bCarried = true; Short.Next = 5; Short.bRec = true; Short.RecT = 1; Short.Rec.N = 5;
+			FS47Tape Back2(nullptr); Back2.Begin(S47J::Read(S47J::Write(Short.Save())));
+			Check(Run.bRec && Back.Kept.Num() == 1 && Back.Kept[0].N == 4 && FMath::IsNearlyEqual(Back.Kept[0].Seconds, 37.5f) && Back.Kept[0].Sounds.Num() == 1 && Back.Next == 5 && !Back.Recording()
+				&& Back2.Kept.Num() == 0 && Back2.Next == 5,
+				TEXT("N-61: a recording running at the save is a tape as long as it was after Continue; under 2 s is not kept"));
+		}
 		FS47Tape Cn(nullptr);
 		Cn.Begin(nullptr);
 		Check(Cn.Save()->Values.Num() == 0 && !Cn.Carried(), TEXT("an older save has the recorder on the desk and writes nothing"));
+	}
+	{ // FELT-0212 (s47.field.TapeFeel): the stop differs when something is on the tape; both lines pass the lint and never print 47
+		const FString Caught = StopLine(3, TEXT("1:20"), TEXT("dresser"), true), Empty = StopLine(3, TEXT("1:20"), TEXT("dresser"), false);
+		Check(Caught != Empty && Caught.Contains(TEXT("Something on the tape. Play it at SARO.")) && !Empty.Contains(TEXT("Something")) && Empty.Contains(TEXT("dresser"))
+			&& S47Dossier::LintWords({ Caught, Empty }).IsEmpty(), TEXT("FELT-0212: the stop says whether something is on the tape (its own line and sound) or only what was heard"));
+		// HORROR-MEMORY-20261202 (s47.signal.ArrivalQuiet): quiet, the caught stop says only that the meter jumped; the empty one as it was
+		const FString Quiet = StopLine(3, TEXT("1:20"), TEXT("dresser"), true, true);
+		Check(Quiet == TEXT("Tape 3 stopped at 1:20. The meter jumped. Nothing I heard.") && StopLine(3, TEXT("1:20"), TEXT("dresser"), false, true) == Empty
+			&& StopLine(3, TEXT("1:20"), TEXT("dresser"), true, false) == Caught && S47Dossier::LintWords({ Quiet }).IsEmpty(),
+			TEXT("HORROR quiet stop: \"The meter jumped. Nothing I heard.\"; with the switch off the old lines"));
+	}
+	{ // HORROR-MEMORY-20261202 (s47.hive.EchoQuiet "taped"): where the echo's needle kicks, and the echo with no cassette
+		FTake Odd; Odd.Seconds = 80; Odd.Odd = TEXT("drone_52"); Odd.OddAt = 31.5f;
+		FTake Loud; Loud.Seconds = 60; { FSound A; A.At = 10; A.Gain = .2f; FSound B; B.At = 44; B.Gain = .9f; Loud.Sounds = { A, B }; }
+		FTake Bare; Bare.Seconds = 50;
+		FS47Tape None(nullptr); None.Begin(nullptr);
+		Check(FMath::IsNearlyEqual(EchoKickAt(Odd), 31.5f) && FMath::IsNearlyEqual(EchoKickAt(Loud), 44.f) && FMath::IsNearlyEqual(EchoKickAt(Bare), 25.f) && !None.PlayEcho() && !None.Echoing() && None.EchoLevel() < 0,
+			TEXT("HORROR taped echo: the monitor's needle kicks where the tape took what was not heard (else its loudest sound, else its middle); no cassette, no echo"));
+	}
+	{ // DREAD-HOLE-20261202 (s47.dread.GapTape): the hole goes in at its places, squeezed to the side, held open, or blank
+		TArray<FSound> Block; for (int32 K = 0; K < 6; ++K) { FSound C; C.At = 26.f - K * 5.f; C.Name = TEXT("gust"); Block.Add(C); }
+		FS47Tape Late(nullptr); Late.Begin(nullptr); Late.bRec = true; Late.RecT = 100; Late.Rec.N = 7;
+		{ FSound Before; Before.At = 99; Before.Name = TEXT("dog0"); Late.Rec.Sounds.Add(Before); }
+		const bool bLate = Late.WriteHole(Block, 26, false);
+		bool bSorted = true; for (int32 I = 1; I < Late.Rec.Sounds.Num(); ++I) bSorted &= Late.Rec.Sounds[I - 1].At <= Late.Rec.Sounds[I].At;
+		FS47Tape Full(nullptr); Full.Begin(nullptr); Full.bRec = true; Full.RecT = SideSeconds - 3; Full.Rec.N = 8;
+		Check(bLate && bSorted && Late.Rec.Sounds.Num() == 7 && Late.Rec.Sounds.Last().At <= SideSeconds && FMath::IsNearlyEqual(Late.HoleEnd, SideSeconds) && !Full.WriteHole(Block, 26, false)
+			&& SortedSlot(Late.Rec.Sounds, 1000.f) == Late.Rec.Sounds.Num() && SortedSlot(Late.Rec.Sounds, 0.f) == 0,
+			TEXT("DREAD-HOLE: a hole written ahead goes in at its places in order, squeezed to what is left of the side; with under 8 s left none"));
+		FS47Tape Blank(nullptr); Blank.Begin(nullptr); Blank.bRec = true; Blank.RecT = 30; Blank.Rec.N = 9;
+		{ FSound In; In.At = 40; In.Name = TEXT("dog0"); FSound Out; Out.At = 70; Out.Name = TEXT("dog1"); Blank.Rec.Sounds = { In, Out }; }
+		const bool bBlank = Blank.WriteHole(Block, 26, true);
+		Blank.Finish();
+		FS47Tape Back(nullptr); Back.Begin(Blank.Save());
+		Check(bBlank && Blank.Kept.Num() == 1 && FMath::IsNearlyEqual(Blank.Kept[0].Seconds, 56.f) && Blank.Kept[0].Sounds.Num() == 1 && Blank.Kept[0].Sounds[0].At == 70 && Blank.Kept[0].InBlank(45) && !Blank.Kept[0].InBlank(60)
+			&& Back.Kept.Num() == 1 && FMath::IsNearlyEqual(Back.Kept[0].BlankFrom, 30.f) && FMath::IsNearlyEqual(Back.Kept[0].BlankTo, 56.f),
+			TEXT("DREAD-HOLE: a blank hole keeps nothing over its span, holds the take open to its end when stopped at once, and survives a Continue"));
+		{ // N-31 (s47.save.TapeTake): a take still running is saved as a finished one, once, no longer than what was recorded
+			FS47Tape Run(nullptr); Run.Begin(nullptr); Run.bRec = true; Run.RecT = 40; Run.Rec.N = 3; Run.Next = 3;
+			FS47Tape Short(nullptr); Short.Begin(nullptr); Short.bRec = true; Short.RecT = 1; Short.Rec.N = 3; Short.Next = 3;
+			FS47Tape Back2(nullptr); Back2.Begin(Run.Save());
+			const bool bKeep = Back2.Kept.Num() == 1 && Back2.Kept[0].N == 3 && FMath::IsNearlyEqual(Back2.Kept[0].Seconds, 40.f) && Back2.Next == 4 && Run.bRec && Run.Kept.IsEmpty() && Short.Save()->Values.Num() == 0;
+			const bool Was = S47TapeLocal::bForceTapeTake;
+			S47TapeLocal::bForceTapeTake = false;
+			const bool bOff = Run.Save()->Values.Num() == 0;
+			S47TapeLocal::bForceTapeTake = Was;
+			Check(bKeep && bOff, TEXT("N-31: a recording running at the save is kept as a take of what it holds (40 s, numbered, Next after it); under 2 s nothing; internal hold off as before"));
+		}
+		FTake Old; Check(!Old.InBlank(0) && !Old.InBlank(50), TEXT("DREAD-HOLE: an older take has no blank span"));
+	}
+	{ // SLEEP-TAPE-20261205 (N-35, s47.dread.SleepTape)
+		TArray<FSound> Block; for (int32 K = 0; K < 3; ++K) { FSound C; C.At = 9.f - K * 4.f; C.Name = TEXT("shedbreath0"); Block.Add(C); }
+		FS47Tape Full(nullptr); Full.Begin(nullptr);
+		for (int32 K = 0; K < MostTakes; ++K) { FTake Tk; Tk.N = K + 1; Tk.Seconds = 30; Full.Kept.Add(Tk); }
+		FS47Tape Busy(nullptr); Busy.Begin(nullptr); Busy.bRec = true; Busy.Rec.N = 1;
+		FS47Tape Ok(nullptr); Ok.Begin(nullptr); Ok.Next = 4;
+		const double Clock = 15 * 86400. + 3 * 3600. + 12 * 60.; // 03:12 on day 16, still night 15 (a night runs to 08:00)
+		const bool bFull = Full.AddUnbidden(Clock, Block, 23.5f, TEXT("the hall")), bBusy = Busy.AddUnbidden(Clock, Block, 23.5f, TEXT("the hall"));
+		const bool bAdded = Ok.AddUnbidden(Clock, Block, 23.5f, TEXT("the hall")), bShort = Ok.AddUnbidden(Clock, Block, 5.f, TEXT("the hall"));
+		Ok.Unbidden = 1;
+		FS47Tape Back(nullptr); Back.Begin(S47J::Read(S47J::Write(Ok.Save())));
+		Check(!bFull && Full.Kept.Num() == MostTakes && !bBusy && Busy.Kept.IsEmpty() && Busy.Rec.Sounds.IsEmpty() && !bShort,
+			TEXT("SLEEP-TAPE: a take nobody made is refused on a full cassette, while a take is recording (the running one untouched) and when shorter than a hole"));
+		Check(bAdded && Ok.Kept.Num() == 1 && Ok.Next == 5 && Ok.Kept[0].N == 4 && Ok.Kept[0].Day == 15 && Ok.Kept[0].bUnbidden && Ok.Kept[0].Odd.IsEmpty() && !Ok.Kept[0].bOutdoors
+			&& Ok.Kept[0].Sounds.Num() == 3 && Ok.Kept[0].Sounds[0].At == 1.f && Ok.Kept[0].Sounds[2].At == 9.f
+			&& Back.Kept.Num() == 1 && Back.Kept[0].bUnbidden && Back.Kept[0].Where == TEXT("the hall") && FMath::IsNearlyEqual(Back.Kept[0].Clock, Clock) && Back.Kept[0].Sounds.Num() == 3 && Back.UnbiddenCount() == 1 && Back.Next == 5,
+			TEXT("SLEEP-TAPE: the take nobody made goes on after the last, in order, nothing odd on it (never paid), and survives a Continue with the game's count"));
+		bool bWindow = true;
+		const double From = 14 * 86400. + 23 * 3600., To = From + 8 * 3600.;
+		for (int32 K = 0; K <= 100; ++K) { const double At = SleepClock(From, To, K / 100.f); bWindow &= At >= From + (To - From) / 3. - 1e-6 && At <= From + 2. * (To - From) / 3. + 1e-6; }
+		Check(bWindow && SleepTapeDue(15, 26, 6 * 3600., 0, false, .1f) && !SleepTapeDue(14, 26, 6 * 3600., 0, false, .1f) && !SleepTapeDue(15, 21.5, 6 * 3600., 0, false, .1f) && !SleepTapeDue(15, 30.5, 6 * 3600., 0, false, .1f)
+			&& !SleepTapeDue(15, 26, 3600., 0, false, .1f) && !SleepTapeDue(15, 26, 6 * 3600., 1, false, .1f) && SleepTapeDue(20, 26, 6 * 3600., 1, true, .1f) && !SleepTapeDue(20, 26, 6 * 3600., 2, true, .1f) && !SleepTapeDue(15, 26, 6 * 3600., 0, false, .9f),
+			TEXT("SLEEP-TAPE: dated in the middle third of the sleep; only from night 15, between 22:00 and 06:00, after two hours' sleep, once a game (twice with the rhythm), on the draw"));
 	}
 	return bAll;
 }

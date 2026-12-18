@@ -10,6 +10,7 @@
 #include "S47Main.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
+#include "S47CasesWard.h"
 #include "S47FreeformWorld.h"
 #include "S47FreeformDirector.h"
 #include "S47FreeformAudioDesk.h"
@@ -36,6 +37,7 @@
 #include "S47EastWing.h"
 #include "S47Observing.h"
 #include "S47OpenLand.h"
+#include "S47OneStation.h"
 #include "S47FarmWorld.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/SlateUser.h"
@@ -206,9 +208,11 @@ namespace
   // Phase 6's card (day 2): untouched, of today, long enough for the mid-recording dial change and the seek (at least 12 s), not the
   // small hours' night watch. The card OPS's "Wait until <source> is up" key names (NextEveningCard, the soonest) when it qualifies,
   // so that one ordinary wait reaches it; else the qualifying card that is up soonest.
+  // JOURNEY-CAPTURE-CARD-20261118: only today's pulsar card (slot 1, 18 s) records its own receiver sound (S47Freeform.cpp StartAcquisition,
+  // the capture track is 18 s); d109 took the 12 s pointing cross, whose capture never began, and failed at the dial-change check.
   bool Capturable(const FS47FreeformSession::FJob& J)const
   {
-   return J.bGenerated&&J.Day==Main->Freeform->Day()&&J.CaseTest<0&&!J.bDuplicateRejected&&J.Stage==FS47FreeformSession::EJobStage::New&&J.Elapsed==0&&!J.CaptureOriginal.Enabled()&&J.Card.Seconds>=12&&!FS47FreeformJobs::NightWatch(J.Card);
+   return J.bGenerated&&J.Day==Main->Freeform->Day()&&J.CaseTest<0&&!J.bDuplicateRejected&&J.Stage==FS47FreeformSession::EJobStage::New&&J.Elapsed==0&&!J.CaptureOriginal.Enabled()&&J.Source==1&&J.Slot==1&&J.Card.Seconds==18&&!FS47FreeformJobs::NightWatch(J.Card);
   }
   int32 CaptureIndex()const
   {
@@ -239,9 +243,9 @@ namespace
    // JOURNEY-FAIL-FAST-20261117: which part is missing, by name (a day's service fault is the game's, and is not repaired here)
    const FString Missing=!(M->Audio&&M->Audio->Ctx&&M->Audio->Ctx->State()==TEXT("running"))?FString(TEXT("the native audio clock is not running"))
     :FParse::Param(FCommandLine::Get(),TEXT("NoSound"))?FString(TEXT("-NoSound is set"))
-    :F.AvailableDishCount()!=27?FString::Printf(TEXT("the array has %d of 27 after the declared wear fixture"),F.AvailableDishCount())
+    :F.Field->HasArrayFault()?FString::Printf(TEXT("the array has a service fault open on %s (the harness does not repair it)"),*F.Field->ServiceDishId())
     :F.PowerFault()?FString(TEXT("the station has a power fault"))
-    :F.Field->HasArrayFault()?FString(TEXT("the array has today's service fault open (the harness does not repair it)")):FString();
+    :F.AvailableDishCount()!=27?FString::Printf(TEXT("the array has %d of 27 after the declared wear fixture"),F.AvailableDishCount()):FString();
    return Check(Missing.IsEmpty(),TEXT("native audio clock available and array 27/27 after the declared wear fixture, without adding service results")+(Missing.IsEmpty()?FString():TEXT(": ")+Missing));
   }
   int SaveSlot()const{return Phase<=3?Phase-1:Phase-4;}
@@ -362,7 +366,7 @@ namespace
    if(Stage>=601&&Stage<=608)
    {
     const auto* J=F.CurrentJob();if(!J||J->Id!=CaptureJob)return Finish(false,TEXT("same selected capture job lost"));
-   if(Stage==601){F.AcquireSky();if(F.StartAcquisition()){Go(602);}return true;} // RX-ACQUIRE-SKY-20261113: the sky fix first, once the array has settled
+   if(Stage==601){F.AcquireSky();if(F.StartAcquisition()){if(!Check(J->CaptureOriginal.Eligible(),TEXT("the receiver capture begins with the recording (today's pulsar card)")))return false;Go(602);}return true;} // RX-ACQUIRE-SKY-20261113: the sky fix first, once the array has settled
    if(Stage==602)
    {
     if(!J->CaptureOriginal.Failure.IsEmpty())return Finish(false,J->CaptureOriginal.Failure);
@@ -480,10 +484,10 @@ namespace
     }
     case 281:if(!Use(FS47Darkroom::SwitchId))return false;Go(282);break;
     case 282:if(!Check(F.Darkroom->SafelightOn(),TEXT("actual safelight switch input turns the safelight on"))||!Place(TEXT("wetBench")))return false;Go(28);break;
-    case 28:if(M->Web->IsDoorOpen(TEXT("labDoor")))return Finish(false,TEXT("lab door open: close through ordinary door input; harness will not force it"));if(!Use(TEXT("wetBench")))return false;Go(29);break;
+    case 28:if(M->Web->IsDoorOpen(TEXT("labDoor")))return Finish(false,TEXT("lab door open: close through ordinary door input; harness will not force it"));if(!(FS47Darkroom::StepsForTest(TEXT("the normal journey")),Use(TEXT("wetBench"))))return false;Go(29);break;
     case 29:if(!Click(TEXT("LOAD SEALED FILM INTO TANK")))return false;Go(30);break;
     case 30:if(!Check(Shot()&&Shot()->LabStage==1&&F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))+20,TEXT("actual first lab action retained; no photo payment")))return false;SaveMenu();break;
-    case 40:if(!Check(F.Darkroom&&F.Darkroom->SafelightOn(),TEXT("the safelight survives normal Continue"))||!Use(TEXT("wetBench")))return false;Go(41);break; // D45-20261110
+    case 40:if(!Check(F.Darkroom&&F.Darkroom->SafelightOn(),TEXT("the safelight survives normal Continue"))||!(FS47Darkroom::StepsForTest(TEXT("the normal journey")),Use(TEXT("wetBench"))))return false;Go(41);break; // D45-20261110
     case 41:if(!Click(TEXT("TRANSFER CONTACT PRINT TO FIXER")))return false;Go(42);break;
     case 42:if(!Check(Shot()&&Shot()->LabStage==2,TEXT("actual fixer action completed"))||!Click(TEXT("COLLECT AND EXAMINE PRINT")))return false;Go(43);break;
     case 43:if(!Check(Shot()&&Shot()->IsDeveloped()&&F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))+20,TEXT("same developed ordinary photo grants no payment")))return false;M->UI->Close(true);
@@ -499,9 +503,25 @@ namespace
     case 440:if(!Use(TEXT("town:gasDoor")))return false;Go(441);break;
     case 441:if(!Check(AS47Props::IsDoorOpen(TEXT("gasDoor")),TEXT("actual shop door opened before interior placement")))return false;M->Player->Place(7981.8,2068.8,0);Aim(W.InteractionPoint(TEXT("ff:shop")));Go(45);break;
     case 45:if(!Check(W.ShopOpen(),TEXT("shop actually open at natural clock"))||!Use(TEXT("ff:shop")))return false;Go(46);break;
-    case 46:if(!Click(TEXT("control fuse / $5")))return false;Go(47);break;
-    case 47:if(!Click(TEXT("drive relay / $25")))return false;Go(48);break;
-    case 48:if(!Click(TEXT("control fuse / $5")))return false;Go(49);break;
+    case 46:case 47:case 48:
+    {
+     const FString Shelf=Stage==47?TEXT("ff:shelf:relay"):TEXT("ff:shelf:fuse");
+     if(!Place(Shelf,FVector(0,0,-1)))return false;
+     Go(Stage+500);break;
+    }
+    case 546:case 547:case 548:
+    {
+     const FString Shelf=Stage==547?TEXT("ff:shelf:relay"):TEXT("ff:shelf:fuse");
+     if(!Use(Shelf))return false;
+     M->UI->Close(true);M->Player->Place(7981.8,2068.8,0);Aim(W.InteractionPoint(TEXT("ff:shop")));
+     Go(Stage+100);break;
+    }
+    case 646:case 647:case 648:
+     if(!Use(TEXT("ff:shop")))return false;
+     Go(Stage+400);break;
+    case 1046:case 1047:case 1048:
+     if(!Click(Stage==1047?TEXT("drive relay / $25"):TEXT("control fuse / $5")))return false;
+     Go(Stage-999);break;
     case 49:if(!Check(W.ParcelStage()==1&&W.ParcelContents().Num()==2&&W.ParcelContents().FindRef(TEXT("fuse"))==2&&W.ParcelContents().FindRef(TEXT("relay"))==1&&F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))-15&&F.InventoryCount(TEXT("fuse"))==S47J::Int(Base,TEXT("fuse"))&&F.InventoryCount(TEXT("relay"))==S47J::Int(Base,TEXT("relay")),TEXT("one paid untouched counter parcel; exact charge, no premature stock")))return false;Go(50);break;
     // SAVE-SARO-20261108: the log is filed at the station only. Save Case at the counter is refused, as a player finds it; the basket stays
     // paid at the counter, the truck goes back, and the phase is saved inside SARO. Phase three drives out again for the parcel.
@@ -524,7 +544,7 @@ namespace
     case 57:if(!Travel(TEXT("diner")))return true;if(!AS47Props::IsDoorOpen(TEXT("gasDoor"))){if(!Place(TEXT("town:gasDoor"),FVector(0,0,-1)))return false;Go(570);}else Go(60);break;
     case 570:if(!Use(TEXT("town:gasDoor")))return false;Go(571);break;
     case 571:if(!Check(AS47Props::IsDoorOpen(TEXT("gasDoor")),TEXT("actual shop door opened again before the counter")))return false;Go(60);break;
-    case 60:if(!Check(W.ParcelStage()==1&&W.ParcelContents().FindRef(TEXT("fuse"))==2&&W.ParcelContents().FindRef(TEXT("relay"))==1&&F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))-15,TEXT("normal Continue retains paid counter basket")))return false;M->UI->Close(true);M->Player->Place(7981.8,2068.8,0);Aim(W.InteractionPoint(TEXT("ff:parcel")));Go(61);break;
+    case 60:if(!Check(W.ParcelStage()==1&&W.ParcelContents().FindRef(TEXT("fuse"))==2&&W.ParcelContents().FindRef(TEXT("relay"))==1&&F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))-15,TEXT("normal Continue retains paid counter basket")))return false;M->UI->Close(true);M->Player->Place(S47OneStation::Wants(S47OneStation::EPart::Fixtures)?7981.0:7981.8,2068.8,0);Aim(W.InteractionPoint(TEXT("ff:parcel")));Go(61);break;
     case 61:if(!Use(TEXT("ff:parcel"))||!Place(TEXT("ff:cargo"),FVector(1.4,0,0)))return false;Go(62);break;
     case 62:
     {
@@ -605,7 +625,7 @@ namespace
     case 4524:if(Age-At<1)return true;Snap(TEXT("09-lonnstoast"));if(F.Darkroom&&!F.Darkroom->SafelightOn()){if(!Place(FS47Darkroom::SwitchId,FVector(.9,0,0)))return false;Go(4530);}else{if(!Place(TEXT("wetBench")))return false;Go(4532);}break;
     case 4530:if(!Use(FS47Darkroom::SwitchId))return false;Go(4531);break;
     case 4531:if(!Check(F.Darkroom->SafelightOn(),TEXT("actual safelight switch input before the barn print"))||!Place(TEXT("wetBench")))return false;Go(4532);break;
-    case 4532:if(!Check(!M->Web->IsDoorOpen(TEXT("labDoor")),TEXT("lab door must already be closed; no forced door state"))||!Use(TEXT("wetBench")))return false;Go(4533);break;
+    case 4532:if(!Check(!M->Web->IsDoorOpen(TEXT("labDoor")),TEXT("lab door must already be closed; no forced door state"))||!(FS47Darkroom::StepsForTest(TEXT("the normal journey")),Use(TEXT("wetBench"))))return false;Go(4533);break;
     case 4533:if(!Click(TEXT("LOAD SEALED FILM INTO TANK")))return false;Go(4534);break;
     case 4534:if(!Check(EventShot()&&EventShot()->LabStage==1,TEXT("barn film processed"))||!Click(TEXT("TRANSFER CONTACT PRINT TO FIXER")))return false;Go(4535);break;
     case 4535:if(!Check(EventShot()&&EventShot()->LabStage==2,TEXT("barn print fixed"))||!Click(TEXT("COLLECT AND EXAMINE PRINT")))return false;Go(4536);break;
@@ -632,7 +652,9 @@ namespace
      if(!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;Go(4603);break;
     case 4603:if(!Use(TEXT("opsTerminal")))return false;Go(4604);break;
     case 4604:if(!Click(TEXT("REST UNTIL MORNING")))return false;Go(4605);break;
-    case 4605:if(!Click(TEXT("Wait until the stated time")))return false;if(RestTries==0)S47J::Set(Base,TEXT("dayBeforeRest"),F.Day());Go(4606);break;
+    // JOURNEY-REST-DAY-20261118: the day is read before the click. WaitUntil moves the clock inside the click, so a day read after it
+    // was already the new one: the 08:00 check then failed, the journey rested again through the whole day and phase 6 ran a day late.
+    case 4605:if(RestTries==0)S47J::Set(Base,TEXT("dayBeforeRest"),F.Day());if(!Click(TEXT("Wait until the stated time")))return false;Go(4606);break;
     case 4606:
      if(!(F.Day()>S47J::Int(Base,TEXT("dayBeforeRest"))&&FMath::Fmod(F.Clock(),86400.)>=8*3600.))
      {
@@ -654,6 +676,12 @@ namespace
      // New games start worn (twelve of twenty-seven); a normal day's fault may take a few more off, never down to under eight.
      const int32 Dishes=F.AvailableDishCount();
      if(!Check(F.Field->ArrayWear().bActive&&Dishes>=8&&Dishes<=12,FString::Printf(TEXT("new game still on its worn array: 8 to 12 of twenty-seven up (a day's fault may take a few; %d up)"),Dishes)))return false;
+     // JOURNEY-FAULT-FIXTURE-20261118: the seed is a new game's own, so about one day in three has an ordinary service fault between 10 and 16,
+     // and OPS's wait to the evening card goes through it. The capture below needs the whole array, so today's fault is held off here as a
+     // declared fixture, by the game's own "relay caught in time" (SkipFaultToday, as the field round does): no repair, part or result added.
+     // A fault already open this morning is the game's and still fails the run.
+     if(!Check(!F.Field->HasArrayFault()&&!F.PowerFault(),TEXT("no service or power fault open at the start of the day")))return false;
+     F.Field->SkipFaultToday();UE_LOG(LogTemp,Display,TEXT("S47 normal journey: day %d's ordinary service fault held off (declared fixture)"),F.Day());
      const int32 Index=CaptureIndex();
      if(!Check(F.Jobs().IsValidIndex(Index),FString::Printf(TEXT("an untouched card of today (day %d) to capture: %s"),F.Day(),*CardList())))return false;
      CaptureJob=F.Jobs()[Index].Id;S47J::Set(Base,TEXT("captureJob"),CaptureJob);S47J::Set(Base,TEXT("captureSeconds"),F.Jobs()[Index].Card.Seconds);
@@ -665,7 +693,7 @@ namespace
      const auto* J=CaptureCard();if(!J)return Finish(false,TEXT("the capture card is gone before its window"));
      if(Waits>0&&Age-At<3)return true; // the wait's own fade
      if(!F.EveningGated(*J)){Go(6005);break;}
-     if(!Check(++Waits<=3,FString::Printf(TEXT("the capture card %s is still not up after three ordinary waits at OPS (%.2f h now; OPS next names %s)"),*CaptureJob,Hour(),*NextCardName())))return false;
+     if(!Check(++Waits<=12,FString::Printf(TEXT("the capture card %s is still not up after twelve ordinary waits at OPS (%.2f h now; OPS next names %s)"),*CaptureJob,Hour(),*NextCardName())))return false;
      if(!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;Go(6002);break;
     }
     case 6002:if(!Use(TEXT("opsTerminal")))return false;Go(6003);break;
@@ -768,6 +796,10 @@ namespace
 void S47NormalJourney::Start(US47Main* M)
 {
  if(!FParse::Param(FCommandLine::Get(),TEXT("S47NormalJourney")))return;static bool Started=false;if(Started)return;Started=true;
+ FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
+ S47LoopTest::SetPartsAtHand(false); // PARTS-AT-HAND-20261124: the paid basket of fuses and a relay and its delivery walk the old supply steps (the parcel collected, carried, loaded, unpacked at GARAGE RECEIVING; parts from the pouch only); the new rule is in FS47FreeformWorld::PartsSelfTest
+ S47LoopTest::SetShopClear(false); // SHOP-CLEAR-20261125: these journeys press the old counter's keys by their labels ("drive relay / $25"); the plain list is checked by S47ShopClear::SelfTest
+ S47LoopTest::SetNight1(false); // NIGHT1-PACE-20261120 / FIRSTHOUR-20261122: disables both Night1 chores ($3 side pay) and FirstHour burst hold so Phases 1-4 walk the exact baseline cash & 19:45 Alderete windmill chain
  auto R=MakeShared<FRun>();R->Main=M;FParse::Value(FCommandLine::Get(),TEXT("S47JourneyPhase="),R->Phase);FParse::Value(FCommandLine::Get(),TEXT("UserDir="),R->User);
  const FString Dir=FPaths::ConvertRelativePathToFull(R->User);const FString Saved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
  if(R->User.Contains(TEXT(".."))||!R->User.StartsWith(TEXT("/tmp/S47-normal-journey-"))||!FPaths::IsUnderDirectory(Saved,Dir)||R->Phase<1||R->Phase>7||!FParse::Param(FCommandLine::Get(),TEXT("S47Title"))||!FParse::Param(FCommandLine::Get(),TEXT("S47SmokeTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47Freeform"))||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")))

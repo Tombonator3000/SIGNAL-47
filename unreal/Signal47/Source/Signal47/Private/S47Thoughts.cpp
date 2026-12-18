@@ -2,8 +2,11 @@
 #include "HAL/PlatformTime.h"
 #include "S47Dossier.h"
 #include "S47FieldRadio.h"
+#include "S47LoopLedger.h"
 #include "S47Freeform.h"
+#include "S47Happenings.h"
 #include "S47Main.h"
+#include "S47M1Follow.h"
 #include "S47UI.h"
 #include "S47Weather.h"
 #include "S47World.h"
@@ -67,6 +70,9 @@ namespace
    // at the dishes, never at what is wrong with them.
    R.Add(TEXT("slow_rx"),{TEXT("This is crawling. Half the dishes must be down."),TEXT("Slow tonight. I should check the array."),TEXT("The count barely moves. Something's offline."),
     TEXT("Too slow. The array's not all there tonight."),TEXT("Molasses. Some dishes aren't pulling weight.")});
+   // PLAYLOG-20261124 (Tom's play, day 1 10:14): the same, in daylight, without "tonight" (the array starts at twelve of 27, so it is true by day too)
+   R.Add(TEXT("slow_rx_day"),{TEXT("This is crawling. Half the dishes must be down."),TEXT("Slow today. I should check the array."),TEXT("The count barely moves. Something's offline."),
+    TEXT("Too slow. The array's not all there today."),TEXT("Molasses. Some dishes aren't pulling weight.")});
    R.Add(TEXT("rx_better"),{TEXT("Better. That was it."),TEXT("There. Now it's moving."),TEXT("That's more like it.")});
    // The everyday ones (Ambient): a take ending, a card filed, back from the land, three o'clock, rain, a quiet walkie, fresh marks.
    R.Add(TEXT("take_clean"),{TEXT("Clean take. Nothing to write home about."),TEXT("Routine. Just how I like it."),TEXT("Textbook. Off to the printer.")});
@@ -76,6 +82,10 @@ namespace
    R.Add(TEXT("three"),{TEXT("Three o'clock. Just me and the hum."),TEXT("Nobody for miles. Just me."),TEXT("The whole valley's asleep but me.")});
    R.Add(TEXT("rain"),{TEXT("Rain. Out here. Would you believe it."),TEXT("Smell that? Rain on the dirt."),TEXT("The roads are going to be soup.")});
    R.Add(TEXT("walkie_quiet"),{TEXT("Dale's been quiet a long while."),TEXT("Nothing on the walkie. Not a word."),TEXT("Is this thing even on?")});
+   // N-32: the same quiet on the evening before the big night, when the other end is empty: no name
+   R.Add(TEXT("walkie_hush"),{TEXT("Nothing on the walkie. Not even a click."),TEXT("The other end is empty tonight."),TEXT("Just hiss. Nobody is picking up.")});
+   // M1-FOLLOW-20261122: what a small sound at SARO (a tap, a ring, a creak, a hush) leaves in the player's head once it has been written down: no marks, a sound
+   R.Add(TEXT("heard_small"),{TEXT("Noted. Whatever that was."),TEXT("Not the wind. Pencil it in."),TEXT("Nobody there. I'd still swear to it.")});
    R.Add(TEXT("trace_first"),{TEXT("Fresh. Those weren't here yesterday."),TEXT("Those marks are new. Real new."),TEXT("Something was here tonight.")});
    return R;
   }();
@@ -101,6 +111,7 @@ namespace
   FString SlowTake;             // the job whose take had the slow thought (cleared as the take ends)
   double SlowClock=-1e9,SaidRate=-1,AwayFor=0,StartClock=0;
   int32 ThreeNight=0,RainDay=-1,WalkieNight=0;
+  int32 SlowWeek=0; // LOOP-ARRAYPULLS-20261124: the week of nights the slow thought was last said (0 never)
   bool bWasSaro=true,bTraceSaid=false;
  } ThoughtWatch;
  void WatchNight(US47Main* M,FS47FreeformSession& F,double Clock);
@@ -180,6 +191,11 @@ namespace S47Thoughts
  {
   return bIntegrating&&Slow(Rate)&&FMath::IsFinite(Elapsed)&&Elapsed>=SlowAfter&&!bSaidThisTake&&FMath::IsFinite(ClockNow)&&ClockNow-LastSlowClock>=SlowGapClock;
  }
+ const TCHAR* SlowKey(double Clock)
+ {
+  const double Hour=FMath::IsFinite(Clock)?FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.:0.;
+  return Hour>=6&&Hour<19?TEXT("slow_rx_day"):TEXT("slow_rx");
+ }
  bool Better(double SaidRate,double RateNow)
  {
   if(!FMath::IsFinite(SaidRate)||!FMath::IsFinite(RateNow)||SaidRate<=0||RateNow<=SaidRate)return false;
@@ -187,8 +203,14 @@ namespace S47Thoughts
  }
  bool Ambient(const FString& Key)
  {
-  static const TSet<FString> A={TEXT("take_clean"),TEXT("take_odd"),TEXT("filed"),TEXT("back"),TEXT("three"),TEXT("rain"),TEXT("walkie_quiet"),TEXT("trace_first")};
+  static const TSet<FString> A={TEXT("take_clean"),TEXT("take_odd"),TEXT("filed"),TEXT("back"),TEXT("three"),TEXT("rain"),TEXT("walkie_quiet"),TEXT("walkie_hush"),TEXT("trace_first"),TEXT("heard_small")};
   return A.Contains(Key);
+ }
+ bool QuietDue(double Since,bool bHush,bool bHailing,int32 Waiting,bool bReal)
+ {
+  if(!bReal)return Since>=WalkieQuiet;
+  if(bHailing||Waiting>0)return false;
+  return Since>=(bHush?WalkieQuietHush:WalkieQuietLong);
  }
  bool MayKind(bool bAmbient,double NowReal,double LastAny,double LastAmbient){return May(NowReal,LastAny)&&(!bAmbient||NowReal-LastAmbient>=AmbientGap);}
  const TCHAR* StageKey(uint8 Was,uint8 Now,bool bAnomaly)
@@ -196,7 +218,7 @@ namespace S47Thoughts
   using EStage=FS47FreeformSession::EJobStage;
   if(Was==Now)return TEXT("");
   if(Was==uint8(EStage::Integrating)&&Now==uint8(EStage::Chart))return bAnomaly?TEXT("take_odd"):TEXT("take_clean");
-  if(Was==uint8(EStage::Integrating)&&Now==uint8(EStage::Recorded))return TEXT("take_odd");
+  if(Was==uint8(EStage::Integrating)&&Now==uint8(EStage::Recorded))return bAnomaly?TEXT("take_odd"):TEXT("take_clean"); // LOOP-SIMPLE-20261124: a routine take kept by itself (s47.loop.AutoFile)
   if(Now==uint8(EStage::Filed)&&Was<Now)return TEXT("filed");
   return TEXT("");
  }
@@ -204,6 +226,8 @@ namespace S47Thoughts
  {
   const FString Key=FindKey(Id);
   if(Key.IsEmpty())return;
+  // M1-FOLLOW-20261122: a small sound's own line is a sound, never "fresh marks": its own thought, a couple of seconds after the line
+  if(S47M1::Follow()&&Id.StartsWith(TEXT("small_trace_d"))){Later(TEXT("heard_small"),2.);return;}
   if(!ThoughtWatch.bTraceSaid&&Id.Contains(TEXT("_trace"))){ThoughtWatch.bTraceSaid=true;Later(TEXT("trace_first"));return;}
   Later(Key);
  }
@@ -216,6 +240,7 @@ namespace S47Thoughts
  void Step(US47Main* M,double Dt)
  {
   if(!IsValid(M)||!FMath::IsFinite(Dt)||Dt<=0)return;
+  S47M1Follow::Step(M,Dt); // M1-FOLLOW-20261122: a small sound's line and mark, a few seconds after its cue
   const bool bFree=M->IsFreeform()&&M->Freeform;
   if(bFree)
   {
@@ -308,6 +333,14 @@ namespace S47Thoughts
    for(const TCHAR* K:{TEXT("take_clean"),TEXT("take_odd"),TEXT("filed"),TEXT("back"),TEXT("three"),TEXT("rain"),TEXT("walkie_quiet"),TEXT("trace_first")}){New+=Pool(K).Num();bPools&=Pool(K).Num()>=3&&Ambient(K);}
    Check(bPools&&New>=15&&New<=25&&Pool(TEXT("slow_rx")).Num()>=4&&Pool(TEXT("slow_rx")).Num()<=6&&Pool(TEXT("rx_better")).Num()>=1&&!Ambient(TEXT("slow_rx"))&&!Ambient(TEXT("find")),
     FString::Printf(TEXT("MT-1115: %d everyday lines in eight pools, 4 to 6 slow-receiver lines, the slow one not held back as everyday"),New));
+   // PLAYLOG-20261124: the slow thought by day has no "tonight" in it, by night it is the night's pool
+   {
+    bool bDayPlain=Pool(TEXT("slow_rx_day")).Num()>=4&&!Ambient(TEXT("slow_rx_day"));
+    for(const FString& L:Pool(TEXT("slow_rx_day")))bDayPlain&=!L.ToLower().Contains(TEXT("tonight"))&&!L.ToLower().Contains(TEXT("night"));
+    Check(bDayPlain&&FString(SlowKey(10*3600.+14*60.))==TEXT("slow_rx_day")&&FString(SlowKey(86400.+18.9*3600.))==TEXT("slow_rx_day")&&FString(SlowKey(19*3600.))==TEXT("slow_rx")
+     &&FString(SlowKey(86400.+2*3600.))==TEXT("slow_rx")&&FString(SlowKey(5.9*3600.))==TEXT("slow_rx"),
+     TEXT("PLAYLOG-1124: the slow-receiver thought at 10:14 says today, never tonight; from 19:00 to 06:00 the night's lines"));
+   }
    // slow: the whole array or a light loss is not slow; a third of it gone is; blocked is not slow, it stops
    const double Full=1.,Light=650./702.,Half=.45;
    Check(!Slow(Full)&&!Slow(Light)&&!Slow(SlowRate)&&Slow(SlowRate-.01)&&Slow(Half)&&!Slow(0.)&&!Slow(-1.)&&!Slow(FMath::Sqrt(-1.)),
@@ -345,6 +378,17 @@ namespace S47Thoughts
   }
   Check(bApart&&Ways.Num()==8,FString::Printf(TEXT("UI-1112: the drift goes a new way each time, at least %.0f degrees from the last, all round (%d of 8 ways in 200)"),DriftApart,Ways.Num()));
   Check(bNear&&DriftPx<=60&&DriftSecs>=1.&&DriftSecs<=2.,TEXT("UI-1112: the drift is short and smooth, and none with reduced motion"));
+  // M1-FOLLOW-20261122: a small sound's thought is its own, a sound, and passes the same word check
+  Check(Pool(TEXT("heard_small")).Num()>=3&&Ambient(TEXT("heard_small"))&&S47Dossier::LintWords(Pool(TEXT("heard_small"))).IsEmpty()&&!Pool(TEXT("heard_small")).ContainsByPredicate([](const FString& L){return Pool(TEXT("trace_first")).Contains(L)||L.Contains(TEXT("mark"));}),
+   TEXT("M1-FOLLOW-20261122: a small sound has its own thought pool, no trace line, no marks"));
+  // N-32: the quiet walkie is felt only after a long silence; the hush evening is the one place it comes early; cvar 0 is the old 20 minutes
+  Check(!QuietDue(1200.,false,false,0)&&!QuietDue(3000.,false,false,0)&&QuietDue(5400.,false,false,0)&&!QuietDue(5400.,false,true,0)&&!QuietDue(5400.,false,false,1)
+   &&QuietDue(1500.,true,false,0)&&!QuietDue(1499.,true,false,0)&&!QuietDue(1500.,true,true,0)&&QuietDue(1200.,false,false,0,false)&&!QuietDue(1199.,false,false,0,false),
+   TEXT("N-32: QuietDue false at 20 and 50 min, true at 90 min with no hail and nothing queued; with the hush true at 25 min; cvar off the old 20 min"));
+  Check(Pool(TEXT("walkie_hush")).Num()>=3&&Ambient(TEXT("walkie_hush"))&&S47Dossier::LintWords(Pool(TEXT("walkie_hush"))).IsEmpty()
+   &&!Pool(TEXT("walkie_hush")).ContainsByPredicate([](const FString& L){return L.ToLower().Contains(TEXT("dale"))||L.Contains(TEXT("47"));}),
+   TEXT("N-32: the hush pool is its own, everyday, nameless and passes the word check"));
+  bOk&=S47M1Follow::SelfTest(Lines);
   return bOk;
  }
 }
@@ -369,7 +413,10 @@ namespace
   else
   {
    const double Rate=F.ArrayMeasurementRate();
-   if(S47Thoughts::SlowSays(true,Rate,J->Elapsed,T.SlowTake==J->Id,Clock,T.SlowClock)){T.SlowTake=J->Id;T.SlowClock=Clock;T.SaidRate=Rate;S47Thoughts::Later(TEXT("slow_rx"),1.);}
+   // LOOP-ARRAYPULLS-20261124 (s47.loop.ArrayPulls): once a week of nights, not every night (off: as before)
+   const int32 Night=FS47FreeformSession::NightOf(Clock);
+   if(S47Thoughts::SlowSays(true,Rate,J->Elapsed,T.SlowTake==J->Id,Clock,T.SlowClock)&&S47LoopLedger::WeekDue(S47LoopLedger::ArrayPulls(),Night,T.SlowWeek))
+   {T.SlowTake=J->Id;T.SlowClock=Clock;T.SaidRate=Rate;T.SlowWeek=S47LoopLedger::WeekOf(Night);S47Thoughts::Later(S47Thoughts::SlowKey(Clock),1.);}
    else if(J->Elapsed>=S47Thoughts::SlowAfter&&S47Thoughts::Better(T.SaidRate,Rate)){T.SaidRate=-1;S47Thoughts::Later(TEXT("rx_better"),1.);}
   }
   // back at SARO after a while out on the land
@@ -389,11 +436,13 @@ namespace
   if(Sky.bOn&&Sky.Rain>=S47Thoughts::RainFrom&&Today!=T.RainDay){T.RainDay=Today;S47Thoughts::Later(TEXT("rain"),2.);}
   // the walkie carried on Dale's channel and nothing from him for a long while at night: once a night
   const double Hour=FMath::Fmod(Clock,86400.)/3600.;
-  if(M->FieldRadio&&M->FieldRadio->HearsDale()&&(Hour>=21||Hour<5))
+  constexpr bool bReal=true;
+  const bool bHush=M->Freeform&&M->Freeform->Happenings.IsValid()&&M->Freeform->Happenings->DaleHushedForBig();
+  if(M->FieldRadio&&M->FieldRadio->HearsDale()&&(Hour>=21||Hour<5||bHush))
   {
    const double Since=Clock-FMath::Max(M->FieldRadio->LastDaleAt(),T.StartClock);
    const int32 Night=FS47FreeformSession::NightOf(Clock);
-   if(Since>=S47Thoughts::WalkieQuiet&&Night!=T.WalkieNight){T.WalkieNight=Night;S47Thoughts::Later(TEXT("walkie_quiet"),1.);}
+   if(S47Thoughts::QuietDue(Since,bHush,M->FieldRadio->Hailing(),M->FieldRadio->TipsWaiting()+M->FieldRadio->CallsWaiting(),bReal)&&Night!=T.WalkieNight){T.WalkieNight=Night;S47Thoughts::Later(bHush?TEXT("walkie_hush"):TEXT("walkie_quiet"),1.);}
   }
  }
 }

@@ -2,6 +2,494 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Etappe 6 | Arbeidskø
+
+| ID | Eier | P | Status | Oppgave | Avhenger av | Filområde | Aksept og test | Resultat |
+|---|---|---|---|---|---|---|---|---|
+| E6-A0 | Codex | P0 | INTEGRATED | SARO skrivebord | - | unreal/Signal47/Content | Lagre, åpne, to Web-runder, bilder | 6ca6eb5f5 |
+| E6-B1 | Codex | P0 | INTEGRATED | Tak i Caliche og Plaza ved retur | E6-A0 | unreal/Signal47/Source/Signal47/Private/S47FarmAnchors.cpp, unreal/Signal47/Source/Signal47/Private/S47TownAnchors.cpp, unreal/Signal47/Source/Signal47/Private/S47TownLevel.h, unreal/Signal47/Source/Signal47/Private/S47TownLevel.cpp | T1–6, fire flyttinger, Fortsett, selvtest | 101917c06, 35/35, lampe 12,187 m, 11 357 selvtester |
+| E6-Q1 | review | P0 | VERIFIED | Uavhengig kodekontroll | - | READ | Spor eier og høyde | Godkjent for prøve, mål Plaza-lampen |
+| E6-C1 | review | P1 | VERIFIED | D334 ressursbruk | - | READ | Tell varsler og finn treg rute | 33 logger, diner 37,9 FPS |
+| E6-H1 | farm | P1 | INTEGRATED | Les kø og finn skrivekonflikter | - | Tools/mergegate/status.py | Negativprøver og reell tabell | 44 + 16 delkontroller, 44f5e8088 |
+| E6-D1 | plan | P1 | VERIFIED | Synlighet i Freeform | - | READ | Seks spor med kode og teststatus | Vanlig spill uavklart |
+| E6-D2 | plan | P1 | VERIFIED | Sjekk Gone i wt-n1 | E6-D1 | READ | Sammenhold vedtak og tester | Tredje bortføring i begge grener |
+| E6-A1 | farm | P1 | VERIFIED | Resterende SARO-deler | E6-A0 | READ | Spor avhengigheter | To skilt og fast inngang |
+| E6-Q2 | Codex | P0 | VERIFIED | Full gate | E6-B1,E6-Q1 | READ | Alle prøver og kvitteringer | 101917c06 |
+| E6-A2 | farm | P1 | INTEGRATED | Utkast til binding av inngang | E6-A1 | unreal/Signal47/Source/Signal47/Private/S47SaroArrival.cpp, unreal/Signal47/Source/Signal47/Private/S47WorldLayer.cpp | Tre lån og retur, eldre kart | 9de258ff3, to runder med tre lån og retur |
+| E6-A3 | plan | P1 | VERIFIED | Finn prøvene for ankomst | E6-A1 | READ | Finn rute og hull | SaroViews, GarageStart, StationWorld |
+| E6-A4 | review | P1 | VERIFIED | Kontroller grunnlag | E6-A1 | READ | Sammenlign plassering og referanser | 17 spor og 8 materialer |
+| E6-A5 | Codex | P1 | INTEGRATED | Isolert kartprøve for inngang | E6-A1 | unreal/Signal47/Content/Signal47/Maps/SARO_Observatory.umap, unreal/Signal47/Tools/world_overhaul/assemble_county.py | Behold 616 identiteter, tre nye, to modeller, last på nytt | 9de258ff3, Main 3265 og SARO 619 |
+| E6-Q3 | review | P1 | VERIFIED | Eierskap og retur | E6-A1 | READ | Avvis vedlegg og ekstra kollisjon | Sperrer i guarded.patch |
+| E6-Q4 | review | P1 | VERIFIED | Isolert lagring | E6-A1 | READ | Ingen skriving til produksjonskart | Godkjent for prøve |
+| E6-B3 | plan | P1 | INTEGRATED | Plaza natt 22, 24 og 29 | E6-B1 | unreal/Signal47/Source/Signal47/Private/S47AnchorShotsTest.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp | Separate bilder, klokke og blikk, delprøve | 9de258ff3, PARTIAL på 93 s |
+| E6-Q5 | review | P1 | VERIFIED | Isolert Plaza | E6-B3 | READ | Ingen full PASS, kontroller lys og start | 16 trinn, seks bilder |
+| E6-Q6 | review | P0 | VERIFIED | Uavhengig sluttkontroll | E6-A2,E6-A5 | READ | Eierskap, referanser og bildepar | Godkjent |
+| E6-Q8 | Codex | P0 | VERIFIED | Ny full gate | E6-A2,E6-A5,E6-B3 | READ | Fem prøver med kvitteringer | 9de258ff3 |
+| E6-A6 | farm | P1 | VERIFIED | Sorter resterende SARO-objekter | E6-A5 | READ | Finn passive rekvisitter | cbMic og recordsPhone |
+| E6-D3 | plan | P0 | VERIFIED | Kontroller oppfølging | E6-D1 | READ | Spor reell avspilling og samtale | Hull ved 1420 og første replikk |
+| E6-Q7 | review | P0 | VERIFIED | Pakkekrav | - | READ | Avklar disk og skift | 2 av 2 brukt, 105,21 GB ledig |
+| E6-D4 | plan | P0 | VERIFIED | Beboer etter Fortsett | E6-D3 | READ | Finn første replikk | Kveg før låve ved lik rang |
+| E6-D5 | farm | P0 | VERIFIED | Mottak etter Fortsett | E6-D3 | READ | Spor kø og radio | Køen nullstilles |
+| E6-Q9 | review | P0 | VERIFIED | Sendetid og lagring | E6-D3 | READ | Sjekk nattgrense og sendeflate | Bruk logg og ordinært program |
+| E6-Q10 | review | P0 | VERIFIED | Gjennomgang av radio og lagret funn | E6-D3 | READ | Kontroller natt og sted | Godkjent til prøve |
+| E6-Q11 | farm | P0 | VERIFIED | Avgrenset mottaksprøve | E6-D5 | READ | Påvis synlig tekst og unngå gamle svar | Krev minst 0,3 s |
+| E6-Q12 | review | P0 | VERIFIED | Etterkontroll radio | E6-Q11 | READ | Kontroller peker og synlighet | voice2 godkjent for test |
+| E6-D6 | plan | P1 | VERIFIED | Spor nattluken | E6-D4 | READ | Finn øyestråle og synlig tekst | Unngå gjennomsiktig kopi |
+| E6-Q13 | plan | P1 | VERIFIED | Vurder nattlukeprøven | E6-D6 | READ | Synlig lagret replikk | voice3 |
+| E6-Q14 | review | P0 | VERIFIED | Vurder ny delrute | E6-D6 | READ | Eksklusivitet og bygg | voice3 |
+| E6-D7 | Codex | P0 | INTEGRATED | Følgen av feltfoto på radio og ved luken | E6-D4,E6-D5,E6-Q9 | unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp, unreal/Signal47/Source/Signal47/Private/S47Townsfolk.cpp, unreal/Signal47/Source/Signal47/Private/S47HiveFieldManifest.cpp, unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp, unreal/Signal47/Source/Signal47/Public/S47HiveFieldManifest.h, unreal/Signal47/Source/Signal47/Public/S47NightLine.h | Neste natt, selvtest, ekte radiotekst og første replikk | e90cc3d38 |
+| E6-Q15 | farm | P1 | VERIFIED | Python ved spillstart | E6-Q8 | READ | Sammenlign gate og editor | 58 identiske feillinjer |
+| E6-Q16 | review | P0 | VERIFIED | Separate radiotekster | E6-Q12 | READ | Begge felt samtidig | split.patch |
+| E6-Q17 | review | P0 | VERIFIED | Sikt etter plassering | E6-Q14 | READ | Oppdatert kamera før treff | retry/fix.patch |
+| E6-Q18 | review | P0 | VERIFIED | Radio etter Fortsett | E6-D7 | READ | Samsvar mellom kode, resultat og bilde | 16/16 |
+| E6-Q19 | plan | P0 | VERIFIED | Betjening av luken | E6-Q17 | READ | Sjekk faktisk vaktplan | Vent ved glasset |
+| E6-D8 | farm | P1 | VERIFIED | Lydkilde ved vertstekst | E6-D7 | READ | Finn klipp og signalvei | Støy uten vertsklipp |
+| E6-Q20 | review | P0 | VERIFIED | Luken etter retur | E6-D7 | READ | Sammenlign første svar og bilde | Funksjon godkjent, tekst overlapper |
+| E6-Q21 | plan | P1 | VERIFIED | Finn meldingen bak dialogen | E6-Q20 | READ | Spor hendelsen i HUD | S47Omen registrerer funn ved åpning |
+| E6-D9 | Codex | P1 | INTEGRATED | Vis tidsmeldingen etter dialog | E6-Q21 | unreal/Signal47/Source/Signal47/Private/S47Omen.cpp, unreal/Signal47/Source/Signal47/Public/S47Omen.h, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp | Behold funnet, kontroller begge bilder | 058342b33 |
+| E6-Q22 | review | P1 | VERIFIED | Ventende tidsmelding | E6-Q21 | READ | Kontroller øktbytte og varighet | Funnet bevart |
+| E6-Q23 | farm | P1 | VERIFIED | Test av notat og melding | E6-Q21 | READ | Se rekkefølge, reelt klokkeslett og antall | Sjekk også loggrekkefølge |
+| E6-Q25 | review | P0 | VERIFIED | Etterkontroll av notatet | E6-D9 | READ | Replikk og én melding etter lukking | Kontrollert i to bilder og logg |
+| E6-L2 | farm | P0 | VERIFIED | Kontroller diskbevis | E6-Q8 | READ | Undersøk kjente Btrfs-par | Ingen ubrukt gevinst påvist |
+| E6-Q26 | review | P1 | VERIFIED | Avgrens opptaksbevis | E6-D1 | READ | Skill valg fra utsatt feil | Apply prøvd, Eligible åpen |
+| E6-D10 | plan | P1 | VERIFIED | Kontroller foto i lagring | E6-D1 | READ | Skill motiv fra betaling | Ufremkalt og ingen betaling |
+| E6-Q24 | Codex | P0 | VERIFIED | Full gate etter Hive | E6-D7,E6-D9 | READ | Alle fem prøver og kvitteringer | entry/gate/full2 |
+| E6-D11 | plan | P1 | VERIFIED | Synlig tomtekst | E6-D10 | READ | Følg album, OPS og Ward | Motstrid etter fremkalling |
+| E6-D12 | plan | P1 | VERIFIED | Andre fotovisninger | E6-D11 | READ | Kontroller råtekst | Fire andre visninger |
+| E6-Q27 | review | P1 | VERIFIED | Avgrens tomtekst | E6-D10 | READ | Mørke, motiv og betaling | Krev grad og riktig motiv |
+| E6-Q28 | farm | P1 | VERIFIED | Kartlegg albumprøve | E6-D10 | READ | Finn lagringsvei | Album.View |
+| E6-Q29 | review | P0 | VERIFIED | Bildetekst i spill | E6-Q27 | READ | Kontroller av-valg og pris | To oppfølgingsfunn |
+| E6-Q30 | farm | P0 | VERIFIED | Prøve med D334-foto | E6-Q28 | READ | Sjekk film og lagring | Krev hash og to diskreturer |
+| E6-Q31 | review | P0 | VERIFIED | Samlet fotorettelse | E6-Q29,E6-Q30 | READ | Kontroller funn og av-valg | Godkjent til prøve |
+| E6-D13 | Codex | P1 | INTEGRATED | Vis fremkalt feltmotiv | E6-D12,E6-Q31,E6-Q24 | unreal/Signal47/Source/Signal47/Private/S47Album.cpp, unreal/Signal47/Source/Signal47/Private/S47DarkroomWall.cpp, unreal/Signal47/Source/Signal47/Private/S47Freeform.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp, unreal/Signal47/Source/Signal47/Private/S47PhotoGaze.cpp, unreal/Signal47/Source/Signal47/Private/S47PinBoard.cpp, unreal/Signal47/Source/Signal47/Private/S47RoomDecor.cpp, unreal/Signal47/Source/Signal47/Private/S47TownUse.cpp, unreal/Signal47/Source/Signal47/Private/S47WardPhoto.cpp, unreal/Signal47/Source/Signal47/Public/S47PhotoGaze.h, unreal/Signal47/Source/Signal47/Public/S47WardPhoto.h | Delprøve, bilder, selvtest og gate | 89bfd23f0, 27 og 21 kontroller |
+| E6-Q32 | review | P0 | VERIFIED | Analyser startlås | E6-C1 | READ | Se på begge startrekkefølger | Direkte start mangler vern |
+| E6-C3 | Codex | P0 | VERIFIED | Simulert oppstart | E6-Q32 | READ | Begge rekkefølger og dobbeltklikk | Isolert HOME |
+| E6-C4 | Codex | P1 | VERIFIED | Mål D334 i drift | E6-C1 | READ | Åtte hele minutter | 46,0 bilder/s |
+| E6-D14 | Codex | P1 | VERIFIED | Naturlig lyshendelse | E6-D1 | READ | Avstand, varighet og slutt | Utløst, ingen registrert sikt |
+| E6-D15 | plan | P1 | VERIFIED | Spor natt 3 | E6-D14 | READ | Kontroller tilsiktet besøk | Array Orbs har forrang |
+| E6-Q33 | farm | P1 | VERIFIED | Føring av lysplass | E6-D14 | READ | Kontroller unntak | Ikke merket som unntak |
+| E6-Q34 | review | P1 | VERIFIED | Varighet for lys | E6-D14 | READ | Sammenlign teller og hendelse | Ulik levetid |
+| E6-Q35 | review | P0 | VERIFIED | Gjennomgå to bilder | E6-D13 | READ | Sammenlign bilde og utbetaling | Kortet kutter graden, laben lover betaling |
+| E6-Q36 | farm | P1 | VERIFIED | Fotoformat og storvisning | E6-D13 | READ | Finn visning og betjening | Enter og ShowBig |
+| E6-Q37 | review | P0 | VERIFIED | Kode for fotovisning | E6-Q35,E6-Q36 | READ | Gjennomgå visning og tekst | Kontroller tre bilder |
+| E6-D16 | Codex | P1 | INTEGRATED | Kort og full størrelse | E6-Q37 | unreal/Signal47/Source/Signal47/Private/S47Feedback.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp, unreal/Signal47/Source/Signal47/Private/S47PhotoLab.cpp, unreal/Signal47/Source/Signal47/Private/SS47Notebook.cpp | Les alle linjer, kontroller lab, fortsett og OPS | 7e4344920, 29/29 |
+| E6-C2 | Codex | P0 | BLOCKED | Samtidig oppstart | E6-C1 | READ | Prøv begge startrekkefølger | To Vulkan-krasj |
+| E6-Q38 | review | P0 | VERIFIED | Etterkontroll av feltfoto | E6-D16 | READ | Les tre bilder og testrapport | Hele graden og korrekt kravtekst |
+| E6-Q39 | Codex | P0 | VERIFIED | Samlet kontroll av feltfoto | E6-Q38 | READ | Fem grønne prøver, verifiserte kvitteringer | 7e4344920, entry/gate/full3 |
+| E6-B2 | farm | P0 | VERIFIED | Bil og terreng i D334 | - | READ | Spor høyde til kode | Avvik i nav, vegetasjon uavklart |
+| E6-A7 | plan | P0 | VERIFIED | Rest mot vedtatt migrering | - | READ | Kontroller kode og kart | SARO, Town og pakket Freeform gjenstår |
+| E6-Q40 | review | P0 | VERIFIED | D335 pakkeløp | E6-Q39 | READ | Frys, test og retur | Krever ny gate for D335 |
+| E6-L3 | Codex | P0 | VERIFIED | Samlet rydding før D335 | E6-Q39 | ~/scratch-bm/Signal47-day-20261106 | Tørrkjøring, bevar D334, kontroller lagringer og disk | D334, D333 og D332 beholdt. 121,95 GB ledig |
+| E6-L4 | plan | P0 | VERIFIED | D335 frys, pakke og smoke | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/packdraft/package335.py | Statisk prøve og kontroll av kildebinding | Statisk sjekk og binding mot D334 |
+| E6-L5 | review | P0 | VERIFIED | D335 pakket prøve og attest | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/close | Uendrede krav og nye kvitteringer | Attest og ny kontroll av alle profiler ved installasjon |
+| E6-B4 | farm | P0 | INTEGRATED | Mål nav og bakkekontakt | E6-B2 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/jeep | Isolert utkast med målinger | 9c21d33a0, syntetisk måling. Dynamisk prøve E6-B9 |
+| E6-C5 | Codex | P0 | VERIFIED | Tidlig Linux-kontroll | E6-C1 | unreal/Signal47/Source/Signal47/Private/S47Startup.cpp | Avvis aktiv motor før RHI og behold profilvern | Tre samtidighetsprøver ga kode 75 før RHI. Samtidig start ikke målt |
+| E6-Q41 | plan | P0 | VERIFIED | Tidlig prosesskontroll | E6-C1 | READ | Kontroller init og relansering | Godkjent for pakkeprøve |
+| E6-Q42 | review | P0 | VERIFIED | Hjulgeometri | E6-B2 | READ | Kontroller beregning og syntetisk prøve | Godkjent for prøve |
+| E6-Q43 | plan | P0 | VERIFIED | Radio, nattluke og foto | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/extra/returns | Tre profiler og D334-original | 16 + 18 + 29 i pakken, åtte bilder lest |
+| E6-Q44 | farm | P0 | VERIFIED | Garasje, T og StationWorld | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/extra/station | Tre profiler og 24 bilder | 12, 36 og 17. E6-Q70 |
+| E6-Q45 | review | P0 | VERIFIED | Linux, Jeep og kjede | E6-Q41,E6-Q42 | READ | Gjennomgå endelig diff | Godkjent før gate |
+| E6-Q46 | plan | P0 | VERIFIED | Gjennomgå startprøve og kjørelinjer | E6-Q45 | READ | Kontroller kø, returkoder og bindinger | Reservasjonstoken rettet før test |
+| E6-A8 | review | P1 | VERIFIED | SARO mikrofon og telefon | E6-A7 | READ | Aktive foreldre og modellrettigheter | To passive, veggtelefon separat |
+| E6-A9 | review | P1 | INTEGRATED | SARO bindingsutkast etter D335 | E6-A8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/code | Kun isolert patch | abd39a4ba. Mikrofon og telefon, prøve i 621 og gjenåpning i 628 |
+| E6-A10 | farm | P1 | VERIFIED | Isolert nivåtillegg etter D335 | E6-A8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/level | Utkast uten kjøring | SARO 621, områdebytte og Web. Flyttet mikrofon og byttet materiale i privat kopi, avvist overskriving |
+| E6-Q47 | plan | P0 | VERIFIED | Pakket opptaksvern | E6-Q40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/qa/extra/record | 15 kontroller og diskretur | 15 av 15 med diskretur i pakken |
+| E6-Q48 | review | P0 | VERIFIED | Pakkede tillegg | E6-Q40 | READ | Revider profil og godkjenning | Oppdatert kontroll av Dale, Desk og tilleggsruter i Q85 |
+| E6-B5 | farm | P1 | REVIEW | Høyde langs veiene | E6-B2 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/ground/grass.py | Mål avvik, oppgi begrensninger | 11 mulige avvik ved skolen |
+| E6-D17 | plan | P1 | VERIFIED | Naturlig valg av S-03 | E6-D16 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/eligibility | Vurder test uten forhåndsvalg | Avgrenset 9/9 i editor på modul 01edfc16ba uten forhåndsvalg. Faktisk hendelse ikke målt |
+| E6-Q49 | Codex | P0 | BLOCKED | D335 full gate | E6-Q45 | READ | Fem grønne prøver på samme kode og kart | Avvist, full /tmp ved array-tab.png |
+| E6-B6 | farm | P0 | VERIFIED | Nærbilder ved skolen | E6-B5 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/ground/camera | Åtte faste vinkler | Åtte førbilder i Main |
+| E6-Q50 | review | P0 | VERIFIED | Eierskap skolevegetasjon | E6-B5 | READ | Kontroller Web og HISM | Kartfilter mangler |
+| E6-Q51 | plan | P0 | VERIFIED | Plass til prøver | E6-Q49 | READ | Sjekk begge partisjoner | 3,01 og 118,86 GB |
+| E6-B7 | Codex | P0 | INTEGRATED | Skolegård i Main | E6-Q50 | unreal/Signal47/Source/Signal47/Private/S47TownSites.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTerrain.cpp, unreal/Signal47/Source/Signal47/Private/S47Web.cpp, unreal/Signal47/Source/Signal47/Private/S47TownPlantMask.h | Før og etter, retur og full gate | Åtte bilder og to returer i editor |
+| E6-Q52 | review | P0 | VERIFIED | Retur av enkeltinstanser | E6-B7 | READ | Bekreft indeks, transform og eier | a9838d7c, krev etterprøve |
+| E6-B8 | farm | P0 | VERIFIED | Skift skole og SARO | E6-B7 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/ground/return | Maskering og tilbakeføring ved to besøk | To ganger 926 av 926 i loop2 |
+| E6-Q53 | plan | P0 | VERIFIED | Skolegård i pakke | E6-B6 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/ground/packed | Nye bilder og kontroll av kandidat | Åtte bildepar, 926 tilbake og 9 av 9 materialspor |
+| E6-Q54 | Codex | P0 | VERIFIED | Gate på endelig D335-kode | E6-Q52,E6-B8 | READ | Fem prøver på samme hode | full4 c4f7eb6fb på 962,8 s |
+| E6-Q55 | farm | P0 | VERIFIED | Pakkede ruter, motell og gård | E6-B8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/routes/outposts | Knytt rutene til kandidat | Motell 16/16. Gård 28/28, 58 bilder. Q78 |
+| E6-Q56 | review | P0 | VERIFIED | Pakkede ruter, by og SARO | E6-B8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/routes/town | Kartlegg hull og målrett prøver | M4 19/19, kino 443, Plaza 16, ankomst 21 bilder, utgang 8 |
+| E6-Q57 | plan | P0 | VERIFIED | Kontroller D335 før frys | E6-B8 | READ | Uavhengig kontroll av kandidatkjede og retur | Kjede og returpunkt kontrollert |
+| E6-Q58 | plan | P0 | VERIFIED | Gjenstående migrering | E6-Q52 | READ | Sammenhold plan og kode | 2C og 2D fortsatt åpne |
+| E6-Q59 | review | P1 | VERIFIED | Redigeringstest for SARO | E6-A8 | READ | Gjennomgå prøve og retur | Rettelser kontrollert i Q63 |
+| E6-A11 | Codex | P1 | VERIFIED | Isolert editorprøve | E6-A8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/edit | Flytt 2 cm, materiale, gjenåpne og avvis overskriving | Mikrofon flyttet 2 cm, nytt materiale. Lagre, laste, avvise rebake, Web 2x5 |
+| E6-Q60 | review | P0 | VERIFIED | Kandidatruter uteposter | E6-B8 | READ | Kontroller q, logger og avvisning | Krever nøyaktig to lysbindinger |
+| E6-Q61 | farm | P0 | VERIFIED | Kandidatruter skole og by | E6-B8 | READ | Kontroller q, logger og retur | Kontroller sluttkode og planteretur |
+| E6-A12 | Codex | P1 | INTEGRATED | Arkivrommets faste modeller | E6-A8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/records | Verifiser fem navn og faktisk modell før endring | abd39a4ba. Fem arkivmodeller synlige ved omvisning |
+| E6-Q62 | plan | P1 | VERIFIED | Bygningsvarianter 2C | E6-Q58 | READ | Spor synlighet og eierskap | Fire deler i rom 6. Skjulte bygg avvist |
+| E6-Q63 | review | P0 | VERIFIED | Kartisolasjon og bindingsprøve | E6-A8 | READ | Kontroller Q59 etter rettelser | Klar for isolert prøve med låst modul |
+| E6-Q64 | farm | P1 | VERIFIED | Rekvisitter i arkivet | E6-A8 | READ | Kontroller fem modellvalg og bevarte bindinger | Statisk gjennomgang, sjekk skjuling ved av-flagg |
+| E6-Q65 | Codex | P0 | VERIFIED | Leveranseprøver på D335 | E6-Q54 | READ | Isolerte profiler, ruter, bilder og gjenåpning | 31 profiler og 247 bevis, tilleggsprøver og uavhengig visuell kontroll |
+| E6-A13 | farm | P1 | VERIFIED | Isolert arkivkart | E6-Q64 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/archivelevel | Fem nye etter 621, ingen skriving i prosjekt | 626 og 628 i editor. Beholdt fem av fem etter gjenåpning |
+| E6-A14 | plan | P1 | VERIFIED | Spor faktisk rom 6 | E6-Q62 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/room6/capture | Registrer fire synlige deler og lokale koordinater | Avgrenset 3/3, 45 gulvstråler og fire synlige modeller med 22 spor. Utsynet åpent i Q107 |
+| E6-Q66 | review | P1 | VERIFIED | Vurder asynkron kontroll av gangveier | E6-Q58 | READ | Levetid og målehull | Mål alle rammer og sett endret rutenett i kø på nytt |
+| E6-C6 | Codex | P1 | VERIFIED | Fjern stans under gangveikontroll | E6-Q66 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/grid/measured.patch | 129 av 129, mål alle rammer | Avgrenset måling 1113,927 mot 28,241 ms, dørsignatur videre rettet i C14 og prøvd i A50. Restkrav i TODO |
+| E6-Q67 | review | P1 | VERIFIED | Måling ved gangveikontroll | E6-Q66 | READ | Avvis brudd i rammerekken | Krever egen kontroll av revisjonsskifte |
+| E6-D18 | plan | P1 | VERIFIED | Tre styrte ankerhendelser | E6-D1 | READ | Undersøk ordinære vilkår for T1, T2 og T5 | Budsjett stoppet alle tre i moves |
+| E6-D19 | plan | P1 | BLOCKED | T1, T2 og T5 uten tvang | E6-D18 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/nightbudget/checked.patch | Ingen budsjettomgåelse eller falsk PASS | Frø 470047. T1 3/3 poeng brukt. T2 1 poeng etter stor natt, koster 2. T5 aktiv overflyvning. Se D23 |
+| E6-Q68 | review | P0 | VERIFIED | Retur ved avslutning | E6-Q44 | READ | Spor EndPlay og avregistrering | Separat krav ved pakket nedstenging |
+| E6-Q69 | farm | P0 | VERIFIED | Øvrige StationWorld-krav | E6-Q44 | READ | Kontroller alle resultatfiler og målinger | 17 av 17 og ni bilder |
+| E6-Q70 | review | P0 | VERIFIED | Uavhengig gjennomgang av etterprøve | E6-Q68,E6-Q69 | READ | Uendret original og dokumentert avslutning | Godkjent. Se stationproof |
+| E6-Q71 | farm | P1 | VERIFIED | Ankerbudsjett uten tvang | E6-D18 | READ | Undersøk utkastet for T1, T2 og T5 | Tre krav til budsjett og profil. Se Q77 |
+| E6-Q72 | Codex | P0 | VERIFIED | Fortsett med eldre felt og natt 29 | E6-Q54 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saves | Separate profiler og 240 rammer | To separate profiler. 426 og 329 rammer |
+| E6-Q73 | review | P0 | VERIFIED | Ekstra leveransebevis | E6-Q44 | READ | Undersøk StationWorld og Hive | Første saro-out har ulikt kamera |
+| E6-Q74 | review | P0 | VERIFIED | Manglende eierlinje | E6-Q60 | READ | Avklar omfang i pakket kjøring | Kun editor. Tell pakkede objekter |
+| E6-Q75 | review | P1 | VERIFIED | Blå horisont ved rom 6 | E6-Q62 | READ | Sammenlign eldre og ny ankomst | Eldre avvik. Eget område mangler utsyn |
+| E6-Q76 | Codex | P0 | VERIFIED | Eierprøve etter last | E6-Q74 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/owners | To klasser og riktig hovedkart | 1 Web, 1 Story. Kortprøve 3/3 |
+| E6-Q77 | farm | P1 | VERIFIED | Ny vurdering av ankerbudsjett | E6-Q71 | READ | Profil, logg, kostnad og tidspunkt | Klar til avgrenset prøve |
+| E6-Q78 | review | P0 | VERIFIED | Rute og separat telling | E6-Q76 | READ | Sjekk kandidat, kvitteringer og avgrensning | To separate bevis godkjent |
+| E6-Q79 | plan | P0 | VERIFIED | Reserve og antall pakker | E6-Q54 | READ | Kontroller krav etter D335 | 109,55 GB, krav 102 GB. D332 på neste samlede ryddeliste |
+| E6-C7 | Codex | P1 | VERIFIED | Flytt saro-out forbi innfading | E6-Q73 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/departure/suite.patch, ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/departure/overlay.patch | Bilde etter kontrollert avreise | A47 kontrollert saro-out uten rest i toning eller blink på 629, behold første avslag |
+| E6-B9 | farm | P1 | VERIFIED | Mål nav etter kjøring og Fortsett | E6-Q42 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/jeep/live | Faktisk transformert hjul mot underlag | 5 108 hjulpunkter, 1 277 tidspunkter. Måling, ingen godkjenning av fjæringen |
+| E6-A15 | plan | P1 | VERIFIED | Klassifiser rester ved inngangen | E6-A8 | READ | Sjekk eksisterende modeller og avhengigheter | Tre faste, 17 med BatchB |
+| E6-A16 | plan | P1 | INTEGRATED | To faste inngangsdeler | E6-A15 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/entryparts/code | Materialer, manuelle valg og retur | abd39a4ba. Faste materialer og alle 64 kanalresponser |
+| E6-C8 | review | P1 | VERIFIED | Prøve av endret rutenett | E6-Q67 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/grid/stale/editor.patch, ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/grid/stale/check.py | Behandle siste revisjon, forkast foreldet | Med provosert signaturendring. Se C14 og Q115 for kopiert dør |
+| E6-Q80 | Codex | P0 | VERIFIED | Pakket Dale, Desk, FrontWalk og biler | E6-Q54 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/bindings | 84 bindinger, 136 materialspor, 98 gangveisdeler og ti bilder | 84 modeller, 136 materialspor, 98 gangveisdeler og 10 bildepar |
+| E6-Q81 | review | P0 | VERIFIED | Supplerende ruter i D335 | E6-Q55,E6-Q56 | READ | Gård, skole, by og SARO | Ingen nye hindre. Se D335Farm, M4, Arrival og Exit |
+| E6-Q82 | farm | P1 | VERIFIED | Inngangsdetaljer E6-A16 | E6-A15 | READ | Sjekk manuelle overstyringer, levetid og retur | Godkjent for privat prøve. Sjekk identitet, synlighet og retur |
+| E6-Q83 | plan | P1 | VERIFIED | Samlet avreise og hjulprøve E6-B9, E6-C7 | E6-Q42,E6-Q73 | READ | Sjekk mål, koordinater og avreise | Godkjent for isolert måling. Høydefelt og synlig dekk må skilles |
+| E6-Q84 | review | P0 | VERIFIED | Registrert ved retur | E6-Q54 | READ | Skill mellom de to rekkefølgene ved avslutning | 84 skjult og uten aktørkollisjon, alle fremdeles registrert |
+| E6-A17 | plan | P1 | VERIFIED | Kartprøve for skiltplate og stopplinje | E6-Q82 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/entryparts/level | Vern av manuelle valg og gjenåpning | Tørrprøve og gjenåpning i privat 628. To materialer kontrollert separat |
+| E6-A18 | farm | P1 | VERIFIED | Værskifte ved SARO | E6-Q56 | READ | Følg våtverdi fra kilde til avlesning | Pakket prøve kun tørr. Én målrettet F10-prøve mulig |
+| E6-A19 | farm | P1 | BLOCKED | Mål våte flater i egen profil | E6-A18 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/weather | To materialer før og etter, ett bilde | To flater 0 til 1, men StreaksGPU ugyldig. Behold avslag i post/new-weather1.out |
+| E6-Q85 | review | P0 | VERIFIED | D335 første pakkegrupper | E6-Q54 | READ | Gjennomgå hovedprøver, by, rom, Hive og felt | Full4, røyk, by, skole, rom, Hive og felt. Ytelsesavvik videreføres |
+| E6-Q86 | farm | P1 | VERIFIED | Kjede for 626 og 628 | E6-Q82 | READ | E6-A17, fryste kilder og privat prøve | Sikre SHA for begge kildefiler og egen originalbinding. Se safe.py |
+| E6-Q87 | plan | P1 | VERIFIED | Gjenstående migreringskrav | E6-Q54 | READ | Godkjent plan mot nåværende kode og prøver | D335 er delmål. Åpne 3.3, vanlige hendelser og nytt sluttbygg |
+| E6-Q88 | plan | P1 | VERIFIED | Sammenlign 08b før migrering | E6-Q54 | READ | D332, D333 og D335. Se etter loggført endring | Uavklart lysning i D332. Mørkt før migrering |
+| E6-Q89 | review | P0 | VERIFIED | Visuell sammenligning | E6-Q54 | READ | Alle 15 mot D333 og D334, seks mot D332 | Sju kjøringer uten ny synlig regresjon |
+| E6-Q90 | review | P0 | VERIFIED | Lokal levering | E6-Q65 | READ | Night Shift og pakkebevis | Ni ruter, 32 par, fem kartlag og 71 lydfiler |
+| E6-Q91 | review | P0 | VERIFIED | Kombinerte prøveflagg | E6-Q65 | READ | Avgrens utviklerprøver | Fant ugyldig kanal 64, avgrens grid |
+| E6-Q92 | farm | P0 | VERIFIED | Beskytt kartforsøk | E6-Q86 | READ | Kontroller 626 og 628 | Rettet fem manglende i opptelling, 13 avvisninger |
+| E6-Q93 | farm | P0 | VERIFIED | County-kompatibilitet | E6-Q92 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saroprops/countylive | Hele grupper og eldre kart | 4 kartversjoner, 9 roller, 7 flyttinger og 90 negative. Avvent 628 før seal.py |
+| E6-Q94 | review | P0 | VERIFIED | SARO og rettede prøver | E6-Q91 | READ | Kanaler, flagg, reservevalg | Godkjent for isolert editorprøve med rettede kanaler og prøveflagg |
+| E6-Q95 | plan | P1 | VERIFIED | Rom 6 tilstand | E6-Q91 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/room6/validate | Før, inne og retur | 28 avvisninger i rom 6-kontroll. Motorprøve gjenstår |
+| E6-A20 | Codex | P0 | VERIFIED | SARO og isolerte prøver | E6-Q94,E6-L1 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/post/build1 | Syntaks, bygg, selvtest, 621, 626, 628 og ruter | Bygg 1 og 2 med senere rettelser i A29 og A41. Kart videre prøvd i A44, kjent svikt i A48 |
+| E6-A21 | farm | P0 | VERIFIED | SARO 628 og Lived | E6-Q93 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/saro6 | Ni bindinger og restliste | Kartlegging og separat ni-dels prøve. Syntaks og 269 avvisninger |
+| E6-D20 | plan | P0 | VERIFIED | Player Experience Matrix | E6-Q95 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/matrix | Fem profiler, 30 døgn, skill kilde og test | 28 mekanikker og to kontrollrader, 150 prøvemål. Ingen vanlig måned verifisert |
+| E6-C10 | review | P0 | VERIFIED | Ytelse D335 | E6-Q94 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/perf6 | Målte avvik og reproduserbar prøve | 31 logger D335, 28 vinduer, sju avvisninger og separat måleutkast |
+| E6-B10 | Codex | P1 | VERIFIED | Ressursbruk i ti områder | E6-L1 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/assets6/catalog.py, ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/assets6/catalog.json | Lokal oversikt og datagrunnlag til B11 | 5 798 rader, 5 301 Cosmos-oppføringer funnet i arkiv og 272 Fab-pakker kontrollert |
+| E6-B11 | review | P1 | VERIFIED | Prioriter 20 gjenbrukstiltak | E6-C10 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/assets6/picks | Katalog, reell fil og risiko | 20 prioriterte forslag i 11 områder, fem avvisninger |
+| E6-A22 | farm | P1 | VERIFIED | LivedSaroShell | E6-A21 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6 | Kilde, takbytte, lys og kollisjon | Utkast med åtte materialspor, 2 598 trekanter og 95 avvisninger, ikke motorkjørt |
+| E6-A23 | farm | P1 | VERIFIED | Kontrollert tillegg for bygningskroppen | E6-A22 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/level | Fra 628, kun isolert utkast | Q104 godkjent for isolert forsøk etter 628, ingen endring i produksjonskartet |
+| E6-Q96 | plan | P0 | VERIFIED | Verifiser prøveflagg | E6-Q93 | READ | Sjekk dekning | For få kanaler, fornyet i Q99 |
+| E6-Q97 | review | P0 | VERIFIED | Materialavvik i 628 | E6-Q96 | READ | Sammenhold MID og MIC | Sjekk nullverdier på udeklarerte i ny motorprøve |
+| E6-Q98 | plan | P0 | VERIFIED | Ny fargeprøve | E6-Q97 | READ | Behold toleranse og bekreft erklærte parametre | Godkjent, Python skjuler kanaler |
+| E6-Q99 | plan | P0 | VERIFIED | Korrekt respons og synlighet | E6-Q98 | READ | 64 kanaler, 4 og 9 synlige | Godkjent for ny prøve |
+| E6-Q100 | review | P1 | VERIFIED | Spillerkontroll | E6-D20 | READ | Gjennomgå bevis | 30 mekanismer, 150 planlagte observasjoner, skilt simulering fra vanlig spill |
+| E6-Q101 | Codex | P0 | VERIFIED | Kjør native responskontroll og bilprøve | E6-Q99 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/post/build2 | Bygg, MIC, ni deler og usynlige kanaler | 11 373 selvtester, 64 kollisjonskanaler, ni modeller, faktisk hjulmåling. Bildet avvist i C7. Kilder videre til A29 |
+| E6-A24 | Codex | P0 | INTEGRATED | SARO 628 | E6-Q99 | unreal/Signal47/Content/Signal47/Maps/SARO_Observatory.umap, unreal/Signal47/Content/Signal47/Baked/SARO_Observatory/EntryDetail, unreal/Signal47/Tools/world_overhaul/assemble_county.py | Test og gjenåpning | abd39a4ba, 3 274 og 82 i Main. Eldre kart og verktøy sikret, alle tre LFS-objekter kontrollert |
+| E6-Q102 | review | P0 | VERIFIED | Retur i eldre kart | E6-A20 | READ | To lovlige tilstander for avvikling | 57 avvisninger |
+| E6-Q103 | review | P0 | VERIFIED | Alle ni modeller | E6-Q102 | READ | Identitet, kanaler og retur | Ni og ni, 67 avvisninger |
+| E6-Q104 | review | P1 | VERIFIED | Privat 629 | E6-A22 | READ | Avgrens til 628 som grunnlag | Kun godkjent for prøve |
+| E6-Q105 | farm | P0 | VERIFIED | Overføring til Main | E6-Q103 | READ | Tørrprøve og retursikring | Krav oppfylt, plan og to MI-er kontrollert |
+| E6-Q106 | review | P1 | VERIFIED | Rom 6 kontroll av MID | E6-Q95 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/room6/validate2 | Tre faser og negativ kontroll | 3/3, 45 gulvstråler og 40 avvisninger. Blå horisont |
+| E6-Q107 | review | P1 | VERIFIED | Utsyn ved rom 6 | E6-Q106 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/room6/sight | D335, ankomst og siktlinjer | Samme utsyn i D335 og utviklingskopien. Avstand 8,7 km. Klargjort optisk kontroll med tre retninger |
+| E6-B12 | plan | P1 | VERIFIED | Feed and Seed | E6-L1 | READ | Sjekk betinget gjenbruk | Tre deler krever prøve før overføring |
+| E6-B13 | plan | P1 | VERIFIED | Web-retur | E6-B12 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/caliche6 | Reconcile, av og på to ganger | Teknisk eierskap rettet etter pack1. pack2 og pack3 har to runder av, på og retur. Utsyn ikke vurdert her |
+| E6-B14 | plan | P1 | VERIFIED | Presise kildekoblinger | E6-B10 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/assets6/v2 | Skill råfil, arkiv og familie | 5 798 rader i v2. Sju korrigerte kilder og 13 avvisninger |
+| E6-A25 | farm | P0 | VERIFIED | Bygningskropp ved to Web-runder | E6-A23 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/play | Åtte spor, lys og kanal 2 | Fire syntetiske positive, 135 avvisninger. Privat kjøring etter 629 |
+| E6-Q108 | review | P0 | VERIFIED | Uavhengig kontroll av B13 og A25 | E6-B12 | READ | Sperrer og delt funksjon | Felles diff nødvendig |
+| E6-Q109 | review | P0 | VERIFIED | Samordnet Web-prøve | E6-Q108 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/combined/web.patch | Avvis andre kombinasjoner | 256 kombinasjoner, reversert prøve |
+| E6-Q110 | farm | P0 | VERIFIED | Kontroller felles diff | E6-Q109 | READ | Behold B13 og A25 isolert | Godkjent til prøve fra 628 |
+| E6-Q111 | review | P0 | VERIFIED | Målte hjulavvik | E6-Q101 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/departure/extremes | Lokalisering og årsak | 5 108 målinger. 165 over 1 cm, alle ved SARO med autopilot |
+| E6-Q112 | review | P0 | VERIFIED | Gjennomgå rom og avreise | E6-Q107 | READ | Streng avvisning, ingen spillendring | Godkjent til prøve |
+| E6-C11 | review | P1 | VERIFIED | Samme kjørebane med ordinær fjæring | E6-Q111 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/departure/handling | Ekte beregning og lik kontroll | Syntaks og åtte avvisninger. Krever samsvar med faktisk autopilot i ny rute |
+| E6-C12 | Codex | P0 | VERIFIED | Skolegård og gangveier | E6-C10 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/grid/bench1, ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/grid/stale/retry1, ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/grid/run628.sh, ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/grid/stale/run628.sh | Samme 129 veier og to utgaver, foreldet svar | 14/14 og seks bilder i hver. Revisjon 1 forkastet og 2 brukt. Q119 bekreftet HITCH-kopi |
+| E6-B15 | plan | P1 | VERIFIED | Avgrensning av fasade | E6-Q107 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/room6/facade | Gangåpning og sikt | Direkte overføring avvist, 54,3 cm gap |
+| E6-B16 | plan | P1 | VERIFIED | Tilpassing av svalgang | E6-B15 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/room6/fit2 | Ni stråler og uendret gangareal | Målt grunnlag, ingen integrasjon. 9/9 nær, 0/30 på avstand. 3 mm gir inntrenging |
+| E6-A26 | farm | P0 | VERIFIED | Inngangsskilt | E6-A24 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/monument | Undersøkelse, materialer og lys | Statisk mistanke om avvik 8,94 m, 16 avvisninger |
+| E6-A27 | farm | P0 | VERIFIED | Undersøkelse i Main | E6-A26 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/monument/trial | Ekte ExamineAt fra begge sider og gammel plass | Q113 og syntaks for begge mål. 38 avvisninger. Gjenstår to reelle teksttreff og stille gammel posisjon |
+| E6-Q113 | plan | P0 | VERIFIED | Uavhengig kontroll av skilt og to biler | E6-A27,E6-C11 | READ | Ikke påvirke gameplay, avsløre feil plass | Godkjent til prøve |
+| E6-B17 | farm | P1 | VERIFIED | Røtter og veiskulder | E6-B4 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/ground/shoulder | Skille terreng og pivot | 13 pivoter, 26 avvisninger. Avvik mot veiprofil under 0,001 cm, synlig underlag gjenstår |
+| E6-C13 | review | P0 | BLOCKED | Støtte for asynkron rutekontroll | E6-C10 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/grid/production | A/B, eldre svar, samme rutegrunnlag | Q114 krever dørsignatur og avvisning etter senere endring. Ikke bruk diner.patch direkte |
+| E6-Q114 | farm | P0 | VERIFIED | Kritisk kontroll av arbeidskø for gangveier | E6-C10 | READ | Spilleier, revisjoner, avslutning og tester | CHANGES_REQUIRED ved bytte av dør og etter tidligere godkjent revisjon |
+| E6-D21 | plan | P1 | VERIFIED | Bekreft utbetaling etter Fortsett | E6-D13 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/payout | Reelt krav, ny åpning og avslag på gjentakelse | Payout1 i editor ga 13 dollar én gang, også etter gjenåpning. Ny pakke gjenstår |
+| E6-C14 | review | P0 | VERIFIED | Foreldet dørtilstand | E6-Q114 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/grid/revision | Samme soner ved lesing og signatur, ugyldiggjør tidligere svar | Revisjonsprøven i jobs629/door1 forkastet utdatert svar og registrerte etterfølgende endring |
+| E6-Q115 | farm | P0 | VERIFIED | Dør og revisjon | E6-Q114 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/grid/door | Avvis endret dør under og etter kontroll | A50, jobs629/door1, 129 av 129 og revisjoner 1, 2, 3 |
+| E6-Q116 | plan | P1 | VERIFIED | Korrigert forklaring på blokkert lys | E6-C10 | READ | Ingen endring i vilkår | Godkjent for prøve, syntaks set19 |
+| E6-Q117 | farm | P1 | VERIFIED | Uavhengig kontroll av positivt fotokrav | E6-D13 | READ | Aktiv OPS og avslag på gjentakelse | APPROVED til isolert måling med fem gjenåpninger. Dekod før eventuell visuell godkjenning |
+| E6-D22 | plan | P1 | VERIFIED | Prøvebevis etter D335 | E6-D20 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/matrix/live | Separat fra vanlig spill og installasjon | matrix/live/combined.html, fem styrte løp og seks bildeark, sju avvisninger |
+| E6-Q118 | plan | P0 | VERIFIED | Revidert rutenett og prøvesignatur | E6-Q114 | READ | Vurder revisjon og drift før ny prøve | APPROVED til editorprøve. Polling hver 15. ramme, reell dør og spillavslutning gjenstår |
+| E6-A28 | review | P1 | VERIFIED | Flytt kun bekreftet feil undersøkelsesboks | E6-A27 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/monument/placement | Ingen flytting før faktisk bevis | sign1 på gammel plass, deretter sign2 og sign3 med treff på begge sider og bom på gammel plass. Faste stråler |
+| E6-Q119 | plan | P0 | VERIFIED | Avkortet HITCH-linje | E6-C12 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/grid/echo | Alle direkte linjer kreves | Ni samsvar, 28 avvisninger og identisk bevis, 14/14 |
+| E6-D23 | farm | P0 | BLOCKED | Hendelsesrom ved kirken og motellet | E6-D20 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/nightbudget/diagnose | Faktisk frø og hensyn til tvungen klokke | Q123 oppdaget endret eldre test og loggekko. Bevar utkast og avslag, erstattes i D24 |
+| E6-A29 | Codex | P0 | VERIFIED | Samordnet bygg for neste editorprøver | E6-Q113,E6-Q118,E6-Q117,E6-Q116,E6-Q112,E6-Q110 | unreal/Signal47/Source/Signal47/Private/S47AlienPath.cpp, unreal/Signal47/Source/Signal47/Private/S47AlienPathWorld.cpp, unreal/Signal47/Source/Signal47/Private/S47AnchorShotsTest.cpp, unreal/Signal47/Source/Signal47/Private/S47AtmosViews.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformDirector.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformInWorldTest.cpp, unreal/Signal47/Source/Signal47/Private/S47FreeformTest.cpp, unreal/Signal47/Source/Signal47/Private/S47GameMode.cpp, unreal/Signal47/Source/Signal47/Private/S47Lived.cpp, unreal/Signal47/Source/Signal47/Private/S47MotelV2RouteTest.cpp, unreal/Signal47/Source/Signal47/Private/S47OptionalMeshPart.cpp, unreal/Signal47/Source/Signal47/Private/S47OptionalMeshPart.h, unreal/Signal47/Source/Signal47/Private/S47Props.cpp, unreal/Signal47/Source/Signal47/Private/S47RecordsRoom.cpp, unreal/Signal47/Source/Signal47/Private/S47SaroArrival.cpp, unreal/Signal47/Source/Signal47/Private/S47SaroHeroDress.cpp, unreal/Signal47/Source/Signal47/Private/S47StationWorldRoute.cpp, unreal/Signal47/Source/Signal47/Private/S47WorldLayer.cpp, unreal/Signal47/Source/Signal47/Private/S47WorldLayer.h, unreal/Signal47/Source/Signal47/Private/SS47Widgets.h, unreal/Signal47/Source/Signal47/Private/Signal47.cpp, unreal/Signal47/Source/Signal47/Public/S47AlienPath.h, unreal/Signal47/Source/Signal47/Public/S47AlienPathWorld.h, unreal/Signal47/Source/Signal47/Public/S47Drive.h, unreal/Signal47/Source/Signal47/Public/S47FreeformInWorldTest.h, unreal/Signal47/Source/Signal47/Public/S47SaroHero.h, unreal/Signal47/Source/Signal47/Public/S47Truck.h | Behold eldre nøkler, rom, skilt, Web, revisjon og stasjon | Bygg og selvtest godkjent. Bevar sign1 og pack1 som feilede førprøver. Retting kontrollert i A35 og A41 |
+| E6-Q120 | plan | P0 | VERIFIED | Skiltets bruksboks | E6-A27 | READ | Respekter selvstendig flyttet boks | Kun ved bekreftet feil. Clang set22 besto fire av fire |
+| E6-C15 | review | P1 | VERIFIED | Byggetid for A29 | E6-C12 | READ | Avstem alle enheter | Beregnet 511 kompileringer og lenking. To headere berører 476. Unngå endring under prøve |
+| E6-A30 | plan | P0 | VERIFIED | Fylkesvern ved 629 | E6-A27 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/production | Avvis manglende binding eller endret identitet | Q121 og forseglet privat Main ga 3275 aktører og alle 3274 tidligere uendret |
+| E6-Q121 | farm | P0 | VERIFIED | Uavhengig vurdering av fylkesvern | E6-A27 | READ | Vurder 628 og 629 og duplikater | APPROVED privat, krever ordinær County, Web og ruter |
+| E6-G1 | review | P0 | VERIFIED | Audio Director, hørbarhet i ordinært spill | E6-D20 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/coverage | Spor kilder og test mot falske funn | Statisk dekning med 88 rader, 613 direkte treff, 30 avvik og 11 avvisninger. Ingen lytting |
+| E6-G2 | plan | P1 | VERIFIED | Lokale lydbehov og engelske søk | E6-D20 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/search | 100 behov avstemt mot lokal katalog | 100 søk, 39 mulige gjenbruk, 52 beslektede, ni uavklarte, sju avvisninger. Ingen kjøp |
+| E6-G3 | Codex | P0 | VERIFIED | Lydregi, lisens og register | E6-D20 | Docs/Design/World/AudioDirector/LYDREGI.md, Tools/audio | Lesekontroll av originaler og syntetisk test | Isolert verktøy og design. Sju syntetiske prøver, 2646 lydfiler og 1705 dedikerte Unreal-pakker. 88 av 88 rader lik matrisen. Ingen import |
+| E6-G4 | farm | P0 | REVIEW | Tre manglende rålydnøkler | E6-G1 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/bind | Ikke overstyr eksakt treff | Q124 godkjent til isolert prøve. Krev reelle nivåer, stopp og Fortsett |
+| E6-G5 | Codex | P0 | REVIEW | Motelldør og besøk ved porten | E6-G1 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/place | Riktig enhet, sted og avreise | safe.patch korrigerer Q122, Clang set24 |
+| E6-Q122 | farm | P0 | VERIFIED | G5 kontroll av plassering | E6-G1 | READ | Avvis skjult eller uplassert kjøretøy | Første avvist. APPROVED på 65e078cae8be. 29 avvisninger |
+| E6-Q123 | plan | P0 | VERIFIED | Vurdering av midnattsprøve | E6-D20 | READ | Bevar gammel test og reell klokke | CHANGES_REQUIRED. Ikke godta ekko som bevis |
+| E6-D24 | plan | P0 | VERIFIED | Rett D23 etter kontroll | E6-Q123 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/nightbudget/revision | Urørt originaltest og diskbevis | T1, T2 og T5 i styrt delprøve på 628 med frø 485430. Bevar tre avslag med 470047. Ikke ordinær oppdagbarhet |
+| E6-Q124 | review | P0 | VERIFIED | Kontroller register og manglende lyd | E6-G1 | READ | Korrekte formater og livssyklus | G4 til prøve, register først avvist og kontrollert på nytt i Q126 |
+| E6-A31 | plan | P0 | VERIFIED | Prøveruter ved 629 | E6-A25 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/routes | Adskilte jobber med køvern | Fem kommandosett og ti negative. Motor kjøres av Codex |
+| E6-A32 | farm | P0 | VERIFIED | Passér besøksdør begge veier | E6-A31 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/walk | Spillerens faktiske kryssing av dørplanet | Avslag fresh1, deretter 24 av 24 i fresh2 og to ordinære kartprøver i A44 |
+| E6-A33 | Codex | P0 | VERIFIED | Gjenåpne Main og prøv privat 629 | E6-Q121,E6-A31 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/sealed | Alle tidligere rader og ny GUID | Privat 629 godkjent. Identiteter, Web-retur, takvalg, toveistur og seks originaler. Første gangforsøk avvist |
+| E6-Q125 | review | P0 | VERIFIED | Walk og gammel modul | E6-A31 | READ | Bind riktig modul før og etter kø | CHANGES_REQUIRED for verktøy. Kode til prøve |
+| E6-Q126 | review | P0 | VERIFIED | D24 og G3 | E6-Q124 | READ | Frø, Fortsett, privat register | APPROVED isolert med 628. Kontroller alle 88 registerrader |
+| E6-Q127 | review | P0 | VERIFIED | Åpne planpunkter og HEAD | E6-Q121 | READ | Sperrer før integrasjon | Vent med commit. Krev sign og pack på nytt |
+| E6-Q128 | plan | P0 | VERIFIED | Web-eierskap | E6-Q127 | READ | Skjul og kollisjon i andre Web | APPROVED for nåværende 27 Web-deler |
+| E6-Q129 | review | P0 | VERIFIED | Samlet prøve og nytt modulbevis | E6-Q125 | READ | Åtte korrekte kildehash og 629 | APPROVED til isolert prøve med owner |
+| E6-A34 | farm | P0 | VERIFIED | Modulbevis etter A32 | E6-Q125 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/module | Koble ny modul til eldre kartbevis | 47 negative kontroller. Krever fersk motorprøve |
+| E6-A35 | Codex | P0 | VERIFIED | Rett skilt og eier, prøv dør og natt | E6-Q129,E6-Q128,E6-Q126 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/post/draft4, unreal/Signal47/Source/Signal47/Private/S47Fab1123B.cpp, unreal/Signal47/Source/Signal47/Private/S47Freeform.cpp, unreal/Signal47/Source/Signal47/Private/S47GarageStartTest.cpp, unreal/Signal47/Source/Signal47/Private/S47Web.cpp, unreal/Signal47/Source/Signal47/Public/S47SaroArrival.h | Nytt bygg etter frigitt A29, sign2 og pack2 | sign2 og pack2 besto. fresh1-walk feilet ved lukket blad på x -6,270, rettet og prøvd i A41. D24 tre delprøver på 628 besto |
+| E6-C16 | farm | P1 | VERIFIED | Slate-varsel ved avslutning | E6-C12 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/perf6/exit6 | Kontroller begge Linux-pakker | Én tekstur D334 og D335, to i editor. Ingen måling av vekst under spill |
+| E6-G6 | plan | P1 | VERIFIED | Dynamisk musikk og miks | E6-G1 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/music | Sammenhold med aktive lag | 61 mikser og 27 lag i ni grupper. 11 avvisninger |
+| E6-G7 | Codex | P1 | VERIFIED | FAR på Vorbis i verktøy | E6-G6 | unreal/Signal47/Tools/sideband/measure_far.py, unreal/Signal47/Tools/sideband/test_measure_far.py | Syntetisk verifisering uten spillfiler | Syntetisk Vorbis og PCM, vern fra før måling. Ingen produksjonslyd behandlet |
+| E6-G8 | review | P1 | VERIFIED | Samlet lydvisning | E6-G1,E6-G2 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/view | Kun private metadata, 88 hendelser | Privat lydvisning, 88 hendelser, 100 behov og 4351 filer. Chrome ved 390 og 1280 px |
+| E6-Q130 | farm | P0 | VERIFIED | Lydmåler og filvern | E6-G1 | READ | Avvis overskridelse og samtidige endringer | APPROVED. Korrigerte siste lydprøve og utvidet FAR-vernet, sju syntetiske tester og egen FAR-prøve |
+| E6-A36 | farm | P0 | VERIFIED | Forbered kontrollert SARO 629-integrasjon | E6-A33,E6-A35 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/promote | Kun utkast og negative tester | Lesende grunnkontroll og 27 avvisninger besto. Selve overføringen krever fresh1 og bildebevis |
+| E6-Q131 | plan | P0 | VERIFIED | Uavhengig gjennomgang av resterende migrering | E6-A33 | READ | Kontroller mot vedtak og opprinnelig plan | CHANGES_REQUIRED. Skilt til ny prøve, LivedSaroExterior fortsatt i kode, større skoleflytting avvist ved over 1 cm |
+| E6-G9 | review | P1 | VERIFIED | Hendelser i spillermatrise koblet mot lyd | E6-G8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/join | Testbare koblinger og eksplisitte hull | 84 hendelser knyttet til 18 av 30 mekanikker, fire utenfor Freeform. Sju negative prøver |
+| E6-A37 | plan | P0 | VERIFIED | LivedSaroExterior isolert kildeforslag | E6-Q131 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell7/code | To eierløp og bevart retur | Kun utkast 59dcb8f18721. Clang for spill og editor, 32 negative prøver. Må verifiseres i motor |
+| E6-A38 | Codex | P0 | VERIFIED | Forbered en avgrenset prøve av ytterkledningen | E6-Q131,E6-A36 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell7/level, ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell7/contract.py | Ni standardspor og gamle identiteter | Forberedelse godkjent av Q134 med 3 positive og 80 negative. Kartprøve etter køvern A52 og A51. Ingen geometriendring ennå |
+| E6-Q132 | review | P0 | VERIFIED | Forbered Main for mulig kart med 630 aktører | E6-A38 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell7/county | 629 eldre identiteter og krav om nytt GUID-bevis | County-kontroll for privat prøve. 20 avvisninger. Et eventuelt endelig kart må støtte senere manuell redigering |
+| E6-Q133 | farm | P0 | VERIFIED | Uavhengig kontroll av ytterkledning | E6-A37 | READ | Eier, lys og maskering | APPROVED for isolert prøve |
+| E6-Q134 | farm | P0 | VERIFIED | Uavhengig kontroll av 629 til 630 | E6-A38 | READ | Aktør- og materialidentitet | APPROVED for isolert prøve etter 629. 3 positive og 80 negative |
+| E6-A39 | plan | P0 | VERIFIED | Måling av tak og ytterkledning | E6-A37 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell7/play | Begge takvalg, uten Lived og gamle kart | Clang set30 og 413 negative kontroller av prøvegrunnlag. Rendering gjenstår |
+| E6-G10 | review | P1 | VERIFIED | Dekning i motorens lydsystemer | E6-G9 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/engine | Skill statiske treff fra avspilling | Metadata og fire negative prøver. 102 Unreal-pakker i cook-grunnlag. Mulig Master-avvik på kassettstøy, må måles |
+| E6-G11 | farm | P1 | VERIFIED | Kontroller 100 lydbehov mot Lydkart | E6-G8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/eligible | Sjekk sperret bank og erstatning | 24 avvisninger, 12 sperrede originaler, to alternative nøkler. Privat visning oppdatert og testet |
+| E6-Q135 | review | P0 | VERIFIED | Dørblad og rutenett | E6-A35 | READ | Kontroller stengt blad og NPC | CHANGES_REQUIRED på closed.patch. Må klassifiseres som dør |
+| E6-Q136 | review | P0 | VERIFIED | Ny dør-ID og kameramåling | E6-Q135 | READ | Dørfilter og synlighet | APPROVED for door.patch og probe.patch |
+| E6-A40 | plan | P0 | VERIFIED | Lås ny prøve på 629 | E6-Q136 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/recheck | Kun endring i S47Web.cpp | 89 avvisninger, ny kontroll bruker pin 55bd7aec |
+| E6-Q137 | farm | P0 | VERIFIED | Knytt lesende plan til fresh2 | E6-A40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/promote2 | Ingen svekkede krav | Kontrollgrunnlag for fresh2, 41 avvisninger. Faktisk gjennomgang krever nye resultater og seks originalbilder |
+| E6-A41 | Codex | P0 | VERIFIED | Rett kollisjon i besøksinngang under A35 | E6-Q136,E6-A40 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/threshold | Stopp foran lukket blad, faktisk passering begge veier og garasje | Privat 629 fresh2, 24/24, seks bilder gjennomgått. Stopp −6,580, inn og ut, trapp og Jeep. sign3 og pack3 passerte avgrenset |
+| E6-D25 | review | P0 | BLOCKED | Regn over besøksinngangen | E6-A35 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/weather/diagnose | Begge overflater og synlig nedbør | Våt 1 og tørr 0, men StreaksGPU INVALID. Prøveutkast set33, tjue negative kontroller |
+| E6-A42 | plan | P0 | VERIFIED | Forbered lesende kontroll av faktisk 629 | E6-Q137 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/livecheck | Kun egne kart og ekte Main etter bytte | Kjøreskript og 36 negative prøver besto. Ingen motorkjøring før bytte |
+| E6-A43 | farm | P0 | REVIEW | Fortsett ved terskel i eldre posisjon | E6-Q136 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/restore | Reell gjenoppretting av fremstilt gammel posisjon og ny lukking | Avgrenset testutkast, Clang set34. Eldre posisjon i nåværende format. Krev instruks ved lukkenekt |
+| E6-Q138 | review | P0 | VERIFIED | Lesende kontroll av 629-bytte | E6-Q137 | READ | Sikre originalfiler og bevis | CHANGES_REQUIRED ved avvik i kartpar. change.py forkastet |
+| E6-Q139 | review | P0 | VERIFIED | Korrigert bytte med reservert prosjekt | E6-Q138 | READ | Kun ny verifikator over ukjent kart | APPROVED for exchange.py 9c42b6d0. 15 syntetiske tilfeller |
+| E6-Q140 | review | P0 | VERIFIED | Uavhengig vurdering A43 | E6-A43 | READ | Faktisk gjenlesing | APPROVED for isolert prøve. Skill mellom spiller og annen blokkering |
+| E6-Q141 | farm | P0 | VERIFIED | Uavhengig kontroll av forsøk ved regn | E6-Q131 | READ | Ingen omgåelse av SKIP | CHANGES_REQUIRED. Flagg deles med StationWorld, unngå blokkert spilltråd |
+| E6-D26 | farm | P0 | VERIFIED | Isoler nytt regnspor | E6-Q141 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/rain2 | Kun eksplisitt prøve, ingen blokkering | Regndiagnostikk uten venting, eget flagg. Clang set35 og Q142 passerte. Ingen motorprøve |
+| E6-G12 | review | P1 | VERIFIED | Spor dekningshull ved faktisk gjenopptakelse | E6-G11 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/resume | Kode og metadata, ingen lydfiler | Sju hendelser, tre D335-par med logg og lagring, fem avvisninger. Lyd etter lasting fortsatt uprøvd |
+| E6-A45 | plan | P0 | VERIFIED | Forbered ny StationWorld, stige og OPS på produksjonsstier | E6-A42 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/liveroutes | Ingen ombinding av kart | Stige 24/24 og OPS 13/13 samt 14 vurderte bilder på produksjonsstier. 186,6 s inkl. kø. StationWorld inngår i A47 |
+| E6-A44 | Codex | P0 | VERIFIED | Integrer 629 etter bildebevis | E6-Q139,E6-Q137 | unreal/Signal47/Content/Signal47/Maps/SARO_Observatory.umap, unreal/Signal47/Tools/world_overhaul/assemble_county.py | Bevar begge filer, kontroller på produksjonsstier | INTEGRERT i arbeidskopien, SARO-kart d49c7363 med 629, Main 3275 og 82 ankere. To Web-returer, 2 × 24 gangkontroller, tolv bilder, 328,2 s |
+| E6-A46 | farm | P0 | VERIFIED | Lås avgrensede ytelsesprøver til 629 | E6-A41 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/jobs629 | Kontroll mot femte modul, ingen tidligere kjøring gjenbrukt | Utkast v2 med ekstern køvakt og lokalt låsebevis. Kun syntetiske resultater. Egen editorprøve gjenstår |
+| E6-Q142 | plan | P0 | VERIFIED | Sjekk D26 og lock etter bytte | E6-Q141 | READ | Ingen venting og riktige målepunkter | APPROVED for eget regnflagg og for kontroll av 628 i exchange sammen med faktisk 629 |
+| E6-G13 | review | P1 | VERIFIED | Koble Fortsett til spilleroversikten | E6-G12 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/link12 | Behold opprinnelig visning og funksjoner | Spilleroversikt med sju Fortsett-prøver i audioG/link12. 1280 og 390 px, ingen lydgodkjenning |
+| E6-A47 | plan | P0 | VERIFIED | Samkjør StationWorld og Jeep-måling | E6-A45 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/combined | Krev begge kontrollsett og alle bilder | 629 og modul 3477608f688d. 17/17, 2880,61 m, fire overganger, Fortsett, dekalretur, hjul og ni bilder. 387,7 s. Målte nav, ikke synlig dekkant |
+| E6-Q143 | review | P0 | VERIFIED | Kontroller jobs629 | E6-A41 | READ | Sjekk fravær av svekkede krav | CHANGES_REQUIRED. Frist i q.py kan slippe gjennom uten lås. Krev lokal frist og prosesskontroll før exec |
+| E6-G14 | Codex | P1 | VERIFIED | Mål romskifte fra A44 uten ekstra motorjobb | E6-A44 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/threshold | Kryssingssjekk begge veier med og uten Lived | A44, ute 1, inne 0 ved åpen dør, ute 1 for begge valg. Tolv avvisninger. Målverdi for miljø, ikke sluttmiks |
+| E6-Q144 | review | P0 | VERIFIED | Kontroller korrigert lokal kølås | E6-Q143 | READ | Avvis utløpt jobb | APPROVED afterq.py ff9b7aa5. Begge klokker, aktiv lås, brukerprosess, Blender og Unreal kontrolleres |
+| E6-A48 | Codex | P0 | BLOCKED | Kontroller rom 6 og samkjøring på 629 | E6-A44 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/post/motel629.sh, ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/post/guard629 | Syv motellbilder og ni turbilder med kontroll av avreise | StationWorld besto i A47. Motellprøven mekanisk 3/3 og 45 gulvstråler, men avvist visuelt etter sju bilder. Helt blått utsyn til venstre og foran |
+| E6-A49 | plan | P0 | VERIFIED | Prøv terskel ved Fortsett mot 629 | E6-Q140,E6-A44 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell6/continue | Klargjør kommando og bevis for ny modul i egen profil | 31 avvisninger og eksakt startkommando, krever også spillertekst i samme ramme. Ingen motor |
+| E6-D27 | farm | P0 | VERIFIED | Knyt regnprøven til 629 og kommende modul | E6-D26,E6-Q142 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/rain3 | Bare ny diagnose, bibehold strenge værkrav | Tørrprøve og 14 negative, avviser feil modul og HEAD. Krever ny diagnose |
+| E6-Q145 | review | P1 | VERIFIED | Uavhengig kontroll mot Toms lydoppdrag | E6-G3,E6-G13,E6-G14 | READ | Prioriter mangler i eksisterende leveranse | To åpne funn, dokumenterte løkker og begrunnelse av behovsfrekvens og dekning |
+| E6-G15 | review | P1 | VERIFIED | Koble 100 behov til konkrete hendelser og bruksfrekvens | E6-Q145 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/rank | Tydelig skille mellom mangel og forbedring | 59 forbedringer, tre kodeavvik i deler av lyden, 36 uavklart og to fra Night Shift. 13 avvisninger |
+| E6-G16 | Codex | P1 | VERIFIED | Registrer løkker og variasjoner på dokumentert grunnlag | E6-G3,E6-Q145 | Tools/audio | Syntetisk kontroll og tidligere register | Ni verktøyprøver. 99 med dokumentert variantgruppe og 28 med løkkeregel eller kall, uten å forutsette hørbarhet |
+| E6-G17 | farm | P1 | VERIFIED | Vis dokumentert kildemønster og behov i privat visning | E6-G8 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/view2 | 88 hendelser, 100 behov og uendrede grunnfiler | Privat lydoversikt 27ce3338 med 4351 rader, 100 prioriterte behov, søk og filtre. Testet 1280 og 390 px i Chrome uten nett, 27 negative |
+| E6-Q146 | plan | P1 | VERIFIED | Kontroller G16 og G3 | E6-G3 | READ | Metadata, avgrensning og lydvern | APPROVED. Alle 4351 rader kontrollert mot register1, importregel og dokumenterte kilder |
+| E6-A50 | Codex | P0 | VERIFIED | Rutenett ved dør og måling i førerhuset | E6-A46,E6-Q144 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/jobs629/door1, ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/jobs629/live1, ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/jobs629/sync1, ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/jobs629/cab1, ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/jobs629/cab2, ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/jobs629/cab3 | Samme modul, skole 792 og uendrede kvalitetskrav | Seks isolerte profiler på 1481 s i editor. Stans ved publisering under synkron kontroll 1146 ms mot ingen logget i vanlig modus. 3 ganger 86 utstyrskontroller, tekstur over budsjett i alle tre. 42 bilder sett |
+| E6-B18 | plan | P1 | VERIFIED | Hjul mot faktisk geometri | E6-A47 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/jeep/tread | Skill beregnet dropp fra synlig dekk | PARTIAL for kontakt. 12 eksporter, 220 orienteringer, 108/880 sikre avvik mot horisontalplan med autopilot. Ingen slike ved Pose-gjenspilling |
+| E6-B19 | review | P1 | REVIEW | Vurder ny motellsikt og mulig løsning | E6-B16 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/room6/review3 | Sammenhengende utsyn, bevar gangfeltet | Clang set36 godkjent for editor og spill. Q149 bare for avgrenset prøve |
+| E6-Q147 | plan | P0 | VERIFIED | Sjekk kandidat 629 mot oppgave og historikk | E6-A44 | READ | Bare tiltenkte kilder og nødvendige tester | APPROVED for delkontrollpunkt, 30 filer. A43, A48 og A50 forblir åpne |
+| E6-Q148 | farm | P0 | VERIFIED | Sjekk dokumentutvalget og håndover | E6-G17 | READ | Ingen private kilder eller medredigering tatt med | APPROVED for delkontrollpunkt, lyd og dokumentasjon. 34 eldre endringsblokker utelatt fra fem dokumenter |
+| E6-Q149 | plan | P1 | VERIFIED | Gjennomgå B19 mot kjente feil | E6-B16 | READ | Sjekk at forsøket skiller måling fra reell rettelse | APPROVED for isolert editordiagnostikk. Krev fem synlige referanser, opprydding, separat PARTIAL og sju bilder. Ingen konklusjon om skjøt fra komponentflagg |
+| E6-B20 | farm | P1 | VERIFIED | Kontroller målegrunnlag for rom 6 | E6-B16 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/room6/measure4 | Gjenkjenn alle fire tomme utsyn, ingen positiv konklusjon om geometri ved fravær av blått | Fire felt med 42 292 av 42 292 blå piksler. 18 negative kontroller. Ingen godkjenning av geometri |
+| E6-G18 | review | P1 | VERIFIED | Lydprøve ved romretur | E6-G17 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/motel | Finn faktisk lydtilstand mellom utendørs og adskilt rom, avgrens årsak | TV-kilde meldt ved inn og retur, utelyd fra 1 via 0 og 0,215 under tak. Ni avvisninger. Eierskap, stopp og lytting åpne |
+| E6-G19 | Codex | P1 | VERIFIED | Les natt 9 på skolen fra A50 | E6-G17 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/school | Knytt logg til matrise uten å godkjenne hørbarhet | Tre redigeringsprøver med 13 loggpunkter hver, 90 avvisninger. Matrisekobling og logg, ingen lytting. SHA 49ad4874 |
+| E6-B21 | farm | P1 | VERIFIED | Optisk og teknisk kontroll av B19 | E6-Q149,E6-B20,E6-G18 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/room6/proof4 | Avgrenset flagg med strenge bildekrav, G18 og opprydding | Isolert lesende kontroll med fem projeksjoner og romlyd. 53 avvisninger. Venter på motorbevis |
+| E6-Q150 | review | P1 | VERIFIED | Kontroller skolelyd mot matrisen | E6-G17 | READ | Undersøk tolking av hendelser og falske positive | APPROVED for logguttrekk, avdekket tre utilstrekkelig validerte argumenter i løs tolker. Tretti avvisninger per serie etter rettelse |
+| E6-A51 | Codex | P0 | REVIEW | Forbered felles editorbygg for Fortsett, regn, rom og SARO | E6-Q149,E6-Q140,E6-Q142,E6-Q133,E6-Q136 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/post/batch6 | Én modul, ingen endring under A50 | Startutkast og fem sett mot tolv stier består forberedelsen. Krever avsluttet A50, kontrollert 629 og ledig motor |
+| E6-Q151 | plan | P0 | VERIFIED | Revider bygg 6 og overgangen etter kontrollpunkt | E6-Q149 | READ | Bare to ordinære raske gateprøver, kontroller lås, målsett og reservasjon | APPROVED be0a7f17 for A51 etter kontrollert commit. Kontroller usporede filer før og etter |
+| E6-Q152 | review | P1 | VERIFIED | Sjekk kombinert motellprøve | E6-B21,E6-Q149 | READ | Ingen feilaktig godkjenning, riktig kø | APPROVED for isolert forsøk. Kontroller også module.sha mot argument og aktiv modul, lagt til i 759bb353 |
+| E6-Q153 | plan | P0 | VERIFIED | Kontroller begrenset utvalg i commit.py | E6-Q147,E6-Q148 | READ | Git-bevaring og innholdstilknytning, tørr kontroll | APPROVED for mekanismen. Bruk ny tagg og trehash etter dokumentgjennomgang, kontroller indeksen ved feil |
+| E6-D28 | review | P1 | VERIFIED | Sammenlign målebetingelser for førerhus | E6-A46 | READ | Vurder gyldige sammenligninger med eldre kjøring og annen kartversjon | D334 37,9 og D335 37,7 ved pumpa. Begge 24,6 ms GPU over 14 s inkl. hendelser. CabPerf er sekund 3–12 stillestående i editor, ingen direkte sammenligning |
+| E6-A52 | Codex | P0 | VERIFIED | Sikre køen før isolert SARO-prøve | E6-Q144,E6-Q134 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell7/level/trial.sh, ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/shell7/play/run.sh | Samme kontroll ved frigivelse som A50, ingen endring i q.py eller selve kartkontrollen | 91 filer, tørrprøve 55c1e59f og 3109f14b. Q154 krever frosset grunnlag gjennom hele serien |
+| E6-Q154 | farm | P0 | VERIFIED | Kontroller overgang fra privat 629-prøve til isolert 630 med køvern | E6-Q134,E6-Q144 | READ | Nye kontrollsummer, uendret nivåprøve og spillprofil | APPROVED for isolert prøve. Lås HEAD og modul frem til ferdige bildepar |
+| E6-G20 | Codex | P1 | VERIFIED | Gi matrisen konkrete editorbevis for skole, besøksdør og TV | E6-G19,E6-G18,E6-G14 | ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d335/audioG/link19 | Bevar syv Fortsett-prøver og kalender. Kun oppslag og lenking | Privat oppslag cdc4cbae med fem editorbevis, sju Fortsett-prøver, 88 lydtreff. Chrome uten nett og GPU på 390 og 1280 |
+| E6-A53 | plan | P1 | VERIFIED | Finn første gjenstående passive SARO-binding etter 630 | E6-A6,E6-A44 | READ | Skille fast modell fra lys, betjening og interaksjon | LivedCorridorDressing er mulig neste kandidat etter ytterkledning. Bekreft åtte materialspor og synlighet med annex.interior før eventuell flytting |
+| E6-G21 | review | P1 | VERIFIED | Sjekk om antenner kan høres i rommet på A50 | E6-G19 | READ | Skille motor, dreining, avstand og faktisk hørbarhet | cab1 og cab2 ga 8 185 m til nærmeste antenne ved prøvekommando før forflytning. Rekkevidde 150 m. Ingen lyttetest i kontrollrommet |
+| E6-Q155 | farm | P0 | VERIFIED | Sjekk dokumentgrunnlag før lokalt kontrollpunkt | E6-Q153,E6-Q148 | READ | Sammenlign ny kandidat med gjennomgått utvalg | APPROVED review3. Tidsrom fra første køstempel til siste retur 1481 s, med sluttrapport 1484 s. Presisert i loggen |
+| E6-L1 | Codex | P0 | VERIFIED | Neste Linux-kandidat | E6-Q39 | unreal/Signal47/Content | Ett ekstra forsøk, full leveransekontroll | D335 installert, D334 kontrollert, 362 filer i Saved uendret |
+
+Hovedagenten koordinerer all skriving og én tung jobb via q.py. Ingen binærfiler er til redigering nå. Kjør `python3 Tools/mergegate/status.py` fra repoet for å lese tabellen og sjekke filområder.
+
+## 12. desember 2026 kl. 12.02 CET | IN PROGRESS | Codex
+
+Hovedkopi på codex/caliche-originalbutikk. Codex 13.12.2026 kl. 10.28 CET. D334 4fac06223 installert. 84 øvrige Git-oppføringer er bevart. wt-loopb 2181c8434 integrert via 2b7058f7f, wt-lift fe4d50dc6 og wt-n1 9d71308d8 uten motoroppdrag. Se ~/scratch-bm/etappe6/quick_1212/layers/v2/release/d334. Kontroller systemctl --user list-units 's47-e6-*', DELIVERING og spillprosessen før fortsettelse. Bruk q.py. Behold D333 og sikkerhetskopiene. Vurder første avviste D334 og D331 ved neste samlede rydding. Codex har fullført skrivebordene i editor på 6ca6eb5f5. Ingen aktiv motorjobb ved kontroll. Bevis i ~/scratch-bm/etappe6/quick_1212/layers/v2/desk og ticker/stage4/desk17. Behold exchange og ~/scratch-bm/etappe6/backup/SARO-before-desk-1213.umap. Neste avgrensede kontroll er Plaza og de gjenværende SARO-avhengighetene i TODO. Bruk absolutt sti ved kall av desk/build.sh.
+
+## Nattskift & dagskift 9.–10. desember 2026 (D332 → D333)
+
+Oppstartshygiene gjennomført: maskinsperre aktiv (`systemd-inhibit --who=signal47`), `wt-ai` sikre kilder kopiert til `unreal/ArtSource/Lived/saro/` og avviklet til **4 arbeidskopier totalt** (`SIGNAL-47` + `wt-n1`, `wt-lift`, `wt-loopb`), eldre testbygg ryddet via `prune-test-builds.py` (>= 137 GB ledig på `/home`), og krasjsjekk i `~/Games/Signal47/Linux/Signal47/Saved/Crashes/` viser 0 krasjer etter 29. nov (`Chaos::FPendingSpatialDataQueue::Remove`).
+
+- **Hovedkopi (`SIGNAL-47`, `codex/caliche-originalbutikk` -> `3aa2a5cfba` -> `codex/release-d333`):** Integrasjon, syntakssjekk, `q.py`-motorvindu, `gate.py`-fletting og endelig D333-pakking/installasjon. Timessjekk kl. 11:43 CET: **141 GB** ledig på `/home`, `systemd-inhibit` aktiv (`1085204`), `Signal47=0`.
+- **Flettet & verifisert i dette skiftet (`Bolke 1–27`, alle med uavhengig kodegjennomgang + `gate.py --quick` 0 FAIL):**
+  - **Bolke 1–17 (`4f1ce5edc` -> `1b44d5e70`):** `NATT-ANKER`, `FELT-0212`, `TOM-1127-22`, `PLAN-CHECK-1/2`, `GPU-FPS`/`LAG-STARTUP`, `CALICHE-GROUND` + `GRANGE-GROUND`, `Jeep2 r16c`, `PLAY-31-32` / `SIGNAL-EXT-08` (`S47ReceiverMonitor`), `Rig2SeatY = 0.15`, `PLAY-31-19` fler-dørs `-S47AlienDoorTestDoor=all` (5/5), `SURVEY-01`, `LAMP-HEADS`, `BLOCKERS` (45/45), `TOILET-LOOK` runde 2 (`-S47SaroToiletTest` PASS), `Looks (M6)`/`SchoolWalk` 65/65/`AssessMonth` 20/20/`MotelV2` 16/16/`FarmV2` 28/28, `ShadowRank`-gating & `CalicheWorld_Art` soft-pointer streaming (`55.2 fps` i `perf-b17-town`).
+  - **Bolke 18–20 (`3acff1b1a` -> `b3f941ea0`):** `TOM-1127-22` F10-linjer for natt 3, 21, 25 + `S47SpineBeats::SelfTest`, `Week case (T)` selvstendig staging + `DevPhase3`, 3D-innendørs skyggegating, `Post` hook-shift nullstilling, `FencePale19` og deduplikert `FS47MidnightLink`.
+  - **Bolke 21–22 (`5e9c9298e` -> `812613018`):** `Week 4` stale `PowerFault`-opprydding, `ShopUpgradeDebit` i flåte/klokkesjekk, `night-all` fullføring (`NIGHTALL21_RC=0` PASS), `22A` `BigNight` SARO yard `WaitFor`, `22B` verkstedlys/gulvglans/`bay-apron-oil` (`62/62` dekaler `WORKSHOP22_RC=0`), `22C` `PLAN-CHECK-2` `S47CaseShot::Offer` (`Week case (T)` **37/37 PASS**).
+  - **Bolke 23 (`e81065fd1`):** `ThreatNavigation` kapasitetsøkning + diskgang-waypoint, `ShadowRank` maks 4 innvendige skyggelys per bygg (`cinema-room-foyer-a-night` `14 -> 5`) + `16/18 m` utelyssupprimering, og `S47FabFactory`/`S47SaroToilet` generatorflytt klar av toalettvegger + `SelfTest`.
+  - **Bolke 24 (`921e7bb757`):** `ParkedCaseAimOffset` `+0.19` (`24A`), `s47.startup.EarlyTownCheck` default `1` + `BuildPreload`-gjenbruk (`24B`, `waited 0.000 s` for `cinema`/`radio`/`feed`), `SS47TapePanel` tastatur-/håndkontrollfokus (`24C`). Live: `Cemetery (M4)` **8/8 PASS**, `School (M4)` linje `1..20/24 PASS` (`0 refused`, `300s` timeout).
+  - **Bolke 25 (`b41b6c15c3`):** G-05 Watcher siktlinjesjekk i `StepBin` + `pump-island`-klarering (`25A`, `watcher` **PASS**), `S47TownSites::ExpectedCollisionBoxes` (`25B`, `Town (M4)` **19/19 PASS**: `walker 432/432, truck 335/335`), M7 `BigNight` `WaitFor`-timere + `StepSweep` grense `109 s` (`25C`). Live: `Station 01 (SURVEY-01)` **6/6 PASS**, `Grange hall (M4)` **21/21 PASS** (`42.8 fps`, `0` VRAM-avvisninger).
+  - **Bolke 26 (`4e3244ed9f`):** `ResolveShopWasteUse` sikteprioritet `Carton` vs full søppelbøtte (`26A`, `bin-pile` **PASS**, `d330-features` **PASS**), `PLAY-31-32` `S47Decoder` skarpere `PITCH`/`TIME`/`SPACE` + tidlige refleksjoner + soft-limiter + umiddelbar `Start()` + FFT/envelope `SelfTest` (`26B`), `PT-FARM-GROUND` `MATUSAGE_InstancedStaticMeshes` guard + `M_Web_Lit_Opaque` fallback i `S47OpenLand` (`26C`).
+  - **Bolke 27 (`3aa2a5cfba`):** `s47.perf.MirrorEveryOther` default `1` + `GLastCaptureFrame`/`GbHasCaptureFrame` + `SelfTest` (`27A`), `PLAY-31-19`/`ALIEN-AI` `eastwing:lock-*` sporing/`DoorBoxArea`-sikring + `S47AlienPath` toveis `Audit`/`Line`/`Refresh` + East Wing `SelfTest` (`27B`), `CattleRig2` utvidet `SelfTest` (`27C`), og `BackStaffDoor`/`BackGoodsDoor` åpning etter Natt 6-reload (`27D`, **`order-wholesale` `RC=0` PASS**).
+- **Sløyfe 3 (`0.9.333`, installert `a983be1c5` -> `~/Games/Signal47/Linux`):** Full `gate.py` (`ff5687175`, **PASS: 5, FAIL: 0**), `gate.py --quick` (`a983be1c5`, **PASS: 2, FAIL: 0**), `freeze -> package` (**0** materialfeil, `952 s`) -> `smoke` (`66.25 s`, `0` nye `SkipPackage`), **9/9** pakkede Night Shift-ruter **PASS**, 4-modus `capture_d330.py` **PASS**, rombilder (`01,03,04,05,07`), `attest` (**PASS**), og `install` (`installed.json` **PASS**, `saved_unchanged: 342`, rollback `d332`, `installed-smoke` `66.73 s`, `132G` ledig på `/home`). `-S47NormalJourney`: fase 1–5 PASS, fase 6 avbrutt i `stage 602` av `s03_failure` (fase 7 UNVERIFIED i det løpet; `rx` 584/584 PASS).
+
+## D330–D331 · Caliche Night Shift AAA-løft & visuell finpuss 9. desember 2026 (Caliche 0.9.331 installert)
+
+Flettet sekvensielt gjennom `codex/caliche-originalbutikk` (`b13b90b37` -> `62647c2a53fc474724334d30c86035dfb61310f9`) og installert i `~/Games/Signal47/Linux`:
+- **D330 (`49d21ddeb` / `b13b90b37`, full `gate.py` PASS + 221/221 `native-import.json` PASS):** 4 nye 1986 bakromsreferanser (`Docs/Design/World/CalicheNightShift/Referanser1986/`), null-PIL PBR-ombygging av 3D-diskkrukker med innhold og u-speilvendte etiketter, `SodaCrateStack`, `WasteSack`, `PaperBag`, `PrizeWheelStand`, `CheckFuelNote`, `WallCalendar86`, gjenbrukt `DeskRadio` (`vintage_radio_transceiver_2k` + romlig 1420/1230/1090 AM via `US47Main::Radio`), UV-fosfordekaler, fysiske UV-kopimerker + falske kort-vannmerker, varige butikkoppgraderinger, oljesheen på forplass, dempet nattehimmel og Niagara-effekter.
+- **D331 (`042e0a3a6` -> `62647c2a5`, full `gate.py` PASS):** Målrettet polering etter uavhengig kritiker-Gauntlet: naturlig ryggleie for kollapset hamskifte-kropp (`S47MidnightTurn::MakeShell` med `S47MidnightDeathAnim::LiePose`/`Topple`/`FloorGap`, flyttet klar av kunde, bekreftet i `04c-corpse-from-counter.png`), mørkere/blankere kopi-ichor (`S47MidnightGore.cpp`), dempet bakromsgulvblending + bjelkefyll + rettet `AA BATTERIES`-størrelse (`S47MidnightBackrooms.cpp`), samt todelt 1986-kjøleskap, rammet korktavle, skapsømmer/håndtak, stolrygger med kromstag, kaffekopp og delelager-rammer (`S47MidnightStaffRoom.cpp`).
+- **Verifisert & ryddet:** `d331/smoke` PASS, **21/21** pakkede Night Shift-ruter PASS (`d330-features`, `backroom-hunt` `9.07 m`, `fullwalk-goods` `\$15.74`, m.fl.), `capture_d330.py` 4-modus PASS, 10 D331 romopptak + `04c` inspisert, `d331/installed.json` PASS (`saved_unchanged: 342`, rollback `d329`, `150 GB` ledig på `/home`). Avslått mellomkandidat `d330` arkivert som `d330-failed-visual-gauntlet` uten `candidate/`; `d329`, `d326` (metadata) og `d321` bevart.
+
+## D327–D329 · Nattskift-innspurt 9. desember 2026 (Caliche 0.9.329, nå rollback)
+
+Flettet sekvensielt gjennom `codex/caliche-originalbutikk` (`a20d95608c32eb72d6d9d3d543556b1d145da8ce`) og installert i `~/Games/Signal47/Linux`:
+- **D327 (`2cd5c870d`):** HeroShop diskkrukker/bruskasser/veggkalender (`prepare_backyard.py`, `import_counter_extras.py`), kjøler- og graderingstuning (`gas_look.json`), blank/våt ichor (`S47MidnightGore.cpp`), lilla UV-støv på `NS_S47_BeamDust`, og kalesjefasade-lys (`S47StationExterior.cpp`).
+- **D328 (`25b244656`, full `gate.py` PASS):** `s47.caliche.UvTells` (3 UV-spor med `E` og bonus, nærbilde-/UV-kundereaksjoner), `s47.caliche.HuntLure` (diskklokke-lokking i jakt), `s47.caliche.CountyMemos` (15 Caliche County-notater), og D301-base for `ProbeBackroomHuntForTest`.
+- **D329 (`795cf06f1` -> `56d3f3e49` -> `a20d95608`, full `gate.py` PASS):** Myk og bred `S47CalicheCanopyFascia_East`/`_South` uten skarpt midtlysfelt ved `MESA`, fikset `backroom-hunt` / `backroom-hunt-hide-on` 4-punktsrute bak vestveggen (`9.07 m` / `9.08 m`, 100 helse PASS), samt lagret `bUsedWithInstancedStaticMeshes=True` på `M_ArchiveProps_Paper`.
+- **Verifisert & ryddet:** `smoke` PASS (0 manglende bruksflagg/Default Material), 20/20 pakkede `caliche-shift-test.py`-ruter PASS (`~/scratch-bm/d329-codex/routes-batch.txt`), `capture_d329.py` PASS i 4 moduser (`32` bilder), `d329/installed.json` PASS (`saved_unchanged: 342`). Obsolete kandidater (`d320/candidate`, `d325/candidate`, `d328/candidate`) ryddet; kun `d329`, `d326` og `d321` gjenstår (`135 GB` ledig på `/home`). Arbeidskopier uendret (`wt-ai` har fortsatt ucommittet `unreal/ArtSource/Lived/saro/` urørt).
+
+## D323–D326 · Nattskift 8.–9. desember 2026 (Caliche AAA grafikk, FX, modeller og spillflyt)
+
+Samordning gjennom `codex/caliche-originalbutikk` med én Unreal/Blender-kjøring om gangen via `q.py`:
+- **D323 (`wt-n2` -> flettet i `codex/caliche-originalbutikk`, `9a8bac908` / `86eb20b8f`):** FERDIG og verifisert i pakke. Invasion-avslutningssperre (`S47InvasionStage`), Caliche AAA Lookdev (`s47.look.CalicheAAA`, `CalicheAtmos`, `s47.caliche.NpcOutline 0`), fire Niagara-effekter (`NS_S47_ShopDust`, `NS_S47_CoolerMist`, `NS_S47_DesertDrift`, `NS_S47_CarExhaust` + `NS_S47_ArcSparks`).
+- **D324 (`wt-lift` / `wt-n1` -> flettet `1ef86b11d` / `5546aebf9`):** FERDIG og verifisert i pakke (`first-sale`, `take-fx`, `rooms`, `focus`, `PowerTest` + bilder). Nano Banana 1986-referanser -> 9 PBR-modeller i Blender (`CounterExtras`/`ShellExtras`), økt strip (5 196 flater), oljesheen, `GooseTrim 0.18`, og `CircuitMatchesForTest`-retting.
+- **D325 (`wt-ai` -> flettet via full `gate.py` `72cff6df8`, pakket `d325`):** FERDIG og verifisert i pakke. Vekslebart UV-lommelyktfilter (`U`, `s47.caliche.UvFlashlight` + 3 UV-merker + kortleser-synk), `HuntTension` (3-fase `Prepare->Hunt`, sikringsboks-drønn, 8 s skudd-agitasjon), tørre Natt 2+ kommentarer, `LiveCounter`, `Muteki Taiga` retning (`YawOverride = 90.`) og `outage`-streng i `caliche-shift-test.py`.
+- **D326 (`wt-n1` `4609bd428` -> `gate-quick.py` `40c8efef0`, uassets `b89cb5c0a`, pakket `d326`):** FERDIG og verifisert i pakke (`smoke`, `outage`, `first-sale`, `focus`, `take-fx`, `one-station` i `invasion` og `nightshift`). Låst visuell fasit: fjernet `EastWindowBand`, la til `CeilingVents` og `WallJunctionBox`, fikset OpenGL/DirectX normal-retning på alle 10 CounterExtras/ShellExtras-meshes (108/108 import-sjekker PASS), justerte `gas_look.json` og la til `floor-aisle-wear`/`floor-counter-front-wear` i `gas_grime.json`.
+- **Disk & kopier:** Verifisert `d322` og `d323` slettet for plass (`d321` standard og `d325` bevart; 118 GB ledig på `/home` etter D326-pakking). Arbeidskopiene `wt-n2`, `wt-n1` og `wt-ai` er ferdige og kan ryddes ved neste samlede kjøring (`wt-ai` har ucommittet `unreal/ArtSource/Lived/saro/` urørt). `backroom-hunt-hide-on` har pre-eksisterende veipunktfeil (`D318–D320`).
+
+## D310 · Veikant og overlevering for bonusmodusene
+
+Codex brukte eksisterende arbeidskopi og én Unreal-jobb om gangen. Installert `ab3e7b124` etter før- og etterbilder fra veibanen, natt 3-prøve og selvtest. D307-payloaden er avviklet for plass og kvitteringene er bevart. D309 ligger klar for tilbakeføring. 106.8 GB var ledig etter installasjon.
+
+## D309 · Container og neonskilt i Caliche
+
+Codex brukte eksisterende arbeidskopi og én Unreal-jobb om gangen. Installert `823cf9cf1` etter fysisk containerrunde, kontrollbilder fra veikanten og selvtest. D306-payloaden er avviklet for plass og kvitteringene er bevart. D308 ligger klar for tilbakeføring. 108.0 GB var ledig etter installasjon.
+
+## D308 · Arbeidslys, kasse og varepåfyll i Caliche
+
+Codex brukte eksisterende arbeidskopi og kjørte én Unreal-jobb om gangen. Installert `982ef26b8` etter strømprøve, kassesalg, telefon, lagerplukk, påfyll og selvtest. D305-payloaden er avviklet for plass. Kvitteringer og bilder er bevart, og D307 ligger klar for tilbakeføring. 108.3 GB var ledig etter installasjon.
+
+## D305 · Caliche på tvers av SARO og Night Shift
+
+Samme arbeidskopi på `codex/caliche-originalbutikk`. Separate filansvar for Freeform-hylleplukk, Night Shift-esker, SARO-varene i nattvakta og opprydding. Koordinator eier felles bakbygg, observatør, Unreal-kø og integrasjon. Terrengansvarlig samkjører de eksisterende SARO-lagene med Night Shift-klokka. [Spillflyt](../Docs/Design/World/CalicheNightShift/Vareplukk/Spillflyt.md).
+
+D305 er installert fra `573d4a141`. D304 ligger klar for tilbakeføring. [Prøver og bilder](../Docs/Active/STATUS.md).
+
+## D304 · Utvalg og forenkling i Caliche Night Shift
+
+Codex i eksisterende kopi på `codex/caliche-originalbutikk`. Installert `62fae9727` etter kassesalg, lagerpåfyll, samspill og selvtest. D303 ligger klar for tilbakeføring.
+
+## D303 · Salgsvarer i Caliche Night Shift
+
+Codex i eksisterende arbeidskopi på `codex/caliche-originalbutikk`. Installert `06edc6160` etter pakket kasseprøve, varepåfyll og selvtest. D302 ligger klar for tilbakeføring.
+
+## D302 · Inventar i Caliche Night Shift
+
+Codex, `codex/caliche-originalbutikk`. Installert `e084dcecb`. Gangrute, plakat og varepåfyll besto i pakken. Den foreldede, genererte D298-pakken er avviklet for plass. Kvitteringer og bilder er bevart, og D301 ligger klar som lokal tilbakeføring.
+
+## D301 · Innvendig bakbygg på Caliche Motor Service
+
+Codex, `codex/caliche-originalbutikk`. Installert `f29c1a3f3`. Én eksisterende arbeidskopi og én Unreal-jobb om gangen. Pakken besto gangrunden, telling og påfyll. Verifisert D300 beholdes for tilbakeføring. [Byggegrunnlag](../Docs/Design/World/CalicheNightShift/Bakbygg/Byggenotat.md).
+
+## D300 · Fri radiovakt og plan for Caliche Motor Service
+
+Sørfløyen er parkert på `codex/caliche-plan-fri-radio`. På `codex/caliche-originalbutikk` kontrollerer vi bilder fra installert D299, peker ut baksiden av originalbygget og skiller kassabetaling fra oppslag på fylkes-PC-en. Ingen installasjon mens Tom vurderer plasseringen.
+
+## D299 · Caliche 1420 over gata
+
+Arbeid i eksisterende arbeidskopi på `codex/dead-air-localradio-1206`. Radio og meny eier sendingen, lydansvarlig eier programlyd, og butikkansvarlig eier den fysiske turen. Koordinator eier integrasjon og grafikk. Leveringsansvarlig prøver kjøp og reservespole fra tittelen med egne profiler gjennom én Unreal-kø.
+
+D299 er installert fra `c5be7e9a7`. Butikkbetjenten, de to telefonlinjene, ekte handletur og sending over butikkradioen er kontrollert i pakken. Reservespole, kaffe og hendelsen ved fryseren er prøvd fra installert spill. [Leveringsstatus og bilder](../Docs/Active/STATUS.md)
+
+## D298 – To linjer og båndarkivet
+
+Arbeidsgren `codex/dead-air-archive-1206` i eksisterende hovedarbeidskopi. Koordinator har fysisk gange, arkivhyller og integrasjon. Samtaleansvarlig har linjer, meny og sluttutfall. Lydansvarlig har stemme, relé og spoler. Leveringsansvarlig kjører editor-, pakke- og installasjonsprøvene sekvensielt med egne profiler.
+
+Levert D298 fra `f4e633fd0`. Editor, pakket redning og installert alternativ slutt bestod med separate profiler. D297 er tilgjengelig for tilbakestilling. [Resultater og bilder](../Docs/Active/STATUS.md)
+
+## DEAD AIR COUNTY 6. desember
+
+Levering fullført i samme arbeidskopi på `codex/dead-air-county-1206`. Spillogikk og studio, innringernes stemmer og platesider, samt håndkontrollprøve ble samlet i D297 og prøvd i én Unreal-kø. Den installerte Linux-pakken har begge bonusmodusene. [Status og bilder](../Docs/Active/STATUS.md)
+
+## Caliche etter kl. 12 den 6. desember
+
+Koordinator gjenbrukte arbeidskopien på `codex/caliche-yard-bin-1206`. Håndkontroll, periodemenyer og overvåkning ble ferdigstilt i én Unreal-kø. D296 ble installert kl. 13.18 fra `20ded4205` med 113,66 GB ledig og D294 bevart for tilbakerulling. Alle åtte pakkeprøvene og oppstartstesten av installert spill besto. [Status og bilder](../Docs/Active/STATUS.md)
+
+## Caliche Night Shift fram til 6. desember kl. 12.00
+
+Koordinator bruker hovedkopien på `codex/caliche-nattskift-1206` fra `9e0de5543`. Installert grunnlag er d289. Fire registrerte arbeidskopier, de tre ekstra brukes av andre oppdrag. Ved skiftstart var 126,27 GB ledig. Pakkeavviklingen fra forrige levering er kontrollert. Én Unreal-jobb om gangen gjennom nattskiftkøen.
+
+Første iterasjon gir varepåfylling rad for rad (butikkagenten), spørsmål om den åpne fylkesfila (samtaleagenten), treff, flukt og førstehjelp (trusselagenten), og utforming av butikkens veggplakater (koordinator). Målet er at en hel vakt kan spilles fra startmenyen til signert tidskort med konsekvenser neste natt. Kontroller i motoren med egne tidskort. Videre iterasjoner velges ved å sammenligne kilde og gameplayopptak med det sist prøvde bygget. Samle tung verifisering og lokal installasjon med tid til rettinger før søndag kl. 12.
+
+Kl. 23.20. Første editorprøve av oppslag og saksbundet intervju besto, også med feil person først. Tracker-treff, avbrutt førstehjelp, heling og brukt bandasje besto i egen prøve. Lokal byggkandidat d290 omfatter også merking av riktige varer, natt 2 med fysisk avis og en tospillerprøve med vert i butikken og gjest ved en fylkesterminal. Visuell gjennomgang pågår. Neste prioritet er den vanlige førstehandel med gangkollisjon, deretter nattens særhendelser og delt skift. Før kl. 11.15 settes sluttkandidaten i leveringskø med ledig disk og bekreftet grunnlag.
+
+D290 installert 06.12.2026 kl. 00.24 fra `a14a688b8d62fdceccb1816e3f68f6e8a99f3549`. Seks isolerte ruter besto i Linux-pakken. To spillprosesser delte kvittering, stans i handelen og gjentilkobling. Installert selvtest besto 10582 sjekker. Filkontrollen bekreftet 328 uendrede filer i spillerens Saved. Neste pulje samler fysisk kort og pose, utstyrsbelte, merking av varer, samarbeid i butikkerommet og skadedyr på vakt fire. Koordinator bruker samme arbeidskopi på `codex/caliche-gulv-1206`.
+
+Kl. 00.42. I d291 nådde første spiller kvittering på 33 sekunder. Kunden og varen fikk målbart omriss hver for seg. Koordinator retter overlapping mellom oppgavenotat og kasselapp. Dyreprøven stoppet med åtte dyr i buret på vei til innleveringen. Samtaleagenten og koordinator kontrollerer vandring og sikt ved kundedøra. D292-prøven starter i samme arbeidskopi etter installert d291.
+
+D291 installert 06.12.2026 kl. 02.10 fra `547afb1135a7c0645aba3716e02f04edf6150129`. Sju isolerte ruter besto i Linux-pakken. Skadedyrvakta ble prøvd både ved full fangst og ved tidsavbrudd. To separate spillprosesser delte én kvittering på 2,90 dollar etter at gulvbetjenten kom inn midt i handelen. Den installerte selvtesten besto 10582 sjekker. Alle 328 filene i spillerens Saved var uendret. Neste prøve går fra kassa via verkstedet til lageret og begge toalettene, gjennom varetelling og påfylling, og tilbake til salg. Under jakt prøves den andre lagerutgangen. Romagenten eier rom og dører, butikkagenten telling og vareflyt, prøveagenten gangprøven og koordinatoren jegerruten og flettegaten.
+
+D293 er installert 06.12.2026 kl. 05.47 fra `ce8625b1be78ef78f1f2d627fa412879f3a42084`. To betjenter prøvde begge WC-dørene under jakt. Den pakkede vakta viste lagerplukk, påfyll, vare i kundens pose og separat oppgjør for lønn og varemottak. D294 prøver butikksvinn, den høye avløseren etter strømbrudd og lyd i kundeintervjuet.
+
+D294 er installert 06.12.2026 kl. 07.40. Fottrinn, butikkdør og kundestemme er prøvd i Linux-pakken. To lokale spillprosesser prøvde kundestemme og skifte av replikk under et delt intervju. Fluktruten ble prøvd med 45 bilder i sekundet. I første pakkeforsøk med fri bildefrekvens fikk jegeren øye på betjenten igjen ved hjørnet. [Leveringsstatus](../Docs/Active/STATUS.md)
+
+Ved fristen 6. desember er D294 fra 619eb3b3f fortsatt installert. D296 på codex/caliche-yard-bin-1206 fikk fem økonomiprøver og en soloprøve av gårdsplassen i editor på 01371119a. Testrettingen 84f692c4f besto migrering fra natt 6 til 7 med lesbart startkort og null nytt trekk. Tospillerprøven stoppet kl. 09.40 mens gjesten skulle gå fra kassa til containeren og verten ventet på at lokket skulle åpnes. Gjenta denne prøven og begge hørselsprøvene på sluttkandidaten før flettegate, pakking og installasjon.
+
+## Caliche, fysisk kassavakt og serviceklubb, 5. desember
+
+Grunnlag d288 på `4ad22a7c4`. Fire eksisterende arbeidskopier. Kassabetjening og butikkgulv, kundesamtale og skranke-PC har hver sin eier i hovedkopien på `codex/caliche-kassavakt-1205`. Koordinator eier serviceklubb, integrasjon og spilleprøven. Leveringsagenten eier Unreal-køen.
+
+D289 installert kl. 22.05 fra `dfb8eabe5`. Sju pakkeprøver og installert selvtest besto. D286-pakkekopien er avviklet etter filkontroll. D287, d288, d289 og kontrollbevisene er beholdt. Målt ledig plass er 117,71 GB. Motorvinduet er frigitt.
+
+## Caliche, kundekort og tretten vakter, 5. desember
+
+Grunnlag d287 på `172a212c3`. Hovedkopien på `codex/caliche-tretten-vakter-1205` deles av koordinator (kortleser og integrasjon), agent for kundesamtale og agent for vaktregi. Leveringsagenten eier Unreal-køen. Fire arbeidskopier. Ny prøve bruker eget tidskort på vakt 13.
+
+D288 installert kl. 20.18 fra `90dd467e0`. 6 pakkeprøver og installert røyktest besto. Motorvinduet er frigitt. Den verifiserte d285-pakken er avviklet. D286, d287, d288 og kontrollbevisene er beholdt. Målt ledig plass etter avvikling var 117,89 GB.
+
+## Kundekontroll og butikkdrift i Caliche, 5. desember
+
+Oppfølging av d286 på `codex/caliche-pc-og-kundevakt-1205` i hovedkopien. Terminalagenten eier PC og oppslag, møteagenten eier inngrep ved disken og AI-agenten eier jakten. Koordinator samler felles endepunkter, butikkøkonomi, mekanikkoversikt og motorprøver. Fire eksisterende arbeidskopier. Én motorjobb om gangen.
+
+D287 installert kl. 19.33 fra `947f612a3`. Åtte pakkeprøver og installert røyktest besto. Motorvinduet er frigitt. Den verifiserte pakkekopien av d284 er avviklet. D285, d286, d287 og kvitteringene er beholdt. D284 var 8,86 GB summert filstørrelse. Målt ledig plass etter avvikling var 116,46 GB.
+
+## Bonusskift ved bensinstasjonen i Caliche, 5. desember
+
+Koordinator bruker hovedkopien på `codex/caliche-night-shift-1205` fra d285. Meny og isolasjon, kasse og kunderegister, og fysisk stasjon har hver sin eier. Koordinator eier skiftforløp, dokumentasjon og Unreal-kø. Fire registrerte arbeidskopier. Spilleprøven bruker eget brukerområde.
+
+D286 installert kl. 18.39 etter tre beståtte bonusvakter i Linux-pakken på `796903922`. Motorvinduet er frigitt. Den verifiserte pakkekopien av d281 er avviklet. D284, d285, d286 og kvitteringene er beholdt. D281 utgjorde 8,86 GB summert filstørrelse. Målt ledig plass var 116,87 GB både før og etter.
+
+## Dag 3 fra dagsmåling til rapport, 5. desember
+
+Koordinator bruker hovedkopien på `codex/dag3-referanse-1205` fra `d29a05e21` og eier byggkøen. Dagsarbeid og lagring ligger i Freeform, kveldens sammenligning og innsending i nattloggen, og begge rutene prøves i natt 3-testen. Fire eksisterende arbeidskopier. Felles bygg og spillprøver kjøres sekvensielt.
+
+D285 installert kl. 17.34. Begge dag 3-rutene besto i Linux-pakken på integrasjonsgren `codex/ufo-historie-runde11-20261128`, bygggrunnlag `538aa4485`. Motorvinduet er frigitt. Den verifiserte pakkekopien av d280 er avviklet. Kvitteringene og pakkene d281, d284 og d285 er beholdt. D280 var 8,86 GB summert filstørrelse. Målt ledig plass var 117,27 GB både før og etter.
+
+## Freeform 5. desember, Codex, til kl. 17.00
+
+[Plan og prøver](../Docs/Design/World/FreeformEtterforskning/PLAN_20261205.md). Lokal integrasjon `codex/ufo-historie-runde11-20261128` på d281 (`2dae71f57`). D282 ble rullet tilbake etter selvtesten av N-78. D283 venter på d282. N-91 er på `claude/batch-rst-20261205` (`9f8fa8087`). Koordinatoren eier integrasjonen og reserverer én Unreal-jobb om gangen. Ved oppstart var motoren ledig.
+
+| Eier | Filansvar |
+|---|---|
+| Agent A | Dale, radiokø, feltmeldinger og linjehytte i S47FieldRadio, S47Happenings, S47Predecessor og S47MissionMine |
+| Agent B | Vindusfigur, nattregnskap og deretter finale i regien og de spesifikke hendelsesfilene |
+| Agent C | Saksflyt, saksbrett og eventuelt fotoregistrering i saks- og registreringsfilene |
+| Koordinator | Felles endepunkter i S47Freeform, OPS, kart, lagring, integrasjonsgren, gjennomgang, bygg og leveranse |
+
+Avviklet ferdige `wt-look2`, `wt-loopc` og `wt-n2` etter kontroll av prosesser, Git, ignorerte filer og lagringer. Grenene er beholdt. Fire registrerte kopier gjenstår: hovedkopien, `wt-ai`, `wt-loopb` og `wt-n1`. 125,09 GB faktisk ledig. Agentene leverer avgrensede patcher uten nye arbeidskopier, og koordinatoren integrerer sekvensielt.
+
+Motorvinduet er frigitt etter installasjon kl. 12.51. Flettegaten brukte `codex/freeform-1205` (`ce9af3ef4`) inn i `codex/ufo-historie-runde11-20261128` (`3bc8c25a4`). Pakking og installeringsprøve besto. Ledig ved levering 117,30 GB. D282 `claude/batch-pq-20261205` (`649bf9cc1`) krever retting av N-78. D283 `claude/batch-rst-20261205` (`9f8fa8087`) venter fortsatt på den. Tørrfletting viste at begge grenene må samordne endringer i S47SkyVisitors med finalen.
+
+Avviklet bare den verifiserte pakkekopien av d279. Kvitteringene og d280, d281 og d284 er beholdt. Pakken var 8,86 GB summert filstørrelse. Målt ledig plass var 117,30 GB, uten utslag ved sletting. De eldre pakkekopiene d273 til d278 står til neste samlede gjennomgang.
+
+- 30. november 2026 23:05 til 1. desember 10:00 · Claude · Nattskift: skrekkanalyse (flere aliens, foto og sniking), deretter TODO og rydding av gjorte punkter. Hovedkopien på `codex/ufo-historie-runde11-20261128` brukes til flettegaten; skriving i `~/scratch-bm/wt-loopc` og andre flettede worktrees (grensen på sju). Ingen pakking før Tom sier ja.
+- 29. november 2026 · Codex · TOM-1127-22 i hovedkopien på `codex/ufo-historie-runde11-20261128`. Første del av nattryggraden levert lokalt som 0.9.232. Første natt og månedsprøven besto. D231 er tilbakeføringspakken. Bygge- og testvinduet er frigitt.
+- Ved levering av d232 ble de sju verifiserte, genererte pakkefilene i d229 avviklet (8,24 GB summert filstørrelse). Kvitteringene, d230, d231 og d232 ble beholdt. Målt ledig plass etterpå var 116 GB. Hovedkopien ble brukt gjennom hele runden.
+
+- 22. november 2026 · Codex · Trailerparken: åtte konseptbilder, ni kontrollerte 2K-materialsett og dekalark på gren **codex/trailerpark-art-20261122**. [Overlevering til Claude](../Docs/Design/World/TrailerPark/README.md).
+
+## Feltnotatbok 18. november, Codex
+
+`claude/notebook-20261118` er testet og flettet lokalt i `claude/freeform-20261112` som `06cc0fdd4`. Videre pakking kan bruke integrasjonsgrenen. Samme hovedkopi og eksisterende Unreal-mellomfiler, ingen ny arbeidskopi.
+
+**Til Claude Code, fra Tom:** Bygg inn grafikkpakken fra [beskjeden til Claude](../Docs/Design/World/FieldNotebook/TIL_CLAUDE.md). Den dekker bokas flater og alle 79 Kit-ID-er. Begrunnelsen er raskere oppslag i felt, tydelig fokus og et troverdig fysisk uttrykk. Behold kartoppslaget slik det er.
+
 ## Opprydding 15. november ca. 07:40, Claude Code
 
 Tom: «Rydd PC og filer.» Fjernet 147 testprofiler i `/tmp` (2,8 GB summert), pakkerestene `candidate` og `generated-open-order` i d70 og d71 (kvitteringer beholdt), og 403 lokale git-grener som allerede er flettet inn i `claude/freeform-20261112` (bare lokale referanser; remote og ufullførte, f.eks. `codex/xbox-controller`, står). Beholdt pakker: d74 (gjeldende), d73, d72. Ledig: 120 GB (Btrfs deler blokker, så summert størrelse er større enn frigjort plass). Hovedkopien ren, ingen ekstra arbeidskopier.
@@ -664,3 +1152,20 @@ Tom 15. nov ~20:40: «Kjør nattarbeid frem til 0800», og «gjør så nattarbei
 
 ## Nattskift 16.–17. november (Claude, til 08:00)
 Tom 16. nov 19:11–21:37: nattarbeid til 08:00, spilløkka mot AAA med kritikere i løkke. Økta hang 23:47; ny økt fra 03:20. Rydding: tre ferdige agentkopier (5 GB hver) fjernet 03:22; etter det bare tynne kopier (25 MB, bare Source). Disk 113–126 GB ledig gjennom natta. Kjeder som systemd-enheter `s47-night-master2`, `s47-d88-chain` … `s47-d92-chain` i `~/scratch-bm/mergegate`. Kan ryddes ved neste samlede kjøring: d85–d87-kandidatene når d89 er installert, grenene `claude/loop-r*` når d92 er levert, `claude/loop-r*-preview`.
+
+## Nattskift 18.–19. november (Claude, til 16:00)
+Tom 18. nov 17:15: bybyggene i Caliche modelleres etter spesifikasjonene fra 12. nov (TOWN-REMODEL-20261112), Fable til modellering. Diskkontroll før skiftet: 131 GB ledig, ingen rydding nødvendig (leveringsmappene d117–d127 er allerede tømt for kandidater). Arbeidskopier (fire, ingen nye): hovedkopi; `wt-look` = kino (`claude/town-cinema-20261118`); `wt-bfix` = 1420 AM (`claude/town-radio-20261118`); `wt-jeep` = felles kjøremodul `S47TownRemodel` (`claude/town-runtime-20261118`). Feed & Seed og sheriff tar en ledig kopi etterpå. Plan og brief: `~/scratch-bm/town-remodel-20261118/`. Én motorjobb om gangen; Blender via `q.py`.
+
+## Skift 20.–21. november (Claude, til 12:00)
+Tom 20. nov 16:08: ingen utelyder (vind, dyr) inne i bygninger, i Caliche og ellers; deretter TODO etter prioritet. Diskkontroll: 105 GB ledig; `/tmp/s47-verify-*` og gammel `Saved/StagedBuilds` fjernet (delte Btrfs-blokker, liten gevinst). d156-kandidaten ryddes når neste levering er installert. Arbeidskopier (fire, ingen nye): hovedkopi; `wt-bfix` = `claude/indoor-quiet-20261120` (utelyder inne, eier motoren først); `wt-jeep` = `claude/beam-figure-20261120`; `wt-look` = `claude/pkg-gate-20261120` (pakkekontroll og symboler, ingen motor).
+Tom 20. nov ca. 17:40: grensen for arbeidskopier hevet («Prøv heve grensen») til hovedkopi + seks. Nye glisne kopier (bare kilde, konfig og Docs, 120 MB): `wt-loopb` (spilløkke B), `wt-loopc` (spilløkke C), `wt-look2` (1986-fotoløft). `wt-jeep` = `claude/loop-direction-20261120`, `wt-look` = `claude/array-minigame-20261120`.
+
+21. november 13:00 Codex: MVP-runden levert som d163 fra hovedkopien (`claude/freeform-20261112`). Saksbrett, telex, Arroyo-etterspill og motorprøvene ferdige for denne runden. Ingen nye arbeidskopier.
+
+21. november Codex: GAMEPLAY-LOOP-01 i hovedkopien (`claude/freeform-20261112`). Codex eier mottaker, sak 2 og motorprøver. Feltloggergjennomgangen eier loggerens sammenligning og tilhørende prøve. Ingen nye arbeidskopier.
+
+21. november 20:55 Claude: nattskift til 12:00 22. nov (Tom). M1 først: d164 (saksløkka ferdig, G, I, M1-rekkevidde, fjerne tegn, kryss uten stopp), kritikerprøve natt 2–7, d165 (skolegården D, økonomi Tune21), M1-maskinbevis fra tre ståsteder. Arbeidskopier: `wt-bfix` = batch-d164 (integrator), `wt-jeep` = loop01-prøver, `wt-loopb`/`wt-loopc`/`wt-look2` glisne for kode og fletting. Lange naturlige kjøringer bare etter leveranser.
+22. november 01:35 Claude: d165 installert. Rettinger for d166 fra kritikerens mellomrapport, tre sonnet-agenter uten motor. `wt-loopb` = `claude/m1-whereiam-20261122` (hendelser der spilleren er, også innendørs). `wt-loopc` = `claude/m1-orbs-20261122` (scenario A, kuler etter forvarsel). `wt-jeep` = `claude/m1-follow-20261122` (følger og tekst etter lyd). `wt-bfix` = `claude/d166-scenfix-20261122` (integrator: skolegård- og fôrlagerprøver, kinoskilt, fjerne tegn). `wt-look2` = fletting. `wt-look` er ledig, men git ser Content som slettet der, så ingen commit -a der.
+22. november 07:40 Claude: d167 (07:04) og d168 (07:33) installert. Kritiker (sonnet) spiller natt 3–4 på d168 til 10:30 (motoren opptatt). `wt-loopc` = `claude/m1-radiowake-20261122` (i d168). `wt-jeep` = `claude/m1-farshade-20261122` (fjernt tegn F synlig), `wt-loopb` = `claude/m1-room6view-20261122` (rom 6 sett fra veien), begge sonnet-agenter uten motor, til d169. `wt-bfix` ferdig (integrator, pushet til `claude/d166-scenfix-20261122`), ryddes ved neste samlede kjøring. `wt-look2` = fletting, `wt-look` ledig (ikke commit -a).
+22. november 17:15 Claude: skift til man. 23. nov 19:50 (Tom 16:40: «få ferdig decisions og todos … bruk så mange agenter som mulig»). Masterplan i `~/scratch-bm/m1-20261121/MASTER_PLAN_20261122.md`. `wt-look` avviklet (arbeidet i batch-d175+, 47 Content-lenker fjernet først, hovedkopiens Content 15 157 filer før og etter, 112 GB ledig). Nye kopier og eiere: `wt-ai` = `claude/alien-ai-20261122` (observasjonskontrakt), `wt-loopb` = `claude/saro-progress-20261122` (lyskastere, alarm, feltseng, motellrom), `wt-loopc` = `claude/econ-follow-20261122`, `wt-look2` = `claude/ufo-seen-20261122`, `wt-jeep` = `claude/dossier-23-20261122`, `wt-bfix` = integrasjon `claude/batch-d177`. Ferdig og kan ryddes ved neste samlede kjøring: pakken i `Signal47-day-20261106/d175` (pak fjernet), `wt-bfix-audio-hold-20261119`, `wt-codex-night` (tomme rester).
+23. november 02:10 Claude: plassbehov ved levering av d181 (pakkingen krever 116 GB ledig, det var 104). Ryddet bare generert data: `unreal/Signal47/Saved/Cooked` i hovedkopien (13 GB, bygges på nytt ved neste koking) og pak-filene i den feilede `Signal47-day-20261106/d181-failed-0206/candidate` (delte Btrfs-blokker, frigjorde lite). Ledig etterpå: 118 GB. Ingen kilder, lagringer, kjøpte filer eller arbeidskopier rørt. Det ødelagte materialet `Licensed/TerrainOwned/M_S47_FarmGroundPatch` er flyttet til `~/scratch-bm/park-terrainowned` til skriptet er rettet.

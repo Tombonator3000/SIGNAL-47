@@ -5,11 +5,38 @@
 #include "Async/Async.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
+#include "Misc/CommandLine.h"
 #include "Misc/Guid.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/Archive.h"
 
+// AUDIO-SIZE-20261119: the long media (media/music, media/radio) ship as Ogg Vorbis, decoded here with the engine's own libvorbisfile
+// (Build.cs: UEOgg, Vorbis, VorbisFile), not with FVorbisAudioInfo, whose SeekToFrame multiplies the frame by the channels.
+THIRD_PARTY_INCLUDES_START
+#define OV_EXCLUDE_STATIC_CALLBACKS
+#pragma pack(push, 8)
+#include "vorbis/vorbisfile.h"
+#pragma pack(pop)
+#undef OV_EXCLUDE_STATIC_CALLBACKS
+THIRD_PARTY_INCLUDES_END
+
 DEFINE_LOG_CATEGORY_STATIC(LogS47Media, Log, All);
+
+// AUDIO-SIZE-20261119: one Ogg Vorbis file, held whole in memory (a piece is some megabytes) and read through libvorbisfile's
+// callbacks. One decoder a stream, behind its own lock: chunks are decoded one at a time, a jump is ov_pcm_seek (exact to the
+// sample, so a grouped deck stays on its group's frame), and the next chunk in order needs no seek.
+struct FS47MediaOgg
+{
+	TArray<uint8> Bytes;
+	int64 At = 0;     // the read position in Bytes
+	int64 Next = -1;  // the frame the decoder stands at (-1: unknown, seek first)
+	bool bOpen = false;
+	OggVorbis_File Vf;
+	FCriticalSection Lock;
+	FS47MediaOgg() { FMemory::Memzero(Vf); }
+	~FS47MediaOgg() { if (bOpen) ov_clear(&Vf); }
+};
 
 namespace
 {
@@ -18,6 +45,31 @@ namespace
 	uint32 U32(const uint8* P) { return uint32(P[0]) | (uint32(P[1]) << 8) | (uint32(P[2]) << 16) | (uint32(P[3]) << 24); }
 	struct FChunk { int64 At = 0; int32 Frames = 0; TArray<float> Data; };
 	using FChunkPtr = TSharedPtr<FChunk, ESPMode::ThreadSafe>;
+
+	size_t OggRead(void* Ptr, size_t Size, size_t Count, void* Source)
+	{
+		FS47MediaOgg& O = *static_cast<FS47MediaOgg*>(Source);
+		const int64 Want = int64(Size) * int64(Count), Got = FMath::Clamp<int64>(O.Bytes.Num() - O.At, 0, Want);
+		if (Got > 0) FMemory::Memcpy(Ptr, O.Bytes.GetData() + O.At, Got);
+		O.At += Got;
+		return size_t(Got);
+	}
+	int OggSeek(void* Source, ogg_int64_t Offset, int Whence)
+	{
+		FS47MediaOgg& O = *static_cast<FS47MediaOgg*>(Source);
+		const int64 To = Whence == SEEK_SET ? int64(Offset) : Whence == SEEK_CUR ? O.At + int64(Offset) : Whence == SEEK_END ? O.Bytes.Num() + int64(Offset) : -1;
+		if (To < 0 || To > O.Bytes.Num()) return -1;
+		O.At = To;
+		return 0;
+	}
+	int OggClose(void*) { return 0; }
+	long OggTell(void* Source) { return long(static_cast<FS47MediaOgg*>(Source)->At); }
+
+	bool PreferPcm()
+	{
+		static const bool bPcm = FParse::Param(FCommandLine::Get(), TEXT("S47MediaPcm"));
+		return bPcm;
+	}
 }
 
 struct FS47MediaStream
@@ -31,6 +83,8 @@ struct FS47MediaStream
 	bool bAdpcm = false;
 	int32 BlockAlign = 0, BlockFrames = 0;
 	int64 DataBytes = 0, ChunkLen = ChunkFrames, BlocksPerChunk = 0;
+	// AUDIO-SIZE-20261119: an Ogg Vorbis file (S47Media.h): its decoder, chunks of ChunkFrames as for PCM
+	TUniquePtr<FS47MediaOgg> Ogg;
 	FCriticalSection Lock;
 	TMap<int64, FChunkPtr> Chunks;
 	TSet<int64> Pending;
@@ -46,6 +100,22 @@ namespace
 		TUniquePtr<FArchive> F(IFileManager::Get().CreateFileReader(*S.Path));
 		if (!F || F->TotalSize() < 12) return false;
 		uint8 H[16]; F->Serialize(H, 12);
+		if (!FMemory::Memcmp(H, "OggS", 4))
+		{
+			// AUDIO-SIZE-20261119: Ogg Vorbis, one logical stream, seekable, one or two channels, of a known length
+			F.Reset();
+			TUniquePtr<FS47MediaOgg> O = MakeUnique<FS47MediaOgg>();
+			if (!FFileHelper::LoadFileToArray(O->Bytes, *S.Path, FILEREAD_Silent)) return false;
+			const ov_callbacks Calls = { OggRead, OggSeek, OggClose, OggTell };
+			if (ov_open_callbacks(O.Get(), &O->Vf, nullptr, 0, Calls) < 0) return false;
+			O->bOpen = true;
+			const vorbis_info* Info = ov_info(&O->Vf, -1);
+			const ogg_int64_t Total = ov_pcm_total(&O->Vf, -1);
+			if (!ov_seekable(&O->Vf) || ov_streams(&O->Vf) != 1 || !Info || Info->channels < 1 || Info->channels > 2 || Info->rate <= 0 || Total <= 0) return false;
+			S.Channels = Info->channels; S.Rate = int32(Info->rate); S.Frames = int64(Total); O->Next = 0;
+			S.Ogg = MoveTemp(O);
+			return true;
+		}
 		if (FMemory::Memcmp(H, "RIFF", 4) || FMemory::Memcmp(H + 8, "WAVE", 4)) return false;
 		bool bFmt = false, bData = false, bFact = false;
 		int64 Fact = 0;
@@ -99,9 +169,37 @@ namespace
 	{
 		const int64 At = Index * S.ChunkLen;
 		if (At < 0 || At >= S.Frames) return nullptr;
+		auto C = MakeShared<FChunk, ESPMode::ThreadSafe>(); C->At = At; C->Frames = int32(FMath::Min(S.ChunkLen, S.Frames - At));
+		if (S.Ogg.IsValid())
+		{
+			// AUDIO-SIZE-20261119: decoded in order from the frame the chunk starts at (a seek only when the decoder is elsewhere)
+			FS47MediaOgg& O = *S.Ogg;
+			FScopeLock Hold(&O.Lock);
+			if (O.Next != At)
+			{
+				O.Next = -1;
+				if (ov_pcm_seek(&O.Vf, ogg_int64_t(At)) != 0) return nullptr;
+				O.Next = At;
+			}
+			TArray<int16> Pcm; Pcm.SetNumZeroed(C->Frames * S.Channels);
+			const int64 Want = int64(Pcm.Num()) * 2;
+			int64 Got = 0;
+			for (int32 Holes = 0; Got < Want;)
+			{
+				int Section = 0;
+				const long N = ov_read(&O.Vf, reinterpret_cast<char*>(Pcm.GetData()) + Got, int(FMath::Min<int64>(Want - Got, 1 << 16)), 0, 2, 1, &Section);
+				if (N == OV_HOLE && ++Holes < 8) continue; // (an interruption in the data: libvorbisfile goes on after it)
+				if (N < 0) { O.Next = -1; return nullptr; }
+				if (N == 0) break; // (the end a little before the length said: the rest stays silent)
+				Got += N;
+			}
+			O.Next = At + Got / (2 * S.Channels);
+			C->Data.SetNumUninitialized(C->Frames * S.Channels);
+			for (int32 I = 0; I < C->Data.Num(); ++I) C->Data[I] = Pcm[I] / 32768.f;
+			return C;
+		}
 		TUniquePtr<FArchive> F(IFileManager::Get().CreateFileReader(*S.Path));
 		if (!F) return nullptr;
-		auto C = MakeShared<FChunk, ESPMode::ThreadSafe>(); C->At = At; C->Frames = int32(FMath::Min(S.ChunkLen, S.Frames - At));
 		if (S.bAdpcm)
 		{
 			// SIDEBAND-STEMS-ADPCM: the chunk's whole blocks, each decoded from its own header (no state from the block before: the
@@ -168,11 +266,30 @@ FS47MediaSource::~FS47MediaSource()
 	if (Stream.IsValid()) { FScopeLock L(&Stream->Lock); Stream->bClosed = true; ++Stream->Generation; }
 }
 
+FString FS47MediaSource::Resolve(const FString& File)
+{
+	const FString Media = FPaths::ProjectContentDir() / TEXT("Audio/Raw/media");
+	const FString Ogg = Media / FPaths::ChangeExtension(File, TEXT("ogg")), Wav = Media / FPaths::ChangeExtension(File, TEXT("wav"));
+	IFileManager& Files = IFileManager::Get();
+	if (PreferPcm())
+	{
+		// -S47MediaPcm: the 16-bit WAVE where it still is, or where Tools/music/media_ogg.py put it aside (not staged)
+		if (Files.FileExists(*Wav)) return Wav;
+		const FString Kept = FPaths::ProjectContentDir() / TEXT("Audio/RawPcm/media") / FPaths::ChangeExtension(File, TEXT("wav"));
+		if (Files.FileExists(*Kept)) return Kept;
+	}
+	const bool bOgg = Files.FileExists(*Ogg), bWav = Files.FileExists(*Wav);
+	// a WAVE staged again after the Ogg was made (audio-raw.py, build_music.py) is the newer recording: it plays until the next media_ogg.py
+	if (bOgg && bWav) return Files.GetTimeStamp(*Wav) > Files.GetTimeStamp(*Ogg) ? Wav : Ogg;
+	return bOgg ? Ogg : bWav ? Wav : FString();
+}
+
 TSharedPtr<FS47MediaSource> FS47MediaSource::Open(const TSharedRef<FS47AudioContext>& Ctx, const FString& File)
 {
 	auto S = MakeShared<FS47MediaStream, ESPMode::ThreadSafe>();
-	S->Path = FPaths::IsRelative(File) ? FPaths::ProjectContentDir() / TEXT("Audio/Raw/media") / FPaths::ChangeExtension(File, TEXT("wav")) : File;
-	if (!Header(*S)) { UE_LOG(LogS47Media, Warning, TEXT("S47: media missing, or not a PCM16 or IMA ADPCM WAVE that holds what its header says: %s"), *S->Path); return nullptr; }
+	S->Path = FPaths::IsRelative(File) ? Resolve(File) : File;
+	if (S->Path.IsEmpty()) { UE_LOG(LogS47Media, Warning, TEXT("S47: media missing: %s (no .ogg or .wav in Content/Audio/Raw/media)"), *File); return nullptr; }
+	if (!Header(*S)) { UE_LOG(LogS47Media, Warning, TEXT("S47: media missing, or not an Ogg Vorbis, PCM16 or IMA ADPCM WAVE file that holds what its header says: %s"), *S->Path); return nullptr; }
 	auto M = MakeShared<FS47MediaSource>(Ctx); M->Stream = S; M->Name = File;
 	M->Seek(0);
 	if (S->bFailed) return nullptr;
@@ -289,6 +406,7 @@ void FS47MediaSource::Stop()
 	if (Leads()) for (const TWeakPtr<FS47MediaSource>& W : Sync->Members) if (const TSharedPtr<FS47MediaSource> D = W.Pin()) { D->bPlaying = false; D->Pos = 0; ++D->Serial; }
 }
 bool FS47MediaSource::Adpcm() const { return Stream.IsValid() && Stream->bAdpcm; }
+bool FS47MediaSource::Vorbis() const { return Stream.IsValid() && Stream->Ogg.IsValid(); }
 double FS47MediaSource::Duration() const { return Stream.IsValid() ? double(Stream->Frames) / Stream->Rate : 0; }
 double FS47MediaSource::CurrentTime() const { FS47AudioContext::FBatch B(*Ctx); return Stream.IsValid() ? Pos / Stream->Rate : 0; }
 bool FS47MediaSource::Paused() const { FS47AudioContext::FBatch B(*Ctx); return !bPlaying; }
@@ -452,6 +570,31 @@ bool FS47MediaSource::SelfTest(TArray<FString>& Lines)
 		if (R.IsValid()) { R->Connect(C->Destination); R->Play(); float Out[256]; C->Render(Out, 128); Check(FMath::Abs(Out[102] - 25.5f / 1024.f) < 1e-6f, TEXT("recording sample rate resamples through context")); R->Disconnect(); }
 		else Check(false, TEXT("resampling source opens"));
 		C->Close();
+	}
+	{
+		// AUDIO-SIZE-20261119: the package's form, Ogg Vorbis (a staged piece, when there is one): a chunk read after a jump is the
+		// chunk read in order (so grouped decks stay on one sample), and a file that only begins like an Ogg is refused
+		const FString Staged = Resolve(TEXT("music/neon.mp3"));
+		if (Staged.EndsWith(TEXT(".ogg")))
+		{
+			FS47MediaStream InOrder, Jumped; InOrder.Path = Jumped.Path = Staged;
+			const bool bOpen = Header(InOrder) && Header(Jumped) && InOrder.Ogg.IsValid() && InOrder.Frames > 3 * ChunkFrames;
+			Check(bOpen, TEXT("a staged Ogg Vorbis piece opens, longer than three chunks"));
+			if (bOpen)
+			{
+				const FChunkPtr First = Read(InOrder, 0), Second = Read(InOrder, 1), Third = Read(InOrder, 2);
+				const FChunkPtr Jump = Read(Jumped, 2), Back = Read(Jumped, 0);
+				bool bLoud = false; if (Third.IsValid()) for (const float V : Third->Data) bLoud |= FMath::Abs(V) > 1e-3f;
+				Check(First && Second && Third && Jump && Back && Jump->Data == Third->Data && Back->Data == First->Data && bLoud,
+					TEXT("an Ogg chunk after a seek holds the samples read in order (forward and back)"));
+			}
+		}
+		else Lines.Add(TEXT("INFO media: no staged Ogg for music/neon here; the Ogg Vorbis check is skipped"));
+		const FString Fake = FPaths::ProjectSavedDir() / FString::Printf(TEXT("S47MediaSelfTest-%s.ogg"), *FGuid::NewGuid().ToString(EGuidFormats::Digits));
+		TArray<uint8> NotOgg; NotOgg.SetNumZeroed(4096); FMemory::Memcpy(NotOgg.GetData(), "OggS", 4);
+		FS47MediaStream Broken; Broken.Path = Fake;
+		Check(FFileHelper::SaveArrayToFile(NotOgg, *Fake) && !Header(Broken), TEXT("a file that only begins like an Ogg is refused"));
+		IFileManager::Get().Delete(*Fake);
 	}
 	Ctx->Close(); IFileManager::Get().Delete(*Path);
 	return bOk;

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "cues": {
+    "SM_crash_3": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Than nothing for 30 years till the book.'",
+          "utc": "2026-11-25T19:10:52.170640+00:00"
+        }
+      ]
+    }
+  }
+}

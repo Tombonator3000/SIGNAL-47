@@ -1,7 +1,6 @@
 #include "S47GraphicsReview.h"
 #include "S47StrangeLight.h"
 #include "S47Web.h"
-#include "S47MesaDinerV2.h"
 #include "S47Main.h"
 #include "S47Story.h"
 #include "S47Timeline.h"
@@ -10,7 +9,6 @@
 #include "S47Legs.h"
 #include "S47RoadTerrain.h"
 #include "S47Three.h"
-#include "S47Chapter3.h"
 #include "S47Station.h"
 #include "S47Night.h"
 #include "S47SaroNight.h"
@@ -18,8 +16,11 @@
 #include "S47Flashlight.h"
 #include "S47Truck.h"
 #include "S47Flow.h"
+#include "S47Freeform.h"
 #include "S47UI.h"
 #include "S47Keys.h"
+#include "S47PlaylogFixes.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformApplicationMisc.h"
@@ -112,7 +113,9 @@ static const FCamera Cameras[] = {
  { TEXT("hut"), TEXT("station01"), -10.6, 8004.2, 0.35, -0.12 },
  { TEXT("highway"), TEXT("road"), 8002, 1978, -0.05, -0.03 },
  { TEXT("diner-outside"), TEXT("diner"), 7990, 2013, 0.85, -0.03 },
- { TEXT("diner"), TEXT("diner"), 7977.15, 1999.95, 1.5708, -0.12 },
+ // (REFACTOR-C-20261119: V2's front aisle at plan (10.50, 2.60) facing the counter, S47MesaDinerV2::ReviewCamera; the old kit's view
+ // at 7977.15, 1999.95 would stand in a mid booth)
+ { TEXT("diner"), TEXT("diner"), 7979.35, 1998.45, 1.5708, -0.10 },
  { TEXT("caliche"), TEXT("diner"), 7998.5, 2040, 3.14159, -0.02 },
  { TEXT("old-road"), TEXT("roswell"), 19080.25, -4575.53, 0.1, -0.02 },
  { TEXT("cab"), TEXT("saro"), 0, 0, 0, 0 },
@@ -239,7 +242,8 @@ void Tick(AS47Web* W, float Dt)
   bool Failed = false; double ExitAt = 0;
   bool Shot = false, Done = false, CabReady = false, StaticWorld = false;
   FString Clock, Timeline;
-  double ReviewClock = 0;
+  double ReviewClock = 0, DayClock = 0;
+  bool bFreeformClock = false;
   TArray<int32> Selection;
   TArray<FCustomCamera> Custom;
   TArray<float> MotelFeeds;
@@ -260,7 +264,8 @@ void Tick(AS47Web* W, float Dt)
    UE_LOG(LogTemp, Error, TEXT("S47: graphics clock must be HH:MM")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
   }
   const double DayClock = FCString::Atoi(*ClockParts[0]) * 3600 + FCString::Atoi(*ClockParts[1]) * 60;
-  S.Timeline = M->Story->bEveningTimeline ? TEXT("evening") : TEXT("legacy");
+  S.DayClock = DayClock;
+  S.Timeline = TEXT("legacy");
   FString RequestedTimeline = S.Timeline;
   FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsTimeline="), RequestedTimeline);
   if ((RequestedTimeline != TEXT("evening") && RequestedTimeline != TEXT("legacy")) || RequestedTimeline != S.Timeline) {
@@ -319,6 +324,21 @@ void Tick(AS47Web* W, float Dt)
  // Story pause freezes its timers; the cinematic guard additionally holds autonomous town/
  // cutout/anomaly events. Normal clock-driven windows, lamps and scheduled presence still draw.
  if (S.StaticWorld) M->Story->SetCinematic(true);
+ // MESA-DINER-V2-20261119: a Freeform session keeps its own day (the Story clock above does not move it; d143's diner pictures all came
+ // out at the session's 08:00): moved forward to the asked hour once (as S47NeonViews does), then held with the menu pause
+ if (M->IsFreeform() && M->Freeform && M->Freeform->Active())
+ {
+  if (!S.bFreeformClock)
+  {
+   S.bFreeformClock = true;
+   double Ahead = S.DayClock - FMath::Fmod(M->Freeform->Clock(), 86400.);
+   if (Ahead < -30 * 60.) Ahead += 86400;
+   if (Ahead > 0) M->Freeform->TestAdvance(Ahead);
+   UE_LOG(LogTemp, Display, TEXT("S47: graphics clock: Freeform day moved %.0f s to %s, held"), FMath::Max(0.0, Ahead), *S.Clock);
+   S.BeginAt = Now; // (the warm-up again from here: the lamps, the sky and the streaming of the new hour)
+  }
+  M->bPausedByMenu = true;
+ }
  if (Now - S.BeginAt < Warmup) return;
  if (S.Slot >= S.Selection.Num()) {
   M->Player->Eye = S.InitialEye;
@@ -338,10 +358,7 @@ void Tick(AS47Web* W, float Dt)
   const FCustomCamera& C = S.Custom[Next - BuiltInCount];
   CustomV = FCamera{ *C.Name, *C.Area, C.X, C.Z, C.Yaw, C.Pitch }; CustomV.Eye = C.Eye;
  }
- // MESA-DINER-V2-20261115: today's 'diner' view would stand in V2's mid booths; with V2 in, the front aisle facing the counter.
- const bool bDinerV2 = Next < BuiltInCount && FString(Cameras[Next].Name) == TEXT("diner") && M->Web && M->Web->MesaDinerV2();
- if (bDinerV2) { CustomV = Cameras[Next]; S47MesaDinerV2::ReviewCamera(CustomV.X, CustomV.Z, CustomV.Yaw, CustomV.Pitch); }
- const FCamera& V = Next >= BuiltInCount || bDinerV2 ? CustomV : Cameras[Next];
+ const FCamera& V = Next >= BuiltInCount ? CustomV : Cameras[Next];
  const bool bMoth = V.Drop > 0;
  if (bMoth) Hold = FMath::Max(Hold, 10.f); // Niagara needs seconds to spawn the swarm after the area and camera are set
  auto StateOf = [](int32 Index) { return Index >= 0 && Index < BuiltInCount ? Cameras[Index].State : EState::World; };
@@ -388,11 +405,14 @@ void Tick(AS47Web* W, float Dt)
    for (int32 I = 0; I < 4; ++I) W->SetCrtPowered(I, Online);
   }
   if (V.State == EState::ReceiverOnline || V.State == EState::ReceiverDark) {
-   US47Chapter3* Chapter = Cast<US47Chapter3>(M->Story->Chapter(TEXT("ch3")));
-   if (!Chapter || !Chapter->Station) { UE_LOG(LogTemp, Error, TEXT("S47: graphics receiver hook unavailable")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return; }
-   Chapter->Station->SetReceiver(V.State == EState::ReceiverOnline);
+   if (!M->Station) { UE_LOG(LogTemp, Error, TEXT("S47: graphics receiver hook unavailable")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return; }
+   M->Station->SetReceiver(V.State == EState::ReceiverOnline);
   }
   if (V.State == EState::FlashlightOn && M->Night && M->Night->Flashlight) {
+   M->Night->Flashlight->bHave = true; M->Night->Flashlight->bOn = true;
+  }
+  // FAB-FACTORY2-20261120: a -S47GraphicsCam view named torch-... is taken by the player's own flashlight.
+  if (Next >= BuiltInCount && FString(V.Name).StartsWith(TEXT("torch-")) && M->Night && M->Night->Flashlight) {
    M->Night->Flashlight->bHave = true; M->Night->Flashlight->bOn = true;
   }
   if (M->UI && M->Flow) {
@@ -446,6 +466,10 @@ void Tick(AS47Web* W, float Dt)
    const FVector Origin = S47Legs::ORIGINS(TEXT("road"));
    M->Player->FloorY = Origin.Y + S47RoadTerrain::SurfaceY(V.X - Origin.X, V.Z - Origin.Z);
   }
+  // SURVEY-01: STATION 01 gives the walker no floor of its own (World.enter sets none): on its pad and in its hut the floor is found
+  // by a short ray down from the last one, and the last one was the previous view's. After motel-rear (2 m lower) the eye stood
+  // 1.9 m under the pad (fab-world-pairs, 19 Nov: station floor -2.039, the same as motel-rear's): the picture was two dark planes.
+  if (FString(V.Area) == TEXT("station01")) M->Player->FloorY = S47Legs::StationGroundAt(X, Z) + .5;
   M->Player->Place(X, Z, Yaw); M->Player->Pitch = Pitch;
   if (bMoth) {
    // The lens Drop metres under the lamp's centre, looking straight at it.
@@ -473,6 +497,14 @@ void Tick(AS47Web* W, float Dt)
   S.Draw.Add(FPlatformTime::ToMilliseconds(GRenderThreadTime)); S.Gpu.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
  }
  if (Since < Hold - 0.3 || S.Frames.IsEmpty()) return;
+ {
+  // -S47GraphicsViewExec=<cmd>[;<cmd>...]: console commands once per view right after its sample window (e.g. ProfileGPU).
+  FString ViewExec;
+  if (FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsViewExec="), ViewExec, false)) {
+   TArray<FString> Cmds; ViewExec.ParseIntoArray(Cmds, TEXT(";"));
+   for (const FString& Cmd : Cmds) { UE_LOG(LogTemp, Display, TEXT("S47: graphics view %s exec %s"), V.Name, *Cmd); GEngine->Exec(W->GetWorld(), *Cmd); }
+  }
+ }
  if (ExteriorPowerState(V.State)) {
   bool Pass = ReviewExteriorSources(W, V.Name, V.State != EState::ExteriorCut);
   const int32 Court = W->FloodSet(TEXT("court"));
@@ -658,8 +690,15 @@ void S47SlowFrames::Tick(AS47Web* W)
  static constexpr double SlowFps = 10, RepeatAfter = 30;
  static constexpr int32 SlowSeconds = 3;
  static double SecondAt = 0, LastAt = 0, LoggedAt = -RepeatAfter; static int32 Count = 0, Slow = 0; static float Worst = 0;
+ static uint64 LastFrame = 0;
  const double Now = FPlatformTime::Seconds();
  if (SecondAt == 0) SecondAt = LastAt = Now;
+ // STALL-ROUTES-20261125 (s47.pause.ResumeCap): AS47Web, whose tick this is, does not tick while the game is paused. The first tick
+ // after a pause saw the whole pause as one frame of one second, and two pauses in a row (Tom 24 Nov: 4 s, then 4 minutes) made
+ // the "slow frames ... seconds=3" line at the 2 s stall after the second. A pause it sat out starts a new second (0: as before).
+ const uint64 FramesBetween = GFrameCounter - LastFrame;
+ LastFrame = GFrameCounter;
+ if (S47PlaylogFix::PausedGap(FramesBetween, Now - LastAt, S47PlaylogFix::ResumeCap())) { SecondAt = LastAt = Now; Count = 0; Worst = 0; Slow = 0; return; }
  Worst = FMath::Max(Worst, float((Now - LastAt) * 1000)); LastAt = Now; ++Count;
  if (Now - SecondAt < 1) return;
  const double Fps = Count / (Now - SecondAt);

@@ -34,6 +34,8 @@ class US47Main;
 // Dev: -S47SaroToiletVisit forces a visit (the door stopped at) as soon as the player is shut in, no errand needed.
 // -S47SaroToiletTest[=<dir>] (with -S47Freeform): in, shut, bolted, dark, a forced visit that stops, tries and goes, then out again;
 // four pictures (default <Saved>/SaroToiletTest) and "S47: saro toilet test PASS|FAIL ..." lines, then the game exits.
+struct FS47Rect;
+
 namespace S47SaroToilet
 {
  // The room (scene metres, SARO's frame) and the door.
@@ -81,5 +83,8 @@ namespace S47SaroToilet
  SIGNAL47_API bool MusicNear(const US47Main* M);
  // Hidden by the rule above now (F10, tests).
  SIGNAL47_API bool HiddenNow(const US47Main* M);
+ // PLAY-1127-D: the restroom's walk rects and colliders as Update adds them to SARO's walk (the fixtures as with s47.look.ToiletV2 0;
+ // the threshold and the open leaf off, as while the door is shut), for other modules' self tests
+ SIGNAL47_API void WalkRects(TArray<FS47Rect>& Zones,TArray<FS47Rect>& Cols);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

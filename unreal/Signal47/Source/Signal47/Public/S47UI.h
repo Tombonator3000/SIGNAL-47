@@ -4,19 +4,19 @@
 #include "Containers/Ticker.h"
 #include "S47Docs.h"
 #include "S47Graphics.h"
+#include "S47MessageQueue.h"
+#include "S47PhotoLoop.h"
 #include "UObject/Object.h"
 #include "S47UI.generated.h"
-
-class AS47HUD;
+class AS47HUD; // (FELT-0212: the blank line went to S47PhotoLoop.h's include, so GENERATED_BODY keeps its line)
 class SWidget;
 struct FS47Task;
-
 // ---------- the screens' options (UI.ts title, openingCard, pause, chapterCard, notebook) ----------
 
 // UI.title
 struct FS47TitleOpts
 {
-	TFunction<void()> OnContinue, OnLoad, OnSettings, OnFreeform;
+	TFunction<void()> OnContinue, OnLoad, OnSettings, OnFreeform, OnMidnight, OnLastBroadcast, OnJoinCounty;
 	FString Cont;                         // "chapter · place · clock · played"; empty: nothing to continue
 	bool bCanLoad = false;
 	bool bCalm = false;                   // flash: { calm, onPick }
@@ -37,12 +37,12 @@ struct FS47OpeningView { TFunction<void()> Close; TFunction<void(const FString&)
 // UI.pause (the settings shared by the pause menu and the title screen)
 struct FS47PauseOpts
 {
-	TFunction<void()> OnResume, OnTitle;
+	TFunction<void()> OnResume, OnTitle, OnRestartShift;
 	float Volume = 0.8f, Sens = 1.f, Music = 0.7f, Radio = 1.f;
 	FString NowPlaying; // MUSIC-20261113 (Tom: which piece is that?): "Floating Cities (Kevin MacLeod)", said under the Music slider's help; empty: none
 	TFunction<void(float)> OnVolume, OnSens, OnMusic, OnRadio; FString MusicReacts = TEXT("on"), Stingers = TEXT("full"); TFunction<void(const FString&)> OnMusicReacts, OnStingers; // SIDEBAND-20261113: on | soft | off, and full | soft | off
-	bool bCharacters = true, bSerling = true, bArtBell = true, bRadioCast = true;
-	TFunction<void(bool)> OnCharacters, OnSerling, OnArtBell, OnRadioCast;
+	bool bCharacters = true, bArtBell = true, bRadioCast = true;
+	TFunction<void(bool)> OnCharacters, OnArtBell, OnRadioCast;
 	TFunction<void()> OnSave, OnLoad;     // unset: not offered
 	FString Quality = TEXT("high");       // 'ultra' | 'high' | 'low'
 	TFunction<void(const FString&)> OnQuality;
@@ -82,8 +82,8 @@ struct FS47PauseOpts
 	TArray<FString> OpenTasks;            // tonight's tasks not done yet
 	FString LastNote; S47TonightNote::FNote Note; // the latest note in the notebook; TONIGHT-NOTE-20261109: tonight's plan (S47TonightNote)
 };
-// UI.chapterCard
-struct FS47ChapterCardOpts { FString Closed, Recap, Next, Title, Clock; };
+// (UI.chapterCard, the card on the black between two chapters, and its options went with the chapters:
+// STORY-OUT-20261123)
 // the notebook's map (ui/areaMap.ts MapView), kit (KitItem) and people (PersonCard)
 struct FS47MapAt { FString Spot; double T = 0, M = 0, Mi = 0; bool bT = false, bM = false, bMi = false; };
 struct FS47MapMark { FString Kind; double Clock = 0; FString Line; TOptional<FS47MapAt> At; };
@@ -91,7 +91,7 @@ struct FS47MapMark { FString Kind; double Clock = 0; FString Line; TOptional<FS4
 struct FS47MapPin { double East = 0, South = 0; FString Label; bool bHeard = false, bInSector = false; };
 struct FS47MapSector { double Az = 0, Spread = 0; FString Label; bool bFrom = false; double FromX = 0, FromZ = 0; float Fade = 1.f; };
 // Freeform's survey sheet (SS47FieldMap, MAP-20261108): a pencil mark of the player's own, road-local metres (x east, z south).
-struct FS47MapNote { double X = 0, Z = 0; int32 N = 0; };
+struct FS47MapNote { double X = 0, Z = 0; int32 N = 0; bool bRead = false; }; // N-78: bRead, the dot the hive put by the ring (N 0: a dot with no mark under it)
 // Freeform's sheet: work the player has now, written in by the place in ink ("S-05 drive fault", "fix the feeder"), road-local.
 struct FS47MapJob { double X = 0, Z = 0; FString Text; };
 struct FS47MapView
@@ -106,7 +106,7 @@ struct FS47MapView
 	TArray<FS47MapNote> Notes;
 	TArray<FS47MapJob> Jobs;
 };
-struct FS47KitItem { FString Name, Note, State, Art, Tag, Group; bool bNow = false; }; // Art: a kit drawing (ui/kitArt.ts), empty for none. INVENTORY-VIEW-20261114 (S47Holdings.h): Group, the heading it is kept under in Freeform ("ON ME", "FIELD CASE", "IN THE TRUCK", "AT SARO"; empty in Story, whose page is the drawings as before); bNow: usable now
+struct FS47KitItem { FString Name, Note, State, Art, Tag, Group; bool bNow = false; FString Id; }; // Id: the stable id (S47Holdings, "kit:<offer>"), the notebook's drawing by it (FieldNotebook/INVENTAR.md); // Art: a kit drawing (ui/kitArt.ts), empty for none. INVENTORY-VIEW-20261114 (S47Holdings.h): Group, the heading it is kept under in Freeform ("ON ME", "FIELD CASE", "IN THE TRUCK", "AT SARO"; empty in Story, whose page is the drawings as before); bNow: usable now
 struct FS47PersonCard { FString Name, Role, Note, Portrait; }; struct FS47NbScribble { FString Side, Box, Role, Text, Follow, FollowText; bool bStruck = false; }; struct FS47NbUnknown { FString Title, Stage, Next, Gave; struct FBox { FString Label, How, Note; bool bFilled = false; TArray<FString> Struck; }; TArray<FBox> Boxes; FString Name, Merged; int32 StageN = 0, Build = 0, Prints = 0; TArray<int32> Hours; bool bFiled = false; }; struct FS47NbUnknownPair { FString Left, Right, Said; TArray<FString> Labels; TArray<bool> LeftFilled, RightFilled; TArray<int32> Marks; }; // EVIDENCE-DOSSIER-20261113: a file of the unknown on THEM (S47Dossier::FFile). Slice 3: the player's Name (empty: none), what is filed in it as one (Merged, one line), FILED, and the pencil sketches: StageN (1 OUTLINE to 3 HABITS), Build (S47Dossier::ESketch), Prints (S47Dossier::PrintsOf), Hours (the clock face): "UNKNOWN 2", its stage, how it is kept from here, six boxes. LOOP-DOSSIER-GIVES-20261113: Gave, what reaching the stage gave, one line under it. Portrait: a picture's art name, empty while there is none. MARGINALIA-20261109: a scribble in WHO & WHAT (S47Marginalia): Side "people" or "them", the box it is in, the line, where it points (Follow "map" or "board"), struck when proved wrong
 // the album as the notebook shows it (core/album.ts AlbumView): the roll, and each free print as far
 // as it has come up (Dev, 0..1); Look is told each time a print is opened big
@@ -118,7 +118,7 @@ struct FS47AlbumView
 	TFunction<void(const FString&)> Look;
 	// Freeform only: throw a print away. Story leaves both unset.
 	TFunction<bool(const FString&)> CanDiscard;
-	TFunction<void(const FString&)> OnDiscard;
+	TFunction<void(const FString&)> OnDiscard; TFunction<bool(const FString&)> CanPin; TFunction<void(const FString&)> OnPin; TFunction<bool()> HasPosters; TFunction<void()> OnPosters; // PHOTO-WALL-20261124 (S47DarkroomWall.h): Can/OnPin, a developed print to the darkroom's walls (the notebook closes); unset: none. HasPosters/OnPosters: WALL-PINS-20261202 (S47RoomDecor.h): YOUR POSTERS, the posters had, each to pin on a wall (the notebook closes); unset: none
 };
 struct FS47NbWorkItem
 {
@@ -126,10 +126,10 @@ struct FS47NbWorkItem
 	TArray<FString> Hints;
 	bool bDone = false, bCanFollow = false, bEarlier = false, bFollowed = false; bool bCard = false; // bCard: a job card, folded under one line on NOW (PT-NOTEBOOK-20261109)
 };
-struct FS47NbGuideEntry { FString Id, Title, Text; }; struct FS47NbEvent { FString When, Place, Kind, Text; bool bOwn = false; }; // D48-20261110: one line of the EVENTS page (D46-19)
-struct FS47NbExtras
-{
-	bool bFreeform = false;
+struct FS47NbWhat { FString Section, Name, Line, Note; }; /* NOTEBOOK-20261118: a line of WHAT on WHO & WHAT's facing page (Freeform): Section "kinds" (Name "CE-2", Line its plain definition, Note how many and when) or "places" (Name the place, Note how often and when), only from records already kept (S47Marginalia::KindsMet, PlacesMet) */ struct FS47NbGuideEntry { FString Id, Title, Text; }; struct FS47NbEvent { FString When, Place, Kind, Text; bool bOwn = false; }; // D48-20261110: one line of the EVENTS page (D46-19)
+struct FS47NbScare { int32 Night = 0; double Clock = 0; FString Kind; }; /* NOTEBOOK-NOW-20261122 (A16 b): a scare the night log met (FS47NightLog::Events: a figure, lights, sounds, time not accounted for; no hearsay, none of the player's own entries): its night (FS47FreeformSession::NightOf), its clock and its kind (S47NbUnease::ScareKind). On one line, so that the generated header's lines stay. */ struct FS47NbExtras
+{ /* KNOWLEDGE-PIC-20261201 (S47KnowledgePic.h): a Knowledge record's id -> the best print of its subject (a data URL, empty for none); Sketch gets the pencil sketch's shape (S47Dossier::ESketch) when there is no print. Freeform; unset: no picture. */ TFunction<FString(const FString&, int32& Sketch)> KnowledgePic;
+	bool bFreeform = false; int32 UneaseDay = 0, UneaseNight = 0; uint32 UneaseSeed = 0; TArray<FS47NbScare> Scares; TArray<int32> BleedNights; /* N-73 (S47Nosebleed.h): the nights the nose bled again, from the field records (Flow); the book shows rust drops for tonight's and last night's */ // NOTEBOOK-NOW-20261122 (A16 b, S47NotebookUnease.h): what the book's unease reads, Freeform only and nothing saved: the shift day (the week it wears with), tonight's night, the game's seed (where the stains fall) and the scares met (the margin's pencil)
 	TArray<FS47NbWorkItem> WorkItems;
 	TArray<FS47NbGuideEntry> GuideEntries;
 	TFunction<int32(const FString&)> HintLevel, RevealHint;
@@ -144,7 +144,7 @@ struct FS47NbExtras
 	TOptional<TArray<FS47KitItem>> Kit;
 	TOptional<TArray<FS47PersonCard>> People;
 	bool bTouch = false;                 // a phone: its controls first
-	TOptional<FS47AlbumView> Album;      /* the free frames (core/album.ts) */ bool bNow = false; TArray<FS47NbNowLine> Now; FString NowClock; TArray<FString> Goals; TOptional<TArray<FS47Doc>> Papers; TArray<FS47NbScribble> Scribbles; bool bEvents = false; TArray<FS47NbEvent> Events; TArray<FString> EventKinds, EventPhrases; FString EventNow, EventPlace; TFunction<bool(int32, int32)> OnLogEvent; TFunction<TArray<FS47NbEvent>()> GetEvents; TArray<FS47NbUnknown> Unknowns; TArray<FS47NbUnknownPair> UnknownPairs; // EVIDENCE-DOSSIER-20261113: THEM's files of the unknown (Freeform). Slice 2: a box's struck pencil (FBox::Struck), and the pairs a find showed to be one thing, side by side, box by box (Marks: 0 nothing to hold together, 1 alike, 2 not). D48-20261110 (D46-19): the EVENTS page, Freeform only. MARGINALIA-20261109: WHO & WHAT's pencil (Freeform). PT-NOTEBOOK-20261109 (Freeform): NOW as the note's lines (FS47NbNowLine), the clock's advice in red pencil, DOCUMENTS as the pinboard's tray (FS47PinBoard::Papers); unset: as before (Story)
+	TOptional<FS47AlbumView> Album; TArray<FString> Talks; /* NPC-TALK-C-20261124: KNOWLEDGE > TALKS, every talk in pencil, newest first (S47NpcPanel::TalkLog) */      /* the free frames (core/album.ts) */ bool bNow = false; TArray<FS47NbNowLine> Now; FString NowClock; TArray<FString> Goals; TOptional<TArray<FS47Doc>> Papers; TArray<FS47NbScribble> Scribbles; bool bEvents = false; TArray<FS47NbEvent> Events; TArray<FString> EventKinds, EventPhrases; FString EventNow, EventPlace; TFunction<bool(int32, int32)> OnLogEvent; TFunction<TArray<FS47NbEvent>()> GetEvents; TArray<FS47NbUnknown> Unknowns; TArray<FS47NbUnknownPair> UnknownPairs; TArray<FS47NbWhat> What; // NOTEBOOK-20261118: WHAT, the kinds and places met (FS47NbWhat). EVIDENCE-DOSSIER-20261113: THEM's files of the unknown (Freeform). Slice 2: a box's struck pencil (FBox::Struck), and the pairs a find showed to be one thing, side by side, box by box (Marks: 0 nothing to hold together, 1 alike, 2 not). D48-20261110 (D46-19): the EVENTS page, Freeform only. MARGINALIA-20261109: WHO & WHAT's pencil (Freeform). PT-NOTEBOOK-20261109 (Freeform): NOW as the note's lines (FS47NbNowLine), the clock's advice in red pencil, DOCUMENTS as the pinboard's tray (FS47PinBoard::Papers); unset: as before (Story)
 };
 
 // UI.viewfinder's options
@@ -156,7 +156,7 @@ struct FS47Viewfinder
 	bool bTouch = false;
 	bool bHasFree = false;
 	FString FreeText;
-	bool bFreeOk = false;
+	bool bFreeOk = false; FS47LiveFinder Live; // FELT-0212: the live finder (S47PhotoLoop.h); bOn false: as before
 };
 
 // A reading the in-game screens offer as an action (the paper's READ ALOUD, the notebook's): the
@@ -186,17 +186,19 @@ class SIGNAL47_API US47UI : public UObject
 public:
 	void Init(AS47HUD* InHud) { Hud = InHud; }
 
-	void Toast(const FString& Text, float Secs = 3.2f, TFunction<double()> Clock = {}); void Alert(const FString& Text, float Secs = 4.f); // Alert, MSG-ONE-20261109: a line of danger, first in the one queue (FS47MessageQueue)
+	void Toast(const FString& Text, float Secs = 3.2f, TFunction<double()> Clock = {}); void ToastTagged(const FString& Text, float Secs, FName EventId, FS47MessageQueue::EPurpose Purpose, TFunction<double()> Clock = {}); void Alert(const FString& Text, float Secs = 4.f); // Alert, MSG-ONE-20261109: a line of danger, first in the one queue (FS47MessageQueue)
 	// WEEKLY-CASE-20261109: the player's own thought (S47Thought, at the end of this file): through the queue, one at a time. Empty does nothing.
-	void Thought(const FString& Text, float Secs = 4.5f);
+	// REVIEW2-20261124: bOnce for a one-time thought whose caller sets its once-flag as it sends it: the queue never lets it go for its age
+	void Thought(const FString& Text, float Secs = 4.5f, bool bOnce = false);
 	// UI-20261112 (Tom): the location card, bottom left: the place, the town and state, the time, typed out a letter at a time
 	// (S47LocationCards has what and when; SS47Hud draws and ticks it). False when there is no HUD to show it or one is still up.
 	bool LocationCard(const FString& Line1, const FString& Line2, const FString& Line3 = FString());
+	// TOM-1127-22: no plain line shown or waiting, no milestone's hold and no modal (a one-time slip goes up only then, and counts as read).
+	bool ToastsQuiet() const;
 	void ClearToasts();
 	// FEEL-TIERS-20261117: plain toasts (not alerts or thoughts) given in the next Secs wait until then (a milestone's card stands alone)
 	// LOOP-R7A-20261117: Secs of the card's own clock (while playing, no modal open); ClearToasts drops what waits
 	void HoldToasts(double Secs);
-	double ToastHeldFor() const;
 	double ToastHoldLeft = 0; // (HoldToasts), seconds of play
 	FString LastDescription() const;                 // the last toast that was not a caption (V)
 	void Objective(const FString& Text);             // empty hides it
@@ -215,7 +217,7 @@ public:
 	// the field camera (UI.viewfinder, UI.shutterFlash, UI.cameraButton)
 	using FViewfinder = FS47Viewfinder;
 	void Viewfinder(bool bOn, const FS47Viewfinder& V = FS47Viewfinder());
-	void ShutterFlash();
+	void ShutterFlash(int32 Kind = 0); // FELT-0212: Kind 1 a frame that caught something (a white hold), 2 a hot one; 0 as before
 	void CameraButton(bool bOn, bool bRaised = false) { bCameraButton = bOn; bCameraRaised = bRaised; }
 	bool bCameraButton = false, bCameraRaised = false;
 
@@ -233,13 +235,6 @@ public:
 	void Pause(const FS47PauseOpts& O);
 	void SettingsAt(const FString& Tab) { SettingsTab = Tab; }
 	FString SettingsTab;
-	// UI.chapterCard / chapterCut: the card on the black between two chapters; null takes it away.
-	// With the narrator on, it reads the card (the closed line and its recap, then the next chapter, its
-	// title and the clock: ChapterStage 'a', then 'b'); OnSpoken comes when that reading has settled (at
-	// once without the narrator), as the promise chapterCard returns does.
-	void ChapterCard(const FS47ChapterCardOpts* O, TFunction<void()> OnSpoken = nullptr);
-	void ChapterCut();
-	FString ChapterStage = TEXT("idle");        // 'idle' | 'a' | 'b' | 'text-b' | 'error-b' | 'cancelled'
 	// UI.notebook / notebookAt: the journal in its tabs; the last tab used is kept
 	void Notebook(const TArray<FS47Task>& Tasks, const TArray<FString>& Notes, const TArray<FS47Doc>& Docs, TFunction<void(const FS47Doc&)> OnDoc,
 		const FString& Heading = TEXT("Tonight"), TFunction<void()> OnBoard = nullptr, const FS47NbExtras& Extras = FS47NbExtras());
@@ -252,9 +247,10 @@ public:
 	TSharedPtr<class FS47NpcDialogue> NpcDialogue;
 
 	// ---------- the readers (core/readAloud.ts) ----------
-	// ui.narrator: the reader with the Serling bank ('serlingNarrator'); ui.earlDialogue: Earl's voice
-	// (Caliche's). Set by main.ts's wiring (S47Flow, S47Caliche), null until then. (KINSKI-READ-OUT, Tom
-	// 9 November 2026: ui.readAloud, the Kinski reader for papers and conversations, is gone.)
+	// ui.narrator: the narrator's reader, unset since VOICE-CLONES-20261122 (Tom 22 November: the Serling bank, a clone of a real
+	// person's voice, is gone; a designed voice's bank may be set here later); ui.earlDialogue: Earl's voice (Caliche's). Set by
+	// main.ts's wiring (S47Flow, S47Caliche), null until then. (KINSKI-READ-OUT, Tom 9 November 2026: ui.readAloud, the Kinski
+	// reader for papers and conversations, is gone.)
 	TSharedPtr<class FS47ReadAloud> Narrator;
 	TSharedPtr<class FS47EarlDialogue> EarlDialogue;
 	/** get descriptionReader(): the narrator when it is on, else none. */
@@ -284,21 +280,20 @@ public:
 	void Noted(const FString& Text);
 	/** SAVE-SARO-20261108: the small LOG FILED stamp over the HUD's gauges, when the autosave on leaving SARO is written. */
 	void Filed(const FString& Line);
+	void LogTextAuditSummary(const TCHAR* Reason = TEXT("end")) const;
 
 private:
 	UPROPERTY() TObjectPtr<AS47HUD> Hud;
 	// the pause menu at a line, and the settings over it (back to the pause) or over the title
 	void PauseScreen(const TSharedRef<FS47PauseOpts>& O, int32 Sel);
 	void SettingsScreen(const TSharedRef<FS47PauseOpts>& O, const FString& Tab, TFunction<void()> OnClose);
-	TSharedPtr<class SS47ChapterCard> CardEl;
-	int32 CardGeneration = 0;
 	// examine(): the closer look's words, and its description read once the zoom has held them a moment
 	FString ExamineText;
 	bool bExamineActive = false, bDescriptionActive = false;
 	FTSTicker::FDelegateHandle ExamineTimer;
 	void ClearExamineTimer();
 	// LOOP-R7A-20261117 (HoldToasts): the toasts waiting behind a milestone's card, and the one ticker that counts the hold down
-	struct FHeldToast { FString Text; float Secs = 3.2f; TFunction<double()> Clock; };
+	struct FHeldToast { FString Text; float Secs = 3.2f; TFunction<double()> Clock; FName EventId = NAME_None; FS47MessageQueue::EPurpose Purpose = FS47MessageQueue::EPurpose::Auto; };
 	TArray<FHeldToast> HeldToasts;
 	FTSTicker::FDelegateHandle HoldTimer;
 	bool StepToastHold(float Dt);

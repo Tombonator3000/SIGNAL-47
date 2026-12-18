@@ -1,8 +1,258 @@
 # Gjeldende beslutninger
 
-**Status:** Gjeldende. **Gjelder:** Retning og arbeidsregler for SIGNAL / 47. **Sist kontrollert:** 6. november 2026.
+**Status:** Gjeldende. **Gjelder:** Retning og arbeidsregler for SIGNAL / 47. **Sist kontrollert:** 13. desember 2026.
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
+
+## 13. desember 2026 | Tom | Lyd og grafikk har lik prioritet
+
+Lyd bærer navigasjon, etterforskning, atmosfære og historie fra første utkast til spilltest. Ved en viktig hendelse skal det være mulig å etterprøve hva som skjedde, hvor og når, på tvers av lyd, bilde, signaler og spor. Sentrale valg må også kunne oppdages uten lyd. Behold SIDEBAND og eksisterende hendelsesregi. [Lydregi og lytteprøve](../Design/World/AudioDirector/LYDREGI.md) beskriver hva som skal prøves. Teknologivalg er åpne.
+
+Søk i lokale kilder og inkluderte pakker først. AudioHero er prioritert ekstern katalog. Ingen kjøp eller bruk av kreditter uten Toms uttrykkelige godkjenning. Kontroller pakken og bruksretten før bruk. Hold originaler private og utenfor KI-systemer, også ved analyse.
+
+## 13. desember 2026 | Teknisk valg i e90cc3d38 | Reaksjoner etter Fortsett
+
+Bygg oppfølgingen på 1420 AM fra lagret, fulgt lokker og samsvarende loggfunn forrige natt. Det direkte innslaget kan avvises av en opptatt kanal, og programkøen nullstilles ved Fortsett. Send oppfølgingen etter stasjonskallet kl. 21 i det ordinære programmet. Behold eksisterende tipssending, høyrangerte fortellinger og ett nytt svar per beboer per dag. Ved nattluken bryter låveryktet bare lik rang med et annet rykte. Ingen endring i sjansen for å møte fenomenet.
+
+## 13. desember 2026 | Tom | Visuell kandidat for Etappe 7C
+
+**Godkjent som referanse** Cloud Tank V2, The Wake, i `Docs/Design/World/CalichePilot/CloudTank/V2/` er grunnlag for utprøving ved SARO natt 30. Integrasjon og ytelse er uavklart. Behold spillerens synsvinkel og prøv fra både observatoriet og veien etter Etappe 6. Bensinstasjonen med omtrent 300 meter vei er fortsatt første område for visuell kvalitetskontroll.
+
+## 13. desember 2026 | Teknisk valg i 7018a49be | Fjern Carrier og feltfoto
+
+**IMPLEMENTED, til vurdering i vanlig spill** Den gamle fristen på 180 spillsekunder utløp etter 25 m ved avreise fra SARO. Når en Carrier starter i SARO-området med registrert gårdsanker utenfor 320 m, får den inntil resten av egen uavklarte sending, høyst tre aktive minutter. Minstetiden beholdes. Lengre varighet holder også den felles telleren opptatt. Følg opp virkningen på andre hendelser. Øvrige lokkere og deres trekksjanser er uendret.
+
+Lysmåleren på et feltfoto tatt nedenfra skal lese underskroget på den importerte tallerkenen. Rotasjon gjorde den ytre boksen større enn motivet. Krev fri sikt til både senter og nedre skrog. Behold helfigur for størrelse og gradering, samme filmterskel og én måling. F10 knytter motivet til den åpne Hook-raden med riktig natt og navn.
+
+## 12. desember 2026 | Vedtatt av Tom | Redigerbar Unreal-verden
+
+Fullfør Etappe 6 i UE 5.8.4 med dagens koordinatøyer og AreaTransform/LevelTransform. Behold den eksisterende strømmemodellen. Prioritet ved samme ankernøkkel er LiveActor > marks.json > DefaultDef. RebuildResolved legger inn standard, markeringer og levende aktører i denne rekkefølgen. Flytting må også verifiseres i spillet.
+
+Editoren skal være primær for visuell plassering. Bevar manuelle endringer, stabile identiteter og spillreferanser ved ny generering. Bruk varige ressurser og redigerbare grupper der instanser trengs. Simulering og vedvarende spilltilstand kan fortsatt ligge i C++. Eksponer relevante valg gjennom Unreal-egenskaper, Blueprint, dataressurser, tabeller, materialinstanser og editorverktøy.
+
+**Implementert i 2C** Legg til kontrollerte deler i Caliche_Town fra en gjennomgått liste. En ny kjøring skal avvise ukjente eller doble nøkler før lagring. Kontroller eksisterende aktører mot sikkerhetskopien og åpne kartet i en ny prosess. Plan-ID følger aktøren også om byggerekkefølgen endres. Skole og Grange har egne vegger og trapper i gangplanen. Ved avvik i grunnriss, rotasjon eller skala melder spillet feil og bruker byggemodellen fra planen. Flytting av hele bygg med samlet kollisjon er fortsatt åpen.
+
+**Implementert i 929088c0c** Caliche_Town eier plassering, form, farge og grunnstyrke for 138 lys i de fire ombygde bygningene. ID for bygg og lyspunkt følger aktør og komponent. Ordinær lysmodus bruker nivået. Eksisterende styring av åpningstider, strøm, glød, flimmer og skygger beholdes. Andre lysmoduser og manglende binding bruker fortsatt spillets bygger. Verifiser faktisk binding per bygg mot en separat, ubundet referanse. Antall registrerte lys alene beviser ikke at kartet er i bruk.
+
+**Implementert i 1ba0c3a08** Faste deler av kirkegårdens mur, portinnramming og gjerde ligger i Caliche_Town. Farge og ruhet kommer fra 14 delte materialinstanser. MPC_Web styrer NativeLighting. Portblad og bruk blir i spillet. Bare deler merket S47SiteAutoSeat får automatisk vertikal bakketilpasning.
+
+**Implementert i b9e04be5d** 30 faste deler ved skolen følger samme høyderegel. Fjern S47SiteAutoSeat på delen for å beholde egen høyde. Bevar nøklene under S47TownPart.school.Yard_ ved redigering. Tillegget krever riktig originalkart og sikkerhetskopi. Bevegelsen til den tredje husken, lyd, spor, nattbesøk og valgfrie modeller styres fortsatt av spillet.
+
+**Implementert i ea8ff4c40** SARO beholder posisjon, rotasjon og størrelse på 39 dekaler i kartet. Bevar S47SaroDecal.ArrivalPale og ArrivalLedge med hvert nummer ved flytting. To delte dynamiske materialer styrer avstand, lys og vær i spill. En eksisterende nøkkel med uforenlig materiale skal gi synlig feil og hindre en ekstra runtime-kopi. Et eldre kart uten nøkkelen bruker opprinnelig plassering. Tillegget krever verifisert utgangspunkt og separat sikkerhetskopi.
+
+**Implementert i 673ef1a7d, af782ebd1 og e07df8c4f** Main er standard for editor og spill. Kunstnivå, Town og SARO er AlwaysLoaded. UE 5.8.4 låser synligheten på slike nivåer. Terreng og utposter er derfor innlastede dynamiske nivåer med identitetstransform og områdestyrt synlighet. Tre private projeksjoner betjener andre koordinatsystemer. GameMode oppretter Web og Story. Web returnerer lånte nivåer og frigir egne hjelpere ved eksplisitt fjerning. En rest fra en tidligere lampe får beholde navnet sitt frem til opprydding, og nytt lys beholder lampeindeksen sist i navnet. Ingen endring i lysstyring.
+
+**Implementert i 80e4a8ecb** De ti faste fotolabmodellene er egne aktører i Baked/SARO/PhotoLab/Fixed. Behold importert plassering og modellidentitet. Geometrien har verdenskoordinater, mens brukspunkter, kamera, kollisjon, brett og lys følger eksisterende spillkode. Fri flytting må omfatte disse koblingene før den kan støttes. For sammenligning av Freeform-bilder settes spillerens klokke i isolert profil. Kontroller også Story-klokke og faktisk himmel før bildet tas.
+
+**Implementert i 446dc26a8** AS47ConventPart lar Town lagre identitet, plassering, materialvalg og skygger uten hard avhengighet av den lokale modellpakken. Eksisterende plan velger modell med S47TownPart.convent.<id>. Delen får en midlertidig modellkomponent i editor og spill når hele pakken er tilgjengelig. Med reservekirken er den tom. Gangplanen begrenser plassering. Flyttes delen ut av stilling, logges avvik og eksisterende plassering brukes i spill. Behold terrengtilpasning, dørblad og lys i spillkoden.
+
+**Implementert i b8cda382b** Samme aktørtype lagrer de 33 faste delene med formkrav, farge, valgfritt materiale og skygge. Behold 20 modeller og tre tavledeler som følger faktisk terreng i spillkoden. Skillet bevarer grunnkontakt og den eksisterende reservekirken. Prøven med fysisk frakoblet pakke krever at alle 28 modeller mangler og at kirken ikke er slått av med bryter.
+
+**Implementert i e83de80a2** Sakristiets gulv fortsetter forbi kirkens romsone. Legg en sammenhengende gangsone gjennom bakre bue i road og diner. Utenfor romsonen testet fotgjengeren den faste sperren fra kjøretøylisten også med åpen dør. Behold sperren for kjøretøy, de to aktive dørkollisjonene, veggene og møblene. Den fysiske delprøven krever å nå terrenget utenfor gangsonen.
+
+**Implementert i e51a5f482** AS47OptionalMeshPart lagrer modell og materialer som myke referanser. Kartet beholder identitet, transform og innstillinger også på maskiner uten privat innhold. Komponenten opprettes når modellen finnes. Dales rekvisitter aktiveres ved treff på riktig manifest-ID og bruker anneksgruppens synlighet. Ved retur skilles det mellom synlighetsflagg og registrerte komponenter.
+
+**Implementert i 679f7c573** Mesa V2 aktiverer de sju faste delene samlet når modellsett og gangplan passer. Ved frakoblet privat pakke eller eldre variant forblir kartdelene skjult og originalbygget brukes. Materialer og skygger kan redigeres. Dørene og gangplanen styres fortsatt i kode. Valgt delrute krever oppvarming og egne PARTIAL-resultater. Ugyldig eller gjentatt rutevalg skal feile.
+
+**Implementert i a68b88275** Kontrollrommets passive gulv, konsoll og RX3 eies av SARO_Observatory. Nivået kan overstyre plassering og materialer innenfor formkravene. Delene arver rommets synlighet og har ingen egen kollisjon. Uavhengige brytere for innredning og mottakerdetaljer beholdes. Koden eier fortsatt lampene, indikatorene, strømhendelen, interaksjonene og de eksisterende kollisjonsformene. Det skal være trygt å starte på et eldre kart.
+
+**Implementert i 5047cf515** Synligheten til annex.interior styrer hva de fire takrørene viser. Strøm, rombryter og øvrige foreldre styrer fortsatt tenning og flimmer. På korte SARO-ruter som møter dørkarmen skrått, prøver planleggeren en sving ved en åpen dør før fullt grafsøk. Begge strekninger krever ordinær klaring, gulv og fysisk kollisjonskontroll innen opprinnelig budsjett.
+
+På den opprinnelige bakken uten TownBuildings gir sporingen andre helninger og høyder. Bruk den sammenhengende beregnede gangplanen ved -S47PropsOff og -S47TownBuildingsOff. Behold kartdelene skjult uten kollisjon i disse variantene og samme toleranser for vanlig spill.
+
+**Implementert i dd964d3f5** Toalettets seks faste modeller ligger i SARO_Observatory. WC, vask, bøtte og håndklær har spørringskollisjon på S47Use mens de er bundet. Alle seks skal være passive når de leveres tilbake. Speil og lysrør beholder dynamiske materialer. Samme koordinater som i importen er nødvendig for samsvar med spillfunksjonene.
+
+**Implementert i 69c7dc9f2** Kontorprøven kontrollerer aktivt materiale mot opprinnelig spor og registrert Lookdev-binding på samme komponent, inkludert kilden, modellen, erstatningen og forelderen. Arkivet oppgir faktisk veggmateriale. Toalettkuttet på g313 må bevare nøyaktig den ordnede indekslisten uten de 14 trekantene i det avgrensede feltet. Behold kontroll av vindusåpning, transform og glass etter begge endringene.
+
+**Implementert i 5a1c5f5f8** Den tegnede instrumentskinnen har fast høyde på 68 piksler. Behold fast tekststørrelse i denne stripen. Sidene under bruker valgt tekststørrelse. OPS-menyen får mer bredde ved stor tekst, og fanelinjen kan gå over flere rader. Bruk samme 36 poster og vent på ny tegning av samme terminal før hvert ekstra bilde. StationWorld måler innfading på forespurt bilde, uten å utsette bildet.
+
+**Implementert i 75c6b6769** Vanlig bake kan opprette et kart én gang. Avvis eksisterende kart også når en redigering fortsatt ligger under Baked. Det beskytter GUID-er og manuelle plasseringer og materialvalg. Videre endringer krever avgrenset migrering med sammenligning mot sikret kart. Bruk en ny JSON-sti utenfor Content ved rapport. Kontroller eventuell ufullstendig førstegangsfil ved avbrudd.
+
+**Implementert i første SARO-kart** Førstegangsverktøyet godtar bare de seks kontrollerte flatene og ti ankerpar med nøyaktig utvalgsavtrykk. Både filsystem og ressursregister sperrer eksisterende kart. Senere tillegg krever kontrollert utvidelse med bevaring av redigerte aktører. Bruk fortsatt eksisterende logikk for skjermer, dørblad, automat og lysstyring.
+
+**Implementert i b397f796b** Ståsted og hendelsespunkt slås opp uavhengig. Posisjonen fra en synlig nivåaktør leses på nytt ved bruk. Bare marks.json og standardverdiene kan ligge i mellomlageret. Håndavtrykket følger glassets flate med høyde over kontrollromsgulvet. Kontrollerte flyttinger er begrenset til utviklertesten i en isolert spillprosess.
+
+**Implementert lokalt i 2D** SARO_Observatory lagrer grunnmateriale, plassering, størrelse og sortering for 289 dekaler med stabile nøkler. EastWing og SaroInside eier styrke og synlighet i spill. Legg bare til fra verifisert original med separat kopi og kontroll av eksisterende aktører. Avvis endret kart før lagring.
+
+**Implementert i 78651d877** Arkivets etiketter bruker den levende forelderens transform og et fast motiv per nøkkel. Påkrevde passasjer og siktlinjer binder møbler til kontrollerte plasseringer. Løse permer og esker kan flyttes med positiv, uniform skala. Ved avvik bevares redigeringen i kartet og spillet kan falle tilbake til kjent plassering. Delprøven med lagret hyttetilstand teller aldri som gjennomført kjøretur.
+
+**Implementert i 62daec0da og 75c0ef6b0** Østfløyens 28 faste detaljer følger Parts uten nye Web-noder. Lånte aktører får opprinnelig synlighet tilbake. De to flate gulvbeleggene har egne materialer og ingen gangkollisjon. Ved fremtidig import avvises ukjent målfil, ulagret endring og avvik mellom filnavn og modell før skriving. Tidligere FBX-er beholdes. Nye eksporter utelater tomme kollisjonsformer på disse flatene.
+
+**IMPLEMENTED i d78b2dbae** De fem faste østfløydelene har stabile navn under Baked/SARO/EastWing/Shell. Vegg og tak beholder QueryOnly. Listverk, vindusglass og skilt har ingen kollisjon. Spillkoden låner delene etter at alle modellene og skiltet er tilgjengelige. Farge og skiltmateriale ligger i kartet. Dørblad, strøm, gangfelt og skifte av område styres videre i C++. Skallet må ha samme plassering som døråpningene til de kan flyttes samlet. Ugyldige koblinger skal gi loggfeil og underkjenne testen.
+
+**Forslag til 3** Tre faste nivåer for Art, Town og SARO. TerrainRoads og Outposts trenger dynamisk synlighet for koordinatøyene. Prøv dem forhåndslastet med identitetstransform og hver sin opprinnelige synlighet. Verifiser lånte aktører, private projeksjoner, retur av materialer og ny Web før oppstartskartet endres.
+
+**Forslag til utprøving** Teknikkene i [Etappe 7](TODO.md#etappe-7) vurderes etter migreringen. Endringer krever målbar nytte for spill eller atmosfære og kontroll av kostnad på utviklingsmaskinen.
+
+## Tom 7. desember kl. 22.45: svar om spilløkka i Night Shift
+
+Gjelder Caliche Night Shift. Beslutningene er tatt; kode og bygg følger i D316 og er ikke installert.
+
+- **Feilfri betjent jaktes likevel:** en betjent som aldri slipper inn en kopi møter jakta (G-03).
+- **Ny prøve stokker om:** etter tap kommer nye kopier blant kundene (G-12).
+- **Lokale kan dø:** en kopi som slipper inn kan koste en lokal livet (G-02), med tak så minst fire kontoer lever.
+- **Rottelønn liten:** skadedyr betaler i kassas skala (G-09, 25 cent per dyr).
+- **Kontrakten utvides, men må ha slutt og vinntilstand:** 15 netter med to slutter (G-13, `ENDING-DESIGN.md`).
+- **Hele butikken får ekte lager** i flere hyller (`STOCK-DESIGN.md`).
+- **Bedre modeller av Fable 5.2:** for lavpoly og for lite realistisk planløsning i dag (`MODEL-PLAN.md`).
+
+## Tom 5. desember om nattskiftet i Caliche
+
+Bensinstasjonen i Caliche får en egen bonusmodus på startmenyen. Butikkarbeidet, kundeundersøkelsen og følgene av en feilvurdering bygger på spillet til *Shift at Midnight*. Fremmede etterligner lokale kunder. [Bonusskiftets forløp](../Design/World/CalicheNightShift/README.md).
+
+## Tom 3. desember: natt for natt, mørket og kryptidene
+
+- **Lærdommen inn i spillet:** «Ta all lærdom og inkorporer inn i SIGNAL 47, sett opp liste og plan, så iterering» (14:45). Plan og rekkefølge i [NattForNatt/PLAN](../Design/World/NattForNatt/PLAN.md); del 1 levert i d250.
+- **Mørket kommer kl. 19:00** (16:30). Koden og «Mørket åpner fylket» står; 19:55 og 20:00 i UFOHistorie30 og NattForNatt er avvik.
+- **Kryptidene:** Tom overlot valget til Claude («Velg cryptids som du mener er best», 16:30). Claude valgte `s47.cryptid.Arc 1` som standard: kryptidnettene følger designet (Red Hill natt 10, veien natt 21, kvinna ved veien én gang i uke 3, Skyggemannen natt 22–27 og stående natt 29) og viker for LoudSlots. 0 gir S47EarlyJN-ukene med opptil 15 kryptidnetter.
+- **Plassholdere lages prosedyrisk i kode** (16:30) når et anker eller en hendelse trenger noe å vise, ikke som nye modeller.
+
+## Tom 2. desember kveld: skrekk, mørke og UFO-er
+
+- **Skrekk først:** «vi skal lage det skumleste spillet som finnes» (19:40). Feltarbeidet skal merkes (FELT-0212, 18:00).
+- **Mørket senkes ved fiender:** «Ja senk mørket ved fiender» (22:30). Nattgulvet fra 16. november står, men senkes mykt når ekte fare er nær (`s47.night.FloorDip`). Stjernehimmelen endres ikke.
+- **Hive er hjernen:** «Hive må være hjernen. Skal jo være ufo skrekk» (22:42). Alle vesener, UFO-er og skrekkscener skal planlegges av Hive. Mer UFO-nærvær over alle kontakttyper 1–5, innenfor portene (nær kontakt sjelden før 22:00 og natt 5, stigende uke for uke).
+
+## Tom 2. desember: bilder og plakater rett på veggen i hele SARO
+
+- **Ingen tomme rammer:** albumrammene skulle være en måte å henge opp egne og funne bilder på. Tomme rammer i alle rom var ikke ønsket. Bilder, fotografier og plakater limes rett på veggene i alle rom på SARO, slik som i mørkerommet (`s47.room.WallPins`, bygger på `s47.saro.PinAnywhere` og `s47.saro.WallFinds`). Det som allerede henger i en ramme i en lagring, flyttes til veggen på samme sted.
+- **Startmenyen:** veksler mellom SARO innenfra med utsikt mot arrayet og nærbilder av skålene, etter Toms konseptbilder (`s47.ui.MenuShots`).
+
+## Tom 30. november: svar fra kritikerrunden 14. november (FELT-WEEK1)
+
+Kritikeren som fulgte én spiller gjennom natt 1–14 (14. nov, 5/10 for uke 1–2) la tre spørsmål til Tom. Svarene ble gitt 30. nov i en skyøkt uten motor; ingenting er kodet ennå. Se [TODO](TODO.md) under FELT-WEEK1-REST-20261114.
+
+- **Lystipset flyttes bare ved kollisjon.** Tipset om lys over et sted holdes tilbake til etter nattevakta bare når de to kolliderer, slik det er kodet i `4a20e3beb`. Tips på netter uten kollisjon beholder sin tid.
+- **Pulsarkortet mater bevismappene fra uke 1.** Et uvanlig opptak på pulsarkortet skal gi et TAPE-ark i bevismappene allerede i uke 1–2, ikke først fra dag 15. Regelen fra LOOP-ANOMALY-ANY-CARD (avviket på pulsaren eller tredjekortet fra dag 15) står ellers som før. Kontroller ved kodingen hvordan dette møter `s47.loop.CasesFromWeek2` (sakene åpner i uke 2, 24. nov) før det bygges.
+- **Økonomispørsmålet er avgjort tidligere.** Spørsmålet om grunnlønn eller høyere ukeregning er besvart av økonomirunde 3 (17. nov) og pengene i uke 1 (24. nov: uke 1 innenfor $0–150).
+
+## Tom 27. november morgen: historie, saker, lagringer og SARO
+
+- **47-vernet fjernes:** «Fjern 47 vern». Vernet fra Story-tiden (`S47Script.cpp:548–575`) som forbyr 47 og 1947 i Freeform-tekst, tas bort, så tittelen og lagets 1947-agenda kan innfris (STORY_ANALYSE T10).
+- **Sakene får tydelig slutning:** «Saker må få tydelig slutning». Hver sak skal ende i en tydelig konklusjon spilleren kjenner, ikke bare telling (STORY_ANALYSE T13).
+- **Tittelen er usikker:** «er også blitt usikker på tittelen vår signal 47 om passer lengre». Ikke avgjort; alternativer legges fram for Tom.
+- **Rene lagringer:** alle lagringer i det installerte spillet er slettet for en ny gjennomgang (sikkerhetskopi `~/scratch-bm/savegames-backup-20261127.tgz`).
+- **Referansebilder:** bilder av gården og alle bygg sendes til Codex for 1980-talls fotoreferanser (som SARO-heltebildet), også ovenfra og ned for layout, stier og veier.
+- **SARO:** veiene inn skal gli bedre inn i omgivelsene (for rette kanter nå), og innsiden av SARO skal også opp på demonivå. Gløden rundt gatelysene mot stjernene er godkjent.
+- **Hendelser og skrekk:** mer sammenhengende hendelser med triggere ved spilleren, så skrekkelementene er lettere å styre sammen med de andre systemene; forslag til en flyt gjennom 30 dager der uroen øker og spillet blir mer og mer skrekk.
+- **Disk:** rydd det vi ikke bruker.
+- **Skrekkflyt, svar på forslaget** (`~/scratch-bm/horror-flow-20261127/FORSLAG.md`): (1) regissøren: «hva er best?» → anbefalt og valgt: først måle og innfri løfter (skive 1–2), så holde igjen (skive 3) etter én naturlig natt med logg; (2) ukesak 2 i kirka og ukesak 4 i antennefeltet: ja; (3) utfallet natt 30 styrer hva laget tar med seg (originalene, rom 6, notatboka): ja; (4) spørsmålet på saksbrettet er på fra start: ja; (5) de 47 sekundene natt 30 er den ene gangen tallet sies: ja.
+- **Noen har vært der:** når spilleren drar fra SARO med lys på eller dører åpne, kan han komme tilbake til slukket lys og lukkede dører, og omvendt (TOM-1127-10).
+- **Fotobetaling:** utbetales på OPS-PC-en, ikke i mørkerommet (TOM-1127-16).
+- **Personlig SARO:** bilder kan henges på alle innvegger i SARO, og spilleren kan finne og kjøpe bilder og plakater (TOM-1127-17).
+- **Spillerfantasi (Tom 27. nov):** å være den som oppdager noe umulig, skaffer bevis og kommer seg hjem med det. Tre former for moro: oppdagelse (teori → sjekke stedet), mestring under press (terreng, alienbevegelser, hvor nær, veien ut) og innlevelse i UFO-skrekk (radio svikter, skikkelse ved landet fartøy, løfte kameraet eller ikke). Tegn spilleren lærer som vitne, varsler senere faren mot spilleren selv; faren finnes hver natt med varierende styrke; mislykkede forsøk gir ny situasjon. Grunnlag for `Docs/Design/World/UFOHistorie30/`.
+- **30-nattershistorien** (`Docs/Design/World/UFOHistorie30/`): betjenten bortføres natt 17 og kan ikke reddes; det landede fartøyet ved Saucer Rock i uke 2; Plaza med Skyggemannen er tilfluktssted natt 29; kameraovertakelser «så mange som trengs».
+- **Kamera-overtakelse** (glance) godkjent som virkemiddel for å vise tegn spilleren må lære (TOM-1127-21).
+- **Ukesak utfall E:** «Ignorer nekt før natt 8» — bortføring ved skjulet natt 5 skal kunne skje (gren `claude/weekcase-e-20261127`).
+- **Hvile før nattas hendelse (Tom 27. nov ~14:20):** natt 1 nektes Off watch før nattas ledehendelse; natt 2–14 kortes hvilen i stedet: spilleren sover til 15 min før hendelsen, Dale: «I'll wake you.».
+- **30-nattershistorien, runde 2 (Tom 27. nov ~13:15):** (1) hvile etter bortføring: to netter (ikke fire); (2) i uke 2 skal spilleren ute kunne bortføres, ikke bare skremmes og miste utstyr — bortføringen må varsles av et tegn spilleren allerede har lært; (3) Reyes kan si «Dale» én gang på båndet natt 27; (4) ROUTING 7 flyttes til dag 16, og del 4 kommer etter rulleteksten (kodeendring godkjent); (5) store natt runde 1–3 blir i måneden, på natt 13, 16 og 25.
+- **Meny:** Toms mockup (`~/scratch-bm/menu-v2-20261127/tom-mockup.png`) er målet for hovedmeny V2.
+
+## Tom 25. november natt: the Hive og CROSSTALK
+
+- **The Hive** (romvesenenes planlegger): går gjennom hendelsene og scenariene for alle ukene, lager en plan per natt og handler etter den, som en liten hjerne. Hvert spill blir ulikt, men uke 1–4 avslører fortsatt gradvis. Den fører journal i spillet (F10 og `Saved/S47Hive/`) for prøving, lærer innenfor et spill og kan justeres mellom versjoner. Bryter `s47.alien.Hive`, av til 30-nattersprøven er ren. Design: [HIVE](../Design/World/HIVE.md).
+- **CROSSTALK** (Toms navn): signalarbeidet på SARO svarer på det The Hive planlegger. Hver planlagt handling lekker et radiosignal før den skjer; spilleren kan fange det på mottakeren, og peilingen kan føre til scenariet. Uke 1 svake støt uten peiling, uke 2 peiling, uke 3 lytter The Hive tilbake, uke 4 sterke, direkte signaler. En dristig Hive kan bruke CROSSTALK som lokkemat. «The Hive planlegger, CROSSTALK lekker.»
+- **Fable 5.2** brukes bare til The Hive. Annen modellering og koding med Fable bare etter at Tom har sagt ja.
+
+## Tom 25. november natt: originaler, regn, matboks og dagarbeid
+
+- **Matboksen** i kontrollrommet slettes fra spillet. Ingen ny modell i Blender.
+- **Originaler i uke 4:** et original som hentes, er borte bare midlertidig, ikke for alltid. Slutten skal ikke kunne tapes på dette alene.
+- **Regnet i INVASION-stormen** skal være lysere om natta, så det synes uten lyn.
+- **FX-LIFT** (Tom 25. nov ca. 09): dronelysene ser bra ut, de andre UFO-ene og effektene ser mangelfulle ut. Løftes med Niagara og Lumen (Opus, ikke Fable): lys på himmelen, UFO over veien, nærkontakt og den store natta; gatelykter, vegglamper, politilys og frontlys får svak lyskjegle i tåka (dybde) og en mykere lampe. Hver del bak egen bryter, 0 = som før.
+- **Korridoren på SARO** (Tom 25. nov ca. 03): serviceskapet med reservenøkkelen til Dales kontor fjernes fra gangen (trang gang); nøkkelen legges på kommoden i gangen, der walkien ligger.
+- **Penger for dagarbeidet** (Tom 25. nov ca. 03): de tre vanlige kortene betaler som før; dagsurveyene gir $1 hver, og uke 1 holder seg innenfor $0–150. Ingen taper på gamle vaner.
+- **Arbeid om dagen:** spilleren skal ikke måtte vente til kl. 19 på arbeid etter at han har våknet. Alternativt flere enn tre jobber per dag, et tilfeldig antall opp til 6–7. (Svar på spørsmålet om Taurus A som formiddagskort: generelt, ikke bare ett kort.)
+
+## Tom 24. november kveld: spilltest på 0.9.203
+
+- **Samtalevinduet:** «B Ta filmtekst uten boks og c som logg». Replikkene vises som filmteksting nederst uten boks, valgene på én linje, og samtalen skrives inn i notatboka som logg.
+- **Servitrisen:** «dama i blå er servitrise, vi har ikke kokk npc figur». Hun har pauser om dagen, og nattskiftet tas av en tvillingsøster med et annet navn og samme utseende («mer absurd tvilling med annet navn på nattskift»). De ses aldri samtidig.
+- **MetaHuman:** skal ut av spillet («Meta human skulle være fjernet fra spillet?»). Filene slettes ikke uten at Tom bestemmer det.
+- **Dagjobber:** kortene på dag 2 og senere åpner når kilden står opp, også om dagen. Et formiddagskort trenger en ny kilde (Taurus A); ikke avgjort.
+- **Radio:** 1420 med de genererte stemmene skal ikke tas bort. Nye programmer kommer i tillegg. Tom lager musikk selv etter `~/scratch-bm/radio-20261124/MUSIKK_TIL_TOM.md`.
+- **INVASION:** generatorsabotasjen er bra; klokka kan stå så lenge det er natt. Håndkontroll med vanlig skytespilloppsett.
+- **Arbeidsform:** «fiks alt du finner av feil». Feil fra logg og agenter rettes fortløpende bak brytere; valg som endrer spillet spørres om først.
+
+## Tom 24. november kl. 11: mottakeren, reparasjon, bevis og droner
+
+- **Mottakeren:** «spiller MÅ utføre TRACKING med høyere lyd når punkt er nådd så Point array DÅ acquire riktige punkt på himmelen SÅ tune (og gjør så Tuning signaler og ser forskjell ut hver gang)». Alle fire stegene er påkrevd. Dette erstatter valget tidligere samme dag om at kilden finnes én gang (`s47.rx.FindOnReceiver 0` er standard fra d200).
+- **Reparasjon av antenner:** «Kombiner minispill med forenkling». Ett trykk åpner det tegnede minispillet, som er kort (`s47.loop.RepairSteps 4`). Alt rundt er forenklet (`s47.loop.QuickRepair`).
+- **Bevis:** «Bygg blanding». Bilder og bevis gir først og fremst poeng mot å holde SARO åpen, pluss litt penger (`s47.econ.EvidenceStanding`).
+- **Lommelykta:** «Likte ikke at lommelykt er byttet ut med en lykt». Spilleren starter med en vanlig lommelykt, og en bedre kan kjøpes og bygges ut (`s47.light.Flashlight`).
+- **Agendaen:**
+  - «Krabbe og crawler er samme Alien egentlig.» Crawleren er lagets krabbe, ikke en cryptid.
+  - «lysdrone er øynene». Dronene er lagets øyne, og «må de synes andre steder innimellom» for å hinte om at de leter.
+  - Etter natt 30 kommer laget tilbake, og det er mer cryptid-aktivitet imens.
+  - De tre stedene for sporet fra 1947 og én bryter: «enig».
+- **Grafikk venter:** «grafikk tar vi etter at alt av gameplay loops er spikret (men fx som gnister og lys er greit)». Grange-hallen trenger bedre bakke rundt bygget.
+- **Flyt:** «Kanskje vi må på sikt optimalisere spill for å bedre flyt.»
+
+## Tom 24. november: romvesenenes skjulte agenda
+
+Forslaget står i [ALIEN_AGENDA](../Design/World/ALIEN_AGENDA.md). Agendaen sies aldri til spilleren. Den styrer hva figurene gjør uke for uke.
+
+- **Agendaen:** de er et feltlag som gjør samme jobb som spilleren (observere, ta prøver, registrere), og de leter samtidig etter noe som ble igjen i 1947. Tom: «forslaget ditt i forbindelse med at de leter etter noe fra 1947 i samme slengen».
+- **Fasene:** uke 1 kartlegging, uke 2 prøver, uke 3 lytteren og originalene, uke 4 henting.
+- **Cryptids:** Skyggemannen «og de andre rare vesnene» er ikke en del av laget. De er cryptids som krydrer spillet med merkelige hendelser.
+- **Natt 30:** de drar. For dem som spiller videre etter Fortsett, lages det mer: «bare gjenbruk men farligere uker».
+
+## Tom 25. november: Hive, romvesenenes felles hode
+
+Beskrevet i [HIVE](../Design/World/HIVE.md). Bygger på agendaen under og endrer ikke fasene.
+
+- **Plan:** «make the AI aliens go through the events and scenarios in the game for all weeks so they make a plan and act accordingly, thinking like a mini-LLM alien hivemind, making the game different every time but still following the basic week 1-4 gradual reveal pattern». Ingen språkmodell i spillet: en planlegger med frø.
+- **Logg og læring:** «the hive mind should log itself in game for testing purposes and possibility for self improvement». Journal per lagring, læring innenfor faste grenser, og et verktøy som leser mange journaler.
+- **Signaler:** radioarbeidet på SARO skal svare på planen. En planlagt handling kan lekke et signal på forhånd. Bare Hives side er bygget; mottakeren kommer etterpå.
+- **Bryter:** `s47.alien.Hive` er 0 til 30-natters-beviset er kjørt med den på.
+
+## Tom 24. november: enklere løkke, bilder, utstyr og agenda
+
+Etter analysen (`~/scratch-bm/m1-20261121/ANALYSE-SPILLET-20261124.md`) sa Tom: spillet er «for avansert», og løkka skal bli enklere. «Dine anbefalinger følges og legges bak bryter tilfelle vi endrer mening.» Ny oppførsel er standard, og 0 gir den gamle.
+
+- **Løkka:** finn signal, avgjør om det er rart, dra ut, ta bevis med fare for bortføring, bedre bevis gir mer penger, fullfør registrering.
+  - `s47.econ.EvidenceLeads`: feltbevis betaler etter kvalitet og er største inntekt. Uke 1 holder seg innenfor $0–150.
+  - `s47.loop.DeckDecides`: båndspilleren avgjør rart eller ikke.
+  - `s47.loop.AutoFile`: rutinekort arkiverer seg selv.
+  - `s47.econ.OneLineBill`: ukeregningen er én linje pluss reparasjoner.
+- **Saker:** hypotesefunksjonen forenkles (`s47.loop.SimpleCases`) og åpner i uke 2 (`s47.loop.CasesFromWeek2`).
+- **Ward og originalene:** de fem kravene vises som fremdriftslinjer (`s47.ward.Ledger`). Telexen om originalene kommer ved inngangen til uke 3, og spilleren velger å sende dem opp eller beholde dem (`s47.ward.OriginalsEarly`).
+- **Utstyr:** «utstyr må gi fordeler». Hver ting gjør jobben noen prosent lettere (`s47.gear.Edge`). Walkien og flimrende utstyr er gratis grunnhjelp.
+- **Mørkerommet:** «må mere til der». Fremkalling tar tid, og det skjer ting der (`s47.darkroom.Life`).
+- **Bildevegg:** bildene kan limes på veggene i mørkerommet der spilleren vil, uten faste rammer, «kaotisk men morsomt» (`s47.photo.Wall`).
+- **Bilder:** Fatal Frame er inspirasjon. Bedre bilder gir bedre karakter og mer penger (`s47.photo.Grade`). Kameraet er aldri et våpen.
+- **Agendaen:** avgjort samme dag, se bolken over.
+
+## Tom 24. november: penger i uke 1 og porten
+
+- **Penger i uke 1:** «reduser penger så innenfor mål». Uke 1 skal havne innenfor $0–150. Begge bryterne fra LOOP-CASH-20261123 er på som standard:
+  - `s47.econ.CaseTestsUnpaid 1`: en casetest betaler saken, ikke penger.
+  - `s47.econ.FirstSheet40 1`: vedlikeholdet på første ukeregning er $40, deretter $55 og $70.
+  - 0 gir verdiene fra 13. og 21. november.
+- **Porten:** «ja flytt og fjern». Selvtesten flyttes fra den gamle Story-prologen til Freeform. Deretter fjernes prologen, Anomaly og Evening-kjernen.
+
+## Tom 18. november: nettutgaven fjernet
+
+Nettutgaven (`web/`) ble fjernet fra repoet 18. nov 2026 etter Toms avgjørelse («rydd bort nettutgaven»); den finnes bare i Git-historikken. Lyd- og bildekildene Unreal fortsatt importerer ble flyttet med historikk til `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`, kreditering til `unreal/THIRD_PARTY_NOTICES.md`. `S47Web*` er bare navn på spillverdenens moduler og beholdes.
+
+## Tom 18. november: nærkontakt CE-1 til CE-5 og stemmer
+
+Kode: `close-encounters-20261118`, installert i d114 (0.9.114). Ikke sett i spillet av Tom.
+
+- **Nærkontakt etter Hynek:** CE-1 (lys nær), CE-2 (spor og virkning på ting), CE-3 (vesen sett). **CE-4 er bortføring.** **CE-5 starter spilleren selv:** sende tilbake gjennom antenna, og lyssignal med bilens frontlykter.
+- **Farlig fra natt 5.** Natt 1–4 sier de seedede kastene nei, som for øvrig nærkontakt.
+- **Før kl. 22 er det sjeldent:** på 18 % av nettene med bortføring (taking nights). Fra kl. 22 gjelder reglene for mørket ute som før.
+- **Én port for bortføring:** alle bortføringer går gjennom samme port, betaling skjer én gang, og lederne følger faren.
+- **Stemmer:** ingen del av spillet leser en stemmeklon av en virkelig person. 1420 (Night Line) og Earl i byen bruker de egne designede bankene `radiohost` og `radiohost-town`. Klonene `artbell` og `artbell-town` ble fjernet 18. nov 2026 etter Toms avgjørelse (import, casting og proveniensmapper er ute av Git; filene forsvant med nettutgaven samme dag).
+
+## Tom 18. november: Earl, bilutstyr, Dale og notatboka
+
+- **Earls stemme:** `radiohost_weathered` (Toms valg) på 1420 og i byen. Earl skal ha samme følelse og stemning som de gamle nattradioprogrammene, men aldri en klon av en ekte person.
+- **Ekstralys på jeepen:** modellert og synlig bare når de er kjøpt i bilbutikken (`truck_lamps` $40, `truck_lightbar` $75).
+- **Spotlys på veltebøylen ($35):** håndholdt lys til signalering. Blink med det teller for CE-5 bare ved ekte F-trykk.
+- **Radio, CB og tenning** slås av og på med pekeklikk i bilen. Walkie kanal 3 svarer også på CE-5.
+- **Dales opptak:** fem FF_ASK-opptak med små ASR-avvik (stedsnavn, nesten-like ord) er godtatt av Tom («godta dale»). Godkjenningen gjelder bare filene med de lagrede sha256-verdiene i `asr-review.json`; nye opptak krever ny godkjenning.
+- **Notatboka:** Codex' tegnede grafikk ([FieldNotebook](../Design/World/FieldNotebook/DESIGN.md)) er grunnlaget. Kritikere vurderer resultatet mot designet før større endringer.
 
 ## Tom 17. november: oppstartsbåndet
 
@@ -115,6 +365,16 @@ Tom 16. november: «Fjern Story-modus fra menyen. Vi fokuserer heretter kun på 
 - Reyes' historie finnes bare som hint i Freeform, som i dag. Story-punktene i [TODO](TODO.md) er merket lagt bort.
 - INVASION blir en bonus som låses opp senere (TODO: INVASION-UNLOCK).
 - Fiende-AI-en lages som felles modul for INVASION og Freeform (TODO: ALIEN-AI).
+
+## Rydding og refaktorering, 19. november 2026
+
+Tom 19. november: «er det påtide med en refactor snart? fjerne gammel død kode og optimalisere?» → «kartlegging så rydding i nattskift». Kartleggingen ligger i `~/scratch-bm/refactor-20261119/` (`dead-code.md`, `cost.md`).
+
+- **Story-koden fjernes** (Tom 19. nov; erstatter «Story-koden beholdes» fra 16. nov). Først flyttes det Freeform bruker ut av kapitlene (for eksempel annekset til SARO-strømmen), deretter fjernes kapittel 1–6, scenene SC04/SC08/SC11 og NEW STORY. Det felles (klokke, mottaker, dokumenter) og Reyes-hintene i Freeform blir. Gamle Story-lagringer kan ikke lenger åpnes.
+- **De gamle bybyggene fjernes** (kino, 1420 AM, Feed & Seed, sheriff under `S47TownRemodel`), og `-S47TownRemodelOff` forsvinner.
+- **Rå WAV komprimeres** i pakken: «Rå wav tar for mye plass». Dette avgjør SIDEBAND-STEMS-ADPCM; formatet velges etter det spillet kan lese, med lytteprøve A/B. Valgt 19. nov (d145): **Ogg Vorbis q6** for musikk, stammer og radioplater (2539 MB → 250 MB). ADPCM ga hørbar sus på stille flater og bare 4:1. Kopiene i `/Game/Audio/Music`, `Radio` og `Voice` kokes ikke. Tilbake til PCM: `S47_MEDIA_PCM=1` ved pakking eller `-S47MediaPcm` i spillet. Stemmebankene er fortsatt WAV.
+- **FAB-asfalt overalt** og **ingen gamle Story-fjell** (`SM_Caliche_Mesas`); horisonten er `SM_FF_Range`.
+- Ryddingen går i uavhengige skiver på nattskift, med flettegate per skive og normalreisen etterpå.
 - Dette overstyrer «Story fortsetter når Freeform er ferdig» (6. november) og Story-på-Freeform-retningen (11. november).
 
 ## Samlet game bible og UFO-feltundersøkelser, 6. november
@@ -137,7 +397,7 @@ Bygg: gårdshusets gamle boks og SARO utvendig må bli troverdige, og kontrollro
 
 Story: Tom 7. november: «Flat verden i Story utgår.» Story går over til samme verden som Freeform (relieff, fjell, veikant, gårdsbygg, bakke). Tom 7. november, retning for Story: enklere og med mer hvorfor. Kjernen er at Reyes ringer etter hjelp og Ortiz blir tatt, fordi han ringte. Story går over 3-5 kvelder og netter og ender i den faste finalen 14. april. Se [forslaget](../Design/Proposals/STORY_ENKLERE_2026-11-07.md), som går foran scenerekkefølgen og «én natt» i bibelen. Figur per jakt, åpent land under jakt og Earl er ikke avgjort.
 
-Freeforms motivasjon, Tom 7. november: «Forrige nattvakt: Reyes fra Story mode.» Freeform foregår etter Story: Reyes og Ortiz er borte, og spilleren er ny nattevakt. Røde tråd er hva som skjedde med forgjengeren. Forslag fra Claude, gjelder til Tom sier annet: start mandag 28. april 1986; spilleren er ikke Reyes; Freeform viser bare utsiden (at han var nattevakt, forsvant 14. april, at Ortiz også er borte, at originalene er borte), aldri 47 sekunder, 1947-bildet, C eller den tredje silhuetten. SARO skal legges ned med mindre stasjonen virker; vurdering etter ca. 30 dager med ulike utfall, og spilleren kan dra og få egen slutt. Bibelens setning om at spilleren er Reyes gjelder bare Story.
+Freeforms motivasjon, Tom 7. november: «Forrige nattvakt: Reyes fra Story mode.» Freeform foregår etter Story: Reyes og Ortiz er borte, og spilleren er ny nattevakt. Røde tråd er hva som skjedde med forgjengeren. Forslag fra Claude, gjelder til Tom sier annet: start mandag 28. april 1986; spilleren er ikke Reyes; Freeform viser bare utsiden (at han var nattevakt, forsvant 14. april, at Ortiz også er borte, at originalene er borte), aldri 47 sekunder, 1947-bildet, C eller den tredje silhuetten. SARO skal legges ned med mindre stasjonen virker; vurdering etter ca. 30 dager med ulike utfall, og spilleren kan dra og få egen slutt. Den tidligere Story-modusen brukte Reyes som spillerfigur. Gjeldende rolle og fortellerforløp er oppsummert i [game bible](../Design/GAME_BIBLE.md) og [UFO-historien over 30 netter](../Design/World/UFOHistorie30/README.md).
 
 Dale, Tom 7. november: Dale er en sint tysker, og temperamentet er inspirert av Klaus Kinski. Han er en oppdiktet kontaktperson via telefon og walkie-talkie og møtes aldri fysisk. Temperamentet er inspirasjon: ikke navn, ekte sitater eller etterligning av den virkelige personen.
 
@@ -209,11 +469,11 @@ Tom bestilte1. november arbeid fra kl.22:00 til kl.08:00 neste morgen, Europe/Os
 
 ## Freeform-verdensprøve 1. november
 
-Tom bestiller Survey Station01 åpen og tilgjengelig i Freeform, med kontroll av opplevd grafisk regresjon og ruten til/fra stasjonen. Alderete-avkjøringen ved SARO skal brukes som gårdsadkomst og åpnes; kuene knyttes til gården nærmere SARO, på høyre side etter motellet slik Tom angir. Dette overstyrer eldre avgrensning av gården som stengt bakgrunnsdekor. Ved motellet fjernes skiltet nærmest veien og det gjenværende får mer neon. De fortsatt rapporterte kontorveggene og brå verdensovergangene er åpne P1-funn. [Oppgaver og originalbilder](TODO.md#nye-freeform-spillfunn-1-november-survey-station-rute-motell-og-gård).
+Tom bestiller Survey Station01 åpen og tilgjengelig i Freeform, med kontroll av opplevd grafisk regresjon og ruten til/fra stasjonen. Alderete-avkjøringen ved SARO skal brukes som gårdsadkomst og åpnes; kuene knyttes til gården nærmere SARO, på høyre side etter motellet slik Tom angir. Dette overstyrer eldre avgrensning av gården som stengt bakgrunnsdekor. Ved motellet fjernes skiltet nærmest veien og det gjenværende får mer neon. De fortsatt rapporterte kontorveggene og brå verdensovergangene er åpne P1-funn. [Oppgaver og originalbilder](TODO.md).
 
 ## Pakkehåndtering og gjenbruk, oppfølging 1. november
 
-Tom ønsker enkel billasting: Hold en pakkbar gjenstand og bruk egen parkerte bil for å legge den i lasterommet. Lasting prioriteres foran kjøring når hendene er opptatt, med tydelig kvittering og bevart cargo-tilstand. Den fremste gjennomtrengelige av to gjerderekker langs veien fjernes. Den gamle telefonkioskmodellen ved bensinstasjonen erstattes ved å gjenbruke den nyere modellen på andre siden av gaten. Se TRUCK-01, WORLD-03 og PHONE-01 i [TODO](TODO.md#nye-freeform-spillfunn-1-november-survey-station-rute-motell-og-gård).
+Tom ønsker enkel billasting: Hold en pakkbar gjenstand og bruk egen parkerte bil for å legge den i lasterommet. Lasting prioriteres foran kjøring når hendene er opptatt, med tydelig kvittering og bevart cargo-tilstand. Den fremste gjennomtrengelige av to gjerderekker langs veien fjernes. Den gamle telefonkioskmodellen ved bensinstasjonen erstattes ved å gjenbruke den nyere modellen på andre siden av gaten. Se TRUCK-01, WORLD-03 og PHONE-01 i [TODO](TODO.md).
 
 ## Prosjekt og kanon
 
@@ -260,7 +520,7 @@ Tom bestemte 31. oktober at **0.1, liten Roswell-alien**, kommer først: referan
 | D-19 | Bærbar SARO-walkietalkie på skrivebordet ved start, med pickup og uvanlig skurring nær aktive aliens. Alienmøter skal også ha et tydelig lydsignal eller en musikalsk markering, samordnet med radioen. | Toms bestilling 31. oktober. PLAY-31-20/21 i [TODO](TODO.md) fører implementering. Senere Dale-kontakt er foreløpig et forslag. Bevar eksisterende Rom6-radio og dens historie-/lydrolle. |
 | D-20 | Stjernehullet skal være større og tydeligere; signalet klargjør meteorregnet, utgang fra bygget starter det, og nok meteorbaner skal gå bak og skjules av tomrommet. | Toms bestilling 31. oktober. PLAY-31-23 og gjenåpnet FX-01 i [TODO](TODO.md). Denne regien går foran tidligere hendelsesklokke alene og baner som bare unngår hullet. Bevar retning/antennekobling, lagring og fri kamerastyring. |
 | D-21 | Dagens sammenhengende spill videreføres som Story med planlagt natt, personer, oppdrag og fast slutt. | Toms føring 31. oktober etter VotV-gjennomgangen. By- og motellreisene beholder sine begrunnede roller i historien. [Modusplan](../Design/Story/SARO_STORY_FREEFORM.md). |
-| D-22 | Senere Freeform skal ha vedvarende dager og netter, SARO-arbeid og varierte tilfeldige hendelser, aliens og skrekk, uten Story-finalen. | Tom ba om separat modus. Freeform-grunnlaget er siden levert via PR297. Del SARO og relevante systemer, men gi modusene egne fremdriftsregler og lagringer. [TODO](TODO.md#story-og-freeform). |
+| D-22 | Senere Freeform skal ha vedvarende dager og netter, SARO-arbeid og varierte tilfeldige hendelser, aliens og skrekk, uten Story-finalen. | Tom ba om separat modus. Freeform-grunnlaget er siden levert via PR297. Del SARO og relevante systemer, men gi modusene egne fremdriftsregler og lagringer. [TODO](TODO.md). |
 | D-23 | Undersøkelsesløkken skal hovedsakelig foregå på SARO-basen, ved antennefeltet og i teknisk område. Første implementering styrker Story-kvelden før 00:00. | Toms bestilling 31. oktober: normalreferanse, avvik, fysisk kontroll, sikret bevis, sammenligning og forståelig neste handling. Gjenbruk Observing-kvelden, bevar den senere historieeskaleringen og gamle lagringer. VOTV-01 i [TODO](TODO.md) fører leveringen. |
 | D-24 | SARO-utstyret får faste aktive roller, faktisk antennebevegelse og flere fysiske servicesteg i Story før midnatt. | Tom godkjente gjennomføringsplanen 31. oktober: Story først, S-03-service i flere steg, maskinregistrering og fysisk arkiv. Nabobygget føres til senere Freeform. [Plan](../Design/Story/SARO_STORY_FREEFORM.md#aktive-arbeidsstasjoner-og-antenneservice). |
 | D-25 | Byen får en forsynings- og reparasjonsrolle i senere Freeform, med SARO som hovedarbeidssted. | Tom ba 31. oktober om å føre bensinstasjon, brukt/ødelagt utstyr, reservedeler og feeder-vedlikehold inn i planen. Første prøve er liten: sikringer, relé, aggregatdrivstoff, reservelager og enkelt døgnbudsjett. [Plan](../Design/Story/SARO_STORY_FREEFORM.md#byen-som-forsynings--og-reparasjonssted-i-freeform), MODE-03C i TODO. |
@@ -397,7 +657,7 @@ Toms valg under og etter spillprøven av d74. Funnene står i spillprøvenotaten
 - **Stjernehimmelen:** følger solhøyden om morgenen (ingen stjerner på blå himmel) og er full kl. 20 om kvelden.
 - **Bodycam-looken:** lysblød fra sterke lys (glød og objektivgjenskinn), etter et bilde Tom viste fra et annet spill. Bare stilen, ikke utseendet ellers.
 - **Planlagte stedsscenarier:** i tillegg til de tilfeldige hendelsene skal planlagte oppdrag kunne legges inn, spesielt første natt. Først «Signalet ved Alderete», når Alderete Farm V2 er ferdig og rutene er gått (TODO MISSION-ALDERETE-20261115).
-- **Tripo-modellene 15. november** (Alderete, Mesa Diner, single-wide, tre kyr) er grunnmodeller: plantegningene gir mål, interiør, dører og trapper. Kyrne og trailerhusene er i spillet; dineren og gården ligger bak flaggene `-S47DinerV2` og `-S47FarmV2` til de er gått og innredet. Kildene holdes utenfor Git.
+- **Tripo-modellene 15. november** (Alderete, Mesa Diner, single-wide, tre kyr) er grunnmodeller: plantegningene gir mål, interiør, dører og trapper. Kyrne og trailerhusene er i spillet. Dineren og gården er gått i motor og står som standard fra 19. november (gården: `-S47FarmV2Off` gir det gamle huset til oppryddingen). Kildene holdes utenfor Git.
 - **Jobbregel, effektivitet:** «vi må prøve å være effektive som mulig». Flett 4–5 grener per kjøring, stopp ved første feil, samle rettelser, la agenter jobbe mens motoren er opptatt.
 
 ## Tom 15. november kveld: musikken
@@ -418,3 +678,164 @@ Toms føring: «spenning og skummelt slår faste regler». En uavhengig skrekk-k
 - **«Dale svarer alltid på walkien når han er våken.»** På den store natta svarer han ikke fra 45 min før.
 - **Lyset under toalettdøra kommer fra gangen.** Fra natt 4 synes stripa med føttene i mens noe står ved døra, også når gangen er mørk.
 - **Musikken spiller etter 4–15 s pause.** Under 20 spillminutter før natteplassen eller den store natta blir pausen 60–120 s, og den brytes idet noe vises.
+
+## Tom 21. november: ett scenario per vesen
+
+Tom svarte «Ja til alt» på spørsmålene i [ALIEN_SCENARIOS_20261121](../Design/Freeform/ALIEN_SCENARIOS_20261121.md#toms-svar-21-november-ja-til-alt). Toms liste med tolv typer er den gjeldende typelista. Pale One oppreist kommer inn i Freeform. C, F og G er planlagte oppdrag; A, B, E og H er tilfeldige stedsbesøk. Rekkefølgen stokkes av frøet innenfor ukas farenivå. Nattens vesen styrer stedsbesøket (`LeanVisit`). Skyggemannen kan gi tapt tid eller jakt. Når spilleren svarer lysene med lykta (H), blir natta mer utsatt; ingen bortføring direkte. De fem Tripo-figurene (J–N) kommer etter natt 30 med egne mapper. Spilleren er fortsatt ubevæpnet. (22. nov: J–N kommer fra uke 2, se «Scenario J–N fra uke 2» nederst.)
+
+## Økonomi, godkjent 21. nov (ECON-TUNE21-20261121)
+
+Godkjent: Tom 21. nov ca. 20:25: «kjør på, ta det som du synes er best». Opprinnelig forslag, nå vedtak. Stasjonens drift står som egen linje (STATION UPKEEP) på ukeregningen og midtukearket. En naturlig 30-natts kjøring med nøyaktig kortspiller (kasse $62 → $964, +$190 til $240 i uka, aldri i minus, ukeregning bare $57/$65/$65/$73 fordi alle 16 utilgjengelige antenner står ute og ingenting repareres) lå godt over målet «saldo $0–150 ved ukegjennomgang» (9. nov) og over R3-modellens ~$240 for pulten. Pengeløkka er meningsløs fra uke 2. Bryter: `s47.econ.Tune21` (standard 1; 0 = R3-tallene som før).
+
+- **Kortets grunnsats $8 → $4** (eldre kort $3/$2/$1, aldri null). Bonusene står (i tide +$2, rent opptak +$3, kontroll +$1, Virgo A +$2): godt kort $9 (før $13), ullent men i tide $6, ullent og sent $1–2. Kvalitet er det som betaler. Opplæringskortet er fortsatt $20.
+- **Stasjonens drift stiger med ukene:** +$25 på første ukeregning, deretter +$15 i uka, tak $70 (uke 4 og utover), lagt til strømlinja (`UpkeepRamp`). Den er lik for alle anlegg, så en reparert antenne sparer like mye som før ($8–12 i uka for østgreina); pulten alene blir et gulv som tynnes ut.
+- Uendret: feltgodtgjørelse $60, nærarbeid $10, ukens nye slag $10, småpenger $3, startkasse $60, gjeldstak $80, bilslitasje, film, kassetter, reparasjoner.
+
+Projeksjon, saldoendring per uke etter ukeregningen (regnet fra loggen: 20/18/18/21 kort i uke 1–4 med faktisk inntekt, regning $57/$65/$65/$73 før og $82/$105/$120/$143 etter). Feltspiller: 14 kort i uka, felt $55 godtgjørelse + $25 nærarbeid/nye slag + $9 småpenger, kostnader $25 (slitasje, film, kassett); uten kjøp av oppgraderinger (lamper $40, opptaker $60 osv. kommer fra denne saldoen).
+
+| | Uke 1 | Uke 2 | Uke 3 | Uke 4 | Kasse etter uke 4 |
+|---|---|---|---|---|---|
+| Kun pult, før | +231 | +189 | +185 | +204 | $871 |
+| Kun pult, etter | +126 | +77 | +58 | +50 | $373 |
+| Pult + felt, før | +202 | +194 | +194 | +186 | $838 |
+| Pult + felt, etter | +118 | +95 | +80 | +57 | $412 |
+| Pult + felt, etter, østgreina reparert i uke 2 ($50 releer) | +118 | +55 | +90 | +69 | $394 |
+
+Lesning: pulten alene lander på $50–126 i uka (under $150, over null, synkende), og kostnadene gir et lite men ekte rom for feltarbeid ($16–$25 i uka mer enn ren pult; før var feltarbeid omtrent uten gevinst i penger, som i R3-kritikken). Feltarbeidets egentlige gevinst er utstyr, mysterium og alternativ til pulten, ikke penger; hvis Tom vil at felt skal betale tydeligere i penger, er neste knapp feltgodtgjørelsen ($60 → $75), ikke flere kortsatser. Selvtester: `FS47FreeformSession` (ECON-TUNE21: et forsiktig pultuke-regnestykke ligger under $150 og over null i uke 1–8, og de gamle tallene lå over $150); selvtestene som låser lønns- og tariffverdier sjekker begge bryterstillinger.
+
+## 22. november 2026: første natt og fotobeslutninger (Tom)
+
+- **«Natt én er én linje» (FIRST-HOUR-20261122):** Tom valgte forslag 1 fra designpanelet («Ta nr 1»). Første natt bindes til én peiling:
+  - middagsstrimmelens linje mot Baca-vindmølla
+  - Alderete-gården i krysset kl. 22
+  - radioen som våkner med de tre pulsene
+  - lys i låven som svarer i treer
+  - en figur som bare forstørreren finner
+  - morgenoverlevering med lønnsslipp, telex og sak
+  - for den som blir hjemme: parabolen som snur kl. 00:41
+
+  Gjelder bak `s47.loop.FirstHour`. Forslaget står i skiftets notater; gjennomføringen i STATUS når den er levert.
+- **PHOTO-OWN-20261120, to av valgene:** Tom 22. nov: «La kameraet ligge i foto lab. Ward kommenter beste bilde.»
+  - Kameraet blir i fotolabben, ikke i jeepen fra start.
+  - Wards ukesvar leser ukens beste fremkalte bilde i observasjonsord, uten å navngi vesen eller gi fasit (`s47.photo.WardReads`).
+  - De andre valgene i PHOTO-OWN står fortsatt åpne.
+- **Scenario J–N fra uke 2 (Tom 22. nov: «Godtar fra uke 2»).** Dette erstatter regelen om at de fem Tripo-vesenene først kom etter måned 1.
+  - Uke 2: M (det røde lyset) og J (graden).
+  - Uke 3: K (pumpa ved karet), andre netter enn vannkaret.
+  - Uke 4: L (beleiringen) og N (veien for lastebilene).
+  - Uke 1 er fortsatt uten fare. Ingen av J–N tar spilleren før natt 22.
+  - Ett scenario per natt, ikke på samme sted samme natt som A–I, og stokket innenfor uka.
+  - Etter natt 30 fortsetter de som før. Gjelder bak `s47.scen.EarlyJN`, der 0 gir natt 31 og utover.
+
+## 22. november 2026 kveld: spenningskurve, TV-klippet og egne teksturer (Tom)
+
+- **Spenningen øker uke for uke (QUIET-WEEK1-20261109 besvart):** Tom kl. 19:45: «Første uke i spillet skal ikke være ekstremt stille uten at noe skjer, men gradvis økning og verre og verre for hver uke i spenning.» Uke 1 får merkbare, ufarlige hendelser hver natt, og hver uke blir tydelig verre enn den forrige. Reglene står: ingen fare i uke 1, nærkontakt sjelden før kl. 22 og fra natt 5, høyst ett farlig møte per natt (to fra natt 22), bortføring bare gjennom `FS47Taken::Gate`. Planen står i skiftets notater (`SPENNINGSKURVE_PLAN_20261122`); gjennomføringen føres i STATUS når den er levert.
+- **TV-klippet:** UNARIUS-klippet blir standard på TV-ene, som bestemt 9. november. Den oppdiktede kultsendingen fra 22. november blir liggende i spillet bak `s47.tv.Programme cult`, klar til en delt utgave. Tom: «Greit la det nye tv klippet være og la unarius ligge.»
+- **Egne teksturer:** Tom: «texturer du lager kan byttes ut senere med codex texturer eller lignende.» Claude kan lage teksturer selv (prosedyrisk eller i Blender) når Codex ikke er tilgjengelig; de skal kunne byttes ut senere uten kodeendring.
+
+## 22. november 2026 kl. 20:50: Toms svar på det samlede spørsmålsarket
+
+Tom: «Fjern [golferens navn], sterling Stack og Stanton må fjernes. Tar dine anbefalinger på spørsmålene, untatt ny dør til Dale ikke lag den, hunde lydene var dårlige så må finne ekte, resten ok, implementere spenningskurven.» Arket står i skiftets notater (`SPORSMAL_TIL_TOM_SAMLET_20261122`). Det betyr:
+
+- **Stemmekloner ut:** Serling-fortelleren og stemmene `stack` og `stanton` fjernes, både filer og kodestier. Replikkene står som tekst til egne stemmer finnes. HF-cachen røres ikke.
+- **Golferens navn ut:** navnet fjernes fra radio, avis og dinerens radio («en veteran på 46»).
+- **Spenningskurven bygges med anbefalingene:** ett ufarlig nærmøte på natt 5–7, ingen bortføring i uke 1, bortføring ute fra natt 8 og under tak og på SARO først fra natt 15; figuren på skjermen kommer oftere for hver uke.
+- **Økonomi:** vinsj, arbeidslys og 20 minutter per kort beholdes. Ingen grunnlønn på $15. Fotokreditten står ikke utenfor taket (punktet lukkes). Nattkameraets forsterkning avgjøres når Tom har sett bildet.
+- **Fotoløkka:** bonus for sammenheng (+$10 utenfor taket), betaling ved henting, smalere peiling etter to bomturer og én harmløs hendelse å kjøre ut til. Benken i mørkerommet avgjøres etter Toms prøve. Tom 26. nov: ett trykk på benken (`s47.photo.BenchOnePress`), og maskinen ved siden av er forstørreren for bilder man vil se større (`s47.photo.Enlarger`); begge på som standard.
+- **Sene saker:** ja, ja, nei (ingen tvungen forsvinning), ja, ja.
+- **Lagring:** bare på SARO i 1.0, ingen feltlagring.
+- **Etter dag 3–4:** penger og reparasjon åpner utstyr som gir nye kilder og steder; en bortføring koster tid og penger, ikke utstyr.
+- **Rom 6:** åpnes etter uke 3 med en nøkkel fra Caliche; det er Reyes' rom med sporene hans (bare hint).
+- **Skrekkideer:** nr. 11 først (flyttede møbler og åpne skap på SARO), så nr. 10; nr. 12 strykes.
+- **Arkivrommet:** ingen ny dør til Dales kontor. Skjulet flyttes ut av siktlinjen.
+- **Jeep-blink:** lysene av i 0,3 sekunder.
+- **Lyskulesporet:** bare et spor i saken, ingen nattlønn hos Ward.
+- **Dales walkie-replikker:** godkjent, men «Still there? Over.» strykes.
+- **Notatboka:** NOW med ett stort «gjør dette», og uro i boka utover uka (kafferinger, skjelven skrift).
+- **Stillhetsregelen:** godtas som navngitt unntak fra sansereglene (innenfor 6 m merker de deg).
+- **SIDEBAND:** tre lag beholdes.
+- **Lyd:** klør på tak og blikk, dobbelt hjerteslag og død CB kan inn i spillet. Hundeklynkene var for dårlige; det skal finnes ekte opptak (CC0 eller eid).
+
+## 23. november 2026 kl. 08:00–09:15: Toms svar og nye bestillinger
+
+- **Gamle NEW STORY-lagringer:** «ja». De vises i Continue og åpnes som Freeform (`s47.save.NewStoryAsFreeform 1`). Gamle kapittellagringer fra Story er fortsatt skjult.
+- **Ekte hunder:** begge klynkene (A og B) høres bra ut og beholdes (`s47.audio.DogReal 1`, CC0-opptak).
+- **AnyMachine-parabolen:** 15 m og på som standard (`s47.look.AnyDish 1`, `s47.look.AnyDishMetres 15`).
+- **Døde etterbehandlingsvolumer:** «ja». Forplassen ved bensinstasjonen, kinoen, fôrbutikken og sheriffkontoret slås på, hvert med egen bryter (`s47.look.PPForecourt`, `PPCinema`, `PPFeed`, `PPSheriff`) og før/etter i F10. Stjernehimmelen holdes urørt (SkyKeep).
+- **Skolen og Grange:** skal få runder i Blender med referansebilder av skoler og Grange-haller fra 1980-tallet. Referansene med lisens ligger utenfor Git (`~/scratch-bm/refs/school-grange-20261123`). Grange får sin første ekte modell i stedet for TEMP-boksene.
+- **Nye FAB-eiendeler (Desktop/SIGNAL 47/FAB, 23. nov):** de skal tas i bruk, og duplikater fjernes. Alt importeres til `Content/Licensed` (aldri Git), og hver utskifting har en bryter tilbake til det gamle utseendet. Megaplants (som dry common reed) kan bare legges inn fra Unreal-editorens Fab-plugin. Tom gjør det i editoren, og Claude sprer dem etterpå med vegetasjonskoden.
+- **Feil Tom så i 0.9.185:** introfilmen (VHS-logoen) stopper i rundt 10 sekunder mens verden bygges, og fjerne fjell og objekter har et lyst omriss mot himmelen. Begge skal rettes, med bryter tilbake.
+
+## 26. november 2026: Toms valg om brytere og åpne spørsmål
+
+#### Toms valg 26. november ca. 10:35 (brytere og spørsmål)
+Tom: «1:på 2:nei 3:ja 4:på.5:på.6:ok.7:ja.8: bra! 12:kan hoppes over hvis nok spill er lastet inn. 13:nei.14:nei.15: er merged.» Godkjente også de nye stemmelinjene («godtar nye lyd linjer»).
+- På som standard: `s47.loop.StaleTakeReset`, `RepairWaive`, `LastStretchOut`, `s47.perf.NaniteDice`, `s47.perf.ShadowNoHZB`, `s47.look.ToiletV2Haze` (toalett V2 godkjent), `s47.alien.DoorPass2`.
+- `s47.loop.Week2Lull` forblir av. `MirrorEveryOther` dekkes av «Mirror quality» i grafikkvalgene.
+- Startbåndet kan hoppes over når spillet er klart nok til menyen (`s47.startup.TapeSkip`).
+- Nei til å ta i bruk «You hear that up top?»-linjen og til nye designede stemmer for servitrisen, Nora Vega, sjåføren og romvesenene.
+- Skolen: Tom har ikke kjørt seg fast; SCHOOL-V2-kontrollturen er ikke en feil.
+- Prosjektbiblioteket PR #15 er flettet.
+
+#### Toms valg 26. november ca. 10:50 (eldre spørsmål 16–25)
+Tom: «16:slå på. 17:behold. 18: ett trykk, men la maskinen på siden fungere som oppskalereren for bilder man ønsker forstørret. 19:sett inn som valg i options så jeg får testet. 20:lokalt enn så lenge. 21:vil ha klatring i spillet ved stiger (også ved saro). 22: ja også 1420. 23: ja. 24:ligger der. 25: a:gi meg lytteprøve så avgjør jeg. b: ja»
+- The Hive på som standard (`s47.alien.Hive 1`).
+- Sheriffbilen: Fairheaven LT '80 i fylkets brune og hvite lakk beholdes (SHERIFF-CAR-CHOICE lukkes).
+- Mørkerommet: benken blir ett trykk; maskinen ved siden blir forstørreren for bilder spilleren vil ha større.
+- look86 blir et valg i grafikkvalgene (av som standard) så Tom kan prøve.
+- Unarius-klippet: bare lokalt inntil videre.
+- Klatring i stiger: låven og SARO.
+- Intro Drive spilles også på 1420 AM.
+- Himmellysene større på avstand; flare-laget også på låve- og oppdragslys.
+- `rock_strips.json` blir liggende i repoet.
+- Cosmic ambient: Tom avgjør etter lytteprøve (sendt 26. nov). Tripo-modellen Cosmic i glimtene: ja.
+
+- Stemmelinjene fra 26. nov (Dale-hendelser, SCEN-REDHILL, bylinjer) er godkjent: «godtar nye lyd linjer».
+
+#### Cosmic ambient, Tom 26. nov ca. 11:20
+Tom: «cosmic-laget + NASA Earth chorus: mye bedre men susing må dempes kraftig og stemmer mye mer frem», så «bare demp susing i begynnelsen til nesten stille, og demp stemmer bittelitt så er det godkjent». Godkjent mal: `~/scratch-bm/cosmic-20261126/cosmic-astronaut-v3.wav` (susing −13 dB og lavpass 1,8 kHz, nesten stille de første 6 s, NASA-astronautradio fremme). I spillet bak `s47.audio.CosmicMix2` (1).
+
+#### Kunstbibel og webmodeller, Tom 26. nov ca. 13:20
+Tom: «Enig i dine Art Bible meninger web Audit». [ART_BIBLE](../Design/ART_BIBLE.md) gjelder med alle forslag (teksturtetthet, én pussfamilie på FAB stucco/old_stucco, lys og etterbehandling), og [WEB_MODEL_AUDIT](../Design/WEB_MODEL_AUDIT.md) er arbeidslista for å bytte ut gamle webmodeller, SARO først. Ett område av gangen; grafikkløft på som standard; Fable brukes der det gir mest, andre agenter etter styrke.
+
+#### Lampehoder, Tom 26. nov ca. 13:40 og 14:10
+Tom (med bilde, vårt mot referanse): «en ting jeg VIRKELIG vil ha med etterhvert er selve armaturet på lyktestolpene.. de skal være som ekte lysstoffer som lyser, ikke det lyspunktet som er i dag», og etter runde 3: «selve kuppelen må være gjennomsiktig/hvit så lyset strømmer utifra». Gatelykter skal ha en lysende skål/glass under huset, ikke et lyspunkt eller en glorie utenpå. Gjelder alle lyktestolper; SARO først (0.9.222).
+
+#### SARO-vegger, Tom 26. nov ca. 16:58
+Tom: «Ta blokkvegg». SARO-heltebildet bruker FAB-blokkveggen (`MI_Fab1126_CinderBlocks`) som standard i stedet for pussfamilien fra kunstbibelen; `s47.look.SaroHero.Dev "Walls=1"` gir puss, `Walls=0` den gamle huden. Pussfamilien gjelder fortsatt for andre bygg.
+
+
+#### Hendelser venter på spilleren, Tom 26. nov ca. 20:12
+Tom under spilling: «må ha triggere kanskje ved når spiller dukker opp så hendelser ikke går forbi». Meldte hendelser holder et synlig venter-trinn til spilleren er framme, og spilles da; frist til daggry med synlig spor. Ett Dale-oppdrag om gangen. Bak bryter, PÅ som standard (PLAY-1126-01/02).
+
+#### SARO før neste sted, Tom 26. nov ca. 21:10
+Tom: «fortsett med SARO oppgradering før vi går videre til neste sted. kjør gjennom natten». SARO-heltebildet fullføres før neste område.
+
+#### SID-musikk til INVASION, Tom 26. nov ca. 23:30
+Tom: «Veldig bra sid musikk, men bare litt mer skummel action aktig», og etter versjon 2: «Godkjenner de sid der». INVASION får SID-temaet, boss-loopen og jinglene fra v2 (`~/scratch-bm/sid-invasion-20261126/out/v2/`, egen komposisjon og syntese). 8-bit-lydene fra Ultimate SFX (kjøpt, utenfor Git) brukes til skudd, treff, bølge og game over.
+
+## 2.–3. desember 2026: skrekk, Hive og den samlede pakken (Tom, nattskift)
+
+#### Mørket senkes ved fiender, Tom 2. des ca. 22:30
+Tom: «Ja senk mørket ved fiender». `s47.night.FloorDip` (på): nattgulvet blir mørkere nær ekte fiender; ellers gjelder det løftede nattgulvet fra 16. nov.
+
+#### Hive er hjernen, Tom 2. des ca. 22:42
+Tom: «Hive må være hjernen. Skal jo være ufo skrekk.» Hive-planleggeren bestemmer alle vesen- og UFO-opptredener og skrekkscenene (`s47.hive.Author`), med mer UFO-nærvær i CE1–CE5. Lokkesignalene ligger på TUNE som CROSSTALK, ikke som vanlige oppdrag; i tillegg ukjente linjer i OPS-loggen og én falsk jobb i uke 3–4 (`s47.hive.LureOps`, `s47.hive.FakeJob`).
+
+#### Én samlet pakke med Hives merke, Tom 2. des ca. 23:13
+Tom: lokkingen på TUNE trenger grafisk identitet som hinter at den ikke hører hjemme, og skrekk, signaler, UFOer, aliens og Hive skal knyttes til én helhet. Merket «den fjerde» går igjen i alle kanaler (`s47.hive.Mark`, `MarkWorld`, `MarkRest`). Design: `~/scratch-bm/night-20261202/TOTAL-PAKKE.md`.
+
+#### Den høye i startmenyen, Tom 2. des ca. 23:40
+Tom: «Legg til en tall one står der så man bare ser vagt omrisset og det hvite i øynene dens». Vindusbildet i menyen får den høye ved gjerdet (`s47.menu.TallWatch`).
+
+#### Kutt, Tom 3. des ca. 00:45
+Tom: «Flytt humorscener i uke 2–4 til etter 30dagers spillet. Kutt overlappende lyshendelser. Kutt uinspilt crosstalk fra Dale.» Brytere: `s47.happen.HumorLate`, `s47.lights.NoOverlap`, `s47.crosstalk.NoDaleLines` (alle på). De andre foreslåtte kuttene er ikke besvart og er ikke gjort. Kryptidfamilien (`s47.cryptid.Quiet`) er på; nattbuen for kryptidene (`s47.cryptid.Arc`) og Skyggemannens kropp på figure_near (`s47.cryptid.FigureShade`) står av til Tom sier ja.
+
+#### Svar på de åpne spørsmålene, Tom 3. des ca. 08:45
+- Kryptidnettene i buen (`s47.cryptid.Arc`): «ikke ennå». Står av. Tilfluktsstedet natt 29 finnes bare bak denne bryteren og har i dag ingen grunn spilleren merker.
+- Mørket lyver: «ja». `s47.night.FloorDipLies` (på): nattgulvet senkes også noen ganger uten fiende, fra uke 2 og etter 22:00, uten annet som røper det.
+- Halvparten av merkekanalene kuttes: «ja». `s47.hive.MarkFewer` (på): notatboka, skriveren før natt 29, hundene, dashbordet og telefonringen bærer ikke lenger merket. TUNE, fossefallet, OPS, bakken, lysene, fotoet og lyden beholdes.
+- Den nye Skyggemannen (V2, `s47.cryptid.NewShade`): «ser bra ut». Motiv-WAV-ene og slaget som avslutter den døde lufta: «fungerer».
+
+#### Det som skjer må merkes, Tom 3. des ca. 08:45
+Tom: «Et stort problem hittil er at "mye skjer" på papiret men ikke synlig eller merkbart for spiller.» Skrekk vurderes etter hva spilleren faktisk ser og hører i installert bygg (bilder, blinde spilleprøver), ikke etter design. Et tilfluktssted må ha en grunn spilleren merker for å søke det.

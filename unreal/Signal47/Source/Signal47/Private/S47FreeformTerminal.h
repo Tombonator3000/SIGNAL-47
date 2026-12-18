@@ -13,6 +13,10 @@ namespace S47FreeformTerminal
  FW Text(TAttribute<FString> Value,TAttribute<int32> Tone);
  FW Paper(const FString& Value);
  FW Small(const FString& Value);
+ // HORROR-CRIT4-20261203 (s47.hive.OpsType): Small showing the first Shown() characters of Whole (a cursor after them while it is not
+ // whole), over the whole text drawn clear, so the row has its full height from the first frame and nothing below it moves; the text
+ // is made again only when the count changes
+ FW SmallTyping(const FString& Whole,TFunction<int32()> Shown);
  // WHY-GREY-20261115 (Tom, d74 playtest: grey keys with no reason): Why, when given, is a small dimmed line under the key while it is
  // grey, saying why and what can be done now; the pad's focus can land on it (S47Kit::Why). T::Why wraps a key built otherwise.
  FW Button(const FString& Label,TFunction<void()> Action,bool Primary=false,TAttribute<bool> Enabled=true,TAttribute<FString> Why=TAttribute<FString>());
@@ -76,6 +80,9 @@ namespace S47FreeformTerminal
  // owner gives both while its terminal is open and clears them when it closes.
  void SetProbeSound(TFunction<void(float Near)> Sink);
  void SetNearness(TFunction<double(FVector2D AzEl)> Near);
+ // TRACK-PEAK-20261124: the plot holds an even search tick at nearness 1 for Seconds after the marker reaches the source, one every
+ // Gap seconds (0: none, as before). The owner sets it with the sinks.
+ void SetProbeHold(double Seconds,double Gap);
  // TOM-TRACK-20261117: one search tick at this nearness (the AZ/EL keys' step heard, as a drag is); nothing without a sink
  void Probe(float Near);
  bool SelfTest(TArray<FString>& Report);
@@ -93,6 +100,10 @@ namespace S47FreeformTerminal
  bool CalmNow();
  float DueLevel(double Seconds,bool bCalm);
  FW DueRing(FW Inner,TFunction<bool()> Due);
+ // PT160 (playtest d160, 382->383: the receiver's lock moved the TUNE page ~20 px as the grey key's reason went away, and clicks missed):
+ // a Big key with a why-line (Big(...,Why)) laid over a room as tall as the key and WhyLines lines of its reason, so the reason coming
+ // and going never moves the page around it. The room is an invisible stand-in (Hidden: measured, never drawn, hit or focused).
+ FW HoldRoom(FW Key,int32 WhyLines=2);
  // RX-LOOK-20261113 (-> M3, M6; Tom 13 November: «Få receiver til grafisk å se mer ut som bilde nr. to. Masse FX.»): the receiver PC's
  // own frame, on every one of its tabs, after Tom's reference picture: the header (a dish emblem, SARO OPS, the station's name, the
  // date and clock, the array's pointing), the tab row behind the page's title in an amber box (the same labels, selected look and due
@@ -106,7 +117,7 @@ namespace S47FreeformTerminal
   TArray<FNav> Tabs;
   TSharedPtr<SWidget> Header,Banner,Body;
   TAttribute<FString> Prompt;TAttribute<bool> Urgent=false;
-  TArray<FString> Keys;
+  TArray<FString> Keys,PadKeys;
   TSharedPtr<float> BodyHeight;
   TFunction<bool(const FKey&)> OnKey;
  };
@@ -160,10 +171,27 @@ namespace S47FreeformTerminal
  // R8A-20261117: SourceAt, when given, is the selected source's AZ / EL, drawn as a labelled ring with a dashed line from the marker
  // (TOM-TRACK-20261117: an X below 0 draws no ring and no legend line: the source is not found yet)
  FW SkyPlot(TFunction<FVector2D()> Target,TFunction<FVector2D()> Current,const FString& Source,TFunction<void(FVector2D)> OnAim=nullptr,TFunction<bool()> OnTarget=nullptr,TFunction<FVector2D()> SourceAt=nullptr);
- FW FivePoint(TFunction<int32()> Done,TFunction<bool()> Running,TFunction<bool()> Required);
+ // LOOP-DESK-20261120: Pick, when given, is told the point clicked (0 north, 1 south, 2 east, 3 west, 4 centre: the session's order)
+ FW FivePoint(TFunction<int32()> Done,TFunction<bool()> Running,TFunction<bool()> Required,TFunction<void(int32)> Pick=nullptr);
  // D48-20261110 (D46-14): the TUNE page's fine-tuning window (the spectrum zoomed on the target, the tuned marker moving as the dial turns,
  // the peak growing with the carrier lock) and the DATA page's spectrogram (Sample: time 0..1, frequency 0..1 to brightness 0..1; Has false: nothing yet).
- FW TuneZoom(TFunction<FS47Rx()> Receiver,TFunction<FS47Profile()> Card,TFunction<double()> Quality,float Height=190);
+ // TUNE-VARIETY-20261124 (Tom 24 Nov: "make the tuning signals look different every time"): the zoom's own look for one job, fixed by
+ // a seed (the job's id, its night and the game's seed), never drawn again per frame. The kind keeps its meaning (0 a point source: a
+ // narrow peak; 1 the pulsar: a narrow peak that ticks; 2 the hydrogen line: a broad hump with its core); then within the kind where
+ // the target stands in the window (Place, -1..1 of the half window from the centre, never at it), the peak's width and strength, a
+ // weaker lobe beside it (in peak widths, past the hold window) that sways (Drift: signed, the noise runs that way too), the noise
+ // floor and its grain, and up to two narrow spurs well clear of the target. bOn false: the look as before. Pure.
+ struct FTuneLook
+ {
+  bool bOn=false;int32 Kind=0;
+  float Place=0,Width=1,Strength=1,LobeAt=0,LobeGain=0,Drift=0,Floor=1,Grain=1;
+  int32 Spurs=0;float SpurAt[2]={0,0},SpurGain[2]={0,0};
+  bool Same(const FTuneLook& O)const;
+  float Apart(const FTuneLook& O)const; // how far apart two looks are by eye (1: plainly different)
+ };
+ FTuneLook TuneLook(uint32 Seed,int32 Source,bool bOn);
+ int32 TuneKind(int32 Source); // 0 point source, 1 pulsar, 2 hydrogen line
+ FW TuneZoom(TFunction<FS47Rx()> Receiver,TFunction<FS47Profile()> Card,TFunction<double()> Quality,float Height=190,TFunction<FTuneLook()> Look=nullptr);
  FW Spectrogram(TFunction<float(float,float)> Sample,TFunction<bool()> Has,float Height);
  // State per element: 0 ready, 1 selected, 2 isolated/fault, 3 moving
  FW AntennaGrid(int32 Count,TFunction<FString(int32)> Label,TFunction<int32(int32)> State,TFunction<void(int32)> Pick);

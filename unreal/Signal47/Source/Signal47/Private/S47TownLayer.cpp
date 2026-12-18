@@ -1,13 +1,13 @@
 // main.ts: the town, the road, the herd, the ninth, the office's television and the morning.
 #include "S47TownLayer.h"
+#include "S47SoundTakes.h"
+#include "S47Startup.h"
 #include "S47CB.h"
 #include "S47Audio.h"
 #include "S47Away.h"
 #include "S47Ambience.h"
 #include "S47Caliche.h"
 #include "S47CalicheAccess.h"
-#include "S47CinemaPosters.h"
-#include "S47Chapter.h"
 #include "S47Curve.h"
 #include "S47Cutouts.h"
 #include "S47Diner.h"
@@ -23,7 +23,6 @@
 #include "S47Lines.h"
 #include "S47Main.h"
 #include "S47MotelTv.h"
-#include "S47Evening.h"
 #include "S47MorningHolds.h"
 #include "S47Night.h"
 #include "S47NinthCow.h"
@@ -57,9 +56,6 @@
 #include "Misc/Base64.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
-#if __has_include("S47Chapter3.h")
-#include "S47Chapter3.h"
-#endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Town, Log, All);
 namespace
@@ -80,13 +76,18 @@ FVector US47TownLayer::PlayerAt() const { if (Driving()) if (const FS47Truck* T 
 void US47TownLayer::Init(US47Main* InM)
 {
 	M = InM;
+	S47Startup::Mark(TEXT("Town:77 M = InM")); // LAG-STARTUP-20261126 (log only)
 	Town = MakeShared<FS47Town>(M); Town->OnCarCollider = [this](const FS47Area& Box) { M->World->TownCarMoved(Box); }; Diner = MakeShared<FS47Diner>(M); Caliche = MakeShared<FS47Caliche>(M, Town.Get());
+	S47Startup::Mark(TEXT("Town:78 Town = MakeSharedFS47Town>(M) Town->OnCarCollider = this(const FS47Are")); // LAG-STARTUP-20261126 (log only)
 	// ui.earlDialogue (main.ts: the one Earl; UI.stopSpeech stops it); ui.onEarlStart and onCharacterStart:
 	// stopNarration (the readers here; Caliche stops the other voice itself), the calls and the CB
 	if (M->UI) M->UI->EarlDialogue = Caliche->EarlDialogue;
+	S47Startup::Mark(TEXT("Town:81 if (M->UI) M->UI->EarlDialogue = Caliche->EarlDialogue")); // LAG-STARTUP-20261126 (log only)
 	Caliche->OnCharacterStart = Caliche->OnEarlStart = [this] { if (M->UI && M->UI->Narrator) M->UI->Narrator->Stop(); M->Audio->StopPhoneCalls(); if (M->CB) M->CB->Stop(); };   // (cb.stop)
+	S47Startup::Mark(TEXT("Town:82 Caliche->OnCharacterStart = Caliche->OnEarlStart = this  if (M->UI  M-")); // LAG-STARTUP-20261126 (log only)
 	{ auto Before = M->Audio->OnPhoneCall; M->Audio->OnPhoneCall = [this, Before] { Caliche->StopSpeech(); if (Before) Before(); }; }
 	TownEvents = MakeShared<FS47TownEvents>(M); TownEvents->Bind(Town.Get()); Roadside = MakeShared<FS47Roadside>(M);
+	S47Startup::Mark(TEXT("Town:84 TownEvents = MakeSharedFS47TownEvents>(M) TownEvents->Bind(Town.Get())")); // LAG-STARTUP-20261126 (log only)
 	Cutouts = MakeShared<FS47Cutouts>(M, [this](bool bFirst)
 	{
 		if (bFirst) M->Story->Note(M->Story->ClockText(false) + TEXT(". A cardboard alien, standing where nobody would put one. Nobody was there."));
@@ -99,21 +100,32 @@ void US47TownLayer::Init(US47Main* InM)
 	});
 	// World.herds has one copy on SARO's highway and one on the road's ground.
 	Herds.Add(MakeShared<FS47Herd>(M, TEXT("world.herds.0"), TEXT("saro")));
+	S47Startup::Mark(TEXT("Town:96 Herds.Add(MakeSharedFS47Herd>(M, TEXT(), TEXT()))")); // LAG-STARTUP-20261126 (log only)
 	Herds.Add(MakeShared<FS47Herd>(M, TEXT("world.herds.1"), TEXT("road")));
+	S47Startup::Mark(TEXT("Town:97 Herds.Add(MakeSharedFS47Herd>(M, TEXT(), TEXT()))")); // LAG-STARTUP-20261126 (log only)
 	FS47PastureDeps Pd; Pd.Seen = &M->TownSeen;
+	S47Startup::Mark(TEXT("Town:98 FS47PastureDeps Pd Pd.Seen = M->TownSeen")); // LAG-STARTUP-20261126 (log only)
 	Pd.Herds = [this] { TArray<FS47Herd*> H; for (const auto& P : Herds) H.Add(P.Get()); return H; };
+	S47Startup::Mark(TEXT("Town:99 Pd.Herds = this  TArrayFS47Herd> H for (const auto P : Herds) H.Add(P.")); // LAG-STARTUP-20261126 (log only)
 	Pd.Note = [this](const FString& T) { M->Story->Note(T); }; Pd.Toast = [this](const FString& T, double S) { M->UI->Toast(T, S); };
+	S47Startup::Mark(TEXT("Town:100 Pd.Note = this(const FString T)  M->Story->Note(T)  Pd.Toast = this(co")); // LAG-STARTUP-20261126 (log only)
 	Pd.Save = [this] { if (M->Mode == US47Main::EMode::Play) M->RequestAutosave(false); }; Pd.NinthFound = [this] { return M->TownSeen.Contains(TEXT("nine:found")); };
+	S47Startup::Mark(TEXT("Town:101 Pd.Save = this  if (M->Mode == US47Main::EMode::Play) M->RequestAutosa")); // LAG-STARTUP-20261126 (log only)
 	Pasture = MakeShared<FS47Pasture>(Pd); NinthModel = MakeShared<FS47NinthModel>(M);
+	S47Startup::Mark(TEXT("Town:102 Pasture = MakeSharedFS47Pasture>(Pd) NinthModel = MakeSharedFS47NinthM")); // LAG-STARTUP-20261126 (log only)
 	FS47NinthDeps Nd; Nd.Seen = &M->TownSeen; Nd.Site = [this] { return NinthModel.Get(); }; Nd.TakeNinth = [this] { return Pasture->TakeNinth(); };
+	S47Startup::Mark(TEXT("Town:103 FS47NinthDeps Nd Nd.Seen = M->TownSeen Nd.Site = this  return NinthMod")); // LAG-STARTUP-20261126 (log only)
 	Nd.Note = Pd.Note; Nd.Toast = Pd.Toast; Nd.Clock = [this] { return Clock(); }; Nd.Save = Pd.Save; Nd.Refresh = [this] { if (M->Board.Refresh) M->Board.Refresh(); };
+	S47Startup::Mark(TEXT("Town:104 Nd.Note = Pd.Note Nd.Toast = Pd.Toast Nd.Clock = this  return Clock() ")); // LAG-STARTUP-20261126 (log only)
 	Nd.Hush = [this](double Secs) { if (M->Audio->Night) M->Audio->Night->Hush(Secs, .04); };
+	S47Startup::Mark(TEXT("Town:105 Nd.Hush = this(double Secs)  if (M->Audio->Night) M->Audio->Night->Hus")); // LAG-STARTUP-20261126 (log only)
 	Nd.Tick = [this](const FVector& P)
 	{
 		if (!NinthEar || FVector::Distance(NinthEarAt, P) > .5) { NinthEarAt = P; NinthEar = M->Audio->Spatial(P + FVector(0, .3, 0), 3); }
 		if (NinthEar) { FS47Sound O; O.Gain = .55; O.Rate = 2.0 + FMath::FRand() * .5; O.Lp = 4800; O.DestNode = NinthEar; M->Audio->Sfx(TEXT("click"), O); }
 	};
 	Ninth = MakeShared<FS47NinthCow>(Nd);
+	S47Startup::Mark(TEXT("Town:111 Ninth = MakeSharedFS47NinthCow>(Nd)")); // LAG-STARTUP-20261126 (log only)
 	for (const FString& Part : { FString(TEXT("head")), FString(TEXT("body")), FString(TEXT("frost")) })
 	{
 		FS47Interactable I; I.Id = TEXT("s1ninth:") + Part; I.Object = Part == TEXT("head") ? NinthModel->HeadHit : Part == TEXT("body") ? NinthModel->BodyHit : NinthModel->FrostHit;
@@ -122,29 +134,39 @@ void US47TownLayer::Init(US47Main* InM)
 		I.Use = [this, Part] { if (Part != TEXT("frost")) Ninth->Use(); }; I.Examine = [this, Part] { return Area() == TEXT("station01") ? Ninth->Examine(Part, Camera()) : FString(); }; M->Inter->Add(I);
 	}
 	NinthModel->SetNinth(Ninth->Down());
+	S47Startup::Mark(TEXT("Town:119 NinthModel->SetNinth(Ninth->Down())")); // LAG-STARTUP-20261126 (log only)
 	for (const auto& H : Herds) for (int32 I = 0; I < H->LookAreas.Num(); ++I)
 	{
 		FS47Interactable It; It.Id = FString::Printf(TEXT("look:cow:%s:%d"), *H->Area, I); It.Object = H->LookAreas[I]; It.bLook = true; It.ExamineRange = 9; It.Label = [] { return FString(); }; It.Use = [] {};
 		It.Examine = [this, I] { const FString Tag = FString::Printf(TEXT("A yellow tag in her left ear: %s %s."), S47Herd::TAG_RANCH, *S47Herd::Tags()[I]); return (!S47FarmWorld::Enabled(M) && (Pasture->Stage == TEXT("still") || Pasture->Stage == TEXT("short")) ? FString(TEXT("She stands quite still, her head up, facing the way the others face. ")) : FString(TEXT("A Hereford cow, red with a white face. "))) + Tag; }; M->Inter->Add(It);
 	}
 	FS47MotelTvDeps Td; Td.Truck = [this] { const auto* T = M->World ? M->World->SaroTruck() : nullptr; return T ? T->Group : FS47Obj(); };
+	S47Startup::Mark(TEXT("Town:125 FS47MotelTvDeps Td Td.Truck = this  const auto T = M->World  M->World-")); // LAG-STARTUP-20261126 (log only)
 	Td.File = [this](const FS47Doc& D) { M->Story->AddDoc(D); }; Td.Document = [this]() -> TOptional<FS47Doc> { for (const FS47Doc& D : M->Story->Docs()) if (D.Id == TEXT("motel-tv-frame")) return D; return {}; };
+	S47Startup::Mark(TEXT("Town:126 Td.File = this(const FS47Doc D)  M->Story->AddDoc(D)  Td.Document = th")); // LAG-STARTUP-20261126 (log only)
 	Td.Open = [this](const FS47Doc& D) { M->UI->Document(D, [] {}); }; Td.Note = Pd.Note; Td.Toast = Pd.Toast; Td.Save = Pd.Save;
+	S47Startup::Mark(TEXT("Town:127 Td.Open = this(const FS47Doc D)  M->UI->Document(D,  )  Td.Note = Pd.N")); // LAG-STARTUP-20261126 (log only)
 	MotelTv = MakeShared<FS47MotelTv>(M, Td); DinerCooler = MakeShared<FS47DinerCooler>(M->Audio); Morning = MakeShared<FS47MorningHolds>(M, DinerCooler.Get());
+	S47Startup::Mark(TEXT("Town:128 MotelTv = MakeSharedFS47MotelTv>(M, Td) DinerCooler = MakeSharedFS47Di")); // LAG-STARTUP-20261126 (log only)
 	Morning->RadioHeard = [this] { return M->DinerRadio && M->DinerRadio->Live() && !Driving() && M->Player && FVector::Distance(M->Player->Pos, M->CounterAt) < 12; };
+	S47Startup::Mark(TEXT("Town:129 Morning->RadioHeard = this  return M->DinerRadio  M->DinerRadio->Live(")); // LAG-STARTUP-20261126 (log only)
 	Morning->Radio = [this](double K) { if (M->DinerRadio) M->DinerRadio->Power = K; };
+	S47Startup::Mark(TEXT("Town:130 Morning->Radio = this(double K)  if (M->DinerRadio) M->DinerRadio->Pow")); // LAG-STARTUP-20261126 (log only)
 	Morning->Saw = [this] { if (M->Night->bSeenQuiet) return; FS47SawOpts O; O.bLookingSet = true; O.bNoWatch = true; M->Night->Saw(TEXT("event"), TEXT("the morning holds"), O); };
+	S47Startup::Mark(TEXT("Town:131 Morning->Saw = this  if (M->Night->bSeenQuiet) return FS47SawOpts O O.")); // LAG-STARTUP-20261126 (log only)
 	FS47NightHooks& H = M->Night->Hooks;
+	S47Startup::Mark(TEXT("Town:132 FS47NightHooks H = M->Night->Hooks")); // LAG-STARTUP-20261126 (log only)
 	H.RoadsideSilent = [this] { return Roadside->bSilent; }; H.RoadsideSilence = [this] { SilencePlace = M->Flow->PlaceName(); Roadside->SilenceNow(RoadsideIn(false)); };
+	S47Startup::Mark(TEXT("Town:133 H.RoadsideSilent = this  return Roadside->bSilent  H.RoadsideSilence =")); // LAG-STARTUP-20261126 (log only)
 	H.TownEventsNow = [this] { return TownEvents->Now; }; H.TownEventsWaiting = [this] { return TownEvents->bWaiting; };
+	S47Startup::Mark(TEXT("Town:134 H.TownEventsNow = this  return TownEvents->Now  H.TownEventsWaiting = ")); // LAG-STARTUP-20261126 (log only)
 	H.CutoutPost = [this] { return Cutouts->Up == TEXT("post"); }; H.NinthQuiet = [this] { return Ninth->Quiet > 0; };
+	S47Startup::Mark(TEXT("Town:135 H.CutoutPost = this  return Cutouts->Up == TEXT()  H.NinthQuiet = this")); // LAG-STARTUP-20261126 (log only)
 	H.MotelTvBusy = [this] { return MotelTv->Busy(); }; H.MotelTvWaiting = [this] { return MotelTv->bWaiting; }; H.MorningBusy = [this] { return Morning->Busy(); };
+	S47Startup::Mark(TEXT("Town:136 H.MotelTvBusy = this  return MotelTv->Busy()  H.MotelTvWaiting = this ")); // LAG-STARTUP-20261126 (log only)
 	if (M->Score) { auto& Held = M->Score->Held; Held.RoadsideSilent = H.RoadsideSilent; Held.MotelTvHeard = [this] { return MotelTv->Heard(); }; Held.NinthQuiet = [this] { return Ninth->Quiet; }; Held.MorningBusy = H.MorningBusy; }
 	if (M->Phones) { auto Before = M->Phones->Foretell; M->Phones->Foretell = [this, Before] { if (Pasture->Stage == TEXT("graze")) Pasture->Now(); if (Before) Before(); }; }
 	// Chapters three and five are integrated independently. Bind the available chapter-three hook.
-#if __has_include("S47Chapter3.h")
-	if (US47Chapter3* C = Cast<US47Chapter3>(M->Story->Chapter(TEXT("ch3")))) C->FreeShot = [this] { return FreeShot(); };
-#endif
 	// World.enter's Player.floor (Town.floorAt includes the diner); this also makes a direct
 	// placement land on its area's ground, rather than raycasting from the previous area's height.
 	{
@@ -154,6 +176,9 @@ void US47TownLayer::Init(US47Main* InM)
 			if (Before) Before(A);
 			if (A == TEXT("diner")) M->Player->Floor = [this](double X, double Z) { return Town->FloorAt(X, Z); };
 			else if (A == TEXT("saro")) M->Player->Floor = [this](double X, double Z) { return US47Night::SaroFloorAt(M->Web, X, Z); };
+			// Room 6 has its own origin. The court is over two metres below
+			// its floor, outside the walker's upward trace on arrival.
+			else if (A == TEXT("room6")) M->Player->Floor = [](double, double) { return 0.0; };
 			else M->Player->Floor = {};
 		};
 		M->Player->Floor = [this](double X, double Z) { return US47Night::SaroFloorAt(M->Web, X, Z); };
@@ -161,12 +186,34 @@ void US47TownLayer::Init(US47Main* InM)
 
 	if (M->Player)
 	{
-		auto Before = M->Player->OnStep; M->Player->OnStep = [this, Before] { if (Roadside->bSilent) return; if (Before) Before(); else M->Audio->Step(M->Night->SurfaceAt()); };
+		auto Before = M->Player->OnStep; M->Player->OnStep = [this, Before] { if (Roadside->bSilent) return; if (Before) Before(); else S47SoundTakes::PlayerStep(M->Audio, M->Night->SurfaceAt(), M->Player); }; // SOUND-CONTENT-20261202
 	}
 
 	S47CalicheAccess::Init(M);
-	FS47CinemaPosters::Install(M->Web);
+	// BuildCalicheStreet may have moved the sign to the painted facade. Use absolute
+	// local coordinates in either layout, including a repeated Init in the same Web.
+	FVector ShopMove;
+	if (S47CalicheAccess::SouvenirOffset(M->Web.Get(), ShopMove))
+	{
+		if (FS47Obj Pane = Town->Proxy(TEXT("souvenir"))) Pane.SetZ(2062.3 + ShopMove.Z);
+		if (FS47Obj Door = Town->Proxy(TEXT("souvenirDoor"))) Door.SetZ(2066.8 + ShopMove.Z);
+		if (FS47Obj Sign = Town->Proxy(TEXT("souvenirSign")))
+			Sign.SetZ((FMath::IsNearlyEqual(Sign.Position().X, 20.48, .001) ? 2064. : 2064.1) + ShopMove.Z);
+	}
+	else if (S47CalicheAccess::SouvenirRejected(M->Web.Get()))
+	{
+		for (const TCHAR* Id : { TEXT("souvenir"), TEXT("souvenirSign"), TEXT("souvenirDoor") })
+			if (FS47Obj Proxy = Town->Proxy(Id))
+			{
+				Proxy.SetVisible(false);
+				for (const FS47Obj& Hit : Proxy.Children())
+					if (const auto* Node = M->Web->Node(Hit.I))
+						if (auto* C = Cast<UPrimitiveComponent>(Node->Comp.Get())) C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			}
+	}
+	S47Startup::Mark(TEXT("Town:159 S47CalicheAccess::Init(M)")); // LAG-STARTUP-20261126 (log only)
 	TestFlags();
+	S47Startup::Mark(TEXT("Town:160 TestFlags()")); // LAG-STARTUP-20261126 (log only)
 }
 
 FS47RoadsideIn US47TownLayer::RoadsideIn(bool bModal) const
@@ -230,8 +277,8 @@ void US47TownLayer::NinthStep(double Dt, bool bModal)
 }
 FS47MorningIn US47TownLayer::MorningIn(bool bModal) const
 {
-	FS47MorningIn S; S.bArea = Area() == TEXT("diner") && Diner->Group.IsValid(); const US47Chapter* Ch = M->Story->Chapter(TEXT("ch5")); const auto State = Ch ? Ch->SaveState() : S47J::FObj();
-	S.bHere = M->Mode == US47Main::EMode::Play && S.bArea && Phase() == TEXT("ch5") && Ch && Ch->bActive && S47J::Bool(State, TEXT("arrived")) && !Driving() && M->World->Indoors(M->Player->Pos);
+	FS47MorningIn S; S.bArea = Area() == TEXT("diner") && Diner->Group.IsValid();
+	S.bHere = false; // (chapter five's arrival at the diner; the chapters went in G2-20261119, STORY-OUT-20261123)
 	S.bFree = !M->OneAtATime() && !M->Audio->PhonePlaying() && !(M->Phones && Is(M->Phones->CbBusy)) && !Cinematic(); S.bPanel = bModal; S.Clock = Clock(); return S;
 }
 void US47TownLayer::MorningStep(double Dt, bool bModal)
@@ -251,7 +298,7 @@ void US47TownLayer::WorldStep(double Dt)
 		// The ordinary broadcast also runs through the motel opening, when Main holds
 		// Night::Step (and therefore EventsOnB). Only its anomalous event waits for the shift.
 		const auto& H = M->Night->Hooks;
-		const bool bOk = (!M->Evening || !M->Evening->Opening()) && !M->ModalOpen() && !Cinematic() &&
+		const bool bOk = !M->ModalOpen() && !Cinematic() &&
 			At(TEXT("ch1")) && Phase() != TEXT("ch6") && M->Night->Dawn() < .3 &&
 			!Is(H.AbductionBusy) && !Is(H.OfficePhoneBusy) && !Is(H.ArrayBackBusy);
 		FS47MotelTvIn T; T.bOk = bOk; T.bSaro = Area() == TEXT("saro"); const FVector Pos = M->Player->Pos;
@@ -259,14 +306,12 @@ void US47TownLayer::WorldStep(double Dt)
 		T.bHere = T.bSaro && !Driving() && (M->Web->Rect(TEXT("world.motel.zones[2]")).Contains(Pos) || DistXZ(Pos, Door) < 5); T.bTruckOnLot = M->World->TruckAt == TEXT("motel"); T.Cam = Camera(); T.Clock = Clock(); T.May = M->Night->Curve->May(TEXT("long")); T.Unrest = M->Night->Curve->Unrest(); MotelTv->Update(Dt, T);
 	}
 
-	bool bRadioWomanTownUpdated = false;
 	const FString A = Area(); const auto Cam = Camera();
 	if (A == TEXT("diner") || A == TEXT("road") || A == TEXT("roswell"))
 	{
 		Diner->Update(Dt, M->T); const auto P = M->Player->Pos; bool bHold = false;
 		if (A == TEXT("diner") && !Town->InTown(P.X, P.Z) && !M->World->Indoors(P)) for (const auto& Stop : S47RoadTerrain::ROAD_STOPS()) if (FString(Stop.Name) == TEXT("The highway north of Caliche") && P.X - 8000 >= Stop.MinX && P.X - 8000 <= Stop.MaxX && P.Z >= Stop.MinZ && P.Z <= Stop.MaxZ) bHold = true;
 		Town->Update(M->T, Clock(), bHold);
-		bRadioWomanTownUpdated = true;
 	}
 	const FString HArea = A == TEXT("saro") ? TEXT("saro") : A == TEXT("road") || A == TEXT("diner") ? TEXT("road") : TEXT("");
 	TOptional<FS47HerdHeadlights> Lamps;
@@ -283,8 +328,6 @@ void US47TownLayer::WorldStep(double Dt)
 	const FVector O = Diner->Group.WorldPosition();
 	if (A == TEXT("road") || A == TEXT("diner")) Diner->SetNear(1 - Smooth(120, 520, DistXZ(Cam.Pos, O)));
 	if (A == TEXT("roswell")) { const bool bNear = DistXZ(Cam.Pos, O) < 2600; Diner->Group.SetVisible(bNear); Town->Group.SetVisible(bNear); Diner->SetNear(0); }
-	// Measure only after the actual schedule AND final area/proximity visibility.
-	if (bRadioWomanTownUpdated && M->Web) M->Web->RadioWomanAfterTownStep();
 }
 void US47TownLayer::ShareLights()
 {
@@ -302,8 +345,6 @@ void US47TownLayer::ShareLights()
 		Diner->Neon(S47J::Int(To, TEXT("set"), -1), Ns, 2, .3);
 	}
 }
-
-bool US47TownLayer::FreeShot() const { if (Area() != TEXT("station01") || !NinthModel->bNinthDown || !M->FieldCamera) return false; const FVector P = NinthModel->NinthAt(TEXT("middle")); return FVector::Distance(P, Camera().Pos) < 14 && M->FieldCamera->InFrame(P, .2, .8, .12, .88); }
 
 void US47TownLayer::CurveStep(double Dt)
 {
@@ -389,7 +430,6 @@ void US47TownLayer::TestFlags()
 		if (bTown)
 		{
 			const bool bSecond = TownEv == TEXT("phone2") || TownEv == TEXT("answer2");
-			if (bSecond) M->Story->ChapterKey = TEXT("ch5"); // Developer context: the return call follows Room 6.
 			M->World->Enter(TEXT("diner")); M->Story->SetClock(TownEv == TEXT("car") ? 3 * 3600 + 20 * 60 : bSecond ? 5 * 3600 + 10 * 60 : TownEv == TEXT("lamps") ? 3 * 3600 + 10 * 60 : 3 * 3600);
 			if (TownEv == TEXT("stop"))
 			{
@@ -406,67 +446,15 @@ void US47TownLayer::TestFlags()
 		if (bRoad) { M->World->Enter(TEXT("saro")); M->Player->Place(-24, 220, 0); if (Road == TEXT("car")) L->Roadside->CarNow(M->Player->Pos); else if (Road == TEXT("roof")) { M->Player->Place(-24, 600, 2.3); L->Roadside->RoofNow(); } else L->Roadside->SilenceNow(L->RoadsideIn(false)); UE_LOG(LogS47Town, Display, TEXT("S47: roadside test %s"), *Road); }
 		if (bHerd) { M->World->Enter(TEXT("saro")); L->Pasture->Now(); FS47PastureIn S; S.bOk = true; S.Cam = L->Camera(); S.Clock = L->Clock(); L->Pasture->Update(.05, S); M->Player->Place(-55, 856, -PI / 2); if (Herd == TEXT("missing")) L->Pasture->TakeNinth(); UE_LOG(LogS47Town, Display, TEXT("S47: pasture test %s"), *L->Pasture->Stage); }
 		if (bTv) {
-			const bool bOpening = Tv == TEXT("programme-opening");
-			if (bOpening && M->Evening)
-			{
-				// Normal parked-arrival state, with the handover still pending. This
-				// specifically keeps Main's nightly event loop held during the samples.
-				M->Evening->Begin(nullptr, true);
-				auto Arrival = M->Evening->Save();
-				S47J::Set(S47J::Obj(S47J::Obj(Arrival,TEXT("pack")),TEXT("flags")), TEXT("handover_done"), false);
-				S47J::Set(Arrival,TEXT("clock"),-21600.0);
-				M->Evening->Begin(Arrival);
-			}
-			M->World->PlaceTruck(TEXT("motel")); M->World->Enter(TEXT("saro")); const FS47Obj TvObj = M->Web->Obj(TEXT("world.motel.tv.group")); const FVector P = TvObj.WorldPosition(), Front = TvObj.WorldDirection(); const bool bProgramme = Tv.StartsWith(TEXT("programme")), bNear = Tv == TEXT("programme-near") || bOpening; const double Back = bNear ? 1.25 : 1.8;
+			M->World->PlaceTruck(TEXT("motel")); M->World->Enter(TEXT("saro")); const FS47Obj TvObj = M->Web->Obj(TEXT("world.motel.tv.group")); const FVector P = TvObj.WorldPosition(), Front = TvObj.WorldDirection(); const bool bProgramme = Tv.StartsWith(TEXT("programme")), bNear = Tv == TEXT("programme-near"); const double Back = bNear ? 1.25 : 1.8;
 			const FVector Stand(P.X + Front.X * Back, 0, P.Z + Front.Z * Back); const FVector Screen = TvObj.LocalToWorld(FVector(-0.045, 0.18, 0.1815));
 			M->Player->Place(Stand.X, Stand.Z, FMath::Atan2(Front.X, Front.Z)); M->Player->Pitch = 0.04;
 			// (the view kept on the middle of the screen through the run, from wherever the walker stands: a
 			// stray mouse on the test machine must not turn it off the set)
 			auto Hold = [Self, Screen] { if (!Self.IsValid() || !Self->M->Player) return; auto* Pl = Self->M->Player.Get(); const double Dx = Screen.X - Pl->Pos.X, Dz = Screen.Z - Pl->Pos.Z; Pl->Yaw = FMath::Atan2(-Dx, -Dz); Pl->Pitch = FMath::Atan2(Screen.Y - Pl->FloorY - Pl->Eye, FMath::Sqrt(Dx * Dx + Dz * Dz)); };
-			Hold(); FTimerHandle HoldTimer; M->Web->GetWorldTimerManager().SetTimer(HoldTimer, Hold, 0.25f, true); M->Story->SetClock(bOpening ? -21600 : bProgramme ? 5 * 3600 + 10 * 60 : 3 * 3600 + 20 * 60); if (!bProgramme) L->MotelTv->Now(); UE_LOG(LogS47Town, Display, TEXT("S47: motel television test %s"), *L->MotelTv->Mode);
+			Hold(); FTimerHandle HoldTimer; M->Web->GetWorldTimerManager().SetTimer(HoldTimer, Hold, 0.25f, true); M->Story->SetClock(bProgramme ? 5 * 3600 + 10 * 60 : 3 * 3600 + 20 * 60); if (!bProgramme) L->MotelTv->Now(); UE_LOG(LogS47Town, Display, TEXT("S47: motel television test %s"), *L->MotelTv->Mode);
 			// the late broadcast (when staged): before, under and after the event
 			for (const float At : { 4.f, 10.f, 52.f }) { FTimerHandle BroadcastTimer; M->Web->GetWorldTimerManager().SetTimer(BroadcastTimer, [Self] { if (Self.IsValid()) UE_LOG(LogS47Town, Display, TEXT("S47: motel television %s, broadcast %s"), *Self->MotelTv->Mode, *Self->MotelTv->ProgrammeState()); }, At, false); }
-
-			if (bOpening)
-			{
-				FString Proof; FParse::Value(FCommandLine::Get(), TEXT("S47MotelTvProof="), Proof);
-				if (Proof.IsEmpty()) Proof = FPaths::ProjectSavedDir() / TEXT("Tests/TVOpening");
-				IFileManager::Get().MakeDirectory(*Proof, true);
-				auto First = MakeShared<TArray<FColor>>(); auto FirstTimes = MakeShared<FVector2D>(-1,-1);
-				for (int32 Sample = 0; Sample < 2; ++Sample)
-				{
-					FTimerHandle SampleTimer;
-					M->Web->GetWorldTimerManager().SetTimer(SampleTimer, [Self, Proof, First, FirstTimes, Sample]
-					{
-						if (!Self.IsValid()) return; auto* M = Self->M.Get();
-						const FString State = Self->MotelTv->ProgrammeState();
-						const FRegexPattern Pattern(TEXT("picture ([0-9.]+) s \\(frame ([0-9]+)\\), sound ([0-9.]+) s, level ([0-9.]+)"));
-						FRegexMatcher Match(Pattern,State);
-						bool Good = M->Evening && M->Evening->Opening() && M->Story->bOpeningHeld && Match.FindNext();
-						FVector2D Times(-1,-1); if (Good) { Times=FVector2D(FCString::Atod(*Match.GetCaptureGroup(1)),FCString::Atod(*Match.GetCaptureGroup(3))); Good &= FCString::Atod(*Match.GetCaptureGroup(4)) > 0; }
-						UMaterialInstanceDynamic* Mid=nullptr; UTexture* Image=nullptr; float Enabled=0;
-						TArray<UStaticMeshComponent*> Components; M->Web->GetComponents(Components);
-						for (auto* C : Components) if (C->GetName()==TEXT("Kelvora_OfficeTV") && C->IsVisible()) Mid=Cast<UMaterialInstanceDynamic>(C->GetMaterial(1));
-						Good &= Mid && Mid->GetTextureParameterValue(FMaterialParameterInfo(TEXT("EmissiveMap")),Image) && Mid->GetScalarParameterValue(FMaterialParameterInfo(TEXT("UseEmissiveMap")),Enabled) && Enabled > .99f;
-						auto* Tube=Cast<UTexture2D>(Image); auto* Resource=Tube?Tube->GetResource():nullptr;
-						Good &= Resource && Resource->TextureRHI.IsValid(); TArray<FColor> Pixels;
-						if (Good)
-						{
-							const FTextureRHIRef Texture=Resource->TextureRHI;
-							ENQUEUE_RENDER_COMMAND(S47TVOpeningRead)([Texture,&Pixels](FRHICommandListImmediate& Cmd){Cmd.ReadSurfaceData(Texture,FIntRect(0,0,256,192),Pixels,FReadSurfaceDataFlags(RCM_UNorm));});
-							FlushRenderingCommands(); Good &= Pixels.Num()==256*192;
-						}
-						if (Good)
-						{
-							const FString Url=S47Image::ToDataUrl(Pixels,256,192,false); TArray<uint8> Bytes;
-							Good &= FBase64::Decode(Url.Mid(Url.Find(TEXT(","))+1),Bytes) && FFileHelper::SaveArrayToFile(Bytes,*(Proof/FString::Printf(TEXT("opening-screen-%d.png"),Sample)));
-							if (!Sample) { *First=Pixels; *FirstTimes=Times; }
-							else { int32 Changed=0; for(int32 I=0;I<Pixels.Num();++I) if(First->IsValidIndex(I) && (*First)[I]!=Pixels[I]) ++Changed; Good &= Times.X>FirstTimes->X+.5 && Times.Y>FirstTimes->Y+.5 && Changed>Pixels.Num()/20; }
-						}
-						UE_LOG(LogS47Town,Display,TEXT("S47: TV opening sample%d %s held=%d opening=%d actual native GPU screen; %s"),Sample,Good?TEXT("PASS"):TEXT("FAIL"),M->Story->bOpeningHeld,M->Evening&&M->Evening->Opening(),*State);
-					},4.f+Sample*2.f,false);
-				}
-			}
 
 			if (Tv == TEXT("frame"))
 			{
