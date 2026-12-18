@@ -3,7 +3,6 @@
 #include "S47HiveMark.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
-#include "S47Evening.h"
 #include "S47Walker.h"
 #include "S47World.h"
 #include "S47Three.h"
@@ -279,7 +278,6 @@ void AS47Story::SetLeds(bool bOn)
 
 FString AS47Story::ChapterTitle() const
 {
-	if (const auto* M=US47Main::Get(this); M && M->Evening && M->Evening->Opening()) return TEXT("Evening Shift");
 	// main.ts chapterTitle() (the chapters' own titles went with them, STORY-OUT-20261123)
 	return TEXT("Prologue: Night Shift");
 }
@@ -297,13 +295,6 @@ FString AS47Story::SurveyModeText() const
 TArray<FS47Task> AS47Story::Tasks() const
 {
 	if (const auto* M=US47Main::Get(this); M && M->IsFreeform() && M->Freeform) return M->Freeform->Tasks();
- if (const auto* M=US47Main::Get(this); M && M->Evening && M->Evening->Opening())
- {
-  const auto& P=M->Evening->Pack;
-  return {{TEXT("Drive north through Caliche and park at SARO"),P.Flag(TEXT("intro_arrived"))},
-   {TEXT("Stop for supper at Mesa Diner (optional)"),P.Flag(TEXT("arrival_diner_finished"))},
-   {TEXT("Answer Dale on the control-room phone"),P.Flag(TEXT("handover_done"))}};
- }
 
 	TArray<FS47Task> T;
 	T.Add({ TEXT("Read Dale's shift log"), bLogRead });

@@ -22,7 +22,6 @@
 #include "S47FreeformWorld.h"
 #include "S47MessageQueue.h"
 #include "S47Gamepad.h"
-#include "S47Evening.h"
 #include "S47ArrivalArea.h"
 #include "S47Timeline.h"
 #include "S47CalicheAccess.h"
@@ -499,12 +498,11 @@ void US47World::Init(US47Main* InM)
 				// M1-TRUCKNEAR-20261122: the prompt says plainly that you get in (s47.m1.TruckNear 0: the old wording)
 				return { TruckGetInLabel() ? TEXT("Get in / SARO service work") : TEXT("Drive / SARO service work"), [this,Place] { Roam(Place); } };
 			}
-			const bool EarlyReferenceTrip = M && M->Story && M->Story->bEveningTimeline && M->Story->Phase() == ES47Phase::Shift && M->Evening && M->Evening->Pack.Flag(TEXT("handover_done"));
-			if (M && M->Story && !M->Story->At(ES47Phase::Ch1) && !EarlyReferenceTrip)
+			if (M && M->Story && !M->Story->At(ES47Phase::Ch1))
 			{
 				return { TEXT("Service truck"), [this] { Toast(TEXT("The service truck. Not now: someone has to sit the console tonight."), 3.4f); } };
 			}
-			return { EarlyReferenceTrip ? TEXT("Drive / optional Caliche reference round") : TEXT("Drive"), [this, Place] { Roam(Place); } };
+			return { TEXT("Drive"), [this, Place] { Roam(Place); } };
 		};
 	}
 	// main.ts input.onKey and useCurrent: in the cab Use turns the key, uses the radio or gets out;
@@ -3015,8 +3013,8 @@ void US47World::RestoreTransport(const S47J::FObj& Saved)
  }
  if (!PersonalVehicle)
  {
-  const FVector P=M && M->Evening?M->Evening->PersonalCarPosition():S47ArrivalArea::Park();
-  const double H=M && M->Evening?M->Evening->PersonalCarHeading():0;
+  const FVector P = S47ArrivalArea::Park();
+  constexpr double H = 0.0;
   PersonalVehicle=S47J::New(); auto Pose=S47J::New(); S47J::Set(Pose,TEXT("at"),TEXT("saro"));
   S47J::Set(Pose,TEXT("x"),P.X); S47J::Set(Pose,TEXT("y"),P.Y); S47J::Set(Pose,TEXT("z"),P.Z); S47J::Set(Pose,TEXT("h"),H);
   S47J::Set(PersonalVehicle,TEXT("at"),TEXT("saro"));S47J::Set(PersonalVehicle,TEXT("pose"),Pose);

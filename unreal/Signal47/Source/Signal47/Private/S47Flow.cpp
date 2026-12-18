@@ -69,7 +69,6 @@
 #include "HAL/PlatformProcess.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
-#include "S47Evening.h"
 #include "S47Substation.h"
 #include "S47Office.h"
 #include "S47RoomLights.h"
@@ -1030,7 +1029,6 @@ void US47Flow::Boot()
 	if (M->RoomLights) M->RoomLights->Stop();
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
-	if (M->Evening) M->Evening->Stop();
 	if (M->Story) M->Story->Reset();
 	M->Mode = EMode::Title;
 	ShowTitle();
@@ -3307,10 +3305,7 @@ void US47Flow::StartGame(const FStart& Request)
 	if (M->HighwayUfo) M->HighwayUfo->Stop();
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
-	if (M->Evening) M->Evening->Stop();
 	const bool bEveningTimeline = !bFreeform && ((!O.State.IsValid() && O.Jump.IsEmpty()) || S47J::Int(O.State,TEXT("timelineVersion"),1)==2);
-	const auto EveningSaved = S47J::Obj(O.State,TEXT("evening"));
-	const bool bOpening = bEveningTimeline && (!O.State.IsValid() || S47J::Str(O.State,TEXT("checkpoint"))==TEXT("evening"));
 	M->Story->bEveningTimeline=bEveningTimeline; M->Story->bOpeningHeld=false;
 	Opening->Dismiss();
 	bDevRun = O.bDev;
@@ -3347,7 +3342,6 @@ void US47Flow::StartGame(const FStart& Request)
 	// (Night::Restore puts the rest back in main.ts's order: the town's, the times away, the phones, the thread)
 	const FString Checkpoint = O.State.IsValid() ? S47J::Str(O.State, TEXT("checkpoint")) : FString();
 	if (bFreeform) M->Story->BeginFreeform(S47J::Obj(O.State,TEXT("routine")));
-	else if (bOpening) { M->Story->Reset(); M->Story->bOpeningHeld=true; }
 	else StartStory(!Checkpoint.IsEmpty() ? Checkpoint : O.Jump);
 	if (LoadBoard && O.State.IsValid()) LoadBoard(S47J::Obj(S47J::Obj(O.State, TEXT("case")), TEXT("board")));
 	// the doors as they were left
@@ -3384,7 +3378,6 @@ void US47Flow::StartGame(const FStart& Request)
 		const FS47Pose A = M->Web->Pose(TEXT("world.room6.anchors.arrive"));
 		if (A.bValid) M->Player->Place(A.X, A.Z, A.Yaw);
 	}
-	if (bEveningTimeline && M->Evening) M->Evening->Begin(EveningSaved,!bOpening);
 	if (bFreeform) { if(M->Office)M->Office->Begin(S47J::Obj(O.State,TEXT("office")),false); if(M->SkyVisitors)M->SkyVisitors->Begin(nullptr,false); }
 	if (!bFreeform && M->Office) M->Office->Begin(S47J::Obj(O.State, TEXT("office")), !O.State.IsValid() && O.Jump.IsEmpty());
  if (M->RoomLights) M->RoomLights->Begin(S47J::Obj(O.State,TEXT("roomLights")));
@@ -3399,9 +3392,6 @@ void US47Flow::StartGame(const FStart& Request)
 	}
 	if (!bFreeform && M->Substation) M->Substation->Begin(S47J::Obj(O.State, TEXT("substation")));
 	if (Checkpoint == TEXT("routine") || Checkpoint == TEXT("nightService")) M->Story->RestoreRoutine(S47J::Obj(O.State,TEXT("routine")));
- // STORY-OUT-20261123 (slice 5): a Story game's only. A Freeform game stopped the evening host above (Stop) and never begins it, so
- // it returned at once there (not on). (STORY-OUT 29: ValidateServiceRestore went with the T01 service route.)
- if (!bFreeform && M->Evening) M->Evening->ValidateInvestigationRestore();
 	if (bFreeform && M->Freeform)
  {
   // Legacy Story recovery maps a generic road save back to SARO. Freeform
@@ -3534,7 +3524,7 @@ void US47Flow::StartStory(const FString& Checkpoint)
 	// Prologue.start(checkpoint): back to the start of the night, the player at the spawn, then the
 	// checkpoint's beat, or the night from 23:41
 	if (!M->Story) return;
-	if (Checkpoint.IsEmpty() || Checkpoint == TEXT("routine") || Checkpoint == TEXT("nightService")) { M->Story->Start(); return; }
+	if (Checkpoint.IsEmpty() || Checkpoint == TEXT("evening") || Checkpoint == TEXT("routine") || Checkpoint == TEXT("nightService")) { M->Story->Start(); return; }
 	if (M->Web && M->Player) { const FVector Sp = M->Web->SpawnThree(); M->Player->Place(Sp.X, Sp.Z, Sp.Y); }
 	M->Story->Jump(Checkpoint);
 }
@@ -3578,7 +3568,6 @@ void US47Flow::LeavePlay()
 	if (M->TownLayer) M->TownLayer->Leave(false);
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
-	if (M->Evening) M->Evening->Stop();
 	if (M->Story) M->Story->Reset();
 	if (M->World) M->World->Enter(TEXT("saro")); else if (M->Web) M->Web->Enter(TEXT("saro"));
 	ClearPendingAutosave();
@@ -3614,7 +3603,6 @@ void US47Flow::ToTitle()
 	if (M->TownLayer) M->TownLayer->Leave(true);
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
-	if (M->Evening) M->Evening->Stop();
 	if (M->Story) M->Story->Reset();
 	if (M->World) M->World->Enter(TEXT("saro")); else if (M->Web) M->Web->Enter(TEXT("saro"));
 	ClearPendingAutosave();
@@ -3948,7 +3936,6 @@ FS47PauseOpts US47Flow::PauseStatus(FS47PauseOpts O) const
 	AS47Story* S = M->Story;
 	O.Chapter = M->IsFreeform() && M->Freeform ? FString::Printf(TEXT("%s / DAY %d"), TEXT("FREEFORM"), M->Freeform->Day()) : S ? S->ChapterTitle() : FString();
 	O.Clock = S ? FMath::Fmod(S->Clock()+86400.,86400.) : -1;
-	if (M->Evening && M->Evening->Commute()) O.Clock=-1;
 	O.Place = PlaceName();
 	static const TSet<FString> SaroRooms = { TEXT("Control room"), TEXT("Records room"), TEXT("South corridor"), TEXT("Photo lab"), TEXT("Truck pad"), TEXT("Service yard"), TEXT("Service road") };
 	if ((M->Web ? M->Web->Area() : FString(TEXT("saro"))) == TEXT("saro") && SaroRooms.Contains(O.Place)) O.Place += TEXT(", SARO");
@@ -4542,7 +4529,6 @@ S47J::FObj US47Flow::GameState()
 	State->RemoveField(TEXT("storyDirector")); // G2-20261119: NEW STORY's director is gone; an old save's field is not carried on
 	S47J::Set(State,TEXT("journal"),Journal.Save());
 	S47J::Set(State,TEXT("timelineVersion"),M->Story && M->Story->bEveningTimeline ? 2 : 1);
-	if (M->Evening && M->Evening->Enabled()) S47J::Set(State,TEXT("evening"),M->Evening->Save());
 	// STORY-OUT-20261123 (slice 4): Freeform never begins the Story anomaly pilot, so its "anomaly" object was the pilot's defaults, read by
 	// nothing. Not written in Freeform, and an old Freeform save's copy is dropped as "observing" is. STORY-OUT 26: the pilot (FS47Anomaly,
 	// FS47AnomalyWorld, FS47AnomalyDread) is gone; an old Story save's copy is carried on untouched (Carry) and read by nothing.
@@ -4639,7 +4625,7 @@ TOptional<FS47SaveMeta> US47Flow::WriteSave(const FString& Kind, int32 Slot, FSt
 	FS47SaveCard Card;
 	Card.Chapter = M->IsFreeform() && M->Freeform ? FString::Printf(TEXT("%s / DAY %d"), TEXT("FREEFORM"), M->Freeform->Day()) : M->Story ? M->Story->ChapterTitle() : FString();
 	Card.Place = PlaceName();
-	Card.Clock = M->Evening && M->Evening->Commute() ? FString(TEXT("Late afternoon")) : bPrologue ? FString(M->Story && M->Story->bEveningTimeline ? TEXT("00:13") : TEXT("02:13")) : S47Text::ClockText(M->Story ? M->Story->Clock() : 0, false);
+	Card.Clock = bPrologue ? FString(M->Story && M->Story->bEveningTimeline ? TEXT("00:13") : TEXT("02:13")) : S47Text::ClockText(M->Story ? M->Story->Clock() : 0, false);
 	Card.Playtime = M->Playtime;
 	// SAVE-VHS-20261122: the sleeve's few lines, from what the game holds now (Freeform only; a story save gets its line from its chapter)
 	if (M->IsFreeform() && M->Freeform)
@@ -4972,7 +4958,6 @@ FString US47Flow::CheckpointName() const
 	// Where a save resumes. The prologue only has safe points at the start of the night and at
 	// 02:13; inside a chapter the chapter's own state is the resume point.
 	const AS47Story* S = M->Story;
-	if (M->Evening && M->Evening->Opening()) return TEXT("evening");
 	if (!S) return TEXT("start");
 	if (S->bEveningTimeline && S->Phase() == ES47Phase::Shift) return TEXT("routine");
 	return S->At(ES47Phase::Residual) ? TEXT("residual") : TEXT("start");
@@ -4983,9 +4968,8 @@ FString US47Flow::GameSaveBlock() const
 	// Prologue.saveBlock: why the game cannot be saved right now, or empty when it can
 	const AS47Story* S = M->Story;
 	if (!S) return TEXT("There is no night running to save.");
-	if (M->Evening && M->Evening->Opening()) return M->World && M->World->bBusy ? TEXT("Let the car finish parking first.") : FString();
 	if (S->bEveningTimeline && S->Phase() == ES47Phase::Shift && !S->IsCinematic() && (S->BootT < 0 || S->Gt()-S->BootT > 2)) return FString();
-	if (!S->At(ES47Phase::Residual)) return S->bEveningTimeline ? TEXT("The survey saves when the routine interval finishes at 00:13. The opening can be saved before the handover.") : TEXT("The night can be saved from 02:13, once the survey has been running for a while.");
+	if (!S->At(ES47Phase::Residual)) return S->bEveningTimeline ? TEXT("The survey saves when the routine interval finishes at 00:13.") : TEXT("The night can be saved from 02:13, once the survey has been running for a while.");
 	if (S->IsCinematic()) return TEXT("Not right now. Let the moment finish first.");
 	if (S->At(ES47Phase::Ringing)) return TEXT("Not during the call and what follows it. The game saves again when the night moves on.");
 	return FString();

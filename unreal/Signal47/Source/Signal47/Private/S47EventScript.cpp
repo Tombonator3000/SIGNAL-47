@@ -19,7 +19,6 @@
 #include "S47Radio.h"
 #include "S47ScriptPlayer.h"
 #include "S47Shot.h"
-#include "S47EveningPack.h"
 #include "S47Three.h"
 #include "S47Town.h"
 #include "S47TownLayer.h"
@@ -330,7 +329,7 @@ static TArray<FString> LintAs(const FS47EventScript& S,TArray<FString>* Warnings
    Need(!B.bForce||!B.Happening.IsEmpty(),TEXT("force is for a happening only (a script is the story's own, an event is always started for the story)")); // STORY steg 6
    break;
   case ES47Beat::Clock:Need(B.AtLeast>=8,TEXT("needs at_least, \"HH:MM\""));break;
-  case ES47Beat::Scene:Need(S47EventScript::SceneKnown(B.Name),TEXT("needs scene, a scene id of the EveningShift pack (Narrative/EveningShift)"));break; // STORY-ON-FREEFORM-01 (step 5)
+  case ES47Beat::Scene:Need(S47EventScript::SceneKnown(B.Name),TEXT("needs scene (retired with EveningShift pack in D2)"));break; // STORY-ON-FREEFORM-01 (step 5)
   case ES47Beat::Telex: // STORY steg 6 (the morning act): the limits of FS47FreeformSession::QueueTelex
   {
    const FString Paper=B.Key.Replace(TEXT("-"),TEXT("_"));
@@ -1007,8 +1006,5 @@ TArray<FString> S47EventScript::LintStoryText(const FString& Text)
 
 bool S47EventScript::SceneKnown(const FString& Id)
 {
- static FS47EveningPack Lookup;
- static bool bRead=false,bOk=false;
- if(!bRead){FString Error;bOk=Lookup.Initialize(Error);bRead=true;}
- return bOk&&Lookup.FindScene(Id)!=nullptr;
+ return false;
 }

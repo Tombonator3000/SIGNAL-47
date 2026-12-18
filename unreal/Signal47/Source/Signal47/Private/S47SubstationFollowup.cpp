@@ -1,6 +1,5 @@
 // Unreal-only physical follow-up. The historical T01 result is never rewritten by this cycle.
 #include "S47Substation.h"
-#include "S47Evening.h"
 #include "S47FieldCamera.h"
 #include "S47Flow.h"
 #include "S47Inter.h"
@@ -394,38 +393,11 @@ void FS47Substation::StepFollowup(double Dt)
 
 void FS47Substation::SyncFollowupFacts()
 {
- if (!M || !M->Evening) return;
- const bool Sheet = M->Office && M->Office->HasFieldSheet();
- const bool Base = Sheet && ReferenceMatched();
- auto& P = M->Evening->Pack;
- P.SetExternal(TEXT("ctx_trafo_isolation_verified"), Base && bIsolated && bIsolationResponseSeen && Time(IsolationAt) && IsolationAt >= ReferenceAt);
- P.SetExternal(TEXT("ctx_trafo_backup_excluded"), Base && bIsolated && bIsolationResponseSeen && bBackupExcluded && bAuxiliaryPulseSeen && Time(BackupAt) && BackupAt >= IsolationAt);
- P.SetExternal(TEXT("ctx_trafo_indicator_checked"), Base && bIsolated && bIsolationResponseSeen && bBackupExcluded && bAuxiliaryPulseSeen && bIndicatorCompared && Time(IndicatorAt) && IndicatorAt >= BackupAt);
- P.SetExternal(TEXT("ctx_trafo_lamp_persists"), Sheet && FollowupControlsValid());
- P.SetExternal(TEXT("ctx_trafo_photo_available"), Sheet && FollowupVerified());
 }
 
 bool FS47Substation::TryFileFollowup()
 {
- if (!M || !M->Player || !M->World || !M->Web || !M->Story || !M->Evening || !M->Office || !M->Office->HasFieldSheet() || M->Mode != US47Main::EMode::Play ||
-  M->World->bDriving || M->World->Area != TEXT("saro") || !M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos) || !ReferenceMatched()) return false;
- if (bFollowupFiled) return false;
- // An unavailable current photograph can invalidate proof, never undo the actual historical filing.
- if (FiledHistory.ContainsByPredicate([this](const S47J::FObj& H) { return S47J::Str(H,TEXT("attemptId")) == AttemptId; })) return false;
- const bool Verified = FollowupVerified() && M->Evening->Pack.Flag(TEXT("trafo_anomaly_checked"));
- if (!Verified && !M->Evening->Pack.Flag(TEXT("field_followup_unresolved"))) return false;
- bFollowupFiled = true; FiledResolution = Verified ? TEXT("verified") : TEXT("unresolved"); FiledAt = M->Story->Clock();
- const FS47Doc D = FollowupDocument();
- auto History = S47J::New(); S47J::Set(History,TEXT("attemptId"),AttemptId); S47J::Set(History,TEXT("resolution"),FiledResolution); S47J::Set(History,TEXT("filedAt"),FiledAt);
- S47J::Set(History,TEXT("baselineStamp"),BaselineStamp); S47J::Set(History,TEXT("referenceAt"),ReferenceAt); S47J::Set(History,TEXT("photoId"),FollowupPhoto ? FollowupPhoto->Photo.Id : FString());
- S47J::Set(History,TEXT("cardTitle"),D.Title); S47J::Set(History,TEXT("cardStamp"),D.Stamp); S47J::Set(History,TEXT("cardPage"),D.Page); FiledHistory.Add(History);
- // Only NEW physical filing reissues the canonical card. Prior dated paper metadata stays in history.
- M->Story->AddDoc(D);
- M->Story->Note(Verified ? TEXT("Caliche Junction follow-up and its original reference photograph filed at SARO. Under the recorded local controls, the marked lamp and service result disagreed. Cause unknown.")
-  : TEXT("Caliche Junction reference-bound follow-up filed UNRESOLVED at SARO. Missing checks and photograph limitations are retained; this gives no confirmed-anomaly credit."));
- M->RequestAutosave();
- UE_LOG(LogS47Followup, Display, TEXT("S47: T02 physical return filing attempt=%s resolution=%s photo=%s clock=%.3f"), *AttemptId, *FiledResolution, FollowupPhoto ? *FollowupPhoto->Photo.Id : TEXT("none"), FiledAt);
- return true;
+ return false;
 }
 
 FS47Doc FS47Substation::FiledFollowupDocument(bool bIncludePhoto) const
@@ -541,7 +513,7 @@ void FS47Substation::BeginFollowup(const S47J::FObj& O)
 TArray<FS47Task> FS47Substation::FollowupTasks() const
 {
  if (!FollowupAvailable() && AttemptId.IsEmpty()) return {};
- const bool Decision = M && M->Evening && (M->Evening->Pack.Flag(TEXT("trafo_anomaly_checked")) || M->Evening->Pack.Flag(TEXT("field_followup_unresolved")));
+ constexpr bool Decision = false;
  return {{TEXT("Retain a physically compared normal local inspection baseline"), HasNormalResult()},
   {TEXT("Match Dale's sheet at the culvert mark: banded reference post, nearest power pole, outer conductors and fence corner"), ReferenceMatched()},
   {TEXT("Complete and observe the enclosed local isolation response"), bIsolated && bIsolationResponseSeen},

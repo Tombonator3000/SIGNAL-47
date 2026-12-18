@@ -29,7 +29,6 @@
 #include "S47Sky.h"
 #include "S47Taken.h"
 #include "S47WorldLife.h"
-#include "S47Evening.h"
 #include "S47FieldCamera.h"
 #include "S47Flow.h"
 #include "S47Geo.h"
@@ -1756,9 +1755,7 @@ int32 FS47SkyVisitors::RequestedStage() const
 {
  if (TestStage) return TestStage;
  if (!M || !M->Story || !M->Story->bEveningTimeline) return 0;
- // (chapter 0: the old Story night's prologue; the chapters went in G2-20261119)
- return FS47SkyVisitorState::ScheduledStage(M->Story->Clock(), 0,
-  M->Evening && M->Evening->Pack.Flag(TEXT("handover_done")));
+ return FS47SkyVisitorState::ScheduledStage(M->Story->Clock(), 0, false);
 }
 void FS47SkyVisitors::RecordObservation(int32 Visible)
 {

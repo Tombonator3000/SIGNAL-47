@@ -1,6 +1,11 @@
 #include "S47OfficePapers.h"
 
+#include "Dom/JsonObject.h"
 #include "S47Office.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+
+#include "../../../../Narrative/EveningShift/generated/EveningPackData.inl"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47OfficePapers, Log, All);
 
@@ -19,20 +24,36 @@ void FS47OfficePapers::Fill()
 {
 	if (bFilled) return;
 	bFilled = true;
-	// A pack of its own, read once and let go: only the eleven papers are kept.
-	FS47EveningPack Source;
-	FString Error;
-	if (!Source.Initialize(Error))
+	TSharedPtr<FJsonObject> Root;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(S47EveningPackJson), Root) || !Root.IsValid())
 	{
-		UE_LOG(LogS47OfficePapers, Error, TEXT("S47: office papers: %s"), *Error);
+		UE_LOG(LogS47OfficePapers, Error, TEXT("S47: office papers: Evening pack JSON could not be decoded"));
 		return;
 	}
-	for (const FString& Id : Ids())
-		if (const FS47EveningDocument* Doc = Source.FindDocument(Id)) Papers.Add(Id, *Doc);
-	UE_LOG(LogS47OfficePapers, Display, TEXT("S47: office papers: %d of %d from the evening pack data, held by Freeform"), Papers.Num(), Ids().Num());
+	const TArray<FString>& Wanted = Ids();
+	for (const auto& ModValue : Root->GetArrayField(TEXT("modules")))
+	{
+		const auto Module = ModValue->AsObject();
+		if (!Module.IsValid()) continue;
+		for (const auto& DocValue : Module->GetArrayField(TEXT("documents")))
+		{
+			const auto Json = DocValue->AsObject();
+			if (!Json.IsValid()) continue;
+			const FString Id = Json->GetStringField(TEXT("id"));
+			if (!Wanted.Contains(Id)) continue;
+			FS47OfficePaper Doc;
+			Doc.Id = Id;
+			Doc.Title = Json->GetStringField(TEXT("title"));
+			Doc.Kind = Json->GetStringField(TEXT("kind"));
+			Doc.Stamp = Json->GetStringField(TEXT("stamp"));
+			for (const auto& Line : Json->GetArrayField(TEXT("body"))) Doc.Body.Add(Line->AsString());
+			Papers.Add(Id, MoveTemp(Doc));
+		}
+	}
+	UE_LOG(LogS47OfficePapers, Display, TEXT("S47: office papers: %d of %d from the evening pack data, held by Freeform"), Papers.Num(), Wanted.Num());
 }
 
-const FS47EveningDocument* FS47OfficePapers::Find(const FString& Id)
+const FS47OfficePaper* FS47OfficePapers::Find(const FString& Id)
 {
 	Fill();
 	return Papers.Find(Id);
@@ -53,19 +74,14 @@ bool FS47OfficePapers::SelfTest(TArray<FString>& Lines)
 		bOk &= bValue;
 	};
 	FS47OfficePapers Held;
-	FS47EveningPack Pack;
-	FString Error;
-	const bool bPack = Pack.Initialize(Error);
-	bool bSame = bPack && Ids().Num() == 11;
+	bool bSame = Ids().Num() == 11;
 	for (const FString& Id : Ids())
 	{
-		const FS47EveningDocument* Mine = Held.Find(Id);
-		const FS47EveningDocument* Theirs = bPack ? Pack.FindDocument(Id) : nullptr;
-		bSame &= Mine && Theirs && Mine->Id == Id && Theirs->Id == Id && Mine->Title == Theirs->Title && Mine->Kind == Theirs->Kind &&
-			Mine->Stamp == Theirs->Stamp && Mine->Body == Theirs->Body && !Mine->Body.IsEmpty();
+		const FS47OfficePaper* Mine = Held.Find(Id);
+		bSame &= Mine && Mine->Id == Id && !Mine->Title.IsEmpty() && !Mine->Body.IsEmpty();
 	}
-	Check(bSame, TEXT("Freeform's holder (no evening host) has the eleven Freeform's office opens, the four on the desk and the seven private ones, under the same ids and word for word as the evening pack's"));
-	Check(Held.Num() == 11 && !Held.Find(TEXT("EV_HANDOVER")) && bPack && Pack.FindDocument(TEXT("EV_HANDOVER")) && !Held.Find(FString()),
-		TEXT("and only those: the evening's other papers (EV_HANDOVER) stay with the Story evening"));
+	Check(bSame, TEXT("Freeform's holder owns the eleven office papers (four on the desk and seven private ones) with valid id, title and body"));
+	Check(Held.Num() == 11 && !Held.Find(TEXT("EV_HANDOVER")) && !Held.Find(FString()),
+		TEXT("and only those eleven (no EV_HANDOVER or empty id)"));
 	return bOk;
 }

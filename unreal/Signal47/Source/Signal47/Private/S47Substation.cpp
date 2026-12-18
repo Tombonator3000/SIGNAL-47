@@ -1,5 +1,4 @@
 #include "S47Substation.h"
-#include "S47Evening.h"
 #include "S47Flow.h"
 #include "S47Inter.h"
 #include "S47Main.h"
@@ -156,13 +155,6 @@ bool FS47Substation::RenderedResult() const
 
 void FS47Substation::Commit(const FString& Scene)
 {
- // These UI-only authored effects acknowledge the same physical paper/result already shown here.
- // A late/legacy case keeps this local evidence without forcing an authored phase or starting T02.
- if (!M || !M->Evening || !M->Evening->Enabled()) return;
- if (M->Flow && M->Flow->bStarting) return; // All current-case controllers must restore before authored acknowledgement.
- auto& P = M->Evening->Pack;
- if (!P.CanStart(Scene) || !P.Start(Scene)) return;
- while (P.CurrentLine()) P.Advance();
 }
 
 void FS47Substation::ReadJournal()
@@ -221,14 +213,6 @@ void FS47Substation::Refile()
 
 void FS47Substation::SyncFacts()
 {
- if (M && M->Evening)
- {
-  M->Evening->Pack.SetExternal(TEXT("ctx_trafo_service_ok"), HasNormalResult());
-  // If another authored conversation owned Pack during the physical action, acknowledge
-  // the actual journal/result once it is idle. CanStart preserves phase/idempotency gates.
-  if (bJournal) Commit(TEXT("T01_SERVICE_LOG"));
-  if (HasNormalResult()) Commit(TEXT("T01_NORMAL_RESULT"));
- }
  SyncFollowupFacts();
 }
 

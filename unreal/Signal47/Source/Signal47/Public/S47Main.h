@@ -104,7 +104,6 @@ public:
 	TSharedPtr<class FS47FreeformInWorldTest> FreeformInWorldTest;
 	TSharedPtr<class FS47FreeformTest> FreeformTest;
 	TSharedPtr<class FS47FreeformJourneyTest> FreeformJourneyTest;
-	TSharedPtr<class FS47Evening> Evening; // authored evening opening and persistent pack gates
 	TSharedPtr<class FS47CB> CB; // core/cb.ts: the CB under the truck's dash (main.ts const cb; made with chapter four)
 
 	// The case board (story/caseBoard.ts): every chapter's rule book, and the hook the chapters

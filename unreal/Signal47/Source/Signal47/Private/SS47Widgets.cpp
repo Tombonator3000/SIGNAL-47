@@ -7,7 +7,6 @@
 #include "SS47Notebook.h"
 #include "S47Freeform.h"
 #include "S47Hide.h"
-#include "S47Evening.h"
 #include "S47Keys.h"
 #include "S47Feedback.h"
 #include "S47FieldCamera.h"
@@ -756,7 +755,7 @@ void SS47Hud::SyncToasts()
 				LastWay = S47Thoughts::DriftAngle(LastWay, FMath::FRand());
 				T->Way = float(LastWay);
 			}
-			else if (T->Who.IsEmpty()) if (const US47Main* Mn = Main(); Mn && Mn->Story && Mn->Mode == US47Main::EMode::Play) T->Who = Mn->Evening && Mn->Evening->Commute() ? FString(TEXT("LATE AFTERNOON")) : Mn->Story->ClockText(false);
+			else if (T->Who.IsEmpty()) if (const US47Main* Mn = Main(); Mn && Mn->Story && Mn->Mode == US47Main::EMode::Play) T->Who = Mn->Story->ClockText(false);
 			// HUD-D-20261109: words coming over the walkie ("WALKIE 1, DALE: ...") put its line up for as long as they are on screen
 			int32 SpokeOn = 1;
 			FString Speaking;

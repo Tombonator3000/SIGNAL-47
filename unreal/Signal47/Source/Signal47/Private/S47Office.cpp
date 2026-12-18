@@ -2,7 +2,6 @@
 #include "S47CountyMap.h"
 #include "S47TextCritic.h"
 #include "S47SaroFixes.h"
-#include "S47Evening.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47Inter.h"
@@ -947,16 +946,14 @@ bool FS47Office::DepartureReleased() const
 
 namespace
 {
- // STORY-OUT-20261123 (slice 5): where Dale's papers come from. In Freeform, Freeform's own holder (FS47FreeformSession::OfficePapers,
- // S47OfficePapers.h: the same eleven from the same pack data, under the same ids); the old Story evening, its host's pack as before.
- const FS47EveningDocument* DalePaper(US47Main* Main, const FString& Id)
+ // Dale's eleven papers come from Freeform's own holder (FS47FreeformSession::OfficePapers, S47OfficePapers.h).
+ const FS47OfficePaper* DalePaper(US47Main* Main, const FString& Id)
  {
-  if (!Main) return nullptr;
-  if (Main->IsFreeform()) return Main->Freeform && Main->Freeform->OfficePapers ? Main->Freeform->OfficePapers->Find(Id) : nullptr;
-  return Main->Evening ? Main->Evening->Pack.FindDocument(Id) : nullptr;
+  if (!Main || !Main->IsFreeform()) return nullptr;
+  return Main->Freeform && Main->Freeform->OfficePapers ? Main->Freeform->OfficePapers->Find(Id) : nullptr;
  }
  bool HasPapers(const US47Main* Main)
- { return Main && (Main->IsFreeform() ? Main->Freeform && Main->Freeform->OfficePapers : Main->Evening.IsValid()); }
+ { return Main && Main->IsFreeform() && Main->Freeform && Main->Freeform->OfficePapers; }
 }
 
 void FS47Office::RefileReadDocuments()
@@ -974,7 +971,7 @@ void FS47Office::RefileReadDocuments()
  for (const auto& Paper : Read)
  {
   if (!Paper.Key || M->Story->Docs().ContainsByPredicate([&](const FS47Doc& D) { return D.Id == Paper.Value; })) continue;
-  if (const FS47EveningDocument* Source = DalePaper(M, Paper.Value))
+  if (const FS47OfficePaper* Source = DalePaper(M, Paper.Value))
   {
    FS47Doc Copy; Copy.Id = Source->Id; Copy.Title = Source->Title; Copy.Kind = Source->Kind; Copy.Stamp = Source->Stamp;
    Copy.Page = FString::Join(Source->Body, TEXT("\n\n")); Copy.Transcript = Copy.Page; M->Story->AddDoc(Copy);
@@ -994,7 +991,7 @@ bool FS47Office::OpenDocument(const FString& Id)
  // Filing this actual paper is independent of granting Pack scene/route facts.
  if (!Doc || bLibrary)
  {
-  if (const FS47EveningDocument* Source = DalePaper(M, Id))
+  if (const FS47OfficePaper* Source = DalePaper(M, Id))
   {
    FS47Doc Copy; Copy.Id = Source->Id; Copy.Title = Source->Title; Copy.Kind = Source->Kind; Copy.Stamp = Source->Stamp;
    Copy.Page = FString::Join(Source->Body, TEXT("\n\n")); Copy.Transcript = Copy.Page; M->Story->AddDoc(Copy);
@@ -1048,18 +1045,6 @@ bool FS47Office::ReadLibraryDocument(const FString& Id)
 
 void FS47Office::SyncFacts()
 {
- // Physical room use and retained papers also work in Freeform. They must never
- // acknowledge story scenes, even if an evening controller remains allocated.
- if (!bReady || !M || M->IsFreeform() || !M->Evening || (M->Flow && M->Flow->bStarting)) return;
- auto Commit = [this](bool Fact, const TCHAR* Scene) { if (Fact) M->Evening->CommitWorldScene(Scene); };
- Commit(bDoorInspected, TEXT("D02_LOCKED_OFFICE")); Commit(bKey, TEXT("D02_SERVICE_DRAWER"));
- Commit(bEverOpened && WasUnlocked(), TEXT("D02_OPEN_OFFICE")); Commit(bDeskSeen, TEXT("D02_DESK_FIRST_LOOK"));
- Commit(bIndexRead, TEXT("D02_READ_FIELD_INDEX")); Commit(bClippingsRead, TEXT("D02_READ_CLIPPINGS"));
- Commit(bNoteRead, TEXT("D02_READ_DALE_NOTE")); Commit(bContactRead, TEXT("D02_SAVE_CONTACT"));
- Commit(HasFieldSheet(), TEXT("D02_TAKE_FIELD_FOLDER"));
- for (const FString& Id : ReadDocuments) if (DocumentRead(Id))
-  M->Evening->CommitWorldScene(FString(TEXT("D02_READ_")) + Id.Mid(8));
- // There is no produced 72-second tape. Neither tape-start nor vhs_seen is acknowledged.
 }
 
 FS47OfficeTv* FS47Office::Television() const { return Visual ? Visual->Tv.Get() : nullptr; }

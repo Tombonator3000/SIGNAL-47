@@ -68,7 +68,6 @@
 #include "S47SiegeTest.h"
 #include "S47DevEvents.h"
 #include "S47Rhythm.h"
-#include "S47Evening.h"
 #include "S47Substation.h"
 #include "S47Office.h"
 #include "S47RoomLights.h"
@@ -254,7 +253,7 @@ US47Main* US47Main::Get(const UObject* WorldContext)
 // QUICK-REPAIR-20261124: the short repair's box does not count as a panel: the night goes on round it (FS47FreeformWorld::MiniRunsClock)
 bool US47Main::ModalOpen() const { return UI && UI->Modal() && !(Freeform && Freeform->Field && Freeform->Field->MiniRunsClock()); }
 
-bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || S47DirectorCam::On(this) || FS47DevWaves::On(this) || S47AlienInPlay::Live(this); /* ALIEN-INPLAY-20261120: an encounter of the figures' brain in a normal night */ /* DIRECTOR-MODE-01: the director's camera */ return (Evening && Evening->MealBusy()) || (Night && Night->OneAtATime()); }
+bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || S47DirectorCam::On(this) || FS47DevWaves::On(this) || S47AlienInPlay::Live(this); /* ALIEN-INPLAY-20261120: an encounter of the figures' brain in a normal night */ /* DIRECTOR-MODE-01: the director's camera */ return Night && Night->OneAtATime(); }
 
 void US47Main::RequestAutosave(bool bMilestone)
 {
@@ -337,7 +336,6 @@ void US47Main::Step(double Dt)
 	S47PlasterCast::Update(this); // PLASTER-CAST-20261114: plaster casts of prints (S47PlasterCast.h); outside Freeform's rules it hides what it drew
 	S47PlayLog::Step(this, Dt); // PLAYLOG-20261115: the play log (S47PlayLog.h)
 	S47Thoughts::Step(this, Dt); S47LocationCards::Step(this, Dt); // UI-20261112 (Tom): the thoughts that wait and 02:00; the location card of a place just come to
-	if (!bFree && Evening) Evening->Step(Dt);
 	if (Office) Office->Step(Dt); // Doors, drawers and room visibility also update in Freeform.
 	if (World) World->Update(Dt, T); // Parked native vehicle choices also exist before any road leg is built.
 	if (HighwayUfo) HighwayUfo->Step(Dt);
@@ -371,7 +369,6 @@ void US47Main::Step(double Dt)
 		if (bFree) Substation->StepVisuals(Dt); // Shared site feedback, without advancing authored T01/T02.
 		else Substation->Step(Dt);
 	}
-	const bool bOpening = Evening && Evening->Opening();
 	// main.ts, after game.update: the walk gap to STATION 01 from chapter three, the old road's barricades
 	// open from chapter five's road (World.setStoryPlaces)
 	if (bFree && Mode == EMode::Play && World) World->SetStoryPlaces(true, true);
@@ -470,11 +467,11 @@ void US47Main::Step(double Dt)
 	}
 	if (bCounty && Mode == EMode::Play && !Radio && Audio->Ctx) InitRadio();
 	// main.ts radioStep: the car's and the diner's receivers, the radio, the trip's radio
-	if (Mode == EMode::Play && !bOpening) RadioStep(Dt);
+	if (Mode == EMode::Play) RadioStep(Dt);
 	// main.ts: the night outside (core/ambience.ts) heard from where the player stands
 	if (Mode == EMode::Play) Audio->NightLife(float(ModalOpen() ? 0.0 : Dt), bCounty ? S47CountyAudio::Listener(this) : P, bCounty && Freeform ? Freeform->Clock() : Story ? Story->Clock() : 0.0);
 	// main.ts: the music by cue (core/score.ts)
-	if (Mode == EMode::Play && Score && !bOpening)
+	if (Mode == EMode::Play && Score)
 	{
 		// D45-20261110 (Tom, d45: the town's piece played on while the tall one came at the feed store): in Freeform the set's own
 		// reading of what is near picks the cue (FS47FieldRadio::MusicMood: heard, eerie; seen or close, tension; coming, action).
@@ -508,14 +505,14 @@ void US47Main::Step(double Dt)
 		}
 		else Score->SetDuck(Score->MusicDuck() * FS47Score::DreadDuck(bPlacePiece, Dread, Heard));
 	}
-	if (Sideband) Sideband->Step(Mode == EMode::Play && !bPausedByMenu && !bOpening ? Dt : 0.);
+	if (Sideband) Sideband->Step(Mode == EMode::Play && !bPausedByMenu ? Dt : 0.);
 	// main.ts: the face's print come up, seenStep, curveStep, then the night's things (S47Night.cpp)
-	if (Night && !bOpening) Night->Step(Dt);
+	if (Night) Night->Step(Dt);
 	// SHADE-GLINT-20261203: the Shadow Man's faint eye glint is lit by the flashlight's edge (S47EyeGlint::EdgeK)
 	S47EyeGlint::SetLamp(Night && Night->Flashlight.IsValid() ? Night->Flashlight->Light() : nullptr);
 	if (Player) S47EyeGlint::Step(Player->EyeUE(), Life && Life->Sky.IsValid() ? Life->Sky->Daylight() : 0.);
 	// main.ts: every frame, the dishes' lamps, the sky light, the reel's own timer (S47SaroNight.cpp)
-	if (!bFree && SaroNight && !bOpening) SaroNight->Frame(Dt);
+	if (!bFree && SaroNight) SaroNight->Frame(Dt);
 	// main.ts: the acoustic space, from where the player stands
 	FString Sp;
 	if (World && World->bDriving) Sp = US47Audio::CabSpaceOn() ? TEXT("cab") : TEXT("lab"); // SOUND-SPACE-20261202: the cab its own muffled space
@@ -653,7 +650,6 @@ void US47Main::InitRadio()
 }
 void US47Main::TurnRadio()
 {
-	if (Evening && Evening->Commute()) { Evening->Use(TEXT("evening:radio")); return; }
 	if (Mode != EMode::Play || ModalOpen() || !World || !World->bDriving || (Story && Story->IsCinematic())) return;
 	if (!World->TruckHere()) { if (UI) UI->Toast(TEXT("The radio stays on the Roswell station."), 2.5f); return; }
 	if (!CarRadio) return;
@@ -663,7 +659,6 @@ void US47Main::TurnRadio()
 void US47Main::RadioPower()
 {
 	// TRUCK-SWITCHES-20261118: the same gates, click and toast as TurnRadio; on and off only, the station kept
-	if (Evening && Evening->Commute()) { Evening->Use(TEXT("evening:radio")); return; }
 	if (Mode != EMode::Play || ModalOpen() || !World || !World->bDriving || (Story && Story->IsCinematic())) return;
 	if (!World->TruckHere()) { if (UI) UI->Toast(TEXT("The radio stays on the Roswell station."), 2.5f); return; }
 	if (!CarRadio) return;
@@ -674,7 +669,6 @@ void US47Main::RadioPower()
 }
 bool US47Main::CabRadioOn() const
 {
-	if (Evening && Evening->Commute()) return Evening->RadioOn();
 	return CarRadio.IsValid() && CarRadio->bOn;
 }
 void US47Main::ResetRadio(double Clock)

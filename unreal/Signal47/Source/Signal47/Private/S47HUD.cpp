@@ -167,7 +167,6 @@
 #include "S47Answer.h"
 #include "SS47FieldMap.h"
 #include "S47Gamepad.h"
-#include "S47Evening.h"
 #include "S47Substation.h"
 #include "S47Office.h"
 #include "S47RoomLights.h"
@@ -408,7 +407,7 @@ namespace S47SelfSession
 		bool bDevRun = false;          // US47Flow::bDevRun: never saved
 		int32 CaseId = -1;
 		bool bSessionLive = false;     // the Freeform session there and not dead
-		bool bEveningOn = false;       // FS47Evening::Enabled()
+		bool bEveningOn = false;       // retired with FS47Evening (D2)
 		bool bEveningTimeline = false; // AS47Story::bEveningTimeline
 		FString Chapter;               // AS47Story::ChapterKey
 	};
@@ -454,8 +453,8 @@ namespace S47SelfSession
 		Check(TEXT("a clean Freeform developer game passes and names itself"), Judge(FreeF, Got) && Got.Contains(TEXT("Freeform developer game")) && !Got.Contains(TEXT("FAIL")));
 		FFacts PrologueF; PrologueF.bAskedFreeform = true; PrologueF.bPlay = true; PrologueF.bDevRun = true; PrologueF.CaseId = 0; PrologueF.bSessionLive = true; PrologueF.Chapter = TEXT("prologue");
 		Check(TEXT("-S47Freeform that came up as the Story prologue is refused and says why"), !Judge(PrologueF, Got) && Got.Contains(TEXT("FAIL")) && Got.Contains(TEXT("the game is Story")) && Got.Contains(TEXT("chapter prologue")));
-		FFacts EveningF = FreeF; EveningF.bEveningOn = true; EveningF.bEveningTimeline = true;
-		Check(TEXT("a Freeform game with the Story evening and its timeline on is refused"), !Judge(EveningF, Got) && Got.Contains(TEXT("the Story evening is on")) && Got.Contains(TEXT("the evening timeline is on")));
+		FFacts LegacyEveningF = FreeF; LegacyEveningF.bEveningOn = true; LegacyEveningF.bEveningTimeline = true;
+		Check(TEXT("a Freeform game with the Story evening and its timeline on is refused"), !Judge(LegacyEveningF, Got) && Got.Contains(TEXT("the Story evening is on")) && Got.Contains(TEXT("the evening timeline is on")));
 		FFacts SavedF = FreeF; SavedF.bDevRun = false; SavedF.CaseId = 2;
 		Check(TEXT("a Freeform game that could be saved is refused"), !Judge(SavedF, Got) && Got.Contains(TEXT("case 2")));
 		FFacts OldF = PrologueF; OldF.bAskedFreeform = false; OldF.bEveningOn = true;
@@ -712,11 +711,6 @@ void AS47HUD::Start()
 		// this world each antenna clear of the others, the feet in their boxes and on the land
 		S47SelfTestStep(TEXT("S47AuthoredArray::SelfTest"));
 		bOk &= S47AuthoredArray::SelfTest(Lines, Saro.Get());
-		// STORY-OUT-20261123: the Story evening's own fixtures (its pack's scenarios, the personal car's bays, door and transport save, the
-		// takeaway); they need no prologue (none of these checks does: they all run before Boot) and go with FS47Evening. Its one check of
-		// shared code (a parked truck stands level) is also in S47Drive::SelfTest. Observing's are the four sources' table Freeform uses.
-		S47SelfTestStep(TEXT("FS47Evening::SelfTest"));
-		bOk &= FS47Evening::SelfTest(Lines);
 		S47SelfTestStep(TEXT("FS47Observing::SelfTest"));
 		bOk &= FS47Observing::SelfTest(Lines);
 		S47SelfTestStep(TEXT("FS47FreeformSession::SelfTest"));
@@ -1261,7 +1255,7 @@ void AS47HUD::Start()
 		.Clock_Lambda([this, Playing, M]
 		{
 			// The watch leaves the picture with the driver; captions and pause controls retain their own widgets.
-			const FString Watch = Story.IsValid() && Playing() && !Modal.IsValid() && !(M->Evening && M->Evening->Commute()) ? Story->ClockText(false) : FString();
+			const FString Watch = Story.IsValid() && Playing() && !Modal.IsValid() ? Story->ClockText(false) : FString();
 			// GEAR-FLICKER-20261108: close to something, the watch jumps for a moment
 			return FText::FromString(M->IsFreeform() && M->Gear.IsValid() ? M->Gear->ClockSays(Watch) : Watch);
 		})
@@ -1506,8 +1500,6 @@ void AS47HUD::Start()
 			Hd.RoofStepsBusy = H.RoofStepsBusy; Hd.ReelTapeBusy = H.ReelTapeBusy; Hd.SaroDarkBusy = H.SaroDarkBusy;
 			Hd.OfficePhoneBusy = H.OfficePhoneBusy; Hd.ArchiveBusy = H.ArchiveBusy; Hd.ArrayBackBusy = H.ArrayBackBusy;
 		}
-		M->Evening = MakeShared<FS47Evening>(M);
-		S47Startup::Mark(TEXT("HUD:1152 M->Evening = MakeSharedFS47Evening>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->SkyVisitors = MakeShared<FS47SkyVisitors>(M);
 		S47Startup::Mark(TEXT("HUD:1153 M->SkyVisitors = MakeSharedFS47SkyVisitors>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->Office = MakeShared<FS47Office>(M);
@@ -1714,7 +1706,7 @@ void AS47HUD::Use(const FString& Id)
 	}
 	UE_LOG(LogS47HUD, Display, TEXT("S47: used %s"), *Id);
 	S47PlayLog::Use(US47Main::Get(this), Id); // PLAYLOG-20261115
-	if (US47Main* M = US47Main::Get(this); M && M->Inter) { if (!(M->IsFreeform() && M->Freeform && M->Freeform->Use(Id)) && !(M->Evening && M->Evening->Use(Id))) M->Inter->UseId(Id); }
+	if (US47Main* M = US47Main::Get(this); M && M->Inter) { if (!(M->IsFreeform() && M->Freeform && M->Freeform->Use(Id))) M->Inter->UseId(Id); }
 	else if (Story.IsValid()) Story->Use(Id);
 }
 
@@ -1832,7 +1824,7 @@ void AS47HUD::CloseModal()
 		PC->bShowMouseCursor = false;
 	}
 	const US47Main* Mn = US47Main::Get(this);
-	if (Walker.IsValid() && !bEnded && (!Mn || (Mn->Mode == US47Main::EMode::Play && !(Mn->Evening && Mn->Evening->MealBusy())))) Walker->SetActive(true);
+	if (Walker.IsValid() && !bEnded && (!Mn || Mn->Mode == US47Main::EMode::Play)) Walker->SetActive(true);
 	if (Story.IsValid()) Story->SetPaused(false);
 	TFunction<void()> Fn = MoveTemp(ModalClosed);
 	ModalClosed = nullptr;
@@ -2148,7 +2140,7 @@ void AS47HUD::Tick(float DeltaSeconds)
 			bPromptOwn = false;
 		}
 		// (input.enabled: only in play; the title and the end card hold the player)
-		Walker->SetActive(bPlaying && !Story->IsCinematic() && !(M && M->Evening && M->Evening->MealBusy()) && !bEnded);
+		Walker->SetActive(bPlaying && !Story->IsCinematic() && !bEnded);
 	}
 	bPromptSet = false;
 	DrawCrts(DeltaSeconds);
@@ -2184,7 +2176,7 @@ void AS47HUD::FinishSmokeTest()
 			Facts.bFreeform = Mn->IsFreeform();
 			if (Mn->Flow) { Facts.bDevRun = Mn->Flow->bDevRun; Facts.CaseId = Mn->Flow->CaseId; }
 			Facts.bSessionLive = Mn->Freeform.IsValid() && !Mn->Freeform->Dead();
-			Facts.bEveningOn = Mn->Evening.IsValid() && Mn->Evening->Enabled();
+			Facts.bEveningOn = false;
 		}
 		if (Story.IsValid())
 		{
