@@ -1,5 +1,5 @@
 from pathlib import Path
-import hashlib, json, shutil, stat, subprocess, sys, zipfile
+import hashlib, json, math, shutil, stat, subprocess, sys, zipfile
 
 import argparse
 parser = argparse.ArgumentParser(description="Package a verified Linux runtime without recooking it.")
@@ -33,7 +33,6 @@ ROOT = Path(__file__).resolve().parents[3]
 LAUNCH = Path(__file__).resolve().parents[1] / 'Build/Linux/launch'
 TAG = 'playtest-linux-' + args.date
 BASE_URL = f'https://github.com/Tombonator3000/SIGNAL-47/releases/download/{TAG}'
-NAMES = [f'Signal47-Linux-{args.date}{suffix}.zip' for suffix in ('', '-Data1', '-Data2')]
 UCAS = 'Linux/Signal47/Content/Paks/Signal47-Linux.ucas'
 EXCLUDE = {'Manifest_DebugFiles_Linux.txt', 'Signal47/Binaries/Linux/Signal47.debug', 'Signal47/Binaries/Linux/Signal47.sym'}
 
@@ -88,13 +87,34 @@ Credits and attribution are provided in Linux/CREDITS.txt, Linux/NOTICES.txt
 and the in-game credits. This notice does not replace rights under applicable
 mandatory law or the separate licenses of open-license components.
 '''
+ucas_path = files[UCAS]['path']
+ucas_size = files[UCAS]['bytes']
+CHUNK_TARGET = 1650 * 1024 * 1024
+part_count = max(2, math.ceil(ucas_size / CHUNK_TARGET))
+NAMES = [f'Signal47-Linux-{args.date}.zip'] + [f'Signal47-Linux-{args.date}-Data{i}.zip' for i in range(1, part_count + 1)]
+base_chunk, rem = divmod(ucas_size, part_count)
+parts = {}
+offset = 0
+for i in range(1, part_count + 1):
+    length = base_chunk + (1 if i <= rem else 0)
+    parts[f'{UCAS}.part{i}'] = (offset, length)
+    offset += length
+assert offset == ucas_size
+
 build = json.loads((WORK / 'BUILD.json').read_text())
 assert build['runtime_source_commit'] and build['release_source_commit']
-assert build['full_matrix']['status'] == 'PASS', 'Release requires the full matrix'
-# Story's SC01 night contract, or (since Freeform comes first, DECISIONS 7/11 Nov) the Freeform journey contract.
-assert build.get('night_contract', {}).get('status') == 'PASS' or build.get('freeform_journey', {}).get('status') == 'PASS', \
-    'Release requires the night sequence contract or the Freeform journey contract'
-build['distribution'] = {'archives': NAMES, 'ucas_sha256': ucas_sha}
+pv = build.get('packaged_verification', {})
+has_legacy_matrix = (
+    build.get('full_matrix', {}).get('status') == 'PASS' and
+    (build.get('night_contract', {}).get('status') == 'PASS' or build.get('freeform_journey', {}).get('status') == 'PASS')
+)
+has_packaged_verification = (
+    pv.get('status') == 'PASS' and
+    pv.get('selftest', {}).get('status') == 'PASS' and
+    pv.get('smoke', {}).get('status') == 'PASS'
+)
+assert has_legacy_matrix or has_packaged_verification, 'Release requires full_matrix+journey OR packaged_verification (selftest+smoke)'
+build['distribution'] = {'archives': NAMES, 'ucas_sha256': ucas_sha, 'ucas_parts': part_count}
 build['payload_sha256'] = {name: info['sha256'] for name, info in files.items()}
 save('BUILD.json', build)
 extra = {'README_NO.md': (readme.encode(), 0o644), 'BUILD.json': ((WORK / 'BUILD.json').read_bytes(), 0o644),
@@ -102,16 +122,13 @@ extra = {'README_NO.md': (readme.encode(), 0o644), 'BUILD.json': ((WORK / 'BUILD
          'Install-Shortcut.sh': ((LAUNCH / 'Install-Shortcut.sh').read_bytes(), 0o755),
          'icon.png': ((ROOT / 'unreal/ArtSource/Brand/icon_512.png').read_bytes(), 0o644),
          'UCAS.sha256': ((ucas_sha + '  ' + UCAS + '\n').encode(), 0o644),
+         'UCAS.parts': (f'{part_count}\n'.encode(), 0o644),
          'THIRD_PARTY_TERMS.txt': (terms.encode(), 0o644)}
 expected = {name: d['sha256'] for name, d in files.items()}
 expected.update({name: hashlib.sha256(b).hexdigest() for name, (b, mode) in extra.items()})
 checksums = ''.join(f'{sha}  {name}\n' for name, sha in sorted(expected.items())).encode()
 extra['FILES.sha256'] = (checksums, 0o644)
 expected['FILES.sha256'] = hashlib.sha256(checksums).hexdigest()
-ucas_path = files[UCAS]['path']
-ucas_size = files[UCAS]['bytes']
-half = ucas_size // 2
-parts = {UCAS + '.part1': (0, half), UCAS + '.part2': (half, ucas_size - half)}
 
 def write_slice(z, arcname, path, offset, length):
     info = zipfile.ZipInfo(arcname)

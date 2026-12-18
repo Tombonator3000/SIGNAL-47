@@ -46,21 +46,33 @@ if [[ -f $APP_DIR/UCAS.sha256 ]]; then
     [[ $expected_hash =~ ^[0-9a-f]{64}$ ]] || { echo 'Ugyldig UCAS.sha256.' >&2; exit 2; }
 fi
 if [[ ! -f $UCAS ]] || [[ -n $expected_hash && $(sha256sum < "$UCAS" | cut -d' ' -f1) != $expected_hash ]]; then
-    if [[ -n $expected_hash && -f $UCAS.part1 && -f $UCAS.part2 ]]; then
+    part_count=2
+    if [[ -f $APP_DIR/UCAS.parts ]]; then
+        IFS= read -r part_count < "$APP_DIR/UCAS.parts" || true
+        [[ $part_count =~ ^[1-9][0-9]*$ ]] || { echo 'Ugyldig UCAS.parts.' >&2; exit 2; }
+    fi
+    ucas_parts=()
+    have_all=1
+    for ((i = 1; i <= part_count; i++)); do
+        part="$UCAS.part$i"
+        ucas_parts+=("$part")
+        [[ -f $part ]] || have_all=0
+    done
+    if [[ -n $expected_hash ]] && ((have_all)); then
         mkdir "$UCAS.join-lock" 2>/dev/null || { printf 'En sammensetting kjører allerede. Ved avbrutt jobb: kontroller at ingen Play.sh kjører før du fjerner .join-lock.\n' >&2; exit 1; }
         trap 'rm -f -- "$UCAS.tmp"; rmdir -- "$UCAS.join-lock"' EXIT
         echo 'Setter sammen spilldataene (bare første gang) ...'
-        cat "$UCAS.part1" "$UCAS.part2" > "$UCAS.tmp"
+        cat "${ucas_parts[@]}" > "$UCAS.tmp"
         if [[ $(sha256sum < "$UCAS.tmp" | cut -d' ' -f1) != $expected_hash ]]; then
-            echo 'Spilldataene stemmer ikke. Last ned og pakk ut Data1 og Data2 på nytt.' >&2
+            echo "Spilldataene stemmer ikke. Last ned og pakk ut Data1..Data${part_count} på nytt." >&2
             exit 1
         fi
         mv "$UCAS.tmp" "$UCAS"
-        rm -f -- "$UCAS.part1" "$UCAS.part2"
+        rm -f -- "${ucas_parts[@]}"
         rmdir -- "$UCAS.join-lock"
         trap - EXIT
     else
-        printf 'Pakk også ut Data1.zip og Data2.zip fra samme release til samme mappe som hovedarkivet.\n' >&2
+        printf 'Pakk også ut Data1.zip..Data%d.zip fra samme release til samme mappe som hovedarkivet.\n' "$part_count" >&2
         exit 1
     fi
 fi

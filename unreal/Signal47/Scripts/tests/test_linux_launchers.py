@@ -23,7 +23,17 @@ try:
  run(app/'Play-Low.sh');assert '-S47Quality=low' in json.loads((root/'capture.json').read_text())['args'];passed.append('low wrapper')
  u.unlink();Path(str(u)+'.part1').write_bytes(b'abc');Path(str(u)+'.part2').write_bytes(b'def');run(app/'Play.sh');assert u.read_bytes()==b'abcdef' and not Path(str(u)+'.part1').exists();passed.append('UCAS joins/hash verifies/removes parts')
  u.unlink();Path(str(u)+'.part1').write_bytes(b'BAD');Path(str(u)+'.part2').write_bytes(b'def');run(app/'Play.sh',[],1);assert not u.exists() and Path(str(u)+'.part1').exists() and not Path(str(u)+'.join-lock').exists();passed.append('bad UCAS hash preserves parts and removes transient')
+ # Multi-part UCAS via UCAS.parts = 5
+ u_multi=b'abcdefghijklmno'
+ (app/'UCAS.sha256').write_text(hashlib.sha256(u_multi).hexdigest()+'  Linux/Signal47/Content/Paks/Signal47-Linux.ucas\n')
+ (app/'UCAS.parts').write_text('5\n')
+ for idx in range(1,5): Path(f'{u}.part{idx}').write_bytes(u_multi[(idx-1)*3:idx*3])
+ run(app/'Play.sh',[],1); assert not u.exists() and Path(f'{u}.part1').exists() and not Path(f'{u}.join-lock').exists(); passed.append('multi-part missing part5 fails cleanly')
+ Path(f'{u}.part5').write_bytes(u_multi[12:15])
+ run(app/'Play.sh'); assert u.read_bytes()==u_multi and not any(Path(f'{u}.part{idx}').exists() for idx in range(1,6)); passed.append('5-part UCAS joins/verifies/removes parts')
+ (app/'UCAS.parts').unlink()
  u.write_bytes(b'abcdef')
+ (app/'UCAS.sha256').write_text(hashlib.sha256(b'abcdef').hexdigest()+'  Linux/Signal47/Content/Paks/Signal47-Linux.ucas\n')
  for path in [app,linux]:
   run(root/'Spill-SIGNAL47.sh',['--pakke',str(path),'--descriptor-heap','--','-Foo=two words']);assert '-Foo=two words' in json.loads((root/'capture.json').read_text())['args']
  passed.append('manual package and Linux layouts preserve argv')

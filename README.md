@@ -18,15 +18,15 @@ Jobbsimulering, analogt feltarbeid, sniking og lett overlevelse. Gjeldende spill
 
 ## Spill på Linux
 
-[Komplett Linux-testutgave 11. november 2026](https://github.com/Tombonator3000/SIGNAL-47/releases/tag/playtest-linux-2026-11-11) (versjon 0.9.58, Freeform), x86-64 med Vulkan. Modeller, teksturer og lyd følger med. Du trenger verken Git, Unreal-editor eller separate Artifacts.
+[Komplett Linux-testutgave 18. desember 2026](https://github.com/Tombonator3000/SIGNAL-47/releases/tag/playtest-linux-2026-12-18) (versjon 0.9.336, UE 5.9.0, Freeform), x86-64 med Vulkan. Modeller, teksturer og lyd følger med. Du trenger verken Git, Unreal-editor eller separate Artifacts.
 
-Last ned bare [Spill-SIGNAL47.sh](https://github.com/Tombonator3000/SIGNAL-47/releases/download/playtest-linux-2026-11-11/Spill-SIGNAL47.sh) til en skrivbar mappe og kjør:
+Last ned bare [Spill-SIGNAL47.sh](https://github.com/Tombonator3000/SIGNAL-47/releases/download/playtest-linux-2026-12-18/Spill-SIGNAL47.sh) til en skrivbar mappe og kjør:
 
 ```sh
 bash Spill-SIGNAL47.sh
 ```
 
-Den henter og kontrollerer alle tre spillarkivene automatisk, om lag 4 GB. Beregn minst 12 GB ledig plass. Prøv først vanlig oppstart; `--wayland` tvinger Wayland, mens `--x11` krever XWayland/DISPLAY i en Wayland-økt. Behold gammel `Linux/Signal47/Saved` før oppdatering. [Detaljer og kontrollgrunnlag](Docs/Evidence/UnrealDeliveries/DOWNLOAD_LINUX_2026-10-29.md).
+Den henter og kontrollerer alle spillarkivene automatisk, om lag 8 GB. Beregn minst 24 GB ledig plass. RTX 50-serien velger automatisk Vulkan `descriptor_buffer` for å unngå svart bilde/blinking ved oppstart (`--descriptor-buffer`/`--descriptor-heap` kan også overstyres manuelt). Prøv først vanlig oppstart; `--wayland` tvinger Wayland, mens `--x11` krever XWayland/DISPLAY i en Wayland-økt. Ved feil kan `--sjekk` eller `--rapport` kjøres. Behold gammel `Linux/Signal47/Saved` før oppdatering. [Detaljer og kontrollgrunnlag](Docs/Evidence/UnrealDeliveries/DOWNLOAD_LINUX_2026-10-29.md).
 
 [Linux-krav, riktig startfil og feilsøking på Arch/niri](Docs/Active/Guides/LINUX_RUNTIME.md). `Signal47.sh` ligger inne i spillmappen; vedlegget som lastes ned heter `Spill-SIGNAL47.sh`.
 
