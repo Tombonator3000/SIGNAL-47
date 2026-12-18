@@ -49,11 +49,6 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	void Bind(AS47Web* InSaro, AS47HUD* InHud, US47Audio* InAudio);
-	void Start();
- // Set before reset/load. Absent timelineVersion in a saved case means legacy.
- bool bEveningTimeline = false;
- bool bOpeningHeld = false;
- void BeginEveningShift();
  // Freeform's supply (FS47FreeformSession): true cuts SARO's power (K3 open, the array halted, emergency light), false gives it back.
  void ApplyFeederPower(bool bOut);
  // INVASION-R4: the feeder's outage holds SARO's lights down now (ApplyFeederPower(true) cut them; its false gives them back)
@@ -61,13 +56,7 @@ public:
  // Stable early-shift checkpoint: before the timed survey starts.
  TSharedPtr<class FJsonObject> SaveRoutine() const;
  void RestoreRoutine(const TSharedPtr<class FJsonObject>& Saved);
- static bool TimelineSelfTest(TArray<FString>& Out);
- double TimelineTime(double Legacy) const;
- FString TimelineText(const FString& Text) const { return S47Timeline::ResidualText(Text, bEveningTimeline); }
 	virtual void Reset() override { ResetAll(); } // Prologue.reset: back to the start of the night
-	// Jump straight to a beat, as the web version's Continue and tests do: shift, residual,
-	// locked, printed, countdown, event.
-	void Jump(const FString& Target);
 
 	// The player's doings, from the HUD.
 	FString Label(const FString& Id) const; // the prompt for a thing, empty when it is inert

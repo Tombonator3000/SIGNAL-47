@@ -293,7 +293,6 @@ private:
 	TArray<FS47KitItem> KitItems() const;
 	TArray<FS47PersonCard> PeopleItems() const;
 	TArray<FString> TownSeen() const;          // what the save that was opened has from Caliche (town)
-	void StartStory(const FString& Checkpoint);
 	void FadeInSoon(float Secs);
 	UWorld* GameWorld() const;
 };

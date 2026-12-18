@@ -1753,9 +1753,7 @@ bool FS47SkyVisitors::ClearLine(const FVector& Eye, const FVector& At) const
 }
 int32 FS47SkyVisitors::RequestedStage() const
 {
- if (TestStage) return TestStage;
- if (!M || !M->Story || !M->Story->bEveningTimeline) return 0;
- return FS47SkyVisitorState::ScheduledStage(M->Story->Clock(), 0, false);
+ return TestStage ? TestStage : 0;
 }
 void FS47SkyVisitors::RecordObservation(int32 Visible)
 {

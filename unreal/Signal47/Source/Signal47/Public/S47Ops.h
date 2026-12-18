@@ -22,7 +22,6 @@ struct FS47OpsView
 	double Clock = 0;             // now
 	TOptional<double> SolveAt;    // when tonight's range came out negative, if it has
 	TArray<FS47LogLine> Log;      // tonight's lines after the seeds, in order
-	bool bEveningTimeline = false;
 	TArray<FString> Month;        // DREAD-SETS-20261202 (s47.dread.PrinterMonth): rows after the solver's own in SHOW EXCEPTIONS (empty: none, as before)
 };
 

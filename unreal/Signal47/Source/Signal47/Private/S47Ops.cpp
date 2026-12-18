@@ -156,7 +156,7 @@ TArray<FS47OpsTerminal::FFile> FS47OpsTerminal::Files(const FS47OpsView& V) cons
 	TArray<FFile> F = {
 		{ TEXT("RUN860411_2340.DAT"), 2210, TEXT("11-APR-1986 23:40") },
 		{ TEXT("RUN860412_2338.DAT"), 2214, TEXT("12-APR-1986 23:38") },
-		{ V.bEveningTimeline ? TEXT("RUN860413_1800.DAT") : TEXT("RUN860413_2341.DAT"), V.bEveningTimeline ? FMath::Max(1, int32((V.Clock - S47Timeline::ShiftStart) / 9.6)) : RunBlocks(V.Clock), V.bEveningTimeline ? TEXT("13-APR-1986 18:00") : TEXT("13-APR-1986 23:41") },
+		{ TEXT("RUN860413_2341.DAT"), RunBlocks(V.Clock), TEXT("13-APR-1986 23:41") },
 	};
 	// (chapter five's RUN860414_0529.DAT went with the chapters, STORY-OUT-20261123)
 	return F;
@@ -222,12 +222,9 @@ FString FS47OpsTerminal::Log(const FS47OpsView& V) const
 	TArray<FString> Rows;
 	int32 I = 0;
 	for (const FS47LogLine& Line : SEEDS)
- {
-  const double At = V.bEveningTimeline ? S47Timeline::ShiftStart + Line.Clock - START : Line.Clock;
-  FString Text = Line.Text;
-  if (V.bEveningTimeline) Text.ReplaceInline(TEXT("RUN860413_2341"), TEXT("RUN860413_1800"));
-  Rows.Add(PadEnd(Stamp(At, I >= NUM_SEEDS), 17) + Text); I++;
- }
+	{
+		Rows.Add(PadEnd(Stamp(Line.Clock, I >= NUM_SEEDS), 17) + Line.Text); I++;
+	}
 	for (const FS47LogLine& Line : V.Log)
 	{
 		// HIVE-MARK-20261203: a line with a stamp of its own (no day: it is not the station's), or none

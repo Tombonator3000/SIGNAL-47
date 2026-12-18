@@ -1493,7 +1493,7 @@ void US47World::TripStep(double Dt)
 	}
 	T.Secs += Dt;
 	T.Metres += FMath::Abs(D.Speed) * Dt;
-	if (T.PerMetre && M && !M->IsFreeform() && M->Story) M->Story->SetClock(M->Story->bEveningTimeline ? FMath::Min(S47Timeline::Departure, M->Story->Clock() + FMath::Abs(D.Speed) * Dt * T.PerMetre) : M->Story->Clock() + FMath::Abs(D.Speed) * Dt * T.PerMetre);
+	if (T.PerMetre && M && !M->IsFreeform() && M->Story) M->Story->SetClock(M->Story->Clock() + FMath::Abs(D.Speed) * Dt * T.PerMetre);
 	const bool bHere = !T.To.IsEmpty() && S47Legs::LegOf(T.To) == Id;
 	const TOptional<FS47Box2> P = !T.To.IsEmpty() ? ParkBox(T.To) : TOptional<FS47Box2>();
 	// where to leave the truck, said once it is in sight

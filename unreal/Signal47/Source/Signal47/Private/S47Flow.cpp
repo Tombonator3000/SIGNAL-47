@@ -608,7 +608,7 @@ void US47Flow::Init(US47Main* InM)
 	FS47OpeningHooks H;
 	H.Show = [this](const FS47OpeningActions& A) { return M->UI->OpeningCard(A); };
 	H.Quiet = [this] { StopMusic(0.f); if (M->Audio) M->Audio->Silence(true); };
-	H.Begin = [this](const FS47OpeningChoice& C) { FStart S; S.CaseId = C.CaseId; S.bReplaceCase = C.bReplace; StartGame(S); };
+	H.Begin = [this](const FS47OpeningChoice& C) { FStart S; S.CaseId = C.CaseId; S.bReplaceCase = C.bReplace; S.bFreeform = true; StartGame(S); };
 	H.Back = [this]
 	{
 		if (M->Audio) M->Audio->Silence(false);
@@ -2964,8 +2964,8 @@ void US47Flow::OpenSave(const FS47SaveMeta& Meta)
  {
   const FString Identity=S47J::Str(State,TEXT("sessionMode"),TEXT("story"));
   const auto F=S47J::Obj(State,TEXT("freeform")); const auto V=F?F->TryGetField(TEXT("v")):nullptr;
-  if ((Identity!=TEXT("story")&&Identity!=TEXT("freeform")) || (Identity==TEXT("freeform")&&(!V||V->Type!=EJson::Number||V->AsNumber()!=1)))
-  { M->UI->Toast(TEXT("This save needs a compatible session version. The current game is still running."),5); return; }
+  if (Identity!=TEXT("freeform") || !V||V->Type!=EJson::Number||V->AsNumber()!=1)
+  { M->UI->Toast(Identity!=TEXT("freeform") ? TEXT("This legacy Story save is no longer supported by this version.") : TEXT("This save needs a compatible session version. The current game is still running."),5); return; }
  }
 
 	if (!State.IsValid())
@@ -3281,11 +3281,11 @@ void US47Flow::StartGame(const FStart& Request)
 		return;
 	}
  const FString Identity = S47J::Str(O.State,TEXT("sessionMode"),TEXT("story"));
- const bool bFreeform = O.State ? Identity==TEXT("freeform") : O.bFreeform;
- if (O.State && (Identity!=TEXT("story") && Identity!=TEXT("freeform"))) { M->UI->Toast(TEXT("This session mode is not supported by this version."),5); return; }
+ if (O.State && Identity!=TEXT("freeform")) { M->UI->Toast(TEXT("This legacy Story session is not supported by this version."),5); return; }
+ const bool bFreeform = true;
  const auto FreeState=S47J::Obj(O.State,TEXT("freeform"));
  const auto FreeVersion=FreeState?FreeState->TryGetField(TEXT("v")):nullptr;
- if (bFreeform && O.State && (!FreeVersion || FreeVersion->Type!=EJson::Number || FreeVersion->AsNumber()!=1))
+ if (O.State && (!FreeVersion || FreeVersion->Type!=EJson::Number || FreeVersion->AsNumber()!=1))
  { M->UI->Toast(TEXT("This Freeform save version cannot be opened safely."),5); return; }
  if (O.State && M->Mode == EMode::Play) LeavePlay();
  StopMidnight();
@@ -3305,8 +3305,6 @@ void US47Flow::StartGame(const FStart& Request)
 	if (M->HighwayUfo) M->HighwayUfo->Stop();
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
-	const bool bEveningTimeline = !bFreeform && ((!O.State.IsValid() && O.Jump.IsEmpty()) || S47J::Int(O.State,TEXT("timelineVersion"),1)==2);
-	M->Story->bEveningTimeline=bEveningTimeline; M->Story->bOpeningHeld=false;
 	Opening->Dismiss();
 	bDevRun = O.bDev;
 	bSoundUnlocked = true;
@@ -3341,8 +3339,7 @@ void US47Flow::StartGame(const FStart& Request)
 	if (M->Night) M->Night->Restore(O.State);
 	// (Night::Restore puts the rest back in main.ts's order: the town's, the times away, the phones, the thread)
 	const FString Checkpoint = O.State.IsValid() ? S47J::Str(O.State, TEXT("checkpoint")) : FString();
-	if (bFreeform) M->Story->BeginFreeform(S47J::Obj(O.State,TEXT("routine")));
-	else StartStory(!Checkpoint.IsEmpty() ? Checkpoint : O.Jump);
+	M->Story->BeginFreeform(S47J::Obj(O.State, TEXT("routine")));
 	if (LoadBoard && O.State.IsValid()) LoadBoard(S47J::Obj(S47J::Obj(O.State, TEXT("case")), TEXT("board")));
 	// the doors as they were left
 	if (const S47J::FObj Doors = S47J::Obj(O.State, TEXT("doors")); Doors.IsValid() && M->Web)
@@ -3379,10 +3376,8 @@ void US47Flow::StartGame(const FStart& Request)
 		if (A.bValid) M->Player->Place(A.X, A.Z, A.Yaw);
 	}
 	if (bFreeform) { if(M->Office)M->Office->Begin(S47J::Obj(O.State,TEXT("office")),false); if(M->SkyVisitors)M->SkyVisitors->Begin(nullptr,false); }
-	if (!bFreeform && M->Office) M->Office->Begin(S47J::Obj(O.State, TEXT("office")), !O.State.IsValid() && O.Jump.IsEmpty());
  if (M->RoomLights) M->RoomLights->Begin(S47J::Obj(O.State,TEXT("roomLights")));
  if (M->EastWing) M->EastWing->Begin(S47J::Obj(O.State,TEXT("eastWingDoors")));
-	if (!bFreeform && M->SkyVisitors) M->SkyVisitors->Begin(S47J::Obj(O.State, TEXT("skyVisitors")), !O.State.IsValid() && O.Jump.IsEmpty());
 	if(M->FieldRadio) M->FieldRadio->Begin(S47J::Obj(O.State,TEXT("fieldRadio")));
 	if (M->Life)
 	{
@@ -3390,8 +3385,6 @@ void US47Flow::StartGame(const FStart& Request)
 		if (O.State.IsValid()) M->Life->PassageLoad(O.State->TryGetField(TEXT("meteorPassage")));
 		else M->Life->PassageReset(false);
 	}
-	if (!bFreeform && M->Substation) M->Substation->Begin(S47J::Obj(O.State, TEXT("substation")));
-	if (Checkpoint == TEXT("routine") || Checkpoint == TEXT("nightService")) M->Story->RestoreRoutine(S47J::Obj(O.State,TEXT("routine")));
 	if (bFreeform && M->Freeform)
  {
   // Legacy Story recovery maps a generic road save back to SARO. Freeform
@@ -3511,22 +3504,11 @@ void US47Flow::StartGame(const FStart& Request)
 	// seenSync(); seenQuiet = false: the night's log listens again
 	if (M->Night) M->Night->Restored();
 	if (M->HighwayUfo) M->HighwayUfo->Begin(S47J::Obj(O.State,TEXT("highwayUfo")));
-	if (!bFreeform && !bEveningTimeline && O.State.IsValid()) M->Story->Note(TEXT("Legacy case timeline retained: original 02:13 references and photographs are unchanged. Any unstored printout acquisition time is marked unavailable."));
 	// WARMUP-20261123 (Tom 23 Nov: "a lot of lag" after Continue; S47Warmup.h): the black stays while the tape tracks and the new world's
 	// first frames render unseen behind it, the game held; then PLAY and the fade lifts. s47.startup.Warmup 0: it lifts 0.25 s after the build.
 	TWeakObjectPtr<US47Flow> WarmSelf = this;
 	if (!S47Warmup::Begin(M, [WarmSelf] { if (WarmSelf.IsValid() && WarmSelf->M && WarmSelf->M->UI) WarmSelf->M->UI->Fade(false); })) FadeInSoon(0.25f);
 	UE_LOG(LogS47Flow, Display, TEXT("S47: night started, case %d, %s"), CaseId, Checkpoint.IsEmpty() ? TEXT("new") : *Checkpoint);
-}
-
-void US47Flow::StartStory(const FString& Checkpoint)
-{
-	// Prologue.start(checkpoint): back to the start of the night, the player at the spawn, then the
-	// checkpoint's beat, or the night from 23:41
-	if (!M->Story) return;
-	if (Checkpoint.IsEmpty() || Checkpoint == TEXT("evening") || Checkpoint == TEXT("routine") || Checkpoint == TEXT("nightService")) { M->Story->Start(); return; }
-	if (M->Web && M->Player) { const FVector Sp = M->Web->SpawnThree(); M->Player->Place(Sp.X, Sp.Z, Sp.Y); }
-	M->Story->Jump(Checkpoint);
 }
 
 void US47Flow::FadeInSoon(float Secs)
@@ -4528,7 +4510,7 @@ S47J::FObj US47Flow::GameState()
 	if (M->IsFreeform() && M->Freeform) S47J::Set(State,TEXT("freeform"),M->Freeform->Save()); else State->RemoveField(TEXT("freeform"));
 	State->RemoveField(TEXT("storyDirector")); // G2-20261119: NEW STORY's director is gone; an old save's field is not carried on
 	S47J::Set(State,TEXT("journal"),Journal.Save());
-	S47J::Set(State,TEXT("timelineVersion"),M->Story && M->Story->bEveningTimeline ? 2 : 1);
+	S47J::Set(State,TEXT("timelineVersion"),1);
 	// STORY-OUT-20261123 (slice 4): Freeform never begins the Story anomaly pilot, so its "anomaly" object was the pilot's defaults, read by
 	// nothing. Not written in Freeform, and an old Freeform save's copy is dropped as "observing" is. STORY-OUT 26: the pilot (FS47Anomaly,
 	// FS47AnomalyWorld, FS47AnomalyDread) is gone; an old Story save's copy is carried on untouched (Carry) and read by nothing.
@@ -4625,7 +4607,7 @@ TOptional<FS47SaveMeta> US47Flow::WriteSave(const FString& Kind, int32 Slot, FSt
 	FS47SaveCard Card;
 	Card.Chapter = M->IsFreeform() && M->Freeform ? FString::Printf(TEXT("%s / DAY %d"), TEXT("FREEFORM"), M->Freeform->Day()) : M->Story ? M->Story->ChapterTitle() : FString();
 	Card.Place = PlaceName();
-	Card.Clock = bPrologue ? FString(M->Story && M->Story->bEveningTimeline ? TEXT("00:13") : TEXT("02:13")) : S47Text::ClockText(M->Story ? M->Story->Clock() : 0, false);
+	Card.Clock = bPrologue ? FString(TEXT("02:13")) : S47Text::ClockText(M->Story ? M->Story->Clock() : 0, false);
 	Card.Playtime = M->Playtime;
 	// SAVE-VHS-20261122: the sleeve's few lines, from what the game holds now (Freeform only; a story save gets its line from its chapter)
 	if (M->IsFreeform() && M->Freeform)
@@ -4959,7 +4941,6 @@ FString US47Flow::CheckpointName() const
 	// 02:13; inside a chapter the chapter's own state is the resume point.
 	const AS47Story* S = M->Story;
 	if (!S) return TEXT("start");
-	if (S->bEveningTimeline && S->Phase() == ES47Phase::Shift) return TEXT("routine");
 	return S->At(ES47Phase::Residual) ? TEXT("residual") : TEXT("start");
 }
 
@@ -4968,8 +4949,7 @@ FString US47Flow::GameSaveBlock() const
 	// Prologue.saveBlock: why the game cannot be saved right now, or empty when it can
 	const AS47Story* S = M->Story;
 	if (!S) return TEXT("There is no night running to save.");
-	if (S->bEveningTimeline && S->Phase() == ES47Phase::Shift && !S->IsCinematic() && (S->BootT < 0 || S->Gt()-S->BootT > 2)) return FString();
-	if (!S->At(ES47Phase::Residual)) return S->bEveningTimeline ? TEXT("The survey saves when the routine interval finishes at 00:13.") : TEXT("The night can be saved from 02:13, once the survey has been running for a while.");
+	if (!S->At(ES47Phase::Residual)) return TEXT("The night can be saved from 02:13, once the survey has been running for a while.");
 	if (S->IsCinematic()) return TEXT("Not right now. Let the moment finish first.");
 	if (S->At(ES47Phase::Ringing)) return TEXT("Not during the call and what follows it. The game saves again when the night moves on.");
 	return FString();

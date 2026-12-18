@@ -407,8 +407,6 @@ namespace S47SelfSession
 		bool bDevRun = false;          // US47Flow::bDevRun: never saved
 		int32 CaseId = -1;
 		bool bSessionLive = false;     // the Freeform session there and not dead
-		bool bEveningOn = false;       // retired with FS47Evening (D2)
-		bool bEveningTimeline = false; // AS47Story::bEveningTimeline
 		FString Chapter;               // AS47Story::ChapterKey
 	};
 
@@ -428,11 +426,9 @@ namespace S47SelfSession
 		if (!F.bHostFreeform) Wrong.Add(FString::Printf(TEXT("the station host is on chapter %s"), *F.Chapter));
 		if (!F.bDevRun || F.CaseId != 0) Wrong.Add(FString::Printf(TEXT("not a developer game that is never saved (case %d)"), F.CaseId));
 		if (!F.bSessionLive) Wrong.Add(TEXT("no live Freeform session"));
-		if (F.bEveningOn) Wrong.Add(TEXT("the Story evening is on"));
-		if (F.bEveningTimeline) Wrong.Add(TEXT("the evening timeline is on"));
 		if (Wrong.IsEmpty())
 		{
-			Line = TEXT("S47: self check session: Freeform developer game (case 0, never saved); the Story prologue not started, its evening off");
+			Line = TEXT("S47: self check session: Freeform developer game (case 0, never saved); the Story prologue not started");
 			return true;
 		}
 		Line = TEXT("S47: self check session FAIL: -S47Freeform asked for, but ") + FString::Join(Wrong, TEXT("; "));
@@ -453,11 +449,9 @@ namespace S47SelfSession
 		Check(TEXT("a clean Freeform developer game passes and names itself"), Judge(FreeF, Got) && Got.Contains(TEXT("Freeform developer game")) && !Got.Contains(TEXT("FAIL")));
 		FFacts PrologueF; PrologueF.bAskedFreeform = true; PrologueF.bPlay = true; PrologueF.bDevRun = true; PrologueF.CaseId = 0; PrologueF.bSessionLive = true; PrologueF.Chapter = TEXT("prologue");
 		Check(TEXT("-S47Freeform that came up as the Story prologue is refused and says why"), !Judge(PrologueF, Got) && Got.Contains(TEXT("FAIL")) && Got.Contains(TEXT("the game is Story")) && Got.Contains(TEXT("chapter prologue")));
-		FFacts LegacyEveningF = FreeF; LegacyEveningF.bEveningOn = true; LegacyEveningF.bEveningTimeline = true;
-		Check(TEXT("a Freeform game with the Story evening and its timeline on is refused"), !Judge(LegacyEveningF, Got) && Got.Contains(TEXT("the Story evening is on")) && Got.Contains(TEXT("the evening timeline is on")));
 		FFacts SavedF = FreeF; SavedF.bDevRun = false; SavedF.CaseId = 2;
 		Check(TEXT("a Freeform game that could be saved is refused"), !Judge(SavedF, Got) && Got.Contains(TEXT("case 2")));
-		FFacts OldF = PrologueF; OldF.bAskedFreeform = false; OldF.bEveningOn = true;
+		FFacts OldF = PrologueF; OldF.bAskedFreeform = false;
 		Check(TEXT("a run not asked for Freeform (no -S47Freeform, not the gate's self check) names the prologue and is never refused"), Judge(OldF, Got) && !Got.Contains(TEXT("FAIL")) && Got.Contains(TEXT("Story prologue (chapter prologue)")));
 		FFacts TitleF;
 		Check(TEXT("the title without -S47Freeform is named and never refused"), Judge(TitleF, Got) && !Got.Contains(TEXT("FAIL")) && Got.Contains(TEXT("the title")));
@@ -2029,7 +2023,7 @@ void AS47HUD::EndCard(const TArray<FString>& Lines)
 	if (US47Main* Mn = US47Main::Get(this)) Mn->Mode = US47Main::EMode::End; // (main.ts showCard: mode 'end')
 	TWeakObjectPtr<AS47HUD> Self = this;
 	SetModal(SNew(SS47EndCard).Lines(Lines)
-		.OnAgain([Self] { if (Self.IsValid()) { if (US47Main* Mn = US47Main::Get(Self.Get())) Mn->Mode = US47Main::EMode::Play; Self->bEnded = false; Self->CloseModal(); Self->Fade(false, TEXT("")); if (Self->Story.IsValid()) Self->Story->Start(); } })
+		.OnAgain([Self] { if (Self.IsValid()) { if (US47Main* Mn = US47Main::Get(Self.Get())) { Self->bEnded = false; Self->CloseModal(); Self->Fade(false, TEXT("")); if (Mn->Flow) Mn->Flow->ToTitle(); } } })
 		.OnQuit([Self] { if (Self.IsValid()) UKismetSystemLibrary::QuitGame(Self.Get(), Self->GetOwningPlayerController(), EQuitPreference::Quit, false); }), nullptr);
 	UE_LOG(LogS47HUD, Display, TEXT("S47: end card"));
 }
@@ -2176,13 +2170,11 @@ void AS47HUD::FinishSmokeTest()
 			Facts.bFreeform = Mn->IsFreeform();
 			if (Mn->Flow) { Facts.bDevRun = Mn->Flow->bDevRun; Facts.CaseId = Mn->Flow->CaseId; }
 			Facts.bSessionLive = Mn->Freeform.IsValid() && !Mn->Freeform->Dead();
-			Facts.bEveningOn = false;
 		}
 		if (Story.IsValid())
 		{
 			Facts.Chapter = Story->ChapterKey;
 			Facts.bHostFreeform = Story->ChapterKey == TEXT("freeform");
-			Facts.bEveningTimeline = Story->bEveningTimeline;
 		}
 		FString SessionLine;
 		if (S47SelfSession::Judge(Facts, SessionLine)) { UE_LOG(LogS47HUD, Display, TEXT("%s"), *SessionLine); }

@@ -674,7 +674,6 @@ bool US47Main::CabRadioOn() const
 void US47Main::ResetRadio(double Clock)
 {
 	if (!Radio) return;
-	Radio->bEveningTimeline = Story && Story->bEveningTimeline;
 	Radio->bBoyCalled = TownSeen.Contains(TEXT("ev:boy")) || TownSeen.Contains(TEXT("ln:reel")); Radio->Reset(Clock); bRadioHeard = false;
 	// TripRadio's trip/last refer to the previous night's stations, not to the new case.
 	TripRadio = MakeShared<FS47TripRadio>(*Radio, TownSeen);

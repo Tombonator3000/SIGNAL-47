@@ -265,7 +265,7 @@ void Tick(AS47Web* W, float Dt)
   }
   const double DayClock = FCString::Atoi(*ClockParts[0]) * 3600 + FCString::Atoi(*ClockParts[1]) * 60;
   S.DayClock = DayClock;
-  S.Timeline = M->Story->bEveningTimeline ? TEXT("evening") : TEXT("legacy");
+  S.Timeline = TEXT("legacy");
   FString RequestedTimeline = S.Timeline;
   FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsTimeline="), RequestedTimeline);
   if ((RequestedTimeline != TEXT("evening") && RequestedTimeline != TEXT("legacy")) || RequestedTimeline != S.Timeline) {

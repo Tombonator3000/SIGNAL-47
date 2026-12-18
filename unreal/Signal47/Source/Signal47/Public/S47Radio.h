@@ -224,7 +224,6 @@ public:
 	double Clock = 0, Time = 0;
 	TFunction<void(const FString&, const FString&, const FString&, TOptional<double>)> OnLine;
 	bool bBoyCalled = false;
-	bool bEveningTimeline = false;
 	// NIGHT-RADIO-20261109: set in Freeform (US47Main::RadioStep), it fills tonight's facts (S47NightLine::Fill), and 1420 is then
 	// Earl's Night Line from eight in the evening to four, made for the night by S47NightLine. Unset: Story's programme as it was.
 	TFunction<bool(FS47NightLineIn&)> NightLineIn;

@@ -504,11 +504,9 @@ FS47AbductIn US47Away::AbductIn(bool bOk) const
 			else S.Along = FVector(On->Along.X, 0, On->Along.Y);
 		}
 	}
-	const bool bEvening = M->Story && M->Story->bEveningTimeline;
-	const bool bProtected = bEvening && (Area() == TEXT("room6") || At(TEXT("ch5")));
-	S.bOk = bOk && !bProtected; S.bEnabled = AbductOn(); S.Clock = Clock();
-	S.bNoTimeLoss = bEvening;
-	S.NextFixed = Fixed(Phase(), M->Story ? M->Story->EventClockSec() : 0, bEvening).Get(-1e9);
+	S.bOk = bOk; S.bEnabled = AbductOn(); S.Clock = Clock();
+	S.bNoTimeLoss = false;
+	S.NextFixed = Fixed(Phase(), M->Story ? M->Story->EventClockSec() : 0, false).Get(-1e9);
 	S.bLate = Phase() == TEXT("ch3") || Phase() == TEXT("ch4");
 	S.bCalm = CalmFlash();
 	// out among the dishes before they have turned: a little sooner there (story/dishesFollow.ts)
@@ -819,7 +817,7 @@ void US47Away::Frame(double Dt)
 void US47Away::PlayFlash()
 {
 	Flash.Reset();
-	for (const S47FlashFrames::FFrame& F : S47FlashFrames::FlashFrames(M && M->Story && M->Story->bEveningTimeline)) Flash.Add({ TStrongObjectPtr<UTexture2D>(S47Image::FromPixels(F.Canvas.Colors(), F.Canvas.W, F.Canvas.H)), F.Ms });
+	for (const S47FlashFrames::FFrame& F : S47FlashFrames::FlashFrames()) Flash.Add({ TStrongObjectPtr<UTexture2D>(S47Image::FromPixels(F.Canvas.Colors(), F.Canvas.W, F.Canvas.H)), F.Ms });
 	FlashI = 0; FlashT = 0;
 	if (Flash.Num()) ShowFrame(Flash[0].Key.Get(), 1);
 }
