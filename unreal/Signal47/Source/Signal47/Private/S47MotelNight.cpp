@@ -11,16 +11,11 @@
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
-#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MotelNight, Log, All);
 
-// C4B-MOTEL-ROOM-20261122 (S47MotelNight.h)
-static TAutoConsoleVariable<int32> CVarMotelRoomTheatre(TEXT("s47.motel.Room"), 1,
-	TEXT("C4B-MOTEL-ROOM-20261122: 1 (default) a room taken at the desk shuts its door behind you, goes dark and lets you out at room 3's door on the walk; ")
-	TEXT("0 the rest at the desk, as before. The price, the sleep rules and the motel's own nights are the same either way."), ECVF_Default);
-
-bool FS47MotelNight::RoomOn() { return CVarMotelRoomTheatre.GetValueOnGameThread() != 0; }
+// S47: s47.motel.Room brent inn til standardverdi 1
+bool FS47MotelNight::RoomOn() { return true; }
 
 FVector2D FS47MotelNight::RoomDoor(int32 Room)
 {

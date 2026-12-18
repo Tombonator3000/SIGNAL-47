@@ -17,15 +17,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47FxLift, Log, All);
 // FX-LIFT-SKY-20261125 (S47FxLift.h).
 namespace S47FxLiftLocal
 {
-	TAutoConsoleVariable<int32> CvSky(TEXT("s47.fx.SkyGlow"), 1, TEXT("FX-LIFT: 1 gives every sky and formation light an NS_S47_Glow (core, halo, slow rays; motes and a weak hazed point light when near), as the drone lights; 0 the sprites alone, as before."));
-	TAutoConsoleVariable<int32> CvUfo(TEXT("s47.fx.UfoLift"), 1, TEXT("FX-LIFT: 1 lifts the craft (highway UFO, close passes, abduction, cow lift, taken): NS_S47_Ufo at its belly, dust in its cone, a volumetric light cone, Lumen bounce on the ground, dust and sparks on arrival and leaving; 0 the old look."));
-	TAutoConsoleVariable<int32> CvBig(TEXT("s47.fx.BigNightLift"), 1, TEXT("FX-LIFT: 1 gives the big night's head, points, foot and flash an NS_S47_Glow, a hazed lamp at its foot when near and ground dust; 0 the old look."));
-	TAutoConsoleVariable<int32> CvFogReach(TEXT("s47.fx.FogReach"), 1, TEXT("FX-LIFT: 1 lets a lifted light near the eye ask the volumetric fog to reach out to it (at most 320 m, only while it is up); 0 never."));
-	TAutoConsoleVariable<float> CvSkySize(TEXT("s47.fx.SkyGlowSize"), 1.f, TEXT("FX-LIFT: a sky light's glow size on its halo sprite's size (.5 to 4; FX-LIFT-R2: round 1 sized it on the tiny core, so its halo and rays hid inside the core)."));
-	TAutoConsoleVariable<int32> CvSkySprite(TEXT("s47.fx.SkyGlowSprite"), 1, TEXT("FX-LIFT-R2: 1 the sky light's own sprite keeps its halo and glare streaks whole under the glow (Tom: the lights should look like the drone lights, core, halo and rays, not less); 0 round 1: its halo to a third and its streaks gone."));
-	TAutoConsoleVariable<float> CvUfoAir(TEXT("s47.fx.UfoAir"), .035f, TEXT("FX-LIFT-R2: the craft's beam stands in a soft pocket of air this dense (radial extinction per metre at its middle; round 1 had none and the night air is too thin for the cone to show); 0 none."));
-	TAutoConsoleVariable<float> CvUfoDust(TEXT("s47.fx.UfoBeamDust"), .35f, TEXT("FX-LIFT-R2: the dust in the craft's cone, its share (round 1's 1 read as a stack of pink balls down the beam)."));
-	TAutoConsoleVariable<float> CvSkyGain(TEXT("s47.fx.SkyGlowGain"), 1.f, TEXT("FX-LIFT: a sky light's glow brightness, times this (0 to 4)."));
+	// S47: s47.fx.{SkyGlow=1,UfoLift=1,BigNightLift=1,FogReach=1,SkyGlowSize=1,SkyGlowSprite=1,UfoAir=.035,UfoBeamDust=.35,SkyGlowGain=1} brent inn til standardverdier
+	constexpr float UfoAirDefault = .035f, UfoDustDefault = .35f;
 	double Smooth(double E0, double E1, double X)
 	{
 		if (!FMath::IsFinite(X)) return 0;
@@ -60,10 +53,10 @@ namespace S47FxLiftLocal
 }
 namespace SFL = S47FxLiftLocal;
 
-bool S47FxLift::SkyGlowKeepsSprite() { return SFL::CvSkySprite.GetValueOnGameThread() != 0; }
-bool S47FxLift::SkyGlowOn() { return SFL::CvSky.GetValueOnGameThread() != 0; }
-bool S47FxLift::UfoLiftOn() { return SFL::CvUfo.GetValueOnGameThread() != 0; }
-bool S47FxLift::BigNightLiftOn() { return SFL::CvBig.GetValueOnGameThread() != 0; }
+bool S47FxLift::SkyGlowKeepsSprite() { return true; }
+bool S47FxLift::SkyGlowOn() { return true; }
+bool S47FxLift::UfoLiftOn() { return true; }
+bool S47FxLift::BigNightLiftOn() { return true; }
 
 int32 S47FxLift::Flip(const TCHAR* Cvar)
 {
@@ -85,8 +78,7 @@ S47FxLift::FGlow S47FxLift::SkyGlow(double CoreSizeCm, double Lum, double DistM,
 {
 	FGlow G;
 	if (!(CoreSizeCm > 0) || !(Lum > 0) || !FMath::IsFinite(CoreSizeCm) || !FMath::IsFinite(Lum) || !FMath::IsFinite(DistM)) return G;
-	const double SizeK = FMath::Clamp(double(SFL::CvSkySize.GetValueOnAnyThread(true)), .5, 4.0);
-	const double Gain = FMath::Clamp(double(SFL::CvSkyGain.GetValueOnAnyThread(true)), 0.0, 4.0);
+	constexpr double SizeK = 1.0, Gain = 1.0;
 	G.SizeCm = FMath::Clamp(CoreSizeCm * SizeK, 20.0, 2e6);
 	// the sprite's core is drawn at about four times the light's level (DressLight's Power); the glow's brightness one at full show, as
 	// the strange lights' (CoreGlow): a quarter of the core's brightest channel
@@ -151,7 +143,7 @@ S47FxPass::FSmoke S47FxLift::BigDust(double Near, double FootK, S47FxPass::ETier
 
 void S47FxLift::AskFogReach(double DistM)
 {
-	if (SFL::CvFogReach.GetValueOnGameThread() == 0 || !FMath::IsFinite(DistM)) return;
+	if (!FMath::IsFinite(DistM)) return;
 	const float Cm = float(FMath::Clamp(DistM, 0.0, MaxFogReachM) * 100.0);
 	if (SFL::AskedFrame != GFrameCounter) { SFL::AskedFrame = GFrameCounter; SFL::AskedCm = Cm; }
 	else SFL::AskedCm = FMath::Max(SFL::AskedCm, Cm);
@@ -159,7 +151,7 @@ void S47FxLift::AskFogReach(double DistM)
 
 float S47FxLift::FogReachCm()
 {
-	if (SFL::CvFogReach.GetValueOnGameThread() == 0 || GFrameCounter > SFL::AskedFrame + SFL::AskFrames) return 0.f;
+	if (GFrameCounter > SFL::AskedFrame + SFL::AskFrames) return 0.f;
 	return SFL::AskedCm;
 }
 
@@ -408,7 +400,7 @@ void FS47FxUfoLift::Frame(const FFrame& F)
 			const double Len = FMath::Min(DistCm, 3800.0);
 			const double Rad = Len * FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(F.OuterDeg, 2.0, 55.0)));
 			C->SetWorldLocationAndRotation(F.BellyUE, Aim.Rotation());
-			S47FxPass::Apply(C, S47FxPass::BeamFrame(Len, Rad, Bm * Op * FMath::Clamp(SFL::CvUfoDust.GetValueOnGameThread(), 0.f, 1.f), (.3 + .7 * KickK) * FMath::Clamp(SFL::CvUfoDust.GetValueOnGameThread(), 0.f, 1.f), FVector(20, 10, 0), F.Tier, F.Light));
+			S47FxPass::Apply(C, S47FxPass::BeamFrame(Len, Rad, Bm * Op * SFL::UfoDustDefault, (.3 + .7 * KickK) * SFL::UfoDustDefault, FVector(20, 10, 0), F.Tier, F.Light));
 			SFL::On(C);
 		}
 		else if (C->IsActive()) S47FxPass::Apply(C, S47FxPass::BeamFrame(1400, 500, 0, 0, FVector::ZeroVector, F.Tier, FLinearColor::Black));
@@ -439,7 +431,7 @@ void FS47FxUfoLift::Frame(const FFrame& F)
 	// FX-LIFT-R2: the air the cone stands in, a sphere round the beam's middle as wide as the beam is long (the sky over the craft is never in it)
 	if (ULocalFogVolumeComponent* A = Air.Get())
 	{
-		const float Ext = float(FMath::Max(0.f, SFL::CvUfoAir.GetValueOnGameThread()) * Op * Bm);
+		const float Ext = float(SFL::UfoAirDefault * Op * Bm);
 		if (K.Scatter > 0 && Ext > .0005f && !F.bIndoor)
 		{
 			const double R = FMath::Clamp(DistCm * .55, 400.0, 3000.0);

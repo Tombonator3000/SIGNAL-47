@@ -32,14 +32,8 @@
 #include "S47Story.h"
 #include "S47Three.h"
 #include "S47Web.h"
-#include "HAL/IConsoleManager.h"
 
-// TOMTEST-20261125 (Tom, 0.9.208, the motel office at 04:36: "weird blip-blop sounds, only from the motel, louder the closer I get to
-// the TV"): off the air the set's carrier hum still followed the night's interference squared (Jam: the sky's and the gear's level,
-// FS47FreeformSession::ScreenInterference), so it pumped in and out under the snow's hiss; and the test card's tone and the programme
-// were given a new random waver every frame. 1: off the air (the snow after two) a steady hiss and the faint line whine only, and the
-// waver drawn again only every .35 s; 0 = old.
-static TAutoConsoleVariable<int32> CVarS47MotelTvSteady(TEXT("s47.motel.TvSteady"),1,TEXT("TOMTEST-20261125: 1 the motel office set off the air is a steady snow hiss and the faint whine (no hum pumping with the night's interference), and its tone's waver is drawn every .35 s, not every frame; 0 = old."),ECVF_Default);
+// S47: s47.motel.TvSteady brent inn til standardverdi 1
 
 namespace
 {
@@ -505,12 +499,11 @@ void FS47MotelTv::Sound(double InDist)
 	}
 	const double Now = Ctx->CurrentTime();
 	auto Set = [Now](const TSharedPtr<FS47GainNode>& G, double V) { G->Gain.SetTargetAtTime(V, Now, 0.04); };
-	const bool bSteady = CVarS47MotelTvSteady.GetValueOnGameThread() != 0;
-	const double U = Mode == TEXT("card") ? Unrest : 0, Waver = bSteady ? WaverNow(U, Now) : U > 0 ? 1 - U * (0.35 + 0.65 * FMath::FRand() * FMath::FRand()) : 1;
+	const double U = Mode == TEXT("card") ? Unrest : 0, Waver = WaverNow(U, Now);
 	if (!Snd->Snow)
 	{
 		Set(Snd->Tone, Mode == TEXT("card") && !ShowsFilm() && !Snowing() ? 0.03 * (Roll ? 0.3 : Waver) : 0);
-		Set(Snd->Hum, Mode == TEXT("carrier") ? 0.11 * Snd->HumK : bSteady && Snowing() ? 0.0 : 0.05 * U * U * Snd->HumK);
+		Set(Snd->Hum, Mode == TEXT("carrier") ? 0.11 * Snd->HumK : Snowing() ? 0.0 : 0.05 * U * U * Snd->HumK);
 		// (TV-CHANNEL-20261110: the snow's hiss off the air; in Freeform the hiss comes up under what is on the air, bChannel)
 		Set(Snd->Hiss, (Mode == TEXT("carrier") ? 0.014 : Snowing() ? 0.09 : Mode == TEXT("card") ? 0.006 + (bChannel ? 0.07 * U * U : 0.0) : 0) * Snd->HissK);
 	}
@@ -534,7 +527,7 @@ void FS47MotelTv::Broadcast(double Dt, const FS47MotelTvIn& S, double InDist)
 	if (!ShowsFilm()) { Programme.Silence(); return; }
 	const bool bInside = M && M->Web && (M->Web->Rect(TEXT("world.motel.zones[2]")).Contains(S.Cam.Pos, 0.3) || M->Web->Rect(TEXT("world.motel.zones[3]")).Contains(S.Cam.Pos, 0.3));
 	const double AudioNow = M && M->Audio && M->Audio->Ctx ? M->Audio->Ctx->CurrentTime() : FPlatformTime::Seconds();
-	const double U = Mode == TEXT("card") ? Unrest : 0, Waver = CVarS47MotelTvSteady.GetValueOnGameThread() != 0 ? WaverNow(U, AudioNow) : U > 0 ? 1 - U * (0.35 + 0.65 * FMath::FRand() * FMath::FRand()) : 1;
+	const double U = Mode == TEXT("card") ? Unrest : 0, Waver = WaverNow(U, AudioNow);
 	const double Duck = M && M->Story ? M->Story->VoicesDuck() : 1.0;
 	const double Level = Mode == TEXT("card") && InDist <= 30 ? PROGRAMME * Duck * (Roll ? 0.3 : Waver) : 0;
 	Programme.Update(Dt, M ? M->Audio.Get() : nullptr, Tv ? Tv.LocalToWorld(GRILLE) : TvAt, Level, !bInside);

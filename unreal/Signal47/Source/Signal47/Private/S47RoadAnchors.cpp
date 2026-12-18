@@ -29,14 +29,13 @@
 #include "Components/PointLightComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "HAL/IConsoleManager.h"
 
 namespace S47RoadAnchorsLocal
 {
 	using namespace S47RoadAnchors;
 
-	TAutoConsoleVariable<int32> CvMirrorStart(TEXT("s47.road.MirrorStart"), 1, TEXT("N-42 (RANKING-5; NETTENE night 10, the price): 1 from night 10 after 22:00, on a night the player has been near (a figure seen or glimpsed within 40 m, or the nearness band close), the first engine start after it puts the Pale One 6-9 m behind the truck in the mirrors, lit by the tail lights; only in the mirror: gone when the view turns to it, the truck has gone 15 m, or after it was seen; once a game (given back if never looked at). Needs s47.anchor.Road. 0: exactly as before."));
-	TAutoConsoleVariable<float> CvMirrorStartLm(TEXT("s47.road.MirrorStartLm"), 1400.f, TEXT("N-42: the tail lights' red glow on the Pale One behind the truck at the start, lumens, on its body alone (lighting channel 1). 0: none."));
+	// S47: s47.road.MirrorStart (1) og s47.road.MirrorStartLm (1400.f) brent inn til standardverdier
+	constexpr float MirrorStartLmDefault = 1400.f;
 
 	// ANKERPUNKTER 3.3, in its order. Road-local metres (x across the highway, east; z along it, south); Up over the ground.
 	const FDef Defs[] = {
@@ -455,7 +454,7 @@ bool S47RoadAnchors::StepRearview(US47Main* M, double Dt, int32 Serial, bool bFo
 
 bool S47RoadAnchors::StartMirrorOn()
 {
-	return On() && !S47RoadAnchorsLocal::StartTestOff() && S47RoadAnchorsLocal::CvMirrorStart.GetValueOnGameThread() != 0;
+	return On() && !S47RoadAnchorsLocal::StartTestOff();
 }
 
 bool S47RoadAnchors::StartMirrorDue(int32 Night, double HourOfDay, bool bNear, int32 LastNight)
@@ -584,10 +583,10 @@ namespace S47RoadAnchorsLocal
 	{
 		S.Body->Act = ES47Clip::Num; S.Body->Stand = ES47Clip::Listen;
 		S.Body->Apply(true, S.Feet, S.Yaw, S.Yaw, 0, 0, S.Wait, FS47PaleBody::EPose::Listen);
-		const float Lm = FMath::Max(0.f, CvMirrorStartLm.GetValueOnGameThread());
+		constexpr float Lm = MirrorStartLmDefault;
 		AS47Web* W = M->Web.Get();
 		UPointLightComponent* L = S.Glow.Get();
-		if (Lm > 0 && W && (!L || L->GetOwner() != W))
+		if (W && (!L || L->GetOwner() != W))
 		{
 			L = NewObject<UPointLightComponent>(W, MakeUniqueObjectName(W, UPointLightComponent::StaticClass(), TEXT("S47RoadStartMirrorGlow")));
 			L->SetupAttachment(W->GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
@@ -745,12 +744,11 @@ bool S47RoadAnchors::StartMirrorSelfTest(TArray<FString>& Lines)
 			&& S47Gaze::OffDeg(Eye, FVector(0, 0, 1), Body) <= StartTurnDeg && StartTurnDeg > S47Gaze::GlanceDeg && StartGoneM >= 10,
 			TEXT("only in the mirror: ahead or at a side mirror it is out of sight; turned round to it, it is gone"));
 	}
-	// part 5: the row and the switch
+	// part 5: the row
 	{
 		const FDef& D = Def(EAnchor::StartMirror);
-		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.road.MirrorStart"));
 		Check(FString(D.Id) == TEXT("road:start_mirror") && D.Type == EType::Mirror && D.bWired && D.FromNight == 10 && D.NotBeforeHour == 22 && D.WaitS <= 20
-			&& Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1, TEXT("its row (road:start_mirror, a mirror's, night 10 from 22:00) and s47.road.MirrorStart there, 1 by default"));
+			&& StartMirrorOn(), TEXT("its row (road:start_mirror, a mirror's, night 10 from 22:00) on by default"));
 		const bool bWas = S47RoadAnchorsLocal::StartTestOff();
 		S47RoadAnchorsLocal::StartTestOff() = true; const bool bHeldOff = !StartMirrorOn(); S47RoadAnchorsLocal::StartTestOff() = bWas;
 		Check(bHeldOff, TEXT("held off, nothing of it"));

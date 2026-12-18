@@ -356,12 +356,6 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
    StartDirector(Id,Stage,true,bFeeder?TEXT("A figure comes to the feeder in six seconds. Stay within 12 m or it does not."):TEXT("A figure comes to the cabinet in six seconds. Stay within 12 m or it does not."));
   });
  }
- // FX-LIFT-SKY-20261125: the close pass's before and after (the same switch as the highway's)
- E.AddFreeform(Figures,TEXT("FX lift: the craft on / off (s47.fx.UfoLift)"),TEXT("anywhere; start the close pass above, flip while it goes over (1 the lift, 0 as before)"),[this]
- {
-  const int32 Now=S47FxLift::Flip(TEXT("s47.fx.UfoLift"));
-  Tell(Now>=0,Now>0?FString(TEXT("Craft lift ON.")):FString(TEXT("Craft lift OFF: as before.")));
- });
  // The small things: where each can be noticed, at 22:00, and with the screen saying so, since some are easy to miss.
  for(const FString& Id:S47SmallHints::Ids())
  {
@@ -847,16 +841,7 @@ void FS47DevFreeform::AddSites(FS47DevEvents& E)
    Tell(true,FString::Printf(TEXT("The lights gather and go out over %03d%s. Look along the line."),UsedDeg,S47Tension::LeaveYoursOn()?TEXT(", by the place they followed most"):TEXT(" (s47.tension.LeaveYours is 0, as before)")),8);
   });
  });
- // FX-LIFT-SKY-20261125: the before and after for pictures; run one of the above, then flip this while it is up (nothing kept)
- E.AddFreeform(TEXT("Sky"),TEXT("FX lift: sky glow on / off (s47.fx.SkyGlow)"),TEXT("anywhere; flips the Niagara glow on every sky and formation light (1 the lift, 0 the sprites alone, as before)"),[this]
- {
-  const int32 Now=S47FxLift::Flip(TEXT("s47.fx.SkyGlow"));
-  Tell(Now>=0,Now>0?FString(TEXT("Sky glow ON: each light has the drone lights' glow and slow rays; near ones light the air round them.")):FString(TEXT("Sky glow OFF: the sprites alone, as before.")));
- });
- // SKY-FLICKER-20261125 (S47SkyFlicker.h): before (s47.fx.SkyFlicker 0, the round-2 look) and after on the lights Tom saw from SARO's yard
- // (the Director's distant lights: red, white, red) and on the crew's V; each "after" also takes a burst of frames 0.1 s apart beside the
- // sweep's pictures (skyflicker-<what>-NN.png) so the strobe, the beacons and the twinkle can be judged. Ends with every switch at 1.
- const auto SetCv=[](const TCHAR* Name,int32 V){if(IConsoleVariable* C=IConsoleManager::Get().FindConsoleVariable(Name))C->Set(V,ECVF_SetByConsole);};
+ // SKY-FLICKER-20261125: lights from SARO's yard (Director's distant lights and crew's V) + bursts of frames (skyflicker-<what>-NN.png).
  const auto Burst=[this](const FString& What,double Delay,int32 Count,double Gap)
  {
   if(SweepDir.IsEmpty())return;
@@ -872,18 +857,15 @@ void FS47DevFreeform::AddSites(FS47DevEvents& E)
    },Count*Gap+10.,[]{},[]{});
   });
  };
- for(const int32 On:{0,1})
-  AddDev(E,TEXT("Sky"),FString::Printf(TEXT("Sky flicker: distant lights, %s"),On?TEXT("after"):TEXT("before")),
-   FString::Printf(TEXT("22:00, the yard, looking at the Director's distant lights; s47.fx.SkyFlicker %d%s"),On,On?TEXT(", and a burst of frames"):TEXT("")),[this,On,SetCv,Burst]
-  {
-   SetCv(TEXT("s47.fx.SkyGlow"),1);SetCv(TEXT("s47.fx.SkyFlicker"),On);SetCv(TEXT("s47.fx.SkyFlare"),1);SetCv(TEXT("s47.fx.FilmNoDepth"),On);
-   FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.Area=TEXT("saro");Stage.Where=[]{return Yard();};Stage.Yaw=UE_DOUBLE_PI;
-   StartDirector(TEXT("response_lights"),Stage,true,On?FString(TEXT("Sky flicker ON: the white light double-flashes, the red ones swell as beacons, the air twinkles; no dark speck.")):FString(TEXT("Sky flicker OFF: the round-2 look.")));
-   if(On)Burst(TEXT("lights"),3.,12,.1);
-  });
- E.AddFreeform(TEXT("Sky"),TEXT("Sky flicker: crew returns, after"),TEXT("night 36, 00:30, the yard: the slow V over the array with s47.fx.SkyFlicker 1, and a burst of frames"),[this,SetCv,Burst]
+ AddDev(E,TEXT("Sky"),TEXT("Sky flicker: distant lights"),
+  TEXT("22:00, the yard, looking at the Director's distant lights, and a burst of frames"),[this,Burst]
  {
-  SetCv(TEXT("s47.fx.SkyGlow"),1);SetCv(TEXT("s47.fx.SkyFlicker"),1);SetCv(TEXT("s47.fx.SkyFlare"),1);SetCv(TEXT("s47.fx.FilmNoDepth"),1);
+  FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.Area=TEXT("saro");Stage.Where=[]{return Yard();};Stage.Yaw=UE_DOUBLE_PI;
+  StartDirector(TEXT("response_lights"),Stage,true,FString(TEXT("Sky flicker: the white light double-flashes, the red ones swell as beacons, the air twinkles; no dark speck.")));
+  Burst(TEXT("lights"),3.,12,.1);
+ });
+ E.AddFreeform(TEXT("Sky"),TEXT("Sky flicker: crew returns"),TEXT("night 36, 00:30, the yard: the slow V over the array, and a burst of frames"),[this,Burst]
+ {
   FStage Stage;Stage.Day=S47AlienAgenda::ReturnNight;Stage.From=.5;Stage.To=2.75;Stage.Area=TEXT("saro");Stage.Where=[]{return Yard();};
   Go(Stage,[this,Burst]
   {
@@ -1046,44 +1028,33 @@ void FS47DevFreeform::AddHighway(FS47DevEvents& E)
    });
   });
  }
- // FX-LIFT-R2-20261125: the craft in frame for pictures, before (s47.fx.UfoLift 0) and after (1). Round 1's highway pictures were taken the
- // moment the encounter began, the craft a speck 460 m up the road; a held pass from the truck never came close. So the presentation
- // every craft shares (FS47UfoPresentation) hangs still over SARO's yard at 03:12, 26 m ahead and 15 m up, beam down, for 4 s,
- // the view on it. Dev only: the craft stays until the next of these lines (or the world goes). Ends with 1.
- for(const int32 On:{0,1})
-  E.AddFreeform(TEXT("Highway (lift)"),FString::Printf(TEXT("FX lift: the craft close, %s"),On?TEXT("after"):TEXT("before")),FString::Printf(TEXT("03:12, the yard: the shared craft hangs 26 m ahead, beam down; s47.fx.UfoLift %d"),On),[this,On]
-  {
-   if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.fx.UfoLift")))V->Set(On,ECVF_SetByConsole);
-   FStage Stage;Stage.From=SmallFrom;Stage.To=SmallTo;Stage.Area=TEXT("saro");Stage.Where=[]{return Yard();};Stage.Yaw=UE_DOUBLE_PI;
-   Go(Stage,[this,On]
-   {
-    static TSharedPtr<FS47UfoPresentation> Craft;
-    if(Craft)Craft->Hide();
-    if(!M->Web||!M->Player){Tell(false,TEXT("no world"));return;}
-    Craft=MakeShared<FS47UfoPresentation>(M->Web);
-    if(!Craft->Prepare()){Tell(false,TEXT("the craft could not be made"));return;}
-    const double Yaw=M->Player->Yaw;
-    const FVector Fwd(-FMath::Sin(Yaw),0,-FMath::Cos(Yaw));
-    const FVector Ground=FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z)+Fwd*26.;
-    const FVector At=Ground+FVector(0,15,0);
-    const TSharedPtr<double> T=MakeShared<double>(0);
-    const TWeakPtr<FS47UfoPresentation> W=Craft;
-    WaitFor([this,W,T,At,Ground,Fwd]
-    {
-     const TSharedPtr<FS47UfoPresentation> C=W.Pin();if(!C)return true;
-     *T+=FMath::Clamp(double(FApp::GetDeltaTime()),0.,.1);
-     FS47UfoPresentation::FFrame F;F.Position=At;F.GroundTarget=Ground;F.Forward=Fwd;F.Seconds=*T;F.Width=9;F.Opacity=1;F.Beam=1;F.NearWhite=.3;
-     C->Show(F);
-     AimAt(At+FVector(0,-4,0));
-     return *T>4.;
-    },20,[this,On]{Tell(true,FString::Printf(TEXT("The craft over the yard, 15 m up, beam down: s47.fx.UfoLift %d (%s)."),On,On?TEXT("the lift"):TEXT("as before")),8);},[this]{Tell(false,TEXT("the craft did not hold"));});
-   });
-  });
- // FX-LIFT-SKY-20261125: before and after on the craft (start one above, flip while it is over the road)
- E.AddFreeform(G,TEXT("FX lift: the craft on / off (s47.fx.UfoLift)"),TEXT("anywhere; flips the craft's Niagara, its cone in the fog, its dust and the Lumen bounce (1 the lift, 0 as before); every craft: highway, close pass, abduction, cow lift"),[this]
+ // FX-LIFT-R2-20261125: the craft in frame for pictures (FS47UfoPresentation hangs over SARO's yard at 03:12, 26 m ahead and 15 m up, beam down, for 4 s).
+ E.AddFreeform(TEXT("Highway (lift)"),TEXT("FX lift: the craft close"),TEXT("03:12, the yard: the shared craft hangs 26 m ahead, beam down"),[this]
  {
-  const int32 Now=S47FxLift::Flip(TEXT("s47.fx.UfoLift"));
-  Tell(Now>=0,Now>0?FString(TEXT("Craft lift ON: rim lights and beam in Niagara, the cone stands in the fog, dust rises, the ground light bounces.")):FString(TEXT("Craft lift OFF: the meshes and planes as before.")));
+  FStage Stage;Stage.From=SmallFrom;Stage.To=SmallTo;Stage.Area=TEXT("saro");Stage.Where=[]{return Yard();};Stage.Yaw=UE_DOUBLE_PI;
+  Go(Stage,[this]
+  {
+   static TSharedPtr<FS47UfoPresentation> Craft;
+   if(Craft)Craft->Hide();
+   if(!M->Web||!M->Player){Tell(false,TEXT("no world"));return;}
+   Craft=MakeShared<FS47UfoPresentation>(M->Web);
+   if(!Craft->Prepare()){Tell(false,TEXT("the craft could not be made"));return;}
+   const double Yaw=M->Player->Yaw;
+   const FVector Fwd(-FMath::Sin(Yaw),0,-FMath::Cos(Yaw));
+   const FVector Ground=FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z)+Fwd*26.;
+   const FVector At=Ground+FVector(0,15,0);
+   const TSharedPtr<double> T=MakeShared<double>(0);
+   const TWeakPtr<FS47UfoPresentation> W=Craft;
+   WaitFor([this,W,T,At,Ground,Fwd]
+   {
+    const TSharedPtr<FS47UfoPresentation> C=W.Pin();if(!C)return true;
+    *T+=FMath::Clamp(double(FApp::GetDeltaTime()),0.,.1);
+    FS47UfoPresentation::FFrame F;F.Position=At;F.GroundTarget=Ground;F.Forward=Fwd;F.Seconds=*T;F.Width=9;F.Opacity=1;F.Beam=1;F.NearWhite=.3;
+    C->Show(F);
+    AimAt(At+FVector(0,-4,0));
+    return *T>4.;
+   },20,[this]{Tell(true,TEXT("The craft over the yard, 15 m up, beam down."),8);},[this]{Tell(false,TEXT("the craft did not hold"));});
+  });
  });
 }
 

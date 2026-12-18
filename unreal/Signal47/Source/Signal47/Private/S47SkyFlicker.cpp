@@ -13,14 +13,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47SkyFlicker, Log, All);
 // SKY-FLICKER-20261125 (S47SkyFlicker.h).
 namespace S47SkyFlickerLocal
 {
-	TAutoConsoleVariable<int32> CvOn(TEXT("s47.fx.SkyFlicker"), 1, TEXT("SKY-FLICKER: 1 gives the strange lights and the sky lights the character of aircraft lights at night (steady nav lights, a red beacon's swell, a white strobe's double flash; scintillation and heat shimmer that grow with distance and low elevation); 0 the round-2 look."));
-	TAutoConsoleVariable<float> CvStrobe(TEXT("s47.fx.SkyStrobe"), 1.f, TEXT("SKY-FLICKER: the strobe's and the beacon's strength, 0 to 2 (never more than three flashes a second; none with Calm flashes)."));
-	TAutoConsoleVariable<float> CvTwinkle(TEXT("s47.fx.SkyTwinkle"), 1.f, TEXT("SKY-FLICKER: the scintillation (the air's twinkle of brightness and, low down, of colour), 0 to 2."));
-	TAutoConsoleVariable<float> CvShimmer(TEXT("s47.fx.SkyShimmer"), 1.f, TEXT("SKY-FLICKER: the heat-shimmer wobble, 0 to 3 (1: about a pixel far off)."));
+	// S47: s47.fx.{SkyFlicker,SkyStrobe,SkyTwinkle,SkyShimmer,SkyFlare,SkyTrail,FilmNoDepth} brent inn til 1 / 1.f; behold s47.look.SkyFlareFar til C6
 	TAutoConsoleVariable<int32> CvFlareFar(TEXT("s47.look.SkyFlareFar"), 1, TEXT("TOMTEST-20261126 (Tom, \"23: ja\"): 1 the sky lights read at 1 to 3 km: the flare layer's size grows with distance (3.5 mrad under 300 m, up to 14 mrad from 2 km, capped at 60 m), and the barn, mission and case lights, which do not strobe, get a faint steady flare so the layer shows on them too. 0 = as before (3.5 mrad, no steady flare). Never touches the star sky."));
-	TAutoConsoleVariable<int32> CvFlare(TEXT("s47.fx.SkyFlare"), 1, TEXT("SKY-FLICKER: 1 adds NS_S47_SkyFlare to each light when it is in the build (breathing halo, anamorphic flare and bloom pop on each flash, sparkles shed round the core, a faint trail when it moves); 0 none."));
-	TAutoConsoleVariable<float> CvTrail(TEXT("s47.fx.SkyTrail"), 1.f, TEXT("SKY-FLICKER: the trail a fast light leaves across the sky, 0 to 2."));
-	TAutoConsoleVariable<int32> CvFilmNoDepth(TEXT("s47.fx.FilmNoDepth"), 1, TEXT("SKY-FLICKER: 1 a mesh kept only for the field camera's film (the low lights' spheres, the strike's segments) leaves the depth pass too while it is not drawn (it punched a black speck through each light's glow); 0 as before."));
 
 	double Smooth(double E0, double E1, double X)
 	{
@@ -66,20 +60,19 @@ const TCHAR* S47SkyFlicker::RoleName(ERole R)
 	return R == ERole::Beacon ? TEXT("beacon") : R == ERole::Strobe ? TEXT("strobe") : TEXT("steady");
 }
 
-bool S47SkyFlicker::On() { return SSF::CvOn.GetValueOnGameThread() != 0; }
-bool S47SkyFlicker::FlareOn() { return On() && SSF::CvFlare.GetValueOnGameThread() != 0; }
+bool S47SkyFlicker::On() { return true; }
+bool S47SkyFlicker::FlareOn() { return true; }
 bool S47SkyFlicker::FlareFar() { return SSF::CvFlareFar.GetValueOnGameThread() != 0; }
-bool S47SkyFlicker::FilmNoDepth() { return SSF::CvFilmNoDepth.GetValueOnGameThread() != 0; }
+bool S47SkyFlicker::FilmNoDepth() { return true; }
 
 S47SkyFlicker::FKnobs S47SkyFlicker::Knobs()
 {
 	FKnobs K;
-	K.bOn = On();
-	const auto G = [](float V, double Hi) { return FMath::IsFinite(V) ? FMath::Clamp(double(V), 0.0, Hi) : 1.0; };
-	K.Strobe = G(SSF::CvStrobe.GetValueOnGameThread(), 2.0);
-	K.Twinkle = G(SSF::CvTwinkle.GetValueOnGameThread(), 2.0);
-	K.Shimmer = G(SSF::CvShimmer.GetValueOnGameThread(), 3.0);
-	K.Trail = G(SSF::CvTrail.GetValueOnGameThread(), 2.0);
+	K.bOn = true;
+	K.Strobe = 1.0;
+	K.Twinkle = 1.0;
+	K.Shimmer = 1.0;
+	K.Trail = 1.0;
 	return K;
 }
 

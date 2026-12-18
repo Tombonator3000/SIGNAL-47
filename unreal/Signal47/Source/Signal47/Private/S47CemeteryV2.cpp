@@ -1,6 +1,5 @@
 #include "S47CemeteryV2.h"
 #include "S47TextCritic.h"
-#include "HAL/IConsoleManager.h"
 #include "S47Audio.h"
 #include "S47CalicheAccess.h"
 #include "S47EventPlaces.h"
@@ -33,19 +32,8 @@ namespace S47CemeteryV2
 {
 namespace
 {
-	TAutoConsoleVariable<int32> CVarOn(TEXT("s47.place.CemeteryV2"), 1,
-		TEXT("CHURCH-CEMETERY V2: 1 the cemetery behind the church gets its adobe wall, wire fence, wrought-iron gate that opens (E), mercury yard light that hums at night, plastic flowers, a faded flag and a stone-lined path; 0 the plain boxes, as before. Read once, when the town sites are first built: change it before the first Freeform scene."));
-	TAutoConsoleVariable<int32> CVarLamp(TEXT("s47.place.CemeteryLamp"), 1,
-		TEXT("CHURCH-CEMETERY V2: 1 the yard light by the cemetery gate is lit dusk to dawn and hums; 0 it stands dark and quiet. Live."));
-	TAutoConsoleVariable<float> CVarLampCd(TEXT("s47.place.CemeteryLampCd"), 800.f,
-		TEXT("CHURCH-CEMETERY V2: the cemetery yard light's spot, candela (the farm's yard lamp is 950). Live."));
-	TAutoConsoleVariable<float> CVarHum(TEXT("s47.place.CemeteryHumGain"), .3f,
-		TEXT("CHURCH-CEMETERY V2: how loud the yard light's ballast hums near it (0 to 1, before the distance's fall-off; 0: none). Live."));
-	TAutoConsoleVariable<int32> CVarShadows(TEXT("s47.place.CemeteryLampShadows"), 1,
-		TEXT("CHURCH-CEMETERY V2: 1 the yard light casts shadows (the gate's bars across the path) while the player is within 80 m; 0 never. Live."));
-	TAutoConsoleVariable<int32> CVarByItself(TEXT("s47.place.CemeteryGateByItself"), 1,
-		TEXT("CHURCH-CEMETERY V2: 1 the cemetery gate is one of the town's doors that something can open with nobody there (S47CalicheAccess::MoveNearestDoor, being taken in town); 0 only the player opens it. Live."));
-
+	// S47: s47.place.{CemeteryV2=1,CemeteryLamp=1,CemeteryLampCd=800.f,CemeteryHumGain=.3f,CemeteryLampShadows=1,CemeteryGateByItself=1} brent inn til standardverdier
+	constexpr float CemeteryLampCdDefault = 800.f, CemeteryHumGainDefault = .3f;
 	const TCHAR* const SiteId = TEXT("cemetery");
 	const TCHAR* const GateUse = TEXT("cemetery:gate");
 	const TCHAR* const UseFlowers = TEXT("ff:cemetery:flowers");
@@ -407,7 +395,7 @@ namespace
 			}
 			const double Town = S47CalicheAccess::TownLampLevel();
 			St.Near = M->Omen && St.bHere ? M->Omen->SenseAt(St.SpotAt, FS47Omen::SenseWiden, nullptr, nullptr, ES47OmenChannel::Lamp) : 0.;
-			const bool bCell = CVarLamp.GetValueOnGameThread() != 0 && S47FarmLights::YardOn(Hour);
+			const bool bCell = S47FarmLights::YardOn(Hour);
 			if (!bCell) St.From = -1;
 			else
 			{
@@ -424,16 +412,16 @@ namespace
 			if (USpotLightComponent* L = St.Light.Get())
 			{
 				if (St.bStruck) L->SetLightColor(FMath::Lerp(MercuryCold, Mercury, float(St.Cold)));
-				const bool bShadow = St.bStruck && St.bHere && CVarShadows.GetValueOnGameThread() != 0 && St.Metres < 80;
+				const bool bShadow = St.bStruck && St.bHere && St.Metres < 80;
 				if (L->CastShadows != bShadow) L->SetCastShadows(bShadow);
 			}
-			St.Cd = FMath::Max(0.f, CVarLampCd.GetValueOnGameThread());
+			St.Cd = CemeteryLampCdDefault;
 			if (US47Audio* A = IsValid(M->Audio) ? M->Audio.Get() : nullptr; A && A->Ctx.IsValid())
 			{
 				static const FString HumKey(TEXT("cemetery-yardlight"));
 				const bool bOut = St.bHere && M->Space == TEXT("yard") && !(M->World && M->World->bDriving);
 				const bool bStrain = St.bStruck && (St.Cold < 1 || St.SagAt >= 0 || St.Near > .15);
-				const float Want = bOut ? float(HumLevel(St.Metres, St.bStruck ? Strike(St.Cold) : 0., bStrain, FMath::Clamp(CVarHum.GetValueOnGameThread(), 0.f, 1.f))) : 0.f;
+				const float Want = bOut ? float(HumLevel(St.Metres, St.bStruck ? Strike(St.Cold) : 0., bStrain, CemeteryHumGainDefault)) : 0.f;
 				if (Want > 0 && A->HumGainOf(HumKey) < 0) A->Hum(HumKey, St.Head, 0.f, 120.f);
 				if (A->HumGainOf(HumKey) >= 0) A->HumGainTo(HumKey, Want, bStrain ? .12f : .3f);
 			}
@@ -457,7 +445,7 @@ namespace
 	}
 }
 
-bool On() { static const bool bOn = CVarOn.GetValueOnAnyThread() != 0; return bOn; }
+bool On() { return true; }
 
 // ---------------------------------------------------------------- the parts on the site
 
@@ -926,7 +914,7 @@ void SetGateOpen(bool bOpen, bool bQuiet)
 
 bool GateShut(FVector& OutThree)
 {
-	if (!On() || !Live() || St.bOpen || St.K > 0 || !St.bSeated || CVarByItself.GetValueOnGameThread() == 0) return false;
+	if (!On() || !Live() || St.bOpen || St.K > 0 || !St.bSeated) return false;
 	OutThree = St.Middle;
 	return true;
 }

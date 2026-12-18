@@ -5,7 +5,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
-#include "HAL/IConsoleManager.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -30,9 +29,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47CalicheFx, Log, All);
 
 namespace S47CalicheFxLocal
 {
-	TAutoConsoleVariable<int32> CvCalicheAtmos(TEXT("s47.fx.CalicheAtmos"), 1,
-		TEXT("D323 Caliche AAA Niagara atmosphere: 1 enables shop dust motes, cooler condensation mist, forecourt desert drift, breaker sparks and car exhaust; 0 disables them."));
-
+	// S47: s47.fx.CalicheAtmos brent inn til standardverdi 1
 	const TCHAR* const StationId = TEXT("gasStation");
 	const TCHAR* const ShopDustPath = TEXT("/Game/Signal47/FX/NS_S47_ShopDust.NS_S47_ShopDust");
 	const TCHAR* const CoolerMistPath = TEXT("/Game/Signal47/FX/NS_S47_CoolerMist.NS_S47_CoolerMist");
@@ -235,7 +232,7 @@ void FS47CalicheFx::Step(double Dt)
 {
 	US47Main* Main = M.Get();
 	AS47Web* W = IsValid(Main) ? Main->Web.Get() : nullptr;
-	if (!IsValid(W) || Main->Mode != US47Main::EMode::Play || S47Fx::Off() || !S47OneStation::LookDrawn(Main) || SCFL::CvCalicheAtmos.GetValueOnGameThread() == 0)
+	if (!IsValid(W) || Main->Mode != US47Main::EMode::Play || S47Fx::Off() || !S47OneStation::LookDrawn(Main))
 	{
 		if (bOn || BuiltFor.IsValid()) Reset();
 		return;
@@ -301,7 +298,7 @@ void FS47CalicheFx::Step(double Dt)
 
 void FS47CalicheFx::TriggerPowerArc(US47Main* Main, const FVector& AtUE)
 {
-	if (S47Fx::Off() || SCFL::CvCalicheAtmos.GetValueOnGameThread() == 0) return;
+	if (S47Fx::Off()) return;
 	if (!IsValid(Main) || !Main->Web || !IsValid(Main->Web.Get()) || !Main->Web->GetWorld()) return;
 	if (S47FxPass::Tier(Main) == S47FxPass::ETier::Low) return;
 	UNiagaraSystem* Sys = LoadObject<UNiagaraSystem>(nullptr, SCFL::ArcSparksPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -344,7 +341,7 @@ UNiagaraComponent* FS47CalicheFx::EnsureCarExhaust(US47Main* Main, USceneCompone
 void FS47CalicheFx::DriveCarExhaust(UNiagaraComponent* Exhaust, bool bRunning, const FVector& BackDirUE, bool bLowTier)
 {
 	if (!IsValid(Exhaust)) return;
-	const bool bActive = bRunning && SCFL::CvCalicheAtmos.GetValueOnGameThread() != 0;
+	const bool bActive = bRunning;
 	Exhaust->SetVariableFloat(TEXT("User.Rate"), SCFL::CarExhaustRate(bActive, bLowTier));
 	if (bActive)
 	{
@@ -475,9 +472,8 @@ bool FS47CalicheFx::SelfTest(TArray<FString>& Lines)
 	}
 	const FVector ShopUE = S47Three::ToUE(SCFL::ShopCentreThree);
 	const bool bCoordOk = !ShopUE.ContainsNaN() && ShopUE.Equals(FVector(-530.0, 710.0, 300.0), 1e-4);
-	const bool bCvarOk = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.fx.CalicheAtmos")) != nullptr;
-	Check(bPathsOk && bExtentsOk && bCoordOk && bCvarOk,
-		TEXT("station id, FX asset paths, positive extents, Three->UE anchor conversion, and s47.fx.CalicheAtmos cvar"));
+	Check(bPathsOk && bExtentsOk && bCoordOk,
+		TEXT("station id, FX asset paths, positive extents, and Three->UE anchor conversion"));
 
 	return bOk;
 }

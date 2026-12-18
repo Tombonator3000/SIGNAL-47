@@ -1,6 +1,5 @@
 // Unreal-only replacement of the motel presentation. Imported assets never own story interactions.
 #include "S47MotelV2.h"
-#include "HAL/IConsoleManager.h"
 #include "S47Web.h"
 #include "S47WorldLayer.h"
 #include "S47Glow.h"
@@ -458,9 +457,8 @@ TSharedPtr<FS47MotelV2> FS47MotelV2::Build(AS47Web* W)
  // needs the trim's CPU data (Tools/streetlamps/prepare_motel_cpu.py, run once in the editor; the asset is in Git). Without it, or if
  // the 52 are not all found, the whole layer goes 3 cm back instead (the plate then 1.8 cm inside V2's wall, but not under the sill),
  // and the log says why.
- // s47.motel.SingleFacade 0 = the export's old office plates left in front of V2's wall (read when the motel is built)
- static TAutoConsoleVariable<int32> CVarSingleFacade(TEXT("s47.motel.SingleFacade"),1,TEXT("MOTEL-FACADE-20261109: 1 (default) cuts the export's old office plates out so V2's office front is the only one; 0 = the old double front."));
- if(const auto* Wear=W->Node(769);CVarSingleFacade.GetValueOnGameThread()!=0&&Wear&&Wear->Geo==529&&Wear->Parent==767)
+ // S47: s47.motel.SingleFacade brent inn til standardverdi 1
+ if(const auto* Wear=W->Node(769);Wear&&Wear->Geo==529&&Wear->Parent==767)
  {
   UStaticMeshComponent* WearMesh=MeshAt(W,769);UStaticMesh* Drawn=WearMesh?WearMesh->GetStaticMesh():nullptr;
   int32 Found=0;

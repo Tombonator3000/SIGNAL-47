@@ -1171,11 +1171,7 @@ double S47TownSites::TrailerStringTop()
 }
 
 // ---------- GRANGE-SITE-20261123: the Grange hall's plan (S47GrangePlan.h; grange_plan.py and room_graph.json, plan cm) ----------
-namespace S47GrangePlanLocal
-{
-	TAutoConsoleVariable<int32> CVarGrangeV2(TEXT("s47.place.GrangeV2"), 1,
-		TEXT("GRANGE-SITE: 1 the Grange hall stands as its Blender model where /Game/Free/Town/caliche_grange is imported: its rooms, doors and four ways out (the front doors, the kitchen's screen door, the stage door, the fire exit) hold the walker, the stage up two stairs, its pad, seven tubes inside (one breathing at night, the model's dead one dark) and a lamp over each door, the flagpole, the marquee, the gravel lot, a privy and a propane tank to hide by, its own painted sign; 0 the grey box with GRANGE HALL (TEMP), as before. Without the model it is the box either way. Read once, when the town sites are first built: change it before the first Freeform scene."));
-}
+// S47: s47.place.GrangeV2 brent inn til standardverdi 1
 
 TConstArrayView<S47GrangePlan::FRoom> S47GrangePlan::Rooms()
 {
@@ -1265,7 +1261,7 @@ TConstArrayView<S47GrangePlan::FPlanBox> S47GrangePlan::Envelope()
 
 const TCHAR* S47GrangePlan::ModelPath() { return TEXT("/Game/Free/Town/caliche_grange/StaticMeshes/caliche_grange.caliche_grange"); }
 bool S47GrangePlan::ModelHere() { return FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(ModelPath()))); }
-bool S47GrangePlan::On() { static const bool bOn = S47GrangePlanLocal::CVarGrangeV2.GetValueOnAnyThread() != 0; return bOn; }
+bool S47GrangePlan::On() { return true; }
 bool S47GrangePlan::Chosen() { const S47TownSites::FSite* G = S47TownSites::Find(TEXT("grange")); return G && !G->Model.IsEmpty(); }
 
 namespace S47TownSitesLocal

@@ -39,7 +39,6 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Components/PointLightComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -51,16 +50,9 @@ namespace S47Room6Reyes
  constexpr int32 DefaultOn=1;
 }
 
-static TAutoConsoleVariable<int32> CVarMotelRoom6(TEXT("s47.motel.Room6"),S47Room6Reyes::DefaultOn,
- TEXT("ROOM6-FREEFORM-20261122 (A9): 1 (default) the morning after night 21 the shop man on Main has Reyes's key to room 6 at the Sierra Motor Court ")
- TEXT("(his postcard by post, his counter, his stoop); it opens the room by its own door, where Reyes's traces are read and kept as field records, ")
- TEXT("with a place to hide under the table and the bathroom window out the back. 0: as before (room 6 shut in Freeform, its window lit from the road)."),ECVF_Default);
-
-bool FS47Predecessor::Room6On(){return CVarMotelRoom6.GetValueOnAnyThread()!=0;}
-static TAutoConsoleVariable<int32> CVarMotelRoom6Wall(TEXT("s47.motel.Room6Wall"),1,
- TEXT("N-55: 1 (default) night 22 after 23:00, once the cards on room 6's wall are read and the paper shut, a shadow passes outside (the neon dims along a sweep, the television's snow jumps), ")
- TEXT("and a player who stays on over 60 s hears the door handle tried once. 0: nothing, as before."),ECVF_Default);
-bool FS47Predecessor::Room6WallOn(){return CVarMotelRoom6Wall.GetValueOnAnyThread()!=0;}
+// S47: s47.motel.Room6 og s47.motel.Room6Wall brent inn til standardverdi 1
+bool FS47Predecessor::Room6On(){return true;}
+bool FS47Predecessor::Room6WallOn(){return true;}
 
 namespace S47Room6Reyes
 {
@@ -681,7 +673,7 @@ bool FS47Predecessor::Room6SelfTest(TArray<FString>& Lines)
  bool bOk=true;
  const auto Check=[&](bool B,const TCHAR* Why){bOk&=B;Lines.Add(FString::Printf(TEXT("%s predecessor room 6: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
  // Tom's decision is the default: on.
- Check(R6::DefaultOn==1&&IConsoleManager::Get().FindConsoleVariable(TEXT("s47.motel.Room6"))!=nullptr,TEXT("s47.motel.Room6 is there, and on by default"));
+ Check(R6::DefaultOn==1&&Room6On(),TEXT("room 6 is on by default"));
  // After week three: night 21 is not enough, the morning after it is; never twice, never with the room off.
  Check(Room6Day==22&&!Room6KeyDue(true,1,false)&&!Room6KeyDue(true,21,false)&&Room6KeyDue(true,22,false)&&Room6KeyDue(true,45,false)&&!Room6KeyDue(true,22,true)&&!Room6KeyDue(false,30,false),
   TEXT("the key is the shop man's to give from the morning after night 21, once, and only with the room on"));
@@ -690,8 +682,8 @@ bool FS47Predecessor::Room6SelfTest(TArray<FString>& Lines)
   &&!WallShadowDue(true,23,23.5,true,false,true)&&!WallShadowDue(true,22,22.5,true,false,true)&&!WallShadowDue(true,22,23.5,false,false,true)&&!WallShadowDue(true,22,23.5,true,true,true)&&!WallShadowDue(true,22,23.5,true,false,false),
   TEXT("the wall's shadow: night 22 after 23:00, on the shutting of the cards, and not with the switch at 0"));
  Check(!WallHandleDue(true,true,false,true,59.9)&&!WallHandleDue(true,true,false,true,60.)&&WallHandleDue(true,true,false,true,60.1)&&!WallHandleDue(true,false,false,true,90)
-  &&!WallHandleDue(true,true,true,true,90)&&!WallHandleDue(true,true,false,false,90)&&!WallHandleDue(false,true,false,true,90)&&IConsoleManager::Get().FindConsoleVariable(TEXT("s47.motel.Room6Wall"))!=nullptr,
-  TEXT("the wall's handle: after 60 s in the room and never before, once, and s47.motel.Room6Wall is there"));
+  &&!WallHandleDue(true,true,true,true,90)&&!WallHandleDue(true,true,false,false,90)&&!WallHandleDue(false,true,false,true,90)&&Room6WallOn(),
+  TEXT("the wall's handle: after 60 s in the room and never before, once"));
  {
   FVector Fr,To,Out,Lamp;WallFigPath(FVector(0,1,0),FVector(2,1,0),FVector(0,1,-3),Fr,To,Out,Lamp);
   Check(Out.Equals(FVector(0,0,1),1e-6)&&Fr.X<0&&To.X>0&&Fr.Z>0&&To.Z>0&&Lamp.Z>Fr.Z&&WallFigAt(Fr,To,0).Equals(Fr)&&WallFigAt(Fr,To,1).Equals(To)&&WallFigAt(Fr,To,.5).X>Fr.X&&WallFigAt(Fr,To,.5).X<To.X,

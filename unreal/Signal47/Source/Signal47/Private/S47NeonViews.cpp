@@ -18,7 +18,6 @@
 #include "S47World.h"
 #include "GenericPlatform/GenericPlatformFile.h"
 #include "HAL/FileManager.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformFileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/App.h"
@@ -48,7 +47,7 @@ namespace S47NeonViewsLocal
    && FMemory::Memcmp(Header, Signature, sizeof(Header)) == 0 && FMemory::Memcmp(Tail, End, sizeof(Tail)) == 0;
  }
  // Where the eye stands (three-space x, z, in the area) and what it looks at (x, height over the eye, z). Seq: the frame sequence.
- struct FView { const TCHAR* Name; const TCHAR* Area; double X, Z, TX, TY, TZ; bool bSeq; const TCHAR* OnCmd = nullptr; };
+ struct FView { const TCHAR* Name; const TCHAR* Area; double X, Z, TX, TY, TZ; bool bSeq; };
  const FView Views[] = {
   // the Plaza from across the street (root 7985, 2162; the front looks east), the blade and the marquee
   { TEXT("cinema-street"), TEXT("diner"), 8002, 2162, 7986, 2.6, 2162, false },
@@ -60,19 +59,14 @@ namespace S47NeonViewsLocal
   { TEXT("gas"), TEXT("diner"), 8000, 2052, 7989.75, 1.4, 2054.99, false },
   // the Mesa diner's sign from the lot (S47Look86Views "diner-exterior" turned to the sign: group 7979.95, 1999.95 + 2.65, 6.8)
   { TEXT("diner"), TEXT("diner"), 7994, 2013, 7982.6, 2.6, 2006.75, false },
-  // tuning: the blade with the tubes' gain and the halo stepped (the on picture only differs)
-  { TEXT("cinema-blade-g15"), TEXT("diner"), 7995.5, 2154, 7986.5, 5.4, 2162, false, TEXT("s47.neon.Gain 0.15") },
-  { TEXT("cinema-blade-g70"), TEXT("diner"), 7995.5, 2154, 7986.5, 5.4, 2162, false, TEXT("s47.neon.Gain 0.7") },
-  { TEXT("cinema-blade-h04"), TEXT("diner"), 7995.5, 2154, 7986.5, 5.4, 2162, false, TEXT("s47.neon.HaloShare 0.04") },
-  { TEXT("diner-g15"), TEXT("diner"), 7994, 2013, 7982.6, 2.6, 2006.75, false, TEXT("s47.neon.Gain 0.15") },
-  // the blade's sequence: the worn Z stutters and the first A goes out and strikes again (s47.neon.Demo 1, every eight seconds)
+  // the blade's sequence: the worn Z stutters and the first A goes out and strikes again
   { TEXT("cinema-blade-seq"), TEXT("diner"), 7995.5, 2154, 7986.5, 5.4, 2162, true },
   // the motel's SIERRA MOTOR COURT (S47GraphicsReview "motel-neon-front": yaw 2.471, pitch .10, as a target 10 m out)
   { TEXT("motel"), TEXT("saro"), -30, 655, -36.2, 1.0, 662.85, false },
  };
  constexpr int32 ViewCount = int32(UE_ARRAY_COUNT(Views));
  constexpr double Hour = 22.0, PerfWindow = 1.0;
- enum class EPhase : uint8 { Turn, Away, Place, Settle, Off, On, Seq };
+ enum class EPhase : uint8 { Turn, Away, Place, Settle, Shot, Seq };
  struct FState
  {
   int32 Index = 0, Restarts = 0, SeqShot = 0, SeqFrames = 90;
@@ -84,17 +78,6 @@ namespace S47NeonViewsLocal
   TArray<FString> Rows;
   FTimerHandle Timer;
  };
- // the tuning CVars' defaults, put back before each view (an OnCmd sets them for its on picture only)
- const TCHAR* const Tuned[] = { TEXT("s47.neon.Gain"), TEXT("s47.neon.Sat"), TEXT("s47.neon.Core"), TEXT("s47.neon.Halo"), TEXT("s47.neon.HaloShare"), TEXT("s47.neon.Spill") };
- TMap<FString, FString> Defaults;
- void Reset() { for (const auto& P : Defaults) if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(*P.Key)) C->Set(*P.Value, ECVF_SetByConsole); }
- void Apply(const TCHAR* Cmd)
- {
-  if (!Cmd) return;
-  TArray<FString> Cmds; FString(Cmd).ParseIntoArray(Cmds, TEXT(";"));
-  for (FString& C : Cmds) { C.TrimStartAndEndInline(); FString Name, Value; if (C.Split(TEXT(" "), &Name, &Value)) if (IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(*Name)) Cv->Set(*Value.TrimStartAndEnd(), ECVF_SetByConsole); }
- }
- void SetCv(const TCHAR* Name, int32 V) { if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name)) C->Set(V, ECVF_SetByConsole); }
  void Hold(US47Main* M, bool bOn) { M->bPausedByMenu = bOn; M->Story->SetPaused(bOn); }
  void AdvanceTo(FS47FreeformSession& F, double H)
  {
@@ -121,8 +104,6 @@ void S47Neon::BeginViews(AS47Web* W)
  FParse::Value(FCommandLine::Get(), TEXT("S47NeonViewsOnly="), State->Only, false);
  FParse::Value(FCommandLine::Get(), TEXT("S47NeonSeqFrames="), State->SeqFrames);
  while (State->Index < SNV::ViewCount && !SNV::Wanted(*State, State->Index)) ++State->Index;
- SNV::Defaults.Reset();
- for (const TCHAR* Name : SNV::Tuned) if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name)) SNV::Defaults.Add(Name, C->GetString());
  const TWeakObjectPtr<AS47Web> Self = W;
  W->GetWorldTimerManager().SetTimer(State->Timer, [Self, State]
  {
@@ -134,7 +115,6 @@ void S47Neon::BeginViews(AS47Web* W)
   {
    State->bDone = true;
    Web->GetWorldTimerManager().ClearTimer(State->Timer);
-   SNV::SetCv(TEXT("s47.neon"), 1); SNV::SetCv(TEXT("s47.neon.Demo"), 0); SNV::Reset();
    SNV::Hold(M, false);
    if (State->bHadCinematic) M->Story->SetCinematic(State->bPrevCinematic);
    if (!State->Rows.IsEmpty()) FFileHelper::SaveStringToFile(TEXT("[\n") + FString::Join(State->Rows, TEXT(",\n")) + TEXT("\n]\n"), *(State->Dir / TEXT("perf.json")));
@@ -155,13 +135,7 @@ void S47Neon::BeginViews(AS47Web* W)
    if (SNV::PngWritten(State->Pending))
    {
     State->Pending.Empty();
-    if (State->Phase == SNV::EPhase::Off)
-    {
-     // the same frame with the neon on
-     SNV::SetCv(TEXT("s47.neon"), 1); SNV::Apply(SNV::Views[State->Index].OnCmd);
-     State->Phase = SNV::EPhase::On; State->Since = Now; State->SinceFrame = GFrameCounter; State->Samples = 0; State->GpuSum = State->FrameSum = 0;
-    }
-    else if (State->Phase == SNV::EPhase::Seq && ++State->SeqShot < State->SeqFrames) {}
+    if (State->Phase == SNV::EPhase::Seq && ++State->SeqShot < State->SeqFrames) {}
     else Next();
    }
    else if (Now - State->RequestedAt > 15) Finish(false, TEXT("a requested PNG was not completely written within 15 seconds"));
@@ -206,8 +180,6 @@ void S47Neon::BeginViews(AS47Web* W)
    const bool bAreaChanged = M->World->Area != V.Area;
    if (bAreaChanged) M->World->Enter(V.Area);
    Aim();
-   SNV::Reset();
-   SNV::SetCv(TEXT("s47.neon"), V.bSeq ? 1 : 0); SNV::SetCv(TEXT("s47.neon.Demo"), V.bSeq ? 1 : 0);
    // (the sequence lets the game's own time run, so the tubes move; the hour is held by the story's pause, not the menu's)
    if (V.bSeq) { M->bPausedByMenu = false; M->Story->SetPaused(true); } else SNV::Hold(M, true);
    SNV::AdvanceTo(*Ses, SNV::Hour);
@@ -249,17 +221,16 @@ void S47Neon::BeginViews(AS47Web* W)
    if (Jobs > 0 && Now - State->ShaderWait < 180) { State->Samples = 0; State->GpuSum = State->FrameSum = 0; State->Since = Now - (Need - SNV::PerfWindow) - .001; return; }
    State->ShaderWait = 0;
   }
-  if (State->Phase == SNV::EPhase::Settle) State->Phase = V.bSeq ? SNV::EPhase::Seq : SNV::EPhase::Off;
+  if (State->Phase == SNV::EPhase::Settle) State->Phase = V.bSeq ? SNV::EPhase::Seq : SNV::EPhase::Shot;
   if (State->Phase == SNV::EPhase::Seq) return; // (the sequence starts on the next tick)
-  const bool bOn = State->Phase == SNV::EPhase::On;
-  const FString Name = FString::Printf(TEXT("%02d-%s-%s.png"), State->Index + 1, V.Name, bOn ? TEXT("on") : TEXT("off"));
+  const FString Name = FString::Printf(TEXT("%02d-%s-on.png"), State->Index + 1, V.Name);
   const FString File = State->Dir / Name;
   IFileManager::Get().MakeDirectory(*State->Dir, true);
   if (IFileManager::Get().FileExists(*File)) { Finish(false, TEXT("refusing to overwrite a picture (give a new -S47NeonDir=)")); return; }
   if (M->UI) M->UI->ClearToasts();
   FScreenshotRequest::RequestScreenshot(File, false, false);
   const double N = FMath::Max(State->Samples, 1);
-  State->Rows.Add(FString::Printf(TEXT("{\"view\": \"%s\", \"neon\": %d, \"samples\": %d, \"frame_ms\": %.3f, \"gpu_ms\": %.3f}"), V.Name, bOn ? 1 : 0, State->Samples, State->FrameSum / N, State->GpuSum / N));
+  State->Rows.Add(FString::Printf(TEXT("{\"view\": \"%s\", \"neon\": 1, \"samples\": %d, \"frame_ms\": %.3f, \"gpu_ms\": %.3f}"), V.Name, State->Samples, State->FrameSum / N, State->GpuSum / N));
   UE_LOG(LogS47NeonViews, Display, TEXT("S47: neon picture %s clock=%s gpu=%.3f ms frame=%.3f ms (%d frames)"), *Name, *M->Story->ClockText(), State->GpuSum / N, State->FrameSum / N, State->Samples);
   State->Pending = File; State->RequestedAt = Now; State->bAfterShot = true;
  }, .1f, true);
