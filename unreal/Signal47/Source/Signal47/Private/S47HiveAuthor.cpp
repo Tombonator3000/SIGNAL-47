@@ -1,7 +1,6 @@
 // HIVE-AUTHOR-20261203: see the header.
 #include "S47HiveAuthor.h"
 #include "S47Cryptid.h"
-#include "HAL/IConsoleManager.h"
 #include "S47AlienAgenda.h"
 #include "S47Ambience.h"
 #include "S47Audio.h"
@@ -51,17 +50,6 @@ namespace S47HiveAuthorLocal
 {
  using namespace S47HiveCore;
  using S47HiveAuthor::FBook;
- TAutoConsoleVariable<int32> AuCvAuthor(TEXT("s47.hive.Author"),1,TEXT("HIVE-AUTHOR-20261203 (Tom 2 Dec: «Hive må være hjernen»): 1 with s47.alien.Hive the hive authors the night: the dread ledger fires only the signature beats tonight's plan lists (by its tactic: watching wants the station's wrongness, drawing out the lure and what happens while you are away, testing the field; by its mood and what worked on this player), within the ledger's own caps, barred nights and rhythm; the glimpses, the tall one at the PC screen, the cow lift and the dusk lights' night are opened or closed by the plan; what the player did after each beat (followed, photographed, fled, hid, ignored) is learned. 0: as before (the ledger and the draws on their own)."));
- TAutoConsoleVariable<int32> AuCvHook(TEXT("s47.hive.LureHook"),1,TEXT("HIVE-AUTHOR-20261203 (aliens-horror E4.1): 1 the hive's lure always leads to an act chosen by the week (week 2 a low land act, week 3 the site visit or the light over the truck, week 4 the waiting landing or the light; near contact never before 22:00 or night 5; every gate as ever) and, caught or followed, that act comes as a planned beat would; no lures from night 28. 0: as before (the lure's act is the plan's last, if it is out on the land)."));
- TAutoConsoleVariable<int32> AuCvAway(TEXT("s47.hive.LureAway"),1,TEXT("HIVE-AUTHOR-20261203 (E4.2): 1 a lure followed out in weeks 2-4 puts the station's wrongness (the night operator, the empty chair, the wrong call, the dishes, the lights) first on tonight's dread list: something visits SARO while you were drawn away. Needs s47.hive.Author. 0: as before."));
- TAutoConsoleVariable<int32> AuCvLearn(TEXT("s47.hive.LureLearn"),1,TEXT("HIVE-AUTHOR-20261203 (E4.4): 1 the hive learns which bait bites per pattern and per place (land, road, town) and chooses the lure's act by it; from week 3 the lure points at the player's habit spot when one is known (S47DreadHaunt's cells, read only). 0: as before."));
- TAutoConsoleVariable<int32> AuCvAnswer(TEXT("s47.hive.AnswerBack"),1,TEXT("HIVE-AUTHOR-20261203 (D3, E4.6): 1 a CE5 answer (the take sent back out, the lamp or the walkie on channel 3 at their lights) brings the next lure, within a week, to the bearing the player answered from; in week 4 to SARO itself (the craft over the yard). 0: as before (the answer only moves the hive's numbers)."));
- TAutoConsoleVariable<int32> AuCvLight(TEXT("s47.hive.LightReports"),1,TEXT("N-58: 1 when the light at the mesa notch on night 10 is seen or glimpsed (the gaze record), a foreign row in the OPS console log, whenever found, says the light logged the player: the minute it was seen and the bearing from SARO to where the player stood. Missed: no row. 0: nothing is written."));
- TAutoConsoleVariable<int32> AuCvYou(TEXT("s47.hive.OpsYou"),1,TEXT("N-43: 1 in week 4 the foreign OPS line's bearing is from SARO to where the player stood on the row's own hour if that hour has passed, otherwise where the player is now (000 at SARO, never 47), not ---. 0: as before (the bearing only while the player is out, else ---)."));
- TAutoConsoleVariable<int32> AuCvOps(TEXT("s47.hive.LureOps"),1,TEXT("HIVE-AUTHOR-20261203 (Tom 2 Dec: does the signal come to a player who only works the OPS PC?): 1 from week 2 a carrier on the air leaves one dry, unexplained line in the OPS console log, caught or not (RX UNSCHED  CARRIER f MHz  BRG d), at most three a night. 0: nothing in the log."));
- TAutoConsoleVariable<int32> AuCvFake(TEXT("s47.hive.FakeJob"),1,TEXT("HIVE-AUTHOR-20261203: 1 once a game, on a night of week 3 or 4 that is not a big night, a week case's night or a quiet night, the hive's lure is an ordinary-looking job card on OPS / DAILY WORK (one wrong detail: tomorrow's day in its id, an issue time still to come, no sign-off); taking it circles the lure's place on the map, and driving out leads into the lure's hook. Never in weeks 1-2. 0: none."));
- TAutoConsoleVariable<int32> AuCvWired(TEXT("s47.hive.Wired"),1,TEXT("HIVE-MARK-20261203 (TOTAL-PAKKE.md 4.2, W1, W2, W8): 1 the author's plan reaches the other branches' parts: tonight's trope is wanted at planning time and times itself (one of the five pointers a night, the others held back), the lure place is pinned where an answer pointed (the receiver's pencil line and the lure's circle the same place), the yard's lamps dying is a Hive beat of drawing out, working the land and testing, and the planned dead air comes half a minute to a minute and a half before a planned act. 0: as before."));
- TAutoConsoleVariable<int32> AuCvCryptid(TEXT("s47.hive.CryptidQuiet"),1,TEXT("HIVE-NEXT-20261203 (TOTAL-PAKKE.md 7.3, 7.5; with s47.cryptid.Quiet): 1 on a night of weeks 2-3 when a cryptid's body is out on the land by its own night rule (Red Hill, the grade, the pump), the Hive goes quiet: a calm night's plan, no lure, no close craft, no job card, no answer's lure, the five pointers held. Week 4 and after: it keeps off the cryptid's place only, as before. 0: as before."));
  int32 AuForce=-1; // the self-test's hold: every switch at this value
 
  FBook AuBook;
@@ -120,7 +108,7 @@ namespace S47HiveAuthorLocal
  // LOUD-SLOTS-20261203 (review C): tonight's granted cryptid slot (s47.cryptid.Arc 1), given back when the player never came near it
  int32 AuCryptidNight=0;FString AuCryptidWho;bool AubCryptidMet=false;
 
- bool AuSw(const TAutoConsoleVariable<int32>& V){return AuForce>=0?AuForce!=0:V.GetValueOnGameThread()!=0;}
+ bool AuSw(){return AuForce!=0;}
  int32 AuBits(uint16 M){int32 N=0;for(;M;M&=uint16(M-1))++N;return N;}
  int32 AuFind(const TArray<FAct>& A,const TCHAR* Id){for(int32 I=0;I<A.Num();++I)if(SameId(A[I].Id,Id))return I;return -1;}
  int32 AuFindIn(const FAct* A,int32 N,const TCHAR* Id){for(int32 I=0;I<N;++I)if(SameId(A[I].Id,Id))return I;return -1;}
@@ -134,16 +122,16 @@ namespace S47HiveAuthor { using namespace S47HiveAuthorLocal; }
 
 bool S47HiveAuthorLocal::AuForced(){return AuBook.bHookForced&&(S47HiveAuthor::AnswerBackOn()||S47HiveAuthor::FakeJobOn()||S47HiveAuthor::RetreatDebtOn());} // (RETREAT-DEBT-20261203: the debt's lure)
 
-bool S47HiveAuthor::AuthorOn(){return AuSw(AuCvAuthor)&&S47Hive::On();}
-bool S47HiveAuthor::LureHookOn(){return AuSw(AuCvHook)&&S47Hive::On();}
-bool S47HiveAuthor::LureAwayOn(){return AuSw(AuCvAway)&&AuthorOn();}
+bool S47HiveAuthor::AuthorOn(){return AuSw()&&S47Hive::On();}
+bool S47HiveAuthor::LureHookOn(){return AuSw()&&S47Hive::On();}
+bool S47HiveAuthor::LureAwayOn(){return AuSw()&&AuthorOn();}
 bool S47HiveAuthor::LureMaskOn(){return S47Hive::On();}
-bool S47HiveAuthor::LureLearnOn(){return AuSw(AuCvLearn)&&S47Hive::On();}
+bool S47HiveAuthor::LureLearnOn(){return AuSw()&&S47Hive::On();}
 bool S47HiveAuthor::LureHook2On(){return S47Hive::On();}
-bool S47HiveAuthor::AnswerBackOn(){return AuSw(AuCvAnswer)&&S47Hive::On();}
-bool S47HiveAuthor::LureOpsOn(){return AuSw(AuCvOps)&&S47Hive::On();}
-bool S47HiveAuthor::FakeJobOn(){return AuSw(AuCvFake)&&S47Hive::On();}
-bool S47HiveAuthor::CryptidQuietOn(){return AuSw(AuCvCryptid)&&S47Hive::On()&&S47Cryptid::On()&&S47Cryptid::ArcOn();} // (only with the Arc: its two nights)
+bool S47HiveAuthor::AnswerBackOn(){return AuSw()&&S47Hive::On();}
+bool S47HiveAuthor::LureOpsOn(){return AuSw()&&S47Hive::On();}
+bool S47HiveAuthor::FakeJobOn(){return AuSw()&&S47Hive::On();}
+bool S47HiveAuthor::CryptidQuietOn(){return AuSw()&&S47Hive::On()&&S47Cryptid::On()&&S47Cryptid::ArcOn();} // (only with the Arc: its two nights)
 bool S47HiveAuthor::CryptidNightOf(int32 Seed,int32 Night,const TCHAR** OutWho)
 {
  if(Night<8||Night>CryptidQuietLast)return false;
@@ -164,7 +152,7 @@ int32 S47HiveAuthor::CryptidAhead(int32 Seed,int32 Night,int32 WeekEnd,bool bPur
  for(int32 Ahead=Night+1;Ahead<=FMath::Min(WeekEnd,CryptidQuietLast);++Ahead)if(CryptidNightOf(Seed,Ahead))++N;
  return N;
 }
-bool S47HiveAuthor::WiredOn(){return AuSw(AuCvWired)&&S47Hive::On();}
+bool S47HiveAuthor::WiredOn(){return AuSw()&&S47Hive::On();}
 
 void S47HiveAuthor::Reset(FBook& B)
 {
@@ -366,7 +354,7 @@ namespace S47HiveAuthorLocal
  int32 AuWhole(double Deg){int32 W=FMath::RoundToInt(FMath::Fmod(FMath::Fmod(Deg,360.)+360.,360.))%360;if(W%100==47)W=(W+1)%360;return W;} // (as CROSSTALK writes a bearing)
 }
 int32 S47HiveAuthor::OpsYouWhole(double Deg){return S47HiveAuthorLocal::AuWhole(Deg);}
-bool S47HiveAuthor::LightReportOn(){return AuSw(AuCvLight)&&S47Hive::On();}
+bool S47HiveAuthor::LightReportOn(){return AuSw()&&S47Hive::On();}
 bool S47HiveAuthor::LightReportFor(S47Gaze::EVerdict V,int32 Night,double ClockSec,bool bPlace,double X,double Z,FString& OutLine)
 {
  if(V==S47Gaze::EVerdict::Missed||Night!=10||!FMath::IsFinite(ClockSec))return false;
@@ -378,7 +366,7 @@ bool S47HiveAuthor::LightReportFor(S47Gaze::EVerdict V,int32 Night,double ClockS
  OutLine=FString::Printf(TEXT("SUBJECT LOGGED  %02d:%02d  BRG %s  HELD"),H,Mi,*(bBrg?FString::Printf(TEXT("%03d"),AuWhole(Deg)):FString(TEXT("---"))));
  return true;
 }
-bool S47HiveAuthor::OpsYouOn(){return AuSw(AuCvYou)&&S47Hive::On();}
+bool S47HiveAuthor::OpsYouOn(){return AuSw()&&S47Hive::On();}
 namespace S47HiveAuthorLocal
 {
  struct FYouSlot{int32 Night=-1;double X=0,Z=0;};

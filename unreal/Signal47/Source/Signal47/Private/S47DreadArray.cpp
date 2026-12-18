@@ -31,13 +31,11 @@
 #include "S47WindowWarn.h"
 #include "S47World.h"
 #include "CoreGlobals.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 
 namespace S47DreadArrayLocal
 {
 	// S47: ArrayFaces and TruckPulse always enabled (dread cvars burned in)
-	TAutoConsoleVariable<int32> CvFinaleBlind(TEXT("s47.tension.FinaleBlind"), 1, TEXT("N-48: 1 night 30's dishes do not snap into place by the timer (FinaleForceAfter) while the player can see the array; only the finale show's own start puts them at once. 0: as before, the timer forces them seen or not."));
 	const TCHAR* const CaseDishes[] = { TEXT("S-02"), TEXT("S-03"), TEXT("S-04"), TEXT("S-05"), TEXT("S-08") }; // the week-four field case's and the array lights'
 	const TCHAR* const SourceNames[S47SignalBasis::Count] = { TEXT("3C 286"), TEXT("PSR B1133+16"), TEXT("HI strip 12"), TEXT("Virgo A") };
 	constexpr double AwayLeast = 45, IndoorLeast = 75, TruckAway = 40, LiveNight = 24, LiveNear = 18, LiveFar = 90, NoticeFar = 350, NoticeCos = .55, LiveCos = .7;
@@ -751,7 +749,7 @@ void S47DreadArray::Hide(US47Main* M)
 	EndPulse(M, false);
 	GiveBackAll(M, G.S.Faced, nullptr);
 }
-bool S47DreadArray::FinaleBlindOn() { return S47DreadArrayLocal::CvFinaleBlind.GetValueOnAnyThread() != 0; }
+bool S47DreadArray::FinaleBlindOn() { return true; }
 bool S47DreadArray::FinaleForce(double Waited, double After, bool bLooking, bool bBlind)
 {
 	return FMath::IsFinite(Waited) && Waited >= After && !(bBlind && bLooking);
@@ -927,9 +925,8 @@ bool S47DreadArray::SelfTest(TArray<FString>& Lines)
 		}
 		Check(bDone, TEXT("FINALE READS: Done 0, 1 and 3 put 0, 1 and 3 free dishes"));
 		{
-			IConsoleVariable* FbCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.tension.FinaleBlind"));
-			Check(FbCv && FbCv->GetInt() == 1 && FinaleForce(600., 600., false, true) && !FinaleForce(599., 600., false, true) && !FinaleForce(900., 600., true, true) && FinaleForce(900., 600., true, false)
-				&& !FinaleForce(std::numeric_limits<double>::quiet_NaN(), 600., false, true), TEXT("N-48 FINALE BLIND: the timer forces night 30's dishes only when the player cannot see the array (s47.tension.FinaleBlind 1); 0 forces them as before"));
+			Check(FinaleBlindOn() && FinaleForce(600., 600., false, true) && !FinaleForce(599., 600., false, true) && !FinaleForce(900., 600., true, true) && FinaleForce(900., 600., true, false)
+				&& !FinaleForce(std::numeric_limits<double>::quiet_NaN(), 600., false, true), TEXT("N-48 FINALE BLIND: the timer forces night 30's dishes only when the player cannot see the array; 0 forces them as before"));
 		}
 		Check(FinaleTopUp(3, 0) == 3 && FinaleTopUp(3, 1) == 2 && FinaleTopUp(3, 3) == 0 && FinaleTopUp(0, 0) == 0 && FinaleTopUp(1, 2) == 0, TEXT("FINALE READS: a partial pick is topped up later with what is missing"));
 		FState P; P.FinalePlaced = 2;

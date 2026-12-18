@@ -1,6 +1,5 @@
 // LURES-20261203: more lures as the month goes, and their faces (see the header).
 #include "S47HiveLures.h"
-#include "HAL/IConsoleManager.h"
 #include "S47AlienAgenda.h"
 #include "S47FarmSite.h"
 #include "S47FieldRadio.h"
@@ -23,7 +22,6 @@
 // (no file-scope using: the unity build puts other files' locals beside these)
 namespace S47HiveLuresLocal
 {
-	TAutoConsoleVariable<int32> CvMoreLures(TEXT("s47.hive.MoreLures"), 1, TEXT("LURES-20261203 (owner 3 Dec: «more traps from the aliens over time, if they want to try to lure the player / kidnapping»): 1 with s47.alien.Hive the Hive lures more as the month goes: week 1 never (as before), week 2 some nights, weeks 3-4 clearly more (S47HiveCore::MoreLure*: the draw-out tactic worth more, a night with no lure of its own may send one, a lure act takes another act's place in the same plan; the hook still asks the night's loud slots). A lure night of week 2 on may carry its bait another way: a relayed field report on the OPS log (the observer is SARO itself, stamped ahead of the clock), from 22:00 in weeks 3-4 the parked truck's lamps beating once a second by themselves, or from 22:00 Dale's walkie channel opening three times on nobody with no call first. Going raises only the hook's chance (Caught, never over a lure already let go); staying is let go (the retreat debt) or a low battery. Never before night 8, never from night 28, no abduction forced. 0: exactly as before."));
 	int32 LuForce = -1;
 	using S47HiveLures::EVariant;
 	int32 LuPlanNightN = 0;
@@ -158,7 +156,7 @@ namespace S47HiveLuresLocal
 bool S47HiveLures::On()
 {
 	using namespace S47HiveLuresLocal;
-	return (LuForce >= 0 ? LuForce != 0 : CvMoreLures.GetValueOnGameThread() != 0) && S47Hive::On();
+	return (LuForce != 0) && S47Hive::On();
 }
 void S47HiveLures::SetForTest(int32 InOn) { S47HiveLuresLocal::LuForce = InOn; }
 

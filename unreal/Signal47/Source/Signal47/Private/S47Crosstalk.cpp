@@ -63,17 +63,8 @@ namespace S47CrosstalkLocal
 	// N-29 (S47Crosstalk.h ForgetEar)
 	TAutoConsoleVariable<int32> CvFreshEar(TEXT("s47.save.FreshEar"), 1,
 		TEXT("N-29 (RANKING-3): 1 a load in the same game session (Continue, a slot load) forgets the CROSSTALK ear, as a cold Continue does: tonight's lure is drawn again from what is saved, and reaching its circle is an arrival again. 0: as before (the ear kept while session, seed and night are the same)."));
-	// HIVE-PLACES-20261201 (S47Crosstalk.h): the acts' real places, and the night's job signal as a leak
-	TAutoConsoleVariable<int32> CvRealPlaces(TEXT("s47.hive.RealPlaces"), 1,
-		TEXT("HIVE-PLACES-20261201 (Tom, 1 Dec): 1 every act of the hive's plan points at where it really happens: a happening with its own place there, a night happening out on the land at one real place of the land (and started there once caught), anything with no one place gives no bearing and says so. The eight scenarios keep their own. 0: as before (the seed's or the trail's way for all but the scenarios)."));
-	TAutoConsoleVariable<int32> CvJobLeak(TEXT("s47.hive.JobLeak"), 1,
-		TEXT("HIVE-PLACES-20261201 (Tom, 1 Dec): 1 from week two, about a third of the nights (never on 13, 16, 25 or a week case's night), the night's extra pulse on the pulsar card is one of the hive's acts leaking: its source at the act's place, its bearing marks the place as a caught CROSSTALK does (same record, same weekly cap) and the act waits there for the player. 0: as before."));
 	int32 ForceRealPlaces = -1, ForceJobLeak = -1; // the self-test's holds
-	TAutoConsoleVariable<int32> CvReadsMap(TEXT("s47.hive.ReadsMap"), 1,
-		TEXT("N-67 (Ranking 7): 1 with s47.alien.Hive from night 15 the hive's first land act of a night goes to the fitting place nearest the player's newest pencil mark on the map (made tonight or last night, a place within 450 m of it): weeks 3 and 4 every night; its bearing runs through the mark. No text. 0: the land act's place as before."));
 	int32 ForceReadsMap = -1; // the self-test's hold
-	TAutoConsoleVariable<int32> CvMapDot(TEXT("s47.hive.MapDot"), 1,
-		TEXT("N-78 (Ranking 8): 1 a pencil mark the signal read (N-67) gets a small filled dot by its ring from 06:00 the next morning, and the map says one of them has a dot the player did not make. Two read marks left unvisited (the player never within 300 m that night) and it stops reading the map: the first land act goes to the player's most used spot, with a new dot there and no mark under it. Needs s47.hive.ReadsMap. 0: no dots, the plan as N-67."));
 	int32 ForceMapDot = -1; // the self-test's hold
 	FString PencilLogged; // the last read line logged (a night's act once), and what the F10 line reports
 	// STUDY-20261205 (N-74a, review): the pencil read is the night's study only once its act's own clock has come (not when it is chosen,
@@ -92,15 +83,10 @@ namespace S47CrosstalkLocal
 	int32 ForceCross = -1;
 	// HORROR-MEMORY-20261202 (S47Crosstalk.h)
 	int32 ForceArrivalQuiet = -1;
-	TAutoConsoleVariable<int32> CvHookWaits(TEXT("s47.hive.HookWaits"), 1,
-		TEXT("HOOK-WAITS-20261203 (SPILLERREISE.md 4.1, DECISIONS 26 Nov «events wait for the player»): 1 one night, one place, and the lure's hook waits: a lure with a hook act has come only when its hook act was shown (it is held for the player and started at the arrival; never come, the Hive's mark is left at its place); an uncaught lure of week two on still gives tonight's place as a wide circle from its OPS line; the lights over a place as the hook come over the lure's place and wait there as for Dale's task, their marks the Hive's; OUT ON THE LAND points at the lure's place first; the night's spine row yields to a caught lure; the corner note shows the place while the player is out. 0: exactly as before."));
 	int32 ForceHookWaits = -1;
 	// CROSSTALK-NODALE-20261203 (S47Crosstalk.h)
 	TAutoConsoleVariable<int32> CvNoDaleLines(TEXT("s47.crosstalk.NoDaleLines"), 1,
 		TEXT("CROSSTALK-NODALE-20261203 (TOTAL-PAKKE.md 5, cut 1): 1 Dale's four CROSSTALK lines (first catch, first bearing, the lure, followed) are never said: they have no recorded take. The lure's line (s47.signal.LureMask) with them. 0: as before (said as walkie text)."));
-	// HORROR-CRIT3-20261203 (S47Crosstalk.h, change 3)
-	TAutoConsoleVariable<int32> CvQuietToasts(TEXT("s47.hive.QuietToasts"), 1,
-		TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 3: the lure must not be a quest marker): 1 CROSSTALK's on-air toast (\"Bring a card up on TUNE\"), its catch toast (\"circled on your map\"), the tape's \"Something on the tape. Play it at SARO.\" and the first dish's thought are said at most once in a save, then silent (the key in the speaker, the pencil circle, the meter, the dish itself); the circle's NOW rows lose \"Drive out and look.\". 0: as before."));
 	// OUT-AIRS-20261204 (N-07, S47Crosstalk.h)
 	int32 ForceOutAirs = -1;
 	const FS47DevEvents* OutDevFor = nullptr; // the F10 line added to this one
@@ -324,7 +310,7 @@ FString S47Crosstalk::TraceRecord(const FString& Clock, bool bMarks, bool bQuiet
 }
 
 // HOOK-WAITS-20261203 (s47.hive.HookWaits): see S47Crosstalk.h
-bool S47Crosstalk::HookWaitsOn() { using namespace S47CrosstalkLocal; return ForceHookWaits >= 0 ? ForceHookWaits != 0 : CvHookWaits.GetValueOnGameThread() != 0; }
+bool S47Crosstalk::HookWaitsOn() { using namespace S47CrosstalkLocal; return ForceHookWaits >= 0 ? ForceHookWaits != 0 : true; }
 void S47Crosstalk::SetHookWaitsForTest(int32 On) { S47CrosstalkLocal::ForceHookWaits = On < 0 ? -1 : (On != 0 ? 1 : 0); }
 bool S47Crosstalk::LureCame(bool bHookWaits, bool bLure, bool bHasHook, bool bShown)
 {
@@ -364,13 +350,13 @@ FString S47Crosstalk::NoteOut(const FString& Title)
 bool S47Crosstalk::ReadsMapOn()
 {
 	using namespace S47CrosstalkLocal;
-	return (ForceReadsMap >= 0 ? ForceReadsMap != 0 : CvReadsMap.GetValueOnGameThread() != 0) && On();
+	return (ForceReadsMap >= 0 ? ForceReadsMap != 0 : true) && On();
 }
 
 bool S47Crosstalk::MapDotOn()
 {
 	using namespace S47CrosstalkLocal;
-	return (ForceMapDot >= 0 ? ForceMapDot != 0 : CvMapDot.GetValueOnGameThread() != 0) && ReadsMapOn();
+	return (ForceMapDot >= 0 ? ForceMapDot != 0 : true) && ReadsMapOn();
 }
 
 bool S47Crosstalk::DecoysSpent(int32 Unvisited) { return MapDotOn() && Unvisited >= FS47Places::DecoyLimit; }
@@ -408,12 +394,12 @@ FString S47Crosstalk::PencilPlace(const TArray<const FS47EventPlace*>& Fit, cons
 bool S47Crosstalk::RealPlacesOn()
 {
 	using namespace S47CrosstalkLocal;
-	return (ForceRealPlaces >= 0 ? ForceRealPlaces != 0 : CvRealPlaces.GetValueOnGameThread() != 0) && On();
+	return (ForceRealPlaces >= 0 ? ForceRealPlaces != 0 : true) && On();
 }
 bool S47Crosstalk::JobLeakOn()
 {
 	using namespace S47CrosstalkLocal;
-	return (ForceJobLeak >= 0 ? ForceJobLeak != 0 : CvJobLeak.GetValueOnGameThread() != 0) && On();
+	return (ForceJobLeak >= 0 ? ForceJobLeak != 0 : true) && On();
 }
 
 bool S47Crosstalk::JobLeakNight(bool bOn, int32 Seed, int32 Night, int32 CaseA, int32 CaseB)
@@ -669,7 +655,7 @@ FString S47Crosstalk::NowRowWith(const FString& Where, bool bQuiet)
 	if (bQuiet) return FString::Printf(TEXT("CROSSTALK / An unscheduled carrier gave a bearing. Circled on your map, %s."), *Where); // HORROR-CRIT3-20261203
 	return FString::Printf(TEXT("CROSSTALK / An unscheduled carrier gave a bearing. Circled on your map, %s. Drive out and look."), *Where);
 }
-bool S47Crosstalk::QuietToastsOn() { return S47CrosstalkLocal::CvQuietToasts.GetValueOnAnyThread() != 0; }
+bool S47Crosstalk::QuietToastsOn() { return true; }
 bool S47Crosstalk::SayOnce(FS47Attention* A, const TCHAR* Key)
 {
 	if (!QuietToastsOn()) return true;
@@ -2423,16 +2409,15 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 			Check(bWords, TEXT("N-78 map dot: the map's line has no banned word and no 47"));
 		}
 	}
-	// HORROR-CRIT3-20261203 (change 3, s47.hive.QuietToasts): no quest voice
+	// HORROR-CRIT3-20261203: no quest voice
 	{
-		const IConsoleVariable* QtCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.QuietToasts"));
 		const FString QtNow = NowRowWith(TEXT("north of the windmill"), true), QtWas = NowRowWith(TEXT("north of the windmill"), false);
 		const FString QtCross = CrossRowWith(TEXT("north of the windmill"), true), QtCrossWas = CrossRowWith(TEXT("north of the windmill"), false);
 		const bool bQtRows = !QtNow.Contains(TEXT("Drive out")) && QtNow.Contains(TEXT("Circled on your map, north of the windmill.")) && QtWas.EndsWith(TEXT("Drive out and look."))
 			&& !QtCross.Contains(TEXT("Drive out")) && QtCrossWas.EndsWith(TEXT("Drive out and look.")) && NowRow(TEXT("x")) == NowRowWith(TEXT("x"), QuietToastsOn());
 		// with the switch on, nothing to remember it in: silent (never more than once)
 		const bool bQtOnce = !QuietToastsOn() || !SayOnce(nullptr, TEXT("crosstalk_onair"));
-		Check(QtCv && QtCv->GetInt() == 1 && bQtRows && bQtOnce, TEXT("quiet toasts: s47.hive.QuietToasts default 1; the circle's NOW rows say where, not \"Drive out and look.\" (0: as before); a teaching toast at most once in a save"));
+		Check(QuietToastsOn() && bQtRows && bQtOnce, TEXT("quiet toasts: default on; the circle's NOW rows say where, not \"Drive out and look.\" (0: as before); a teaching toast at most once in a save"));
 		// change 4: the zoom's mark is seen only while it is drawn
 		const double QtWasAt = MarkDrawnAt;
 		MarkDrawnAt = -1e9; const bool bNotDrawn = !MarkDrawnNow();
@@ -2440,9 +2425,8 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 		MarkDrawnAt = QtWasAt;
 		Check(bNotDrawn && bDrawn, TEXT("honest notice: the TUNE zoom's mark counts as on screen only while the zoom draws it"));
 	}
-	// HOOK-WAITS-20261203 (s47.hive.HookWaits): one night, one place, and the lure's hook waits
+	// HOOK-WAITS-20261203: one night, one place, and the lure's hook waits
 	{
-		const IConsoleVariable* HwCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.HookWaits"));
 		// the came-rule: on, a hooked lure has come only when its hook was shown; a lure with no hook, and any other act, as before
 		const bool bCameOn = !LureCame(true, true, true, false) && LureCame(true, true, true, true) && LureCame(true, true, false, false)
 			&& !LureCame(true, false, true, false) && LureCame(true, false, false, true);
@@ -2492,7 +2476,7 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 		SetHookWaitsForTest(1); const bool bHwOnNow = HookWaitsOn();
 		SetHookWaitsForTest(-1); const bool bBack = ForceHookWaits == -1;
 		ForceHookWaits = WasHw;
-		Check(HwCv && HwCv->GetInt() == 1 && bHwOff && bHwOnNow && bBack, TEXT("hook waits: s47.hive.HookWaits default 1; 0 is the switch off for every rule above"));
+		Check(bHwOff && bHwOnNow && bBack, TEXT("hook waits: active by default; 0 is the switch off for every rule above"));
 	}
 	// OUT-AIRS-20261204 (N-07, s47.signal.OutAirs): the burst heard out there, in named parts
 	{

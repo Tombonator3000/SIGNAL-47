@@ -1,6 +1,5 @@
 // RETREAT-DEBT-20261203: see S47HiveAuthor.h (s47.hive.RetreatDebt).
 #include "S47HiveAuthor.h"
-#include "HAL/IConsoleManager.h"
 #include "S47Crosstalk.h"
 #include "S47EventPlaces.h"
 #include "S47Gaze.h"
@@ -13,14 +12,11 @@
 namespace S47HiveDebtLocal
 {
  using namespace S47HiveCore;
- TAutoConsoleVariable<int32> DbCvDebt(TEXT("s47.hive.RetreatDebt"),1,TEXT("RETREAT-DEBT-20261203 (NattForNatt/PLAN.md 4: «Tilbaketrekking som gjeld»): 1 with s47.hive.Author what the player turns away from (a lure let go at the receiver and its hook never reached; or a night an act out on the land was shown or announced and the player never went out; a field place left while its act is still on, not driven back toward, and home inside SARO within the hour) adds a hidden debt to the Hive's book (at most 1 a night, capped at 3, halves each night it waits); a later night of weeks 2-4 (to night 27; never the night after a spend, at most three a week, never a quiet, big, case, post, church, field case, cryptid, answer, job card or story night) the Hive spends it: a lure is sent, its hook the act avoided and its bearing the place avoided, and from a debt of 2 in weeks 3-4 the craft over SARO's yard; the hook then comes even if the lure is let go again. Every gate as ever (the night's loud slots and tally, 22:00 and night 5, no lures from 28). 0: as before (nothing read, nothing saved)."));
- int32 DbForce=-1;
- TAutoConsoleVariable<int32> DbCvLure(TEXT("s47.hive.LureDebt"),1,TEXT("LURE-DEBT-20261204 (NattForNatt/PLAN.md 4, needs s47.hive.RetreatDebt): 1 the debt is felt: a night out where everything shown away from SARO was missed in the gaze log adds a small debt; a stayed-home or missed night aims the debt at the act avoided; the debt's lure points nearer to SARO by the amount (never under 600 m), and leaves an OPS line (RETURNED, the distance now and before) and a CROSSTALK record that says it came back. 0: as RetreatDebt alone."));
- int32 DbLureForce=-1;
- bool DbLureSwitch(){return DbLureForce>=0?DbLureForce!=0:DbCvLure.GetValueOnGameThread()!=0;} // (the switch alone; LureDebtOn adds RetreatDebt)
- TAutoConsoleVariable<int32> DbCvSpine(TEXT("s47.hive.SpineDebt"),1,TEXT("SPINE-DEBT-20261205 (RANKING-3 N-25, needs s47.hive.LureDebt): 1 a spine row or spine beat never met (pencilled missed at its place, nights 8-26) adds .75 to the Hive's debt, aimed at that place's bearing and distance from SARO; the debt's lure then comes back nearer on that bearing (OPS RETURNED). A place nearer SARO than 300 m or no place adds nothing, at most 1 a night with every other kind, and a debt carrying a spine miss is never spent over SARO's yard. 0: as LureDebt alone."));
- int32 DbSpineForce=-1;
- bool DbSpineSwitch(){return DbSpineForce>=0?DbSpineForce!=0:DbCvSpine.GetValueOnGameThread()!=0;} // (the switch alone; SpineDebtOn adds LureDebt)
+	int32 DbForce=-1;
+	int32 DbLureForce=-1;
+	bool DbLureSwitch(){return DbLureForce!=0;} // (the switch alone; LureDebtOn adds RetreatDebt)
+	int32 DbSpineForce=-1;
+	bool DbSpineSwitch(){return DbSpineForce!=0;} // (the switch alone; SpineDebtOn adds LureDebt)
  int32 DbWatched=0,DbBarredNight=0;     // the night watched from its start (PrepareNight: a Continue mid-night is not), and a barred night
  // the field watch: what is on, where, until when; armed (on foot near it), left (gone while it was on)
  bool bDbOnPend=false,bDbOnCone=false;FName DbOnId;double DbOnUntil=-1,DbOnDeg=0;FVector2D DbOnAt=FVector2D::ZeroVector;
@@ -55,7 +51,7 @@ namespace S47HiveDebtLocal
 // (no file-scope using: the unity build puts other files' locals beside these)
 namespace S47HiveAuthor { using namespace S47HiveDebtLocal; }
 
-bool S47HiveAuthor::RetreatDebtOn(){return (DbForce>=0?DbForce!=0:DbCvDebt.GetValueOnGameThread()!=0)&&AuthorOn();}
+bool S47HiveAuthor::RetreatDebtOn(){return (DbForce!=0)&&AuthorOn();}
 void S47HiveAuthor::SetDebtForTest(int32 On){DbForce=On;}
 bool S47HiveAuthor::LureDebtOn(){return DbLureSwitch()&&RetreatDebtOn();}
 void S47HiveAuthor::SetLureDebtForTest(int32 On){DbLureForce=On;}

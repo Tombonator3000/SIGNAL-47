@@ -15,24 +15,12 @@ namespace S47HiveMarkLocal
  TAutoConsoleVariable<int32> MkCvOn(TEXT("s47.hive.Mark"),1,TEXT("HIVE-MARK-20261203 (Tom 2 Dec 23:13: the Hive's lure on TUNE needs a graphic identity that does not belong; TOTAL-PAKKE.md 2): 1 the Hive's one mark (three equal beats and a fourth too early, off the line) is drawn and keyed in its channels by the week: the TUNE zoom's sidebands, the waterfall, the TUNED figure, the OPS log's foreign line, the craft's lamps. Never explained, never paid, never 47, within a budget a night. 0: no channel draws it, everything as before."));
  TAutoConsoleVariable<int32> MkCvOnly(TEXT("s47.hive.MarkOnly"),-1,TEXT("HIVE-MARK-20261203 (dev, pictures for Tom): a channel number (0 the TUNE zoom, 1 the waterfall, 2 the TUNED figure, 3 the OPS line, 7 the lamps) is drawn every night on the Hive's acts past the budget, the others not at all. -1: off."));
  TAutoConsoleVariable<int32> MkCvWorld(TEXT("s47.hive.MarkWorld"),1,TEXT("HIVE-MARK2-20261203 (TOTAL-PAKKE.md 2.4 F-M, W4, W9; with s47.hive.Mark): 1 the mark out in the world by the week: the landing marks laid as it (week 4 the fourth under the truck or the player), the lights' formation and the pacer's fourth light, the dog wave's barks (week 4 the nearest whimpers), the extra frame's edge number nnA, the notebook (an indent, the margin, the map), the phone's ring, the dash's pulse, the fourth dish, the creatures' clicks, double pulse and inhale, the player's own sound as the fourth beat in week 4, and night 30's held line. Within the mark's budget, never explained. 0: those as before."));
- TAutoConsoleVariable<int32> MkCvLand(TEXT("s47.hive.LandOnFresh"),1,TEXT("HIVE-NEXT-20261203 (TOTAL-PAKKE.md 8 item 4; with s47.hive.MarkRest): 1 when the Hive's fresh marks stand at the lure's place (week 3), the landing that follows (the lights coming down, the waiting landing, the marked ground found by day) sets down on them: its ring is their middle, the marks and the landing agree. 0: where the landing's own draw put it."));
- TAutoConsoleVariable<int32> MkCvEar(TEXT("s47.hive.EarTag"),1,TEXT("HIVE-NEXT-20261203 (TOTAL-PAKKE.md 7.2 Hereford, 8 item 11; with s47.hive.MarkWorld): 1 in week 2, once a game, the first site whose marks are laid as the Hive's mark has the missing Hereford's yellow ear tag lying in the fourth mark (no text, no toast). 0: none."));
  TAutoConsoleVariable<int32> MkCvRest(TEXT("s47.hive.MarkRest"),1,TEXT("HIVE-MARK3-20261203 (TOTAL-PAKKE.md 8, with s47.hive.Mark and MarkWorld): 1 the fourth point on the player's own photographs of the lights (week 1 once, week 2 on a lure's night), the player noticing the ground's marks (6 m, lamp lit), a print looked at, the OPS line and the waterfall (the Hive leans on them as on TUNE), fresh marks at a week-3 lure's place at the catch, and the craft's fourth lamp from week 2. 0: those as before."));
- // HORROR-CRIT3-20261203 (horror-critique3.md, changes 2, 4, 5, 8)
+ // HORROR-CRIT3-20261203
  TAutoConsoleVariable<int32> MkCvBig(TEXT("s47.hive.MarkBigOnce"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 2): 1 the first lure night the Hive's mark shows on the TUNE zoom its spurs are plain (6 px wide, .55 of the carrier, no GAIN needed); later nights as subtle as before; the week-3 false digit holds 0.3 s a cycle. 0: as before (2.4 px, .32, 0.07 s)."));
  TAutoConsoleVariable<int32> MkCvPlain(TEXT("s47.hive.MarkPlain"),1,TEXT("HORROR-CRIT3-20261203 (TuneShots pictures 3 Dec: week 2 looked as with the mark off): 1 the Hive's carrier on the TUNE zoom is a clear narrow peak while it is in the window (half its keyed height between keys), and from week 2 its spurs are narrow peaks .42 of it on their beat (.4 of that between, the fourth .8), twice that the first lure night; the waterfall's mark short bright traces three times the old dots. Week 1 and week 3's flat noise as before. 0: the old sizes."));
  TAutoConsoleVariable<int32> MkCvRising(TEXT("s47.hive.MarkRising"),1,TEXT("HORROR-CRIT3-20261203 (TuneShots pictures d241: week 4's spurs were tiny beside its tall keyed carrier, weaker than week 2): 1 week 4's spurs on the TUNE zoom are never smaller than week 2's plain-once night for the same carrier (.84 of it on the beat, half that between, the fourth on the player's dial .92 and wide enough to show either side of the amber TUNED line). 0: week 4 with week 2's ordinary plain sizes, as before."));
- TAutoConsoleVariable<int32> MkCvHonest(TEXT("s47.hive.HonestNotice"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 4): 1 the Hive counts the mark as noticed only when it was really looked at: a new foreign line in OPS / DAILY WORK's console log in view (not scrolled away) for 3 s with the page open, the TUNE zoom open with the mark drawn on it for 2 s. 0: as before (the page drawn with the line; 3 s listening near the carrier)."));
- TAutoConsoleVariable<int32> MkCvWander(TEXT("s47.hive.RangeWander"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 5): 1 the OPS line's distance in light years is no countdown: it wanders per game from night to night (weeks 2-3 between -14 and -30, once in to -2..-6 for one night and far again the next), closes in only in week 4 (-1..-12, still not in order), -0 only on night 30, never 47. 0: as before (-31 on night 8 creeping to -0)."));
- TAutoConsoleVariable<int32> MkCvFirst(TEXT("s47.hive.FirstFourth"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 8; with s47.hive.MarkRest): 1 the week-1 fourth comes: the first sky print taken on night 6 or 7, with the low lights in it or none, carries the fourth point (once in the week; more frames that night too). 0: only the low lights photographed on the week's one night."));
- // HORROR-CRIT4-20261203 (horror-critique4.md, changes 1 and 3)
- TAutoConsoleVariable<int32> MkCvClean(TEXT("s47.hive.CleanReads"),1,TEXT("HORROR-CRIT4-20261203 (horror critique 4, change 1: week 3 and night 28 on TUNE read as an ordinary quiet graph): 1 week 3's too-clean zone round the Hive's carrier on the TUNE zoom is wide (six beat spacings each side, at most a fifth of the plot), ruler-flat (no noise, no spur between its beats) with a hard edge where the noise starts again; nights 28-29 the carrier and its three spurs plain, and where the fourth should stand the floor drops flat for exactly one beat spacing. Weeks 1, 2 and 4 as before. 0: as before."));
- TAutoConsoleVariable<int32> MkCvFallRise(TEXT("s47.hive.FallRising"),1,TEXT("HORROR-CRIT4-20261203 (horror critique 4, change 3: week 4's waterfall blocks were smaller than week 2's): 1 week 4's marked traces in the waterfall are 1.5 times as wide and four rows long (twice week 2's area), the fourth further aside, and the burn after the carrier has gone keeps that size for 180 s. Weeks 1-3 as before. 0: as before."));
  TAutoConsoleVariable<int32> MkCvFewer(TEXT("s47.hive.MarkFewer"),1,TEXT("MARK-FEWER-20261203 (Tom 3 Dec 08:45; horror critique 3: fourteen channels make the mark wallpaper): 1 the Hive's mark leaves the notebook (indent, margin, map), the dogs (their three too), the truck's dash pulse and the phone's ring; those do what they did without the mark. The printer had no early mark; its night-29/30 sheet stays, and the sheet's margin dots now follow the kept channels only. Kept: TUNE and its waterfall and readout, the OPS line, the ground, the lights, the sound, the photographs, the dishes. s47.hive.MarkOnly and the picture tests still show a cut channel when they ask for it. 0: every channel as before."));
- TAutoConsoleVariable<int32> MkCvGroundReads(TEXT("s47.hive.GroundReads"),1,TEXT("GROUND-SEEN-20261203 (markworld shots d245: from 5 m with the lamp on them the ground's marks were one faint ring in the dirt; with s47.hive.MarkWorld): 1 the four marks laid as the Hive's mark read as pressed imprints about a metre across (a darker wall, a darkest core, a lighter rim of pressed-up soil, dust pushed out; week 4 fresher and darker with a faint scorch), matte under the lamp's hotspot, laid in the mark's straight line (three 1.85 m apart, the fourth .62 of a step on and half a step inside) and turned round the ring clear of the herd. The ring's other marks as before. 0: exactly as before."));
- TAutoConsoleVariable<int32> MkCvGroundFx(TEXT("s47.hive.GroundFx"),1,TEXT("GROUND-FX-20261203 (Tom 3 Dec: the ground's marks must be real ground effects, not flat cylinders; with s47.hive.GroundReads): 1 each of the four is a deferred decal on the ground itself (M_Fab1123_SurfaceDecal: a FAB soil scan's dirt pressed into a bowl with a raised, lighter, crumbly rim, the inner wall darkest and the floor only a little darker than the ground, by maps made here; GROUND-FX2), a wider decal of lighter dust pushed out (week 4 a char of cracked mud), a little dust settling once when the lamp first falls on them, and in week 4 a faint ember at the fourth. 0, or the decal material not in this build: GroundReads' pieces as before."));
- TAutoConsoleVariable<int32> MkCvGroundFx3(TEXT("s47.hive.GroundFx3"),1,TEXT("GROUND-FX3-20261204 (N-12; d247/d249 stills: the four read as flat dark puddles; under s47.hive.GroundFx): 1 each imprint reads as a deliberate print pressed and burnt into the soil, and the four stay apart so the hook reads in the lamp's cone at 5 m: a narrower rim and a thin, fainter dust skirt (plain ground between the prints), the floor near the ground's own brightness and smoother (pressed; week 4 glazed and darker by the burn), a steep wall with a crisp dark line, a pale scorched lip outside it, two faint pressed rings in the floor and pebbles shoved out onto the rim. 0: GROUND-FX2's look exactly."));
- TAutoConsoleVariable<int32> MkCvPhotoDecal(TEXT("s47.hive.PhotoDecalMarks"),1,TEXT("PHOTO-DECAL-MARKS-20261204 (N-12 follow-up): 1 a photo's \"marks in the ground\" claim counts the Hive's four also while they are drawn as decals (s47.hive.GroundFx hides their walls). 0: as before, the visible pieces only (the Hive's decal marks counted only with the ring's other marks in frame)."));
  uint32 MkMix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  double MkRoll(int32 Seed,int32 Night,uint32 Salt){return double(MkMix(uint32(Seed)*2654435761u^MkMix(uint32(Night)*40503u+0x4d41524bu)^Salt)%100000u)/100000.;}
  constexpr int32 ReceiverGroup=0;
@@ -409,9 +397,9 @@ FString S47HiveMark::HeldLine(int32 Seconds){return FString::Printf(TEXT("HELD O
 
 // ---------------------------------------------------------------- HIVE-MARK3-20261203: the rest of section 8
 bool S47HiveMark::RestOn(){return WorldOn()&&S47HiveMarkLocal::MkCvRest.GetValueOnAnyThread()!=0;}
-bool S47HiveMark::LandOnFreshOn(){return RestOn()&&S47HiveMarkLocal::MkCvLand.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::LandOnFreshOn(){return RestOn();}
 bool S47HiveMark::LandsOnFresh(bool bOn,bool bFreshStand,bool bSameArea,bool bForced,bool bSpine){return bOn&&bFreshStand&&bSameArea&&!bForced&&!bSpine;}
-bool S47HiveMark::EarTagOn(){return WorldOn()&&S47HiveMarkLocal::MkCvEar.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::EarTagOn(){return WorldOn();}
 bool S47HiveMark::EarTagFits(bool bOn,EStage S,bool bShown,int32 TagNight,int32 SiteNight){return bOn&&bShown&&S==EStage::Fourth&&SiteNight>=8&&SiteNight<=14&&(TagNight<=0||TagNight==SiteNight);}
 bool S47HiveMark::PhotoStage(EStage S){return S==EStage::Three||S==EStage::Fourth;}
 bool S47HiveMark::PhotoFourth(EStage S,const TArray<FVector2D>& Lights,double Aspect,FVector2D& OutUv)
@@ -558,7 +546,7 @@ double S47HiveMark::SpurHeight(bool bPlain,bool bBig,bool bFourth,bool bOnBeat)
  if(bPlain)return PlainSpurH*(bBig?2.:1.)*(bFourth?PlainFourthK:1.)*(bOnBeat?1.:PlainSpurOff);
  return (bBig?BigSpurH:SpurH)*(bFourth?.6:1.)*(bOnBeat?1.:bBig?.6:.35);
 }
-bool S47HiveMark::HonestNoticeOn(){return S47HiveMarkLocal::MkCvHonest.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::HonestNoticeOn(){return true;}
 bool S47HiveMark::SeenFor(double& Acc,bool bSeen,double Dt,double Need)
 {
  if(!bSeen||!FMath::IsFinite(Acc)){Acc=0;return false;}
@@ -566,7 +554,7 @@ bool S47HiveMark::SeenFor(double& Acc,bool bSeen,double Dt,double Need)
  Acc+=FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,.5):0.;
  return Was<Need&&Acc>=Need;
 }
-bool S47HiveMark::RangeWanderOn(){return S47HiveMarkLocal::MkCvWander.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::RangeWanderOn(){return true;}
 int32 S47HiveMark::RangeLyFor(int32 Seed,int32 Night)
 {
  using namespace S47HiveMarkLocal;
@@ -585,7 +573,7 @@ int32 S47HiveMark::RangeLyFor(int32 Seed,int32 Night)
  return -(14+FMath::Min(16,int32(MkRoll(Seed,N,0x57414e44u)*17.)));
 }
 int32 S47HiveMark::RangeNow(int32 Seed,int32 Night){return RangeWanderOn()?RangeLyFor(Seed,Night):RangeLy(Night);}
-bool S47HiveMark::FirstFourthOn(){return S47HiveMarkLocal::MkCvFirst.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::FirstFourthOn(){return true;}
 bool S47HiveMark::FirstFourthShows(bool bOn,int32 Night,int32 ShownOther){return bOn&&(Night==6||Night==7)&&ShownOther<=0;}
 int32 S47HiveMark::PhotoNightsWeekOne(int32 Except)
 {
@@ -613,7 +601,7 @@ FVector S47HiveMark::SkyPointDir(const FVector& Forward,int32 Seed,int32 Shot)
 }
 
 // HORROR-CRIT4-20261203 (horror-critique4.md, changes 1 and 3)
-bool S47HiveMark::CleanReadsOn(){return S47HiveMarkLocal::MkCvClean.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::CleanReadsOn(){return true;}
 S47HiveMark::FCleanZone S47HiveMark::CleanZone(bool bOn,const FMark& Mk,bool bAhead,double Delta,double PlotW)
 {
  FCleanZone Z;
@@ -636,7 +624,7 @@ double S47HiveMark::CleanAt(const FCleanZone& Z,double Dist)
 }
 bool S47HiveMark::MissingPlain(bool bOn,const FMark& Mk){return bOn&&Mk.bShow&&Mk.Stage==EStage::Missing;}
 bool S47HiveMark::InGap(double X,double GapX,double Delta){return FMath::IsFinite(X)&&FMath::IsFinite(GapX)&&Delta>0.&&FMath::Abs(X-GapX)<=.5*Delta;}
-bool S47HiveMark::FallRisingOn(){return S47HiveMarkLocal::MkCvFallRise.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::FallRisingOn(){return true;}
 S47HiveMark::FFallSize S47HiveMark::FallSize(bool bRising,bool bPlain,EStage S)
 {
  FFallSize Z; // (as before: a dot one row tall, the fourth .03 aside, the burn a dot for 90 s)
@@ -653,7 +641,7 @@ S47HiveMark::FFallSize S47HiveMark::FallSize(bool bRising,bool bPlain,EStage S)
 float S47HiveMark::FallArea(const FFallSize& Z){return 2.f*Z.Half*float(Z.Rows);}
 
 // ---------------------------------------------------------------- GROUND-SEEN-20261203: the ground's marks read
-bool S47HiveMark::GroundReadsOn(){return S47HiveMarkLocal::MkCvGroundReads.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::GroundReadsOn(){return true;}
 float S47HiveMark::GroundLum(const FLinearColor& C){return .2126f*C.R+.7152f*C.G+.0722f*C.B;}
 S47HiveMark::FGroundLook S47HiveMark::GroundLook(bool bReads,EStage S)
 {
@@ -711,7 +699,7 @@ int32 S47HiveMark::GroundTurn(TArrayView<const FVector2D> Four,TArrayView<const 
 }
 
 // ---------------------------------------------------------------- GROUND-FX-20261203: the ground's marks as decals
-bool S47HiveMark::GroundFxOn(){return S47HiveMarkLocal::MkCvGroundFx.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::GroundFxOn(){return true;}
 bool S47HiveMark::GroundFxHas(const TCHAR* ObjectPath)
 {
  if(!ObjectPath||!*ObjectPath)return false;
@@ -760,14 +748,14 @@ S47HiveMark::FGroundFx S47HiveMark::GroundFxLook(const FGroundLook& L,double K)
  return X;
 }
 // GROUND-FX3-20261204 (N-12): the round-3 look over GROUND-FX2's (S47HiveMark.h)
-bool S47HiveMark::PhotoDecalMarksOn(){return S47HiveMarkLocal::MkCvPhotoDecal.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::PhotoDecalMarksOn(){return true;}
 bool S47HiveMark::PhotoDecalCounts(bool bOn,bool bShown,bool bDrawnAsDecal){return bOn&&bShown&&bDrawnAsDecal;}
 FBox S47HiveMark::PhotoDecalBox(const FVector& AtUE,double HalfCm)
 {
  const double H=FMath::Max(HalfCm,1.);
  return FBox(AtUE-FVector(H,H,1.),AtUE+FVector(H,H,1.));
 }
-bool S47HiveMark::GroundFx3On(){return S47HiveMarkLocal::MkCvGroundFx3.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::GroundFx3On(){return true;}
 S47HiveMark::FGroundFx S47HiveMark::GroundFxLook(const FGroundLook& L,double K,bool bRound3)
 {
  FGroundFx X=GroundFxLook(L,K);
@@ -1150,8 +1138,8 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
  // 9. HORROR-CRIT3-20261203 (horror-critique3.md 2, 4, 5, 8)
  {
   const auto CvIs1=[](const TCHAR* Name){const IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(Name);return V&&V->GetInt()==1;};
-  Check(CvIs1(TEXT("s47.hive.MarkBigOnce"))&&CvIs1(TEXT("s47.hive.HonestNotice"))&&CvIs1(TEXT("s47.hive.RangeWander"))&&CvIs1(TEXT("s47.hive.FirstFourth")),
-   TEXT("s47.hive.MarkBigOnce, HonestNotice, RangeWander and FirstFourth exist, default 1"));
+  Check(CvIs1(TEXT("s47.hive.MarkBigOnce"))&&HonestNoticeOn()&&RangeWanderOn()&&FirstFourthOn(),
+   TEXT("MarkBigOnce, HonestNotice, RangeWander and FirstFourth active, default on"));
   // 2. the plain one: the first week-2 night the zoom draws it, never again, never week 1 or 3, never with the switch off
   FMark Lure;Lure.Stage=EStage::Fourth;Lure.bShow=true;FMark Unshown=Lure;Unshown.bShow=false;FMark Wk3=Lure;Wk3.Stage=EStage::FourthFirst;
   Check(BigNight(true,Lure,9,0)&&BigNight(true,Lure,9,9)&&!BigNight(true,Lure,11,9)&&!BigNight(false,Lure,9,0)&&!BigNight(true,Unshown,9,0)&&!BigNight(true,Wk3,16,0)
@@ -1244,7 +1232,6 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
  }
  // 10. HORROR-CRIT4-20261203 (horror-critique4.md, changes 1 and 3)
  {
-  const auto CvIs1=[](const TCHAR* Name){const IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(Name);return V&&V->GetInt()==1;};
   FMark W1;W1.bShow=true;W1.Stage=StageFor(3);FMark W2=W1;W2.Stage=StageFor(10);FMark W3=W1;W3.Stage=StageFor(17);FMark W4=W1;W4.Stage=StageFor(24);
   FMark N28=W1;N28.Stage=StageFor(28);FMark N29=W1;N29.Stage=StageFor(29);FMark Hid3=W3;Hid3.bShow=false;FMark Hid28=N28;Hid28.bShow=false;
   // 1. the clean zone: week 3 wide, flat and hard-edged; week 4 and the switch off the old soft zone exactly; no zone where not ahead
@@ -1261,7 +1248,7 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
    }
    bClean&=CleanAt(CleanZone(true,W2,false,Delta,PlotW),0.)==0.&&CleanAt(CleanZone(true,W1,false,Delta,PlotW),0.)==0.;
    bClean&=CleanZone(true,W3,true,Delta,100.).Half==2.5*Delta; // (a narrow plot never makes it narrower than before)
-   Check(bClean&&CvIs1(TEXT("s47.hive.CleanReads")),TEXT("CleanReads: week 3's clean zone at least twice as wide, ruler-flat with a hard edge; week 4, the mark hidden and the switch 0 the old soft zone exactly; weeks 1-2 none; s47.hive.CleanReads default 1"));
+   Check(bClean&&CleanReadsOn(),TEXT("CleanReads: week 3's clean zone at least twice as wide, ruler-flat with a hard edge; week 4, the mark hidden and the switch 0 the old soft zone exactly; weeks 1-2 none"));
   }
   // 1. the gap: only 28-29 shown with the switch; exactly one beat spacing wide at the fourth's place
   {
@@ -1279,7 +1266,7 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
    bool bFall=FallArea(F4)>=1.5f*FallArea(F2)&&F4.Half>F2.Half&&F4.Rows>F2.Rows&&F4.Fourth>=2.f*F4.Half&&F4.BurnS>Was.BurnS&&F4.BurnHalf>Was.BurnHalf;
    bFall&=Same(F1,Was)&&Same(F3,Was)&&Same(FallSize(true,false,EStage::FourthIsYou),Was);
    bFall&=F2.Half==FallHalf&&F2.Rows==FallRowsTall&&F2.Fourth==FallFourth&&Same(F2,Off2)&&Same(Off4,Off2)&&Was.Half==.009f&&Was.Rows==1&&Was.Fourth==.03f&&Was.BurnS==90.;
-   Check(bFall&&CvIs1(TEXT("s47.hive.FallRising")),FString::Printf(TEXT("FallRising: week 4's waterfall trace %.3f against week 2's %.3f (at least 1.5x), wider and longer, the burn longer; weeks 1 and 3 and the switch 0 as before; s47.hive.FallRising default 1"),FallArea(F4),FallArea(F2)));
+   Check(bFall&&FallRisingOn(),FString::Printf(TEXT("FallRising: week 4's waterfall trace %.3f against week 2's %.3f (at least 1.5x), wider and longer, the burn longer; weeks 1 and 3 and the switch 0 as before"),FallArea(F4),FallArea(F2)));
   }
  }
  // 11. MARK-FEWER-20261203: the real For / ForAct with the switch held at 1 and at 0 (an empty book, the mark on, no MarkOnly, no mask)
@@ -1321,9 +1308,8 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
   Check(bRule&&bAtZero&&bAtOne&&WasShows>0&&bAsk&&FewerCv&&FewerCv->GetInt()==1&&FewerOn()==(FewerCv->GetInt()!=0),
    FString::Printf(TEXT("MarkFewer: the real For at 1 never shows the notebook, the dogs, the dash, the phone, or the printer before 29 (allowed 29-30); at 0 exactly as before (%d cut-channel shows); the kept channels unchanged; MarkOnly and the picture mask still show a cut channel; s47.hive.MarkFewer default 1"),WasShows));
  }
- // 10. GROUND-SEEN-20261203 (s47.hive.GroundReads): the ground's marks read from 5 m under the lamp
+ // 10. GROUND-SEEN-20261203: the ground's marks read from 5 m under the lamp
  {
-  const IConsoleVariable* GrCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.GroundReads"));
   // the old disc's constants, as FS47FarmSite::Build and Layout wrote them before (Size(1.5*K,.02,.8*K), Color .035/.028/.02, Roughness .95)
   const auto IsOldDisc=[](const FGroundLook& A){return !A.bReads&&A.W==1.5&&A.D==.8&&A.Wall==FLinearColor(.035f,.028f,.02f)&&A.WallRough==.95f&&A.CoreK==0.&&A.RimK==0.&&A.HaloK==0.&&A.HaloOpacity==0.f&&!A.bScorch&&A.StepM==0.;};
   const FLinearColor OldWall(.035f,.028f,.02f);
@@ -1366,12 +1352,11 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
   const bool bHerd=Tk>0&&TRoom>=GroundCowClearM&&TkAll!=Tk&&TkAll>0&&GroundTurn(Four,NoRest,Far,9,GroundCowClearM)==0&&GroundTurn(Four,NoRest,TArrayView<const FVector2D>(),9,GroundCowClearM)==0
    &&GroundTurn(Four,GrRingNear,GrNearCow,9,GroundCowClearM)==0;
   Check(bHerd,FString::Printf(TEXT("GroundReads: a cow on the line turns the four %d step(s) round the ring, %.1f m clear; a ring mark on a cow turns it on (%d); the four first when the whole ring cannot clear; no cow near: as laid"),Tk,TRoom,TkAll));
-  Check(GrCv&&GrCv->GetInt()==1&&GroundReadsOn(),TEXT("s47.hive.GroundReads exists, default 1"));
+  Check(GroundReadsOn(),TEXT("GroundReads active by default"));
  }
- // 11. GROUND-FX-20261203 (s47.hive.GroundFx): the four as decals on the ground
+ // 11. GROUND-FX-20261203: the four as decals on the ground
  {
-  const IConsoleVariable* FxCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.GroundFx"));
-  Check(FxCv&&FxCv->GetInt()==1&&GroundFxOn(),TEXT("s47.hive.GroundFx exists, default 1"));
+  Check(GroundFxOn(),TEXT("GroundFx active by default"));
   // which pieces: 0 GroundReads' cylinders; the decal material missing: the same; GroundReads 0 or the old look: the old disc
   const bool bFxPaths=GroundPath(true,true,true,true)==EGroundPath::Fx&&GroundPath(true,false,true,true)==EGroundPath::Reads
    &&GroundPath(true,true,true,false)==EGroundPath::Reads&&GroundPath(false,true,true,true)==EGroundPath::Old&&GroundPath(false,false,true,true)==EGroundPath::Old
@@ -1467,10 +1452,9 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
     FString::Printf(TEXT("GroundFx: a scene change resets the site's decal parts (%d left) and Build lays exactly four of each again (%d); without the reset it would be %d and fall back"),bFxClear?0:-1,FxParts.Count(),FxTwice.Count()));
   }
  }
- // 12. GROUND-FX3-20261204 (s47.hive.GroundFx3, N-12): the prints apart (the hook), pressed not a puddle, a pale lip, a crisp wall
+ // 12. GROUND-FX3-20261204 (N-12): the prints apart (the hook), pressed not a puddle, a pale lip, a crisp wall
  {
-  const IConsoleVariable* F3Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.GroundFx3"));
-  Check(F3Cv&&F3Cv->GetInt()==1&&GroundFx3On(),TEXT("s47.hive.GroundFx3 exists, default 1"));
+  Check(GroundFx3On(),TEXT("GroundFx3 active by default"));
   // 12a. off: GROUND-FX2's look exactly
   bool bF3Off=true;
   for(const EStage F3St:{EStage::Fourth,EStage::FourthFirst,EStage::Missing,EStage::FourthIsYou})for(const double F3K:{1.,.75})
@@ -1531,14 +1515,13 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
      X.Pebbles,Diff,Inside,X.CoreAO*GroundLum(X.Tint),X2.CoreAO*GroundLum(X2.Tint),X.RoughPit));
   }
  }
- // 13. PHOTO-DECAL-MARKS-20261204 (s47.hive.PhotoDecalMarks): the Hive's decal marks count in a photo's "marks in the ground" claim
+ // 13. PHOTO-DECAL-MARKS-20261204 (N-12 follow-up): the Hive's decal marks count in a photo's "marks in the ground" claim
  {
-  const IConsoleVariable* PdCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.PhotoDecalMarks"));
   const bool bPdRule=PhotoDecalCounts(true,true,true)&&!PhotoDecalCounts(false,true,true)&&!PhotoDecalCounts(true,false,true)&&!PhotoDecalCounts(true,true,false);
   const FBox PdBox=PhotoDecalBox(FVector(100.,-50.,20.),80.);
   const bool bPdBox=PdBox.IsValid&&PdBox.GetCenter().Equals(FVector(100.,-50.,20.))&&FMath::IsNearlyEqual(PdBox.GetSize().X,160.)&&FMath::IsNearlyEqual(PdBox.GetSize().Y,160.)
    &&FMath::IsNearlyEqual(PdBox.GetSize().Z,2.)&&PhotoDecalBox(FVector::ZeroVector,0.).GetSize().X>0.;
-  Check(PdCv&&PdCv->GetInt()==1&&PhotoDecalMarksOn()&&bPdRule&&bPdBox,FString::Printf(TEXT("PhotoDecalMarks: a Hive mark drawn as a decal counts in the marks claim only with the switch on and the site shown; its box %.0f x %.0f x %.0f cm round its middle (0: the visible pieces only, as before)"),
+  Check(PhotoDecalMarksOn()&&bPdRule&&bPdBox,FString::Printf(TEXT("PhotoDecalMarks: a Hive mark drawn as a decal counts in the marks claim only with the switch on and the site shown; its box %.0f x %.0f x %.0f cm round its middle (0: the visible pieces only, as before)"),
    PdBox.GetSize().X,PdBox.GetSize().Y,PdBox.GetSize().Z));
  }
  return bOk;

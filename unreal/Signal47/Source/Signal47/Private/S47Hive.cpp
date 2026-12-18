@@ -41,17 +41,8 @@ namespace S47HiveLocal
  TAutoConsoleVariable<int32> CvJournal(TEXT("s47.alien.HiveJournal"),1,TEXT("HIVE-20261125: 1 with s47.alien.Hive the hive writes its journal, one JSON object a line, to Saved/S47Hive/game-<seed>.jsonl (the plan and why, each act as it came or why not, what came of it, what it learned; capped, one older file kept). 0: no file."));
  TAutoConsoleVariable<int32> CvLearn(TEXT("s47.alien.HiveLearn"),1,TEXT("HIVE-20261125: 1 with s47.alien.Hive what has worked on this player (a reaction number an act and a tactic) moves the hive's scores a little, within fixed bounds; the week's reveal caps and every safety rule hold either way. 0: the beliefs are still kept and logged, but not used."));
  int32 ForceOn=-1,ForceLearn=-1;
- // FELT-0212 (S47Hive.h): the place remembers you, and what it learned comes back on the air
- TAutoConsoleVariable<int32> CvPlaceMemory(TEXT("s47.hive.PlaceMemory"),1,TEXT("FELT-0212 (Tom 2 Dec; six-map F): 1 with s47.alien.Hive the hive keeps a ledger of the land's places the player has been at (nights, photographs, casts; saved in the hive's block as \"places\"). A place visited on two earlier nights or more: a planned act there comes a little more readily (times 1.2, within the hive's bounds and the danger cap), a land act prefers it (the hive lies in wait), walking into fresh marks there counts the earlier nights for attention, and coming back on a later night shows one sign something was there after the player (tracks ringed with stones, a stone circle where they took photographs, their cast hole dug out). 0: none of it, nothing saved; the plan is the same."));
- TAutoConsoleVariable<int32> CvLearnEcho(TEXT("s47.hive.LearnEcho"),1,TEXT("FELT-0212 (Tom 2 Dec; audit 14): 1 with s47.alien.Hive when the hive learns the player reacts to something (a belief set), the next time the player is in the station a CROSSTALK echo of their own behaviour is on the monitor (their flash charging, their light pattern, their pace, their squelch): text and sound, from week two, at most once in three nights. 0: nothing."));
  int32 ForcePlace=-1,ForceEcho=-1;
- // HORROR-MEMORY-20261202 (S47Hive.h; horror critique 12 to 14)
- TAutoConsoleVariable<int32> CvMemoryGrow(TEXT("s47.hive.MemoryGrow"),1,TEXT("HORROR-MEMORY-20261202 (horror critique 13): 1 with s47.hive.PlaceMemory the sign at a place the player keeps coming back to grows with the nights there and the week (their tracks ringed, then a ring where they stood, then a line of stones pointing at SARO, in week four a ring round where the truck is parked now; the night after they hid there, a ring round the hiding spot), and it is found with the eyes: their thought, a tick on the pad and the record only when they see it within about 8 m in the lamp or by day (the hid ring without the lamp); nothing in the arrival panel. 0: as before (by what was done there, said at 30 m and in the panel)."));
- TAutoConsoleVariable<int32> CvEchoQuiet(TEXT("s47.hive.EchoQuiet"),1,TEXT("HORROR-MEMORY-20261202 (horror critique 14): 1 the hive's echo of what it learned is heard, not explained: only while the player sits at the receiver in a quiet stretch (no carrier on the air for 6 s), no toast, the record says only a carrier on no card; sometimes it is the player's own last cassette played back on the monitor, its meter kicking at the same counter. 0: as before (in the station, a toast that explains it)."));
  int32 ForceGrow=-1,ForceEchoQuiet=-1,ForceSurvey=-1,ForceSaro=-1;
- TAutoConsoleVariable<int32> CvSaroSurvey(TEXT("s47.hive.SaroSurvey"),1,TEXT("N-81 (theme: your measurements are copied, at home): 1 with s47.hive.SurveyCopy from night 22, once in week 4, back at SARO after 20 minutes and a mile away, after 22:00, on a night nothing else measured or followed them: their newest counter survey lies in small stones on SARO's gravel, the same steps, the first by the control room's door; found with the lamp (a thought, a notebook line, a little attention); taken away next evening out of sight; the counter ticks over a stone (sound only, never in a reading, a background, a level or a payment). 0: nothing laid."));
- // N-70 (S47Hive.h): theirs measured, copied in stones
- TAutoConsoleVariable<int32> CvSurveyCopy(TEXT("s47.hive.SurveyCopy"),1,TEXT("N-70 (theme: your measurements are copied and answered): 1 with s47.hive.MemoryGrow a counter survey walked at a place is laid out in small stones on a later night (from night 8, once a place, one such thing a night): one stone on each point measured, the whole pattern; held over a stone the counter ticks a little (sound only, never in a survey, level or payment). 0: nothing kept, no such sign, no ticks."));
  struct FLedgerState{TMap<FString,S47Hive::FPlaceMem> Ledger;FString Here;FString EchoWord;int32 LastEcho=0;int32 ThemeNight=0;FString ThemeBy;S47Hive::FSaroSurvey Saro;};
  FLedgerState Book;
 
@@ -211,12 +202,12 @@ bool S47Hive::On()
  return (ForceOn>=0?ForceOn!=0:CvHive.GetValueOnGameThread()!=0)&&S47AlienAgenda::On();
 }
 bool S47Hive::JournalOn(){return On()&&S47HiveLocal::CvJournal.GetValueOnGameThread()!=0;}
-bool S47Hive::PlaceMemoryOn(){using namespace S47HiveLocal;return (ForcePlace>=0?ForcePlace!=0:CvPlaceMemory.GetValueOnGameThread()!=0)&&On();}
-bool S47Hive::LearnEchoOn(){using namespace S47HiveLocal;return (ForceEcho>=0?ForceEcho!=0:CvLearnEcho.GetValueOnGameThread()!=0)&&On();}
-bool S47Hive::MemoryGrowOn(){using namespace S47HiveLocal;return (ForceGrow>=0?ForceGrow!=0:CvMemoryGrow.GetValueOnGameThread()!=0)&&PlaceMemoryOn();}
-bool S47Hive::SurveyCopyOn(){using namespace S47HiveLocal;return (ForceSurvey>=0?ForceSurvey!=0:CvSurveyCopy.GetValueOnGameThread()!=0)&&MemoryGrowOn();}
-bool S47Hive::SaroSurveyOn(){using namespace S47HiveLocal;return (ForceSaro>=0?ForceSaro!=0:CvSaroSurvey.GetValueOnGameThread()!=0)&&SurveyCopyOn();}
-bool S47Hive::EchoQuietOn(){using namespace S47HiveLocal;return ForceEchoQuiet>=0?ForceEchoQuiet!=0:CvEchoQuiet.GetValueOnGameThread()!=0;}
+bool S47Hive::PlaceMemoryOn(){using namespace S47HiveLocal;return (ForcePlace>=0?ForcePlace!=0:true)&&On();}
+bool S47Hive::LearnEchoOn(){using namespace S47HiveLocal;return (ForceEcho>=0?ForceEcho!=0:true)&&On();}
+bool S47Hive::MemoryGrowOn(){using namespace S47HiveLocal;return (ForceGrow>=0?ForceGrow!=0:true)&&PlaceMemoryOn();}
+bool S47Hive::SurveyCopyOn(){using namespace S47HiveLocal;return (ForceSurvey>=0?ForceSurvey!=0:true)&&MemoryGrowOn();}
+bool S47Hive::SaroSurveyOn(){using namespace S47HiveLocal;return (ForceSaro>=0?ForceSaro!=0:true)&&SurveyCopyOn();}
+bool S47Hive::EchoQuietOn(){using namespace S47HiveLocal;return ForceEchoQuiet>=0?ForceEchoQuiet!=0:true;}
 S47Hive::FTestHold::FTestHold(int32 bOn,int32 bLearn)
 {
  WasOn=S47HiveLocal::ForceOn;WasLearn=S47HiveLocal::ForceLearn;

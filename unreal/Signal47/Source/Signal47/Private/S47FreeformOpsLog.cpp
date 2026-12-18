@@ -1,6 +1,5 @@
 // OPS-FREEFORM-20261203: the console log on Freeform's OPS PC (S47FreeformOpsLog.h).
 #include "S47FreeformOpsLog.h"
-#include "HAL/IConsoleManager.h"
 #include "S47HiveAuthor.h"
 #include "S47HiveMark.h"
 #include "HAL/PlatformTime.h"
@@ -10,17 +9,15 @@
 
 namespace S47FreeformOpsLogLocal
 {
- TAutoConsoleVariable<int32> OflCvOn(TEXT("s47.hive.OpsFreeform"),1,TEXT("OPS-FREEFORM-20261203 (the owner asked for an unknown line in the OPS log; Freeform never opens Story's west-desk SHOW LOG): 1 Freeform's OPS / DAILY WORK lists the night's console log under the work queue (the printer, the logon, the Hive's foreign lines), in the page's own small text; the page on screen with the mark's dots counts as the OPS line noticed. 0: the page as before."));
- TAutoConsoleVariable<int32> OflCvInQueue(TEXT("s47.hive.OpsLogInQueue"),1,TEXT("HORROR-CRIT3-20261203 (TuneShots pictures 3 Dec: the panel was below the fold): 1 OPS / DAILY WORK's console log stands in the work queue's column under SHOW EARLIER WORK, on screen without scrolling. 0: under the page, as before."));
- TAutoConsoleVariable<int32> OflCvType(TEXT("s47.hive.OpsType"),1,TEXT("HORROR-CRIT4-20261203 (horror critique 4, change 2: the foreign OPS rows of weeks 2-4 looked alike and stood ready as the page opened): 1 in weeks 3 and 4 the foreign row in OPS / DAILY WORK's console log is not there as the page opens; 1.5 s after it types itself in, a character at a time over about 5 s in the mark's rhythm (three even, the fourth early), and once whole it stays for the session; the Hive counts it noticed only from then. Weeks 1-2 and 28-30 as before. 0: as before."));
+ int32 OflForceInQueue=-1;
  constexpr double OflDay=86400.,OflMorning=8*3600.;
  double OflWrap(double V){return FMath::Fmod(FMath::Fmod(V,OflDay)+OflDay,OflDay);}
  double OflOrder(double Clock){return OflWrap(Clock-OflMorning);} // the night's order: 08:00 first, 07:59 last
  FString OflClock(double V){const int32 S=FMath::Clamp(int32(FMath::FloorToDouble(OflWrap(V))),0,86399);return FString::Printf(TEXT("%02d:%02d:%02d"),S/3600,S/60%60,S%60);}
 }
 
-bool S47FreeformOpsLog::On(){return S47FreeformOpsLogLocal::OflCvOn.GetValueOnAnyThread()!=0;}
-bool S47FreeformOpsLog::InQueueOn(){return S47FreeformOpsLogLocal::OflCvInQueue.GetValueOnAnyThread()!=0;}
+bool S47FreeformOpsLog::On(){return true;}
+bool S47FreeformOpsLog::InQueueOn(){return S47FreeformOpsLogLocal::OflForceInQueue!=0;}
 
 void S47FreeformOpsLog::Add(TArray<FLine>& Log,int32 Night,double Clock,TOptional<double> Shown,const FString& Text)
 {
@@ -63,8 +60,8 @@ namespace S47FreeformOpsLogLocal
   }
   return Pick;
  }
- int32 OflCvInQueueValue(){return OflCvInQueue.GetValueOnAnyThread();}
- void OflCvInQueueSet(int32 V){OflCvInQueue->Set(V,ECVF_SetByCode);} // (the self test's hold; put back as it was)
+ int32 OflCvInQueueValue(){return OflForceInQueue;}
+ void OflCvInQueueSet(int32 V){OflForceInQueue=V;} // (the self test's hold; put back as it was)
  uint32 OflHash(uint32 Seed,int32 Night,int32 K)
  {
   uint32 H=Seed*2654435761u^(uint32(Night)*40503u+0x9e3779b9u)^(uint32(K)*2246822519u);
@@ -215,7 +212,7 @@ bool S47FreeformOpsLog::SeenStep(double& Acc,double& Last,FString& Watching,cons
 }
 
 // HORROR-CRIT4-20261203 (s47.hive.OpsType)
-bool S47FreeformOpsLog::TypeOn(){return S47FreeformOpsLogLocal::OflCvType.GetValueOnAnyThread()!=0;}
+bool S47FreeformOpsLog::TypeOn(){return true;}
 bool S47FreeformOpsLog::TypeNight(int32 Night)
 {
  const S47HiveMark::EStage S=S47HiveMark::StageFor(Night);
@@ -272,7 +269,7 @@ bool S47FreeformOpsLog::SelfTest(TArray<FString>& Lines)
 {
  bool bOk=true;
  const auto Check=[&](bool b,const FString& What){Lines.Add(FString::Printf(TEXT("%s ops freeform log: %s"),b?TEXT("ok"):TEXT("FAIL"),*What));bOk&=b;};
- Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.OpsFreeform"))!=nullptr&&S47FreeformOpsLogLocal::OflCvOn.GetValueOnAnyThread()==1,TEXT("s47.hive.OpsFreeform exists, default 1"));
+ Check(S47FreeformOpsLog::On(),TEXT("OpsFreeform active, default on"));
  // the night's order: the evening before midnight first, the morning after it; nights apart
  TArray<FLine> Log;
  Add(Log,12,2*3600.+15*60+40,{},TEXT("PRINTER  OUT 1 PAGE"));
@@ -342,7 +339,7 @@ bool S47FreeformOpsLog::SelfTest(TArray<FString>& Lines)
  }
  // HORROR-CRIT3-20261203 (s47.hive.OpsLogInQueue): the foreign line among the station's own rows, in its place; 0 the old list exactly
  {
-  Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.OpsLogInQueue"))!=nullptr&&S47FreeformOpsLogLocal::OflCvInQueue.GetValueOnAnyThread()==1,TEXT("s47.hive.OpsLogInQueue exists, default 1"));
+  Check(S47FreeformOpsLog::InQueueOn(),TEXT("OpsLogInQueue active, default on"));
   const FString Mark=FString(TEXT("1419.64  ---  -0 LY  "))+S47HiveMark::Text(S47HiveMark::EStage::FourthIsYou);
   TArray<FLine> Alone;Add(Alone,24,23*3600.+33*60,2*3600.+14*60+44,Mark); // (night 24 at 23:33, stamped 02:14:44: the picture's one row)
   const double Now=23*3600.+33*60+30;
@@ -455,7 +452,7 @@ bool S47FreeformOpsLog::SelfTest(TArray<FString>& Lines)
   const int32 Again=Paint(30.,true,2),Closed=Paint(31.,false,2);
   double OpenB=-1;uint32 EpochB=0;FString RowB;
   const int32 OffStep=TypeStep(OpenB,EpochB,RowB,Mark,false,true,1,5.,24),Week2Step=TypeStep(OpenB,EpochB,RowB,Mark,true,true,1,5.,10);
-  Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.OpsType"))!=nullptr&&S47FreeformOpsLogLocal::OflCvType.GetValueOnAnyThread()==1
+  Check(S47FreeformOpsLog::TypeOn()
    &&At0==0&&At3>0&&At3<Len&&At8==Len&&bOff&&bWeeks&&bRising&&bRhythm&&First==0&&Mid>=MidLo&&Mid<=MidHi&&Mid>0&&Mid<Len&&Whole==Len&&Again==0&&Closed==0&&OffStep==Len&&Week2Step==Len,
    FString::Printf(TEXT("OpsType: weeks 3-4 the foreign row types itself in: 0 s %d, 3 s %d, 8 s %d of %d characters in the mark's rhythm; a hitch or the row culled goes on from the wall clock, the page opened again begins again; weeks 1-2, 28-30 and s47.hive.OpsType 0 whole at once; default 1"),At0,At3,At8,Len));
  }

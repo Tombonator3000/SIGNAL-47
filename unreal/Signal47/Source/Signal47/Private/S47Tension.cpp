@@ -5,14 +5,9 @@
 // TENSION-20261127: see the header. Pure; the hooks are FS47Rhythm (Observe, Began, PanelText: the meter), FS47Happenings (Noticed,
 // OtherNoticed: what was felt; MayStart: a reserved act), FS47FreeformSession::StepCrosstalk (the promises) and FS47Predecessor
 // (StepAfterAssess, StepEarlyRouting: the credits and ROUTING 7's point 4).
-static TAutoConsoleVariable<int32> CVarTensionMeter(TEXT("s47.tension.Meter"),1,TEXT("TENSION-20261127 slice 1 (Tom 27 Nov, TOM-1127-03): 1 the tension meter counts what the player noticed tonight against the night's row (target, budget, peak, rest) and logs 'S47: tension night N: ...' at the night's end, and a line in F10's director panel. Measures only: nothing is held back or changed. 0 = as before (no meter, no line)."),ECVF_Default);
-static TAutoConsoleVariable<int32> CVarTensionCredits(TEXT("s47.tension.Credits"),1,TEXT("TENSION-20261127 slice 1b (STORY_ANALYSE T1, T5): 1 the end credits only after the assessment night (from day 31, after the crew has left), and ROUTING 7's point 4 (April 1 to 13) out of the early telex of day 15, as its own telex the morning after the letter was read. 0 = as before."),ECVF_Default);
-static TAutoConsoleVariable<int32> CVarTensionPromises(TEXT("s47.tension.Promises"),1,TEXT("TENSION-20261127 slice 2: 1 a caught CROSSTALK is circled only when its act can be kept (a scenario at its real place, a night happening out on the land or road, a lure); a circled act waits for the player (not started elsewhere while its window is open and the player has not come) and is started where the player arrives inside the circle, under every rule as ever. 0 = as before."),ECVF_Default);
-
-static TAutoConsoleVariable<int32> CVarWakeForBeat(TEXT("s47.tension.WakeForBeat"),1,TEXT("WAKE-FOR-BEAT-20261127 (Tom's playtest 27 Nov: slept through night 1's array turn): 1 a rest at the station stops a little before a beat the player must feel (night 1's array turn at 00:41, a night's array burst), the drives heard running outside and a toast, the beat played live; at most two such wakes a night, never for a background thing; night 1's array log is not lost to a second sleep after such a wake. 0 = rests as before."),ECVF_Default);
 // S47: story.NightSpine burned in (always enabled)
 bool S47Tension::NightSpineOn(){return true;}
-bool S47Tension::WakeForBeatOn(){return CVarWakeForBeat.GetValueOnAnyThread()!=0;}
+bool S47Tension::WakeForBeatOn(){return true;}
 bool S47Tension::MustFeel(const FString& Id){return Id==TEXT("array_turn")||Id==TEXT("array_burst");}
 double S47Tension::BeatWakeAt(double Beat,double Now,double Target,int32 WokenTonight)
 {
@@ -21,15 +16,14 @@ double S47Tension::BeatWakeAt(double Beat,double Now,double Target,int32 WokenTo
  return At<Target&&At<=Beat?At:-1.;
 }
 const TCHAR* S47Tension::BeatWakeToast(){return TEXT("You wake. Outside, the drives are running.");}
-static TAutoConsoleVariable<int32> CVarSubstitute(TEXT("s47.tension.Substitute"),1,TEXT("SUBSTITUTE-20261127 (PLAY-1127-A): 1 a draw that cannot happen where the player is gives its place only to a stand-in the rhythm would let start now (or after a moment's rest or spacing); with none it keeps its place and waits; every draw that never started is logged with why at the night's end, and 'the rhythm says not now' names the rhythm's reason. 0 = as before."),ECVF_Default);
-bool S47Tension::SubstituteOn(){return CVarSubstitute.GetValueOnAnyThread()!=0;}
+bool S47Tension::SubstituteOn(){return true;}
 bool S47Tension::SubstituteFits(const FString& Why)
 {
  return Why.IsEmpty()||Why==TEXT("None")||Why==TEXT("rest")||Why==TEXT("spacing")||Why.StartsWith(TEXT("slot_taken"));
 }
-bool S47Tension::MeterOn(){return CVarTensionMeter.GetValueOnAnyThread()!=0;}
-bool S47Tension::CreditsOn(){return CVarTensionCredits.GetValueOnAnyThread()!=0;}
-bool S47Tension::PromisesOn(){return CVarTensionPromises.GetValueOnAnyThread()!=0;}
+bool S47Tension::MeterOn(){return true;}
+bool S47Tension::CreditsOn(){return true;}
+bool S47Tension::PromisesOn(){return true;}
 
 namespace S47TensionLocal
 {
@@ -281,8 +275,7 @@ bool S47Tension::Part4Due(bool bSplit,bool bSent,bool bOutcomeLive,bool bRead,in
 }
 
 // ---- TRIGGERS-20261201 (slice 5) ----
-static TAutoConsoleVariable<int32> CVarTensionTriggers(TEXT("s47.tension.Triggers"),1,TEXT("TRIGGERS-20261201 slice 5 (TOM-1127-03, FORSLAG 2.2): 1 scripted events and event beats can wait for the player: lamp_on, lamp_off, looked_away, engine_off, still_for, door_shut_behind (only WHEN inside what their own rules allow); and a night happening turned away for where the player is waits at its place as an offer until 05:00 instead of lapsing. 0 = as before (the six never hold, draws keep their own windows)."),ECVF_Default);
-bool S47Tension::TriggersOn(){return CVarTensionTriggers.GetValueOnAnyThread()!=0;}
+bool S47Tension::TriggersOn(){return true;}
 const TArray<FString>& S47Tension::TriggerConds()
 {
  static const TArray<FString> L={TEXT("lamp_on"),TEXT("lamp_off"),TEXT("looked_away"),TEXT("engine_off"),TEXT("still_for"),TEXT("door_shut_behind")};
@@ -319,14 +312,11 @@ double S47Tension::OfferUntil(bool bOn,bool bPlaceRefused,double OwnEnd,double D
 }
 
 // ---- FINALE-20261201 (slice 7) ----
-static TAutoConsoleVariable<int32> CVarTensionFinale(TEXT("s47.tension.Finale"),1,TEXT("FINALE-20261201 slice 7 (FORSLAG 3.4): 1 on night 30 the crew's leaving over the array waits for the player out at SARO (yard or roof) until 04:00 at the latest; as it starts the power goes and the array turns by itself toward their bearing; Dale is off the walkie from 23:00 to dawn. 0 = as before (the leaving show from 01:30 wherever it can be seen)."),ECVF_Default);
-static TAutoConsoleVariable<int32> CVarTensionFinale47(TEXT("s47.tension.Finale47"),1,TEXT("Night 30: 1 with s47.tension.Finale the gathered line holds for 47 seconds before departing. 0 uses the ordinary short hold."),ECVF_Default);
-bool S47Tension::FinaleOn(){return CVarTensionFinale.GetValueOnAnyThread()!=0;}
+static TAutoConsoleVariable<int32> CVarTensionFinale47(TEXT("s47.tension.Finale47"),1,TEXT("Night 30: 1 with Finale the gathered line holds for 47 seconds before departing. 0 uses the ordinary short hold."),ECVF_Default);
+bool S47Tension::FinaleOn(){return true;}
 bool S47Tension::Finale47On(){return CVarTensionFinale47.GetValueOnAnyThread()!=0;}
-static TAutoConsoleVariable<int32> CVarTensionLeaveYours(TEXT("s47.tension.LeaveYours"),1,TEXT("N-79: 1 on night 30 the array and the leaving lights turn toward the place the player was followed most (the bearing from SARO, 047/147/247/347 written 048 and so on), once at least three follows are on record; frozen at the first leaving, so Continue keeps it. 0 = always 305, as before."),ECVF_Default);
-bool S47Tension::LeaveYoursOn(){return CVarTensionLeaveYours.GetValueOnAnyThread()!=0;}
-static TAutoConsoleVariable<int32> CVarTensionFinaleReads(TEXT("s47.tension.FinaleReads"),1,TEXT("N-10 (night 4-5 Dec RANKING): 1 night 30's finale shows what the player saw: by the time the finale show starts on night 30 as many dishes already face SARO's control room window as the player noticed ArrayFaces beats (0 to 3), put there without being seen to move; the telex of nights 29 and 30 gets a row for the last thing the player saw. Does not touch s47.tension.Finale47. 0 = as before."),ECVF_Default);
-bool S47Tension::FinaleReadsOn(){return CVarTensionFinaleReads.GetValueOnAnyThread()!=0;}
+bool S47Tension::LeaveYoursOn(){return true;}
+bool S47Tension::FinaleReadsOn(){return true;}
 int32 S47Tension::FinaleReadsCount(bool bOn,int32 Night,int32 Noticed){return bOn&&Night==30?FMath::Clamp(Noticed,0,FinaleReadsMax):-1;}
 bool S47Tension::FinaleMayStart(bool bOn,double H,bool bAtSaroOut)
 {

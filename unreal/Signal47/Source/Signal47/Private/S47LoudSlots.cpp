@@ -1,6 +1,5 @@
 // LOUD-SLOTS-20261203: one shared loud budget a night (see the header).
 #include "S47LoudSlots.h"
-#include "HAL/IConsoleManager.h"
 #include "S47Hive.h"
 #include "S47HiveCore.h"
 #include "S47Dread30.h"
@@ -11,7 +10,6 @@
 
 namespace S47LoudSlotsLocal
 {
- TAutoConsoleVariable<int32> LsCvOn(TEXT("s47.hive.LoudSlots"),1,TEXT("LOUD-SLOTS-20261203 (horror critique 3, change 10): 1 one shared budget a night for everything loud (the dread ledger's beats, the tropes' events, the light act, the weekly close craft and the window flood, a cryptid's early night, the lure's hook act, the tall one at the PC screen): week 1 one, week 2 one, week 3 two, week 4 three; 28 and 29 two and 30 one with the story's own act counted. Must-land ledger beats, week cases, big nights, the fixed story nights and the craft's make-up night count but are never refused; after them the Hive's plan order: an expected act holds its slot within 45 minutes of its planned hour. Cryptid early nights (S47EarlyJN) are the owner's with s47.cryptid.Arc 0 (exempt); with the Arc they ask and may yield. Quiet things (ambience, the mark's small channels, the Omen) never ask. 0: as before (every claim granted)."));
  int32 LsForce=-1;
  S47LoudSlots::FNight LsLive;
  FString LsKey(S47LoudSlots::ESys S,const FString& What){return FString::Printf(TEXT("%s:%s"),S47LoudSlots::SysName(S),*What);}
@@ -262,7 +260,7 @@ void S47LoudSlots::FNight::Load(const S47J::FObj& O)
 bool S47LoudSlots::On()
 {
  using namespace S47LoudSlotsLocal;
- return (LsForce>=0?LsForce!=0:LsCvOn.GetValueOnGameThread()!=0)&&S47Hive::On();
+ return (LsForce!=0)&&S47Hive::On();
 }
 void S47LoudSlots::SetForTest(int32 OnNow){S47LoudSlotsLocal::LsForce=OnNow<0?-1:(OnNow!=0?1:0);}
 void S47LoudSlots::Reset(){S47LoudSlotsLocal::LsLive=FNight();S47NightTally::Reset();S47NightShape::Reset();} // (NIGHT-SHAPE-20261203)
