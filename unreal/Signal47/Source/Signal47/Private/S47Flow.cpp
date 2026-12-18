@@ -996,64 +996,33 @@ void US47Flow::Boot()
 		}));
 		return;
 	}
- if (FParse::Param(FCommandLine::Get(),TEXT("S47FreeformInWorldTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformJourneyTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")) || SelfCheckOnFreeform(FCommandLine::Get()))
- {
-  FString User; FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
-  // D76-MENU: also a DEVELOPER line's relaunch (-S47Relaunched: case 0, never saved), or its Freeform test run came up as Story
-  if (User.StartsWith(TEXT("/tmp/")) || FParse::Param(FCommandLine::Get(),TEXT("S47Relaunched")))
-  {
-   // PEAK-COMES-20261204 (blind critic d254): a -S47Freeform run under a /tmp profile is a developer night (case 0, never saved), and a
-   // developer night has no rules (FS47FreeformSession::RulesLive false: no Hive plan, no loud book or budget, no first shift), so the
-   // critic's night was not the game's. -S47PlayCase=N (1 to CASES, under /tmp, not a relaunch) starts a real new Freeform game in that
-   // case of the /tmp profile, as the title's NEW GAME does (its saves there, any earlier ones archived at the first save).
-   FStart S; S.bFreeform=true; int32 PlayCase=0;
-   if (User.StartsWith(TEXT("/tmp/")) && !FParse::Param(FCommandLine::Get(),TEXT("S47Relaunched")) && FParse::Value(FCommandLine::Get(),TEXT("S47PlayCase="),PlayCase) && PlayCase>=1 && PlayCase<=S47Saves::CASES)
-   { S.CaseId=PlayCase; S.bReplaceCase=true; UE_LOG(LogS47Flow, Display, TEXT("S47: -S47PlayCase=%d: a real Freeform game in case %d of this /tmp profile (the night's rules live)"), PlayCase, PlayCase); }
-   else S.bDev=true;
-   StartGame(S); return;
-  }
-  // STORY-OUT-20261123 (slice 3): refused here, a test run goes on below into the old Story prologue; said, so that a self check asked to
-  // run on Freeform (-S47SelfTest -S47Freeform, AS47HUD::FinishSmokeTest's session line) is not read as one. GATE-FREEFORM-20261124: the
-  // gate's self check (-S47SelfTest -S47SmokeTest) is asked to run on Freeform without -S47Freeform too (SelfCheckOnFreeform); the gate
-  // gives -UserDir under /tmp, so it starts here, and a run without that gets the session line's FAIL
-  if (!bTitle) { UE_LOG(LogS47Flow, Warning, TEXT("S47: a Freeform test start needs -UserDir under /tmp or -S47Relaunched (UserDir %s); this run plays the old Story prologue"), User.IsEmpty() ? TEXT("not given") : *User); }
- }
-	if (HasTestFlag() && !bTitle)
+	// STORY-OUT (D1): every non-title test run starts a Freeform developer game when isolated under /tmp or -S47Relaunched;
+	// -S47Jump= and the Story prologue test branch are gone.
+	if (FParse::Param(FCommandLine::Get(), TEXT("S47FreeformInWorldTest"))
+		|| FParse::Param(FCommandLine::Get(), TEXT("S47FreeformJourneyTest"))
+		|| FParse::Param(FCommandLine::Get(), TEXT("S47FreeformTest"))
+		|| SelfCheckOnFreeform(FCommandLine::Get())
+		|| (HasTestFlag() && !bTitle))
 	{
-		// straight into play, as every test run starts (main.ts devStart: a run that is never saved,
-		// unless -S47Case=N gives it a case to save into)
-		int32 Case = 0;
-		FParse::Value(FCommandLine::Get(), TEXT("S47Case="), Case);
-		CaseId = FMath::Clamp(Case, 0, S47Saves::CASES);
-
-		bDevRun = CaseId == 0;
-		if (CaseId) Saves.SetActive(CaseId);
-		M->Mode = EMode::Play;
-		M->Playtime = 0;
-		bSoundUnlocked = true;
-		PlayInput();
-		// (startGame's: a new night for the night's layer, and its log listening once the night has begun)
-		// (Night::Restore puts SARO's, the times away, the town's and the phones' back too, in main.ts's order)
-		if (M->Night) M->Night->Restore(S47J::FObj());
-		FString Jump;
-		if (FParse::Value(FCommandLine::Get(), TEXT("S47Jump="), Jump)) { M->Story->bEveningTimeline=FParse::Param(FCommandLine::Get(),TEXT("S47EveningTimeline")); M->Story->bOpeningHeld=false; M->Story->Jump(Jump); }
-		// (STORY-OUT 29: the -S47Evening, -S47Evening= and -S47EveningRoute= start is gone; such a run plays the prologue like any other)
-		else M->Story->Start();
-		// then what is refiled after the story has begun, as the start from the title does
-		if (M->SaroNight) M->SaroNight->Restored();
-		if (M->Phones) M->Phones->Restored();
-		if (M->Away) M->Away->Restored();
-		if (M->TownLayer) M->TownLayer->Refile(S47J::FObj());
-		if (M->Night) M->Night->Restored();
-		if (M->Office) M->Office->Begin(nullptr, false);
-		if (M->RoomLights) M->RoomLights->Begin();
-		if (M->SkyVisitors) M->SkyVisitors->Begin(nullptr, M->Story->bEveningTimeline);
-		if(M->FieldRadio) M->FieldRadio->Begin(nullptr);
-		if (M->Life) M->Life->PassageReset(false);
-		if (M->PhotoLab) M->PhotoLab->Restore(); // the camera on its bench (Story: chapter one's early camera)
-
-		M->ResetRadio(M->Story ? M->Story->Clock() : 0);
-		return;
+		FString User; FParse::Value(FCommandLine::Get(), TEXT("UserDir="), User);
+		if (User.StartsWith(TEXT("/tmp/")) || FParse::Param(FCommandLine::Get(), TEXT("S47Relaunched")))
+		{
+			// PEAK-COMES-20261204 (blind critic d254): a -S47Freeform run under a /tmp profile is a developer night (case 0, never saved), and a
+			// developer night has no rules (FS47FreeformSession::RulesLive false: no Hive plan, no loud book or budget, no first shift), so the
+			// critic's night was not the game's. -S47PlayCase=N (1 to CASES, under /tmp, not a relaunch) starts a real new Freeform game in that
+			// case of the /tmp profile, as the title's NEW GAME does (its saves there, any earlier ones archived at the first save).
+			FStart S; S.bFreeform = true; int32 PlayCase = 0;
+			if (User.StartsWith(TEXT("/tmp/")) && !FParse::Param(FCommandLine::Get(), TEXT("S47Relaunched")) && FParse::Value(FCommandLine::Get(), TEXT("S47PlayCase="), PlayCase) && PlayCase >= 1 && PlayCase <= S47Saves::CASES)
+			{ S.CaseId = PlayCase; S.bReplaceCase = true; UE_LOG(LogS47Flow, Display, TEXT("S47: -S47PlayCase=%d: a real Freeform game in case %d of this /tmp profile (the night's rules live)"), PlayCase, PlayCase); }
+			else S.bDev = true;
+			StartGame(S); return;
+		}
+		if (!bTitle)
+		{
+			UE_LOG(LogS47Flow, Error, TEXT("S47: a test run needs -UserDir under /tmp or -S47Relaunched (UserDir %s); refused (Story prologue retired)"), User.IsEmpty() ? TEXT("not given") : *User);
+			FPlatformMisc::RequestExitWithStatus(false, 1);
+			return;
+		}
 	}
 	// the first title: nothing of the night is heard yet (the room tone starts with the night), and
 	// the station behind it is as the night begins (the Prologue's constructor resets it)

@@ -295,8 +295,6 @@ def one_run(args, out, views, build_id):
                     '-S47GraphicsWarmup=' + str(args.warmup), '-S47GraphicsHold=' + str(args.hold),
                     '-S47GraphicsViews=' + ','.join(views),
                     '-S47GraphicsTimeline=' + review_clock(args)['timeline']]
-        if review_clock(args)['timeline'] == 'evening':
-            command += ['-S47EveningTimeline']
         if static_world(args, views):
             command += ['-S47GraphicsStatic']
     else:

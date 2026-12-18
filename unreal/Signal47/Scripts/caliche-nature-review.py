@@ -206,8 +206,6 @@ def command(args, clock, view):
             '-S47GraphicsViews=highway', '-S47GraphicsWarmup=3600',
             '-S47GraphicsClock=' + CLOCKS[clock], '-S47GraphicsTimeline=' + args.timeline,
             '-S47GraphicsStatic', '-S47LifeLog']
-    if args.timeline == 'evening':
-        argv.append('-S47EveningTimeline')
     if args.performance:
         argv.append('-S47StartupTrace=' + str(leaf / 'startup.csv'))
     return {'view': view, 'clock': clock, 'wall_clock': CLOCKS[clock],
