@@ -1,0 +1,70 @@
+Historisk lesekopi 14.12.2026 fra Docs/Design/World/CalichePilot/README.md
+Henvisninger gjelder originalmappen. Se migreringsplanen for gjeldende rekkefølge.
+
+# Caliche i skumringen – mål for bilde, lyd og bevegelse
+
+**Status** Under arbeid · **Gjelder** Kvalitetsreferanse for Etappe 7 i Unreal · **Sist kontrollert** 12. desember 2026
+
+Bruk denne utendørsprøven etter at Tom har godkjent [operatørrommet i SARO](../SAROOperatorrom/Kvalitet.md) som kvalitetsreferanse. [Arbeidslista](../../../Active/TODO.md#etappe-7) styrer rekkefølgen, [spillbibelen](../../GAME_BIBLE.md) styrer historien og [status](../../../Active/STATUS.md) viser hva som er levert. Dette er et forslag til hvordan vi vurderer kvalitet i spill.
+
+## Det spilleren skal huske
+
+New Mexico, april 1986. Klokka er 19.40. På den siste rette strekningen ser du bensinstasjonen mellom to stolper. Sola ligger lavt over mesaene. Et drag med støv glir over asfalten. Når du svinger inn under taket, stryker frontlysene over en slitt pumpe og treffer butikkvinduet. Du slår av motoren. Nå hører du lysrøret, vind i ledningene og en hund bak husene.
+
+Radioen mister mottaket. Du snur deg mot veien du kom fra. Ute på sletta står et lite lys som ikke var der da du kjørte forbi.
+
+**Virker stedet før lyset dukker opp?** Den vanlige turen skal være verdt å ta. Bruk et eksisterende avvik til en separat prøve hvis det passer. Radio og lys er et eksempel på regi, ingen ny obligatorisk hendelse. Behold fri sikt, fri bevegelse og lange rolige perioder.
+
+## Én spillbar strekning
+
+Avgrens første prøve til omtrent 300 meter vei, innkjørselen, pumpene, døra og utsikten fra butikken. Bruk vanlig spillerkamera og pickup. Gå strekningen motsatt vei også. Prøv eksisterende modeller og lyder før nye innkjøp. La nye moduser, fiender og spillsystemer vente i denne prøven.
+
+| ID | Klokke og sted | Hva vi ser eller hører etter |
+| --- | --- | --- |
+| C1 | 08.00, fra butikken og ut | Vind og motordur endrer seg gjennom døra. Behold detaljer i rommet og på bakken utenfor. |
+| C2 | 13.00, til fots ved pumpa | Sterkt sollys avslører skala, svevende ting, gjentatt grus, flate dekk og harde skjøter. Se under bilen og taket. |
+| C3 | 19.40, fra førersetet | Skilt og tak leder blikket fra veien til innkjørselen. Stolper, støv og åser skiller avstandene. Se etter flimring i ledninger. |
+| C4 | 23.00, parkert under taket | Slå av motoren og snu deg. Lytt etter hvor lyden kommer fra. Finn døra og les pumpa uten å miste mørket bak bygget. |
+| C5 | 03.00, vendt mot sletta | Sammenlign samme utsnitt med og uten avvik. Én liten lyskilde skal fange blikket. Bare nært, sterkt lys skal lyse opp omgivelsene merkbart. |
+
+**Første sammenligning** er C3 og C4. Ta et sammenhengende klipp på 20–40 sekunder med original spilllyd fra innkjøring til motorstopp ved én fast tid. Hold ett opptak helt fritt for avvik. Lag egne korte klipp ved dør og på sletta. Unngå klipp i overganger, ekstra musikk og fargebehandling etter opptak.
+
+## Hva som skal tåle nærkontakt
+
+- **Sted og materialer.** La asfalten smuldre i kanten. Legg grus der biler drar det inn, olje ved pumpene, bleket maling på solsiden og støv i falsene. Samstem målestokk, farge, glans og slitasje på kjøpte og egne modeller. Velg noen få lesbare amerikanske 1986-detaljer. Sjekk at dører, kollisjon og ankre overlever lagring, gjenåpning og ny baking i Unreal.
+- **Landskap og bevegelse.** La hjulspor, grøfter og tørre elveleier forklare terrenget. Varier tuer, stein og kaktus i grupper med tomrom imellom. Hold silhuetten av fjerne åser ren. La støv, busker og kraftledninger følge samme vind. Prøv terreng, PCG, Niagara og selektiv Nanite lokalt der de gjør synlig forskjell.
+- **Lys.** Start med himmel, sol, skygge og eksponering. Prøv deretter indirekte lys, refleksjoner og skyggekvalitet hver for seg. Behold et kjølig lysrør under taket, en varm butikk og mørke utenfor. Test lykt mot blek vegg, glass og støv. Se etter lys gjennom vegger, svevende skygger og utbrente skilt. Et strømbrudd må fungere i samme utsnitt.
+- **Lyd.** Bruk motorstopp som vendepunkt. Juster nærhet, retning, demping gjennom dør og kort romklang inne. Lytt uten bilde. Kan du skille veikant, pumpetak og butikk? Sjekk at radio og viktige signaler fortsatt høres. Prøv MetaSounds på én konkret lyd hvis eksisterende miks kommer til kort.
+
+## Hva vi lærer av referansene
+
+[Afterlight – Piscine des Ormes](https://afterlight-piscine-des-ormes.openai.chatgpt.site/) tilbyr egne kontroller for blant annet eksponering, lommelykt, indirekte lys, lysstråler, refleksjoner, kamerabevegelse og lyd. Bruk samme arbeidsmåte i eksisterende utviklerverktøy. Hold kameraet stille og endre én ting. Se så om gevinsten overlever bevegelse. Meny og åpningsbilde var tilgjengelige ved gjennomgangen. WebGL startet ikke. Produksjonstid og modell er ubekreftet.
+
+I Toms X-referanser viser @xikhar hvordan veikryss, skilt og broer bygger dybde. Prøv vårt eget motiv med veikant, pumpetak og mesa. Hos @maxescu trekker ett glødende punkt blikket i et kaldt landskap. @davis7 viser en kø for mange maskiner. Ta med ideen om å holde neste jobb klar mens én kjører. Oppgitte tider er skapernes egne, og er ingen tidsfrist for en åpen spillverden.
+
+Bruk Alan Wake 2 for lys i mørke, Red Dead Redemption 2 for avstand i tørt landskap, The Last of Us for bruksspor, Pacific Drive for lyden av å være inne i bilen, Firewatch for ensomhet og Voices of the Void for det uforutsigbare. Behold Caliches arkitektur, farger og historie.
+
+## Slik bruker vi kapasiteten
+
+**Astra i Codex.** Begynn med de to opptakene og den faktiske konfigurasjonen. Prioriter ett synlig eller hørbart problem om gangen. Bruk grundig resonnering til feil som berører flere systemer, og korte avgrensede oppdrag til enkle sammenligninger. Under bygg kan samme økt lese kode, gjennomgå forrige opptak og forberede neste prøve. Hold én Unreal/GPU-jobb om gangen via prosjektets q.py. La aktive spilløkter og andre arbeidskopier være i fred.
+
+**Antigravity, Gemini og Nano Banana 3.** Muligheter Tom har oppgitt, til separat bruk når godkjent. La Gemini vurdere A og B uten å få vite hvilken som er ny. Be om tre observasjoner med sted eller tidskode. Bruk eventuelt Nano Banana til to lysforslag fra samme godkjente utsnitt. Bevar fasade, kamerahøyde, horisont, skilting og 1986. Endre bare lysretning eller temperatur. Merk bildene som konsept. Bruk Blender der en bestemt modell trenger bedre proporsjoner, UV-er eller bevegelse. Ingen automatisk deling av filer, agentstart, modellbytte eller kjøp.
+
+**Kapasitet per 12. desember 2026.** [OpenAI](https://openai.com/index/introducing-gpt-6-3-astra/) oppgir 3× bruk for GPT-6.3 Astra sammenlignet med 6.2 Astra på Plus, Pro og Business. Ingen bekreftet sluttdato i kunngjøringen. [Sjekk faktisk kvote](https://help.openai.com/en/articles/20001516-managing-usage-with-gpt-6-astra-in-work-and-codex) under Settings → Usage. Avslutt hver runde med opptaks-ID, resultat og neste konkrete grep slik at et avbrudd ikke krever omstart.
+
+### Første oppdrag til Codex etter Etappe 6
+
+> Les prosjektreglene og kontroller status, arbeidskopier, kø og at Etappe 6 er verifisert. Finn eksisterende opptaksverktøy og sjekk hvilken versjon som faktisk kjører. Ta C3 og C4 før endringer. Følg samme rute med original lyd. Se etter det første øyeblikket som røper at stedet er kunstig. Beskriv tre funn med tidskode, mulig årsak og billigste prøve. Hvis du kan lese klipp med lyd, bruk det. Ellers bruk stillbilder og merk lyd som uavklart til den er lyttet til. Test det viktigste funnet isolert i tråd med gjeldende arbeidsliste. Vis før og etter, mål kostnaden og oppgi hva som gjenstår. Bevar spillerkontroll og eksisterende funksjoner.
+
+## Sammenligning og beslutning
+
+1. Lås bygggrunnlag, utsnitt, synsfelt, rute, vær, tid, hendelser, lydnivå og grafikkprofil for hvert par. Logg hva som skiller A og B. Lagre opptak utenfor Git. Noter commit og eventuelle lokale avvik. Bruk samme skjerm og hodetelefoner ved vurdering.
+2. På Kubuntu/Vulkan med RTX 3080 10 GB er 2560 × 1440 og 80 % intern skala et foreslått startpunkt. Les faktisk skala fra loggen. Prøv 60, 80 og 100 % med øvrige innstillinger uendret hvis skarphet er problemet. Sjekk S47Graphics og S47VramGuard før du tolker forskjellen. Et profilbytte kan påvirke flere ting samtidig.
+3. Varm opp ruten og mål tre like turer uten videoopptak. Noter median og p95 for bildetid, CPU- og GPU-tid, høyeste VRAM-bruk, hakking og varsler om strømming og skygger. p95 viser hvor lang tid 95 % av bildene holder seg innenfor. 60 FPS gir ca. 16,7 ms per bilde. Rapporter tregeste parti også når snittet er godt.
+4. Forkast grep som kun fungerer fra én vinkel, skjuler nødvendige spor eller ødelegger kjøring, lydsignaler eller mørkesyn. Kontroller den valgte varianten i C1–C5 og på relevant rute i pakket spill før den brukes som referanse andre steder. Ta med prinsippene til SARO, motellet, gården og resten av Caliche. Gi hvert sted egne lyskilder og lyder.
+
+**Kort resultatlinje per forsøk**
+
+| Par og bygg | Eneste endring | Tidskode og observasjon | Median / p95 i ms | VRAM og varsler | Behold, juster eller forkast |
+| --- | --- | --- | --- | --- | --- |
+| C3 A/B | … | … | … | … | … |
