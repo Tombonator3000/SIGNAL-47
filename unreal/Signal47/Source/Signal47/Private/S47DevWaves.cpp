@@ -23,6 +23,7 @@
 #include "S47PaleOne.h"
 #include "S47SmallOne.h"
 #include "S47AlienSense.h"
+#include "S47CasesWard.h"
 #include "S47Dossier.h"
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
@@ -2254,9 +2255,8 @@ void FS47DevWaves::StepPathTest(double Dt)
    // ends that are left out are counted by why, and each route asked says how it ended (bounded: at most 16 lines)
    int32 NoFloor=0,NotStandable=0,Lines=0,StandLines=0;
    TMap<FString,int32> Ends,StandWhy;
-   if(IConsoleVariable* Shared=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.SharedPathing")))
    {
-    const int32 Was=Shared->GetInt();
+    S47LoopTest::FSharedPathingHold SharedHold(true);
     FS47RoswellWorld Roswell;Roswell.Init(M);
     const S47AlienPath::FInput& In0=P.Grid->Input();
     for(const S47AlienPath::FBoxId& R:In0.Rooms)
@@ -2287,20 +2287,18 @@ void FS47DevWaves::StepPathTest(double Dt)
        continue;
       }
       ++Asked;
-      Shared->Set(1,ECVF_SetByCode);
-      const bool bWith=Roswell.Path(From,To).Num()>0;WithShared+=bWith;
+      { S47LoopTest::FSharedPathingHold OnHold(true); const bool bWith=Roswell.Path(From,To).Num()>0;WithShared+=bWith;
       // (PATH-TEST2-20261125: and how the shared way itself fared: offered or not, where a leg was refused, its queries)
       const FString WithHow=FString::Printf(TEXT("%s/%s, %d queries; the shared way: %s"),Roswell.LastPathMethod(),Roswell.LastPathOutcome(),Roswell.LastPathQueries(),*Roswell.LastPathShared());
       ++Ends.FindOrAdd(FString(TEXT("shared offered: "))+Roswell.LastPathOutcome());
-      Shared->Set(0,ECVF_SetByCode);
-      const bool bOld=Roswell.Path(From,To).Num()>0;Without+=bOld;
+      bool bOld=false;
+      { S47LoopTest::FSharedPathingHold OffHold(false); bOld=Roswell.Path(From,To).Num()>0;Without+=bOld; }
       ++Ends.FindOrAdd(FString(TEXT("old planner: "))+Roswell.LastPathOutcome());
       if(Lines++<16)UE_LOG(LogS47DevWaves,Display,TEXT("S47: inv path test: Roswell route from the way in at %.1f %.1f (floor %.2f) to the %s (%.1f %.1f, floor %.2f), %.1f m apart: shared offered %s (%s); old planner %s (%s/%s, %d queries)"),
        From.X,From.Z,From.Y,*R.Id,To.X,To.Z,To.Y,FVector2D::Distance(Way,To2),bWith?TEXT("found"):TEXT("none"),*WithHow,bOld?TEXT("found"):TEXT("none"),
-       Roswell.LastPathMethod(),Roswell.LastPathOutcome(),Roswell.LastPathQueries());
+       Roswell.LastPathMethod(),Roswell.LastPathOutcome(),Roswell.LastPathQueries()); }
      }
     }
-    Shared->Set(Was,ECVF_SetByCode);
    }
    FString EndsSaid;
    for(const TPair<FString,int32>& E:Ends)EndsSaid+=FString::Printf(TEXT("%s%s %d"),EndsSaid.IsEmpty()?TEXT(""):TEXT("; "),*E.Key,E.Value);

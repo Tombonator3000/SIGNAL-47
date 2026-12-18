@@ -42,7 +42,6 @@
 #include "S47WeekCase.h"
 #include "S47WindowWarn.h"
 #include "S47World.h"
-#include "HAL/IConsoleManager.h"
 #include "CollisionQueryParams.h"
 #include "Engine/World.h"
 
@@ -1288,11 +1287,10 @@ bool S47UfoClose::SelfTest(TArray<FString>& Lines)
 		for (double T = SaroBefore + SaroFlood + .01; T < SaroBefore + SaroFlood + SaroDark + 5; T += .25) bRestore &= SaroK(T) == 0;
 		Check(bRestore && SaroPhase(1e6) == ESaro::Done, TEXT("the window flood: dark and then over, never back up by itself"));
 	}
-	// the Tall One at the screen (s47.alien.RoleArc): never before night 5 with the switch on
+	// the Tall One at the screen: never before night 5
 	{
-		const IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.RoleArc"));
-		bool bTall = Cv != nullptr;
-		if (Cv && Cv->GetInt() > 0) for (int32 Seed = 0; Seed < 300; ++Seed) for (int32 N = 1; N < 5; ++N) bTall &= !FS47IndoorDread::ScreenTallTonight(Seed, N);
+		bool bTall = true;
+		for (int32 Seed = 0; Seed < 300; ++Seed) for (int32 N = 1; N < 5; ++N) bTall &= !FS47IndoorDread::ScreenTallTonight(Seed, N);
 		int32 Later = 0;
 		for (int32 Seed = 0; Seed < 300; ++Seed) Later += FS47IndoorDread::ScreenTallTonight(Seed, 6);
 		Check(bTall && Later > 0, TEXT("the Tall One at the screen: from night 5 (Tom's gate), still on its nights after"));

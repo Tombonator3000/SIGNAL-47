@@ -33,18 +33,6 @@
 #include "S47IndoorDread.h"
 #include "S47TownPeek.h"
 #include "Components/PoseableMeshComponent.h"
-#include "HAL/IConsoleManager.h"
-
-namespace S47RoswellGroupLocal
-{
- // PLAY-31-19 (Tom, playtest 31 October, picture 17: the figure stood stuck in the closed entrance door).
- TAutoConsoleVariable<int32> CvRoswellDoorPass2(TEXT("s47.alien.DoorPass2"), 1,
-  TEXT("PLAY-31-19: (default 1, Tom 26 Nov) 1 a small one hears of a door of its place opening or shutting (its group compares the doors each frame): a route whose rest crosses a door just shut is dropped and asked again at once, not walked up to the shut leaf; one with no route that waits to ask again asks at once when a door opens. 0 as today: it learns of a shut door only when its next step is refused at it, and of an opened one when it next asks for a route."));
- TAutoConsoleVariable<int32> CvRoswellDoorPass3(TEXT("s47.alien.DoorPass3"), 1,
-  TEXT("PLAY-31-19 (the door test, 0.9.221: a body stood at the open south door with no route, «native query budget by graph, shared: no grid here»): 1 while a small one is out, its group asks for the place's shared grid every frame (FS47AlienPathWorld::Use: a 3 ms slice a frame until read, then a look every 15 frames for a door opened or shut), so its routes go round by the doors; the doors' undrawn use boxes are no wall to it (the visitor entrance's, exitDoor node 601, stood in its doorway 1 m up: no small one could go through it, Tom's picture 17); and a capsule that begins a few millimetres inside a wall it stands against may still move away from it (FS47RoswellWorld::BodyClear). Before, only INVASION and the watchers asked each frame; the small ones alone asked only when a route was wanted (every 2 s at most), the grid was never read, and a route through a doorway ran the native graph out of its query budget. 0 as before."));
- TAutoConsoleVariable<int32> CvRoswellDoorUnstick(TEXT("s47.alien.DoorUnstick"), 1,
-  TEXT("PLAY-31-19: 1 a small one that a door shut on, or an opened leaf swung over, jerks out of the doorway at once the nearer way (back the way it came, through when it is most of the way through), never through a shut leaf and never in one jump, and cowers a moment by the door; pressed against a doorway it cannot pass (a step refused there three times) it turns back a few metres. 0 as before: no step and no route from where it stands, so it stood in the door for good (FS47RoswellBrain::bFreeDoorways)."));
-}
 
 struct FS47RoswellGroup::FImpl
 {
@@ -88,9 +76,8 @@ struct FS47RoswellGroup::FImpl
  {
   World.IgnoredComponents.Reset();
   for (const auto& A:Actors) if (A->Body && A->Body->Mesh.IsValid()) World.IgnoredComponents.Add(A->Body->Mesh.Get());
-  // PLAY-31-19 (s47.alien.DoorPass3): the doors' undrawn use boxes are no wall (the visitor entrance's stood in its own doorway)
-  const bool bPass3=S47RoswellGroupLocal::CvRoswellDoorPass3.GetValueOnGameThread()!=0;
-  if (M && M->Web && bPass3)
+  // PLAY-31-19: the doors' undrawn use boxes are no wall (the visitor entrance's stood in its own doorway)
+  if (M && M->Web)
   {
    const bool bWebLoaded=M->Web->IsLoaded();
    if (!bWebLoaded) { DoorBoxArea.Reset(); DoorBoxes.Reset(); DoorBoxWeb.Reset(); }
@@ -341,12 +328,12 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   }
  }
  P->IgnoreBodies(); P->PlansThisFrame=0;
- // PLAY-31-19 (s47.alien.DoorPass3): the place's shared grid kept read while a body is out (see the switch)
- if (Active>0 && !bHeld && S47RoswellGroupLocal::CvRoswellDoorPass3.GetValueOnGameThread()!=0 && S47AlienPath::SharedOn()) FS47AlienPathWorld::Use(M);
- // PLAY-31-19 (s47.alien.DoorPass2): which doors opened or shut since the last frame, each by its doorway (its walk zones, and East Wing lock colliders in saro)
- const bool bDoorPass2=S47RoswellGroupLocal::CvRoswellDoorPass2.GetValueOnGameThread()!=0;
+ // PLAY-31-19: the place's shared grid kept read while a body is out
+ if (Active>0 && !bHeld && S47AlienPath::SharedOn()) FS47AlienPathWorld::Use(M);
+ // PLAY-31-19: which doors opened or shut since the last frame, each by its doorway (its walk zones, and East Wing lock colliders in saro)
+ const bool bDoorPass2=true;
  TArray<TPair<FBox2D,bool>> DoorChanges;
- if (bDoorPass2 && M->Web->IsLoaded())
+ if (M->Web->IsLoaded())
  {
   // (only the doors of this scene: a door of another area has its zones in that area's coordinates, review 1)
   TMap<FString,bool> DoorsNow=M->Web->DoorStates();
@@ -377,7 +364,6 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   FS47RoswellGroup::DiffDoorStates(DoorsNow,BoxesNow,P->LastDoors,P->LastDoorsArea==P->Scene,DoorChanges);
   P->LastDoors=MoveTemp(DoorsNow); P->LastDoorsArea=P->Scene;
  }
- else if (!bDoorPass2 && !P->LastDoorsArea.IsEmpty()) { P->LastDoors.Reset(); P->LastDoorsArea.Reset(); }
  // ALIEN-SENSE-20261123 (S47AlienSense.h): while its bodies step, what each small one senses is kept in the figures' one table
  const S47AlienSense::FLiveScope SenseScope;
  const int32 First=P->Actors.IsEmpty()?0:P->DecisionTurn++%P->Actors.Num();
@@ -412,7 +398,7 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   W.CanMove=[this](const FVector& From,const FVector& To){return P->World.MoveAllowed(From,To);};
   W.Sight=[this](const FVector& From,const FVector& To){return P->World.ClearSight(From,To);};
   W.Occupancy=[this,&A](const FVector& At){return P->Occupied(At,&A);};
-  A.Brain.bFreeDoorways=S47RoswellGroupLocal::CvRoswellDoorUnstick.GetValueOnGameThread()!=0;
+  A.Brain.bFreeDoorways=true;
   A.Brain.bDoorPass2=bDoorPass2;
   for (const TPair<FBox2D,bool>& Change:DoorChanges) A.Brain.DoorChanged(Change.Key,Change.Value);
   if (A.Brain.DoorReplans!=A.LoggedDoorReplans)

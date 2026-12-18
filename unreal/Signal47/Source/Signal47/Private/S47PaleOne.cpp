@@ -1,18 +1,10 @@
 #include "S47PaleOne.h"
 #include "S47AlienAgenda.h"
-#include "HAL/IConsoleManager.h"
 
 // ALIEN-OWNER-20261123: see the header. Held by S47AlienAIRisk's self-test (lines "alien-ai-risk: P...").
-namespace S47PaleOneLocal
-{
-	TAutoConsoleVariable<int32> CvOwner(TEXT("s47.alien.PaleOwner"), 1, TEXT("ALIEN-OWNER-20261123 (TODO ALIEN-AI: one decision owner per figure; the Tall One was first, s47.alien.TallOwner): 1 the Pale One's one decision owner (FS47PaleOne) decides for it wherever it acts on its own: at a site or field visit (the low one, kind 1) its light over a roof, its reach to take and its rush come from what it knows (seen, or a lamp held on it; a sound heard only sends it), unaware it walks to where the player stood when the visit began, a camera flash holds it a moment and lets it go again, and it listens where it lost the player (s47.alien.PaleListen); as Freeform's watcher and in INVASION it goes through the same owner to the shared brain (INVASION keeps its named exception, the true reading). 0 the old path: the site's own reads by the player's true distance, the body walking to where the player stands as it comes out, the flash's hold the site's, FS47DevWaves calling the shared brain itself. Chosen as each visit begins."));
-	TAutoConsoleVariable<int32> CvListen(TEXT("s47.alien.PaleListen"), 1, TEXT("ALIEN-OWNER-20261123: with s47.alien.PaleOwner 1, the Pale One at a visit, come to the place it last knew of the player (or was drawn to) and finding nobody, stops dead for 3.2 s, holds its breath (its rasp goes quiet) and turns its head one way and the other before it searches, twice a visit at most; seen, heard or held by a lamp or a sound, it stops listening at once. Gives the player a moment to keep still or slip away. 0 it searches at once, as before."));
-	TAutoConsoleVariable<int32> CvSay(TEXT("s47.alien.PaleOwnerSay"), 1, TEXT("ALIEN-OWNER-20261123: 1 the player's thought, once a visit, when the Pale One is seen to stop and listen where they were (in place of the chase's \"It is looking where I was.\"); 0 the chase's own line, as before."));
-}
-
-bool FS47PaleOne::On() { return S47PaleOneLocal::CvOwner.GetValueOnGameThread() != 0; }
-bool FS47PaleOne::ListenOn() { return S47PaleOneLocal::CvListen.GetValueOnGameThread() != 0; }
-bool FS47PaleOne::SayOn() { return S47PaleOneLocal::CvSay.GetValueOnGameThread() != 0; }
+bool FS47PaleOne::On() { return true; }
+bool FS47PaleOne::ListenOn() { return true; }
+bool FS47PaleOne::SayOn() { return true; }
 
 const S47AlienProfile::FVisit& FS47PaleOne::Numbers()
 {

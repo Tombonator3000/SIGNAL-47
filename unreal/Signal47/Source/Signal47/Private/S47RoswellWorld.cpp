@@ -5,7 +5,6 @@
 #include "S47RoswellBrain.h"
 #include "S47Freeform.h"
 
-#include "HAL/IConsoleManager.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -24,84 +23,20 @@
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
-#include "HAL/IConsoleManager.h"
 
 namespace S47RoswellWorldDoor
 {
- // s47.alien.DoorPass3 (FS47RoswellGroup's switch, S47RoswellGroup.cpp)
- bool Pass3()
- {
-  static IConsoleVariable* Var=nullptr; // (looked up until found: never a null kept from before the switch is registered)
-  if(!Var)Var=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.DoorPass3"));
-  return Var&&Var->GetInt()!=0;
- }
+ bool Pass3() { return true; }
 }
 
 namespace
 {
- // STALL-ROUTES-20261125: -S47InvasionPathTest asked 9 Roswell routes at SARO and found 0, with the shared way offered or without.
- TAutoConsoleVariable<int32> CVarLiftGround(TEXT("s47.alien.RoswellLiftGround"),1,
-  TEXT("STALL-ROUTES-20261125: a Roswell route's point is planted on the floor near the start's height and, when there is none there, near the ")
-  TEXT("previous point's and on the ground the place says is there (1); or only near the start's height, so a way that climbs or falls more ")
-  TEXT("than 0.8 m over its length (SARO's yard to its floor) was never a route (0, as before)."));
- TAutoConsoleVariable<int32> CVarFirmWay(TEXT("s47.alien.RoswellFirmWay"),1,
-  TEXT("STALL-ROUTES-20261125: the shared way offered to a Roswell body keeps to ground the walk may stand on (1); or the INVASION way, ")
-  TEXT("which crosses ground the walk refuses (a bank, a fence line) at a cost, and which the body's own physical test then always refused (0, as before)."));
- TAutoConsoleVariable<int32> CVarSharedSampled(TEXT("s47.alien.RoswellSharedSampled"),1,
-  TEXT("PATH-TEST2-20261125: the shared way offered to a Roswell body is proved by its physical test at points SharedSampleM apart (a step ")
-  TEXT("that climbs more than a stair's worth between two is looked at every 0.2 m), the points so proved are the route, and the straight ")
-  TEXT("attempt is not made when the grid says the straight line is no firm walk (1); or every 0.2 m of every leg, the route then planted ")
-  TEXT("again every 0.2 m and the straight attempt always made first, so a way of 19-31 m spent the 1500 native queries and none was a route (0, as before)."));
  constexpr double SharedSampleM = .5;
- TAutoConsoleVariable<int32> CVarSweepFix(TEXT("s47.alien.RoswellSweepFix"),1,
-  TEXT("ROSWELL-SWEEP-20261125: where the body's capsule finds something solid on a point of the shared way that the grid cannot see (the grid ")
-  TEXT("is read off the walk's collider rects, the capsule meets every shown mesh: a stair's handrail post, a wall's plinth, a fence post, a ")
-  TEXT("decal plate standing out past its rect), a side step of 0.15, 0.3 or 0.45 m across the leg is tried, away from what was hit first, each ")
-  TEXT("proved by the same physical test and the grid's firm line from the point before, and carried on along the leg (1); or the whole shared ")
-  TEXT("way is dropped at the first such point (0, as before: 9 of 9 Roswell routes at SARO refused)."));
  constexpr int32 SweepFixMaxSteps = 24;
- TAutoConsoleVariable<int32> CVarRampApron(TEXT("s47.alien.RampApron"),1,
-  TEXT("SARO-RAMP-20261126 (the door test at the visitor entrance, 0.9.222: from the yard no body ever reached the ramp; leg 3 of the shared ")
-  TEXT("way, (-10.83, 6.48) to (-10.67, 6.12), cut the west end of the ramp's north rail, collider rect x -10.55..-6.6, z 6.4..6.7, within a ")
-  TEXT("body's radius at its 0.2 m mid step; then, with that seen to, the body stood for good on the rail's padded edge at -10.71 6.92, every small ")
-  TEXT("step refused): the whole line from a point of the shared way to the next is kept a body's radius and 3 cm off every collider rect (a ")
-  TEXT("planning margin only: the body's own rule is unchanged), and its 0.2 m steps on ground the walk allows, so the way comes round the rail's ")
-  TEXT("end onto the ramp's apron and middle, or is not offered (1); or the sample points only, half a metre apart, so a way the body then ")
-  TEXT("refused was offered and taken for proved (0, as before)."));
- TAutoConsoleVariable<int32> CVarDoorFloor(TEXT("s47.alien.DoorFloor"),1,
-  TEXT("DOOR-FLOOR-20261127 (the door test, 0.9.225: the shared way proved through SARO's exit and south doors, then the body's own walk ")
-  TEXT("refused a leg of it, \"the sole unsupported (no floor 0.16 m off)\" at -6.26 6.02, \"no floor at a step\" at -2.40 5.57): by a doorway ")
-  TEXT("the shared way's proof also walks each leg in the body's own 0.2 m steps, the floor and the sole's four supports at each (as ")
-  TEXT("MoveAllowed does, the capsule's sweep aside), and the route's straight runs are joined into one leg only where that leg's own ")
-  TEXT("steps are so supported; and by a doorway a floor ray that falls on a seam of the floor's triangles (a steep sliver or nothing, the rays 1 cm ")
-  TEXT("to either side on the same floor) finds the floor, and in a doorway's walk zone a gap of the threshold's floor no wider than 0.4 m ")
-  TEXT("along the way through, the floor on both sides at one height, is floor (the exit's threshold has none by its jamb, a body's sole ")
-  TEXT("edge over it) (1); or the half-metre points only and every straight run joined, so a way the body then refused was ")
-  TEXT("offered (0, as before)."));
- TAutoConsoleVariable<int32> CVarRampFoot(TEXT("s47.alien.RampFoot"),1,
-  TEXT("PLAY-31-19 (the visitor entrance's ramp foot: the route clipped the ramp's edge): a straight route on the yard's level (either ")
-  TEXT("end under the floor's -0.3 m: the ramp's foot, its rails) is taken only when the whole line keeps a body's radius off every ")
-  TEXT("collider rect, as the body's own small steps and the graph's edges do (1); or when its points 0.2 m apart do (0, as before: the ")
-  TEXT("line between two of them could cut a rail end's corner, where the body's steps were then refused and it stood)."));
- TAutoConsoleVariable<int32> CVarDoorThresholds(TEXT("s47.alien.DoorThresholds"),1,
-  TEXT("PLAY-1127-D (the log: SARO's restroom never on a Roswell body's way): the doorways' walk zones the doorway rules read (the floor on a ")
-  TEXT("seam, a threshold gap no wider than 0.4 m, the body's own 0.2 m steps by a doorway) are the web's doors' and also the thresholds a ")
-  TEXT("building's own code makes (saroToilet:threshold, office:thresholdZone), whose wall is as thick as the exit's (1); or the web's ")
-  TEXT("doors' only, so the restroom's and the office's thresholds had none of those rules (0, as before)."));
  constexpr double DoorGapM = .40; // (the widest threshold gap Support bridges, along a doorway's way through: the floor found at
                                  // most this far apart in all, both sides together, at 5 cm steps)
  constexpr int32 DoorJoinTries = 3; // (StepsWhy calls a straight run's join may spend before it keeps the next point as it stands)
  constexpr double DoorFloorPadM = .6; // (how near a doorway's walk zone a leg must come to be walked in the body's steps)
- TAutoConsoleVariable<int32> CVarGrassThrough(TEXT("s47.alien.RoswellGrassThrough"),1,
-  TEXT("ROSWELL-HITS-20261125: at SARO a Roswell body's capsule goes through the weeds at a wall's foot (the grass cards and pebbles of the ")
-  TEXT("merged site dressing, 'dress/site/props', in the 26 tufts measured from its export) as the player does: a hit on that mesh in a tuft, ")
-  TEXT("under 0.9 m over the foot, is swept again without it (1); or the tufts are as solid as a wall to it (0, as before: path4, \"hit N660 ")
-  TEXT("'dress/site/props' at 21.39 0.02 -6.31\", the tuft at the east wing's north-west corner)."));
- TAutoConsoleVariable<int32> CVarLiftNearFirst(TEXT("s47.alien.RoswellLiftNearFirst"),1,
-  TEXT("ROSWELL-HITS-20261125: a point of a Roswell route is planted on the floor near the point before it first, then near the start's ")
-  TEXT("height (1); or near the start's height first (0, as before: on a stair or a ramp the start's height is under the tread, the ray from ")
-  TEXT("0.28 m over it begins inside the step and finds the yard under it, and the way was refused as 'a step too high' half-way up: path4 ")
-  TEXT("at 7.6 -11.5 and 7.4 -11.4 on the array steps, -9.1 5.6 on the visitor ramp)."));
  // ROSWELL-HITS-20261125: the weed tufts of 'dress/site/props' (geo 454) at SARO, three.js x0 x1 z0 z1: its grass cards (6 vertices)
  // and pebbles (60, under 0.3 m) within 0.3 m of a walk zone that stand into a body's capsule, merged where 0.1 m apart (measured from
  // the export's geo_003.glb, 22 Oct 2026)
@@ -315,7 +250,7 @@ TOptional<double> FS47RoswellWorld::Support(const FVector& P) const
  // a seam of the floor's triangles (a sliver, an edge between two of them) reads a steep face or nothing. A point is on the floor when
  // the rays 1 cm to either side of it, on one axis, both meet a floor face (0.68) within 1 cm of the same height: a seam, not an edge
  // (a lip, a step, a hole has floor on one side at most). By a doorway only: within DoorFloorPadM of its walk zone (review: bounded)
- else if (CVarDoorFloor.GetValueOnGameThread() != 0 && DoorZoneAt(P, DoorFloorPadM))
+ else if (DoorZoneAt(P, DoorFloorPadM))
  {
   auto Ray = [&](const FVector& At) -> TOptional<double>
   {
@@ -439,7 +374,7 @@ TOptional<double> FS47RoswellWorld::FloorOrGround(const FVector& NearFoot) const
 {
  // STALL-ROUTES-20261125: the floor near this height, else (s47.alien.RoswellLiftGround) near the ground the place says is here
  const auto Y = Floor(NearFoot);
- if (Y.IsSet() || CVarLiftGround.GetValueOnGameThread() == 0 || !Finite(NearFoot) || RoofLayer(NearFoot)) return Y;
+ if (Y.IsSet() || !Finite(NearFoot) || RoofLayer(NearFoot)) return Y;
  const double G = ExpectedGround(NearFoot.X, NearFoot.Z, NearFoot.Y);
  if (!FMath::IsFinite(G) || FMath::Abs(G - NearFoot.Y) < .01) return Y;
  FVector P = NearFoot; P.Y = G;
@@ -502,7 +437,7 @@ bool FS47RoswellWorld::BodyClear(const FVector& From, const FVector& To) const
   bool Clear = !M->Web->GetWorld()->SweepSingleByChannel(H, S47Three::ToUE(A), S47Three::ToUE(B),
    FQuat::Identity, ECC_Visibility, Capsule, Q);
   // ROSWELL-HITS-20261125 (s47.alien.RoswellGrassThrough): a weed tuft of the site dressing is no wall; swept again without that mesh
-  if (!Clear && bGroundQuery && CVarGrassThrough.GetValueOnGameThread() != 0 && M->Web->Area() == TEXT("saro"))
+  if (!Clear && bGroundQuery && M->Web->Area() == TEXT("saro"))
   {
    UPrimitiveComponent* C = H.GetComponent();
    const auto* N = C ? M->Web->Node(M->Web->NodeOf(C)) : nullptr;
@@ -647,7 +582,6 @@ void FS47RoswellWorld::ReadDoorRects() const
  // PLAY-1127-D (s47.alien.DoorThresholds): and the thresholds a building's code made (on or off, as the web's doors' zones)
  // (integration review 1 Dec, perf: which zones they are is read again only when the list changes (its storage, its length, its area);
  // the ones kept are checked to still be thresholds, and their rects are read as they stand every time)
- if (CVarDoorThresholds.GetValueOnGameThread() == 0) return;
  const TArray<FS47Rect>& Zones = M->Web->Zones();
  const uint32 IdsKey = ZoneIdsKey(Zones);
  bool bFresh = ThresholdKeyData == Zones.GetData() && ThresholdKeyNum == Zones.Num() && ThresholdKeyIds == IdsKey && ThresholdKeyArea == DoorRectArea;
@@ -908,13 +842,13 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  // STALL-ROUTES-20261125 (s47.alien.RoswellLiftGround): a point is planted near the start's height, as before; when nothing is there,
  // near NearY (the previous point's, where the route has one) and then on the ground the place says is there. Before, a route whose
  // ground rose or fell more than 0.8 m from its start (Floor's own fallback) lost its support part way and was no route at all.
- const bool bLiftGround = !bRoof && CVarLiftGround.GetValueOnGameThread() != 0;
+ const bool bLiftGround = !bRoof;
  auto LiftNear = [this, &From, bLiftGround](const FVector2D& P, double NearY) -> TOptional<FVector>
  {
   FVector V(P.X, From.Y, P.Y);
   // ROSWELL-HITS-20261125 (s47.alien.RoswellLiftNearFirst): near the point before first (a stair's tread, a ramp's), then near the start's
   const bool bNear = bLiftGround && FMath::IsFinite(NearY) && FMath::Abs(NearY - From.Y) > .01;
-  const bool bNearFirst = bNear && CVarLiftNearFirst.GetValueOnGameThread() != 0;
+  const bool bNearFirst = bNear;
   TOptional<double> Y;
   if (bNearFirst) { FVector N = V; N.Y = NearY; if (!RoofLayer(N)) Y = Floor(N); }
   if (!Y.IsSet()) Y = Floor(V);
@@ -930,16 +864,16 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  TArray<FVector2D> Route;
  // PATH-TEST2-20261125 (s47.alien.RoswellSharedSampled): the grid asked first; where its straight line is no firm walk the straight
  // physical attempt (every 0.2 m until it is refused, up to ~30 queries a metre) is not made
- const bool bSampled = !bRoof && S47AlienPath::SharedOn() && CVarSharedSampled.GetValueOnGameThread() != 0;
+ const bool bSampled = !bRoof && S47AlienPath::SharedOn();
  const S47AlienPath::FGrid* SampledGrid = bSampled ? FS47AlienPathWorld::Use(M) : nullptr;
  const bool bSkipDirect = SampledGrid && SampledGrid->In(Flat(From)) && SampledGrid->In(Flat(To)) && !SampledGrid->Line(Flat(From), Flat(To), nullptr, true);
  TArray<FVector> SharedFeet; // (the shared way's proved points, when sampled: the route itself)
  // The common open-ground/roof case needs no graph or candidate collision pass.
  Method = TEXT("direct");
  // DOOR-FLOOR-20261127 (s47.alien.DoorFloor): by a doorway, the body's own first small steps too (StartWhy)
- const bool bDoorStart = CVarDoorFloor.GetValueOnGameThread() != 0;
- // PLAY-31-19 (s47.alien.RampFoot): on the yard's level the whole line too, a body's radius off every collider rect (no native query)
- const bool bFootLine = !bRoof && CVarRampFoot.GetValueOnGameThread() != 0 && (From.Y < -.3 || To.Y < -.3);
+ const bool bDoorStart = true;
+ // PLAY-31-19: on the yard's level the whole line too, a body's radius off every collider rect (no native query)
+ const bool bFootLine = !bRoof && (From.Y < -.3 || To.Y < -.3);
  const bool bFootClear = !bFootLine || FS47ThreatNavigation::SegmentClear(Flat(From), Flat(To), Blocks(false), Radius);
  if (!bSkipDirect && bFootClear && MoveAllowed(From, To) && !(bDoorStart && ByDoor(From, To) && StartWhy(From, To))) Route.Add(Flat(To));
  else
@@ -958,7 +892,7 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
   {
    TArray<FVector2D> Way;
    // STALL-ROUTES-20261125 (s47.alien.RoswellFirmWay): only over ground the walk may stand on (GroundAllowed refuses the rest)
-   const bool bFirm = CVarFirmWay.GetValueOnGameThread() != 0;
+   const bool bFirm = true;
    LastShared = !Grid->In(Flat(From)) || !Grid->In(Flat(To)) ? TEXT("an end outside the grid") : TEXT("no firm way on the grid");
    if (Grid->In(Flat(From)) && Grid->In(Flat(To)) && Grid->Path(Flat(From), Flat(To), Way, nullptr, bFirm) && Way.Num() > 0 && FVector2D::Distance(Way.Last(), Flat(To)) < .05)
    {
@@ -970,8 +904,8 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
      // the whole way between two, so nothing solid is passed over; a climb of more than MaxStep between two is looked at every 0.2 m),
      // each point planted where the route will stand; so ~14 queries a metre, not ~30, and the points are the route
      const TArray<FS47Rect> Obstacles = Blocks(false);
-     const bool bApron = CVarRampApron.GetValueOnGameThread() != 0;
-     const bool bDoorFloor = CVarDoorFloor.GetValueOnGameThread() != 0;
+     const bool bApron = true;
+     const bool bDoorFloor = true;
      FVector Prev = From;
      // the physical test of one point from Prev: null when it may stand there and step there, else why not
      const auto Check = [&](const FVector2D& Q, FVector& Out) -> const TCHAR*
@@ -1020,7 +954,7 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
      // mesh, and some stand out past their rects (a handrail post at SARO's steps, the wing's plinth, a fence post). Where a point is
      // refused, a side step across the leg (away from what was hit first) is tried, proved the same way and by the grid's firm line
      // from the point before, and kept (Bias) for the leg's next points; the way's last point (To) is never moved.
-     const bool bSweepFix = CVarSweepFix.GetValueOnGameThread() != 0;
+     const bool bSweepFix = true;
      FVector2D Perp(0, 1);
      double Bias = 0;
      const auto Sample = [&](const FVector2D& Q, bool bEnd) -> bool
@@ -1178,7 +1112,7 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  // Keep measured ramps/height transitions but collapse truly linear runs. The brain
  // accepts <=96 points; a 35m flat path must not fail merely because it was sampled.
  TArray<FVector> Compact;
- const bool bDoorFloorJoin = CVarDoorFloor.GetValueOnGameThread() != 0;
+ const bool bDoorFloorJoin = true;
  FVector Anchor = From;
  int32 Begin = 0;
  while (Begin < Result.Num())

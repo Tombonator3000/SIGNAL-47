@@ -21,13 +21,6 @@
 #include "S47Web.h"
 #include "SS47ScreenView.h"
 
-#include "HAL/IConsoleManager.h"
-
-namespace S47ScreenTallLocal
-{
- TAutoConsoleVariable<int32> CvRoleArc(TEXT("s47.alien.RoleArc"),1,TEXT("UFO-CLOSE-20261203 (the audit's role arc, the screen part only): the Tall One at a SARO screen from night 5 (Tom's near-contact gate), not night 2. 0: from night 2 as before."));
-}
-
 namespace
 {
  // The tall one's height to its face and to its chest (FS47FarmScares looks at 2.2 m for its head).
@@ -41,7 +34,7 @@ bool FS47IndoorDread::ScreenTallTonight(int32 Seed,int32 Night)
  // WEEK-CURVE-20261122 (s47.loop.WeekCurveScreen, 0 by default: Tom's question 3): more often each week, one in eight to 0.3
  // UFO-CLOSE-20261203 (s47.alien.RoleArc, the audit's rule break): the Tall One standing in the room is near contact in all but name: Tom's
  // gate (near contact rare before 22:00 and before night 5) holds it to night 5 on. 0: from night 2 as before.
- return Night>=(S47ScreenTallLocal::CvRoleArc.GetValueOnGameThread()>0?5:2)&&FS47NightRhythm::Roll(Seed,Night,0x5354414cu)<S47WeekCurve::ScreenShare(Night,ScreenTallShare);
+ return Night>=5&&FS47NightRhythm::Roll(Seed,Night,0x5354414cu)<S47WeekCurve::ScreenShare(Night,ScreenTallShare);
 }
 
 bool FS47IndoorDread::ScreenTallMay(const FScreenTallIn& In)

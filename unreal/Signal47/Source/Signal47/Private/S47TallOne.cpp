@@ -1,16 +1,9 @@
 #include "S47TallOne.h"
 #include "S47AlienAgenda.h"
-#include "HAL/IConsoleManager.h"
 
 // ALIEN-OWNER-20261123: see the header. Held by S47AlienAIRisk's self-test (lines "alien-ai-risk: O...").
-namespace S47TallOneLocal
-{
-	TAutoConsoleVariable<int32> CvOwner(TEXT("s47.alien.TallOwner"), 1, TEXT("ALIEN-OWNER-20261123 (TODO ALIEN-AI: one decision owner per figure, starting with the Tall One): 1 the Tall One's one decision owner (FS47TallOne) decides for it wherever it acts on its own: at a site or field visit its waits, its seat, its freeze, its finger, its light and its reach come from what it knows (seen, or a lamp held on it; a sound heard only gets a sitter up), so a sitter that has not noticed the player stays down however near they are, and unaware it walks to where the player stood when the visit began; as Freeform's watcher and in INVASION it goes through the same owner to the shared brain (INVASION keeps its named exception, the true reading). 0 the old path: the site's own reads by the player's true distance, the body walking to where the player stands as it comes out, FS47DevWaves calling the shared brain itself. Chosen as each visit begins."));
-	TAutoConsoleVariable<int32> CvSay(TEXT("s47.alien.TallOwnerSay"), 1, TEXT("ALIEN-OWNER-20261123: 1 the player's thought, once a visit, when a sitting Tall One that has not noticed them is nearer than it would let them come (it stays down), and, when one gets up because it has noticed them (seen, the lamp, or a sound it heard), its weight shifting (the water tank's low synthesised sound) and the player's thought (a planned sitter's rise is the mission's own); 0 silent."));
-}
-
-bool FS47TallOne::On() { return S47TallOneLocal::CvOwner.GetValueOnGameThread() != 0; }
-bool FS47TallOne::SayOn() { return S47TallOneLocal::CvSay.GetValueOnGameThread() != 0; }
+bool FS47TallOne::On() { return true; }
+bool FS47TallOne::SayOn() { return true; }
 
 const S47AlienProfile::FVisit& FS47TallOne::Numbers()
 {

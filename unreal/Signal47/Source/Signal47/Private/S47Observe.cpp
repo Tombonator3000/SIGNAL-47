@@ -1,12 +1,9 @@
 #include "S47Observe.h"
 #include "S47Sneak.h"
-#include "HAL/IConsoleManager.h"
 
 // ALIEN-AI-CONTRACT-20261122: see the header.
 namespace S47ObserveLocal
 {
-	TAutoConsoleVariable<int32> CvContract(TEXT("s47.alien.Contract"), 1, TEXT("ALIEN-AI-CONTRACT-20261122: 1 a figure's brain knows the player only by what it saw, heard or was told (S47Observe.h): a leaving small one goes away from where it last saw or heard the player, not from where the player truly stands, and the field chase is given its sightings, never the player's feet (the arroyo's low one, coming on within 6 m after its rule break, has the player only where its own eye finds them); 0 the old reads (FS47RoswellBrain::Leave from the true feet, FS47FieldChase::Step handed them, the arroyo's spot by the true distance alone, the Tall One's and the Pale One's owners on the true reading, FS47TallOne::TrueReading and FS47PaleOne::TrueReading). INVASION and the stillness rule's break (FS47RuleBreak, A17, Tom 22 November) are the named exceptions either way."));
-
 	bool Finite(const FVector& P) { return FMath::IsFinite(P.X) && FMath::IsFinite(P.Y) && FMath::IsFinite(P.Z); }
 	bool SameClue(const TOptional<FS47Clue>& A, const TOptional<FS47Clue>& B)
 	{
@@ -18,7 +15,7 @@ namespace S47ObserveLocal
 bool S47Sneak::StagedOn() { return true; }
 bool S47Sneak::RestOn() { return true; }
 
-bool S47Observe::Contract() { return S47ObserveLocal::CvContract.GetValueOnGameThread() != 0; }
+bool S47Observe::Contract() { return true; }
 
 const TCHAR* S47Observe::FromName(ES47From From)
 {

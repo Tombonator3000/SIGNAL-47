@@ -12,12 +12,7 @@
 #include "Misc/PackageName.h"
 #include "HAL/IConsoleManager.h"
 
-namespace S47CreatureClipsLocal
-{
- TAutoConsoleVariable<int32> CvLoopFix(TEXT("s47.alien.ClipLoopFix"),1,TEXT("ROSWELL-SNEAK-20261106-09: 1 the small Roswell's looping clips (its sneak, walk, run and what it stands in) end as they begin: what Tripo's clip leaves over at the seam (a pose that does not meet its first frame: a pop every round; the sneak's was 21 degrees and 11 cm at a foot) is spread over the whole clip, each bone turns as fast leaving the seam as it came into it (eased over the first and last half second: no hitch), and its sneak, which drifts sideways as it goes, has its feet's track put straight ahead as the root goes; 0 the clips as imported. Read on every sample; other bodies' clips are never touched."));
-}
-
-bool FS47ClipBank::LoopFixOn(){return S47CreatureClipsLocal::CvLoopFix.GetValueOnGameThread()!=0;}
+bool FS47ClipBank::LoopFixOn(){return true;}
 
 namespace S47InvasionAnim2Local
 {

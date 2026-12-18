@@ -1,5 +1,4 @@
 #include "S47AlienProfile.h"
-#include "HAL/IConsoleManager.h"
 #include "S47TallOne.h"
 #include "S47PaleOne.h"
 #include "S47RoswellBrain.h"
@@ -15,11 +14,8 @@ namespace S47AlienProfileLocal
 	using S47AlienProfile::Describe; using S47AlienProfile::GoalName;
 	using S47AlienAI::EKind;
 
-	TAutoConsoleVariable<int32> CvProfiles(TEXT("s47.alien.Profiles"), 1, TEXT("ALIEN-PROFILE-20261123 (TODO ALIEN-AI: profiles that differ on their goals, after one decision owner per figure): 1 each figure's owner and legs read its card in the figures' one profile table (S47AlienProfile.h: its goal, its signature, its four leans, and the numbers it acts by: its senses and speeds at a visit, FS47FieldChase::Temper; its waits, reaches, seat, lights and listen, FS47TallOne::Numbers and FS47PaleOne::Numbers; as a watcher and in INVASION the shared brain's numbers for its kind, S47AlienAI::Profile, as before); 0 the owners' and the legs' own numbers, as before. The cards are those numbers of 23 November to the bit, so both give the same play today; 0 is the way back once a card is tuned. Read every step."));
-	int32 Force = -1;              // FTestHold: 1 the cards, 0 the owners' own, -1 the switch
-	// ALIEN-GOALS-20261124 (S47AlienProfile.h, NextGoal): read every step.
-	TAutoConsoleVariable<int32> CvGoals(TEXT("s47.alien.Goals"), 1, TEXT("ALIEN-GOALS-20261124 (TODO ALIEN-AI: profiles that differ on their goals): 1 each figure's decision owner picks its next intent from its card's goals, on what it saw and heard only, and maps it onto a state it already has: the Pale One, come to where it lost the player, investigates a sound newer than its sighting, else searches past its last sighting the way the player was going (find again); the Tall One, having lost the player, does not ring the place but holds where it lost them, or stands beside the truck left idling near there, and presses on at its slow pace only once it sees them again; the small ones keep further off in cover (observe) and now and then, unwatched, stand up plain to see at their cover a moment and then slip away (show). 0 as before, the same answers tick for tick. Read every step."));
-	int32 GoalsForce = -1;         // FGoalsHold: 1 on, 0 off, -1 the switch
+	int32 Force = -1;              // FTestHold: 1 the cards, 0 the owners' own, -1 default (on)
+	int32 GoalsForce = -1;         // FGoalsHold: 1 on, 0 off, -1 default (on)
 	const FCard* Tuned = nullptr;  // FTestHold: cards in place of the table
 	constexpr int32 NumCards = int32(EKind::Num);
 
@@ -126,7 +122,7 @@ namespace S47AlienProfileLocal
 bool S47AlienProfile::On()
 {
 	const int32 Forced = S47AlienProfileLocal::Force;
-	return Forced >= 0 ? Forced != 0 : S47AlienProfileLocal::CvProfiles.GetValueOnGameThread() != 0;
+	return Forced >= 0 ? Forced != 0 : true;
 }
 
 TConstArrayView<S47AlienProfile::FCard> S47AlienProfile::Cards()
@@ -206,7 +202,7 @@ FString S47AlienProfile::Describe(const FCard& C)
 bool S47AlienProfile::GoalsOn()
 {
 	const int32 Forced = S47AlienProfileLocal::GoalsForce;
-	return Forced >= 0 ? Forced != 0 : S47AlienProfileLocal::CvGoals.GetValueOnGameThread() != 0;
+	return Forced >= 0 ? Forced != 0 : true;
 }
 
 const TCHAR* S47AlienProfile::ActName(EAct Act)

@@ -1,6 +1,5 @@
 #include "S47AlienSense.h"
 #include "CoreGlobals.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Math/RandomStream.h"
 #include "S47Sneak.h"
@@ -13,8 +12,7 @@
 // (s47.alien.SharedSense 0), and the self-test holds the two to the bit.
 namespace S47AlienSenseLocal
 {
-	TAutoConsoleVariable<int32> CvShared(TEXT("s47.alien.SharedSense"), 1, TEXT("ALIEN-SENSE-20261123 (TODO ALIEN-AI: the shared perception tick, after the observation contract, the decision owners and the profile table): 1 one place senses for each live figure (S47AlienSense.h): a visit's body by its card's senses once a frame, each small one at every step of its brain, Freeform's watchers and INVASION's figures with their line of sight every .2 to .3 s; the owners and the legs read what it found, and the figures' one table keeps what each knows now (log lines \"S47: alien sense:\"). The same lines traced, the same timing and the same answers as before. 0 the owners sense as before (FS47FarmSite::ChaseSees by FS47FieldChase::Sees and Hears, FS47RoswellBrain::Sense by its own eyes and ears, FS47DevWaves by its own look and line-of-sight timer), and nothing goes into the table. Read at every sense step."));
-	int32 Force = -1;     // FTestHold: 1 shared, 0 the owners' own, -1 the switch
+	int32 Force = -1;     // FTestHold: 1 shared, 0 the owners' own, -1 default (on)
 	int32 LiveDepth = 0;  // FLiveScope
 
 	bool SenseFinite(const FVector& P) { return FMath::IsFinite(P.X) && FMath::IsFinite(P.Y) && FMath::IsFinite(P.Z); }
@@ -144,7 +142,7 @@ namespace S47AlienSenseLocal
 bool S47AlienSense::On()
 {
 	const int32 Forced = S47AlienSenseLocal::Force;
-	return Forced >= 0 ? Forced != 0 : S47AlienSenseLocal::CvShared.GetValueOnGameThread() != 0;
+	return Forced >= 0 ? Forced != 0 : true;
 }
 
 const TCHAR* S47AlienSense::EyesName(EEyes Eyes)

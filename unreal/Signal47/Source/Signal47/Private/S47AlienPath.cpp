@@ -1,4 +1,5 @@
 #include "S47AlienPath.h"
+#include "S47CasesWard.h"
 #include "Algo/Reverse.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -44,48 +45,18 @@ namespace S47AlienPathLocal
 bool S47AlienPath::On(){return S47AlienPathLocal::CVarPathing.GetValueOnAnyThread()!=0;}
 namespace S47AlienPathLocal
 {
- TAutoConsoleVariable<int32> CVarShared(TEXT("s47.alien.SharedPathing"),1,
-  TEXT("ALIEN-PATH-20261124: 1 (the default): Freeform's figures use the shared way-finding too (S47AlienPath: the brain's watchers and night-5 encounters slide along walls and go round by the doors; the Roswell bodies are offered its route first, each leg still proved by their own physical test). Only the way from A to B changes. 0: they move as they did."));
+ bool ForceShared = true;
 }
-bool S47AlienPath::SharedOn(){return S47AlienPathLocal::CVarShared.GetValueOnAnyThread()!=0;}
-namespace S47AlienPathLocal
-{
- TAutoConsoleVariable<int32> CVarTiles(TEXT("s47.alien.PathTiles"),1,
-  TEXT("PATH-TILES-20261125: 1 (the default): when only colliders change in the alien path grid (a cow walking at SARO), only the tiles they touch are read again, the room for a body worked out round them, and the connected parts a slice a frame, so nothing hitches. 0: the whole grid worked out again at once, as before."));
-}
-bool S47AlienPath::TilesOn(){return S47AlienPathLocal::CVarTiles.GetValueOnAnyThread()!=0;}
-namespace S47AlienPathLocal
-{
- TAutoConsoleVariable<int32> CVarSettleSafe(TEXT("s47.alien.PathSettleSafe"),1,
-  TEXT("REVIEW4-20261125: 1 (the default): while the alien path grid's connected parts are worked out again after a collider moved (s47.alien.PathTiles), a way is still looked for where the old parts say none and two open places count as joined (nobody is put back on stale parts); a fill under way goes on through a change that cannot touch what it has read, and a short rest is finished at once. 0: as before."));
- TAutoConsoleVariable<int32> CVarFirmParts(TEXT("s47.alien.PathFirmParts"),1,
-  TEXT("REVIEW4-20261125: 1 (the default): a firm way (the Roswell bodies') with no way over firm ground is refused at once by the firm connected parts (or a goal on ground the walk refuses), not after 120000 cells looked at. 0: as before."));
- TAutoConsoleVariable<int32> CVarRoomAnchor(TEXT("s47.alien.PathRoomAnchor"),1,
-  TEXT("REVIEW4-20261125: 1 (the default): outside SARO the alien path grid is read round the nearest room under a roof to the player, whole buildings in it; with none in reach it is looked for again once the player has gone 20 m on. 0: as before (the rooms whose middle is within 40 m of where the player stood on arriving)."));
-}
-bool S47AlienPath::SettleSafeOn(){return S47AlienPathLocal::CVarSettleSafe.GetValueOnAnyThread()!=0;}
-bool S47AlienPath::FirmPartsOn(){return S47AlienPathLocal::CVarFirmParts.GetValueOnAnyThread()!=0;}
-bool S47AlienPath::RoomAnchorOn(){return S47AlienPathLocal::CVarRoomAnchor.GetValueOnAnyThread()!=0;}
-namespace S47AlienPathLocal
-{
- TAutoConsoleVariable<int32> CVarOpenLeaves(TEXT("s47.alien.PathOpenLeaves"),1,
-  TEXT("PATH-TEST2-20261125: 1 (the default): the leaf of a door that stands open is no wall in the alien path grid, as a named leaf already was not (SARO's open corridor door and the service cabinet cut the corridor east of it off: the passing bay, the Operations office, the restroom). 0: as before (an open web door's leaf, which has no id, a collider)."));
-}
-bool S47AlienPath::OpenLeavesOn(){return S47AlienPathLocal::CVarOpenLeaves.GetValueOnAnyThread()!=0;}
-namespace S47AlienPathLocal
-{
- TAutoConsoleVariable<int32> CVarStepEdges(TEXT("s47.alien.PathStepEdges"),1,
-  TEXT("ROSWELL-HITS-20261125: where the walk's own floor steps by more than a Roswell body's stair step (0.24 m) between two cells side by ")
-  TEXT("side (the raised walk's kerb by the array steps, a stair's open side, a plinth), the ground within 0.2 m of it is Soft in the grid of ")
-  TEXT("the place (a firm way goes round it, INVASION's figures cross it at a cost), not in a door's zone: at SARO (1), everywhere (2), ")
-  TEXT("nowhere (0, as before: the grid had no heights, and its firm way ran over a kerb the body's physical test then refused)."));
- TAutoConsoleVariable<int32> CVarSaroProps(TEXT("s47.alien.PathSaroProps"),1,
-  TEXT("ROSWELL-HITS-20261125: SARO's solid things the walk has no rect for are solids of the grid: the array steps' two handrails (they ")
-  TEXT("stand 0.3-1.0 m over the treads at z -12.55 and -11.45), the south fence's end posts at x -5.5 and -1.7 (path4: \"node #652 at -1.76 ")
-  TEXT("0.10 18.41\"), the staff lot's wheel stops, the table by the lot and a post base (1); or not (0, as before)."));
-}
-int32 S47AlienPath::StepEdgesMode(){return FMath::Clamp(S47AlienPathLocal::CVarStepEdges.GetValueOnAnyThread(),0,2);}
-bool S47AlienPath::SaroPropsOn(){return S47AlienPathLocal::CVarSaroProps.GetValueOnAnyThread()!=0;}
+bool S47AlienPath::SharedOn(){return S47AlienPathLocal::ForceShared;}
+S47LoopTest::FSharedPathingHold::FSharedPathingHold(bool bOn){bWas=S47AlienPathLocal::ForceShared;S47AlienPathLocal::ForceShared=bOn;}
+S47LoopTest::FSharedPathingHold::~FSharedPathingHold(){S47AlienPathLocal::ForceShared=bWas;}
+bool S47AlienPath::TilesOn(){return true;}
+bool S47AlienPath::SettleSafeOn(){return true;}
+bool S47AlienPath::FirmPartsOn(){return true;}
+bool S47AlienPath::RoomAnchorOn(){return true;}
+bool S47AlienPath::OpenLeavesOn(){return true;}
+int32 S47AlienPath::StepEdgesMode(){return 1;}
+bool S47AlienPath::SaroPropsOn(){return true;}
 bool S47AlienPath::DebugOn(){return S47AlienPathLocal::CVarPathDebug.GetValueOnAnyThread()!=0;}
 bool S47AlienPath::TestFlag()
 {

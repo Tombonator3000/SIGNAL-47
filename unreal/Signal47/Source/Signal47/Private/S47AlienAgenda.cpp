@@ -1,6 +1,6 @@
 #include "S47AlienAgenda.h"
+#include "S47CasesWard.h"
 #include "S47Cryptid.h"
-#include "HAL/IConsoleManager.h"
 #include "S47Taken.h"
 #include "S47NightRhythm.h"
 #include "S47AlienProfile.h"
@@ -12,28 +12,14 @@
 // ALIEN-AGENDA-20261124: see the header. Pure but the two switches, the night now and the answer's window.
 namespace S47AlienAgendaLocal
 {
- TAutoConsoleVariable<int32> CvAgenda(TEXT("s47.alien.Agenda"),1,TEXT("ALIEN-AGENDA-20261124 (Tom 24 Nov, ALIEN_AGENDA.md): 1 the crew's hidden agenda steers what already exists, one phase a night (Survey 1-7, Sample 8-14, Listener 15-21, Retrieve 22-30, Gone after 30): a table of weights on the rhythm's per-night chances (S47AlienAgenda.h), the Pale One finds again first in Sample and Retrieve, the Tall One holds in Listener, the sabotage takes the dish mended last, the far observer nearer each night in Retrieve, a light that answers after a big take or a taking, the lights leaving on night 30, the land's traces drawn toward one place of the save. Never a gate opened: every taking through FS47Taken::Gate, the danger caps as they are. Nothing is said. 0 exactly as before. Read each time."));
- TAutoConsoleVariable<int32> CvAfter(TEXT("s47.alien.AfterThirty"),1,TEXT("ALIEN-AGENDA-20261124: after Continue past night 30: 1 nights 31-35 the cryptids only, and more of them, from night 36 the crew's four phases again a week each (their lights come in that night as on night 1), every 28-night cycle a step harder (S47AlienAgenda::HarderPerStep, at most MaxStep); 0 the crew does not come back after night 30. Only with s47.alien.Agenda 1."));
- // AGENDA-W3W4-20261125 (S47AlienAgenda.h, S47AgendaOriginals.cpp)
- TAutoConsoleVariable<int32> CvOriginals(TEXT("s47.alien.AgendaOriginals"),1,TEXT("AGENDA-W3W4-20261125 (ALIEN_AGENDA.md rule 4): 1 in weeks 3 and 4 the originals kept at the station draw a little of their attention each night hour (at most three counted), and a sabotage at SARO or a visit at SARO not held off with the lights leaves one original out of its sleeve (one a night): a cue on entering the station, the id in the records room with a creak, the soft hit and a notebook line; opening the binder puts it back. 0 as before. Only with s47.alien.Agenda 1."));
- TAutoConsoleVariable<int32> CvRetrieve(TEXT("s47.alien.AgendaRetrieve"),1,TEXT("AGENDA-W3W4-20261125: 1 in week 4 (Retrieve) an original left out of its sleeve since an earlier night is gone from the station at the next sabotage or visit at SARO, or at 05:00 of the night after (night 30: its own dawn), never by day, never with the player in the records room; an empty sleeve in the binder, a notebook line, no longer counted as kept; and the visits at SARO weigh a little more while originals are kept there. 0 as before. Only with s47.alien.Agenda 1."));
- // ORIGINALS-BACK-20261125 (Tom 25 Nov: the loss is for a while, never the ending's): S47AlienAgenda::ReturnDue
- TAutoConsoleVariable<int32> CvReturn(TEXT("s47.alien.AgendaReturn"),1,TEXT("ORIGINALS-BACK-20261125 (Tom 25 Nov): 1 an original gone from the station in week 4 (s47.alien.AgendaRetrieve) comes back: at 05:00 of the night after the night it went, at once once the crew has gone or on night 30 (before Dr. Ward's day), two nights on at the latest; found on the floor of the records room by the binder, said and written down, counted as kept again. Never with the player in the records room (but on night 30). 0 gone for good, as in AGENDA-W3W4-20261125. Read each time; not gated by s47.alien.Agenda (one gone comes back with the agenda off too)."));
  int32 ForceOriginals=-1,ForceRetrieve=-1,ForceReturn=-1,KeptNow=0;
- int32 ForceOn=-1,ForceAfter=-1;
+ int32 ForceOn=-1,ForceAfter=-1,ForceFarSigns=-1;
  int32 NightNow=0;
  double AnswerFrom=-1;bool bAnswered=true;
  int32 TrailSeed=0;bool bTrailSet=false;S47AlienAgenda::ETrail TrailSaved=S47AlienAgenda::ETrail::Wagon;
  int32 RefindNight=0; // AGENDA2-20261124: the night the Pale One last searched for whom it saw (NoteRefind)
- // AGENDA-CARDS-20261125 (S47AlienAgenda.h: the Nordic, the Cosmic one and the crab on their cards; the cryptids their own group)
- TAutoConsoleVariable<int32> CvCards(TEXT("s47.alien.AgendaCards"),1,TEXT("AGENDA-CARDS-20261125 (ALIEN_AGENDA.md roles): 1 the Nordic is the observer (the crew's figure on the rise is his, on the road he crosses first and stops on the crown turned to the lights; never the one on foot that comes nearer nor the one in the beam), the Cosmic one only answers (on a night after a big recording kept or a taking by the crew: the crew's figure on the rise, on foot and in the beam is hers, the rise and the road a little more often), the crab crosses the road seldom in weeks one and three, mostly in weeks two and four, and then always leaves its prints. 0 as before. Only with s47.alien.Agenda 1."));
- TAutoConsoleVariable<int32> CvCryptids(TEXT("s47.alien.CryptidGroup"),1,TEXT("AGENDA-CARDS-20261125: 1 the cryptids (the Shadow Man, the scenarios J to N, the shade on the rise, in the beam and over the road) are their own group with their own table by their own tide (nights 1-30 their own nights, 31-35 more, from 36 with the crew back the shade never under week four's mean, with s47.alien.AfterThirty 0 more for good); the crew's week never turns the shade into one of the crew. 0 as before. Only with s47.alien.Agenda 1."));
  int32 ForceCards=-1,ForceCryptids=-1;
- // AGENDA-LEAVE-20261125 (S47AlienAgenda.h: the leaving and the coming back as a show over the array)
- TAutoConsoleVariable<int32> CvLeaveShow(TEXT("s47.alien.AgendaLeaveShow"),1,TEXT("AGENDA-LEAVE-20261125 (ALIEN_AGENDA.md, night 30 and night 36): 1 on the leaving night (30, and a later cycle's last) from 01:30 the lights gather over the array, hang, go off in a fast line to the west-north-west and wink out far off, a faint burst on the receiver; on the night they come back (36, 64, ...) from 00:30 a slow V winks in far out on that same bearing, comes in over the array, hangs, spreads and fades. Out of doors at SARO or on the road, once per save each, no word. 0 neither is shown. 0 exactly as before: the plain passes of AGENDA2-20261124 (a fast line from 03:30, a slow V from 00:30, once a session). Only with s47.alien.Agenda 1 (the coming back also with s47.alien.AfterThirty 1)."));
  int32 AnsweredNights[S47AlienAgenda::AnsweredKeep]={};int32 AnsweredNext=0;
- // WEEK4-CURVE-20261125 (S47AlienAgenda.h: the crew's far signs in Retrieve)
- TAutoConsoleVariable<int32> CvFarSigns(TEXT("s47.alien.AgendaFarSigns"),1,TEXT("WEEK4-CURVE-20261125 (ALIEN_AGENDA.md: week four the heaviest, the observer nearer each night): 1 in Retrieve (nights 22-29, not the leaving night) the crew's two far signs of week three go on from SARO's yard, once a night each at their own hours: the pale point on the rise toward the cairn (the Nordic observer, nearer each night, never under 70 m) and the vane's screech with the tall shape on the sky line by the tank (the Tall One). Never dangerous, nothing met, no gate. 0 as before (the cairn's nights 8-21, the tank's to 21). Only with s47.alien.Agenda 1."));
 
  // The rhythm's ids by what they pull on (director.json's events; S47RhythmDefaults.inl). Every danger shape is not here: it stays as it
  // is. AGENDA2-20261124: the road's crossing is the crab's (Crab: the crew's; in Gone the shade's), the figures on the rise and in the
@@ -65,12 +51,12 @@ namespace S47AlienAgendaLocal
 bool S47AlienAgenda::On()
 {
  using namespace S47AlienAgendaLocal;
- return ForceOn>=0?ForceOn!=0:CvAgenda.GetValueOnGameThread()!=0;
+ return ForceOn>=0?ForceOn!=0:true;
 }
 bool S47AlienAgenda::AfterThirty()
 {
  using namespace S47AlienAgendaLocal;
- return ForceAfter>=0?ForceAfter!=0:CvAfter.GetValueOnGameThread()!=0;
+ return ForceAfter>=0?ForceAfter!=0:true;
 }
 S47AlienAgenda::FTestHold::FTestHold(int32 bOn,int32 bAfter)
 {
@@ -329,12 +315,12 @@ bool S47AlienAgenda::LeavingNightWith(bool bOn,bool bAfterThirty,int32 Night)
 bool S47AlienAgenda::CardsOn()
 {
  using namespace S47AlienAgendaLocal;
- return On()&&(ForceCards>=0?ForceCards!=0:CvCards.GetValueOnGameThread()!=0);
+ return On()&&(ForceCards>=0?ForceCards!=0:true);
 }
 bool S47AlienAgenda::CryptidGroupOn()
 {
  using namespace S47AlienAgendaLocal;
- return On()&&(ForceCryptids>=0?ForceCryptids!=0:CvCryptids.GetValueOnGameThread()!=0);
+ return On()&&(ForceCryptids>=0?ForceCryptids!=0:true);
 }
 S47AlienAgenda::FCardsHold::FCardsHold(int32 bCards,int32 bGroup)
 {
@@ -400,17 +386,17 @@ namespace S47AlienAgendaLocal
 bool S47AlienAgenda::OriginalsOn()
 {
  using namespace S47AlienAgendaLocal;
- return On()&&(ForceOriginals>=0?ForceOriginals!=0:CvOriginals.GetValueOnGameThread()!=0);
+ return On()&&(ForceOriginals>=0?ForceOriginals!=0:true);
 }
 bool S47AlienAgenda::RetrieveOn()
 {
  using namespace S47AlienAgendaLocal;
- return On()&&(ForceRetrieve>=0?ForceRetrieve!=0:CvRetrieve.GetValueOnGameThread()!=0);
+ return On()&&(ForceRetrieve>=0?ForceRetrieve!=0:true);
 }
 bool S47AlienAgenda::ReturnOn()
 {
  using namespace S47AlienAgendaLocal;
- return ForceReturn>=0?ForceReturn!=0:CvReturn.GetValueOnGameThread()!=0;
+ return ForceReturn>=0?ForceReturn!=0:true;
 }
 S47AlienAgenda::FOriginalsHold::FOriginalsHold(int32 bOriginals,int32 bRetrieve,int32 bReturn)
 {
@@ -465,9 +451,11 @@ bool S47AlienAgenda::ReturningNightWith(bool bOn,bool bAfterThirty,int32 Night)
  if(!bOn||!bAfterThirty||Night<=LastNight)return false;
  return PhaseWith(Night,true)==ES47AgendaPhase::Survey&&NightInPhase(Night,true)==1&&(Night-ReturnNight)%CycleNights==0;
 }
-bool S47AlienAgenda::LeaveShowOn(){return On()&&S47AlienAgendaLocal::CvLeaveShow.GetValueOnGameThread()!=0;}
+bool S47AlienAgenda::LeaveShowOn(){return On();}
 // WEEK4-CURVE-20261125
-bool S47AlienAgenda::FarSignsOn(){return On()&&S47AlienAgendaLocal::CvFarSigns.GetValueOnGameThread()!=0;}
+bool S47AlienAgenda::FarSignsOn(){return On()&&(S47AlienAgendaLocal::ForceFarSigns>=0?S47AlienAgendaLocal::ForceFarSigns!=0:true);}
+S47LoopTest::FFarSignsAgendaHold::FFarSignsAgendaHold(bool bOn){Was=S47AlienAgendaLocal::ForceFarSigns;S47AlienAgendaLocal::ForceFarSigns=bOn?1:0;}
+S47LoopTest::FFarSignsAgendaHold::~FFarSignsAgendaHold(){S47AlienAgendaLocal::ForceFarSigns=Was;}
 bool S47AlienAgenda::FarSignsWith(bool bOn,bool bAfterThirty,int32 Night)
 {
  return bOn&&Night>0&&PhaseWith(Night,bAfterThirty)==ES47AgendaPhase::Retrieve&&!LeavingNightWith(true,bAfterThirty,Night);
@@ -488,7 +476,7 @@ S47AlienAgenda::EShow S47AlienAgenda::ShowDueWith(bool bShow,bool bOn,bool bAfte
 }
 S47AlienAgenda::EShow S47AlienAgenda::ShowDue(int32 Night,double H,int32 LeftNight,int32 BackNight)
 {
- return ShowDueWith(S47AlienAgendaLocal::CvLeaveShow.GetValueOnGameThread()!=0,On(),AfterThirty(),Night,H,LeftNight,BackNight);
+ return ShowDueWith(true,On(),AfterThirty(),Night,H,LeftNight,BackNight);
 }
 
 const TCHAR* S47AlienAgenda::TrailName(ETrail T)

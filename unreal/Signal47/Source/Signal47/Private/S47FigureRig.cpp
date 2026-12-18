@@ -7,7 +7,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -19,7 +18,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47FigureRig,Log,All);
 // RIG-NORDIC-COSMIC-20261122: see the header.
 namespace S47FigureRigLocal
 {
- TAutoConsoleVariable<int32> CvRig(TEXT("s47.alien.RigNordicCosmic"),1,TEXT("RIG-NORDIC-COSMIC-20261122: 1 Tom's Nordic and Cosmic one as figures in Freeform (the cairn's man, the lights at the playa, the figure on the rise, on foot, in the beam, the far sign, the road's crossing) on their own rig and clips (S47FigureRig.h): idle standing, the body turned to the player in code with the head first, walk or run only where they move while seen; the Cosmic one with its stars on its pelvis and its glow in its own material. Without the rig in a build the static figures as before. 0 the static figures as before. Read each time a figure comes into view."));
  const TCHAR* const Hips=TEXT("pelvis");
  const FName& EmissiveName(){static const FName N(TEXT("EmissiveFactor"));return N;}
  // Once a kind and a reason in the log, so a figure drawn the old way always says why.
@@ -35,7 +33,7 @@ namespace S47FigureRigLocal
  FRotator RootTurn(double Yaw){return FRotator(0.,90.-FMath::RadiansToDegrees(Yaw),0.);}
 }
 
-bool S47FigureRig::On(){return S47FigureRigLocal::CvRig.GetValueOnGameThread()!=0;}
+bool S47FigureRig::On(){return true;}
 
 const TCHAR* S47FigureRig::SkinFor(const FString& Kind)
 {
@@ -324,8 +322,7 @@ bool S47FigureRig::SelfTest(TArray<FString>& Lines)
   for(double A=0;A<60;A+=.1){const FLinearColor E=S47TripoNew::CosmicSkinEmissive(A);Lo=FMath::Min(Lo,double(E.B));Hi=FMath::Max(Hi,double(E.B));bHue&=E.B>E.G&&E.G>E.R&&E.R>0;}
   Check(bHue&&Lo>.05&&Hi<.2&&Hi-Lo>.01,FString::Printf(TEXT("figure rig: the Cosmic one's glow on its skin is blue-green and breathes (blue %.3f to %.3f), never out"),Lo,Hi));
  }
- IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.RigNordicCosmic"));
- Check(Cv&&Cv->GetDefaultValue()==TEXT("1"),
-  TEXT("figure rig: s47.alien.RigNordicCosmic is there, 1 by default (0: the static figures as before); nothing is saved"));
+ Check(S47FigureRig::On(),
+  TEXT("figure rig: Nordic and Cosmic rig active by default; nothing is saved"));
  return OK;
 }

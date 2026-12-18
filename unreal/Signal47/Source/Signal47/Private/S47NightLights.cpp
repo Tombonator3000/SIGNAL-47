@@ -43,7 +43,6 @@ namespace S47NightLightsLocal
 	TAutoConsoleVariable<int32> CvPools(TEXT("s47.look.NightPools"), 1, TEXT("LIGHT-ROOMS-20261203 (light audit 3): indoors at night the ceiling lights make pools under their fittings: 70 % of their reach, the barn door from 70 to 50 degrees and about half the Lumen bounce (0.52 to 0.25), eased in with the dusk; corners and doorways stay dark. Desk lamps and screens as before (papers and screens readable). 0: as before."));
 	TAutoConsoleVariable<int32> CvTired(TEXT("s47.look.TiredTubes"), 1, TEXT("LIGHT-ROOMS-20261203 (light audit 4): one fluorescent tube in each room is tired: it stutters now and then (one to three dips, never over three a second), sometimes sags, strikes slowly after a switch-on and buzzes; more often as something comes near (FS47Omen). With Flashing images: SLOW FADES a slow sag and a slow strike, never a blink. 0: as before."));
 	TAutoConsoleVariable<int32> CvDoorLeak(TEXT("s47.look.DoorLeak"), 1, TEXT("LIGHT-ROOMS-20261203 (light audit 5): a line of light under a shut door when the room behind it is lit (a glowing strip and a small unshadowed rect light over the floor), at most six doors within 12 m; it breaks while something stands or passes on the other side. 0: as before (nothing)."));
-	TAutoConsoleVariable<int32> CvShadowFirst(TEXT("s47.alien.ShadowFirst"), 1, TEXT("LIGHT-ROOMS-20261203 (light audit 7): a pale body coming toward the player out of their view casts its shadow up to 0.75 m ahead of itself (a shadow-only twin on its own pose), so the shadow comes round a corner first; in view the body casts its own as before. 0: as before."));
 	TAutoConsoleVariable<int32> CvLampsDie(TEXT("s47.lamps.ApproachDie"), 1, TEXT("LIGHT-ROOMS-20261203 (light audit 10): a rare beat of the dread ledger (LampsDie, from night 12, 22:00-05:00): out in SARO's yard or at the field station, the lamps go out one by one toward the player, the farthest first; half a minute of nothing; then they strike again slowly as they were. Never the gas station, never a barred night. 0: as before (the ledger never plans it)."));
 
 	TAutoConsoleVariable<int32> CvTubesLie(TEXT("s47.lamps.TubesLie"), 1, TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 6): 1 a tired tube's stutter does not follow the threat (no rule to learn): each tube has its own bad spells, about one 40 s window in four, as hard as when something was near before, at any time; when something is near it may stand quite still. 0: as before (more often as something comes near, FS47Omen)."));
@@ -62,7 +61,7 @@ namespace S47NightLightsLocal
 bool S47NightLights::PoolsOn() { return S47NightLightsLocal::CvPools.GetValueOnGameThread() != 0; }
 bool S47NightLights::TiredOn() { return S47NightLightsLocal::CvTired.GetValueOnGameThread() != 0; }
 bool S47NightLights::DoorLeakOn() { return S47NightLightsLocal::CvDoorLeak.GetValueOnGameThread() != 0; }
-bool S47NightLights::ShadowFirstOn() { return S47NightLightsLocal::CvShadowFirst.GetValueOnGameThread() != 0; }
+bool S47NightLights::ShadowFirstOn() { return true; }
 bool S47NightLights::LampsDieOn() { return S47NightLightsLocal::CvLampsDie.GetValueOnAnyThread() != 0; }
 
 // ---------- NightPools ----------
