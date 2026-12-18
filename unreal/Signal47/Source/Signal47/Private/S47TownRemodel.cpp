@@ -102,9 +102,6 @@ static TAutoConsoleVariable<int32> CVarTownRemodelExposure(TEXT("s47.TownRemodel
  TEXT("TOWN-LOOK2-20261119: 1 (default) each rebuilt building's rooms get their own exposure (Config/TownRemodel/_look.json exposure; exposure only, no grade); 0 none. Read when it stands."));
 static TAutoConsoleVariable<float> CVarTownRemodelShadowNear(TEXT("s47.TownRemodelShadowNear"), 4.f,
  TEXT("TOWN-LOOK2-20261119: a rebuilt building's room lights cast shadows only with the player within this many metres of it (inside, at a door or a window; 0: always). Measured 19 Nov: the sheriff's six from the street at noon cost 1.2 ms."));
-// CALICHE-GROUND-20261112 (Docs/Active/TODO.md): the Feed & Seed and the sheriff set in the ground (GroundPad below)
-static TAutoConsoleVariable<int32> CVarGroundFeedSheriff(TEXT("s47.town.GroundFeedSheriff"), 1,
- TEXT("CALICHE-GROUND-20261112: 1 (default) the Feed & Seed's and the sheriff's land is levelled under them (a pad at the floor less two risers over the footprint, platforms, steps' feet, ground props and front walk, a smooth bank back to the land; Config/TownRemodel/_look.json ground_pad), the steps, walk and props seated on it; 0 the land as before. Read when a building stands (start or a new world). The drawn ground mesh follows only once site_ground.py has baked it."));
 static TAutoConsoleVariable<int32> CVarTownRemodelGround(TEXT("s47.TownRemodelGround"), 1,
  TEXT("TOWN-LOOK2-20261119: 1 (default) the rebuilt buildings stand in a strip of the town's gravel and the street lot is moved under the new front; 0 as before. Read when a building stands."));
 // LOOK-VOLUMES-20261123 (Tom 23 Nov: «ja»): the exposure boxes drawn at last, one switch per place (S47TownRemodel.h FLookVolume)
@@ -1358,7 +1355,7 @@ namespace
  {
   const TCHAR* Site = GroundPadSite(P.Id);
   if (!Site || !W) return;
-  const bool bWant = CVarGroundFeedSheriff.GetValueOnGameThread() != 0 && !P.bSide;
+  const bool bWant = !P.bSide;
   if (!bWant)
   {
    if (GroundPadsSet.Remove(Site)) { S47GroundEdits::Set(Site, {}, {}); S47FreeformTerrain::SitesChanged(W); }

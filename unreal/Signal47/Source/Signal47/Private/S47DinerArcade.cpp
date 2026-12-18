@@ -4,7 +4,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "S47ArcadeWakes.h"
 #include "S47Audio.h"
@@ -24,10 +23,7 @@
 
 namespace
 {
-	TAutoConsoleVariable<int32> CVarDinerArcade(TEXT("s47.town.DinerArcade"), 1,
-		TEXT("DINER-ARCADE-20261122: 1 an upright arcade cabinet on the Mesa Diner's north walk (an original attract loop on its screen, a faint blue light on the ground at night, a use for a thought), 0 nothing added. Read once, when the diner is bound."),
-		ECVF_Default);
-
+	// S47: s47.town.DinerArcade brent inn til standardverdi 1
 	const TCHAR* const CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
 	const TCHAR* const CylPath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
 	const TCHAR* const BallPath = TEXT("/Engine/BasicShapes/Sphere.Sphere");
@@ -193,7 +189,6 @@ FVector S47DinerArcade::PlanAt(US47Main* M, bool bBackEdge)
 
 void S47DinerArcade::Build(US47Main* M, FS47Diner& Dn)
 {
-	if (CVarDinerArcade.GetValueOnGameThread() == 0) return;
 	if (!M || !M->Web || !M->Inter || !M->UI || !M->TownLayer || !Dn.Group) return;
 	AS47Web* Web = M->Web.Get();
 	if (!Web->MesaDinerV2()) return; // the plan frame is V2's; the old kit's diner has no such walk

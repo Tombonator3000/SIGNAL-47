@@ -28,7 +28,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "Math/RandomStream.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -348,15 +347,7 @@ namespace S47TownDayLocal
   uint32 H = K ^ (Salt * 0x9e3779b1u); H ^= H >> 16; H *= 0x7feb352du; H ^= H >> 15; H *= 0x846ca68bu; H ^= H >> 16;
   return double(H & 0xffffffu) / double(0xffffffu);
  }
- TAutoConsoleVariable<int32> CVarWalkHome(TEXT("s47.town.WalkHome"), 1,
-  TEXT("CALICHE-HOMELIFE: 1 Caliche's people walk home at dusk along the street (the souvenir man up the east side 18:30 to 19:18 after a smoke by his shop's door, the cook out of the diner's back and down the west side 19:21 to 20:00) and a home's window lights about a minute (40 to 90 game seconds) after its owner is in; 0 as before (the cook gone out of the kitchen at 20:45, the shop shut and him home at 17:10, the lamp as the door shuts). Read live."));
- TAutoConsoleVariable<int32> CVarHomeLife(TEXT("s47.town.HomeLife"), 1,
-  TEXT("CALICHE-HOMELIFE: 1 Caliche lived in by night: the windows go dark one by one from 22:06 to midnight, one seeded home a night keeps its lamp on all night (the night owl), the woman with the radio goes to bed in the small hours' weather; and the yards (S47CalicheNewHomes): a car that is gone some nights, a clothesline and a dog house, a dog that barks by day only, porch lights (the radio woman's on all night), a TV antenna, a roof cooler, two sheds and the trailer's TV flickering blue. 0 the town as before. The yards are built when the homes are (change it before the first Freeform scene); the rest reads it live."));
- // NPC-DAY-FOLLOW-20261123: Earl's hours and the deputy's evening door (S47TownDay.h: FLife, DoorLabel).
- TAutoConsoleVariable<int32> CVarEarlNightLine(TEXT("s47.town.EarlNightLine"), 1,
-  TEXT("NPC-DAY-FOLLOW: 1 Earl sits in the 1420 studio's chair for Freeform's Night Line, his from eight (the programme, its callers and his recorded voice): his car at 1420 and the ON AIR light from about 19:50 to 04:05, his lamp at home lit from noon until he goes; 0 midnight to four as on 14 November (the evening before it at home). Read live."));
- TAutoConsoleVariable<int32> CVarDeputyEvening(TEXT("s47.town.DeputyEvening"), 1,
-  TEXT("NPC-DAY-FOLLOW: 1 with the deputy at home and up (evenings, and before work), his own front door (H02) says Knock, and he answers it on the chain with the day's word the office door had; 0 the door as any other. Read live."));
+ // S47: s47.town.{WalkHome,HomeLife,EarlNightLine,DeputyEvening} brent inn til standardverdi 1
  // REVIEW (14 Nov): the cook pours through the hatch only once there: at the range or the hatch (a diner spot, not out the back),
  // arrived and not on the way (Counter), and not away
  bool CookPours(const FString& Target, const FString& Arrived, bool bOnTheWay, bool bAway)
@@ -642,7 +633,7 @@ const TArray<S47TownDay::FHabit>& S47TownDay::Routine()
  }();
  return EarlNightLine() ? Eve : T;
 }
-bool S47TownDay::EarlNightLine() { return S47TownDayLocal::CVarEarlNightLine.GetValueOnGameThread() != 0; }
+bool S47TownDay::EarlNightLine() { return true; }
 FString S47TownDay::HabitAt(const FString& Who, double Hour, FString* OutPlace)
 {
  for (const FHabit& H : Routine()) if (Who == H.Who && Hour >= H.From && Hour < H.To) { if (OutPlace) *OutPlace = H.Place; return H.Seen; }
@@ -707,7 +698,7 @@ namespace S47TownDayLocal
  {
   // (a door's prompt asks it every frame: no string made)
   static const FString Deputy(TEXT("deputy")), House(TEXT("H02"));
-  if (!bActive || CVarDeputyEvening.GetValueOnGameThread() == 0) return false;
+  if (!bActive) return false;
   const FWalker* W = Walkers.Find(Deputy);
   return W && W->Target == TEXT("home.sheriff") && W->Arrived == W->Target && W->Path.IsEmpty() && !FS47Townsfolk::AwayNow(Deputy) && !S47CalicheAccess::IsOpen(House);
  }
@@ -836,9 +827,9 @@ FString S47TownDay::SpotIn(const TArray<FRow>& Rows, double H)
 S47TownDay::FLife S47TownDay::LifeNow()
 {
  FLife L;
- L.bWalkHome = S47TownDayLocal::CVarWalkHome.GetValueOnGameThread() != 0;
- L.bHomeLife = S47TownDayLocal::CVarHomeLife.GetValueOnGameThread() != 0;
- L.bEarlNightLine = S47TownDayLocal::CVarEarlNightLine.GetValueOnGameThread() != 0;
+ L.bWalkHome = true;
+ L.bHomeLife = true;
+ L.bEarlNightLine = true;
  return L;
 }
 bool S47TownDay::LampLit(bool bHomeAwake, double SinceIn, double Delay, bool bOwlAsleep)

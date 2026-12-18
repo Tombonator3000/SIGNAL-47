@@ -25,7 +25,6 @@
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/Crc.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -186,8 +185,7 @@ namespace S47CalicheNewHomesLocal
  // TV is drawn without its flicker); -1 by the id, as before.
  bool Picture(UMaterialInstanceDynamic* Mid, const TCHAR* Id, int32 Force = -1)
  {
-  static IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.town.LivedWindows"));
-  if (!Mid || (Cv && Cv->GetInt() == 0)) return false;
+  if (!Mid) return false;
   const bool bCurtain = Force >= 0 ? Force == 0 : (FCrc::StrCrc32(Id) & 1u) == 0;
   const TCHAR* Name = bCurtain ? TEXT("T_WindowCurtain") : TEXT("T_WindowTv");
   const FString Pkg = FString::Printf(TEXT("/Game/CodexArt/Windows/%s"), Name);

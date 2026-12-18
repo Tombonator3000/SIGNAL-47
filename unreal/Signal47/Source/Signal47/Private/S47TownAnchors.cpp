@@ -34,18 +34,11 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 namespace S47TownAnchorsLocal
 {
 	using namespace S47TownAnchors;
-
-	TAutoConsoleVariable<int32> CvWitness17(TEXT("s47.town.Witness17"), 1, TEXT("N-17 (NETTENE night 17, KRITIKK 3.3): 1 on night 17, while town:gas_forecourt's light is up, the attendant walks out to the pumps and stands under it; seen 2 s from the diner's lot, the light sinks, a beam, and he is gone (FS47Townsfolk::Vanish, back on day 19: the week-three case lands on night 18; his counter the day after a note on the door). Not seen: only the light. Refused while anyone else in town is gone (logged). 0: the act exactly as before."));
-
-	TAutoConsoleVariable<int32> CvWitness17Lit(TEXT("s47.town.Witness17Lit"), 1, TEXT("N-49 (d269 picture 05: dark spheres by a lamp post, no light on the ground, no man to be seen): 1 the night-17 witness is lit for the eye: the craft over the pumps is the disc body, larger, its lamps and underside full, a warm light under its belly lighting its hull and the canopy roof; from the moment it shows, its cone stands down onto the pumps at half strength and a cold pool of light lies on the ground round the attendant under the canopy (his shadow in it), full when it takes him. 0: the look as before (the beam only at the taking, no pool, the body as the seed picks it)."));
-
-	TAutoConsoleVariable<int32> CvRefuge29(TEXT("s47.town.Refuge29"), 1, TEXT("N-52 (NETTENE night 29, a refuge with a reason): 1 on night 29, while the marquee's light is up and the player is inside the Plaza cinema, nobody is taken (FS47Taken::Gate, CrewAwayRefuses) and the marquee's three lights hold outside its doors, slow and low, away from the player and never in the marquee's light; they linger before the doors on each pass, and as the player nears the glass they stop before the doors, come in, sink to eye height and brighten. Out before 04:00: normal rules at once, the ring closes 20 m in toward the doors, then rises. 0: the act and the gate exactly as before."));
 
 	// ANKERPUNKTER 3.4, in its order. Road-local metres (x east, z south); Up over what is under the Stage.
 	const FDef TownDefs[] = {
@@ -873,8 +866,8 @@ namespace S47TownAnchorsLocal
 bool S47TownAnchors::On() { return !S47TownAnchorsLocal::TestOffFlag(); }
 void S47TownAnchors::TestOff(bool bOff) { S47TownAnchorsLocal::TestOffFlag() = bOff; }
 
-bool S47TownAnchors::Witness17On() { return S47TownAnchorsLocal::CvWitness17.GetValueOnGameThread() != 0; }
-bool S47TownAnchors::Witness17LitOn() { return S47TownAnchorsLocal::CvWitness17Lit.GetValueOnGameThread() != 0; }
+bool S47TownAnchors::Witness17On() { return true; }
+bool S47TownAnchors::Witness17LitOn() { return true; }
 
 uint32 S47TownAnchors::WitnessCraftSeed(uint32 Night)
 {
@@ -1151,7 +1144,7 @@ bool S47TownAnchors::KeepsRefuge(const FVector& At, const FVector& Marquee, cons
 	return true;
 }
 
-bool S47TownAnchors::Refuge29On() { return S47TownAnchorsLocal::CvRefuge29.GetValueOnGameThread() != 0; }
+bool S47TownAnchors::Refuge29On() { return true; }
 
 bool S47TownAnchors::InCinemaBox(double RoadX, double RoadZ)
 {
@@ -1766,11 +1759,9 @@ bool S47TownAnchors::SelfTest(TArray<FString>& Lines)
 			&& WitnessBeam(WitnessTakeS - .1) > 0 && WitnessBeam(WitnessTakeS - .1) < 1 && WitnessBeam(WitnessTakeS) == 0 && WitnessTakeS - WitnessSinkS < 2
 			&& WitnessSeenS >= S47Gaze::SeenSecs && WitnessSeenS == 2;
 		Check(bBeam, TEXT("N-17 witness17 (taking): only after 2 s of gaze; the beam full the moment he goes (the sink's end), off a second later, brief"));
-		IConsoleVariable* Cw = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.town.Witness17"));
-		Check(Cw && FCString::Atoi(*Cw->GetDefaultValue()) == 1, TEXT("N-17 witness17: s47.town.Witness17 is there, 1 by default"));
-		// N-49 (s47.town.Witness17Lit), in its parts
-		IConsoleVariable* Cl = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.town.Witness17Lit"));
-		Check(Cl && FCString::Atoi(*Cl->GetDefaultValue()) == 1, TEXT("N-49 witness lit: s47.town.Witness17Lit is there, 1 by default"));
+		Check(S47TownAnchors::Witness17On(), TEXT("N-17 witness17: active by default"));
+		// N-49 (Witness17LitOn), in its parts
+		Check(S47TownAnchors::Witness17LitOn(), TEXT("N-49 witness lit: active by default"));
 		bool bDisc = true;
 		for (uint32 Nt = 1; Nt <= 30; ++Nt) bDisc &= S47CraftBody::Pick(WitnessCraftSeed(Nt)) == S47CraftBody::EKind::Disc;
 		Check(bDisc, TEXT("N-49 witness lit (craft): the craft over him is the disc on every night (never the cluster's spheres that read as lamp globes)"));

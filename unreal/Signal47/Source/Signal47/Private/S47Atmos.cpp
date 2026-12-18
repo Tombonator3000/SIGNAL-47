@@ -92,10 +92,6 @@ namespace S47AtmosLocal
 		TEXT("Fog pockets: the pockets' phase g (forward scattering: the beam brightest looking toward the lamp)."));
 	TAutoConsoleVariable<float> CvPocketReach(TEXT("s47.nighthaze.PocketReach"), 110.f,
 		TEXT("Fog pockets: metres from the eye within which a pocket is drawn (faded over its last 25 m)."));
-	TAutoConsoleVariable<int32> CvTrailerHaze(TEXT("s47.town.TrailerHaze"), 1,
-		TEXT("TRAILERS-HAZE-20261122: 1 a low light mist over the trailer park at night, its porch lights and festoon strings glowing in it (one local fog pocket of the NIGHTHAZE3 system, on by itself: not s47.nighthaze, not s47.nighthaze.Pockets, not PocketOnly); 0 no pocket there, as before. The sky above is never in it."));
-	TAutoConsoleVariable<float> CvTrailerHazeDensity(TEXT("s47.town.TrailerHazeDensity"), 1.f,
-		TEXT("TRAILERS-HAZE: the court's mist denser (above 1) or thinner (below), times its own fifth of s47.nighthaze.PocketDensity."));
 	TAutoConsoleVariable<FString> CvPocketOnly(TEXT("s47.nighthaze.PocketOnly"), TEXT(""),
 		TEXT("Fog pockets: only these (comma list of gas, caliche, plaza, diner, yard); empty: all."));
 	// Each pocket's anchor: a placed prop's lamps (S47Props, attached to it), or components whose name holds a word (one pocket each or
@@ -689,7 +685,7 @@ void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, 
 	const float HeroGate = bAllowed && FogTier > 0 ? Night * float(FMath::Clamp(GState.Outdoors, 0.0, 1.0)) : 0.f;
 	float HeroMost = 0.f;
 	for (const FPocketSpec& S : PocketSpecs) HeroMost = FMath::Max(HeroMost, HeroGate * FS47SaroHero::PocketBase(S.Name));
-	const float BaseOwn = bAllowed && FogTier > 0 ? (CvTrailerHaze.GetValueOnGameThread() != 0 ? 1.f : 0.f) * Night * float(FMath::Clamp(GState.Outdoors, 0.0, 1.0)) : 0.f;
+	const float BaseOwn = bAllowed && FogTier > 0 ? Night * float(FMath::Clamp(GState.Outdoors, 0.0, 1.0)) : 0.f;
 	if (Base <= .001f && HeroMost <= .001f && BaseOwn <= .001f && Taken.IsEmpty() && !Pockets.ContainsByPredicate([](const FPocket& P) { return P.K > 0.f; })) return;
 	const double Now = World->GetTimeSeconds();
 	// Search again every 3 s. With only the court's own pocket wanted (Base 0, the default) the search is that pocket's alone, and only while
@@ -743,7 +739,7 @@ void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, 
 		F->SetFogPhaseG(FMath::Clamp(CvPocketPhase.GetValueOnGameThread(), 0.f, .95f));
 		// (FOG-HOTFIX: a pocket SARO's hero look draws is a hero pocket: masked only with s47.fog.PocketMask.Hero 1)
 		const bool bHeroPocket = !P.bOwn && HeroK > 0;
-		const float Ht = P.K * P.Thick * FMath::Max(0.f, CvPocketDensity.GetValueOnGameThread()) * (P.bOwn ? FMath::Max(0.f, CvTrailerHazeDensity.GetValueOnGameThread()) : 1.f) * PocketMaskGain(bHeroPocket),
+		const float Ht = P.K * P.Thick * FMath::Max(0.f, CvPocketDensity.GetValueOnGameThread()) * PocketMaskGain(bHeroPocket),
 			Rd = PocketRadialMask(P.K * P.Thick * P.Radial * FMath::Max(0.f, CvPocketRadial.GetValueOnGameThread()), P.bOwn ? TEXT("trailer court mist") : bHeroPocket ? TEXT("SARO hero yard pockets") : TEXT("NIGHTHAZE3 pockets"), bHeroPocket);
 		if (!FMath::IsNearlyEqual(F->HeightFogExtinction, Ht, .0005f)) F->SetHeightFogExtinction(Ht);
 		if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Rd, .0005f)) F->SetRadialFogExtinction(Rd);

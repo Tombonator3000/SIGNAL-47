@@ -4,7 +4,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "S47Animals.h"
@@ -34,10 +33,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47TownHumour, Log, All);
 namespace S47TownHumourLocal
 {
  using EGag = S47TownHumour::EGag;
- TAutoConsoleVariable<int32> CVarHumour(TEXT("s47.town.Humour"), 1,
-  TEXT("TOWN-HUMOUR-20261122 (M4): 1 Caliche's small funny things by day (a lawn flamingo in a new yard every day, the patrol car on a flat one weekday a week, ")
-  TEXT("a kid's pie-tin flying saucer kite over the trailer park, the cook arguing with the jukebox, the dog that runs off with the souvenir man's hat), never at night. 0 as before: none."));
-
+ // S47: s47.town.Humour brent inn til standardverdi 1
  const TCHAR* const CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
  const TCHAR* const BallPath = TEXT("/Engine/BasicShapes/Sphere.Sphere");
  const TCHAR* const CylPath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
@@ -544,7 +540,7 @@ namespace STH = S47TownHumourLocal;
 
 // ---------------------------------------------------------------- the pure days
 
-bool S47TownHumour::On() { return STH::CVarHumour.GetValueOnGameThread() != 0; }
+bool S47TownHumour::On() { return true; }
 
 bool S47TownHumour::DayOf(EGag Gag, int32 Seed, int32 Day, int32 CalDay, int32 WeekDay)
 {
@@ -703,6 +699,6 @@ bool S47TownHumour::SelfTest(TArray<FString>& Lines)
   bKite &= K.Y > 18 && K.Y < 30 && K.X > 15 && FMath::Abs(K.Z) < 6 && FMath::Abs(FVector(K.X, K.Y - 1, K.Z).Size() - 30) < .01;
  }
  Check(bKite, TEXT("the kite flies 18 to 30 m up on thirty metres of string, downwind of the kid"));
- Check(STH::CVarHumour.GetValueOnGameThread() == 0 || STH::CVarHumour.GetValueOnGameThread() == 1, TEXT("s47.town.Humour is 0 or 1"));
+ Check(S47TownHumour::On(), TEXT("town humour is on"));
  return bOk;
 }

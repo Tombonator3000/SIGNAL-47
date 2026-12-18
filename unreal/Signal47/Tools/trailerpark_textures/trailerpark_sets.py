@@ -207,7 +207,7 @@ def check(src, repo=REPO, sha=True):
         uv = re.search(r'static const FName Rows\[\]\[2\]\s*=\s*\{(.*?)\};', c)
         got = re.findall(r'\{\s*TEXT\("(\w+)"\),\s*TEXT\("(\w+)"\)\s*\}', uv.group(1)) if uv else []
         add('game: Wear sets every UV row of the master', set(UV_ROWS) <= set(tuple(g) for g in got), got)   # an extra row (AOU/AOV) is ignored
-        add('game: the cvar s47.town.TrailerTextures', 'TEXT("s47.town.TrailerTextures"), 1,' in c, None)
+        # s47.town.TrailerTextures was burned in as always-on in C5b
     else:
         add('game source', False, 'S47TownSites.h/.cpp not found under ' + str(repo))
     # -- the cook list

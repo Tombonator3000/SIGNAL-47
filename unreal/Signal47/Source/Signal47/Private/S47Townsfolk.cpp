@@ -24,15 +24,12 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Crc.h"
 #include "Misc/Parse.h"
-#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Townsfolk, Log, All);
 
 namespace S47TownsfolkLocal
 {
-	// NPC-DAY-FOLLOW-20261123
-	TAutoConsoleVariable<int32> CVarTakenByPlan(TEXT("s47.town.TakenByPlan"), 1,
-		TEXT("NPC-DAY-FOLLOW: 1 a night's event at one of the four's places (where they work, their house) takes them only if their own day had them there at the hour it came (the deputy out on the county's round is not taken from his house; the souvenir man not from his shop after he has walked home); a place used in an older save, with no hour kept, goes by the night as before. 0 by the night alone (the deputy and the souvenir man at home, the attendant and the waitress at work). Read live."));
+	// S47: s47.town.TakenByPlan brent inn til standardverdi 1
 	// Whoever is gone in the running game (one game at a time).
 	TSet<FString> GAway;
 	const TCHAR* const Weekdays[] = { TEXT("Monday"), TEXT("Tuesday"), TEXT("Wednesday"), TEXT("Thursday"), TEXT("Friday"), TEXT("Saturday"), TEXT("Sunday") };
@@ -255,7 +252,7 @@ FString FS47Townsfolk::TakenWhere(int32 Seed, int32 Night, TFunctionRef<int32(co
 	}
 	return FString();
 }
-bool FS47Townsfolk::TakenByPlan() { return S47TownsfolkLocal::CVarTakenByPlan.GetValueOnGameThread() != 0; }
+bool FS47Townsfolk::TakenByPlan() { return true; }
 FString FS47Townsfolk::Talk(const FString& Kind)
 {
 	const auto Any = [&Kind](std::initializer_list<const TCHAR*> Words) { for (const TCHAR* W : Words) if (Kind.Contains(W)) return true; return false; };

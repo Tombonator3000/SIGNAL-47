@@ -533,10 +533,9 @@ namespace S47PropsReuseLocal
 		{
 			// the spread court lived in (TRAILERS-LIVED), seated on its ground where the player came near
 			static const FString Id(TEXT("trailers"));
-			static IConsoleVariable* Lived = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.town.TrailerLived"));
 			const S47TownSites::FTrailerCourt& Court = S47TownSites::TrailerCourt();
 			return M->Freeform.IsValid() && M->Freeform->TownSites.IsValid() && M->Freeform->TownSites->Seated(Id)
-				&& !Court.Lots.IsEmpty() && Court.Lots[0].Colour != 0 && (!Lived || Lived->GetInt() != 0);
+				&& !Court.Lots.IsEmpty() && Court.Lots[0].Colour != 0;
 		}
 		case EPlace::Porch: return true;
 		case EPlace::Room6: return M->Room6 && M->Room6->Proxy(TEXT("table"));

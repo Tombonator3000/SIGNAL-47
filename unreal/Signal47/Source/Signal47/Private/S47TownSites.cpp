@@ -8,7 +8,6 @@
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "Engine/World.h"
 #include "S47TownMap.h"
-#include "HAL/IConsoleManager.h"
 #include "S47Convent.h"
 #include "S47PropCatalogue.h"
 #include "S47GroundEdits.h"
@@ -1004,46 +1003,7 @@ namespace S47TownSitesLocal
 	{
 		return FVector2D(P.X, P.Z) + Turn(Kx * P.W * .5, Kz * P.D * .5, P.Yaw);
 	}
-	TAutoConsoleVariable<int32> CVarTrailerLived(TEXT("s47.town.TrailerLived"), 1,
-		TEXT("TRAILERS-LIVED: 1 the trailer park lived in (garbage cans, burn barrels, clothes lines, dog houses, propane, tyres, crates, cardboard, bottles, lawn chairs, a cooler box, a kid's bike, two C-band dishes; the real swamp cooler on each roof), all of it walked through; 0 as it was before. Only on the spread court. Read once, when the town sites are first built: change it before the first Freeform scene."));
-	bool TrailerLivedOn() { static const bool bOn = CVarTrailerLived.GetValueOnAnyThread() != 0; return bOn; }
-	TAutoConsoleVariable<int32> CVarTrailerLights(TEXT("s47.town.TrailerLights"), 1,
-		TEXT("TRAILERS-STRINGLIGHTS: 1 three strings of warm festoon bulbs between the trailer park's homes and a pole (lit 19:00 to 01:00 with their ground lamps, dull glass by day), 0 none, as before. Only on the spread court. Read once, when the town sites are first built: change it before the first Freeform scene."));
-	TAutoConsoleVariable<int32> CVarTrailerHalos(TEXT("s47.town.TrailerHalos"), 0,
-		TEXT("TRAILERS-HALOS: 1 a soft warm halo in the air at each lit porch light, the yard light and along the festoon strings, and a faint lit mist on the ground under each string lamp and porch light (additive, switched with the lamps, never by day), 0 none, as before. Only on the spread court. Made when the lamps are first built: change it before the first Freeform scene; 0 later hides them."));
-	TAutoConsoleVariable<int32> CVarTrailerLife(TEXT("s47.town.TrailerLife"), 1,
-		TEXT("TRAILERS-LIFE: 1 people live at the trailer park at night: a TV flickering blue-white behind the windows of three homes (19:30 to 23:30, slow, at most 1.5 swells a second) and a warm steady reading lamp in one, a radio playing low in one yard (19:00 to 00:30, heard within about 25 m, outdoors only) and a dog at one home that barks now and then within about 60 m (quiet in a happening's hush). 0 none, as before. Only on the spread court, at night, outdoors. The lights are made with the lamps (change it before the first Freeform scene; 0 later hides them); the radio and the dog read it live."));
-	TAutoConsoleVariable<float> CVarTrailerHaloGain(TEXT("s47.town.TrailerHaloGain"), 2.f, TEXT("Trailer court halos: strength of the soft spot round each lamp and bulb group (read when the court's lamps are built)."));
-	TAutoConsoleVariable<float> CVarTrailerMistGain(TEXT("s47.town.TrailerMistGain"), 1.f, TEXT("Trailer court halos: strength of the warm ground mist in each light pool (read when the court's lamps are built)."));
-	// A soft radial spot as an additive unlit material (the same gradient and parameters as the town's glow dome, S47Happenings MakeTownDome).
-	UMaterialInstanceDynamic* MakeSpot(UObject* Outer, uint32 Tint, float Gain, double Core)
-	{
-		UMaterialInterface* Add = LoadObject<UMaterialInterface>(nullptr, AddPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
-		if (!Add || !Outer) return nullptr;
-		constexpr int32 N = 64;
-		TArray<FColor> Px; Px.SetNumUninitialized(N * N);
-		for (int32 Y = 0; Y < N; ++Y) for (int32 X = 0; X < N; ++X)
-		{
-			const double Dx = (X + .5) / N * 2 - 1, Dy = (Y + .5) / N * 2 - 1, T = FMath::Min(1., FMath::Sqrt(Dx * Dx + Dy * Dy));
-			const double K = 1 - T, V = FMath::Pow(K * K * (3 - 2 * K), Core);   // smooth to nothing at the rim; Core above 1 pulls it tighter
-			const uint8 G = uint8(FMath::RoundToInt(255 * FMath::Pow(V, 1 / 2.2)));
-			Px[Y * N + X] = FColor(G, G, G, uint8(FMath::RoundToInt(255 * V)));
-		}
-		UTexture2D* Tex = S47Image::FromPixels(Px, N, N);
-		if (!Tex) return nullptr;
-		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Add, Outer);
-		D->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(Tint) * Gain);
-		D->SetVectorParameterValue(TEXT("MapU"), FLinearColor(1, 0, 0, 0)); D->SetVectorParameterValue(TEXT("MapV"), FLinearColor(0, 1, 0, 0));
-		D->SetScalarParameterValue(TEXT("UseMap"), 1.f); D->SetTextureParameterValue(TEXT("Map"), Tex); D->SetScalarParameterValue(TEXT("UseInstanceColor"), 0.f);
-		return D;
-	}
-	// CODEXART-20261122: the lit windows of the trailer park (the court's TV homes and the reading lamp) get Codex's window card on the wall, switched with their lamp.
-	TAutoConsoleVariable<int32> CVarLivedWindows(TEXT("s47.town.LivedWindows"), 1,
-		TEXT("CODEXART: 1 a lit window at night in the trailer park (a TV's blue, a curtain's lamp) and in Caliche's new homes shows Codex's picture of one (/Game/CodexArt/Windows, one per house, seeded), as the glow of a lamp behind the glass; 0 the plain glow, as before. The trailer park's cards are made with the lamps (read then; 0 later hides them); Caliche's are read when the homes are built."));
-	TAutoConsoleVariable<int32> CVarTrailerSpread(TEXT("s47.town.TrailerSpread"), 1,
-		TEXT("TRAILERS-SPREAD: 1 the trailer park grown lot by lot (unequal spacing, setbacks, each trailer and car a little turned, the water tower off the lane's axis), 0 the old straight rows. Read once, when the town sites are first built: change it before the first Freeform scene."));
-	TAutoConsoleVariable<int32> CVarTrailerTextures(TEXT("s47.town.TrailerTextures"), 1,
-		TEXT("TRAILERPARK-TEXTURES: 1 the trailer park's water tower (tank, legs, footing), its skirting plates and roof cooler boxes in Codex's material sets (/Game/TrailerPark, Tools/trailerpark_textures) where this build has them, each tiled to the part's own size; 0 their flat colours, as before. Without the sets it is as before either way; the Tripo shells keep their own texture. Read when the town sites are built: change it before the first Freeform scene."));
+	bool TrailerLivedOn() { return true; }
 }
 
 // ---------- TRAILERPARK-TEXTURES-20261122: Codex's material sets (Docs/Design/World/TrailerPark/README.md, texture_manifest.json) ----------
@@ -1091,31 +1051,28 @@ const S47TownSites::FTrailerCourt& S47TownSites::TrailerCourt()
 	static const FTrailerCourt Court = []
 	{
 		FTrailerCourt C;
-		const bool bSpread = S47TownSitesLocal::CVarTrailerSpread.GetValueOnAnyThread() != 0;
 		// The lots in lane order from the highway: X, L, setback (lane middle to lane end), yaw. The south row's lengths are the north's
 		// shifted by one, as before. A lot is a hand's work: no two spaced or turned alike.
 		struct FRow { double X, L, Setback, Yaw; };
-		const FRow Old[2][4] = { { { 38, 18.3, 6, 0 }, { 20, 20.1, 6, 0 }, { 2, 16.5, 6, 0 }, { -16, 19.2, 6, 0 } },
-		                         { { 38, 20.1, 6, 0 }, { 20, 16.5, 6, 0 }, { 2, 19.2, 6, 0 }, { -16, 18.3, 6, 0 } } };
 		const FRow New[2][4] = { { { 40.5, 18.3, 6.0, 2.5 }, { 21.0, 20.1, 7.6, -3.5 }, { 3.5, 16.5, 5.8, 4.5 }, { -14.0, 19.2, 8.2, -1.5 } },
 		                         { { 37.0, 20.1, 7.2, -4.0 }, { 17.5, 16.5, 5.8, 1.5 }, { -1.0, 19.2, 8.4, -2.5 }, { -18.0, 18.3, 6.4, 5.0 } } };
 		for (int32 Row = 0; Row < 2; ++Row) for (int32 I = 0; I < 4; ++I)
 		{
-			const FRow& R = (bSpread ? New : Old)[Row][I];
+			const FRow& R = New[Row][I];
 			FTrailerLot L; L.X = R.X; L.L = R.L; L.Setback = R.Setback; L.Yaw = R.Yaw; L.bSouth = Row == 1;
 			L.Z = (Row ? 1. : -1.) * (R.Setback + R.L * .5);
 			L.bPorch = Row == 0 || I == 0 || I == 2;   // the north row's four and two of the south row's
 			// Tom 22 Nov, after the 1986 photo target (Codex, gptref): each home its own faded paint, as bought one at a time over the
 			// sixties: turquoise, cream, butter yellow, white; salmon, pale blue, tan, pale green. Within the panel tint's reach (1.2).
 			static const uint32 Paint[2][4] = { { 0x8fc4bd, 0xcdc3a8, 0xd8c98a, 0xd6d4cc }, { 0xd4a99a, 0xa8b8cc, 0xb79c7c, 0xaabd96 } };
-			if (bSpread) L.Colour = Paint[Row][I];
+			L.Colour = Paint[Row][I];
 			C.Lots.Add(L);
 		}
-		C.Cars[0] = bSpread ? FTrailerCar{ 28, -11.5, 14 } : FTrailerCar{ 29, -11, 0 };
-		C.Cars[1] = bSpread ? FTrailerCar{ 11, 11, -16 } : FTrailerCar{ 11, 11, 0 };
-		C.TowerX = bSpread ? -41 : -40; C.TowerZ = bSpread ? -3 : 0;
-		// The tank's chalky paint gone tan with rust, the legs rust brown (the photo target); 0 keeps the old grey and steel.
-		if (bSpread) { C.TankColour = 0xa8957a; C.LegColour = 0x6e5140; }
+		C.Cars[0] = FTrailerCar{ 28, -11.5, 14 };
+		C.Cars[1] = FTrailerCar{ 11, 11, -16 };
+		C.TowerX = -41; C.TowerZ = -3;
+		// The tank's chalky paint gone tan with rust, the legs rust brown (the photo target).
+		C.TankColour = 0xa8957a; C.LegColour = 0x6e5140;
 		return C;
 	}();
 	return Court;
@@ -1137,7 +1094,7 @@ const TArray<S47TownSites::FTrailerString>& S47TownSites::TrailerStrings()
 	{
 		TArray<FTrailerString> Out;
 		const FTrailerCourt& C = TrailerCourt();
-		if (S47TownSitesLocal::CVarTrailerLights.GetValueOnAnyThread() == 0 || C.Lots.Num() < 8 || C.Lots[0].Colour == 0) return Out;
+		if (C.Lots.Num() < 8 || C.Lots[0].Colour == 0) return Out;
 		// a point on a home's wall: U out from its axis (positive: the door side), V along it from the lane end, turned with the home
 		const auto Wall = [&C](int32 I, double U, double V)
 		{
@@ -1782,9 +1739,6 @@ TArray<FBox2D> S47TownSites::SolidFootprints(const AS47Web* Web)
 
 namespace S47TownSitesLocal
 {
-	TAutoConsoleVariable<int32> CVarTruckFoot(TEXT("s47.town.TruckFoot"), 1,
-		TEXT("TRUCK-FOOT-20261125: 1 the truck is held by what a standing town model stands on (the Grange: its main block, kitchen wing, porch, ramp, landings and steps; FSite::TruckFoot), not by the whole box round everything it exported (ModelFoot, 25.9 x 16.3 m with the open ground between the ramp and the steps); 0 the whole box, as before. Plants and visitors keep the whole box either way. Read when the truck's list for the town is first made (the first drive on Main Street)."));
-
 	// BLOCKERS-20261109: baked rock outlines (Config/Walk/rock_strips.json) and hull-strip slicing for large shell rocks
 	// (such as the Breather's ClusterRocks) so walk/drive boxes hug the turned rock foot instead of sticking past its hull.
 	struct FBakedRockBand { double Z = 0; TArray<FVector2D> Hull; };
@@ -1953,7 +1907,7 @@ TArray<FBox2D> S47TownSites::WalkFootprints(const TSet<FString>* DressedGroups)
 
 TArray<FBox2D> S47TownSites::DriveFootprints(const TSet<FString>* DressedGroups)
 {
-	const bool bTruckFoot = S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() != 0;
+	const bool bTruckFoot = true;
 	const TSet<FString> Empty;
 	const TSet<FString>& Dressed = DressedGroups ? *DressedGroups : Empty;
 	TArray<FBox2D> Out;
@@ -2128,7 +2082,7 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 	// 2.9 m up, a sag of .4 to .7 m, never over the lane (|z| 3.5), a bulb every .45 m and all of it non-solid; one string ends on a 3 m pole
 	{
 		const TArray<FTrailerString>& Strs = TrailerStrings();
-		const bool bExpected = S47TownSitesLocal::CVarTrailerLights.GetValueOnAnyThread() != 0 && TrailerCourt().Lots[0].Colour != 0;
+		const bool bExpected = TrailerCourt().Lots[0].Colour != 0;
 		bool bGeom = true; int32 Poles = 0, WantBulbs = 0;
 		for (const FTrailerString& St : Strs)
 		{
@@ -2441,8 +2395,7 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 					&& FMath::Abs(B.Min.Y - Target.Min.Y) < .05 && FMath::Abs(B.Max.Y - Target.Max.Y) < .05;
 			});
 		};
-		const bool bYardSolidOnly = S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() == 0
-			|| (Yard.bIsValid && HasBox(SolidFootprints(), Yard) && !HasBox(DriveFootprints(), Yard));
+		const bool bYardSolidOnly = Yard.bIsValid && HasBox(SolidFootprints(), Yard) && !HasBox(DriveFootprints(), Yard);
 		if (!bWasSchool) S47TownSitesLocal::ModelsUpSet.Remove(TEXT("school"));
 		Check(bYardSolidOnly, TEXT("school playground yard (23x14 m) stays in SolidFootprints without adding an unfenced DriveFootprints wall"));
 
@@ -2545,7 +2498,7 @@ bool S47TownSites::SelfTest(TArray<FString>& Lines)
 			if (ReadDress(Sch->DressFile, Dress, &Error))
 				for (const FSite::FDress& D : Dress) if (!D.Replaces.IsEmpty()) Dressed.Add(Sch->Id + TEXT(":") + D.Replaces);
 		}
-		const bool bTruckFoot = S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() != 0;
+		const bool bTruckFoot = true;
 		const TArray<FBox2D> ModelSolid = SolidFootprints();
 		const TArray<FBox2D> ModelWalk = WalkFootprints(&Dressed);
 		const TArray<FBox2D> ModelDrive = DriveFootprints(&Dressed);
@@ -2693,7 +2646,7 @@ bool FS47TownSites::Build()
 		BulbOff.Reset(Mat(0x8c8678)); BulbOn.Reset(On ? static_cast<UMaterialInterface*>(On) : Mat(0xffe2b0)); BulbLit = -1;
 	}
 	// TRAILERPARK-TEXTURES-20261122: the parts with a material set get it when they are seated (Seat, below), over the flat colour given here
-	bTrailerTex = CVarTrailerTextures.GetValueOnAnyThread() != 0;
+	bTrailerTex = true;
 	// CHURCH: the lot gravel S47Lived lays in front of Caliche's buildings, for a path on the land
 	const TCHAR* const GravelPath = TEXT("/Game/Lived/Town/Materials/M_Lived_LotGravel");
 	UMaterialInterface* GravelDecal = FPackageName::DoesPackageExist(GravelPath) ? LoadObject<UMaterialInterface>(nullptr, *(FString(GravelPath) + TEXT(".M_Lived_LotGravel"))) : nullptr;
@@ -3372,7 +3325,7 @@ void FS47TownSites::ExpectedCollisionBoxes(TArray<FBox2D>& OutWalk, TArray<FBox2
 	OutDrive.Reset();
 	if (!bBuilt) return;
 	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
-	const bool bTruckFoot = S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() != 0;
+	const bool bTruckFoot = true;
 	for (const FSite& S : Sites(Scene.Get()))
 	{
 		CollectActiveWorldBoxes(S, [&OutWalk, &OutDrive](const FBox2D& WorldBox, const FString&)
@@ -3474,7 +3427,7 @@ void FS47TownSites::SetDrive(bool bOn)
 	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
 	if (Obstacles.IsEmpty())
 	{
-		const bool bTruckFoot = S47TownSitesLocal::CVarTruckFoot.GetValueOnAnyThread() != 0;
+		const bool bTruckFoot = true;
 		for (const FSite& S : Sites(Scene.Get()))
 		{
 			CollectActiveWorldBoxes(S, [this](const FBox2D& WorldBox, const FString&)
@@ -3642,18 +3595,6 @@ void FS47TownSites::BuildLamps()
 			if (Lamps.Num() > Before && S.Id == TEXT("grange") && LI == S47TownSitesLocal::GrangeFlickTube) { Lamps.Last().Flick = .35f; Lamps.Last().Day = 0.f; }
 		}
 	// TRAILERS-HALOS-20261122: the glow sprites and ground mist, made once with the lamps (their materials, a sprite and a card, are shared).
-	// The halos on billboards use the street lamps' own soft spot (M_WebGlow: additive, unlit, Color x Brightness, proven camera-facing in
-	// S47StreetLamps); the web's Add_2S with a runtime map stays on the flat ground-mist cards, where the town's dome already uses it.
-	UMaterialInstanceDynamic* HaloMat = nullptr;
-	if (S47TownSitesLocal::CVarTrailerHalos.GetValueOnAnyThread() != 0)
-		if (UMaterialInterface* GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow"), nullptr, LOAD_NoWarn | LOAD_Quiet))
-		{
-			HaloMat = UMaterialInstanceDynamic::Create(GlowBase, W);
-			HaloMat->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(0xffc27a) * (1.2f * FMath::Max(0.f, S47TownSitesLocal::CVarTrailerHaloGain.GetValueOnAnyThread()))); HaloMat->SetScalarParameterValue(TEXT("Brightness"), 1.f);
-		}
-	UMaterialInstanceDynamic* MistMat = HaloMat ? S47TownSitesLocal::MakeSpot(W, 0xffc27a, .12f * FMath::Max(0.f, S47TownSitesLocal::CVarTrailerMistGain.GetValueOnAnyThread()), 1.0) : nullptr;
-	UStaticMesh* PlaneMesh = MistMat ? LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
-	const bool bHalos = HaloMat && MistMat && PlaneMesh;
 	const auto Where = [&](double LocalX, double LocalZ, double Up) -> FVector
 	{
 		const FSite* S = Find(TEXT("trailers"));
@@ -3661,37 +3602,12 @@ void FS47TownSites::BuildLamps()
 		const FVector2D At = ToRoad(*S, LocalX, LocalZ);
 		return S47Three::ToUE(FVector(8000 + At.X, S47FarmWorld::FloorRoad(At.X, At.Y) + Up, At.Y));
 	};
-	// One camera-facing sprite, Metres across (the billboard's size is half a width each way, in cm). No collision, no shadow, hidden until its lamp is lit.
-	const auto Sprite = [&](const FVector& P, double Metres) -> TWeakObjectPtr<USceneComponent>
-	{
-		UMaterialBillboardComponent* B = NewObject<UMaterialBillboardComponent>(W);
-		B->SetupAttachment(W->GetRootComponent()); B->SetMobility(EComponentMobility::Movable);
-		B->AddElement(HaloMat, nullptr, false, float(Metres * 50.), float(Metres * 50.), nullptr);
-		B->SetCollisionEnabled(ECollisionEnabled::NoCollision); B->SetCastShadow(false);
-		B->bVisibleInRayTracing = false; B->bVisibleInReflectionCaptures = false; B->bVisibleInRealTimeSkyCaptures = false;
-		B->SetCachedMaxDrawDistance(15000.f);
-		B->RegisterComponent(); B->SetVisibility(false); B->SetWorldLocation(P);
-		return B;
-	};
-	// One flat card a few cm over the ground, Metres across (the engine plane is 1 m). Never solid.
-	const auto Mist = [&](const FVector& P, double Metres) -> TWeakObjectPtr<USceneComponent>
-	{
-		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
-		C->SetStaticMesh(PlaneMesh); C->SetMaterial(0, MistMat);
-		C->SetupAttachment(W->GetRootComponent()); C->SetMobility(EComponentMobility::Movable);
-		C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false);
-		C->bVisibleInRayTracing = false; C->bVisibleInReflectionCaptures = false; C->bVisibleInRealTimeSkyCaptures = false;
-		C->SetCachedMaxDrawDistance(9000.f);
-		C->SetWorldScale3D(FVector(Metres, Metres, 1.));
-		C->RegisterComponent(); C->SetVisibility(false); C->SetWorldLocation(P);
-		return C;
-	};
 	// CODEXART-20261122: one lit-window card on a trailer's wall (Dir x 2.18 m out from its axis, the Along metres from the lane end, 1.4 m up), 1.2 m across,
 	// standing up and facing out, unlit and warm or cool as the picture is; hidden until its lamp is lit (StepLamps). bCurtain picks the curtain picture,
-	// else the TV's. Nothing is made when the cvar is 0 or the picture is not in the build.
+	// else the TV's. Nothing is made when the picture is not in the build.
 	const auto WindowCard = [&](FLamp& Lamp, int32 LotIndex, double Along, bool bCurtain)
 	{
-		if (S47TownSitesLocal::CVarLivedWindows.GetValueOnAnyThread() == 0 || !TrailerCourt().Lots.IsValidIndex(LotIndex)) return;
+		if (!TrailerCourt().Lots.IsValidIndex(LotIndex)) return;
 		const TCHAR* Name = bCurtain ? TEXT("T_WindowCurtain") : TEXT("T_WindowTv");
 		const FString Pkg = FString::Printf(TEXT("/Game/CodexArt/Windows/%s"), Name);
 		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Unlit_Opaque.M_Web_Unlit_Opaque"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -3727,18 +3643,10 @@ void FS47TownSites::BuildLamps()
 	// the tank and the school's over its front door, all night.
 	for (const FTrailerLot& Lot : TrailerLots()) if (Lot.bPorch) {
 		const FVector2D Porch = TrailerPorch(Lot);
-		const int32 Before = Lamps.Num();
 		Add(TEXT("trailers"), Porch.X, Porch.Y, 2.4, 260.f, 7, 19, 24);
-		// The halo half a metre out in front of the lane-end wall (the lamp itself stands .4 m inside it, and a halo there was cut in half
-		// by the wall on the pictures of 22 Nov); smaller, so it stays clear of the wall.
-		const double PDir = Lot.bSouth ? -1. : 1.;
-		const FVector2D Out = FVector2D(Lot.X, Lot.Z) + S47TownSitesLocal::Turn(PDir * 1.4, PDir * (Lot.L * .5 + .5), Lot.Yaw);
-		if (bHalos && Lamps.Num() > Before) { Lamps.Last().Halo.Add(Sprite(Where(Out.X, Out.Y, 2.35), .7)); Lamps.Last().Halo.Add(Mist(Where(Out.X, Out.Y, .06), 4.)); }
 	}
 	{
-		const int32 Before = Lamps.Num();
 		Add(TEXT("trailers"), TrailerCourt().TowerX, TrailerCourt().TowerZ + 3.6, 13.2, 900.f, 26, 19, 31);
-		if (bHalos && Lamps.Num() > Before) Lamps.Last().Halo.Add(Sprite(Where(TrailerCourt().TowerX, TrailerCourt().TowerZ + 3.6, 13.2), 1.6));
 	}
 	// TRAILERS-STRINGLIGHTS-20261122: three warm pools under each festoon string (2700 K, 180 lm, 8 m, no shadows) from 19:00 to 01:00; the
 	// string's bulbs glow while these are lit (StepLamps). The court's night haze takes them by their names, S47TempLamp_trailers_*.
@@ -3747,18 +3655,12 @@ void FS47TownSites::BuildLamps()
 		const FVector P = TrailerStringAt(St, T);
 		const int32 Before = Lamps.Num();
 		Add(TEXT("trailers"), P.X, P.Y, P.Z - .25, 180.f, 8, 19, 25, FLinearColor(1.f, .76f, .48f));
-		if (Lamps.Num() > Before) { Lamps.Last().bString = true; if (bHalos) Lamps.Last().Halo.Add(Mist(Where(P.X, P.Y, .06), 4.5)); }
-	}
-	// A halo every 3 to 4 bulbs (the bulbs hang .45 m apart) along each string, a little under the wire.
-	if (bHalos) for (const FTrailerString& St : TrailerStrings())
-	{
-		const int32 Count = FMath::Max(1, FMath::FloorToInt(float(TrailerStringLen(St) / 1.5)));
-		for (int32 K = 0; K < Count; ++K) { const FVector P = TrailerStringAt(St, (K + .5) / Count); StringHalos.Add(Sprite(Where(P.X, P.Y, P.Z - .12), .5)); }
+		if (Lamps.Num() > Before) Lamps.Last().bString = true;
 	}
 	// TRAILERS-LIFE-20261122: a small light just inside a window of a few homes, 1.4 m up and .3 m in from the wall on the door side, no
 	// shadows: a TV (cool blue-white, flickering slowly in StepLife) in the north row's second home and the south row's second and third,
 	// from 19:30 to 23:30, and a warm steady one (someone reading) in the north row's fourth until 23:00. Seeded by the lot's index.
-	if (S47TownSitesLocal::CVarTrailerLife.GetValueOnAnyThread() != 0 && TrailerCourt().Lots.Num() >= 8 && TrailerCourt().Lots[0].Colour != 0)
+	if (TrailerCourt().Lots.Num() >= 8 && TrailerCourt().Lots[0].Colour != 0)
 	{
 		const auto Window = [&](int32 I, double AlongFromLaneEnd)
 		{
@@ -3794,9 +3696,6 @@ void FS47TownSites::StepLamps()
 	if (H < 8) H += 24; // the night's hours, 19 to 31
 	const int32 Night = FS47FreeformSession::NightOf(F.Clock());
 	bool bStrings = false;   // any festoon string's lamp lit: its bulbs glow
-	const bool bLifeOn = S47TownSitesLocal::CVarTrailerLife.GetValueOnAnyThread() != 0;   // (TRAILERS-LIFE: the TVs follow the cvar)
-	const bool bHaloOn = S47TownSitesLocal::CVarTrailerHalos.GetValueOnAnyThread() != 0;   // (TRAILERS-HALOS: the glows follow their lamps)
-	const bool bCardsOn = S47TownSitesLocal::CVarLivedWindows.GetValueOnAnyThread() != 0;   // (CODEXART: the window cards follow the cvar)
 	for (const FLamp& L : Lamps)
 	{
 		UPointLightComponent* C = L.L.Get();
@@ -3804,15 +3703,13 @@ void FS47TownSites::StepLamps()
 		// Out where something big came tonight: nobody switches it on again.
 		const bool bDark = F.EventPlaces && F.EventPlaces->LastNight(L.Site) == Night && FS47Visitors::Big(F.EventPlaces->LastKind(L.Site));
 		const bool bHours = H >= L.From && H < L.To;
-		const bool bOn = bHere && !bDark && (bHours || L.Day > 0.f) && (!L.bLife || bLifeOn);
+		const bool bOn = bHere && !bDark && (bHours || L.Day > 0.f);
 		C->SetVisibility(bOn);
 		if (L.bString && bOn) bStrings = true;
-		for (const TWeakObjectPtr<USceneComponent>& Hl : L.Halo) if (USceneComponent* Sc = Hl.Get()) Sc->SetVisibility(bOn && bHaloOn);
-		for (const TWeakObjectPtr<USceneComponent>& Cd : L.Card) if (USceneComponent* Sc = Cd.Get()) Sc->SetVisibility(bOn && bCardsOn);
+		for (const TWeakObjectPtr<USceneComponent>& Cd : L.Card) if (USceneComponent* Sc = Cd.Get()) Sc->SetVisibility(bOn);
 		if (L.Day > 0.f && L.Lumens > 0.f) C->SetIntensity(L.Lumens * (bHours ? 1.f : L.Day));
 	}
 	SetBulbs(bStrings);
-	for (const TWeakObjectPtr<USceneComponent>& Hl : StringHalos) if (USceneComponent* Sc = Hl.Get()) Sc->SetVisibility(bStrings && bHaloOn);
 }
 
 double S47TownSites::TvFlicker(double T, float Flick)
@@ -3826,7 +3723,7 @@ void FS47TownSites::StepLife(double Dt)
 	using namespace S47TownSites;
 	LifeT += Dt;
 	if (M && M->Freeform && DogNext > M->Freeform->Clock() + 200.) DogNext = 0;   // an earlier save or a new scene: the clock is behind the old schedule
-	const bool bWanted = S47TownSitesLocal::CVarTrailerLife.GetValueOnAnyThread() != 0 && M && M->Freeform && M->Web && M->Player && TrailerCourt().Lots.Num() >= 8 && TrailerCourt().Lots[0].Colour != 0;
+	const bool bWanted = M && M->Freeform && M->Web && M->Player && TrailerCourt().Lots.Num() >= 8 && TrailerCourt().Lots[0].Colour != 0;
 	// the TVs: lit by the lamps' hours (StepLamps, once a second); their light moves here, every frame. Three slow sines, the fastest 1.3 Hz
 	// (times a home's .92 to 1.08): never more than about 1.4 swells a second, the game's strobe rule.
 	for (const FLamp& L : Lamps)

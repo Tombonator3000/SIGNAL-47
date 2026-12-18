@@ -2,7 +2,6 @@
 
 #include "Components/PointLightComponent.h"
 #include "Engine/Texture2D.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "S47Audio.h"
 #include "S47DinerArcade.h"
@@ -41,10 +40,7 @@ namespace S47Hap
 
 namespace
 {
- TAutoConsoleVariable<int32> CVarArcadeWakes(TEXT("s47.town.ArcadeWakes"),1,
-  TEXT("ARCADE-WAKES-20261122: 1 the Mesa Diner's arcade cabinet is switched off at the wall from 01:00 to 06:00, and on the seed's one night a week from night 3 it wakes by itself (a scope echoing the bearing and the take's ticks, a soft tune, the high-score table with the player's letters), leaving a field note, the morning sheet's call from the diner and Dale's word; 0 as before (the attract loop all night, no happening). Read when the diner is bound and at each look."),
-  ECVF_Default);
-
+ // S47: s47.town.ArcadeWakes brent inn til standardverdi 1
  const FName ColorName(TEXT("Color")),MapName(TEXT("Map"));
  const TCHAR* const TuneKey=TEXT("hapArcade");
 
@@ -186,7 +182,7 @@ namespace
 }
 
 // ---------------------------------------------------------------- the rules
-bool S47ArcadeWakes::On(){return CVarArcadeWakes.GetValueOnAnyThread()!=0;}
+bool S47ArcadeWakes::On(){return true;}
 bool S47ArcadeWakes::OffAt(double ClockHour)
 {
  if(!FMath::IsFinite(ClockHour))return false;
