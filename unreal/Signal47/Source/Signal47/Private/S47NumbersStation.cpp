@@ -9,13 +9,11 @@
 #include "S47Rx.h"
 #include "S47SignalInstrument.h"
 #include "S47WebAudio.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
 namespace S47NumbersStationLocal
 {
-	TAutoConsoleVariable<int32> CVarNumbers(TEXT("s47.rx.Numbers"), 1, TEXT("NUMBERS-STATION-20261203: 1 now and then (seeded, at most two a night, mostly after dark, none on night 1 before a card is tuned) a numbers station breaks in while the TUNE dial sweeps between channels at the array receiver, clear of the card, the neighbour and CROSSTALK; a neutral console line once heard. No task, no score. 0: exactly as before."));
 	int32 ForTest = -1;
 	const TCHAR* const Names[S47NumbersStation::ClipCount] = { TEXT("numbers_poacher"), TEXT("numbers_gong"), TEXT("numbers_g06"), TEXT("numbers_skylark"), TEXT("numbers_buzzer") };
 	uint32 NsHash(uint32 V) { V ^= V >> 16; V *= 0x7feb352du; V ^= V >> 15; V *= 0x846ca68bu; return V ^ (V >> 16); }
@@ -26,7 +24,7 @@ namespace S47NumbersStationLocal
 bool S47NumbersStation::On()
 {
 	const int32 Forced = S47NumbersStationLocal::ForTest;
-	return Forced >= 0 ? Forced != 0 : S47NumbersStationLocal::CVarNumbers.GetValueOnAnyThread() != 0;
+	return Forced != 0;
 }
 void S47NumbersStation::SetOnForTest(int32 InOn) { S47NumbersStationLocal::ForTest = InOn; }
 

@@ -20,7 +20,6 @@
 #include "S47Web.h"
 #include "S47Wind.h"
 #include "S47World.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "NiagaraComponent.h"
 #include "Misc/App.h"
@@ -31,8 +30,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47CowTracks,Log,All);
 
 namespace S47CowTracksLocal
 {
- TAutoConsoleVariable<int32> CvCowTracks(TEXT("s47.cast.CowTracks"),1,TEXT("Cow tracks to cast (PLASTER-CAST): 1 ordinary cattle trails by the herd and at the trough and the tank, a hoof cast filed as ordinary livestock, the clawed prints castable and filed with their unknown; 0 none of it, as before."));
- TAutoConsoleVariable<int32> CvDuskTrail(TEXT("s47.cast.DuskTrail"),1,TEXT("N-59: night 13 from 19:00 to the big night's hour, the claw trail at the flat-top rock west of town, round where the player stood there before (the truck's spot wider), taken by the wind piece by piece before the hour; castable, filed with the unknown. 0 none of it and no visit noted, as before."));
+ bool bForceCowTracks=true;
  constexpr int32 N=int32(S47CowTracks::EWhere::Count);
  struct FOne
  {
@@ -69,7 +67,7 @@ namespace S47CowTracksLocal
  bool RoadScene(const FString& Area){return Area==TEXT("saro")||Area==TEXT("motel")||Area==TEXT("road")||Area==TEXT("diner");}
 }
 
-bool S47CowTracks::Enabled(){return S47CowTracksLocal::CvCowTracks.GetValueOnGameThread()!=0;}
+bool S47CowTracks::Enabled(){return S47CowTracksLocal::bForceCowTracks;}
 const TCHAR* S47CowTracks::IdOf(EWhere W){return W==EWhere::Pen?TEXT("pen"):W==EWhere::Trough?TEXT("trough"):W==EWhere::Tank?TEXT("tank"):TEXT("");}
 FVector2D S47CowTracks::Compass(double Az){const double A=FMath::DegreesToRadians(Az);return FVector2D(FMath::Sin(A),-FMath::Cos(A));}
 FVector2D S47CowTracks::Turned(double Yaw,const FVector2D& Local)
@@ -370,7 +368,7 @@ void S47CowTracks::Hide()
 }
 
 // ---------- N-59 DUSK-TRAIL-20261205 ----------
-bool S47CowTracks::DuskTrailOn(){return Enabled()&&S47CowTracksLocal::CvDuskTrail.GetValueOnGameThread()!=0;}
+bool S47CowTracks::DuskTrailOn(){return Enabled();}
 double S47CowTracks::DuskTrailEnd(int32 BigNight,double BigHour)
 {
  return BigNight==DuskNight&&FMath::IsFinite(BigHour)&&BigHour>DuskFrom?BigHour:DuskFallbackEnd;
@@ -554,22 +552,14 @@ bool S47CowTracks::SelfTest(TArray<FString>& Lines)
   const FString Bad=S47Dossier::LintWords({G.Place});
   Check(bHolds&&bWet&&bTrip&&bOld&&bCleared&&Bad.IsEmpty()&&!G.Place.Contains(TEXT("saucer")),TEXT("dusk trail (d): a cast set before the hour holds after it, one still setting is spoilt by the wind; the player's spot near the rock is saved and loaded; no banned word")+(Bad.IsEmpty()?FString():TEXT(": ")+Bad));
  }
- // (e) with s47.cast.CowTracks 0 nothing of it (the switch is the cow tracks' too); without a game nothing offered
+ // (e) with hold false nothing of it; without a game nothing offered
  {
-  IConsoleVariable* Cv=S47CowTracksLocal::CvCowTracks.AsVariable();
-  const int32 Was=S47CowTracksLocal::CvCowTracks.GetValueOnGameThread();
-  Cv->Set(0,ECVF_SetByCode);
-  const bool bTook=S47CowTracksLocal::CvCowTracks.GetValueOnGameThread()==0;
+  const bool Was=S47CowTracksLocal::bForceCowTracks;
+  S47CowTracksLocal::bForceCowTracks=false;
   const bool bOff=!DuskTrailOn();
-  Cv->Set(Was,ECVF_SetByCode);
+  S47CowTracksLocal::bForceCowTracks=Was;
   TArray<S47Cast::FGround> G;CastGround(nullptr,G);
-  if(!bTook)
-  {
-   // (review) a setter of higher priority holds the switch: the off check cannot be made here, so it is skipped, not failed
-   UE_LOG(LogS47CowTracks,Display,TEXT("S47: cow tracks: dusk trail (e) skipped: s47.cast.CowTracks is held at %d by a higher-priority setter"),Was);
-   Check(G.IsEmpty(),TEXT("dusk trail (e): without a game nothing offered (the s47.cast.CowTracks 0 check skipped: held by a higher-priority setter)"));
-  }
-  else Check(bOff&&G.IsEmpty(),TEXT("dusk trail (e): with s47.cast.CowTracks 0 none of it; without a game nothing offered"));
+  Check(bOff&&G.IsEmpty(),TEXT("dusk trail (e): with CowTracks hold off none of it; without a game nothing offered"));
  }
  // (f) review: the nearest visit kept, the ring drawn in within RingCapM of the rock; the gust swells and dies; the sand blows away low
  {

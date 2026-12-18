@@ -1,13 +1,8 @@
 #include "S47OrbPhoto.h"
-#include "HAL/IConsoleManager.h"
 
-// ORB-PHOTO-20261125: see the header.
-namespace S47OrbPhotoLocal
-{
- TAutoConsoleVariable<int32> CvPhotoClaim(TEXT("s47.orb.PhotoClaim"),1,TEXT("ORB-PHOTO-20261125: 1 a low light seen away over the land (the eyes away) photographed on screen, within 400 m and in the clear is a claim of its own, \"light over the land\", one a sighting, paid and counted for standing as the other strange lights; its distance, its place in the frame and whether it was coming at the player (fleeing is not) grade the frame. 0 as before (its point counts only as a light in the sky). Read each time."));
-}
+// ORB-PHOTO-20261125: burned in (always enabled).
 
-bool S47OrbPhoto::On(){return S47OrbPhotoLocal::CvPhotoClaim.GetValueOnAnyThread()!=0;}
+bool S47OrbPhoto::On(){return true;}
 bool S47OrbPhoto::InFrame(bool bFront,double U,double V,double DistM,bool bClear,bool bShown)
 {
  if(!bFront||!bClear||!bShown||!FMath::IsFinite(U)||!FMath::IsFinite(V)||!FMath::IsFinite(DistM)||DistM<0)return false;

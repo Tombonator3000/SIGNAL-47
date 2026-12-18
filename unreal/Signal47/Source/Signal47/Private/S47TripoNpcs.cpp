@@ -81,14 +81,6 @@ namespace
 }
 
 
-// BENCH-FLOAT-20261127 (Tom, 26 Nov: "gammel dame svever på benk i luften ... ved laundromat"): the exported bench (town:bench, its
-// box centred .40 m over the foot of the boards) and the old seated figure (world.town.woman, her origin at the seat) were placed for the
-// export's pavement, y 7.516; the town's ground is now its own (S47RoadTerrain with the sites' edits), so both stood about .4 m
-// over it, and the woman's feet were put .12 m over the figure's origin, a seat's height over the ground. 1: bench, old figure, hit box
-// stand on the ground there (a trace, the day's own ground as the fallback) and her feet are on it. 0: as before.
-static TAutoConsoleVariable<int32> CVarBenchGround(TEXT("s47.npc.BenchGround"), 1,
- TEXT("BENCH-FLOAT-20261127: the laundromat bench and the woman on it stand on the town's ground (1), not where the export had them (0)."), ECVF_Default);
-
 struct FS47TripoNpcs::FState
 {
  struct FSlot
@@ -238,9 +230,8 @@ void FS47TripoNpcs::Update()
   Place(Slot, O.LocalToWorld(Offset), O.WorldQuaternion() * S47Three::Euler(0, bFlip ? PI : 0, 0), O.Shown());
   Mask(NodeComponent(O));
  };
- // BENCH-FLOAT-20261127: bench, old figure and hit box onto the ground; her feet at the ground (BenchFeetY, three-space y; NaN: as before).
+ // BENCH-FLOAT-20261127: bench, old figure and hit box onto the ground; her feet at the ground (BenchFeetY, three-space y).
  double BenchFeetY = std::numeric_limits<double>::quiet_NaN();
- if (CVarBenchGround.GetValueOnGameThread() != 0 || State->bBenchSeen)
  {
   FState& St = *State;
   if (!St.bBenchSeen)
@@ -253,7 +244,7 @@ void FS47TripoNpcs::Update()
   {
    const FVector Bench = St.BenchNodes[0].Home, Parent = TownGroup.WorldPosition();
    const double BenchX = Parent.X + Bench.X, BenchZ = Parent.Z + Bench.Z, BoxHalf = .40, ExportedGround = Parent.Y + Bench.Y - BoxHalf;
-   const bool bOn = CVarBenchGround.GetValueOnGameThread() != 0;
+   constexpr bool bOn = true;
    double G = ExportedGround;
    if (bOn)
    {

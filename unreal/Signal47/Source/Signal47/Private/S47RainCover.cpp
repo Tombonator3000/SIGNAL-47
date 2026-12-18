@@ -1,4 +1,5 @@
 #include "S47RainCover.h"
+#include "S47CasesWard.h"
 #include "S47FxPass.h"
 #include "S47IndoorAudio.h"
 #include "S47Main.h"
@@ -8,17 +9,12 @@
 #include "CollisionQueryParams.h"
 #include "CoreGlobals.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
 #include "NiagaraComponent.h"
 
 // RAIN-INDOOR-20261124: see S47RainCover.h.
 namespace S47RainCoverLocal
 {
- TAutoConsoleVariable<int32> CvRainOcclusion(TEXT("s47.weather.RainOcclusion"), 1,
-  TEXT("RAIN-INDOOR-20261124: 1 (default) the rain (NS_S47_Rain, INVASION's storm wave and Tafoya Flat's storms) fades out inside a building by the interior the indoor sounds use, and falls only in the sky-open columns round the player (roof rays, cached), so at a door it rains outside only; 0: as before, the box at the feet whatever is over it."));
- TAutoConsoleVariable<float> CvRainNightLit(TEXT("s47.weather.RainNightLit"), .55f,
-  TEXT("PAIL-RAIN-20261125 (Tom 25 Nov: the storm's rain must show at night without lightning): the least light (0..1) the rain catches, for INVASION's storm and Tafoya Flat's storms; 0.55 (the default) lifts the streaks' tint alpha from about .23 to .45; 0 is the old floor (INVASION .1, Tafoya Flat none). At once."),
-  ECVF_Default);
+ bool bForceRainOcclusion = true;
  constexpr int32 Half = S47RainCover::Grid / 2;
  // the grid's cells, nearest the player first (the rays go out from the middle)
  const TArray<FIntPoint>& Order()
@@ -33,11 +29,12 @@ namespace S47RainCoverLocal
  }
 }
 
-double S47RainCover::NightLit() { return FMath::Clamp(double(S47RainCoverLocal::CvRainNightLit.GetValueOnGameThread()), 0.0, 1.0); }
+double S47RainCover::NightLit() { return .55; }
 static uint64 GS47RainClaimFrame = 0;
 void S47RainCover::Claim() { GS47RainClaimFrame = GFrameCounter + 1; } // +1: 0 is "never"
 bool S47RainCover::Claimed() { return GS47RainClaimFrame != 0 && GFrameCounter + 1 - GS47RainClaimFrame <= 2; }
-bool S47RainCover::Enabled() { return S47RainCoverLocal::CvRainOcclusion.GetValueOnGameThread() != 0; }
+bool S47RainCover::Enabled() { return S47RainCoverLocal::bForceRainOcclusion; }
+void S47LoopTest::SetRainOcclusion(bool bOn) { S47RainCoverLocal::bForceRainOcclusion = bOn; }
 
 double S47RainCover::AimOf(double Interior)
 {

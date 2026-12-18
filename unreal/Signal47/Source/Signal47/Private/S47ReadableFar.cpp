@@ -6,7 +6,6 @@
 #include "S47Legs.h"
 #include "S47OpenLand.h"
 #include "S47RoadTerrain.h"
-#include "HAL/IConsoleManager.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -27,8 +26,8 @@
 #include "UnrealClient.h"
 
 // READABLE-FAR-20261127: see the header.
-static TAutoConsoleVariable<int32> CVarReadableFar(TEXT("s47.events.ReadableFar"),1,TEXT("READABLE-FAR-20261127 (Tom 26 Nov, PLAY-1126-03/04/05): 1 the low lights over a place, the drive-out's lamps by the gate and the Plaza's flickering doors show as far glowing points from every area out to 5 km; the drive-out's lamps count as seen within 40 m, or 400 m in view; a circle never covers SARO, carries its time, and the map tells found, nothing found and missed apart; a call's circle is done when its lights are seen; a careful take rings a place only when something is there, and one pencilled circle is open at a time. 0 = as before."),ECVF_Default);
-bool S47ReadableFar::On(){return CVarReadableFar.GetValueOnAnyThread()!=0;}
+static bool bForceReadableFar = true;
+bool S47ReadableFar::On(){return bForceReadableFar;}
 
 double S47ReadableFar::FarDiameterM(double D)
 {
@@ -268,7 +267,7 @@ void S47ReadableFar::StartShot(US47Main* Main)
  const auto Done=[](const TSharedRef<FRun>& Run,bool bGood,const FString& Why)
  {
   UE_LOG(LogTemp,Display,TEXT("S47: readable far shot %s: %s (far points on %d, off %d)"),bGood?TEXT("PASS"):TEXT("FAIL"),*Why,Run->OnCount,Run->OffCount);
-  if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.events.ReadableFar")))V->Set(1,ECVF_SetByConsole);
+  bForceReadableFar = true;
   FPlatformMisc::RequestExitWithStatus(false,bGood?0:1);
  };
  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([R,Done](float)
@@ -311,16 +310,15 @@ void S47ReadableFar::StartShot(US47Main* Main)
    Go(3);return true;
   }
   if(R->Stage==3){if(Now-R->At<6)return true;R->OnCount=Shown(TEXT("lights"));FScreenshotRequest::RequestScreenshot(R->Dir/TEXT("far-on.png"),true,false);Go(4);return true;}
-  if(R->Stage==4){if(Now-R->At<1.5)return true;if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.events.ReadableFar")))V->Set(0,ECVF_SetByConsole);Go(5);return true;}
+  if(R->Stage==4){if(Now-R->At<1.5)return true;bForceReadableFar = false;Go(5);return true;}
   if(R->Stage==5){if(Now-R->At<3)return true;R->OffCount=Shown(TEXT("lights"));FScreenshotRequest::RequestScreenshot(R->Dir/TEXT("far-off.png"),true,false);Go(6);return true;}
   if(R->Stage==6){if(Now-R->At<2)return true;Done(R,R->OnCount>0&&R->OffCount==0,TEXT("pictures written"));return false;}
   return true;
  }),0.f);
 }
 
-// ---- CIRCLE-FEEDBACK-20261127: see the header ----
-static TAutoConsoleVariable<int32> CVarCircleFeedback(TEXT("s47.events.CircleFeedback"),1,TEXT("CIRCLE-FEEDBACK-20261127 (Tom 27 Nov, TOM-1127-12): 1 inside a live red circle the needle aims at what it points at, the entry toast says what to look for, Dale says one recorded line on the walkie, and the trip's end says whether anything came of it. 0 = as before."),ECVF_Default);
-bool S47CircleFeedback::On(){return CVarCircleFeedback.GetValueOnAnyThread()!=0;}
+// ---- CIRCLE-FEEDBACK-20261127: burned in ----
+bool S47CircleFeedback::On(){return true;}
 FString S47CircleFeedback::LookFor(const FString& Why,bool bPlace,bool bFound)
 {
  if(Why==TEXT("call"))return TEXT("two lights by a gate");

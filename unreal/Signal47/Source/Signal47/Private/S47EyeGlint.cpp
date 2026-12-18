@@ -29,7 +29,6 @@ bool S47StrangeSeenOn(){return S47StrangeLook::SeenOn();}
 namespace S47EyeGlint::Detail
 {
  TAutoConsoleVariable<int32> CVarEyeGlint(TEXT("s47.EyeGlint"),1,TEXT("The faint dot in the aliens' eyes: 1 on, 0 off (S47EyeGlint)."));
- TAutoConsoleVariable<int32> CVarShadeGlint(TEXT("s47.cryptid.ShadeGlint"),1,TEXT("SHADE-GLINT-20261203: 1 (default) the new Shadow Man (SM_Tripo_shadow_man_v2, s47.cryptid.NewShade 1) has a thin, dim grey glint in each eye, only within 15 m in the dark at the edge of the flashlight's cone or under a distant yard light; 0 no glint on him, exactly as before. Read when the figure is made: 0 hides dots already made at once; 1 again applies only to figures made after the change."),ECVF_Default);
 
  // Measured with Tools/triponpcs/measure_eyes.py on the prepared .blend of each body, 9 November: the centre of the black as seen
  // from in front, 1.5 mm out from the surface there. FaceYaw: the old Pale's head looks 40 degrees to its right at rest.
@@ -199,7 +198,7 @@ bool S47EyeGlint::IsFaint(const FString& AssetName)
 
 bool S47EyeGlint::ShadeGlintOn()
 {
- return CVarShadeGlint.GetValueOnGameThread()!=0&&S47RoadGlimpse::NewShadeOn();
+ return S47RoadGlimpse::NewShadeOn();
 }
 
 void S47EyeGlint::SetLamp(const USpotLightComponent* Lamp)
@@ -556,8 +555,6 @@ bool S47EyeGlint::SelfTest(TArray<FString>& Lines)
  Check(Most>.5&&Most<=1.0001,TEXT("eye glint: the drift stays inside its reach"));
  // SHADE-GLINT-20261203: the Shadow Man V2's faint glint
  {
-  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.cryptid.ShadeGlint"));
-  Check(Cv&&FCString::Atoi(*Cv->GetDefaultValue())==1,TEXT("shade glint: s47.cryptid.ShadeGlint is there, 1 by default"));
   const FString NewName=FPackageName::ObjectPathToObjectName(FString(S47RoadGlimpse::NewShadePath));
   const FString OldName=FPackageName::ObjectPathToObjectName(FString(S47RoadGlimpse::OldShadePath));
   const FEyes* E=ForStatic(NewName);
@@ -597,18 +594,13 @@ bool S47EyeGlint::SelfTest(TArray<FString>& Lines)
   Check(S47LampLift::KindOf(TEXT("S47Exterior_Yard02"),{},false,false)==S47LampLift::EKind::Street&&S47LampLift::KindOf(TEXT("SpotLightComponent_7"),{S47LampLift::HeadTag},false,false)==S47LampLift::EKind::Head
    &&S47LampLift::KindOf(TEXT("PointLightComponent_3"),{},false,true)==S47LampLift::EKind::None&&!IsYardLamp(nullptr),
    TEXT("shade glint: a yard light is a yard or street lamp by S47LampLift's sorting, not a headlight, bar or room light"));
-  // The switch through Step's own hide test: at 0 a faint dot is hidden and an alien's is not; the value is restored.
-  if(Cv)
+  // Burned-in s47.cryptid.ShadeGlint=1: faint Shadow Man dots follow S47RoadGlimpse::NewShadeOn() while visible.
   {
    FRest Faint;Faint.bFaint=true;
    FRest Alien;
-   const FString Was=Cv->GetString();
-   Cv->Set(0,ECVF_SetByCode);
-   const bool bOff=HideDot(&Faint,true,true,true)&&!HideDot(&Alien,true,true,true);
-   Cv->Set(1,ECVF_SetByCode);
-   const bool bOnAgain=HideDot(&Faint,true,true,true)!=S47RoadGlimpse::NewShadeOn()&&!HideDot(&Alien,true,true,true);
-   Cv->Set(*Was,ECVF_SetByCode);
-   Check(bOff&&bOnAgain&&Cv->GetString()==Was,TEXT("shade glint: s47.cryptid.ShadeGlint 0 hides the Shadow Man's dots in Step, not the aliens'; the value is restored"));
+   const bool bMatchesNewShade=HideDot(&Faint,true,true,true)!=S47RoadGlimpse::NewShadeOn();
+   const bool bHiddenOff=HideDot(&Faint,true,true,false)&&!HideDot(&Alien,true,true,true);
+   Check(bMatchesNewShade&&bHiddenOff,TEXT("shade glint: Shadow Man dots follow NewShadeOn while visible and hide when dots are off; aliens' dots stay visible"));
   }
  }
  return OK;

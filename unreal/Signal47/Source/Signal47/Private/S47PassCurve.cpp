@@ -17,7 +17,6 @@
 #include "S47Walker.h"
 #include "Components/LocalLightComponent.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "UObject/UObjectIterator.h"
 #include <limits>
@@ -26,10 +25,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47PassCurve, Log, All);
 
 namespace S47PassCurveLocal
 {
-	TAutoConsoleVariable<float> CvPassFloor(TEXT("s47.near.PassFloor"), .06f,
-		TEXT("PASS-FLOOR-20261204 (Tom: theatrical enough to notice): while s47.near.LampsCrickets is 1, the share of their light the lamps keep at a pass's peak ")
-		TEXT("(0.06; 0.2 the old floor; clamped to 0.02..1), the brownout dipping at most 30 % under it, never to black. With s47.near.LampsCrickets 0 the old 0.2. Read each frame."), ECVF_Default);
-	// S47: s47.saro.PassInside brent inn til standardverdi 1
+	// S47: s47.saro.PassInside and s47.near.PassFloor burned in to defaults (1 and 0.06)
 
 	constexpr double DevSide = 30., DevSpeed = 18., DevHalf = 25.; // the F10 pass: 30 m to the side at 18 m/s, 450 m out at its start
 
@@ -247,7 +243,7 @@ double S47PassCurve::FloorFor(bool bLampsCrickets, double Wanted)
 	return FMath::Clamp(FMath::IsFinite(Wanted) ? Wanted : LampFloor, MinFloor, 1.);
 }
 
-double S47PassCurve::Floor() { return FloorFor(S47OneNear::LampsCrickets(), S47PassCurveLocal::CvPassFloor.GetValueOnGameThread()); }
+double S47PassCurve::Floor() { return FloorFor(S47OneNear::LampsCrickets(), .06); }
 
 double S47PassCurve::LampScale(double K, double T, double Floor)
 {

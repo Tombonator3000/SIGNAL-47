@@ -35,16 +35,10 @@ namespace
 	// still met the ground; and the edge was hard because the whole cone was lit alike. Now a reflector torch's own profile: a bright core
 	// that falls off gradually, a faint ring from the reflector, a dim wide spill and a little unevenness round it, with a reach long enough
 	// for the ground far out to fade by distance alone. The peak is the axis's; 420 cd lit the whole old cone, so the core is set higher.
-	TAutoConsoleVariable<float> CvLampHours(TEXT("s47.gear.LampHours"), 9.5f,
-		TEXT("CRIT-D254: a full flashlight cell lasts this many game hours lit (9.5: from dusk at 19:00 to about 04:30; d255 had 9, the old cell was 5.5 hours and the ground went black at 00:36), with a flicker and a toast about one game hour before it is empty. 0 as before."));
-	// NIGHT1-VISIBLE-20261204 (blind critic d255: "flickering, about an hour left" showed only as the red battery stroke, no flicker in the picture):
-	// the one-hour mark gives a long, plain stutter of the beam (WarnFlickerSeconds, deep cuts), and it stutters again now and then through the last hour.
-	TAutoConsoleVariable<int32> CvLampWarnFlicker(TEXT("s47.gear.LampWarnFlicker"), 1,
-		TEXT("NIGHT1-VISIBLE-20261204: 1 (default) at about an hour of light left the beam stutters plainly for about 3 s (cut out, back, cut out), and again every 40 lit seconds or so until it is empty. ")
-		TEXT("0 as before: one 0.9 s sputter of three short dips. Read live."));
+	constexpr double LampHoursDefault = 9.5;
 	TAutoConsoleVariable<int32> CvUvFlashlight(TEXT("s47.caliche.UvFlashlight"), 1,
 		TEXT("D325: 1 allows toggling a 365 nm UV filter cap on the flashlight (U in Night Shift, synced with fuel card UV check); 0 disables the UV cap."));
-	// S47: flash.{Profile,Scatter,Cd,Range,Cone,Tilt,Sway,SwayMax,SwayLag} burned in (keep light.*/gear.* to C4/C6)
+	// S47: flash.{Profile,Scatter,Cd,Range,Cone,Tilt,Sway,SwayMax,SwayLag} and gear.{LampHours,LampWarnFlicker} burned in
 	constexpr float FlashScatterDefault = .8f, FlashCdDefault = 700.f, FlashRangeDefault = 80.f, FlashConeDefault = 30.f, FlashTiltDefault = 7.f;
 	constexpr float FlashSwayMaxDefault = 6.f, FlashSwayLagDefault = .1f;
 
@@ -172,9 +166,7 @@ FS47Flashlight::FS47Flashlight(AActor* Owner)
 
 double FS47Flashlight::LampScale()
 {
-	const double H = CvLampHours.GetValueOnAnyThread();
-	if (!FMath::IsFinite(H) || H <= 0) return 1.0;
-	return FMath::Clamp(H, 1.0, 24.0) * 2700.0 / 11.0 / RunSeconds; // night: 11 game hours in 2700 s
+	return LampHoursDefault * 2700.0 / 11.0 / RunSeconds; // night: 11 game hours in 2700 s
 }
 
 double FS47Flashlight::WarnLevel() const
@@ -283,7 +275,7 @@ double FS47Flashlight::WarmShare(double Full)
 	return FMath::Clamp(1.0 - Full / LowLevel, 0.0, 1.0);
 }
 
-bool FS47Flashlight::WarnFlickerOn() { return CvLampWarnFlicker.GetValueOnAnyThread() != 0; }
+bool FS47Flashlight::WarnFlickerOn() { return true; }
 
 double FS47Flashlight::WarnFlickerGain(double Seconds)
 {

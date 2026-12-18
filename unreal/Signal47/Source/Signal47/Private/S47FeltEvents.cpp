@@ -24,24 +24,13 @@
 #include "S47Taken.h"
 #include "S47World.h"
 #include "Components/PointLightComponent.h"
-#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Felt, Log, All);
 
 namespace S47FeltLocal
 {
-	TAutoConsoleVariable<int32> CvFelt(TEXT("s47.events.Felt"), 1,
-		TEXT("FELT-EVENTS-20261204 (blind critic d254, «felt, not fired»): SARO's scene events made noticeable. dusk_orb: the low lights nearer, ")
-		TEXT("higher in the view, bigger and brighter, the yard lamps near one flicker for a few seconds as it comes, the toast says where the camera is; roof_steps: the ")
-		TEXT("steps over the player, louder, dust from the roof, the nearest lamp swings (indoors the room's light jumps); the lamp cutting out puts ")
-		TEXT("the near room or yard lamp out for a few seconds; the crickets stopping is a total silence of 20 s; observer: a figure at the edge of a ")
-		TEXT("yard lamp's light 40-60 m off, never near before night 5 and 22:00. 0: exactly as before."));
-
-	TAutoConsoleVariable<int32> CvFeltOut(TEXT("s47.events.FeltOut"), 1,
-		TEXT("FELT-OUT-20261204 (N-04, the d255 critic: the small outdoor events fired unnoticed): the service door opens only within 60 m ")
-		TEXT("or in sight (120 m), with a creak; the radio crackle on the carried set holds the set up in the picture with its receive lamp lit, ")
-		TEXT("louder and twice; the crickets stop only on foot outdoors, to nothing at once for 20 s; the lamp cutting out with no yard lamp near ")
-		TEXT("puts the flashlight out for 1.6 s. Each watched (S47Gaze, felt:<id>). 0: exactly as before."));
+	bool bForceFelt = true;
+	bool bForceFeltOut = true;
 
 	enum class EOut : uint8 { Door, Walkie, Torch };
 	struct FOutWatch { FString Id, How; EOut Kind = EOut::Door; double Start = 0; FVector At = FVector::ZeroVector; bool bCab = false; };
@@ -73,8 +62,8 @@ namespace S47FeltLocal
 	double Level2D(const FVector& A, const FVector& B) { return FVector2D::Distance(FVector2D(A.X, A.Z), FVector2D(B.X, B.Z)); }
 }
 
-bool S47FeltEvents::On() { return S47FeltLocal::CvFelt.GetValueOnGameThread() != 0; }
-bool S47FeltEvents::OutOn() { return S47FeltLocal::CvFeltOut.GetValueOnGameThread() != 0; }
+bool S47FeltEvents::On() { return S47FeltLocal::bForceFelt; }
+bool S47FeltEvents::OutOn() { return S47FeltLocal::bForceFeltOut; }
 
 // ---------- FELT-OUT: the pure rules ----------
 
@@ -690,26 +679,24 @@ bool S47FeltEvents::SelfTest(TArray<FString>& Lines)
 		&& SwayDeg(0, 4, 7) == 0 && FMath::Abs(SwayDeg(.33, 4, 7)) > 3 && SwayDeg(4, 4, 7) == 0 && FMath::Abs(SwayDeg(3.6, 4, 7)) < 1,
 		TEXT("a lamp out: dark in the middle, striking back at the end, itself again after; a swing big at first, dying away"));
 
-	// the switch: 0 leaves every lamp exactly as it is; 1 takes the lamp put out
-	IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.events.Felt"));
+	// the hold: false leaves every lamp as its owner has it; true takes the lamp put out
 	FState Keep = G(); G() = FState();
 	const FVector LampThree(5, 4, -9);
 	LampOut(LampThree, 3.5); LampSwing(LampThree, 4, 7);
 	G().Now += 1.5;
-	// the on half with the switch forced on (REVIEW F8), the off half with it 0, then it is put back as it was
-	const int32 Was = Var ? Var->GetInt() : 1;
-	if (Var) Var->Set(1, ECVF_SetByCode);
+	const bool Was = bForceFelt;
+	bForceFelt = true;
 	const bool bOnTaken = On();
 	const float KOn = bOnTaken ? LampFactor(S47Three::ToUE(LampThree)) : 0.f, KOther = bOnTaken ? LampFactor(S47Three::ToUE(FVector(40, 4, -9))) : 1.f;
 	const FRotator SwOn = bOnTaken ? LampSway(S47Three::ToUE(LampThree)) : FRotator(1, 0, 0);
-	if (Var) Var->Set(0, ECVF_SetByCode);
-	const bool bOffTaken = !On(); // (a console setting outranks the code's: then the off half is not asked)
+	bForceFelt = false;
+	const bool bOffTaken = !On();
 	const float KOff = bOffTaken ? LampFactor(S47Three::ToUE(LampThree)) : 1.f;
 	const FRotator SwOff = bOffTaken ? LampSway(S47Three::ToUE(LampThree)) : FRotator::ZeroRotator;
-	if (Var) Var->Set(Was, ECVF_SetByCode);
+	bForceFelt = Was;
 	G() = Keep;
-	Check(Var && KOn == 0.f && KOther == 1.f && !SwOn.IsNearlyZero() && KOff == 1.f && SwOff.IsNearlyZero(),
-		TEXT("s47.events.Felt 0: a lamp put out and swung stays exactly as its owner has it (factor 1, no swing); 1: out, and only that lamp"));
+	Check(KOn == 0.f && KOther == 1.f && !SwOn.IsNearlyZero() && KOff == 1.f && SwOff.IsNearlyZero(),
+		TEXT("Felt hold off: a lamp put out and swung stays as its owner has it (factor 1, no swing); on: out, and only that lamp"));
 
 	// FELT-OUT-20261204, in named parts
 	// (a) the service door: d255 opened it 500 m off; now only heard (60 m) or seen (120 m), and only when shut
@@ -736,15 +723,14 @@ bool S47FeltEvents::SelfTest(TArray<FString>& Lines)
 	Check(bLampIn && Dims >= 4 && WalkieLampLevel(2.5, CrackleHoldSecs, false) > .8f && WalkieLampLevel(CrackleHoldSecs, CrackleHoldSecs, false) == 0.f
 		&& WalkieLampLevel(-.1, CrackleHoldSecs, false) == 0.f && WalkieLampLevel(1.5, CrackleHoldSecs, true) > .7f && WalkieLampLevel(.05, CrackleHoldSecs, true) == WalkieLampLevel(.1, CrackleHoldSecs, true),
 		FString::Printf(TEXT("felt out (c) walkie lamp: %d stutters with the two crackles, lit through the hold, out after; calm flashes steady"), Dims));
-	// (d) the switch: 0 gives the old rule (unset) and the old play (false) for each of the four
-	IConsoleVariable* OutVar = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.events.FeltOut"));
-	const int32 OutWas = OutVar ? OutVar->GetInt() : 1;
-	if (OutVar) OutVar->Set(0, ECVF_SetByCode);
+	// (d) the hold off gives the old rule (unset) and the old play (false) for each of the four
+	const bool OutWas = bForceFeltOut;
+	bForceFeltOut = false;
 	bool bOffOld = true;
 	if (!OutOn())
 		for (const TCHAR* Id : { TEXT("service_door_open"), TEXT("night_hush"), TEXT("radio_crackle"), TEXT("rack_click") })
 			bOffOld &= !FitsOut(nullptr, Id, FVector::ZeroVector, FVector::ZeroVector, [](const FVector&) { return true; }).IsSet() && !PlayOut(nullptr, Id, FVector::ZeroVector);
-	if (OutVar) OutVar->Set(OutWas, ECVF_SetByCode);
-	Check(OutVar && bOffOld, TEXT("felt out (d) s47.events.FeltOut 0: every small hint keeps its old rule and its old play"));
+	bForceFeltOut = OutWas;
+	Check(bOffOld, TEXT("felt out (d) hold off: every small hint keeps its old rule and its old play"));
 	return bOk;
 }

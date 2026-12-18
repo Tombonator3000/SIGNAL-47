@@ -15,8 +15,8 @@
 #include "S47OrbPhoto.h"
 #include "S47PhotoOwn.h"
 #include "S47CameraKit.h"
+#include "S47CasesWard.h"
 #include "S47Three.h"
-#include "HAL/IConsoleManager.h"
 #include <limits>
 
 // PHOTO-LOOP-20261122 (S47PhotoLoop.h): the four settings and the pure rules behind them. The world's side is where each was woven in:
@@ -26,9 +26,9 @@
 
 namespace
 {
- // S47: photo.* cvars burned in (always enabled); keep events.CattleRig2 until C6
+ // S47: photo.* and CattleRig2 burned in (internal test hold for S47CattleRigShotsTest)
  double GPhotoHand=0; // the hand at the shutter, smoothed (NoteHand)
- TAutoConsoleVariable<int32> CvCattleRig2(TEXT("s47.events.CattleRig2"),1,TEXT("PLAY-1126-08: 1 the drive-out's rig is a real pickup (the 1966 C10) and the farm's stock trailer, a driver at the wheel in his cab lamp, cattle heard and kicking in the trailer, the engine idling; it waits until the player is near with it in sight (260 m) or close (60 m) and then backs 14 m in two pulls over 48 s, the reverse lamps lit until 20 s after; 0 the old rig of basic shapes, backing from 700 m as before."));
+ bool bForceCattleRig2=true;
  constexpr uint32 SaltJitter=0x4d4a4954u,SaltFalse=0x4d46414cu,SaltWhen=0x4d57484eu;
  double GPhotoSteady=0; // FELT-0212: how long the frame has been held still on a subject (NoteSteady)
  double GPhotoTurn=0;   // FELT-0212: how fast the view turns with the camera up (NoteTurn)
@@ -41,13 +41,15 @@ namespace
  }
 }
 
+void S47LoopTest::SetCattleRig2(bool bOn){bForceCattleRig2=bOn;}
+
 namespace S47PhotoLoop
 {
 bool Coherence(){return true;}
 bool PayAtPickup(){return true;}
 bool NarrowAfterMiss(){return true;}
 bool DriveOut(){return true;}
-bool CattleRig2(){return CvCattleRig2.GetValueOnAnyThread()!=0;}
+bool CattleRig2(){return bForceCattleRig2;}
 
 // ---------------------------------------------------------------- (a)
 const TArray<FString>& Landmarks()

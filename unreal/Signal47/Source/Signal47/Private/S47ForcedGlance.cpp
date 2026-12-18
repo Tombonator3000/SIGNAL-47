@@ -15,22 +15,14 @@
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47World.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47ForcedGlance,Log,All);
 
-// FORCED-GLANCE-20261203 (PLAN item 13): the view drawn toward an anchor's sound for under a second, once a week at most (S47ForcedGlance.h).
+// FORCED-GLANCE-20261203 (PLAN item 13): burned in (S47ForcedGlance.h).
 
-static TAutoConsoleVariable<int32> CVarForcedGlance(TEXT("s47.gaze.ForcedGlance"),1,TEXT("FORCED-GLANCE-20261203 (PLAN item 13): 1 at most once an in-game week, right after an anchor's own sound where the thing will stand (farm:lamp_edge: the Pale One at the edge of the lamp's light), the view is eased 60-80% of the way toward it for at most s47.gaze.ForcedGlanceMaxSec, then handed back; never while driving, in menus, a cinematic or an abduction, with the field camera raised, with Camera moments or Head motion off, or with the source already within 15 degrees; close contact only from night 5 and 22:00. 0 = as before (no glance, no extra cue)."),ECVF_Default);
-static TAutoConsoleVariable<float> CVarForcedGlanceMaxSec(TEXT("s47.gaze.ForcedGlanceMaxSec"),1.f,TEXT("FORCED-GLANCE-20261203: the forced glance's whole move (ease in, hold, ease back), seconds; clamped 0.3 to 1."),ECVF_Default);
-
-bool S47ForcedGlance::On(){return CVarForcedGlance.GetValueOnAnyThread()!=0;}
-double S47ForcedGlance::MaxSec()
-{
- const double V=CVarForcedGlanceMaxSec.GetValueOnAnyThread();
- return FMath::IsFinite(V)?FMath::Clamp(V,MinSec,MostSec):MostSec;
-}
+bool S47ForcedGlance::On(){return true;}
+double S47ForcedGlance::MaxSec(){return 1.;}
 
 bool S47ForcedGlance::CloseOpen(int32 Night,double HourOfDay){return Night>=CloseFromNight&&NightHour(HourOfDay)>=CloseFromHour;}
 

@@ -9,7 +9,6 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "S47Three.h"
@@ -91,8 +90,6 @@ namespace
 		F.Lens = Lens;
 		UE_LOG(LogTemp, Display, TEXT("S47: B-12 reference lamp fixture: hood, lens and gooseneck from the vane's top (%d parts; s47.look.SaroLightB12Fixture)"), F.Parts.Num());
 	}
-	// D45-20261110: the cobra heads' candelas times this, for tuning the pools live against the fixed exposure (F10 Looks M6 gives lux).
-	TAutoConsoleVariable<float> CVarStreetPoolGain(TEXT("s47.lamps.PoolGain"), 1.f, TEXT("D45-20261110: the cobra heads' light on the ground, times (1: period sodium candelas)."));
 }
 
 void AS47Web::BuildExteriorLighting()
@@ -491,7 +488,7 @@ void AS47Web::UpdateExteriorLighting()
 		}
 		const float Gain = FMath::Max(1.f, FMath::Max3(C.R, C.G, C.B));
 		// Unreal's setters ignore unchanged values; colour-only HDR changes still update power.
-		const float Pool = P.bStreetHead ? FMath::Max(0.f, CVarStreetPoolGain.GetValueOnGameThread()) : 1.f; // D45-20261110
+		const float Pool = 1.f; // D45-20261110 (s47.lamps.PoolGain burned in)
 		// SARO-HERO-20261126: each of SARO's lamps its own kind (s47.look.SaroHero; nothing at 0)
 		float HeroCandela = bOn ? P.Candela * K * Gain * Near * Pool : 0.f;
 		FLinearColor HeroColour = C / Gain;

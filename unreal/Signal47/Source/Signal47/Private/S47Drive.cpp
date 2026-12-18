@@ -79,15 +79,11 @@ namespace
 	constexpr double WALKBANK_FEEL_M = 2.5, WALKBANK_MIN = 0.3, WALKBANK_TOUCH = 0.03;
 	constexpr double WALKBANK_SLIP_V = 0.75, WALKBANK_SLIP_S = 0.45, WALKBANK_COOL = 1.3;
 	double BankEase01(double X) { X = FMath::Clamp(X, 0.0, 1.0); return X * X * (3 - 2 * X); }
-	TAutoConsoleVariable<int32> CVarSlopeFeel(TEXT("s47.drive.SlopeFeel"), 3,
-		TEXT("SLOPE-STOP-20261123, a bank too steep to climb at the foot of Freeform's hills. 3 (default): the truck bogs down (wheels spin, ")
-		TEXT("the engine labours, it slows over a second or two and slides back a little) and the walk slows and slips; 1: only the truck; ")
-		TEXT("2: only on foot; 0: both stop dead against its foot as before. The limit itself is the same."));
 }
 
 bool S47Drive::HandlingOn() { return CVarHandling.GetValueOnGameThread() != 0; }
-bool S47Drive::SlopeFeelTruck() { return (CVarSlopeFeel.GetValueOnGameThread() & 1) != 0; }
-bool S47Drive::SlopeFeelOnFoot() { return (CVarSlopeFeel.GetValueOnGameThread() & 2) != 0; }
+bool S47Drive::SlopeFeelTruck() { return true; }
+bool S47Drive::SlopeFeelOnFoot() { return true; }
 
 double S47Drive::BankDecel(double Speed)
 {

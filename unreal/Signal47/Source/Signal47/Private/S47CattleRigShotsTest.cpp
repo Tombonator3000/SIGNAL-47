@@ -1,4 +1,5 @@
 #include "S47FreeformTest.h"
+#include "S47CasesWard.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
@@ -12,7 +13,6 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
 
 // PLAY-1126-08, -S47CattleRigShots: the drive-out's rig (S47DriveOut.cpp) called in at 23:30 with its gate 40 m east of the Baca
@@ -32,7 +32,6 @@ void FS47FreeformTest::StepCattleRigShots(double Dt)
  if(Age>360){Finish(false,FString::Printf(TEXT("cattle rig shots exceeded the time bound at stage %d"),Stage));return;}
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World||!M->Freeform->Places||!M->Freeform->Happenings)return;
  auto& F=*M->Freeform;US47World& W=*M->World;FS47Happenings& H=*F.Happenings;
- static IConsoleVariable* const Rig2=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.events.CattleRig2"));
  static double Gx=0,Gz=0;
  static bool bStage2Placed=false;
  auto ToHour=[&](double Hour){const double Want=FMath::Fmod(Hour*3600.,86400.),Now=FMath::Fmod(F.Clock(),86400.);F.TestAdvance(FMath::Fmod(Want-Now+86400.,86400.));};
@@ -65,10 +64,9 @@ void FS47FreeformTest::StepCattleRigShots(double Dt)
  {
   if(Age<4)return;M->UI->Close(true);if(F.Director){F.Director->Stop();F.Director->TestHush(true);}F.TestEndFirstShift();F.TestLiveRules();
   bStage2Placed=false;
-  if(!Check(Rig2!=nullptr,TEXT("s47.events.CattleRig2 exists")))return;
   double Mx=0,Mz=0;if(!Check(F.Places->Spot(TEXT("windmill"),Mx,Mz),TEXT("the Baca windmill has its place")))return;
   Gx=Mx+40;Gz=Mz;
-  Rig2->Set(1,ECVF_SetByCode);ToHour(23.5);
+  S47LoopTest::SetCattleRig2(true);ToHour(23.5);
   // somewhere else first (the rig must not see the player before the call)
   Stand(FVector2D(Gx+600,Gz),FVector2D(Gx+700,Gz),1.5,false);
   Go(1,3.);return;
@@ -120,15 +118,15 @@ void FS47FreeformTest::StepCattleRigShots(double Dt)
  if(Stage==6+ViewN*2)
  {
   if(!Check(RigAge>=S47PhotoLoop::Rig2BackS,TEXT("the new rig backed all the way to the gate")))return;
-  Rig2->Set(0,ECVF_SetByCode);Go(Stage+1,1.);return;
+  S47LoopTest::SetCattleRig2(false);Go(Stage+1,1.);return;
  }
  if(Stage==7+ViewN*2)
  {
-  if(!Check(bRig&&!bNew,TEXT("with s47.events.CattleRig2 0 the drawn rig is back")))return;
+  if(!Check(bRig&&!bNew,TEXT("with CattleRig2 hold off the drawn rig is back")))return;
   const FVector2D Mid=Foot-Nose*2.5;Stand(Mid+Left*30.,Mid,1.2,false);Go(Stage+1,1.);return;
  }
  if(Stage==8+ViewN*2){Take(TEXT("cattlerig-old-side-30m"));Go(Stage+1,.8);return;}
- Rig2->Set(1,ECVF_SetByCode);
+ S47LoopTest::SetCattleRig2(true);
  Finish(true,FString::Printf(TEXT("cattle rig: it waited unseen, began when seen, backed to the gate; %d pictures"),ViewN+3));
  FPlatformMisc::RequestExit(false);
 }

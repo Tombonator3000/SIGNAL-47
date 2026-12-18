@@ -119,9 +119,6 @@ static TAutoConsoleVariable<int32> CVarSmallAim(TEXT("s47.inter.SmallAim"), 1,
 static TAutoConsoleVariable<int32> CVarDoorInside(TEXT("s47.inter.DoorInside"), 1,
 	TEXT("ENTRANCE-USABLE-20261204: 1 standing inside a door's own use box (the visitor entrance's reaches into the hall) no longer offers that door whatever way you look; its leaf still does. 0 = as before."), ECVF_Default);
 
-static TAutoConsoleVariable<int32> CVarSmallLazy(TEXT("s47.perf.SmallAimLazy"), 1,
-	TEXT("PERF-N37: 1 the small things' ball sweep runs only when the eye is within 3 m of one of them (same prompts). 0 = the sweep every frame, as before."), ECVF_Default);
-
 bool US47Inter::SmallBoxNear(const FBox& ThreeBox, const FVector& EyeUE, double ReachCm)
 {
 	if (!ThreeBox.IsValid) return true;
@@ -462,7 +459,7 @@ FString US47Inter::PickSmallNear(const FVector& EyeUE, const FVector& DirUE) con
 	// its reach, with something to offer and in sight. Putting the recorder back is not offered this way (only an exact aim).
 	UWorld* World = Web ? Web->GetWorld() : nullptr;
 	if (!World) return FString();
-	const bool bLazy = CVarSmallLazy.GetValueOnGameThread() != 0;
+	constexpr bool bLazy = true;
 	if (!SmallDue(bLazy, !bLazy || SmallNearEye(EyeUE)))
 	{
 		++SmallSkipped;

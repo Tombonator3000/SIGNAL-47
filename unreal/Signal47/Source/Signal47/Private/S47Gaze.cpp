@@ -69,14 +69,8 @@ S47Gaze::FSight S47Gaze::Sees(const FVector& Eye, const FVector& Forward, TArray
 	return Best.Point != INDEX_NONE ? Best : Nearest;
 }
 
-namespace S47GazeLocal
-{
-	TAutoConsoleVariable<int32> CvFarLights(TEXT("s47.gaze.FarLights"), 1, TEXT("GAZE-FAR-20261204 (N-02: d255/d256 saw the Peak's lights on their pictures, the log said glimpsed 0.0s): 1 a light 150 m or more off (the Peak's, the farm's mesa light) is judged by its size on the screen: its middle's angle off the view less its angular radius, a clear line to its middle or its ends, and its seen time counts within 25 degrees instead of 15 (still 1 s; the glance still 35). Nearer things (figures) exactly as before. 0: exactly as before."));
-	TAutoConsoleVariable<int32> CvMore(TEXT("s47.gaze.More"), 1, TEXT("GAZE-MORE-20261204 (N-02): 1 SARO's moved thing (saro:moved), the seated one in the control-room window (saro:operator_window) and each cryptid body out (cryptid:<hold>) are watched by the shared gaze check and write one line each (S47: gaze <id> ...), the night's list and the journal; what each of them does is unchanged. The photograph's cryptid patch asks the shared sight line (glass and haze looked through). 0 (or s47.gaze.Log 0): none of them watched, the patch's old trace."));
-}
-
-bool S47Gaze::FarLightsOn() { return S47GazeLocal::CvFarLights.GetValueOnAnyThread() != 0; }
-bool S47Gaze::MoreSwitchOn() { return S47GazeLocal::CvMore.GetValueOnAnyThread() != 0; }
+bool S47Gaze::FarLightsOn() { return true; }
+bool S47Gaze::MoreSwitchOn() { return true; }
 bool S47Gaze::MoreOn() { return MoreSwitchOn() && S47GazeLocal::CvGazeLog.GetValueOnAnyThread() != 0; }
 
 double S47Gaze::LightOffDeg(const FVector& Eye, const FVector& Forward, const FVector& Mid, double Radius)
@@ -117,11 +111,7 @@ S47Gaze::FSight S47Gaze::SeesLightWith(bool bFarOn, const FVector& Eye, const FV
 	return S;
 }
 
-namespace S47GazeLocal
-{
-	TAutoConsoleVariable<int32> CvSkipHidden(TEXT("s47.gaze.SkipHidden"), 1, TEXT("GAZE-HIDDEN-20261203: 1 the shared sight line (S47Gaze::ClearTo: the gaze watchers, the photo's proof, the anchors) looks past the world's hidden look and pick proxies (tagged S47LookProxy by AS47Web: the dishes' look:S-xx and the like); every other hidden part (a wall's hidden collider) still stops it; at most 16 hits a pass. 0: exactly as before."));
-}
-bool S47Gaze::SkipHiddenOn() { return S47GazeLocal::CvSkipHidden.GetValueOnAnyThread() != 0; }
+bool S47Gaze::SkipHiddenOn() { return true; }
 bool S47Gaze::ProxyToEye(bool bTagged, bool bVisible, bool bHiddenInGame) { return bTagged && (!bVisible || bHiddenInGame); }
 
 bool S47Gaze::SlotsSeeThrough(TArrayView<const bool> SlotClear)
@@ -320,7 +310,6 @@ S47Gaze::EVerdict S47Gaze::FWatcher::End()
 // GAZE-RATE-20261205 (N-38)
 namespace S47GazeLocal
 {
-	TAutoConsoleVariable<int32> CvGazeRate(TEXT("s47.perf.GazeRate"), 1, TEXT("GAZE-RATE-20261205 (RANKING-4 N-38): 1 the sight lines of the acts held over time (the mesa lights, the big night's outline, the array's and the service door's watch, the craft on the horizon) are traced 10 times a second, the last sight given to the gaze count between (seconds still counted every frame: a verdict within 0.1 s), and the dishes' and the craft's part lists kept instead of built each frame. Log: S47: gaze: sampled 10 Hz (<n> watchers). 0: traced every frame, the lists built every frame, as before."));
 	uint64 SampledFrame = 0;
 	int32 SampledNow = 0, SampledLogged = 0;
 	double SampledNextLog = 0;
@@ -341,18 +330,14 @@ namespace S47GazeLocal
 	}
 }
 
-namespace S47GazeLocal
-{
-	TAutoConsoleVariable<int32> CvActStart(TEXT("s47.perf.ActStart"), 1, TEXT("N-47 (RANKING-5): 1 the hitches when an act starts are taken out with the same result: the big night's outline trace without building the blocker's text, the craft's horizon scan spread over three frames (the craft shows up to two frames later), the pass curve's lamp list kept per area instead of an object scan on the first frame of a pass, its buffers reused. With -S47TimeLog one line per act: S47: perf: act start <act> <ms> ms. 0: as before."));
-}
-bool S47Gaze::ActStartOn() { return S47GazeLocal::CvActStart.GetValueOnGameThread() != 0; }
+bool S47Gaze::ActStartOn() { return true; }
 void S47Gaze::LogActStart(const TCHAR* Act, double Ms)
 {
 	static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("S47TimeLog"));
 	if (bLog && ActStartOn()) UE_LOG(LogTemp, Display, TEXT("S47: perf: act start %s %.1f ms"), Act, Ms);
 }
 
-bool S47Gaze::RateOn() { return S47GazeLocal::CvGazeRate.GetValueOnGameThread() != 0; }
+bool S47Gaze::RateOn() { return true; }
 
 bool S47Gaze::FSampled::DueWith(bool bOn, double Dt, double Every) const
 {
@@ -476,10 +461,9 @@ bool S47Gaze::SelfTest(TArray<FString>& Lines)
 	}
 	// GAZE-HIDDEN-20261203
 	{
-		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.gaze.SkipHidden"));
 		Check(ProxyToEye(true, false, false) && ProxyToEye(true, true, true) && !ProxyToEye(true, true, false) && !ProxyToEye(false, false, false) && !ProxyToEye(false, true, true)
-			&& Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1,
-			TEXT("only a hidden look or pick proxy (tagged) is looked past; a hidden untagged part (a wall's collider) and a drawn one still stop the line (s47.gaze.SkipHidden 1 by default)"));
+			&& SkipHiddenOn(),
+			TEXT("only a hidden look or pick proxy (tagged) is looked past; a hidden untagged part (a wall's collider) and a drawn one still stop the line"));
 	}
 	// angles
 	Check(FMath::IsNearlyEqual(OffDeg(Eye, Fwd, FVector(10, 0, 0)), 0., 1e-6) && FMath::IsNearlyEqual(OffDeg(Eye, Fwd, FVector(0, 10, 0)), 90., 1e-6)
@@ -570,9 +554,7 @@ bool S47Gaze::SelfTest(TArray<FString>& Lines)
 		Check(FMath::IsNearlyEqual(LightOffDeg(Eye, Fwd, Ahead(20, 100), 0), 20., 1e-6) && FMath::IsNearlyEqual(LightOffDeg(Eye, Fwd, Ahead(20, 100), 100), 0., 1e-6)
 			&& LightOffDeg(Eye, Fwd, Eye, 5) < 0 && FMath::IsNearlyEqual(Cm.OffDeg, Far.OffDeg, 1e-6) && Cm.bClear && Cm.SeenWithin == FarSeenDeg,
 			TEXT("far lights part 4: the angle less the angular radius (never under 0), the same in centimetres as in metres"));
-		IConsoleVariable* CvF = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.gaze.FarLights"));
-		IConsoleVariable* CvM = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.gaze.More"));
-		Check(CvF && FCString::Atoi(*CvF->GetDefaultValue()) == 1 && CvM && FCString::Atoi(*CvM->GetDefaultValue()) == 1, TEXT("s47.gaze.FarLights and s47.gaze.More are there, 1 by default"));
+		Check(FarLightsOn() && MoreSwitchOn(), TEXT("FarLights and More default on"));
 	}
 	// GAZE-RATE-20261205 (N-38): the same watcher fed every frame and drawn at 10 Hz (the last sight held between), in named parts
 	{
@@ -636,11 +618,10 @@ bool S47Gaze::SelfTest(TArray<FString>& Lines)
 			if (B - A > WorstGap) { WorstGap = B - A; Worst = FString::Printf(TEXT("largest gap %.3f s: %.0f s from %.2f, %.3f against %.3f"), WorstGap, Need, From, A, B); }
 		}
 		Check(bCross, FString::Printf(TEXT("rate part 3: 1 s and 5 s of looking are reached at most one draw later than counted every frame (%s)"), *Worst));
-		// part 4: the switch, and the first draw at once
+		// part 4: the first draw at once, then sampled every 0.1 s
 		FSampled Fresh; FSampled Kept; Kept.Keep(FSight()); Kept.Since = .05;
-		IConsoleVariable* CvR = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.perf.GazeRate"));
-		Check(Fresh.DueWith(true, 0.) && Kept.DueWith(false, .001) && !Kept.DueWith(true, .03) && Kept.DueWith(true, .05) && CvR && FCString::Atoi(*CvR->GetDefaultValue()) == 1,
-			TEXT("rate part 4: drawn at once when nothing is kept, every frame with s47.perf.GazeRate 0, else after 0.1 s (1 by default)"));
+		Check(Fresh.DueWith(true, 0.) && Kept.DueWith(false, .001) && !Kept.DueWith(true, .03) && Kept.DueWith(true, .05) && RateOn(),
+			TEXT("rate part 4: drawn at once when nothing is kept, else after 0.1 s"));
 	}
 	// ResetSession: clears kept records, active keyed watches and photo-seen proof across New/Load/Continue
 	{

@@ -84,13 +84,8 @@ namespace
  bool FdLate(const TCHAR* Id){return FCString::Strcmp(Id,TEXT("late_stir"))==0;}
  const TCHAR* const FdNightOver=TEXT("DALE: That's the night, near as I can tell. Nothing due till the morning cards. Go get some sleep.");
  const TCHAR* const FdNightOverOps=TEXT("OPS / NIGHT LOG: Nothing scheduled before 08:00. The night is quiet from here. REST UNTIL MORNING at OPS.");
- // NIGHT1-VISIBLE-20261204 (blind critic d255: Dale's 02:00 "Go get some sleep" on the walkie, out in the dark, called the night off while
- // its shape still ran; no new Dale lines). 1: the walkie line waits for the night's Afterglow (S47NightShape: the player home on SARO's
- // ground after the Peak, or 04:00) and is never said out on the land before it; in the building the OPS line says the same as before.
- TAutoConsoleVariable<int32> CvSleepLineLate(TEXT("s47.dale.SleepLineLate"),1,
-  TEXT("NIGHT1-VISIBLE-20261204: 1 (default) Dale's first-night walkie line \"That's the night ... Go get some sleep\" (02:00-02:20) is said only once the night's shape is in its Afterglow ")
-  TEXT("(S47NightShape on); before that, out on the land it is left unsaid and in the SARO building the OPS night-log line says it instead. 0 as before. Read live."));
- bool SleepLineLateOn(){return CvSleepLineLate.GetValueOnGameThread()!=0&&S47NightShape::On();}
+ // NIGHT1-VISIBLE-20261204: burned in
+ bool SleepLineLateOn(){return S47NightShape::On();}
  const TCHAR* const FdWhistle=TEXT("Breaker one-nine. Anybody else catch that whistle on the channel just now? Loud as a kettle, and then gone. Must be those big dishes acting up again.");
 }
 

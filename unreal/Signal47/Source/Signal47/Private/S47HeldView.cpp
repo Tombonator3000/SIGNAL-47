@@ -16,7 +16,6 @@
 #include "S47Three.h"
 #include "S47World.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/PackageName.h"
 #if WITH_EDITOR
 #include "StaticMeshCompiler.h"
@@ -43,17 +42,13 @@ namespace S47HeldViewLocal
 	};
 	static_assert(UE_ARRAY_COUNT(Spots) == int32(S47HeldView::EGear::Count), "one place for each thing");
 	double SideSign(S47HeldView::ESlot S) { return S == S47HeldView::ESlot::Left ? -1.0 : 1.0; }
-	// GEAR-MODELS-20261115
-	TAutoConsoleVariable<int32> CvGearModels(TEXT("s47.gear.Models"), 1,
-		TEXT("GEAR-MODELS-20261115: 1 (default) the held lamp, cup and cigarette are the Gear20261122 models (the lantern, the enamel cup, the cigarette ")
-		TEXT("with its glowing ember) where this build has /Game/Gear20261122; 0, or a build without it: today's free models and basic shapes. ")
-		TEXT("Read when each is made: the lamp at its first showing, the cup at SARO's build, the cigarette when it is first lit."));
+	// GEAR-MODELS-20261115 (burned in)
 	const TCHAR* const ModelPackages[] = { TEXT("/Game/Gear20261122/Lantern/SM_Lantern"), TEXT("/Game/Gear20261122/Cup/SM_Cup"),
 		TEXT("/Game/Gear20261122/Cigarette/SM_Cigarette") };
 	static_assert(UE_ARRAY_COUNT(ModelPackages) == int32(S47HeldView::EModel::Count), "a package for each model");
 }
 
-bool S47HeldView::ModelsOn() { return S47HeldViewLocal::CvGearModels.GetValueOnGameThread() != 0; }
+bool S47HeldView::ModelsOn() { return true; }
 
 const TCHAR* S47HeldView::ModelPackage(EModel Which) { return S47HeldViewLocal::ModelPackages[FMath::Clamp(int32(Which), 0, int32(EModel::Count) - 1)]; }
 

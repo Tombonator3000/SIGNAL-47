@@ -22,7 +22,6 @@
 #include "SS47RxLook.h"
 #include "SS47ScreenView.h"
 #include "SS47SkyChart.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Widgets/Layout/SBox.h"
@@ -42,24 +41,12 @@ namespace
 	const TCHAR* const S47SkySoundNames[] = { TEXT("sweep_tick"), TEXT("converge"), TEXT("line_lock"), TEXT("lock_ring"), TEXT("lock_confirm"), TEXT("lock_confirm_open"), TEXT("blurt"), TEXT("key_blip"), TEXT("hint") };
 	const TCHAR* const S47SkySoundDir = TEXT("RxAcquire/Audio");
 	FString S47SkySoundKey(const TCHAR* Name) { return FString(TEXT("rxa:")) + Name; }
-	// ACQUIRE-GATE-20261124 (Tom 24 Nov on d198: "the array receiver search skips that you must use ACQUIRE and goes straight to
-	// tuning"): PT159-S6 carried a source found on TRACKING over as the receiver's fix. TRACKING's POINT ARRAY is only offered once the
-	// source is found there, so every live card skipped the sky chart. 0 (default): ACQUIRE is always asked for on the receiver.
-	// 1: the PT159-S6 carry-over as before.
-	TAutoConsoleVariable<int32> CVarSkyTrackingCarries(TEXT("s47.rx.TrackingCarriesFix"), 0,
-		TEXT("ACQUIRE-GATE-20261124: 0 (default, Tom 24 Nov): the receiver asks for the ACQUIRE sky-chart fix on every card. 1: a source found on TRACKING carries over as the fix (PT159-S6, d160-d198)."));
-	bool S47SkyTrackingCarries() { return CVarSkyTrackingCarries.GetValueOnGameThread() != 0; }
-	// FIND-ONCE-20261124 (Tom 24 Nov, morning: "the source is found ONCE, on the receiver"): TRACKING without a search of its own.
-	// TRACK-REQUIRED-20261124 (Tom 24 Nov, later: "the player MUST carry out TRACKING, with louder sound when the point is reached,
-	// then POINT ARRAY, THEN acquire the right point on the sky, THEN tune"): 0 by default again. TUNE waits for the ACQUIRE fix
-	// either way (TuneOpens).
-	TAutoConsoleVariable<int32> CVarFindOnReceiver(TEXT("s47.rx.FindOnReceiver"), 0,
-		TEXT("FIND-ONCE-20261124: 0 (default, Tom 24 Nov: TRACKING is required): the source is found by ear on TRACKING before POINT ARRAY is offered, then on the receiver's ACQUIRE sky chart (hand fix: clean bonus; assist after 6 s: none), then TUNE. 1: TRACKING shows the card's figures and POINT ARRAY at once; the source is found only on the ACQUIRE chart. TUNE waits for the ACQUIRE fix either way."));
-	// (a self-test's own value for the switch, -1: the console's)
+	// ACQUIRE-GATE-20261124 & TRACK-REQUIRED-20261124 (burned in at 0; test hold preserved)
+	bool S47SkyTrackingCarries() { return false; }
 	int32 S47FindOnReceiverTest = -1;
 }
 
-bool FS47FreeformSession::FindOnReceiver() { return S47FindOnReceiverTest >= 0 ? S47FindOnReceiverTest != 0 : CVarFindOnReceiver.GetValueOnGameThread() != 0; }
+bool FS47FreeformSession::FindOnReceiver() { return S47FindOnReceiverTest > 0; }
 
 bool FS47FreeformSession::PointOffered()
 {
@@ -597,11 +584,8 @@ bool FS47FreeformSession::SkySelfTest(TArray<FString>& Lines)
 		C.Stop();
 	}
 	{
-		// ACQUIRE-GATE-20261124 (Tom 24 Nov): TUNE cannot begin until the source is acquired on the sky chart, on every card kind, even
-		// with the source found on TRACKING (POINT ARRAY is only offered then, so every live card has it) and the job pointed
-		const IConsoleVariable* Carry = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.rx.TrackingCarriesFix"));
-		const bool bDefault = Carry && (uint32(Carry->GetFlags()) & uint32(ECVF_SetByMask)) == uint32(ECVF_SetByConstructor);
-		Check(Carry && (!bDefault || !S47SkyTrackingCarries()), TEXT("at its default s47.rx.TrackingCarriesFix carries no TRACKING fix over: ACQUIRE is asked for"));
+		// ACQUIRE-GATE-20261124 (Tom 24 Nov, burned in): TUNE cannot begin until the source is acquired on the sky chart, on every card kind
+		Check(!S47SkyTrackingCarries(), TEXT("TrackingCarriesFix is false: ACQUIRE is asked for"));
 		FS47FreeformSession G(nullptr); G.Begin(nullptr);
 		int32 Kinds = 0;
 		FString Skipped;
@@ -615,35 +599,28 @@ bool FS47FreeformSession::SkySelfTest(TArray<FString>& Lines)
 				GJob.Source = Src; GJob.Stage = EJobStage::Pointed; G.FoundJobs.Add(GJob.Id);
 				G.SyncSkyFix(); G.StepSkyFix(); G.SkyHandAt = -1;
 				++Kinds;
-				if (bDefault && (GJob.bSky || G.SkyAcquired())) Skipped += FString::Printf(TEXT(" %d"), Src);
+				if (GJob.bSky || G.SkyAcquired()) Skipped += FString::Printf(TEXT(" %d"), Src);
 			}
 		}
 		Check(Kinds > 0 && Skipped.IsEmpty(), *FString::Printf(TEXT("on every card kind (%d), pointed and found on TRACKING, TUNE waits for the ACQUIRE fix%s"), Kinds, Skipped.IsEmpty() ? TEXT("") : *(TEXT(": NOT for sources") + Skipped)));
 		G.Stop();
 	}
 	{
-		// FIND-ONCE-20261124 / TRACK-REQUIRED-20261124 (Tom 24 Nov: "the player MUST carry out TRACKING ... then POINT ARRAY, THEN
-		// acquire the right point on the sky, THEN tune"). s47.rx.FindOnReceiver is 0 by default; both values are tried here by the
-		// test's own value (and the live default once more): at 0 POINT ARRAY waits for the find by ear on TRACKING, at 1 it is offered
-		// at once, and at either TUNE does not open on any card kind until ACQUIRE has been done on the receiver.
-		auto AtDefault = [](const TCHAR* Name) { const IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name); return V && (uint32(V->GetFlags()) & uint32(ECVF_SetByMask)) == uint32(ECVF_SetByConstructor); };
-		const bool bDefaults = AtDefault(TEXT("s47.rx.FindOnReceiver")) && AtDefault(TEXT("s47.rx.TrackingCarriesFix"));
-		Check(!bDefaults || !FindOnReceiver(), TEXT("TRACK-REQUIRED: at its default s47.rx.FindOnReceiver is 0: TRACKING is required"));
+		// FIND-ONCE-20261124 / TRACK-REQUIRED-20261124 (burned in at 0; both values tried via test hold)
+		Check(!FindOnReceiver(), TEXT("TRACK-REQUIRED: FindOnReceiver defaults false: TRACKING is required"));
 		Check(PointOffers(true, true, false, false) && !PointOffers(false, true, false, false) && PointOffers(false, true, true, false)
 			&& !PointOffers(true, false, false, false) && !PointOffers(true, true, true, true),
 			TEXT("FIND-ONCE: POINT ARRAY is offered without a search where the receiver finds the source; with the switch at 0 only on the source; never past the pointing or before the card's window"));
 		Check(!TuneOpens(false, false) && TuneOpens(true, false) && TuneOpens(false, true),
-			TEXT("TRACK-REQUIRED: TUNE waits for the ACQUIRE fix whatever s47.rx.FindOnReceiver says (the big night's take excepted)"));
-		const bool bCarryOff = AtDefault(TEXT("s47.rx.TrackingCarriesFix")) && !S47SkyTrackingCarries();
+			TEXT("TRACK-REQUIRED: TUNE waits for the ACQUIRE fix whatever FindOnReceiver says (the big night's take excepted)"));
 		for (const int32 Value : { -1, 0, 1 })
 		{
-			if (Value < 0 && !bDefaults) continue; // (the live default only where nobody has set the switches)
 			S47FindOnReceiverTest = Value;
 			const bool bFind = FindOnReceiver();
 			FS47FreeformSession P(nullptr); P.Begin(nullptr);
 			int32 Kinds = 0;
 			FString Failed;
-			if (P.Work.Num() > 0 && bCarryOff)
+			if (P.Work.Num() > 0)
 			{
 				P.TestSkyRule();
 				for (int32 Src = 0; Src < FS47Observing::Runs().Num(); ++Src)
@@ -672,9 +649,9 @@ bool FS47FreeformSession::SkySelfTest(TArray<FString>& Lines)
 			}
 			S47FindOnReceiverTest = -1;
 			P.Stop();
-			const TCHAR* Which = Value < 0 ? TEXT("the defaults") : Value == 0 ? TEXT("s47.rx.FindOnReceiver 0") : TEXT("s47.rx.FindOnReceiver 1");
+			const TCHAR* Which = Value < 0 ? TEXT("the defaults") : Value == 0 ? TEXT("FindOnReceiver hold 0") : TEXT("FindOnReceiver hold 1");
 			const TCHAR* Rule = bFind ? TEXT("POINT ARRAY is offered without a search") : TEXT("POINT ARRAY is not enabled before the find by ear on TRACKING");
-			Check(!bCarryOff || (Kinds > 0 && Failed.IsEmpty()), *FString::Printf(TEXT("TRACK-REQUIRED: with %s, on every card kind (%d) %s, and TUNE cannot open before ACQUIRE on the receiver; the hand fix opens it%s"), Which, Kinds, Rule, Failed.IsEmpty() ? TEXT("") : *(TEXT(": NOT for sources") + Failed)));
+			Check(Kinds > 0 && Failed.IsEmpty(), *FString::Printf(TEXT("TRACK-REQUIRED: with %s, on every card kind (%d) %s, and TUNE cannot open before ACQUIRE on the receiver; the hand fix opens it%s"), Which, Kinds, Rule, Failed.IsEmpty() ? TEXT("") : *(TEXT(": NOT for sources") + Failed)));
 		}
 		// the texts: the four steps in order, none said to be skipped
 		const FString Accept = TutorialAcceptLine(TEXT("FF-D0001-J1"), 20, 4, true), Track = TutorialAcceptLine(TEXT("FF-D0001-J1"), 20, 4, true, true);
@@ -689,12 +666,8 @@ bool FS47FreeformSession::SkySelfTest(TArray<FString>& Lines)
 		Check(Lint.IsEmpty(), *FString::Printf(TEXT("TRACK-REQUIRED: the new lines pass the word check%s"), *Lint.Left(200)));
 	}
 	{
-		// TRACK-PEAK-20261124 (Tom 24 Nov: "louder sound when the point is reached"): the search tick at s47.rx.TrackPeak 1 climbs with
-		// the cube of the nearness (flat far off, steep near), its hiss thins and is gone on the source, and on the source it is clearly
-		// louder and longer; well under a clip. At 0 the tick's figures are those of d45-d203 exactly.
-		const IConsoleVariable* Peak = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.rx.TrackPeak"));
-		const bool bPeakDefault = Peak && (uint32(Peak->GetFlags()) & uint32(ECVF_SetByMask)) == uint32(ECVF_SetByConstructor);
-		Check(Peak && (!bPeakDefault || TrackPeak()), TEXT("TRACK-PEAK: at its default s47.rx.TrackPeak is on"));
+		// TRACK-PEAK-20261124 (Tom 24 Nov, burned in)
+		Check(TrackPeak(), TEXT("TRACK-PEAK: TrackPeak defaults true"));
 		const FProbeLevel Far = ProbeLevel(0, true), Half = ProbeLevel(.5f, true), Close = ProbeLevel(.9f, true), On = ProbeLevel(1, true);
 		const bool bSteep = Far.Gain < Half.Gain && Half.Gain < Close.Gain && Close.Gain < On.Gain && (Close.Gain - Half.Gain) > 3.f * (Half.Gain - Far.Gain)
 			&& On.Gain >= 1.8f * Close.Gain && On.Gain >= 2.5f * ProbeLevel(1, false).Gain && On.Gain <= .1f && On.Dur > Close.Dur;
@@ -704,10 +677,8 @@ bool FS47FreeformSession::SkySelfTest(TArray<FString>& Lines)
 		Check(bSteep && bHiss && bOld, *FString::Printf(TEXT("TRACK-PEAK: the tick climbs steeply to the source (gain %.3f far, %.3f half, %.3f close, %.3f on), its hiss thins (%.3f, %.3f, none on it); at 0 as before"), Far.Gain, Half.Gain, Close.Gain, On.Gain, Far.Hiss, Close.Hiss));
 	}
 	{
-		// TUNE-VARIETY-20261124 (Tom 24 Nov: "make the tuning signals look different every time"): the TUNE zoom's own look per job.
-		const IConsoleVariable* Variety = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.rx.TuneVariety"));
-		const bool bVarietyDefault = Variety && (uint32(Variety->GetFlags()) & uint32(ECVF_SetByMask)) == uint32(ECVF_SetByConstructor);
-		Check(Variety && (!bVarietyDefault || FS47FreeformJobs::TuneVariety()), TEXT("TUNE-VARIETY: at its default s47.rx.TuneVariety is on"));
+		// TUNE-VARIETY-20261124 (Tom 24 Nov, burned in): the TUNE zoom's own look per job.
+		Check(FS47FreeformJobs::TuneVariety(), TEXT("TUNE-VARIETY: TuneVariety defaults true"));
 		FS47FreeformSession V(nullptr); V.Begin(nullptr);
 		int32 Pairs = 0, Plain = 0, LookKept = 0, Shown = 0;
 		bool bFair = true, bKinds = true, bOff = true;

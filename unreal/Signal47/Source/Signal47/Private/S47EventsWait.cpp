@@ -1,11 +1,9 @@
 #include "S47EventsWait.h"
 #include "S47Freeform.h"
 #include "S47Predecessor.h"
-#include "HAL/IConsoleManager.h"
 
-// EVENTS-WAIT-20261127: see the header.
-static TAutoConsoleVariable<int32> CVarEventsWait(TEXT("s47.events.WaitForPlayer"),1,TEXT("EVENTS-WAIT-20261127 (Tom 26 Nov, PLAY-1126-01/02): 1 a reported happening at a place (the Plaza's film, a lit window, the herd, the camper, the cow, the stones, the birds; the Director's low lights) keeps its look and sound there until the player has found it, at most until dawn, and is marked missed on the survey sheet after; Dale passes on one county call-through at a time (the next only when the place he sent the player to is reached or 90 game minutes have gone, 30 game minutes apart at least, a waiting one let go after 45, three a night). 0 = as before."),ECVF_Default);
-bool S47EventsWait::On(){return CVarEventsWait.GetValueOnAnyThread()!=0;}
+// EVENTS-WAIT-20261127: burned in (always enabled).
+bool S47EventsWait::On(){return true;}
 
 double S47EventsWait::DawnOf(double Clock)
 {

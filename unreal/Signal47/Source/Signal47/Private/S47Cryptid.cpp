@@ -24,8 +24,6 @@
 
 namespace S47CryptidLocal
 {
- TAutoConsoleVariable<int32> CvQuiet(TEXT("s47.cryptid.Quiet"),1,TEXT("CRYPTID-QUIET-20261203 (Tom 3 Dec, the cryptids as one family): 1 near a cryptid (the Shadow Man, Red Hill, the grade and the little one in the hay door, the pump, the siege, the haul road, the figure that comes nearer on foot, the woman by the road) nothing can be read: the lamp, the walkie, the truck, the watch and the compass read nothing, ordinary causes too; the radio plays clean (no hiss, no bare carrier, no squelch); dogs and crickets go silent; the room's echo goes; no clock runs ahead; nothing is written down; the crew keeps off (no event of theirs starts there, none of them takes anybody there); night 4 has one such quiet with nothing in it; a photograph has a black unexposed patch where one stood; figure_near is always the Shadow Man's body. 0 exactly as before."));
- TAutoConsoleVariable<int32> CvArc(TEXT("s47.cryptid.Arc"),1,TEXT("CRYPTID-QUIET-20261203 (TOTAL-PAKKE 7.5; on by default since 3 Dec 16:30, Tom left the choice to Claude): 1 (default) the month's cryptid nights trimmed to the design: Red Hill only on night 10, the grade only on night 21, the woman by the road once in week three, the Shadow Man on nights 22-27 by his draw and on night 29 only standing from 03:00 (no chase, no lost time), the pump, the siege and the haul road only after night 30. 0 as before (s47.scen.EarlyJN's weeks: up to 15 cryptid nights that never yield)."));
  TAutoConsoleVariable<int32> CvShade(TEXT("s47.cryptid.FigureShade"),0,TEXT("CRYPTID-QUIET-20261203 (TOTAL-PAKKE 8 item 5, waiting for Tom's yes): 1 figure_near out in the county is always the Shadow Man's black body (never Nordic or Cosmic unless F10 names one), and it and the woman by the road are cryptids (their own quiet, the crew keeps off). 0 (default) as Tom chose before: figure_near's bodies by the seed, both the crew's."));
  int32 ForceQuiet=-1,ForceArc=-1,ForceShade=-1;
  bool bQuietLatch=false,bSoftHere=false,bExempt=false;
@@ -98,8 +96,8 @@ namespace S47CryptidLocal
  }
 }
 
-bool S47Cryptid::On(){using namespace S47CryptidLocal;return ForceQuiet>=0?ForceQuiet!=0:CvQuiet.GetValueOnAnyThread()!=0;}
-bool S47Cryptid::ArcOn(){using namespace S47CryptidLocal;return ForceArc>=0?ForceArc!=0:CvArc.GetValueOnAnyThread()!=0;}
+bool S47Cryptid::On(){using namespace S47CryptidLocal;return ForceQuiet>=0?ForceQuiet!=0:true;}
+bool S47Cryptid::ArcOn(){using namespace S47CryptidLocal;return ForceArc>=0?ForceArc!=0:true;}
 bool S47Cryptid::ShadeOn(){using namespace S47CryptidLocal;return On()&&(ForceShade>=0?ForceShade!=0:CvShade.GetValueOnAnyThread()!=0);}
 S47Cryptid::FTestHold::FTestHold(int32 bQuiet,int32 bArc,int32 bShade):WasQuiet(S47CryptidLocal::ForceQuiet),WasArc(S47CryptidLocal::ForceArc),WasShade(S47CryptidLocal::ForceShade)
 {S47CryptidLocal::ForceQuiet=bQuiet;S47CryptidLocal::ForceArc=bArc;S47CryptidLocal::ForceShade=bShade;}

@@ -14,13 +14,10 @@
 #include "NiagaraComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/PointLightComponent.h"
-#include "HAL/IConsoleManager.h"
 
 // A named namespace, not an anonymous one: unity builds put several files in one translation unit.
 namespace S47GeneratorShowLocal
 {
- TAutoConsoleVariable<int32> CvGenShow(TEXT("s47.gen.Show"), 1,
-  TEXT("GENERATOR-20261120: the standby generator's start as a show: it cranks, fires once and dies, cranks again and catches with a black puff off its stack; it hazes while it runs; the station's lights flicker back as it takes the load and the disconnect clunks; pilots on its control box and on the disconnect panel. 0: the old start exactly."));
  // Grounds.ts: the old housing's stack (a 0.7 m pipe at x gx - 0.2, its middle at G + 1.8, z gz - 0.9): its top, where the old housing stands.
  const FVector OldStack(4.1, 1.55, 7.5);
  const FLinearColor PilotRed(1.f, .16f, .1f), PilotAmber(1.f, .55f, .16f), PilotGreen(.42f, 1.f, .52f);
@@ -28,18 +25,13 @@ namespace S47GeneratorShowLocal
  struct FStep { double Until; float Level; };
  const FStep Flicker[] = { { .08, .9f }, { .2, .08f }, { .3, .75f }, { .5, .04f }, { .62, 1.f }, { .7, .3f }, { .95, .85f }, { 1.05, .4f } };
  constexpr float CrankDark = .05f;
- // PT160-DARK-20261121 (S47FreeformWorld.h)
- TAutoConsoleVariable<int32> CvCutBeacon(TEXT("s47.gen.CutBeacon"), 1,
-  TEXT("PT160-DARK-20261121: in a power cut with the standby generator standing, a battery red beacon blinks on its control box (a small red light round it), a relay ticks there every few seconds, and a bigger pick box round the box takes the aim. 0: as before."));
- TAutoConsoleVariable<int32> CvCutGuide(TEXT("s47.gen.CutGuide"), 1,
-  TEXT("PT160-DARK-20261121: in any power cut NOW's row and the HUD's step name the standby generator and the way to it (service door, truck pad, west steps, the red lamp). 0: as before (the feeder's row only, and only for a feeder fault)."));
  const FLinearColor BeaconRed(1.f, .07f, .03f);
  constexpr double BeaconPeriod = 1.2, BeaconOnFor = .45, TickEvery = 4.;
  constexpr float BeaconLumens = 40.f, BeaconReachCm = 650.f;
 }
 
-bool FS47FreeformWorld::CutBeaconOn() { return S47GeneratorShowLocal::CvCutBeacon.GetValueOnGameThread() != 0; }
-bool FS47FreeformWorld::CutGuideOn() { return S47GeneratorShowLocal::CvCutGuide.GetValueOnGameThread() != 0; }
+bool FS47FreeformWorld::CutBeaconOn() { return true; }
+bool FS47FreeformWorld::CutGuideOn() { return true; }
 const TCHAR* FS47FreeformWorld::PowerCutRow()
 {
  // (rank 0 and WORK "now" by its head, S47TonightNote; the first sentence is what NOW and the card write)
@@ -52,7 +44,7 @@ float FS47FreeformWorld::CutBeaconLevel(double T)
  return FMath::Fmod(T, BeaconPeriod) < BeaconOnFor ? 1.f : .12f;
 }
 
-bool FS47FreeformWorld::GenShowOn() { return S47GeneratorShowLocal::CvGenShow.GetValueOnGameThread() != 0; }
+bool FS47FreeformWorld::GenShowOn() { return true; }
 
 float FS47FreeformWorld::GenFlickerLevel(double T)
 {

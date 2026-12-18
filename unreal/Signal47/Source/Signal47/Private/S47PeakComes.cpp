@@ -1,6 +1,5 @@
 // PEAK-COMES-20261204: the night's Peak act brought to the player (see the header).
 #include "S47PeakComes.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "S47Ambience.h"
 #include "S47Audio.h"
@@ -34,7 +33,6 @@
 
 namespace S47PeakComesLocal
 {
-	TAutoConsoleVariable<int32> PcCvGlancePeak(TEXT("s47.gaze.GlancePeak"), 1, TEXT("GLANCE-PEAK-20261205 (N-24; blind critics: the Peak's lights on night 1 'glimpsed 0.0 s'): 1 (default) on nights 1 to 4, while the gaze watches the lights the Peak brought and the player looks more than 15 degrees off them (1.5 s into the watch at the soonest, 3 s of it left at least), the week's one forced glance (s47.gaze.ForcedGlance) is offered to them, once a watch and given at most once a night: a far relay's dull clack from that way, then the view eased 60-80% toward them for under a second. Never during a chase or while hidden; ForcedGlance's own rules hold (Camera moments, Head motion, driving, menus, a held camera, once a week: whichever comes first). Logged 'S47: peak comes: glance offered ...'. 0: nothing offered, as before."));
 	int32 PcForce = -1;
 	bool bPcGlanceTried = false; // GLANCE-PEAK-20261205: ForcedGlance asked during this watch (once a watch: its refusals are logged)
 	S47PeakComes::FState PcLive;
@@ -295,7 +293,7 @@ bool S47PeakComes::On()
 	using namespace S47PeakComesLocal;
 	return PcForce != 0 && S47NightShape::On();
 }
-bool S47PeakComes::GlancePeakOn() { return S47PeakComesLocal::PcCvGlancePeak.GetValueOnAnyThread() != 0 && S47ForcedGlance::On(); }
+bool S47PeakComes::GlancePeakOn() { return S47ForcedGlance::On(); }
 double S47PeakComes::GlanceStandS(double Watched) { return GazeS - (FMath::IsFinite(Watched) ? FMath::Max(0., Watched) : GazeS); }
 bool S47PeakComes::GlanceMay(const FGlanceIn& In, const TCHAR*& Why)
 {

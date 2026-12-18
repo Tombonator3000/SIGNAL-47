@@ -43,7 +43,6 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/Crc.h"
-#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownUse, Log, All);
 
@@ -104,13 +103,9 @@ namespace S47TownUseLocal
 		TEXT("He drives you out in his own station wagon with the air on high. The fence where the rancher found the foil, he says (it is a fence). The arroyo where the bodies were laid out (it is an arroyo). The rock that was scorched (he has painted the scorch back on since)."),
 		TEXT("Two hours in the wagon, with a tape of his own voice playing the parts he gets tired of saying. Mostly fence lines and a cattle guard. He stops for a long time at a place where nothing is and says nothing, and that part is not on the tape."),
 		TEXT("He has a pointer from a schoolroom and uses it out the window. Most of it is the book's story, told well. At the turnaround he gets out and stands with his back to you, looking a long while at nothing in particular.") };
-	// TOWN-USE-20261123: following a player through the three counters.
-	TAutoConsoleVariable<int32> CVarWhoIsIn(TEXT("s47.townuse.WhoIsIn"), 1,
-		TEXT("TOWN-USE: 1 the counters go by who is there by the town's day (S47TownDay): 1420's request line is Earl while he is at the station and his taped machine the rest of the day (a tip still goes on the tape), the lobby's studio glass shows him or the dark studio with the parts shelf on the honor system; the souvenir man comes in off his stoop to serve, and after closing, while he is still out front with a smoke, OR KNOCK on his card lets you in. 0 as before (Earl answers at any hour). Read live."));
-	TAutoConsoleVariable<int32> CVarFelt(TEXT("s47.townuse.Felt"), 1,
-		TEXT("TOWN-USE: 1 the counters are felt: the receipt book's tear when a parcel is paid for, the slot's paper when a tip goes in, and the 1420 board's prompt says when Earl has left a note on the spike for you; 0 as before. Read live."));
-	bool WhoIsIn() { return CVarWhoIsIn.GetValueOnGameThread() != 0; }
-	bool Felt() { return CVarFelt.GetValueOnGameThread() != 0; }
+	// TOWN-USE-20261123: following a player through the three counters (burned in).
+	bool WhoIsIn() { return true; }
+	bool Felt() { return true; }
 	// A paper sound of the game's own (no new recordings): the receipt, the slot.
 	void Paper(US47Main* M, const TCHAR* Name, float Gain)
 	{

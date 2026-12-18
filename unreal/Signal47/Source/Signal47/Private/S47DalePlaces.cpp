@@ -10,12 +10,10 @@
 #include "S47ArcadeWakes.h"
 #include "S47ScenLive.h"
 #include "S47EventPlaces.h"
-#include "HAL/IConsoleManager.h"
 
-// DALE-PLACES-20261124: see the header.
+// DALE-PLACES-20261124: see the header (burned in).
 namespace S47DalePlacesLocal
 {
- TAutoConsoleVariable<int32> CvPlaceHint(TEXT("s47.dale.PlaceHint"),1,TEXT("DALE-PLACES-20261124 (Tom 24 Nov): 1 Dale, called on the walkie while something is going on where the player stands (or about a real minute after), says a practical word about that instead of his grumble: once an event, after the walkie's noise warning and before the lights; his ordinary replies never repeat word for word on consecutive calls. 0 as before. Read each time."));
  using EB=S47DalePlaces::EBucket;
  struct FRow{const TCHAR* Id;EB B;const TCHAR* Special;};
  // Every event the player can stand in: FS47Happenings::Ids (with the floor's), its unease pieces (UneaseDefs), the Director's
@@ -71,7 +69,7 @@ namespace S47DalePlacesLocal
  }
 }
 
-bool S47DalePlaces::On(){return S47DalePlacesLocal::CvPlaceHint.GetValueOnGameThread()!=0;}
+bool S47DalePlaces::On(){return true;}
 const TCHAR* S47DalePlaces::BucketName(EBucket B){return S47DalePlacesLocal::BucketKey[FMath::Clamp(int32(B),0,int32(EBucket::Num)-1)];}
 bool S47DalePlaces::Of(const FString& Id,EBucket& OutBucket,const TCHAR*& OutSpecial)
 {

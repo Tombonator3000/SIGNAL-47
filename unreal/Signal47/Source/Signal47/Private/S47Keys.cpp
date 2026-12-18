@@ -12,7 +12,6 @@
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
-#include "HAL/IConsoleManager.h"
 
 namespace S47KeysLocal
 {
@@ -384,9 +383,8 @@ void S47Keys::Load(const TSharedPtr<FJsonObject>& O)
 
 uint32 S47Keys::Changes() { return S47KeysLocal::St().Changes + S47Gamepad::Changes(); }
 
-// USE-ONCE-20261124: one physical press, one use (S47Keys.h)
-static TAutoConsoleVariable<int32> CvS47UseDebounce(TEXT("s47.input.UseDebounce"), 250, TEXT("USE-ONCE-20261124: a second use of the same target (a switch, a door, the generator, the CB) within this many milliseconds of the one that went ahead is swallowed, for keyboard, mouse and pad alike (250; 0 off)."));
-double S47Keys::UseDebounce() { return FMath::Clamp(CvS47UseDebounce.GetValueOnGameThread(), 0, 2000) / 1000.0; }
+// USE-ONCE-20261124: one physical press, one use (burned in at 250 ms)
+double S47Keys::UseDebounce() { return 0.25; }
 S47Keys::FUseGate& S47Keys::UseGate() { static FUseGate Gate; return Gate; }
 bool S47Keys::FUseGate::Recent(const FString& Target, double Now, double Window, double* Gap) const
 {

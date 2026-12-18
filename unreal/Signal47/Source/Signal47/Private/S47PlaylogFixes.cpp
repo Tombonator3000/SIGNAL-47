@@ -1,21 +1,10 @@
 #include "S47PlaylogFixes.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47PlaylogFix, Log, All);
 
 namespace
 {
- TAutoConsoleVariable<int32> CVarSiteFenceOpen(TEXT("s47.drive.SiteFenceOpen"),0,
-  TEXT("CRIT-D254: in Freeform's open land SARO's ranch fence (the south line at site z 34.5 and the east line at x 46.5) holds neither the walker nor the truck. Fences must hold, so this is off (0, as before); 1 is an experiment."));
- TAutoConsoleVariable<int32> CVarSiteFenceWalk(TEXT("s47.drive.SiteFenceWalk"),1,
-  TEXT("CRIT-D254: in Freeform's open land SARO's ranch fence (south line z 34.5 from x -18.6 to 46.5, east line x 46.5) always holds the walker, by its own check in US47World::OnLand besides the land's out-of-bounds list. 1 on, 0 as before."));
- TAutoConsoleVariable<int32> CVarResumeProbe(TEXT("s47.pause.ResumeProbe"),1,
-  TEXT("PLAYLOG-20261124: after the pause menu closes, time its resume steps and the first frames after it and log them when one was slow (1), or nothing (0, as before). Logging only."));
- TAutoConsoleVariable<float> CVarResumeCap(TEXT("s47.pause.ResumeCap"),1.f,
-  TEXT("STALL-ROUTES-20261125: a frame watcher that sat out a pause (frames went by without it, more than this many seconds) starts a new ")
-  TEXT("second when it ticks again, so the paused minutes are not counted as slow seconds (the \"slow frames ... seconds=3\" after Tom's ")
-  TEXT("4-minute pause, 24 Nov); 0: they are, as before. Logging only."));
  constexpr int32 ProbeFrames=4;
  constexpr double ProbeSlowMs=150.;
  struct FProbe
@@ -30,8 +19,8 @@ namespace
 
 bool S47PlaylogFix::StopHintOnce(){return true;}
 bool S47PlaylogFix::StopHintClears(){return true;}
-bool S47PlaylogFix::SiteFenceWalk(){return CVarSiteFenceWalk.GetValueOnGameThread()!=0;}
-bool S47PlaylogFix::SiteFenceOpen(){return CVarSiteFenceOpen.GetValueOnGameThread()!=0;}
+bool S47PlaylogFix::SiteFenceWalk(){return true;}
+bool S47PlaylogFix::SiteFenceOpen(){return false;}
 bool S47PlaylogFix::IsRanchFenceBox(double MinX,double MaxX,double MinZ,double MaxZ)
 {
  const auto Is=[](double A,double B){return FMath::Abs(A-B)<.01;};
@@ -47,7 +36,7 @@ FString S47PlaylogFix::SlipLine(double Clock)
  const double Hour=FMath::IsFinite(Clock)?FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.:8.;
  return Hour<8?FString(TEXT("On this morning's 08:00 slip.")):FString(TEXT("On tomorrow's 08:00 slip."));
 }
-bool S47PlaylogFix::ResumeProbe(){return CVarResumeProbe.GetValueOnGameThread()!=0;}
+bool S47PlaylogFix::ResumeProbe(){return true;}
 void S47PlaylogFix::ResumeBegin(double PausedSeconds)
 {
  Probe=FProbe();
@@ -80,7 +69,7 @@ void S47PlaylogFix::ResumeWeb(double Ms)
  if(Probe.Left<=0||!FMath::IsFinite(Ms))return;
  Probe.WebMs=FMath::Max(0.,Probe.WebMs)+Ms;
 }
-double S47PlaylogFix::ResumeCap(){const float V=CVarResumeCap.GetValueOnGameThread();return FMath::IsFinite(V)?FMath::Max(0.f,V):0.;}
+double S47PlaylogFix::ResumeCap(){return 1.;}
 bool S47PlaylogFix::PausedGap(uint64 FramesBetween,double GapSeconds,double Cap)
 {
  return Cap>0&&FramesBetween>1&&FMath::IsFinite(GapSeconds)&&GapSeconds>Cap;

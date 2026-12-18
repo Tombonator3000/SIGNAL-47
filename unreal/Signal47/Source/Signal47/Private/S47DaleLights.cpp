@@ -1,12 +1,10 @@
 #include "S47DaleLights.h"
 #include "S47Dossier.h"
 #include "S47PredecessorText.h"
-#include "HAL/IConsoleManager.h"
 
-// DALE-ORBHINT-20261124: see the header.
+// DALE-ORBHINT-20261124: see the header (burned in).
 namespace S47DaleLightsLocal
 {
- TAutoConsoleVariable<int32> CvOrbHint(TEXT("s47.dale.OrbHint"),1,TEXT("DALE-ORBHINT-20261124 (Tom 24 Nov): 1 Dale, called on the walkie within about a real minute (18 game minutes) of the low lights being seen, answers with a practical word about them in place of his grumble: once a sighting, twice a night, never when he would not answer anyway. 0 his ordinary replies, as before. Read each time."));
  enum EId : int32 { First, Walk, Mended, Counter, Flash, Alone, Up, Away, Week1, Week3, Week4, Num };
  const TCHAR* const IdText[Num]={TEXT("lights_first"),TEXT("lights_walk"),TEXT("lights_mended"),TEXT("lights_counter"),TEXT("lights_flash"),TEXT("lights_alone"),TEXT("lights_up"),TEXT("lights_away"),TEXT("lights_week1"),TEXT("lights_week3"),TEXT("lights_week4")};
  TArray<int32> Pool(int32 Week)
@@ -18,7 +16,7 @@ namespace S47DaleLightsLocal
  }
 }
 
-bool S47DaleLights::On(){return S47DaleLightsLocal::CvOrbHint.GetValueOnGameThread()!=0;}
+bool S47DaleLights::On(){return true;}
 TArrayView<const TCHAR* const> S47DaleLights::Ids(){return MakeArrayView(S47DaleLightsLocal::IdText,int32(S47DaleLightsLocal::Num));}
 void S47DaleLights::Seen(FState& S,double Clock,bool bAway)
 {

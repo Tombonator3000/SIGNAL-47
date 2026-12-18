@@ -28,15 +28,8 @@
 #include "S47UiSound.h"
 #include "S47SignalInstrument.h"
 #include "S47WebAudio.h"
-#include "HAL/IConsoleManager.h"
 
-namespace
-{
- // TRACK-PEAK-20261124 (Tom 24 Nov: "the player MUST carry out TRACKING, with louder sound when the point is reached")
- TAutoConsoleVariable<int32> CVarTrackPeak(TEXT("s47.rx.TrackPeak"),1,
-  TEXT("TRACK-PEAK-20261124: 1 (default, Tom 24 Nov): on TRACKING the search tick climbs steeply as the yellow + closes in on the source, under a hiss that thins out; on the source it locks: louder, steady, no hiss, with the relay and the lock chip once and ON SOURCE lit on the page. 0: the search tick as before (d45-d203)."));
-}
-bool FS47FreeformSession::TrackPeak(){return CVarTrackPeak.GetValueOnGameThread()!=0;}
+bool FS47FreeformSession::TrackPeak(){return true;}
 FS47FreeformSession::FProbeLevel FS47FreeformSession::ProbeLevel(float Near,bool bPeak)
 {
  // D45-20261110: low and slow far off, higher and quicker as the pointer closes in. TRACK-PEAK-20261124: the level rises with the

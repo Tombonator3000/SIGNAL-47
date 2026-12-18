@@ -3,7 +3,6 @@
 #include "Containers/Ticker.h"
 #include "Engine/Texture2D.h"
 #include "Engine/TextureDefines.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/DelayedAutoRegister.h"
 #include "DeviceProfiles/DeviceProfile.h"
 #include "DeviceProfiles/DeviceProfileManager.h"
@@ -13,13 +12,9 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TexCap, Log, All);
 
-// D203-20261124 (TOWN-MEASURE: 9 textures at 8192 in game, 6 of them town-side; the cash register alone 171 MB): 1 by default (4096 below Ultra)
-static TAutoConsoleVariable<int32> CVarTex8kBias(TEXT("s47.perf.Tex8kBias"), 1,
-	TEXT("D203: textures whose top mip is above 4096 (the 8192 imports by name: cash register BC/N/ORM, heavy truck base colour, smoke flipbook) hold back this many top mips below Ultra (1, default: 8192 -> 4096); Ultra and the sky keep their full size. 0: every texture at its full size, as before."),
-	ECVF_Default);
-
 namespace
 {
+	constexpr int32 Tex8kBiasDefault = 1;
 	bool GUltra = false;
 	// what each changed texture had before (put back when the cap is lifted)
 	TMap<TWeakObjectPtr<UTexture2D>, int32>& Held() { static TMap<TWeakObjectPtr<UTexture2D>, int32> H; return H; }
@@ -58,7 +53,7 @@ void S47TexCap::SetUltra(bool bUltra)
 int32 S47TexCap::ApplyNow()
 {
 	if (!IsInGameThread() || GIsEditor) return 0;
-	const int32 Bias = CVarTex8kBias.GetValueOnGameThread();
+	const int32 Bias = Tex8kBiasDefault;
 	int32 Changed = 0;
 	// the ones changed before: back, when they no longer should be held
 	for (auto It = Held().CreateIterator(); It; ++It)
@@ -96,7 +91,7 @@ int32 S47TexCap::ApplyNow()
 static FDelayedAutoRegisterHelper GS47TexCapStart(EDelayedRegisterRunPhase::EndOfEngineInit, []
 {
 	if (GIsEditor || GTicker.IsValid()) return;
-	GTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float) { if (CVarTex8kBias.GetValueOnGameThread() > 0 || Held().Num()) S47TexCap::ApplyNow(); return true; }), 3.f);
+	GTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float) { if (Tex8kBiasDefault > 0 || Held().Num()) S47TexCap::ApplyNow(); return true; }), 3.f);
 });
 
 bool S47TexCap::SelfTest(TArray<FString>& Out)
@@ -125,6 +120,6 @@ bool S47TexCap::SelfTest(TArray<FString>& Out)
 			Out.Add(FString::Printf(TEXT("%s texcap: the engine's streaming bias rises by one with one cinematic mip (8192 World: %d -> %d)"), B1 == B0 + 1 ? TEXT("ok  ") : TEXT("FAIL"), B0, B1));
 			bOk &= B1 == B0 + 1;
 		}
-	Check(TEXT("s47.perf.Tex8kBias defaults to 1 (8192 imports at 4096 below Ultra)"), CVarTex8kBias->GetInt() == 1 || (CVarTex8kBias->GetFlags() & ECVF_SetByMask) > ECVF_SetByConstructor);
+	Check(TEXT("Tex8kBias defaults to 1 (8192 imports at 4096 below Ultra)"), Tex8kBiasDefault == 1);
 	return bOk;
 }

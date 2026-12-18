@@ -13,8 +13,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47OrbAscent, Log, All);
 // ORB-ASCENT-20261124: see the header.
 namespace S47OrbAscentLocal
 {
-	TAutoConsoleVariable<int32> CvAscent(TEXT("s47.orb.AscentSound"), 1, TEXT("ORB-ASCENT-20261124 (Tom 24 Nov): 1 the low lights leave by going straight up, at the end of a visit too (a short accelerating climb, shrinking to a point, where before they only faded), and each climb is heard: a rising whoosh at the light that goes up with it, and a moment after the last is gone a low boom from the sky that rolls off (a dull thump indoors); lights going together share one boom. Sound and the climb only: no danger, attention or taking. 0 exactly as before. Read each time."));
-	TAutoConsoleVariable<int32> CvFlash(TEXT("s47.orb.AscentFlash"), 1, TEXT("ORB-FLASH-20261124 (Tom 24 Nov): 1 with the boom of the low lights going up (s47.orb.AscentSound), at the same moment, a short flash high where they vanished, like far sheet lightning: the sky's own lightning flash on the dome and the land (never the stars), about 150 ms and one weaker flicker, at most 0.6 of a storm's strike; indoors only through the windows. Once a boom. 0 no flash. Read each time."));
 	TAutoConsoleVariable<int32> CvHum(TEXT("s47.audio.OrbHum"), 1, TEXT("ORB-HUM-20261127 (Tom 27 Nov: «susing fra drone lyd må bedres ... mystisk summing ... gratis ..., nå er det bare støy, og drønnet når den forsvinner må bli litt høyere»): 1 the low lights' own sound is a slow beating hum (Raw/night/orbhum0, Freesound 534846, CC0), near a hanging one in place of the electrical hum (its crackle turned down) and going up with it, rising in pitch, the noise and wind of the whoosh kept as a little air; the boom as it leaves 5 dB louder (its felt sine 3 dB). Without the recording the old whoosh and hum, the louder boom still. 0 exactly as 0.9.228. Read each time."));
 	struct FFlashNow { double Start = -1e9, Peak = 0; FVector Dir = FVector(0, 1, 0); } FlashState;
 	constexpr double WhiteRms = .577, BrownRms = .19, WindRms = .059, ThunderPeakRms = .143, Nyquist = 24000.;
@@ -77,7 +75,7 @@ namespace S47OrbAscentLocal
 	}
 }
 
-bool FS47OrbAscent::On() { return S47OrbAscentLocal::CvAscent.GetValueOnGameThread() != 0; }
+bool FS47OrbAscent::On() { return true; }
 bool FS47OrbAscent::HumOn() { return S47OrbAscentLocal::CvHum.GetValueOnGameThread() != 0; }
 double FS47OrbAscent::HumRate(double U) { return FMath::Pow(HumRate1, FMath::Clamp(FMath::IsFinite(U) ? U : 0., 0., 1.)); }
 double FS47OrbAscent::RollK() { return HumOn() ? FMath::Pow(10., BoomLouderDb / 20.) : 1.; }
@@ -127,7 +125,7 @@ double FS47OrbAscent::HeardRumble(double Dist, double Interior)
 	return FMath::Max(BrownRms * BoomRumble, ThunderPeakRms * BoomRoll) * RollK() * BoomLevel(Dist) * FMath::Lerp(1., IndoorRoll, Sat(Interior));
 }
 double FS47OrbAscent::HeardSub(double Dist, double Interior) { return UE_INV_SQRT_2 * BoomSub * SubK() * BoomLevel(Dist) * FMath::Lerp(1., IndoorSub, S47OrbAscentLocal::Sat(Interior)); }
-bool FS47OrbAscent::FlashOn() { return S47OrbAscentLocal::CvFlash.GetValueOnGameThread() != 0; }
+bool FS47OrbAscent::FlashOn() { return true; }
 double FS47OrbAscent::FlashEnvelope(double T)
 {
 	if (!FMath::IsFinite(T) || T < 0 || T >= FlashEnd) return 0;

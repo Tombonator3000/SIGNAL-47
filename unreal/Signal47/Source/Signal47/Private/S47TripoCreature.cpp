@@ -8,14 +8,8 @@
 #include "ReferenceSkeleton.h"
 #include "Misc/CommandLine.h"
 #include "S47EyeGlint.h"
-#include "HAL/IConsoleManager.h"
 
-namespace
-{
-	TAutoConsoleVariable<int32> CVarNpcNoDecals(TEXT("s47.npc.NoDecals"), 1,
-		TEXT("PLAY-1126-09: 1 = Tripo NPC and alien bodies receive no deferred decals (a lot's asphalt was projected onto the bench woman). 0 = as before."));
-}
-bool S47NpcDecals::Off() { return CVarNpcNoDecals.GetValueOnGameThread() != 0; }
+bool S47NpcDecals::Off() { return true; }
 
 bool FS47TripoCreature::Build(AS47Web* W, USceneComponent* Parent, const FString& Name, const TCHAR* AssetPath)
 {

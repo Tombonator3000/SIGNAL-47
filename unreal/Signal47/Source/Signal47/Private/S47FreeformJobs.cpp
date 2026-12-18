@@ -37,8 +37,6 @@ namespace
  // the continuum clear of the hydrogen line and the 1420.11 relay, and the hydrogen line on the line (a Doppler shift of some km/s).
  struct FTuneShift { double Near,Lower,Upper; };
  const FTuneShift TuneShifts[4]={{.03,.20,.12},{.03,.08,.25},{.015,.07,.07},{.03,.20,.12}};
- TAutoConsoleVariable<int32> CVarTuneVariety(TEXT("s47.rx.TuneVariety"),1,
-  TEXT("TUNE-VARIETY-20261124: 1 (default, Tom 24 Nov): every new card has its own frequency off the source's usual channel (saved with the card), and the TUNE page draws its own signal for the job: the source kind's shape, where the peak stands in the zoom, its width and strength, a weaker lobe, the drift, the noise floor and spurs, all fixed per job. 0: the cards and the TUNE zoom as before."));
  // Explicit integer mixing: no GetTypeHash implementation/order dependency.
  uint32 Mix(uint32 V)
  {V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
@@ -285,7 +283,7 @@ FString FS47FreeformJobs::ControlText(EControl Control)
   return TEXT("Keep the original: RETAIN TAKE on the RECEIVER RECORD tab, then compare it with the station reference at the reel deck and mark what differs.");
  }
 }
-bool FS47FreeformJobs::TuneVariety(){return CVarTuneVariety.GetValueOnGameThread()!=0;}
+bool FS47FreeformJobs::TuneVariety(){return true;}
 double FS47FreeformJobs::MaxTuneShift(int32 Source){const auto& T=TuneShifts[FMath::Clamp(Source,0,3)];return FMath::Max(T.Lower,T.Upper);}
 double FS47FreeformJobs::TuneShift(int32 Seed,int32 Day,int32 Slot,int32 Source)
 {

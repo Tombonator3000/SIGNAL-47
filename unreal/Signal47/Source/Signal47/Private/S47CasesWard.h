@@ -81,6 +81,8 @@ namespace S47LoopTest
  void SetM1Reach(bool bOn);
  void SetShopClear(bool bOn);
  void SetTellsKept(bool bOn);
+ void SetCattleRig2(bool bOn);
+ void SetRainOcclusion(bool bOn);
  struct FFarSignsAgendaHold{int32 Was=-1;explicit FFarSignsAgendaHold(bool bOn);~FFarSignsAgendaHold();FFarSignsAgendaHold(const FFarSignsAgendaHold&)=delete;FFarSignsAgendaHold& operator=(const FFarSignsAgendaHold&)=delete;};
  struct FSharedPathingHold{bool bWas=true;explicit FSharedPathingHold(bool bOn);~FSharedPathingHold();FSharedPathingHold(const FSharedPathingHold&)=delete;FSharedPathingHold& operator=(const FSharedPathingHold&)=delete;};
 }

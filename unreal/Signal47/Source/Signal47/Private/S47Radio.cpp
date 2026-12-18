@@ -184,8 +184,7 @@ TArray<TSharedPtr<FS47RadioSeg>> FAR()
 	// with the dark, also has the yodel song and "Night Freight", our own late synth record. Roswell keeps its three.
 	// "Cattails" and "Anamalie" stay where they were: light folk sits beside a steel guitar from 1920 without a clash.
 	// ("De gospel train am comin'" from the same download is left out: a minstrel-dialect number.)
-	TAutoConsoleVariable<int32> CvIntroDrive1420(TEXT("s47.radio.IntroDrive1420"), 1, TEXT("TOMTEST-20261126: 1 Tom's Intro Drive also turns on 1420 AM (the town radio's waltz slot, beside Cattails, Hawaiian Hotel and Till the Sands), as on 1090; played only when it is staged. 0 = 1090 only, as before."));
-	bool IntroDrive1420() { return CvIntroDrive1420.GetValueOnAnyThread() != 0; }
+	bool IntroDrive1420() { return true; }
 	TArray<FTrack> RecordsBuilt(const FString& Tune, const FString& Station);
 	// RADIO-SHOWS-20261124 (s47.radio.FolderPlaylist): the station's own folder's records (Tom's music) after the ones it had
 	TArray<FTrack> Records(const FString& Tune, const FString& Station)

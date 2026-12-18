@@ -12,15 +12,12 @@
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Math/RandomStream.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/PackageName.h"
 
 // HOOF-PRINTS-20261115 (S47HoofPrints.h)
 
 namespace S47HoofPrintsLocal
 {
- // CODEX-TRACKS-20261122
- TAutoConsoleVariable<int32> CvCodexTracks(TEXT("s47.cast.CodexTracks"),1,TEXT("The cow and claw trails' prints: 1 Codex' photographed sheets when this build has them imported (/Game/CodexArt/Tracks), 0 the drawn maps as before."));
  struct FSheet{bool bAsked=false,bThere=false;TWeakObjectPtr<UTexture2D> Tex;};
  FSheet& Sheet(bool bClaw){static FSheet Hoof,Claw;return bClaw?Claw:Hoof;}
  constexpr int32 MaskW=32;
@@ -244,7 +241,7 @@ double S47HoofPrints::PhotoMask(double U,double V)
  const double R=FMath::Sqrt(FMath::Square((U-.5)*1.08)+FMath::Square(V-.5));
  return 1.-FMath::SmoothStep(.3,.47,R);
 }
-bool S47HoofPrints::CodexOn(){return S47HoofPrintsLocal::CvCodexTracks.GetValueOnGameThread()!=0;}
+bool S47HoofPrints::CodexOn(){return true;}
 bool S47HoofPrints::CodexWanted(ELook Look){return (Look==ELook::Claw||Look==ELook::Trail)&&CodexOn();} // (MISSED-PRINTS: never Bare)
 UTexture2D* S47HoofPrints::CodexMap(bool bClaw)
 {

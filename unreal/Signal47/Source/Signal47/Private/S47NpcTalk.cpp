@@ -5,7 +5,6 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
-#include "HAL/IConsoleManager.h"
 #include "S47Freeform.h"
 #include "S47Inter.h"
 #include "S47Main.h"
@@ -23,9 +22,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47NpcTalk, Log, All);
 
 namespace S47NpcTalkLocal
 {
-	TAutoConsoleVariable<int32> CVarTalkOnBody(TEXT("s47.npc.TalkOnBody"), 1,
-		TEXT("NPC-TALK: 1 the talk prompt of each of Caliche's people who walk (the deputy, the waitress, the attendant, the shop man) is on the body and goes with it (2.5 m); talking holds their walk, they turn to the player and go on after; the Mesa's hatch answers only while someone is behind it; the view turns gently to the speaker while the talk is open. 0 as before (the fixed spots only). Read live."));
-
 	struct FBody
 	{
 		TWeakObjectPtr<UStaticMeshComponent> Box;
@@ -172,7 +168,7 @@ namespace S47NpcTalkLocal
 	}
 }
 
-bool S47NpcTalk::On() { return S47NpcTalkLocal::CVarTalkOnBody.GetValueOnGameThread() != 0; }
+bool S47NpcTalk::On() { return true; }
 
 const TArray<S47NpcTalk::FMover>& S47NpcTalk::Movers()
 {

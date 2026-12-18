@@ -22,14 +22,6 @@ namespace S47OneNearLocal
 		TEXT("PROXIMITY-ONE-20261203 (NattForNatt PLAN item 5): one nearness value (0 at 20 m, 1 at 3 m from the nearest real body; a close craft 150 m to 30 m), ")
 		TEXT("eased, drives the lamp's flicker and sag, the receivers' static and SIDEBAND's presence together (each max-combined with its own, under its own caps; ")
 		TEXT("in a cryptid's quiet the gear still reads nothing). Never fakes, cues or the night floor's lies. 0: exactly as before."), ECVF_Default);
-	TAutoConsoleVariable<int32> CvNearOne(TEXT("s47.near.One"), 1,
-		TEXT("NEAR-ONE-20261204 (NattForNatt PLAN item 5): 1 the one nearness value (s47.presence.OneNear) also hears the craft's lights over a place ")
-		TEXT("(the farm's, the town's and the response lights, the flyover, the dusk orbs: as a craft, 150 m to 30 m) and the anchors' acts while shown ")
-		TEXT("(a figure as a body, a light as a craft), and logs \"S47: nearness <band>\" once per change of band. 0: exactly as before."), ECVF_Default);
-	TAutoConsoleVariable<int32> CvLampsCrickets(TEXT("s47.near.LampsCrickets"), 1,
-		TEXT("NEAR-ONE-20261204 (NattForNatt PLAN item 6): 1 the lamps and crickets of the pass curve (s47.night.PassCurve) take their target from the ")
-		TEXT("one nearness value: the strongest craft by horizontal distance (400 m to 60 m, as the curve had it) or anything near (Near), the larger. ")
-		TEXT("Needs s47.presence.OneNear. 0: the curve looks at the omen's crafts itself, exactly as before."), ECVF_Default);
 	int32 TestOn = -1, TestWide = -1, TestLamps = -1;
 	double LastLogAt = -1e9;
 	// Everything a session holds (FState: the self-test saves and puts back the whole of it).
@@ -61,13 +53,13 @@ S47OneNear::FTestHold::~FTestHold() { S47OneNearLocal::TestOn = Was; }
 bool S47OneNear::Wide()
 {
 	using namespace S47OneNearLocal;
-	return On() && (TestWide >= 0 ? TestWide != 0 : CvNearOne.GetValueOnAnyThread() != 0);
+	return On() && (TestWide != 0);
 }
 
 bool S47OneNear::LampsCrickets()
 {
 	using namespace S47OneNearLocal;
-	return On() && (TestLamps >= 0 ? TestLamps != 0 : CvLampsCrickets.GetValueOnAnyThread() != 0);
+	return On() && (TestLamps != 0);
 }
 
 int32 S47OneNear::BandOf(int32 Was, double V)

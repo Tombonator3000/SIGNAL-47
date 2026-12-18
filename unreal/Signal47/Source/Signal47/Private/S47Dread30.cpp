@@ -11,12 +11,10 @@
 #include "S47WeekCaseChurch.h"
 #include "S47WeekCaseField.h"
 #include "S47WeekCasePost.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/Crc.h"
 
 namespace S47Dread30Local
 {
-	TAutoConsoleVariable<int32> CvLedgerCache(TEXT("s47.perf.LedgerCache"), 1, TEXT("N-39: the ledger and the dead air stop building strings every frame: the dread cvars are looked up once per beat (the pointer is kept, the value read each time, so a change in F10 counts at once), the dead air asks the ledger only once its hour is near, the close pass checks its cheap gates before the findings. 0: the old way each frame. Same verdicts, same log."));
 	// Beat, first night, variants, at most this many a week, the weeks it is written for (bit w-1), has a lie, a consequence of a taking.
 	// A beat only plays when its own switch s47.dread.<Beat> exists and is on. The pacing (horror-master): week 1 silence (night 3 the
 	// empty ring); week 2 your things turn (walkie echo, logon, wrong call, truck pulse; the first quiet gap); week 3 the evidence turns
@@ -452,7 +450,7 @@ bool S47Dread30::BeatOnSlow(FName Beat)
 {
 	return BeatOn(Beat);
 }
-bool S47Dread30::LedgerCache() { return S47Dread30Local::CvLedgerCache.GetValueOnAnyThread() != 0; }
+bool S47Dread30::LedgerCache() { return true; }
 S47Dread30::FLedger& S47Dread30::Live() { return S47Dread30Local::GLive; }
 S47Dread30::FIn S47Dread30::InFor(const FS47FreeformSession& F, double AtClock)
 {

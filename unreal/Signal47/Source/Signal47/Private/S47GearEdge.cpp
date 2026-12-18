@@ -2,13 +2,10 @@
 #include "S47Freeform.h"
 #include "S47FreeformObservation.h"
 #include "S47Openings.h"
-#include "HAL/IConsoleManager.h"
 
 // GEAR-EDGE-20261124: see S47GearEdge.h.
 namespace S47GearEdgeLocal
 {
- TAutoConsoleVariable<int32> CvEdge(TEXT("s47.gear.Edge"),1,TEXT("GEAR-EDGE-20261124 (Tom: each piece of gear makes the job some percent easier): the table in S47GearEdge.cpp acts (the magnetometer's smaller circle, the counter's way, the alarm's reach, fewer flat tires, ...) and the stores list and the bought line say it with the number. 1 on, 0 exactly as before. Read live."));
-
  // GEAR-EDGE-20261124: the table. Tune Percent here; the words follow it (Fraction). Typical 10 to 25 percent, stacking capped.
  const TArray<S47GearEdge::FEdge>& Rows()
  {
@@ -64,7 +61,7 @@ void S47GearEdge::ShrinkRing(double ToX,double ToZ,double& X,double& Z,double& R
 
 const TArray<S47GearEdge::FEdge>& S47GearEdge::Table(){return S47GearEdgeLocal::Rows();}
 const S47GearEdge::FEdge* S47GearEdge::Of(const FString& Id){return Table().FindByPredicate([&Id](const FEdge& E){return Id==E.Id;});}
-bool S47GearEdge::On(){return S47GearEdgeLocal::CvEdge.GetValueOnAnyThread()!=0;}
+bool S47GearEdge::On(){return true;}
 bool S47GearEdge::ParcelToDepot(){return true;}
 bool S47GearEdge::KitFromWeek2(){return true;}
 double S47GearEdge::Frac(const TCHAR* Id){return S47GearEdgeLocal::FracFor(Id,On());}

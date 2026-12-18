@@ -30,7 +30,6 @@
 #include "NiagaraComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "HAL/IConsoleManager.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -47,11 +46,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Handling, Log, All);
 
 namespace
 {
-	// GEAR-MODELS-20261115: the Gear20261122 cigarette's ember (its Ember slot; the master has no EmissivePower, so the glow is its colour)
-	TAutoConsoleVariable<float> CvGearEmber(TEXT("s47.gear.EmberGlow"), 8.f, TEXT("GEAR-MODELS-20261115: the Gear20261122 cigarette's ember (s47.gear.Models): its emissive at a fresh coal at rest; a draw about twice that, the lighter's flame more. 8 as the import rows start it. 0: dark."));
+	// GEAR-MODELS-20261115 & SMOKE-EMBER-20261122: burned in (EmberGlow=8.f, Smoke=1)
 	const FLinearColor GearFlameTint(1.f, 1.4f, 2.f); // the lighter's flame catching: yellower than the coal's own orange (its map)
-	// SMOKE-EMBER-20261122
-	TAutoConsoleVariable<int32> CvPauseSmoke(TEXT("s47.pause.Smoke"), 1, TEXT("The cigarette's ember (Freeform): 1 at night a small orange light at the coal that flickers and flares at each draw, and outdoors in the dark a little of their attention from week two; 0 neither, as before. The smoke break's pause is the coffee's either way."));
 	// N-36
 	// S47: MugPoured always enabled (dread cvar burned in)
 	const FS47Handling::FKindDef HandKinds[] = {
@@ -1756,7 +1752,7 @@ void FS47Handling::StepSmoke(double Dt)
 		{
 			// GEAR-MODELS-20261115: the model's Ember slot. Its map is the glow's own orange (no tint over it), and the master has no
 			// EmissivePower (read 22 Nov): the power goes into the colour, a fresh coal at rest (CoalGlow .45) at s47.gear.EmberGlow
-			const float K = float(Power / (90.0 * .45)) * FMath::Max(0.f, CvGearEmber.GetValueOnGameThread());
+			const float K = float(Power / (90.0 * .45)) * 8.f;
 			Mid->SetVectorParameterValue(TEXT("Emissive"), (bFlame ? GearFlameTint : FLinearColor::White) * K);
 		}
 		else
@@ -1810,7 +1806,7 @@ void FS47Handling::StepEmber(double Dt, double Burn)
 
 // ---------- SMOKE-EMBER-20261122: the rules ----------
 
-bool FS47Handling::SmokeOn() { return CvPauseSmoke.GetValueOnGameThread() != 0; }
+bool FS47Handling::SmokeOn() { return true; }
 
 double FS47Handling::EmberSeen(double Dt, bool bDrawBegunNow, bool bLitNow, bool bOutdoors, bool bDark, int32 Night)
 {

@@ -14,7 +14,6 @@
 #include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformProperties.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -682,8 +681,7 @@ int32 MeasureFeet(AS47Web* W, TArray<FString>& Lines)
 // ---- STREETLAMP-GLOW ----
 namespace
 {
- TAutoConsoleVariable<float> CVarHalo(TEXT("s47.lamps.Halo"), 0.f, TEXT("STREETLAMP-GLOW: the cobra heads' halo under the bowl, times (0: retired in favor of native BM_SOG bloom)."));
- TAutoConsoleVariable<float> CVarHaloSize(TEXT("s47.lamps.HaloSize"), 1.1f, TEXT("STREETLAMP-GLOW: the cobra heads' halo, its width in metres."));
+ constexpr float HaloSizeDefault = 1.1f;
  // The halo's centre shows this share of the lens's emissive: a faint veil round a bright bowl, not a ball (critic round 4 found
  // orange clouds beside the heads; M_WebGlow falls from 1 at the centre to 0.55 a quarter out and 0 at the rim).
  constexpr float HaloShare = .04f;
@@ -769,7 +767,7 @@ FGlow Dress(UObject* Outer, UStaticMeshComponent* Head)
   B->SetRelativeLocation(S47Three::ToUE(EmitAt + HaloBelow)); // the head's own terms (Compose/MatToUE conjugate with ToUE)
   UMaterialInstanceDynamic* H = UMaterialInstanceDynamic::Create(GlowBase, Outer);
   H->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black); H->SetScalarParameterValue(TEXT("Brightness"), 1.f);
-  G.HaloSize = FMath::Max(.05f, CVarHaloSize.GetValueOnAnyThread());
+  G.HaloSize = HaloSizeDefault;
   B->AddElement(H, nullptr, false, G.HaloSize * 50.f, G.HaloSize * 50.f, nullptr); // half its width each way, centimetres
   B->SetCollisionEnabled(ECollisionEnabled::NoCollision); B->SetCastShadow(false);
   B->bVisibleInRayTracing = false; B->bVisibleInReflectionCaptures = false; B->bVisibleInRealTimeSkyCaptures = false;
@@ -787,26 +785,7 @@ void Shine(FGlow& G, const FLinearColor& Emissive)
  G.bLit = Peak(Emissive) > Dark;
  UMaterialBillboardComponent* B = G.Halo.Get();
  if (!B) return;
- const float Scale = FMath::Max(0.f, CVarHalo.GetValueOnAnyThread());
- const bool bHalo = G.bLit && Scale > 0 && Shown(G.Head.Get());
- if (bHalo)
- {
-  // how far the eye is (metres; none known, as in the self-test: near)
-  double Dist = 0; FVector Cam;
-  if (CameraAt(B->GetWorld(), Cam)) Dist = FVector::Dist(Cam, B->GetComponentLocation()) / 100.0;
-  const float Far = float(FMath::SmoothStep(HaloNear, HaloFar, Dist));
-  if (UMaterialInstanceDynamic* H = G.HaloMid.Get())
-  {
-   const FLinearColor Want = FLinearColor(Emissive.R, Emissive.G, Emissive.B, 1.f) * (FMath::Lerp(S47LampLift::HaloShare(HaloShare) * FS47SaroHero::HeadHaloAt(G.Head.Get()), HaloFarShare, Far) * Scale); // (LAMP-LIFT: brighter near with s47.look.LampLift)
-   if (!H->K2_GetVectorParameterValue(TEXT("Color")).Equals(Want, Dark)) H->SetVectorParameterValue(TEXT("Color"), FLinearColor(Want.R, Want.G, Want.B, 1.f));
-  }
-  const float Size = FMath::Max3(.05f, S47LampLift::HaloSize(CVarHaloSize.GetValueOnAnyThread()) * FS47SaroHero::HeadHaloSizeAt(G.Head.Get()), float(Dist * HaloMinAngle)); // (SARO-HERO: the glass's own glow, close round the bowl; LAMPS-ALL-20261201: per head, the other heads' too with s47.look.LampsAll)
-  if (B->Elements.Num() && FMath::Abs(Size - G.HaloSize) > FMath::Max(.001f, Size * .02f))
-  {
-   B->Elements[0].BaseSizeX = B->Elements[0].BaseSizeY = Size * 50.f; G.HaloSize = Size;
-   B->UpdateBounds(); B->MarkRenderStateDirty();
-  }
- }
+ constexpr bool bHalo = false;
  if (B->GetVisibleFlag() != bHalo) B->SetVisibility(bHalo);
 }
 
@@ -829,7 +808,7 @@ int32 MeasureGlow(AS47Web* W, TArray<FString>& Lines, int32& Lit)
  Lit = 0;
  const TArray<FLamp>* Lamps = W ? All().Find(W) : nullptr;
  if (!Lamps || Lamps->IsEmpty()) { Lines.Add(TEXT("Street lamp glow: none of the new lamps is built (no models, or -S47StreetLampsOff)")); return 0; }
- const bool bHaloWanted = CVarHalo.GetValueOnAnyThread() > 0;
+ constexpr bool bHaloWanted = false;
  UWorld* World = W->GetWorld();
  int32 Bad = 0, Measured = 0, Away = 0, Dim = 0;
  TArray<FString> Each;
@@ -1047,7 +1026,7 @@ bool SelfTest(TArray<FString>& Lines)
  // on and off: the lens takes what it is given, the halo shows with it and goes with it
  const FLinearColor On = Sodium() * 6.f;
  Shine(G, On);
- const bool bHaloOn = !G.Halo.IsValid() || G.Halo->GetVisibleFlag() == (CVarHalo.GetValueOnAnyThread() > 0);
+ const bool bHaloOn = !G.Halo.IsValid() || !G.Halo->GetVisibleFlag();
  Check(G.Lens.IsValid() && G.Lens->K2_GetVectorParameterValue(TEXT("EmissiveFactor")).Equals(On, .001f) && G.bLit && bHaloOn,
   FString::Printf(TEXT("lit: the lens glows sodium (%s) and the halo shows%s"), *On.ToString(), G.Halo.IsValid() ? TEXT("") : TEXT(" (no M_WebGlow here: no halo)")));
  Shine(G, FLinearColor::Black);

@@ -1,4 +1,5 @@
 #include "S47FreeformTest.h"
+#include "S47CasesWard.h"
 #include "S47DevWaves.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
@@ -11,7 +12,6 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
 
 // RAIN-INDOOR-20261124, -S47RainShots: INVASION's storm wave (FS47InvasionStage, wave 3: rain and lightning, NS_S47_Rain round the
@@ -46,10 +46,9 @@ void FS47FreeformTest::StepRainShots(double Dt)
  if (RainStage.IsValid() && M && M->Player)
   RainStage->Step(FMath::Min(Dt, .1), 3, S47DevWaves::EPhase::Fight, 0, .3, FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z));
  if (Hold > 0) { Hold -= Dt; return; }
- static IConsoleVariable* const Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.weather.RainOcclusion"));
  const auto End = [this]
  {
-  if (Cv) Cv->Set(1, ECVF_SetByCode);
+  S47LoopTest::SetRainOcclusion(true);
   if (RainStage.IsValid()) { RainStage->Stop(); RainStage.Reset(); }
   FPlatformMisc::RequestExit(false);
  };
@@ -61,13 +60,12 @@ void FS47FreeformTest::StepRainShots(double Dt)
  {
   if (Age < 4) return;
   M->UI->Close(true); if (F.Director) F.Director->Stop();
-  if (!Check(Cv != nullptr, TEXT("s47.weather.RainOcclusion exists"))) { End(); return; }
   if (M->World->bDriving) M->World->StopDriving();
   if (M->World->Area != TEXT("saro")) M->World->Enter(TEXT("saro"));
   const double Want = 23. * 3600., Now = FMath::Fmod(F.Clock(), 86400.);
   F.TestAdvance(FMath::Fmod(Want - Now + 86400., 86400.));
   M->Web->SetDoorById(TEXT("east"), true, true);
-  Cv->Set(1, ECVF_SetByCode);
+  S47LoopTest::SetRainOcclusion(true);
   RainStage = MakeShared<FS47InvasionStage>(M);
   RainStage->Begin(FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z));
   RainStage->SetTestRainLit(1.); // RAIN-STORM-SHOTS-20261125: at night the streaks are dim (alpha .23); lit as in a flash so the pictures show them
@@ -95,7 +93,7 @@ void FS47FreeformTest::StepRainShots(double Dt)
   if ((Stage - 10) % 2 == 0)
   {
    M->UI->Close(true);
-   Cv->Set(Mode == 0 ? 1 : 0, ECVF_SetByCode);
+   S47LoopTest::SetRainOcclusion(Mode == 0);
    M->Web->SetDoorById(TEXT("east"), true, true);
    Aim(); Go(Stage + 1, 3.5); return; // the rain's cover traced and picked, the fade done, the old drops fallen
   }

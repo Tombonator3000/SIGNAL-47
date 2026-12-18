@@ -26,10 +26,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Rumble, Log, All);
 // FELT-0212: see S47Rumble.h.
 namespace S47RumbleLocal
 {
-	TAutoConsoleVariable<int32> CvRumble(TEXT("s47.input.Rumble"), 1,
-		TEXT("FELT-0212 (Tom 2 Dec): 1 the pad rumbles where danger is felt (a hunt beginning, being found, something near the hidden player's heartbeat, a CROSSTALK circle reached, a bearing circle entered, attention earned on site). Nothing without a pad. 0: no rumble anywhere, as before."));
-	TAutoConsoleVariable<float> CvScale(TEXT("s47.input.RumbleScale"), 1.f,
-		TEXT("FELT-0212: the rumble's strength, times this (0 to 2). 1: as designed."));
 	int32 PulseCount = 0;
 	TAutoConsoleVariable<int32> CvFeltTiers(TEXT("s47.attention.FeltTiers"), 1,
 		TEXT("HORROR-LADDER-20261202 (horror critique 3; Tom 17 Nov: near contact rare before 22:00 and before night 5): 1 the place's attention ladder stops at step 2 with no alien sound before 22:00 or before night 5. 0: all three steps any time, as before."));
@@ -43,8 +39,8 @@ namespace S47RumbleLocal
 	double Unit(uint32 H) { return double(H & 0xffffffu) / double(0x1000000); }
 }
 
-bool S47Rumble::On() { return S47RumbleLocal::CvRumble.GetValueOnGameThread() != 0; }
-float S47Rumble::Scale() { return FMath::Clamp(S47RumbleLocal::CvScale.GetValueOnGameThread(), 0.f, 2.f); }
+bool S47Rumble::On() { return true; }
+float S47Rumble::Scale() { return 1.f; }
 int32 S47Rumble::Pulses() { return S47RumbleLocal::PulseCount; }
 
 S47Rumble::FMotors S47Rumble::Shape(float Strength01, float Seconds, int32 Kind, bool bOn, float InScale)

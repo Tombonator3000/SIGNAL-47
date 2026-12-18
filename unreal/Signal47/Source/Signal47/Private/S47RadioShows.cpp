@@ -7,7 +7,6 @@
 #include "S47Weather.h"
 #include "S47WebAudio.h"
 #include "HAL/FileManager.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/Archive.h"
@@ -15,9 +14,6 @@
 // RADIO-SHOWS-20261124: see S47RadioShows.h.
 namespace S47RadioShowsLocal
 {
- TAutoConsoleVariable<int32> CvShows(TEXT("s47.radio.MoreShows"),1,TEXT("RADIO-SHOWS-20261124 (Tom 24 Nov: more filler on all the radios): more programmes on 1420 (woven into the Night Line's hours; its records cut short by their length, so every item of the Night Line still plays), 1230 and 1090, captioned and said as the CB's murmur, none twice on a station within 45 game minutes. 1 on, 0 the stations as before. Read at each hour (1420) and each record (1230, 1090)."));
- TAutoConsoleVariable<int32> CvFolder(TEXT("s47.radio.FolderPlaylist"),1,TEXT("RADIO-SHOWS-20261124: every .ogg or .wav in Content/Audio/Raw/media/radio/1420, /1230 and /1090 is one of that station's records (Tom's own music; no list to keep). 1 on, 0 as before. Read when the game starts."));
-
  uint32 Mix(uint32 A,uint32 B)
  {
   uint32 H=A*0x9E3779B1u^(B+0x7F4A7C15u+(A<<6)+(A>>2));
@@ -223,8 +219,8 @@ namespace S47RadioShowsLocal
  uint32 U32(const TArray<uint8>& B,int32 At){return At+4<=B.Num()?uint32(B[At])|uint32(B[At+1])<<8|uint32(B[At+2])<<16|uint32(B[At+3])<<24:0;}
 }
 
-bool S47RadioShows::On(){return S47RadioShowsLocal::CvShows.GetValueOnGameThread()!=0;}
-bool S47RadioShows::FolderOn(){return S47RadioShowsLocal::CvFolder.GetValueOnGameThread()!=0;}
+bool S47RadioShows::On(){return true;}
+bool S47RadioShows::FolderOn(){return true;}
 const TArray<S47RadioShows::FShow>& S47RadioShows::All(){return S47RadioShowsLocal::Table();}
 
 FString S47RadioShows::Fill(const FString& Text,const FS47NightLineIn* In,double Clock)

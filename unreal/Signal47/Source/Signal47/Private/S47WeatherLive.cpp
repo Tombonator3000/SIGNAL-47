@@ -22,7 +22,6 @@
 #include "S47FxPass.h"
 #include "S47Three.h"
 #include "S47Walker.h"
-#include "HAL/IConsoleManager.h"
 #include "NiagaraComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47WeatherLive, Log, All);
@@ -36,14 +35,10 @@ namespace S47WeatherLiveLocal
 	// indoors most of it stays: the fog is the whole world's, and the land outside the control room's big windows must stay brown in the
 	// sand (M5 critic 3; a small room shows almost no haze at that density)
 	constexpr double IndoorShare = .65;
-	// SHOWER-RAIN-20261125: a Freeform shower (S47Weather::ShowerCourse) was wet ground and drops on the roof but no streaks in the air:
-	// NS_S47_Rain was only driven by INVASION's storm and Tafoya Flat
-	TAutoConsoleVariable<int32> CvShowerRain(TEXT("s47.weather.ShowerRain"), 1,
-		TEXT("SHOWER-RAIN-20261125: 1 (default) the live Freeform weather draws NS_S47_Rain round the player while it rains (a shower, by its course's rain), through S47RainCover (no rain under roofs, faded out indoors); INVASION's storm and Tafoya Flat keep their own rain and this stands aside there. The sky is not touched. 0: as before, no streaks in a shower."),
-		ECVF_Default);
+	// SHOWER-RAIN-20261125: burned in (always enabled)
 }
 
-bool FS47WeatherLive::ShowerRainOn() { return S47WeatherLiveLocal::CvShowerRain.GetValueOnGameThread() != 0; }
+bool FS47WeatherLive::ShowerRainOn() { return true; }
 
 // REVIEW5-20261125: no DestroyComponent from a destructor (it can run in a purge, off a world being torn down, after GC): the
 // component is the actor's and goes with it; the session's Stop (Stop(true)) destroys it while the world is there.
