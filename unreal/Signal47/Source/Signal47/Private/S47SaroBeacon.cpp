@@ -24,16 +24,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47SaroBeacon, Log, All);
 
 namespace S47SaroBeaconLocal
 {
-	TAutoConsoleVariable<int32> CvOn(TEXT("s47.look.SaroBeacon"), 1,
-		TEXT("SARO-BEACON-20261204 (N-06): 1 two red obstruction lamps over SARO's array (a slow flasher on the tallest dish's rim, a steady lamp on the next), seen as points out to 4-5 km from the highway and the town; a craft passing over SARO dims them with the yard lamps and drops them dark, and they come back out of step for a few minutes. 0: none of it (exactly as before). Read each frame."));
-	TAutoConsoleVariable<float> CvGain(TEXT("s47.look.SaroBeacon.Gain"), 5.f,
-		TEXT("SARO-BEACON-20261204: the lamps' unlit red brightness at full (the title's red lamps have 5). 0..20."));
-	TAutoConsoleVariable<float> CvSize(TEXT("s47.look.SaroBeacon.Size"), 1.f,
-		TEXT("SARO-BEACON-20261204: the lamps' far size times this (1: about .09 degrees across, two or three pixels at 4 km). 0.25..4."));
-	TAutoConsoleVariable<float> CvLumens(TEXT("s47.look.SaroBeacon.Lumens"), 500.f,
-		TEXT("SARO-BEACON-20261204: the flasher's red point light at full near the array, lumens (the steady lamp's a third of it; 0: no lights)."));
-	TAutoConsoleVariable<int32> CvHalo(TEXT("s47.look.SaroBeacon.Halo"), 1,
-		TEXT("SARO-BEACON-20261205 (N-50): 1 each red lamp gets a dimmer, larger disc round it that grows with distance (none within 250 m, full from 1.5 km), so the lamps read as a slow red blink with a halo at 2 km; the same close up. 0: the bare point as before."));
 	FAutoConsoleCommand CmdPass(TEXT("s47.look.SaroBeaconPass"), TEXT("SARO-BEACON-20261204: a made-up craft passes straight over SARO's flasher (about 30 s): the red lamps dim, drop dark and come back out of step."),
 		FConsoleCommandDelegate::CreateLambda([] { S47SaroBeacon::DevPass(); }));
 
@@ -146,8 +136,8 @@ namespace S47SaroBeaconLocal
 
 namespace SSB = S47SaroBeaconLocal;
 
-bool S47SaroBeacon::On() { return SSB::CvOn.GetValueOnGameThread() != 0; }
-bool S47SaroBeacon::HaloOn() { return SSB::CvHalo.GetValueOnGameThread() != 0; }
+bool S47SaroBeacon::On() { return true; }
+bool S47SaroBeacon::HaloOn() { return true; }
 double S47SaroBeacon::HaloAmount(double DistM)
 {
 	if (!HaloOn() || !FMath::IsFinite(DistM)) return 0.;
@@ -319,9 +309,9 @@ void S47SaroBeacon::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 
 	FVector Cam = EyeUE;
 	if (const APlayerController* PC = W->GetWorld()->GetFirstPlayerController()) if (PC->PlayerCameraManager) Cam = PC->PlayerCameraManager->GetCameraLocation();
-	const float Gain = FMath::Clamp(SSB::CvGain.GetValueOnGameThread(), 0.f, 20.f);
-	const double Size = FMath::Clamp(double(SSB::CvSize.GetValueOnGameThread()), .25, 4.);
-	const float Lumens = FMath::Max(0.f, SSB::CvLumens.GetValueOnGameThread());
+	constexpr float Gain = 5.f;
+	constexpr double Size = 1.0;
+	constexpr float Lumens = 500.f;
 	for (int32 I = 0; I < 2; ++I)
 	{
 		if (!S.Lamp[I].IsValid() && !S.bMissing)

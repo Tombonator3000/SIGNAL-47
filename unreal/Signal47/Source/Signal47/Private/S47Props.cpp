@@ -54,8 +54,6 @@ namespace { bool GForceBeacons = false; TMap<FString, FS47Rect> CountySaroDoorCl
 
 namespace
 {
-	// L-08: 1 (default) each flickering lamp keeps its own phase, only one per fixture set stutters; 0 the one shared tube as before (d312)
-	TAutoConsoleVariable<int32> CvTubePhase(TEXT("s47.look.TubePhase"), 1, TEXT("L-08: 1 (default) every flickering tube has its own hum phase and rate and only one tube per fixture set fails (stutter); 0 all of a fixture's tubes share one flicker as before."));
 	// (the look plan's master s47.look.GasPhoto, 0 turns every photo item off and gives exactly d312: found, or registered once if no
 	// other module has yet, with the same name, type and default as S47StationLook, S47StationExterior and S47StationSurfaces)
 	IConsoleVariable* TubePhaseMaster()
@@ -63,13 +61,13 @@ namespace
 		static IConsoleVariable* V = nullptr;
 		if (!V) V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasPhoto"));
 		if (!V) V = IConsoleManager::Get().RegisterConsoleVariable(TEXT("s47.look.GasPhoto"), 1.f,
-			TEXT("PHOTO-20261207 (LOOK-PLAN): the Caliche gas station and its shop toward a real 1986 night photograph, the master of every s47.look.GasPhoto.* part and of s47.look.TubePhase, 0..1; 0: exactly as d312."), ECVF_Default);
+			TEXT("PHOTO-20261207 (LOOK-PLAN): the Caliche gas station and its shop toward a real 1986 night photograph, the master of every s47.look.GasPhoto.* part and of tube phasing, 0..1; 0: exactly as d312."), ECVF_Default);
 		return V;
 	}
 	bool TubePhaseOn()
 	{
 		const IConsoleVariable* Master = TubePhaseMaster();
-		return CvTubePhase.GetValueOnGameThread() != 0 && (!Master || Master->GetFloat() > 0.f);
+		return !Master || Master->GetFloat() > 0.f;
 	}
 }
 

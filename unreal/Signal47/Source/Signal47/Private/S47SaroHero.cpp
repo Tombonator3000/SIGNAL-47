@@ -475,14 +475,10 @@ namespace S47SaroHeroLocal
 	// here, within LampsAllReach; no light and no fog volume, so the cost is a small bowl a head in the reach and the glows' small additive
 	// cards (eight a head, the nearest LampsAllMax heads). A head Bowl has (SARO's own set) keeps Bowl's one bowl; LAMPS-ALL2 adds
 	// the cone to the highway's there (StepCone).
-	TAutoConsoleVariable<int32> CvAll(TEXT("s47.look.LampsAll"), 1,
-		TEXT("LAMPS-ALL-20261201 (Tom 1 Dec: every street lamp the look of SARO's yard heads): 1 every cobra head outside SARO's own set (Caliche's, the motel lot's, the farm road's by the highway, the farm's yard light, the cemetery's; SARO's highway and array heads with s47.look.LampsAllSaroSet; SARO's yard heads as they were) has the yard heads' shining bowl and, near the eye, their soft cone of glows in the air with the glare at the lens, its near halo and glint as at SARO; 0 as before."));
-	TAutoConsoleVariable<float> CvAllReach(TEXT("s47.look.LampsAllReach"), 260.f,
-		TEXT("LAMPS-ALL-20261201 (LAMPS-ALL2: 260 m, as far as SARO's yard keeps its cones: NearK out at 180 to 260 m; was 120): metres from the eye within which a head has its bowl (kept 15 % beyond once shown) and its cone of glows (fading out over its last fifth); beyond it the head is as before."));
-	TAutoConsoleVariable<int32> CvAllMax(TEXT("s47.look.LampsAllMax"), 24,
-		TEXT("LAMPS-ALL-20261201 (LAMPS-ALL2: 24, was 16): at most this many heads, the nearest, have their cone of glows at once (eight small additive cards each)."));
+	constexpr float LampsAllReachM = 260.f;
+	constexpr int32 LampsAllMaxHeads = 24;
 	TMap<TWeakObjectPtr<UStaticMeshComponent>, FBowl> Others;
-	// the heads' distances this frame and the cut the last frame's gave (the nearest LampsAllMax within the reach)
+	// the heads' distances this frame and the cut the last frame's gave (the nearest LampsAllMaxHeads within the reach)
 	TArray<float> AllDists;
 	float AllCut = TNumericLimits<float>::Max();
 	uint64 AllFrame = 0;
@@ -490,10 +486,6 @@ namespace S47SaroHeroLocal
 	TMap<TWeakObjectPtr<const UStaticMeshComponent>, float> AllNear;
 	// LAMPS-ALL2 (review): each lit head's distance in metres and when it was last seen (real seconds), for the cut
 	TMap<TWeakObjectPtr<const UStaticMeshComponent>, TPair<float, double>> AllSeen;
-	// integration review (1 Dec, s47.look.LampsAllNoPocket): the lamps whose head's cone of glows is fed now (StepCone), and when last
-	// (real seconds), so that LiftAir gives them no LampLift fog pocket as well (two glows stacked on one head)
-	TAutoConsoleVariable<int32> CvAllNoPocket(TEXT("s47.look.LampsAllNoPocket"), 1,
-		TEXT("Integration review 1 Dec: 1 a lamp whose head has its LAMPS-ALL cone of glows lit now (StepCone: SARO's highway heads under Bowl, and StreetHead's) gets no LampLift fog pocket as well, wherever the eye is (the highway heads' pocket was dropped only while NearK > 0, which s47.look.SaroNearXZ ends sooner southward); 0 as before."));
 	// (review: per lamp when its cone was last fed (under 0: not fed), when its StepCone last ran and the step before that, so a caller
 	// that steps less often than every half second (the farm's, the cemetery's) keeps it for two of its own steps: FS47SaroHero::ConeHeld)
 	struct FConeLit { double LitAt = -1, LastStep = -1, StepS = 0; };
@@ -513,13 +505,8 @@ namespace S47SaroHeroLocal
 		for (auto It = AllSeen.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
 		for (auto It = ConeLit.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
 	}
-	bool AllWanted() { return CvAll.GetValueOnGameThread() != 0 && FS47SaroHero::Amount() > 0; }
-	// ---- LAMPS-ALL2-20261201 (Tom 1 Dec: «alle lampene i spillet skal se ut som SARO sine gatelys, langs motorveien og i byen») ----
-	// SARO's own set beyond its yard: the highway's eight heads by the turn-off (Highway01..08: their cone added to the bowl Bowl gives
-	// them, one shell) and the array field's flood heads (ArrayFlood/ArrayPost, S47StreetLamps::ShineField: StreetHead's bowl and cone)
-	TAutoConsoleVariable<int32> CvAllSaroSet(TEXT("s47.look.LampsAllSaroSet"), 1,
-		TEXT("LAMPS-ALL2-20261201 (Tom 1 Dec: every lamp in the game as SARO's street lamps, along the highway and in town): 1 SARO's own set beyond its yard heads, the highway's eight heads by the turn-off and the array field's flood heads, have the yard heads' bowl and cone of glows too (with s47.look.LampsAll); 0 they are as before (SARO's yard heads are always as they were)."));
-	bool SaroSetWanted() { return AllWanted() && CvAllSaroSet.GetValueOnGameThread() != 0; }
+	bool AllWanted() { return FS47SaroHero::Amount() > 0; }
+	bool SaroSetWanted() { return AllWanted(); }
 	// a far head's cards turn to the eye every fourth frame (their angle hardly moves out there): the game thread's cost cut there
 	constexpr float CardsEveryFrameM = 60.f;
 }
@@ -849,13 +836,9 @@ namespace S47SaroHeroLocal
 	// (no search of the world's meshes at each 260 m crossing); and out to FarReach the yard heads' lens glare (one soft card a head)
 	// and the lit window (the pane and one soft glow) are drawn where the near look is not, in the road's area at the station's own
 	// place there. No light, no fog volume, nothing that casts or is cast on. 0: all as before.
-	TAutoConsoleVariable<int32> CvFar(TEXT("s47.look.SaroFar"), 1,
-		TEXT("SARO-FAR-20261201 (Tom 27 Nov, TOM-1127-08: SARO the same from the highway and in the start menu as up close): 1 the hero look reads the view's own camera when that is not the walker (the title camera), the walls keep their block skin in SARO's area, and from 260 m out to FarReach (2 km) the yard heads' lens glare and the lit window are drawn, from the road's area too, where the station is not; 0 exactly as before."));
-	bool FarWanted() { return CvFar.GetValueOnGameThread() != 0 && FS47SaroHero::Amount() > 0; }
+	bool FarWanted() { return FS47SaroHero::Amount() > 0; }
 	// (review: Three's ground plane is X and Z, Y is up; FVector::Dist2D on Three vectors measured across and up, not south)
 	double DistXZ(const FVector& A, const FVector& B) { return FVector2D(A.X - B.X, A.Z - B.Z).Size(); }
-	TAutoConsoleVariable<int32> CvNearXZ(TEXT("s47.look.SaroNearXZ"), 1,
-		TEXT("SARO-FAR-20261201 (review): 1 the hero look's nearness (NearK, out at 180 to 260 m) is measured over the ground (Three X and Z); 0 as before (X and the height, so the look stayed on all the way south along the highway)."));
 	// (review: a camera left as the view target after the title with no walker to give the view back to stops moving: after a second
 	// still it is not read, and the walker's eye is, as before)
 	TWeakObjectPtr<const AActor> CamSeen; FVector CamAt = FVector(1e12); double CamMovedAt = -100;
@@ -1083,7 +1066,7 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& WalkerEyeUE)
 	}
 	// (only in SARO's own area: the other areas' ground may lie at the same coordinates)
 	const bool bSaro = W->Area() == TEXT("saro");
-	SSH::NearK = bSaro ? 1.f - float(SSH::Smooth(180, 260, SSH::CvNearXZ.GetValueOnGameThread() != 0 ? SSH::DistXZ(Eye, FVector(5, 0, 0)) : FVector::Dist2D(Eye, FVector(5, 0, 0)))) : 0.f;
+	SSH::NearK = bSaro ? 1.f - float(SSH::Smooth(180, 260, SSH::DistXZ(Eye, FVector(5, 0, 0)))) : 0.f;
 	// a new web world or another area: the lamps and bowls of destroyed lamps let go
 	if (SSH::SeenWeb.Get() != W || SSH::SeenArea != W->Area())
 	{
@@ -1304,7 +1287,7 @@ bool FS47SaroHero::LiftAir(const ULocalLightComponent* L)
 	const float On = Amount();
 	// integration review (1 Dec, s47.look.LampsAllNoPocket): a head with its LAMPS-ALL cone of glows lit has no pocket as well
 	bool bCone = false;
-	if (On > 0 && SSH::CvAllNoPocket.GetValueOnGameThread() != 0)
+	if (On > 0)
 		if (const SSH::FConeLit* C = SSH::ConeLit.Find(TWeakObjectPtr<const ULocalLightComponent>(L))) bCone = ConeHeld(C->LitAt, FPlatformTime::Seconds(), C->StepS);
 	const bool bHighway = On > 0 && SSH::NearK > 0 && SSH::KindOf(S) == SSH::EKind::Highway; // (KindOf only when it can matter, as before)
 	return LiftAirFor(On, bCone, SSH::NearK, bHighway, bHighway ? Table().FarCalm : 0.f);
@@ -1361,7 +1344,7 @@ namespace S47SaroHeroLocal
 		if (AllFrame != GFrameCounter)
 		{
 			AllFrame = GFrameCounter;
-			const int32 MaxHeads = FMath::Clamp(CvAllMax.GetValueOnGameThread(), 0, 64);
+			constexpr int32 MaxHeads = LampsAllMaxHeads;
 			AllDists.Reset();
 			for (auto It = AllSeen.CreateIterator(); It; ++It)
 			{
@@ -1371,7 +1354,7 @@ namespace S47SaroHeroLocal
 			AllDists.Sort();
 			AllCut = MaxHeads <= 0 ? -1.f : AllDists.Num() > MaxHeads ? AllDists[MaxHeads - 1] : TNumericLimits<float>::Max();
 		}
-		const float Reach = FMath::Max(10.f, CvAllReach.GetValueOnGameThread());
+		constexpr float Reach = LampsAllReachM;
 		const float Dist = float(FVector::Dist(EyeAt, Head->GetComponentLocation()) / 100.0);
 		const bool bLit = bWant && W && L && K > 0 && Head->IsVisible() && BowlComp && BowlComp->IsVisible();
 		const TWeakObjectPtr<const UStaticMeshComponent> Key(Head);
@@ -1412,7 +1395,7 @@ void FS47SaroHero::StreetHead(AS47Web* W, UStaticMeshComponent* Head, const USpo
 	// (SARO's own heads that Bowl has are Bowl's alone: a head is never given a second bowl)
 	if (SSH::Bowls.Contains(Head)) return;
 	const bool bWant = bSaroSet ? SSH::SaroSetWanted() : SSH::AllWanted();
-	const float Reach = FMath::Max(10.f, SSH::CvAllReach.GetValueOnGameThread());
+	constexpr float Reach = SSH::LampsAllReachM;
 	const float Dist = float(FVector::Dist(SSH::EyeAt, Head->GetComponentLocation()) / 100.0);
 	SSH::FBowl* B = SSH::Others.Find(Head);
 	if (!B)
@@ -1433,7 +1416,7 @@ void FS47SaroHero::StreetHead(AS47Web* W, UStaticMeshComponent* Head, const USpo
 		Shell->SetCastShadow(false); Shell->bAffectDistanceFieldLighting = false;
 		Shell->SetVisibility(false); Shell->RegisterComponent();
 		B->Comp = Shell; B->Mid = Glass;
-		if (SSH::Others.Num() == 1) UE_LOG(LogS47SaroHero, Display, TEXT("S47: lamps all: the yard heads' look on the other cobra heads (first %s; bowl and cone within %.0f m, cone on at most %d)"), *Head->GetName(), SSH::CvAllReach.GetValueOnGameThread(), SSH::CvAllMax.GetValueOnGameThread());
+		if (SSH::Others.Num() == 1) UE_LOG(LogS47SaroHero, Display, TEXT("S47: lamps all: the yard heads' look on the other cobra heads (first %s; bowl and cone within %.0f m, cone on at most %d)"), *Head->GetName(), Reach, SSH::LampsAllMaxHeads);
 	}
 	const FTable& T = Table();
 	// the bowl: shining with the lamp's feed within the reach (a shown one kept to 15 % beyond it, so it does not flicker at the edge;

@@ -9,7 +9,6 @@
 #include "Engine/Scene.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -42,22 +41,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47NightLook, Log, All);
 // A named namespace, not an anonymous one: unity builds put several files in one translation unit.
 namespace S47NightLookLocal
 {
-	TAutoConsoleVariable<int32> CvEyeAdapt(TEXT("s47.look.EyeAdapt"), 1,
-		TEXT("LIGHT-EYE-20261203 (light/shadow audit item 2): 1 (default) the eyes adapt at night: out of a lit room into the dark the scene starts about 1.5 EV darker and comes back over about 6 s; ")
-		TEXT("into a lit room out of the dark it is over-exposed toward white for about a second. Drawn after the tone pass with the sky kept (M_StationLook SkyKeep): the star sky and the camera's exposure are untouched. 0: none, exactly as before."));
 	double ScarShown = 0; bool bScarSaid = false;
-	TAutoConsoleVariable<float> CvDarkSecs(TEXT("s47.look.EyeAdapt.DarkSecs"), 6.f, TEXT("LIGHT-EYE-20261203: seconds the eyes take to open in the dark (4 to 8 the aim)."));
-	TAutoConsoleVariable<float> CvDarkEv(TEXT("s47.look.EyeAdapt.DarkEv"), 1.5f, TEXT("LIGHT-EYE-20261203: how much darker the scene starts out of a lit room, EV (0 to 3)."));
-	TAutoConsoleVariable<float> CvGlareSecs(TEXT("s47.look.EyeAdapt.GlareSecs"), 1.f, TEXT("LIGHT-EYE-20261203: seconds the dazzle lasts into a lit room."));
-	TAutoConsoleVariable<float> CvGlareEv(TEXT("s47.look.EyeAdapt.GlareEv"), 1.f, TEXT("LIGHT-EYE-20261203: how much brighter the scene starts into a lit room out of the dark, EV (0 to 2)."));
-	TAutoConsoleVariable<int32> CvDarkGrain(TEXT("s47.look.DarkGrain"), 1,
-		TEXT("LIGHT-EYE-20261203 (light/shadow audit item 8): 1 (default) at night a fine film grain (none on pure black), a light vignette (no bloom by default: s47.look.DarkGrain.Bloom), ")
-		TEXT("drawn after the tone pass with the sky kept; by day nothing. The colour decisions are untouched. 0: none, exactly as before."));
-	TAutoConsoleVariable<float> CvGrain(TEXT("s47.look.DarkGrain.Grain"), .22f, TEXT("LIGHT-EYE-20261203: M_StationLook's grain at full night (Look86's full is .45)."));
-	TAutoConsoleVariable<float> CvVignette(TEXT("s47.look.DarkGrain.Vignette"), .08f, TEXT("LIGHT-EYE-20261203: M_StationLook's vignette at full night (strong per unit: Look86 uses .12 by day)."));
-	TAutoConsoleVariable<float> CvBloom(TEXT("s47.look.DarkGrain.Bloom"), 0.f, TEXT("LIGHT-EYE-20261203: the engine's Gaussian bloom at full night, 0 by default: the engine's bloom is drawn before M_StationLook's SkyKeep and gives the moon and the bright stars a halo (Tom: never change the star sky). For pictures only."));
-	TAutoConsoleVariable<float> CvBloomThreshold(TEXT("s47.look.DarkGrain.BloomThreshold"), 2.f, TEXT("LIGHT-EYE-20261203: the night bloom's threshold in scene light before M_WebTone (lit walls stay well under 2, lamps' emitters far over; the bodycam's is 2.5)."));
-
 	double DipK = 0, DipShown = 0;
 	bool bDipSaid = false;
 	// FLOORDIP-LIES-20261203: a real dip (from its first want until the floor is back) holds false ones off; the window last said (logs)
@@ -334,8 +318,6 @@ void S47NightLook::Step(AS47Web* W, double Daylight)
 	if (APlayerController* PC = World->GetFirstPlayerController()) if (PC->PlayerCameraManager) EyeUE = PC->PlayerCameraManager->GetCameraLocation();
 
 	// ---- item 2: the eyes ----
-	const bool bAdapt = SNLK::CvEyeAdapt.GetValueOnGameThread() != 0;
-	if (bAdapt)
 	{
 		// the room's lamps, looked at four times a second while under a roof at night
 		const double Clock = World->GetRealTimeSeconds();
@@ -354,10 +336,10 @@ void S47NightLook::Step(AS47Web* W, double Daylight)
 		// a quarter of a second through the door, so the step is not a cut
 		SNLK::Want = SNLK::Want < 0 || !FMath::IsFinite(Dt) || Dt > .5 ? Raw : SNLK::Want + (Raw - SNLK::Want) * (1 - FMath::Exp(-FMath::Max(0.0, Dt) / .25));
 		S47EyeAdapt::FTune T;
-		T.DarkSecs = FMath::Clamp(double(SNLK::CvDarkSecs.GetValueOnGameThread()), .5, 20.0);
-		T.DarkEv = FMath::Clamp(double(SNLK::CvDarkEv.GetValueOnGameThread()), 0.0, 3.0);
-		T.GlareSecs = FMath::Clamp(double(SNLK::CvGlareSecs.GetValueOnGameThread()), .2, 5.0);
-		T.GlareEv = FMath::Clamp(double(SNLK::CvGlareEv.GetValueOnGameThread()), 0.0, 2.0);
+		T.DarkSecs = 6.0;
+		T.DarkEv = 1.5;
+		T.GlareSecs = 1.0;
+		T.GlareEv = 1.0;
 		// N-85: the dark after the light (read only from Aftermath: the taking's night and the hands' floor)
 		double Scar = 0;
 		if (M && M->IsFreeform() && !bFinale && M->Freeform.IsValid() && M->Freeform->Aftermath.IsValid())
@@ -377,7 +359,6 @@ void S47NightLook::Step(AS47Web* W, double Daylight)
 		else if (Scar <= 0) SNLK::bScarSaid = false;
 		SNLK::Ev = S47EyeAdapt::Step(SNLK::Eye, SNLK::Want, Dt, T);
 	}
-	else { SNLK::Eye = S47EyeAdapt::FEye(); SNLK::Want = -1; SNLK::Ev = 0; SNLK::bLitKnown = false; SNLK::RoomLit = 1; }
 
 	// ---- item 9: the night floor sinks while something real is near (S47Sky.h FloorDipNow, read by FreeformNightLift) ----
 	{
@@ -435,12 +416,10 @@ void S47NightLook::Step(AS47Web* W, double Daylight)
 	}
 
 	// ---- item 8 and the eyes' gain: the volume ----
-	const bool bGrain = SNLK::CvDarkGrain.GetValueOnGameThread() != 0;
-	SNLK::Now = LookFor(SNLK::Ev, SNLK::CvGlareEv.GetValueOnGameThread(), bGrain, Night, SNLK::CvGrain.GetValueOnGameThread(),
-		SNLK::CvVignette.GetValueOnGameThread(), SNLK::CvBloom.GetValueOnGameThread());
+	SNLK::Now = LookFor(SNLK::Ev, 1.f, true, Night, .22f, .08f, 0.f);
 	APostProcessVolume* V = SNLK::Volume.Get();
 	if (V && V->GetWorld() != World) V = nullptr;
-	if ((!bAdapt && !bGrain) || SNLK::Now.IsNeutral()) { SNLK::Off(V); return; }
+	if (SNLK::Now.IsNeutral()) { SNLK::Off(V); return; }
 	if (!V)
 	{
 		FActorSpawnParameters SP;
@@ -502,14 +481,14 @@ void S47NightLook::Step(AS47Web* W, double Daylight)
 	{
 		S.BloomMethod = BM_SOG;   // Gaussian, no convolution (the colour design's rule)
 		S.BloomIntensity = float(SNLK::Now.Bloom);
-		S.BloomThreshold = FMath::Max(0.f, SNLK::CvBloomThreshold.GetValueOnGameThread());
+		S.BloomThreshold = 2.f;
 	}
 	V->bEnabled = bMat || bBloom;
 	if (!SNLK::bOnSaid && V->bEnabled)
 	{
 		SNLK::bOnSaid = true;
-		UE_LOG(LogS47NightLook, Display, TEXT("S47: night look on (eye adapt %d, dark grain %d): gain %.3f grain %.3f vignette %.3f bloom %.3f, through M_StationLook with SkyKeep %.0f%s"),
-			bAdapt ? 1 : 0, bGrain ? 1 : 0, SNLK::Now.Gain, SNLK::Now.Grain, SNLK::Now.Vignette, SNLK::Now.Bloom, SNLK::SkyKeep, D ? TEXT("") : TEXT(" (no material: bloom only)"));
+		UE_LOG(LogS47NightLook, Display, TEXT("S47: night look on (eye adapt 1, dark grain 1): gain %.3f grain %.3f vignette %.3f bloom %.3f, through M_StationLook with SkyKeep %.0f%s"),
+			SNLK::Now.Gain, SNLK::Now.Grain, SNLK::Now.Vignette, SNLK::Now.Bloom, SNLK::SkyKeep, D ? TEXT("") : TEXT(" (no material: bloom only)"));
 	}
 }
 
@@ -524,7 +503,7 @@ bool S47NightLook::SelfTest(TArray<FString>& Lines)
 	Check(LookFor(0, 1, false, 1, .22, .08, .1).IsNeutral(), TEXT("s47.look.DarkGrain 0 with the eyes adapted: nothing drawn (LIGHT-EYE)"));
 	const FLook Opening = LookFor(-1.5, 1, false, 1, .22, .08, .1), Dazzled = LookFor(1, 1, false, 1, .22, .08, .1);
 	Check(Opening.Gain < .7 && Opening.Bloom == 0 && Dazzled.Gain > 1.3 && Dazzled.Bloom == 0 && Opening.Grain == 0
-		&& LookFor(0, 1, true, 1, .22, .08, 0).Bloom == 0 && SNLK::CvBloom.GetValueOnAnyThread() == 0.f,
+		&& LookFor(0, 1, true, 1, .22, .08, 0).Bloom == 0,
 		TEXT("the eyes: darker while opening, toward white while dazzled through the gain alone; no bloom by default (it would reach the star sky) (LIGHT-EYE)"));
 	Check(RoomLitFrom(0) == 0 && RoomLitFrom(1) == 0 && RoomLitFrom(30) == 1 && RoomLitFrom(6) > 0 && RoomLitFrom(6) < 1, TEXT("a room is lit by its lamps, not by a glow (LIGHT-EYE)"));
 	Check(HorrorRoom(TEXT("barn"), TEXT("barn")) && HorrorRoom(TEXT("saro"), TEXT("records")) && HorrorRoom(TEXT("Church"), TEXT("")) && HorrorRoom(TEXT("eastwing"), TEXT(""))

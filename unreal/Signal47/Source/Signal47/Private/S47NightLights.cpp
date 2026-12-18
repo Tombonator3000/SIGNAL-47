@@ -31,7 +31,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "S47IndoorDread.h"
@@ -40,9 +39,6 @@
 
 namespace S47NightLightsLocal
 {
-	TAutoConsoleVariable<int32> CvPools(TEXT("s47.look.NightPools"), 1, TEXT("LIGHT-ROOMS-20261203 (light audit 3): indoors at night the ceiling lights make pools under their fittings: 70 % of their reach, the barn door from 70 to 50 degrees and about half the Lumen bounce (0.52 to 0.25), eased in with the dusk; corners and doorways stay dark. Desk lamps and screens as before (papers and screens readable). 0: as before."));
-	TAutoConsoleVariable<int32> CvTired(TEXT("s47.look.TiredTubes"), 1, TEXT("LIGHT-ROOMS-20261203 (light audit 4): one fluorescent tube in each room is tired: it stutters now and then (one to three dips, never over three a second), sometimes sags, strikes slowly after a switch-on and buzzes; more often as something comes near (FS47Omen). With Flashing images: SLOW FADES a slow sag and a slow strike, never a blink. 0: as before."));
-	TAutoConsoleVariable<int32> CvDoorLeak(TEXT("s47.look.DoorLeak"), 1, TEXT("LIGHT-ROOMS-20261203 (light audit 5): a line of light under a shut door when the room behind it is lit (a glowing strip and a small unshadowed rect light over the floor), at most six doors within 12 m; it breaks while something stands or passes on the other side. 0: as before (nothing)."));
 	uint32 Mix(uint32 H)
 	{
 		H ^= H >> 16; H *= 0x85ebca6bu; H ^= H >> 13; H *= 0xc2b2ae35u; H ^= H >> 16;
@@ -55,9 +51,9 @@ namespace S47NightLightsLocal
 	TMap<FString, FBuzz>& Buzzes() { static TMap<FString, FBuzz> M; return M; }
 }
 
-bool S47NightLights::PoolsOn() { return S47NightLightsLocal::CvPools.GetValueOnGameThread() != 0; }
-bool S47NightLights::TiredOn() { return S47NightLightsLocal::CvTired.GetValueOnGameThread() != 0; }
-bool S47NightLights::DoorLeakOn() { return S47NightLightsLocal::CvDoorLeak.GetValueOnGameThread() != 0; }
+bool S47NightLights::PoolsOn() { return true; }
+bool S47NightLights::TiredOn() { return true; }
+bool S47NightLights::DoorLeakOn() { return true; }
 bool S47NightLights::ShadowFirstOn() { return true; }
 bool S47NightLights::LampsDieOn() { return true; }
 

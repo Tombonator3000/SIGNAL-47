@@ -23,17 +23,8 @@ namespace
 	// picture's captures and the start menu's shot changes are camera cuts, so no old cloud history fills the checkerboard. 0: as 0.9.237.
 	TAutoConsoleVariable<int32> CvCloudQuality(TEXT("s47.clouds.Quality"), 1, TEXT("CLOUD-DOTS-20261203: fuller cloud sampling (High 1.0, Ultra 2.0, at most 5 km a ray) and camera cuts on captures and menu shot changes, against dotted thin clouds. 0: as 0.9.237 (High .5, 15 km, no cuts)."));
 	// DUSK-SKY-20261204 (Tom: «Fix the overexposed sky at dusk», d255 r4.s.png at 19:35: a white sheet of blobby cloud over the dark land).
-	// The exposure is fixed, so it is not the camera: the evening's broad cloud deck (cover about .45 until it thins toward 21:00) is lit
-	// by the cloud-only moon light at its full night strength (0.3, whatever the moon's phase), and the clouds' strong forward scattering
-	// (phase g .62) burns everything round the moon white. At full night the cover is .07-.15 and only a few clouds catch silver edges.
-	// 1: while the deck is still up (cover over the night's, SmoothStep .16-.36) the cloud moon is s47.look.DuskSkyMoon as strong and
-	// follows the moon's phase (never above a half moon's), and after the glow the deck is thinner (softer, less cut edges). The day,
-	// the rose of the dusk itself and the full night keep their values; the stars, the dome, the fog and the exposure are not touched.
-	TAutoConsoleVariable<int32> CvDuskSkyLook(TEXT("s47.look.DuskSky"), 1, TEXT("DUSK-SKY-20261204: the evening's cloud deck after the glow no longer burns white in the moon: its moon light is s47.look.DuskSkyMoon as strong (with the moon's phase) and its edges softer while the cover is over the night's. 0: as before."));
-	TAutoConsoleVariable<float> CvDuskSkyMoon(TEXT("s47.look.DuskSkyMoon"), .25f, TEXT("DUSK-SKY-20261204: the cloud moon light on the evening deck, times (with s47.look.DuskSky 1)."));
-	TAutoConsoleVariable<float> CvDuskSkyThin(TEXT("s47.look.DuskSkyThin"), .6f, TEXT("DUSK-SKY-20261204: the evening deck's extinction after the glow, times (with s47.look.DuskSky 1; softer edges)."));
 	// How much of the evening's deck is still up over the night's own few clouds (0 at full night and by day's clear skies under .16).
-	float DuskDeck(float Cover) { return CvDuskSkyLook.GetValueOnGameThread() != 0 ? FMath::SmoothStep(.16f, .36f, Cover) : 0.f; }
+	float DuskDeck(float Cover) { return FMath::SmoothStep(.16f, .36f, Cover); }
 	// N51-CLOUD-NIGHT-20261205 (clouds-ref-20261205/PLAN.md step A; pics-269/01-craft-horizon-hold.png at 22:30: flat orange blots). The
 	// cloud-only light's glow looked only at the sun's height, and the sky's sun came back to just under the horizon at 22:08 (the morning's
 	// line wrapping; s47.sky.NightSunFix fixes that at the root): the clouds were lit orange at up to 18 times the moon from 22:05 to 22:55.
@@ -366,7 +357,7 @@ void AS47Web::SetClouds(float Cover, float Cirrus, const FVector4& Clear0, const
 	// nothing at night (the moon's edge light is the cloud light's job).
 	const float D = FMath::Clamp(SkyDawn, 0.f, 1.f);
 	// DUSK-SKY-20261204: after the glow (Daylight under .25) the evening's deck thins, so its edges fade instead of cutting (1 by day and in the rose)
-	const float Thin = FMath::Lerp(1.f, FMath::Clamp(CvDuskSkyThin.GetValueOnGameThread(), .2f, 1.f), DuskDeck(Cover) * (1.f - FMath::Clamp(D * 4.f, 0.f, 1.f)));
+	const float Thin = FMath::Lerp(1.f, .6f, DuskDeck(Cover) * (1.f - FMath::Clamp(D * 4.f, 0.f, 1.f)));
 	// N92-NIGHT-CLOUD-LIGHT-20261205 (s47.clouds.NightLit): the night's own clouds a little thinner (softer fringes), not the evening's deck
 	const bool bNightLit = CvNightLit.GetValueOnGameThread() != 0;
 	const float NightThin = bNightLit ? FMath::Lerp(1.f, FMath::Clamp(CvNightThin.GetValueOnGameThread(), .3f, 1.f), S47NightCloudNightK(D) * (1.f - DuskDeck(Cover))) : 1.f;
@@ -473,7 +464,7 @@ void AS47Web::UpdateCloudLight(const FVector& SunDirection, float Daylight)
 	// DUSK-SKY-20261204: on the evening's deck the moon lights the clouds s47.look.DuskSkyMoon as strongly, with its phase (1 at full night)
 	const float Deck = DuskDeck(CloudCover);
 	// (N51-CLOUD-NIGHT-20261205, s47.clouds.MoonNight: at full night the moon's own phase and height, S47CloudMoonPhase; 1 with it off)
-	const float DeckMoon = FMath::Lerp(S47CloudMoonPhase(SkyMoon, Daylight, SkyEvening, CvMoonNight.GetValueOnGameThread() != 0), FMath::Max(0.f, CvDuskSkyMoon.GetValueOnGameThread()) * FMath::Clamp(SkyMoon, .2f, 1.f), Deck);
+	const float DeckMoon = FMath::Lerp(S47CloudMoonPhase(SkyMoon, Daylight, SkyEvening, CvMoonNight.GetValueOnGameThread() != 0), .25f * FMath::Clamp(SkyMoon, .2f, 1.f), Deck);
 	const float MoonI = MoonDir.IsZero() ? 0.f : 0.3f * Night * DeckMoon;
 	{
 		static int32 LoggedDeck = -1;
@@ -481,8 +472,8 @@ void AS47Web::UpdateCloudLight(const FVector& SunDirection, float Daylight)
 		if (DeckState != LoggedDeck)
 		{
 			LoggedDeck = DeckState;
-			UE_LOG(LogTemp, Display, TEXT("S47: dusk sky: evening deck %s (cover %.2f, deck %.2f), cloud moon %.3f of 0.3 x night (phase %.2f, s47.look.DuskSky %d)"),
-				DeckState ? TEXT("up") : TEXT("gone"), CloudCover, Deck, DeckMoon, SkyMoon, CvDuskSkyLook.GetValueOnGameThread());
+			UE_LOG(LogTemp, Display, TEXT("S47: dusk sky: evening deck %s (cover %.2f, deck %.2f), cloud moon %.3f of 0.3 x night (phase %.2f)"),
+				DeckState ? TEXT("up") : TEXT("gone"), CloudCover, Deck, DeckMoon, SkyMoon);
 		}
 	}
 	static const float GlowScale = Tune(TEXT("S47CloudGlow="), 1.8f), GlowEl = Tune(TEXT("S47CloudGlowEl="), 1.5f);

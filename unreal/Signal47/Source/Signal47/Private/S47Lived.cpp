@@ -20,7 +20,6 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Dom/JsonObject.h"
 #include "Misc/CommandLine.h"
@@ -33,14 +32,6 @@
 #include "UObject/WeakObjectPtrTemplates.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Lived,Log,All);
-
-// SARO-SHELL-20261127 (ART_BIBLE: one style, old web models out): SARO's roof decks, the control room's parapet return, scuppers,
-// vents, the condenser's curb and conduit, window frames and sills, door frames (ArtSource/Lived/saro/build_saro.py -- shell, FAB
-// surfaces at the skin's 1024 px/m). On: SM_Lived_SaroShell drawn and the web's node 23 (ext.house[1], house:roof: the control room's
-// slab and both plinths, which the shell draws again) hidden. 0: the web's roof as it was, the shell hidden.
-static TAutoConsoleVariable<int32> CVarSaroShell(TEXT("s47.look.SaroShell"),1,
- TEXT("SARO-SHELL-20261127: SARO's roofs, parapets, scuppers, vents, frames and sills as one Blender model on the FAB surfaces (1, the default); ")
- TEXT("0: the web model's roof slab and plinths as before."));
 
 namespace
 {
@@ -410,17 +401,16 @@ namespace
   // SARO-SHELL-20261127: the shell with the skin; the web's slab and plinths off while it is on (given back once when it goes off)
   if(S.ShellNode>=0)
   {
-   const bool bShell=CVarSaroShell.GetValueOnGameThread()!=0;
    const FS47Obj ExtObj=W->ObjAt(W->Handle(TEXT("ext.group")));
    // (review 27 Nov: the web's roof goes only while the shell is really drawn in its place; ext shown in any other case keeps its roof)
-   const bool bShellShown=bShell&&M->Mode==US47Main::EMode::Play&&M->World&&M->World->Area==TEXT("saro")&&ExtObj&&ExtObj.Shown();
+   const bool bShellShown=M->Mode==US47Main::EMode::Play&&M->World&&M->World->Area==TEXT("saro")&&ExtObj&&ExtObj.Shown();
    W->ObjAt(S.ShellNode).SetVisible(bShellShown);
    if(S.ShellOldNode>=0)
    {
     if(bShellShown&&W->IsVisible(S.ShellOldNode)){W->SetVisible(S.ShellOldNode,false);S.bShellHidOld=true;}
     else if(!bShellShown&&S.bShellHidOld){W->SetVisible(S.ShellOldNode,true);S.bShellHidOld=false;}
    }
-   if(!S.bShellSaid&&bShell){S.bShellSaid=true;UE_LOG(LogS47Lived,Display,TEXT("S47: SARO shell on (s47.look.SaroShell 1): web node %d hidden %s"),S.ShellOldNode,S.bShellHidOld?TEXT("yes"):TEXT("no"));}
+   if(!S.bShellSaid){S.bShellSaid=true;UE_LOG(LogS47Lived,Display,TEXT("S47: SARO shell on: web node %d hidden %s"),S.ShellOldNode,S.bShellHidOld?TEXT("yes"):TEXT("no"));}
   }
   static const bool bAuditShell=FParse::Param(FCommandLine::Get(),TEXT("S47ShellAudit"));
   if(bAuditShell&&S.ShellNode>=0&&S.ShellOldNode>=0&&M->World&&M->World->Area==TEXT("saro")&&M->Mode==US47Main::EMode::Play)
@@ -431,7 +421,7 @@ namespace
    auto* Old=Roof?Cast<UPrimitiveComponent>(Roof->Comp.Get()):nullptr;
    if(Part&&Part->IsRegistered()&&Old&&Old->IsRegistered())
    {
-    const int32 Bits=(CVarSaroShell.GetValueOnGameThread()!=0?1:0)|(Part->IsVisible()?2:0)
+    const int32 Bits=1|(Part->IsVisible()?2:0)
      |(W->IsVisible(S.ShellOldNode)?4:0)|(Part->LightingChannels.bChannel2?8:0);
     if(S.ShellAudit!=Bits)
     {

@@ -44,8 +44,6 @@ namespace S47MidnightDressingLocal
 	TAutoConsoleVariable<float> CvJanitor(TEXT("s47.look.GasModels.Janitor"), 1.f,
 		TEXT("MODELS5 (times s47.look.GasModels), every mode: the janitor closet's modelled floor sink, supply shelf and bottles, tool rack, "
 			"mop, push broom and wet-floor sign; live; 0: the closet's cubes exactly as before."));
-	TAutoConsoleVariable<float> CvLumens(TEXT("s47.look.BackroomLumens"), 1.f,
-		TEXT("BACKROOMS-3A: a trim on the back rooms' new lights (s47.look.GasModels.Backroom), live; 1: the shop's own density (5.25 lm/m2 x 0.8)."));
 
 	TAutoConsoleVariable<float>& SwitchOf(EPart P)
 	{
@@ -268,8 +266,7 @@ bool S47MidnightDressing::Toggle(EPart P)
 
 float S47MidnightDressing::LumenScale()
 {
-	const float V = SMD::CvLumens.GetValueOnGameThread();
-	return FMath::IsFinite(V) ? FMath::Clamp(V, 0.f, 8.f) : 1.f;
+	return 1.f;
 }
 
 UStaticMeshComponent* S47MidnightDressing::MakeRackMop(AActor* Owner, double ShopFloor)
@@ -556,8 +553,8 @@ bool S47MidnightDressing::SelfTest(TArray<FString>& Lines)
 	bool bOk = true;
 	auto Check = [&](bool b, const FString& What) { Lines.Add(FString::Printf(TEXT("%s backrooms 3a: %s"), b ? TEXT("PASS") : TEXT("FAIL"), *What)); bOk &= b; };
 
-	Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasModels.Backroom")) && IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasModels.Emergency"))
-		&& IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.BackroomLumens")), TEXT("the switches .Backroom and .Emergency and the lumen trim are registered"));
+	Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasModels.Backroom")) && IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasModels.Emergency")),
+		TEXT("the switches .Backroom and .Emergency are registered"));
 	// MODELS5: the wave-5 swaps' switches, each its own name
 	Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasModels.Lockers")) && IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasModels.TimeClock"))
 		&& IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.GasModels.Janitor")) && FCString::Strcmp(Name(EPart::Lockers), TEXT("Lockers")) == 0

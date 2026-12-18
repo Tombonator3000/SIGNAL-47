@@ -17,7 +17,6 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -41,15 +40,6 @@ namespace
 	constexpr double EdgeSiteX = -24, EdgeSiteY = -.58, EdgeSiteHalf = 4, EdgeSiteZ0 = -480, EdgeSiteZ1 = 36, EdgeSiteToRoadZ = -300;
 	// The columns of roadTerrain.ts' strips: the asphalt's to 4.8, the shoulder's to 6, the verge's to 16.5. Nothing on the crown of the road.
 	const double EdgeCols[] = { 2.4, 4.8, 6, 11.25, 16.5 };
-
-	// ROAD-EDGE-20261107-02, the second edge (EdgeBuild2 below says what it does). 0: the first edge, as it was.
-	TAutoConsoleVariable<int32> CvEdge2(TEXT("s47.look.RoadEdge2"), 1,
-		TEXT("ROAD-EDGE-20261107-02: 1 the highway's second edge: stronger sand tongues where the wind has the road (the west edge, the open stretches), the pale stripe along the shoulder gone under the ground's own soil and gravel, gravel spilled and the edge darkened by tyres where cars pull off; 0 the first edge, as before. At once, either way."),
-		ECVF_Default);
-	// SARO-ROADS-20261201 (TOM-1127-05, Tom: «veiene inn til SARO må gli inn i omgivelsene, for rette kanter»). EdgeBuildSaro below says what it does.
-	TAutoConsoleVariable<int32> CvSaroRoads(TEXT("s47.look.SaroRoads"), 1,
-		TEXT("SARO-ROADS-20261201: 1 the roads into SARO sit in the desert: the highway's stretch past the site and the lot's lane and lots with ragged soil lips over their edges, sand and grit tongues on the asphalt, gravel carried out where the lane meets the highway, a flared mouth, pebbles and tufts; 0 the site's first edge, as before. At once, either way."),
-		ECVF_Default);
 
 	struct FEdgeState
 	{
@@ -1315,7 +1305,7 @@ namespace
 		// the yard's sheet takes the same ochre through its gain (measured at 11:00: the bare sheet 191,137,89 against the ochred land 156,98,55
 		// sRGB, a linear ratio of about .63 .48 .40 at OchreTone 2.6), in proportion to the decals' own colour (OchreTone x S47Nature::SaroOchre).
 		// (Wet and Night are not followed here: SaroHero dims its ochre for them, this gain does not; known, left as it is)
-		if (UMaterialInstanceDynamic* Mid = EdgeRun.SaroYardSheet.Get(); Mid && EdgeRun.bSaroShown && CvSaroRoads.GetValueOnGameThread() != 0)
+		if (UMaterialInstanceDynamic* Mid = EdgeRun.SaroYardSheet.Get(); Mid && EdgeRun.bSaroShown)
 		{
 			const FS47SaroHero::FTable T = FS47SaroHero::Table();
 			const float O = FMath::Clamp(T.Ochre, 0.f, 1.f) * FMath::Clamp(T.OchreShade, 0.f, 1.f) * FMath::Clamp(FS47SaroHero::Amount(), 0.f, 1.f);
@@ -1340,24 +1330,24 @@ namespace S47RoadEdge
 		S47PhotoTex2::Dress(W); // TEXTURES-PHOTO-20261112, second round (s47.look.PhotoTex2): barn boards, substation pad and gravel, motel pool deck, school VCT and chalkboards, farm house planks (and V1 linoleum, plaster)
 		S47Fab1123::Reconcile(W); // FAB-1123 (s47.look.Fab1123): the stock tank's mud, Caliche's gravel lots, the two signs and the cacti follow the look
 		if (EdgeRun.Nodes.IsEmpty() && EdgeRun.Old.IsEmpty() && EdgeRun.New.IsEmpty() && EdgeRun.Skirts.IsEmpty() && EdgeRun.SiteOld.IsEmpty() && EdgeRun.Saro.IsEmpty()) return;
-		// SARO-ROADS-20261201: the roads into SARO or the site's first edge (s47.look.SaroRoads), switched at once.
-		const bool bSaro = CvSaroRoads.GetValueOnGameThread() != 0;
+		// SARO-ROADS-20261201: the roads into SARO sit in the desert.
+		constexpr bool bSaro = true;
 		if (bOn != EdgeRun.bShown || bSaro != EdgeRun.bSaroShown)
 		{
 			EdgeRun.bSaroShown = bSaro;
-			for (const int32 Node : EdgeRun.SiteOld) W->SetVisible(Node, bOn && !bSaro);
-			for (const int32 Node : EdgeRun.Saro) W->SetVisible(Node, bOn && bSaro);
+			for (const int32 Node : EdgeRun.SiteOld) W->SetVisible(Node, false);
+			for (const int32 Node : EdgeRun.Saro) W->SetVisible(Node, bOn);
 		}
-		if (bOn && bSaro) EdgeSaroMouthMaterial(W);
-		// ROAD-EDGE-20261107-02: the first edge or the second (s47.look.RoadEdge2), switched at once.
-		const bool bSecond = CvEdge2.GetValueOnGameThread() != 0;
+		if (bOn) EdgeSaroMouthMaterial(W);
+		// ROAD-EDGE-20261107-02: the second edge.
+		constexpr bool bSecond = true;
 		if (bOn != EdgeRun.bShown || bSecond != EdgeRun.bSecond)
 		{
 			const bool bWas = EdgeRun.bShown;
 			EdgeRun.bShown = bOn; EdgeRun.bSecond = bSecond;
 			for (const int32 Node : EdgeRun.Nodes) W->SetVisible(Node, bOn);
-			for (const int32 Node : EdgeRun.Old) W->SetVisible(Node, bOn && !bSecond);
-			for (const int32 Node : EdgeRun.New) W->SetVisible(Node, bOn && bSecond);
+			for (const int32 Node : EdgeRun.Old) W->SetVisible(Node, false);
+			for (const int32 Node : EdgeRun.New) W->SetVisible(Node, bOn);
 			for (const int32 Node : EdgeRun.Skirts)
 			{
 				W->SetVisible(Node, bOn);
@@ -1383,9 +1373,9 @@ namespace S47RoadEdge
 	{
 		if (EdgeRun.World.Get() != W) { Lines.Add(TEXT("road edge: not built")); return; }
 		Lines.Add(FString::Printf(TEXT("road edge: shown %d, %d parts, %d vertices, %d triangles, %d instances"), EdgeRun.bShown, EdgeRun.Nodes.Num() + EdgeRun.Old.Num() + EdgeRun.New.Num(), EdgeRun.Vertices, EdgeRun.Triangles, EdgeRun.Instances));
-		Lines.Add(FString::Printf(TEXT("SARO roads: s47.look.SaroRoads %d, %d parts in place of %d, %d edges, %d vertices, %d pebbles, %d tufts, mouth %d triangles, built in %.1f ms"),
-			CvSaroRoads.GetValueOnGameThread(), EdgeRun.Saro.Num(), EdgeRun.SiteOld.Num(), EdgeRun.SaroChains, EdgeRun.SaroVertices, EdgeRun.SaroPebbles, EdgeRun.SaroTufts, EdgeRun.SaroFilletCount, EdgeRun.SaroMs));
-		Lines.Add(FString::Printf(TEXT("road edge 2: s47.look.RoadEdge2 %d, %d parts in place of %d, %d vertices, %d places a car stands, %d dirt road mouths, %d pebbles, %d FAB decals"),
-			CvEdge2.GetValueOnGameThread(), EdgeRun.New.Num(), EdgeRun.Old.Num(), EdgeRun.Vertices2, EdgeRun.Stands, EdgeRun.Mouths, EdgeRun.Pebbles, EdgeRun.Decals.Num()));
+		Lines.Add(FString::Printf(TEXT("SARO roads: 1, %d parts in place of %d, %d edges, %d vertices, %d pebbles, %d tufts, mouth %d triangles, built in %.1f ms"),
+			EdgeRun.Saro.Num(), EdgeRun.SiteOld.Num(), EdgeRun.SaroChains, EdgeRun.SaroVertices, EdgeRun.SaroPebbles, EdgeRun.SaroTufts, EdgeRun.SaroFilletCount, EdgeRun.SaroMs));
+		Lines.Add(FString::Printf(TEXT("road edge 2: 1, %d parts in place of %d, %d vertices, %d places a car stands, %d dirt road mouths, %d pebbles, %d FAB decals"),
+			EdgeRun.New.Num(), EdgeRun.Old.Num(), EdgeRun.Vertices2, EdgeRun.Stands, EdgeRun.Mouths, EdgeRun.Pebbles, EdgeRun.Decals.Num()));
 	}
 }

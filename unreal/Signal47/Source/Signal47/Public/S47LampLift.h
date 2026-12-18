@@ -27,6 +27,7 @@ namespace S47LampLift
 {
 	/** s47.look.LampLift is on. */
 	SIGNAL47_API bool On();
+	SIGNAL47_API void SetForTest(bool bEnabled);
 	/** On, and s47.look.LampLiftGas: the gas station's canopy lights take part (the air only). */
 	SIGNAL47_API bool GasOn();
 	/** The cobra heads' halo near the lamp: its centre's share of the lens's glow and its width (m), from what it would otherwise be. */

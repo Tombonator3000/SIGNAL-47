@@ -49,7 +49,6 @@ namespace
  TAutoConsoleVariable<int32> CvDust(TEXT("s47.flood.Dust"),420,TEXT("Motes in the air round the eye. Lit by the same light, so they only show in the shafts. 0: none."));
  TAutoConsoleVariable<float> CvDustSize(TEXT("s47.flood.DustSize"),.9f,TEXT("A mote's side in cm."));
  TAutoConsoleVariable<int32> CvDouse(TEXT("s47.flood.Douse"),1,TEXT("The room's own lamps go out while it lasts."));
- TAutoConsoleVariable<float> CvOutsideShafts(TEXT("s47.look.OutsideShafts"),1.f,TEXT("T16-14: the massive light at SARO's windows in play, its strength: a visit held off with the lights on looks in at the windows first (S47Attention), and the big night seen from inside comes in at the windows that face it (S47BigNight), its shafts in the rooms' haze. 0: none, as before (d181)."));
 
  TAutoConsoleVariable<float> CvCinemaCold(TEXT("s47.flood.CinemaCold"),1.f,TEXT("T16-14 v3: how much colder the massive light is inside the Plaza cinema (0 to 1): steel blue, red and green pulled down. 0: the same pale blue-white as everywhere (d181)."));
  TAutoConsoleVariable<float> CvWindowReach(TEXT("s47.flood.WindowReach"),7.f,TEXT("T16-14: the old farmhouse's windows (V2, 0.9 m wide) are tried first, by a ray from the player through each glass, when the player is within this many metres of one. 0: only the ring's search, as before."));
@@ -157,7 +156,7 @@ bool FS47OutsideLight::FindWayInToward(US47Main* Main,const FVector& Chest,const
  return false;
 }
 
-float FS47OutsideLight::OutsideShafts(){return FMath::Clamp(CvOutsideShafts.GetValueOnGameThread(),0.f,4.f);}
+float FS47OutsideLight::OutsideShafts(){return 1.f;}
 
 void FS47OutsideLight::Hold(const TCHAR* Name,float Want)
 {

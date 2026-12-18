@@ -852,7 +852,7 @@ void FS47DevFreeform::AddLooks(FS47DevEvents& E)
     E.AddFreeform(LampGroup, FString::Printf(TEXT("%s: %s"), V.Label, On ? TEXT("after") : TEXT("before")),
      FString::Printf(TEXT("%s; s47.look.LampLift %d%s"), V.Note, On, On ? TEXT(" (the default)") : TEXT(" (as before)")), [this, &V, On, SheriffShot]
     {
-     if (IConsoleVariable* Sw = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.LampLift"))) Sw->Set(On, ECVF_SetByConsole);
+     S47LampLift::SetForTest(On != 0);
      FVector CarUE = FVector::ZeroVector;
      const bool bCar = AS47Props::ForceBeacons(V.Kind == ELampView::Sheriff, CarUE);
      if (V.Kind == ELampView::Sheriff && !bCar) { Tell(false, TEXT("no patrol car with a light bar is placed in this world")); return; }

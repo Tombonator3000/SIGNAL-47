@@ -27,13 +27,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47SaroInside, Log, All);
 // A named namespace (unity builds).
 namespace S47SaroInsideLocal
 {
-	TAutoConsoleVariable<int32> CvOn(TEXT("s47.look.SaroInside"), 1,
-		TEXT("SARO-INSIDE-20261201: SARO's rooms as a 1986 photograph (1, the default): one kind of ceiling tube, the light kept under the fittings, ")
-		TEXT("wear at the walls' feet, the floor's edges and the ceiling's corners, a little dust in the air. 0: the rooms exactly as before."));
-	TAutoConsoleVariable<int32> CvBounceGain(TEXT("s47.look.SaroInsideBounceGain"), 1,
-		TEXT("Integration review 1 Dec: 1 the Low-GI floor bounce under the corridor's and the control room's tubes (S47SaroRooms; Records has none) follows s47.look.SaroInside's night gain on them (its clamp times FS47SaroInside::TubeGain); 0 clamped at the tube's own lumens as before. Nothing with s47.look.SaroInside 0."));
-	TAutoConsoleVariable<int32> CvLensTint(TEXT("s47.look.SaroInsideLensTint"), 1,
-		TEXT("Integration review 1 Dec: 1 the operations office fitting's opal strips (S47SaroFixes) glow the 1986 tube colour as the office light has it (FS47SaroInside::TubeColor); 0 warm as before. Nothing with s47.look.SaroInside 0."));
+	bool bTestOn = true;
 	TAutoConsoleVariable<FString> CvDev(TEXT("s47.look.SaroInside.Dev"), TEXT(""),
 		TEXT("SARO-INSIDE: try values without a rebuild, e.g. \"TubeG=1,BarnAngle=40,Haze=.2\" (the names of FS47SaroInside::FTable)."));
 
@@ -193,10 +187,11 @@ namespace S47SaroInsideLocal
 }
 namespace SSI = S47SaroInsideLocal;
 
-bool FS47SaroInside::On() { return SSI::CvOn.GetValueOnGameThread() != 0; }
+bool FS47SaroInside::On() { return SSI::bTestOn; }
+void FS47SaroInside::SetForTest(bool bEnabled) { SSI::bTestOn = bEnabled; }
 
-bool FS47SaroInside::BounceGainOn() { return SSI::CvBounceGain.GetValueOnGameThread() != 0; }
-bool FS47SaroInside::LensTintOn() { return SSI::CvLensTint.GetValueOnGameThread() != 0; }
+bool FS47SaroInside::BounceGainOn() { return On(); }
+bool FS47SaroInside::LensTintOn() { return On(); }
 
 FLinearColor FS47SaroInside::TubeColor(const FLinearColor& Own)
 {

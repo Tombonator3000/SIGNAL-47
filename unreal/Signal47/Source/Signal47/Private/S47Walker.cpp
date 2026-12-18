@@ -29,7 +29,6 @@
 #include "S47Flashlight.h"
 #include "SS47ScreenView.h"
 #include "S47Ladders.h"
-#include "HAL/IConsoleManager.h"
 
 using namespace S47Three;
 
@@ -37,8 +36,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Walker, Log, All);
 
 namespace
 {
-	TAutoConsoleVariable<int32> CvCabMegaLightsFix(TEXT("s47.look.CabMegaLightsFix"), 1,
-		TEXT("N-93: use standard lighting in the truck eye camera to avoid white windscreen and gauge glass. 0: use the selected renderer in the cab."));
 	// the jump: a modest one for a grown man in boots (about 0.45 m up), the eye's dip on landing
 	constexpr double GRAVITY = 9.8, JUMP_UP = 0.45, LAND_SECS = 0.28, LAND_DIP = 0.065;
 	const double JUMP_V = FMath::Sqrt(2 * GRAVITY * JUMP_UP);
@@ -441,7 +438,7 @@ void AS47Walker::Tick(float DeltaSeconds)
 	bCameraHeld = CameraOverride && CameraOverride(Dt, VehicleMove, FVector2D(LookX, LookY), View);
 	// N-93: the moving cab's lit glass washes out with MegaLights, including with the front-layer feature disabled.
 	// Scope the fallback to the eye camera so the graphics preference and other views keep their normal lighting.
-	const US47Main* CabMain = bCameraHeld && CvCabMegaLightsFix.GetValueOnGameThread() != 0 ? US47Main::Get(this) : nullptr;
+	const US47Main* CabMain = bCameraHeld ? US47Main::Get(this) : nullptr;
 	const bool bCabLighting = CabMain && CabMain->World && CabMain->World->bDriving;
 	if (Camera->PostProcessSettings.bOverride_bMegaLights != bCabLighting)
 	{

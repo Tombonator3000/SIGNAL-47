@@ -17,6 +17,7 @@
 #include "S47EastWing.h"
 #include "S47Flashlight.h"
 #include "S47Night.h"
+#include "S47SaroInside.h"
 #include "S47Flow.h"
 #include "S47Three.h"
 #include "S47Freeform.h"
@@ -215,8 +216,8 @@ namespace S47AtmosViewsLocal
 		// SARO-BEACON-20261204 (-S47AtmosViewsOnly=f5-beacon): SARO's red obstruction lamps from the highway 2 km south (road-local 1.8, 1700),
 		// looking north at the station (road-local 24, -300): off = s47.look.SaroBeacon 0, on = 1; the pass view: lit, then a made-up craft
 		// over SARO (s47.look.SaroBeaconPass) and the lamps dark. The game as it is otherwise (f5-: an f4-1g view)
-		{ TEXT("f5-beacon-road-2km"), TEXT("road"), 23.0, 8001.8, 1700, 0, 0, true, 8024, 10.0, -300, EKind::Walk, false, false, TEXT("s47.look.SaroBeacon 0 || s47.look.SaroBeacon 1") },
-		{ TEXT("f5-beacon-road-2km-pass"), TEXT("road"), 23.0, 8001.8, 1700, 0, 0, true, 8024, 10.0, -300, EKind::Walk, false, false, TEXT("s47.look.SaroBeacon 1 || s47.look.SaroBeaconPass") },
+		{ TEXT("f5-beacon-road-2km"), TEXT("road"), 23.0, 8001.8, 1700, 0, 0, true, 8024, 10.0, -300, EKind::Walk, false, false, nullptr },
+		{ TEXT("f5-beacon-road-2km-pass"), TEXT("road"), 23.0, 8001.8, 1700, 0, 0, true, 8024, 10.0, -300, EKind::Walk, false, false, TEXT("|| s47.look.SaroBeaconPass") },
 		{ TEXT("ew-yard-door"), TEXT("saro"), 23.0, 21.85, 10.5, 0, 0, true, 21.85, -0.1, 3.0, EKind::Walk, false, false, nullptr },
 		{ TEXT("ew-yard-door-flashlight"), TEXT("saro"), 23.0, 21.85, 10.5, 0, 0, true, 21.85, -0.4, 3.0, EKind::Walk, true, false, nullptr },
 		{ TEXT("ew-threshold-beam8"), TEXT("saro"), 23.0, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.Beam 1") },
@@ -481,7 +482,8 @@ namespace S47AtmosViewsLocal
 			if (!HeroAll.Split(TEXT("||"), &HeroBase, &HeroOn)) { HeroBase.Empty(); HeroOn = HeroAll; }
 			Apply(HeroBase);
 			// (SARO-INSIDE-20261201: a hero-in- view flips the rooms' own switch instead of the yard's)
-			if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(bHeroInside ? TEXT("s47.look.SaroInside") : TEXT("s47.look.SaroHero"))) C->Set(bOn ? 1 : 0, ECVF_SetByConsole);
+			if (bHeroInside) FS47SaroInside::SetForTest(bOn);
+			else if (IConsoleVariable* HeroVar = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.SaroHero"))) HeroVar->Set(bOn ? 1 : 0, ECVF_SetByConsole);
 			if (bOn) Apply(HeroOn);
 			FString Extra; // -S47HeroCmd="s47.look.SaroHero.Dev YardGain=.5": tried in the on half without a rebuild
 			if (bOn && FParse::Value(FCommandLine::Get(), TEXT("S47HeroCmd="), Extra, false)) Apply(Extra);
@@ -563,7 +565,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 	if (!FParse::Value(FCommandLine::Get(), TEXT("S47AtmosDir="), State->Dir) || State->Dir.IsEmpty())
 		State->Dir = FPaths::ProjectSavedDir() / TEXT("Atmos") / FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"));
 	FParse::Value(FCommandLine::Get(), TEXT("S47AtmosViewsOnly="), State->Only, false); // (commas inside: not a separator)
-	State->WasInside = SAV::GetCv(TEXT("s47.look.SaroInside"), 1);
+	State->WasInside = FS47SaroInside::On() ? 1 : 0;
 	State->Was = { SAV::GetCv(TEXT("s47.nighthaze"), 1), SAV::GetCv(TEXT("s47.heathaze"), 1), SAV::GetCv(TEXT("s47.heathaze.Force"), -1), SAV::GetCv(TEXT("s47.dusk.Stretch"), 0), SAV::GetCv(TEXT("s47.nighthaze.Density"), .10f), SAV::GetCv(TEXT("s47.nighthaze.Falloff"), 4), SAV::GetCv(TEXT("r.VolumetricFog"), 1), SAV::GetCv(TEXT("s47.nighthaze.Pockets"), 0),
 		8, 96, 32, 1000 }; // (FOG4: the grid as the graphics tier has it is read at the first view, once the game is in play)
 	State->EndFrame = FCoreDelegates::OnEndFrame.AddLambda([State]
@@ -586,7 +588,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 			FCoreDelegates::OnEndFrame.Remove(State->EndFrame);
 			Web->GetWorldTimerManager().ClearTimer(State->Timer);
 			SAV::bPocketMode = false; SAV::bF4Mode = false; SAV::bHeroMode = false; SAV::bHeroInside = false;
-			SAV::SetCv(TEXT("s47.look.SaroInside"), State->WasInside);
+			FS47SaroInside::SetForTest(State->WasInside != 0);
 			SAV::Switch(true, State->Was, false);
 			M->Story->SetPaused(false);
 			if (State->bHadCinematic) M->Story->SetCinematic(State->bPrevCinematic);

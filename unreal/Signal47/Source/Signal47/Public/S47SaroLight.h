@@ -44,6 +44,7 @@ struct SIGNAL47_API FS47SaroLight
 	enum class EBuilt : uint8 { Inner, Source, Soft, Outer };
 
 	static bool On();
+	static void SetForTest(bool bEnabled);
 	/** an exterior lamp's role by its component name (S47Exterior_<Name>); None for anything that is not one of SARO's site lamps */
 	static ERole RoleOf(const FString& ComponentName);
 	/** the same, cached per light (no string work after the first ask) */

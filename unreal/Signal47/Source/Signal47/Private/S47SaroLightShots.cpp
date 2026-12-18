@@ -92,8 +92,7 @@ namespace S47SaroLightShotsLocal
 		FS47GraphicsSettings Graphics;
 		FTimerHandle Timer;
 	};
-	IConsoleVariable* Switch() { static IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.SaroLight")); return V; }
-	void SetSwitch(int32 V) { if (IConsoleVariable* C = Switch()) C->Set(V, ECVF_SetByCode); }
+	void SetSwitch(int32 V) { FS47SaroLight::SetForTest(V != 0); }
 	// the dish field's mercury (0 by default, awaiting Tom's yes): shot once more at 1 so he can choose
 	IConsoleVariable* MercuryVar() { static IConsoleVariable* const V = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.SaroLightMercury")); return V; }
 	void SetMercury(float V) { if (IConsoleVariable* C = MercuryVar()) C->Set(V, ECVF_SetByCode); }
@@ -108,7 +107,7 @@ void FS47SaroLight::BeginShots(AS47Web* W)
 	const TSharedRef<SLS::FState> State = MakeShared<SLS::FState>();
 	State->Dir = Dir;
 	State->bExit = !FParse::Param(FCommandLine::Get(), TEXT("S47SaroLightShotsNoExit"));
-	State->WasOn = SLS::Switch() ? SLS::Switch()->GetInt() : 1;
+	State->WasOn = FS47SaroLight::On() ? 1 : 0;
 	State->WasMercury = SLS::MercuryVar() ? SLS::MercuryVar()->GetFloat() : 0.f;
 	SLS::SetMercury(0.f); // (before and after as the game ships)
 	const TWeakObjectPtr<AS47Web> Self = W;

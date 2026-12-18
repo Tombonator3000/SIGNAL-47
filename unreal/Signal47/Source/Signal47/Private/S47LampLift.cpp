@@ -30,109 +30,22 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47LampLift, Log, All);
 // LAMP-LIFT-20261125: see S47LampLift.h.
 namespace S47LampLiftLocal
 {
-	TAutoConsoleVariable<int32> CvOn(TEXT("s47.look.LampLift"), 1,
-		TEXT("LAMP-LIFT-20261125 (Tom 25 Nov: the lamps look glued on, «a weak cone of fog in the light»): 1 the practical lamps near the eye scatter in the night air (a soft cone under a street head, a ball round a wall pack), their heads get a soft halo, the police bar flashes onto the ground and the air, the headlights' beams show; the global fog and the star sky untouched. 0: exactly as before."));
-	TAutoConsoleVariable<int32> CvGas(TEXT("s47.look.LampLiftGas"), 1,
-		TEXT("LAMP-LIFT: 1 the gas station's canopy lights take part, the air only (its look is signed off: no halo, no light changed but its scattering); 0 the canopy as before. Needs s47.look.LampLift."));
-	TAutoConsoleVariable<float> CvReach(TEXT("s47.look.LampLiftReach"), 60.f,
-		TEXT("LAMP-LIFT: metres from the eye within which a lamp scatters more (faded over the last 15 m)."));
-	TAutoConsoleVariable<int32> CvMax(TEXT("s47.look.LampLiftMax"), 24,
-		TEXT("LAMP-LIFT: at most this many lamps lifted at once, the nearest first."));
-	TAutoConsoleVariable<float> CvEvery(TEXT("s47.look.LampLiftEvery"), .25f,
-		TEXT("LAMP-LIFT: seconds between the lamps' distance checks (the light list is found again every 2 s)."));
-	TAutoConsoleVariable<float> CvStreet(TEXT("s47.look.LampLiftStreet"), 3.f,
-		TEXT("LAMP-LIFT: a street or yard cobra head's volumetric scattering in the reach at night (it had 0 since M6; no volumetric shadow)."));
-	TAutoConsoleVariable<float> CvWall(TEXT("s47.look.LampLiftWall"), 3.f,
-		TEXT("LAMP-LIFT: a wall pack's, porch's or yard lamp's volumetric scattering in the reach at night (they had .3 to .6)."));
-	TAutoConsoleVariable<float> CvGasMul(TEXT("s47.look.LampLiftGasMul"), 5.f,
-		TEXT("LAMP-LIFT: the canopy lights' own scattering (their 'haze' in town.json, .2 to .6) times this, with s47.look.LampLiftGas."));
-	TAutoConsoleVariable<float> CvBar(TEXT("s47.look.LampLiftBar"), 6.f,
-		TEXT("LAMP-LIFT: the police light bar's beams' volumetric scattering (1.2 before; its lamps without a beam get half)."));
-	TAutoConsoleVariable<float> CvHead(TEXT("s47.look.LampLiftHead"), 3.f,
-		TEXT("LAMP-LIFT: the sheriff's and the deputy's cars' headlights' volumetric scattering in the reach at night (0 before)."));
-	TAutoConsoleVariable<float> CvHeadGain(TEXT("s47.look.LampLiftHeadGain"), 3.f,
-		TEXT("LAMP-LIFT: the truck's headlights' volumetric scattering times this (.8 without the night haze before: 1.2)."));
-	TAutoConsoleVariable<float> CvHalo(TEXT("s47.look.LampLiftHalo"), 0.f,
-		TEXT("LAMP-LIFT: a cobra head's halo near the lamp, its centre's share of the bowl's glow, at least what it has (.04 before; 0 keeps it: FX-LIFT-R2, round 1's .12 read as a large flat orange disc; the lit air round the head is its glow now)."));
-	TAutoConsoleVariable<float> CvHaloSize(TEXT("s47.look.LampLiftHaloSize"), 1.f,
-		TEXT("LAMP-LIFT: a cobra head's halo wider by this (1.1 m before)."));
-	TAutoConsoleVariable<float> CvWallHalo(TEXT("s47.look.LampLiftWallHalo"), 0.f,
-		TEXT("LAMP-LIFT: a wall pack's, station lamp's or porch's own halo, its centre's share of the lens's glow (0: none)."));
-	TAutoConsoleVariable<float> CvWallHaloSize(TEXT("s47.look.LampLiftWallHaloSize"), .55f,
-		TEXT("LAMP-LIFT: that halo's width in metres."));
-	TAutoConsoleVariable<float> CvHaloReach(TEXT("s47.look.LampLiftHaloReach"), 220.f,
-		TEXT("LAMP-LIFT: metres from the eye within which a wall lamp's halo is drawn."));
-	TAutoConsoleVariable<float> CvBarHalo(TEXT("s47.look.LampLiftBarHalo"), .05f,
-		TEXT("LAMP-LIFT: the police bar's lens halo, its centre's share of the lens's flash."));
-	TAutoConsoleVariable<float> CvBarHaloSize(TEXT("s47.look.LampLiftBarHaloSize"), .9f,
-		TEXT("LAMP-LIFT: the police bar's lens halo's width in metres."));
-	TAutoConsoleVariable<int32> CvMotes(TEXT("s47.look.LampLiftMotes"), 3,
-		TEXT("LAMP-LIFT: dust motes drifting in the cones of this many of the nearest street and yard heads (NS_S47_BeamDust, the flashlight's, at its Low count); 0 none."));
-	TAutoConsoleVariable<float> CvMoteReach(TEXT("s47.look.LampLiftMoteReach"), 30.f,
-		TEXT("LAMP-LIFT: metres from the eye within which a head's cone has motes."));
-	TAutoConsoleVariable<float> CvMoteK(TEXT("s47.look.LampLiftMoteK"), .45f,
-		TEXT("LAMP-LIFT: the motes' strength (0 to 1: their tint's opacity is .55 of it)."));
-	TAutoConsoleVariable<float> CvBarWash(TEXT("s47.look.LampLiftBarWash"), 160.f,
-		TEXT("LAMP-LIFT: candelas of the low shadowless wash under each half of the police bar at a full flash (the car and the ground round it go red and blue); 0 none."));
+	bool bTestOn = true;
+	constexpr float ReachM = 60.f, EveryS = .25f;
+	constexpr int32 MaxLamps = 24;
+	constexpr float StreetScatter = 3.f, WallScatter = 3.f, GasMul = 5.f, BarScatterV = 6.f, HeadScatterV = 3.f, HeadGain = 3.f;
+	constexpr float HaloShareV = 0.f, WallHaloV = 0.f, WallHaloSizeV = .55f, HaloReachM = 220.f;
+	constexpr float BarHaloV = .05f, BarHaloSizeV = .9f, BarWashV = 160.f;
+	constexpr int32 MotesCount = 3;
+	constexpr float MoteReachM = 30.f, MoteKV = .45f;
+	constexpr int32 AirCount = 8, AirReduced = 4;
+	constexpr float AirKV = .03f, AirReachM = 60.f, AirSizeV = 1.f, AirPhaseV = .45f;
+	constexpr float AirCarStillSpeed = 1.5f, AirCarStillFade = .5f;
+	constexpr float AirTopM = .5f, AirPointMax = .03f, AirFarmK = .25f, FarmMax = 1.5f;
+	constexpr float AirTownReachM = 120.f, AirViewConeDeg = 65.f, AirFadeS = .4f;
 
-	// FX-LIFT-R2-20261125: the lit air itself. Round 1's pictures showed no cone under any lamp: the night's height fog is far too thin
-	// (about .004) for any scattering to read, whatever the lamp's own. So the nearest lamps get a small local fog volume of their own,
-	// voxelised into the volumetric fog and lit by nothing but that lamp's scattering (no emissive): the cone stands where the spot
-	// shines (the volume is a sphere down the beam, from just over the head to the ground), the sky away from the lamps untouched.
-	TAutoConsoleVariable<int32> CvAir(TEXT("s47.look.LampLiftAir"), 8,
-		TEXT("FX-LIFT-R2: this many of the nearest lit lamps (street heads, wall packs, the canopy, the police bars, the cars' and the truck's headlights) get a soft pocket of air in their light, so the cone shows; 0 none (round 1)."));
-	TAutoConsoleVariable<float> CvAirK(TEXT("s47.look.LampLiftAirK"), .03f,
-		TEXT("FX-LIFT-R2: a lamp pocket's radial extinction per metre at its centre (thins to 0 at its rim); with the lamp's own scattering this is how much the cone shows."));
-	TAutoConsoleVariable<float> CvAirReach(TEXT("s47.look.LampLiftAirReach"), 60.f,
-		TEXT("FX-LIFT-R2: metres from the eye within which a lamp has its pocket (faded over the last 10 m)."));
-	TAutoConsoleVariable<float> CvAirSize(TEXT("s47.look.LampLiftAirSize"), 1.f,
-		TEXT("FX-LIFT-R2: the pockets' size, times (a street head's is 4.5 m round, a wall pack's 2.5, a headlight's 11, the canopy's as wide as its roof)."));
-	TAutoConsoleVariable<float> CvAirPhase(TEXT("s47.look.LampLiftAirPhase"), .45f,
-		TEXT("FX-LIFT-R2: the pockets' phase g (forward scattering: the cone brightest looking toward the lamp)."));
-	// TOMTEST-20261125 (Tom, 0.9.208 at night): «car headlights must not have the fog effect while driving, only when standing still»;
-	// and at the Alderete farm the yard's flood by the barn drew a big solid white ball of lit air ("for mye og må justeres ned").
-	TAutoConsoleVariable<int32> CvAirCarStill(TEXT("s47.look.LampLiftAirCarStill"), 1,
-		TEXT("TOMTEST-20261125: 1 a headlight's pocket of air, and its lift in scattering (the truck's s47.look.LampLiftHeadGain, the patrol cars' s47.look.LampLiftHead), fade out while its car moves and back in when it stands; 0 as before (always on)."));
-	TAutoConsoleVariable<float> CvAirCarStillSpeed(TEXT("s47.look.LampLiftAirCarStillSpeed"), 1.5f,
-		TEXT("TOMTEST-20261125: m/s over which a car counts as moving (it counts as standing again under .6 of it)."));
-	TAutoConsoleVariable<float> CvAirCarStillFade(TEXT("s47.look.LampLiftAirCarStillFade"), .5f,
-		TEXT("TOMTEST-20261125: seconds the headlights' air takes to fade out as the car moves off, and back in as it stops."));
-	TAutoConsoleVariable<int32> CvAirFlat(TEXT("s47.look.LampLiftAirFlat"), 1,
-		TEXT("TOMTEST-20261125: 1 a bare bulb's (point lamp's) and the farm's lamps' pockets sink so their top stands only s47.look.LampLiftAirTop over the lamp (no ball round the bulb), no pocket's centre over its lamp, a point lamp's pocket no denser than s47.look.LampLiftAirPointMax, and the farm's lamps on their own lower shares (s47.look.LampLiftAirFarm, s47.look.LampLiftFarm); 0 as before."));
-	TAutoConsoleVariable<float> CvAirTop(TEXT("s47.look.LampLiftAirTop"), .5f,
-		TEXT("TOMTEST-20261125: metres a sunk pocket's top stands over its lamp (s47.look.LampLiftAirFlat)."));
-	TAutoConsoleVariable<float> CvAirPointMax(TEXT("s47.look.LampLiftAirPointMax"), .03f,
-		TEXT("TOMTEST-20261125: a point lamp's pocket's radial extinction at most this per metre (s47.look.LampLiftAirFlat; a wall lamp's was .09)."));
-	TAutoConsoleVariable<float> CvAirFarm(TEXT("s47.look.LampLiftAirFarm"), .25f,
-		TEXT("TOMTEST-20261125: the farm's lamps' (the yard's 950 cd flood, the barn's bulb, the house lamp) share of s47.look.LampLiftAirK (they had a wall pack's 3; s47.look.LampLiftAirFlat)."));
-	TAutoConsoleVariable<float> CvFarm(TEXT("s47.look.LampLiftFarm"), 1.5f,
-		TEXT("TOMTEST-20261125: the farm's lamps' volumetric scattering in the reach at night, at most (a wall lamp's s47.look.LampLiftWall before; s47.look.LampLiftAirFlat)."));
-	// FX-LOOSE-20261125 (2): Caliche's Main Street showed no change at the sweep's camera: most of its heads stand beyond the 60 m reach,
-	// and only the 8 nearest lamps had pockets, some of them behind the eye. The town's street heads reach further, and lamps the camera
-	// looks at go first (the count cap kept).
-	TAutoConsoleVariable<float> CvAirTownReach(TEXT("s47.look.LampLiftAirTownReach"), 120.f,
-		TEXT("FX-LOOSE-20261125: metres from the eye within which Caliche's street heads (S47Exterior_Caliche*) are lifted and have their pocket of air (the other lamps keep s47.look.LampLiftReach and s47.look.LampLiftAirReach); 0 as before."));
-	TAutoConsoleVariable<int32> CvAirView(TEXT("s47.look.LampLiftAirView"), 1,
-		TEXT("FX-LOOSE-20261125: 1 the pockets of air go first to the lamps whose pocket is in the camera's view cone (nearest first), then to those behind; the count cap s47.look.LampLiftAir kept. 0 as before (nearest first)."));
-	TAutoConsoleVariable<float> CvAirViewCone(TEXT("s47.look.LampLiftAirViewCone"), 65.f,
-		TEXT("FX-LOOSE-20261125: the half-angle in degrees of the view cone s47.look.LampLiftAirView prefers (the pocket's own radius widens it)."));
-	// FX-LOOSE-20261125 (3): the pockets were tuned on High only. A local fog volume is voxelised into the volumetric fog only while that
-	// is on: with r.VolumetricFog 0 (Low, Very Low: Fog Off) or r.LocalFogVolume.RenderIntoVolumetricFog 0 the engine draws it in its own
-	// pass, where a pocket's dense height mode (8 per metre) is a solid ball. So: none at all there, made or drawn; fewer with the reduced
-	// effects (Medium); and each pocket's density clamped per fog tier.
-	TAutoConsoleVariable<int32> CvAirTier(TEXT("s47.look.LampLiftAirTier"), 1,
-		TEXT("FX-LOOSE-20261125: 1 the pockets of air follow the graphics level: none without volumetric fog (Fog Off, r.VolumetricFog 0, or local fog volumes not rendered into it), at most s47.look.LampLiftAirReduced with Effects reduced (Medium), their density clamped per fog tier. 0 as before (only the menu's Fog Off hides them)."));
-	TAutoConsoleVariable<int32> CvAirReduced(TEXT("s47.look.LampLiftAirReduced"), 4,
-		TEXT("FX-LOOSE-20261125: at most this many pockets of air with the graphics menu's Effects reduced (Medium) (s47.look.LampLiftAirTier)."));
-	// FX-LOOSE-20261125 (review): with the view first and more lamps in reach than the cap, turning the camera handed the pockets to other
-	// lamps at every check, and a pocket's density was set at once: one near the cone's edge popped. A lamp that has a pocket keeps it
-	// until another beats it clearly, and a pocket fades in and out when its lamp gains or loses it.
-	TAutoConsoleVariable<int32> CvAirHold(TEXT("s47.look.LampLiftAirHold"), 1,
-		TEXT("FX-LOOSE-20261125: 1 a lamp that has a pocket of air keeps it until another beats it clearly (counted 20 % nearer, its view cone 15 degrees wider), and keeps its own slot; 0 as before (the order at each check)."));
-	TAutoConsoleVariable<float> CvAirFade(TEXT("s47.look.LampLiftAirFade"), .4f,
-		TEXT("FX-LOOSE-20261125: seconds a pocket of air takes to fade in when its lamp gains it and out when it loses it (a new lamp takes a slot once it has faded out); 0 at once, as before."));
-	bool FlatOn() { return CvAirFlat.GetValueOnGameThread() != 0; }
-	bool CarStillOn() { return CvAirCarStill.GetValueOnGameThread() != 0; }
+	constexpr bool FlatOn() { return true; }
+	constexpr bool CarStillOn() { return true; }
 	bool IsFarmLamp(const FString& Name) { return Name.StartsWith(TEXT("S47FarmLight")); }
 	// a headlight's car moving or standing: its position over a tenth of a second at least, each frame; Still 1 standing, 0 moving
 	struct FMove { FVector Last = FVector::ZeroVector; bool bHas = false, bMoving = false; float Still = 1.f, AccD = 0.f, AccT = 0.f; double SeenAt = 0; };
@@ -153,8 +66,8 @@ namespace S47LampLiftLocal
 		const double Dt = MovesAt < 0 || Now < MovesAt ? 0.0 : FMath::Min(Now - MovesAt, 1.0);
 		MovesAt = Now;
 		if (!CarStillOn()) { Moves.Reset(); TruckStill = 1.f; return; }
-		const float Limit = FMath::Max(.1f, CvAirCarStillSpeed.GetValueOnGameThread());
-		const float Rate = 1.f / FMath::Max(.05f, CvAirCarStillFade.GetValueOnGameThread());
+		constexpr float Limit = AirCarStillSpeed;
+		constexpr float Rate = 1.f / AirCarStillFade;
 		float Truck = 1.f;
 		for (auto It = Moves.CreateIterator(); It; ++It)
 		{
@@ -198,7 +111,7 @@ namespace S47LampLiftLocal
 	{
 		const float Dt = FadedAt < 0 || Now < FadedAt ? 0.f : float(FMath::Min(Now - FadedAt, 1.0));
 		FadedAt = Now;
-		const float FadeS = FMath::Max(0.f, CvAirFade.GetValueOnGameThread());
+		constexpr float FadeS = AirFadeS;
 		for (FAir& A : Airs)
 		{
 			A.K = S47LampLift::AirFadeStep(A.K, A.Target, Dt, FadeS);
@@ -246,12 +159,10 @@ namespace S47LampLiftLocal
 	}
 	void StepAir(UWorld* World, const FVector& EyeUE, float Night, TArray<FAirWant>& Wants, const S47LampLift::FAirTier& Tier)
 	{
-		const int32 Want = FMath::Min(FMath::Clamp(CvAir.GetValueOnGameThread(), 0, 16), Tier.MaxCount);
+		const int32 Want = FMath::Min(AirCount, Tier.MaxCount);
 		AirsNow = 0;
 		if (Want <= 0 || Night <= .01f) { HideAir(); return; }
-		// (FX-LOOSE-20261125: those in the camera's view first when s47.look.LampLiftAirView; each by its own reach, town heads further; a lamp
-		// that has a pocket counted 20 % nearer with s47.look.LampLiftAirHold)
-		const bool bHold = CvAirHold.GetValueOnGameThread() != 0;
+		constexpr bool bHold = true;
 		for (FAirWant& W : Wants) W.Rank = S47LampLift::AirRank(W.Dist, HeldNow(W.L), bHold);
 		Wants.Sort([](const FAirWant& A, const FAirWant& B) { return A.bView != B.bView ? A.bView : A.Rank < B.Rank; });
 		TArray<const FAirWant*> Picks;
@@ -276,7 +187,7 @@ namespace S47LampLiftLocal
 			if (SlotOf[P] == INDEX_NONE && Airs.Num() < MaxSlots) { SlotOf[P] = Airs.AddDefaulted(); Taken.Add(true); }
 		}
 		AActor* Owner = nullptr;
-		const float K0 = FMath::Max(0.f, CvAirK.GetValueOnGameThread()), SizeK = FMath::Clamp(CvAirSize.GetValueOnGameThread(), .25f, 4.f);
+		constexpr float K0 = AirKV, SizeK = AirSizeV;
 		int32 Used = 0;
 		for (int32 I = 0; I < Airs.Num(); ++I) if (!Taken[I]) Airs[I].Target = 0.f; // (lost its lamp: fades out where it stands)
 		for (int32 P = 0; P < Picks.Num(); ++P)
@@ -315,7 +226,7 @@ namespace S47LampLiftLocal
 			if (bFlat && W.Kind != S47LampLift::EKind::Head && W.Kind != S47LampLift::EKind::Gas && W.Kind != S47LampLift::EKind::Bar)
 			{
 				const float LampZ = float(L->GetComponentLocation().Z);
-				if (!Sp || bFarm) Centre.Z = FMath::Min(float(Centre.Z), LampZ + (FMath::Max(0.f, CvAirTop.GetValueOnGameThread()) - R) * 100.f);
+				if (!Sp || bFarm) Centre.Z = FMath::Min(float(Centre.Z), LampZ + (AirTopM - R) * 100.f);
 				Centre.Z = FMath::Min(float(Centre.Z), LampZ);
 			}
 			// the canopy: one wide pocket under the whole roof, its top at the tubes (round 2: one on a tube read as a glare spot)
@@ -328,15 +239,14 @@ namespace S47LampLiftLocal
 				}
 			F->SetWorldLocation(Centre);
 			F->SetWorldScale3D(FVector(R / 5.f)); // (a local fog volume's unit sphere is 5 m round)
-			F->SetFogPhaseG(FMath::Clamp(CvAirPhase.GetValueOnGameThread(), 0.f, .95f));
+			F->SetFogPhaseG(AirPhaseV);
 			const float Fade = float(FMath::Clamp((Reach - W.Dist) / 1000.f, 0.f, 1.f));
-			float Ext = K0 * (bFarm ? FMath::Max(0.f, CvAirFarm.GetValueOnGameThread()) : AirShare(W.Kind)) * Night * Fade;
-			if (bFlat && !Sp) Ext = FMath::Min(Ext, FMath::Max(0.f, CvAirPointMax.GetValueOnGameThread()));
+			float Ext = K0 * (bFarm ? AirFarmK : AirShare(W.Kind)) * Night * Fade;
+			if (bFlat && !Sp) Ext = FMath::Min(Ext, AirPointMax);
 			Ext = FMath::Min(Ext, Tier.MaxExt); // (FX-LOOSE-20261125: the fog tier's ceiling; High's own values are under it)
 			FAir& A = Airs[Slot];
 			if (A.L.Get() != L) A.K = 0.f; // (a new lamp in this slot fades in from nothing)
 			A.L = L; A.Ext0 = Ext; A.bHead = W.Kind == S47LampLift::EKind::Head; A.Target = 1.f;
-			if (CvAirFade.GetValueOnGameThread() <= 0.f) A.K = 1.f; // (s47.look.LampLiftAirFade 0: at once, as before)
 			ShowAir(A, A.bHead ? StillOf(L) : 1.f);
 			++Used;
 		}
@@ -355,7 +265,7 @@ namespace S47LampLiftLocal
 	float LiftTarget(const FLift& F, float Orig)
 	{
 		const float T = S47LampLift::TargetFor(F.Kind, Orig, F.bPoint);
-		return F.bFarm ? FMath::Max(Orig, FMath::Min(T, FMath::Max(0.f, CvFarm.GetValueOnGameThread()))) : T;
+		return F.bFarm ? FMath::Max(Orig, FMath::Min(T, FarmMax)) : T;
 	}
 	TWeakObjectPtr<UWorld> ForWorld;
 	TArray<TWeakObjectPtr<ULocalLightComponent>> Known;
@@ -427,7 +337,7 @@ namespace S47LampLiftLocal
 		B->SetRelativeLocation(FVector(10.f, 0.f, 0.f));
 		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, Owner);
 		D->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black); D->SetScalarParameterValue(TEXT("Brightness"), 1.f);
-		H.Size = FMath::Max(.05f, CvWallHaloSize.GetValueOnGameThread()); H.SizeY = H.Size;
+		H.Size = WallHaloSizeV; H.SizeY = H.Size;
 		B->AddElement(D, nullptr, false, H.Size * 50.f, H.Size * 50.f, nullptr);
 		B->SetCollisionEnabled(ECollisionEnabled::NoCollision); B->SetCastShadow(false);
 		B->bVisibleInRayTracing = false; B->bVisibleInReflectionCaptures = false; B->bVisibleInRealTimeSkyCaptures = false;
@@ -441,8 +351,8 @@ namespace S47LampLiftLocal
 	void StepHalos(const FVector& EyeUE, float Night)
 	{
 		HalosNow = 0;
-		const float Share = FMath::Max(0.f, CvWallHalo.GetValueOnGameThread());
-		const float Reach = FMath::Max(1.f, CvHaloReach.GetValueOnGameThread()) * 100.f;
+		constexpr float Share = WallHaloV;
+		constexpr float Reach = HaloReachM * 100.f;
 		for (auto It = Halos.CreateIterator(); It; ++It)
 		{
 			ULocalLightComponent* L = It->Key.Get();
@@ -470,7 +380,7 @@ namespace S47LampLiftLocal
 				const FLinearColor C = L->GetLightColor() * (1.5f * K * Share * Night * (bFace ? FaceK : 1.f));
 				if (UMaterialInstanceDynamic* D = H.Mid.Get())
 					if (!D->K2_GetVectorParameterValue(TEXT("Color")).Equals(C, .0005f)) D->SetVectorParameterValue(TEXT("Color"), FLinearColor(C.R, C.G, C.B, 1.f));
-				float Size = FMath::Max(.05f, CvWallHaloSize.GetValueOnGameThread());
+				float Size = WallHaloSizeV;
 				if (bLens) Size = FMath::Min(Size, LensSize);
 				float SizeY = Size;
 				if (bFace) { Size = FaceX; SizeY = FaceY; } // (Size across the screen, SizeY up it)
@@ -498,7 +408,7 @@ namespace S47LampLiftLocal
 	// flashlight's own system and contract (S47FxPass::BeamFrame: along the component's X, Length and Radius in cm), at the Low count.
 	void StepMotes(UWorld* World, const FVector& EyeUE, float Night, const TArray<TPair<ULocalLightComponent*, float>>& Heads)
 	{
-		const int32 Want = FMath::Clamp(CvMotes.GetValueOnGameThread(), 0, 8);
+		constexpr int32 Want = MotesCount;
 		if (Want <= 0 || Night <= .01f || !S47FxPass::Has(S47FxPass::BeamDust)) { HideMotes(); return; }
 		AS47Web* Web = nullptr;
 		if (TActorIterator<AS47Web> It(World); It) Web = *It;
@@ -509,7 +419,7 @@ namespace S47LampLiftLocal
 			if (!N) break;
 			Motes.Add(N);
 		}
-		const float Reach = FMath::Max(2.f, CvMoteReach.GetValueOnGameThread()) * 100.f;
+		constexpr float Reach = MoteReachM * 100.f;
 		int32 Used = 0;
 		for (const TPair<ULocalLightComponent*, float>& H : Heads)
 		{
@@ -522,7 +432,7 @@ namespace S47LampLiftLocal
 			const double Rad = Len * FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(double(S->OuterConeAngle) * .55, 10.0, 45.0)));
 			const float Fade = float(FMath::Clamp((Reach - H.Value) / 500.f, 0.f, 1.f));
 			N->SetWorldLocationAndRotation(S->GetComponentLocation(), S->GetComponentRotation());
-			S47FxPass::Apply(N, S47FxPass::BeamFrame(Len, Rad, FMath::Clamp(CvMoteK.GetValueOnGameThread(), 0.f, 1.f) * Night * Fade, 0, FVector(18, 6, -2), S47FxPass::ETier::Low, S->GetLightColor()));
+			S47FxPass::Apply(N, S47FxPass::BeamFrame(Len, Rad, MoteKV * Night * Fade, 0, FVector(18, 6, -2), S47FxPass::ETier::Low, S->GetLightColor()));
 			if (!N->IsActive()) N->Activate(true);
 			++Used;
 		}
@@ -542,22 +452,21 @@ void S47LampLift::ForgetTownLight(ULocalLightComponent* C)
 const FName S47LampLift::HeadTag(TEXT("S47LampLiftHead"));
 const FName S47LampLift::BarTag(TEXT("S47LampLiftBar"));
 
-bool S47LampLift::On() { return S47LampLiftLocal::CvOn.GetValueOnGameThread() != 0; }
-bool S47LampLift::GasOn() { return On() && S47LampLiftLocal::CvGas.GetValueOnGameThread() != 0; }
-float S47LampLift::HaloShare(float Otherwise) { return On() ? FMath::Max(Otherwise, S47LampLiftLocal::CvHalo.GetValueOnAnyThread()) : Otherwise; }
-float S47LampLift::HaloSize(float Otherwise) { return On() ? Otherwise * FMath::Clamp(S47LampLiftLocal::CvHaloSize.GetValueOnAnyThread(), .5f, 3.f) : Otherwise; }
-// (TOMTEST-20261125: the gain fades to none while the truck moves, s47.look.LampLiftAirCarStill)
+bool S47LampLift::On() { return S47LampLiftLocal::bTestOn; }
+void S47LampLift::SetForTest(bool bEnabled) { S47LampLiftLocal::bTestOn = bEnabled; }
+bool S47LampLift::GasOn() { return On(); }
+float S47LampLift::HaloShare(float Otherwise) { return On() ? FMath::Max(Otherwise, S47LampLiftLocal::HaloShareV) : Otherwise; }
+float S47LampLift::HaloSize(float Otherwise) { return Otherwise; }
 float S47LampLift::HeadScatter(float Otherwise)
 {
 	using namespace S47LampLiftLocal;
 	if (!On() || S47Atmos::GroundHeadTamed()) return Otherwise;
-	const float Gain = FMath::Clamp(CvHeadGain.GetValueOnGameThread(), 0.f, 4.f);
-	return Otherwise * (CarStillOn() ? FMath::Lerp(1.f, Gain, FMath::Clamp(TruckStill, 0.f, 1.f)) : Gain);
+	return Otherwise * FMath::Lerp(1.f, HeadGain, FMath::Clamp(TruckStill, 0.f, 1.f));
 }
-float S47LampLift::BarScatter(float Otherwise) { return On() ? FMath::Max(Otherwise, FMath::Clamp(S47LampLiftLocal::CvBar.GetValueOnGameThread(), 0.f, 8.f)) : Otherwise; }
-float S47LampLift::BarHaloShare() { return On() ? FMath::Max(0.f, S47LampLiftLocal::CvBarHalo.GetValueOnGameThread()) : 0.f; }
-float S47LampLift::BarHaloSize() { return FMath::Max(.05f, S47LampLiftLocal::CvBarHaloSize.GetValueOnGameThread()); }
-float S47LampLift::BarWash() { return On() ? FMath::Max(0.f, S47LampLiftLocal::CvBarWash.GetValueOnGameThread()) : 0.f; }
+float S47LampLift::BarScatter(float Otherwise) { return On() ? FMath::Max(Otherwise, S47LampLiftLocal::BarScatterV) : Otherwise; }
+float S47LampLift::BarHaloShare() { return On() ? S47LampLiftLocal::BarHaloV : 0.f; }
+float S47LampLift::BarHaloSize() { return S47LampLiftLocal::BarHaloSizeV; }
+float S47LampLift::BarWash() { return On() ? S47LampLiftLocal::BarWashV : 0.f; }
 
 S47LampLift::EKind S47LampLift::KindOf(const FString& Name, const TArray<FName>& Tags, bool bGasCanopy, bool bInterior)
 {
@@ -585,11 +494,11 @@ float S47LampLift::TargetFor(EKind Kind, float Orig, bool bPoint)
 	float T = Orig;
 	switch (Kind)
 	{
-	case EKind::Street: T = CvStreet.GetValueOnGameThread(); break;
-	case EKind::Wall: T = CvWall.GetValueOnGameThread(); break;
-	case EKind::Gas: T = Orig * S47Atmos::GroundGasLiftMul(CvGasMul.GetValueOnGameThread()); break; // (FOG-GAS: less in the ground fog)
-	case EKind::Bar: T = CvBar.GetValueOnGameThread() * (bPoint ? .5f : 1.f); break;
-	case EKind::Head: T = CvHead.GetValueOnGameThread(); break;
+	case EKind::Street: T = StreetScatter; break;
+	case EKind::Wall: T = WallScatter; break;
+	case EKind::Gas: T = Orig * S47Atmos::GroundGasLiftMul(GasMul); break; // (FOG-GAS: less in the ground fog)
+	case EKind::Bar: T = BarScatterV * (bPoint ? .5f : 1.f); break;
+	case EKind::Head: T = HeadScatterV; break;
 	default: break;
 	}
 	// never less than it had, and never into the range the night haze's beam pass reads as an effect of its own beyond 8
@@ -656,10 +565,10 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 	// TOMTEST-20261125: the headlights' cars moving or standing, and their pockets with it, every frame
 	StepMoves(Now);
 	FadeAirs(Now); // (FX-LOOSE-20261125: the pockets' fades and the headlights' stillness, every frame)
-	if (Now - CheckedAt < FMath::Max(.05f, CvEvery.GetValueOnGameThread()) && Now >= CheckedAt) return;
+	if (Now - CheckedAt < EveryS && Now >= CheckedAt) return;
 	CheckedAt = Now;
 	if (Now - KnownAt > 2.0 || Now < KnownAt) { KnownAt = Now; FindLights(World); }
-	const float Reach = FMath::Max(5.f, CvReach.GetValueOnGameThread()) * 100.f;
+	constexpr float Reach = ReachM * 100.f;
 	const float Fade = 1500.f;
 	const bool bGas = GasOn();
 	// with Fog Off there is no volumetric fog to scatter in: the lights keep what they had (the halos stay: they are not fog)
@@ -668,26 +577,25 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 	{
 		static IConsoleVariable* VolFog = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricFog"));
 		static IConsoleVariable* Into = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.RenderIntoVolumetricFog"));
-		TierNow = AirTierFor(CvAirTier.GetValueOnGameThread() != 0, FogTier, Effects, !VolFog || VolFog->GetInt() != 0, !Into || Into->GetInt() != 0, CvAirReduced.GetValueOnGameThread());
+		TierNow = AirTierFor(true, FogTier, Effects, !VolFog || VolFog->GetInt() != 0, !Into || Into->GetInt() != 0, AirReduced);
 		TierFog = FogTier; TierEffects = Effects;
 	}
 	struct FCand { ULocalLightComponent* L; EKind Kind; float Dist; float Reach; };
 	TArray<FCand> Cands;
 	TArray<FAirWant> AirWants;
-	const float AirReachM = FMath::Max(5.f, CvAirReach.GetValueOnGameThread()), TownM = FMath::Max(0.f, CvAirTownReach.GetValueOnGameThread());
-	// the camera's view (FX-LOOSE-20261125, s47.look.LampLiftAirView): zero when unknown or off, and then every lamp counts as in view
+	constexpr float TownM = AirTownReachM;
+	// the camera's view (FX-LOOSE-20261125): zero when unknown, and then every lamp counts as in view
 	FVector ViewFwd = FVector::ZeroVector;
-	if (CvAirView.GetValueOnGameThread() != 0)
-		if (const APlayerController* Pc = World->GetFirstPlayerController(); Pc && Pc->PlayerCameraManager) ViewFwd = Pc->PlayerCameraManager->GetCameraRotation().Vector();
-	const float Cone = FMath::Clamp(CvAirViewCone.GetValueOnGameThread(), 10.f, 180.f), SizeK = FMath::Clamp(CvAirSize.GetValueOnGameThread(), .25f, 4.f);
+	if (const APlayerController* Pc = World->GetFirstPlayerController(); Pc && Pc->PlayerCameraManager) ViewFwd = Pc->PlayerCameraManager->GetCameraRotation().Vector();
+	constexpr float Cone = AirViewConeDeg, SizeK = AirSizeV;
 	const auto WantAir = [&](ULocalLightComponent* L, EKind K)
 	{
 		if (!bAir || TierNow.MaxCount <= 0 || !L->IsVisible() || L->Intensity <= 0.f) return;
 		const FVector At = L->GetComponentLocation();
 		const float D = float(FVector::Dist(EyeUE, At));
 		const float R = AirReachFor(K, L->GetName(), AirReachM, TownM) * 100.f;
-		// (a lamp that has a pocket keeps counting as in view 15 degrees further out: s47.look.LampLiftAirHold)
-		const float HoldCone = CvAirHold.GetValueOnGameThread() != 0 && HeldNow(L) ? FMath::Min(180.f, Cone + 15.f) : Cone;
+		// (a lamp that has a pocket keeps counting as in view 15 degrees further out)
+		const float HoldCone = HeldNow(L) ? FMath::Min(180.f, Cone + 15.f) : Cone;
 		if (D < R) AirWants.Add({ L, K, D, R, InView(EyeUE, ViewFwd, At, AirRadiusM(K) * SizeK * 100.f, HoldCone) });
 	};
 	for (const TWeakObjectPtr<ULocalLightComponent>& W : Known)
@@ -726,7 +634,7 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 		AirWants.RemoveAll([&bGasAir](const FAirWant& A) { if (A.Kind != EKind::Gas) return false; if (bGasAir) return true; bGasAir = true; return false; });
 		StepAir(World, EyeUE, Night, AirWants, TierNow);
 	}
-	if (Cands.Num() > FMath::Max(0, CvMax.GetValueOnGameThread())) Cands.SetNum(FMath::Max(0, CvMax.GetValueOnGameThread()));
+	if (Cands.Num() > MaxLamps) Cands.SetNum(MaxLamps);
 	TSet<ULocalLightComponent*> Want;
 	for (const FCand& C : Cands)
 	{
@@ -789,7 +697,7 @@ void S47LampLift::LogLifted(const FString& Label)
 			UE_LOG(LogS47LampLift, Display, TEXT("S47: lamp lift %s: air %d at %s, %.1f m round, extinction %.3f, fade %.2f toward %.0f, lamp %s"), *Label, I, *F->GetComponentLocation().ToCompactString(), F->GetComponentScale().X * 5.f, F->RadialFogExtinction,
 				Airs[I].K, Airs[I].Target, Airs[I].L.IsValid() ? *Airs[I].L->GetName() : TEXT("-"));
 	UE_LOG(LogS47LampLift, Display, TEXT("S47: lamp lift %s: %d lifted, %d halos drawn, %d air pockets (switch %d, gas %d; pockets at most %d, extinction at most %.3f, fog tier %d, effects %d, town reach %.0f m, view first %d)"), *Label, Lifts.Num(), HalosNow, AirsNow, On() ? 1 : 0, GasOn() ? 1 : 0,
-		TierNow.MaxCount, TierNow.MaxExt > 1e6f ? -1.f : TierNow.MaxExt, TierFog, TierEffects, CvAirTownReach.GetValueOnGameThread(), CvAirView.GetValueOnGameThread());
+		TierNow.MaxCount, TierNow.MaxExt > 1e6f ? -1.f : TierNow.MaxExt, TierFog, TierEffects, AirTownReachM, 1);
 }
 
 bool S47LampLift::SelfTest(TArray<FString>& Lines)
@@ -820,7 +728,7 @@ bool S47LampLift::SelfTest(TArray<FString>& Lines)
 	{
 		// TOMTEST-20261125: the farm's lamps known by name and lifted less; a car moving over the limit, standing again under .6 of it
 		FLift Farm; Farm.Kind = EKind::Wall; Farm.bFarm = true; FLift Wall; Wall.Kind = EKind::Wall;
-		const float Cap = FMath::Max(0.f, CvFarm.GetValueOnGameThread());
+		constexpr float Cap = FarmMax;
 		Check(IsFarmLamp(TEXT("S47FarmLightYardLight")) && IsFarmLamp(TEXT("S47FarmLightBarnLight")) && !IsFarmLamp(TEXT("S47Exterior_WestSouth"))
 			&& LiftTarget(Farm, 0.f) <= FMath::Max(Cap, 0.f) + .001f && LiftTarget(Farm, 2.f) >= 2.f && LiftTarget(Wall, 0.f) == TargetFor(EKind::Wall, 0.f, false),
 			TEXT("the farm's lamps lifted no higher than s47.look.LampLiftFarm, never lowered; a wall pack as before"));

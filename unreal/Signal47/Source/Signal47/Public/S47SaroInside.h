@@ -40,6 +40,7 @@ struct SIGNAL47_API FS47SaroInside
 	};
 	static const FTable& Table(); // (parsed again only when s47.look.SaroInside.Dev changes; the string read once a frame)
 	static bool On();
+	static void SetForTest(bool bEnabled);
 	static void Update(US47Main* M, double Dt);
 	// The tubes' owners ask these where they write a tube (no second writer): AS47Web::UpdateFixtureLighting (control room, corridor,
 	// Records), S47Office (the operations office) and S47SaroToilet (the restroom). TubeColor: the one 1986 tube colour (its own when off);

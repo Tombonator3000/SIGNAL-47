@@ -7,7 +7,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -23,16 +22,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47SlopePlants, Log, All);
 
 namespace S47SlopePlantsLocal
 {
-	TAutoConsoleVariable<int32> CvPlants(TEXT("s47.look.SlopePlants"), 1,
-		TEXT("SLOPEPLANTS-20261201: 1 junipers, creosote, mormon tea, yucca and grama on the range's hills and the mesas (Tools/slopeplants, S47SlopePlants.h); 0 bare slopes as before. At once, either way."),
-		ECVF_Default);
-	TAutoConsoleVariable<int32> CvShadow(TEXT("s47.look.SlopePlantsShadow"), 0,
-		TEXT("SLOPEPLANTS-20261201: 1 the slope junipers cast shadows (costs shadow-map time over kilometres of them); 0 (default) none of the slope plants do."),
-		ECVF_Default);
-	TAutoConsoleVariable<float> CvFarGrow(TEXT("s47.look.SlopePlantsFarGrow"), .5f,
-		TEXT("SLOPEPLANTS-20261201: how much a slope plant swells from 1.5 km to 5.5 km away (material FarGrow), so a far juniper stays a dot of a pixel or two; 0 none."),
-		ECVF_Default);
-
 	const TCHAR* const MeshDir = TEXT("/Game/FreeformTerrain/SlopePlants");
 	const TCHAR* const DataName = TEXT("slope_plants");
 	// what the plants' material shares with the range's (import_slopeplants.py), copied from the range's MID whenever it changes
@@ -59,7 +48,6 @@ namespace S47SlopePlantsLocal
 		TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Mids;
 		int32 NextKind = 0, Instances = 0, Built = 0;
 		bool bLoaded = false, bFailed = false, bShown = false;
-		int32 ShadowWas = -1;
 		double DyStepM = 0;
 		float GrowWas = -1;
 		int32 AirWas = -1;   // NAir last written on the plants' MIDs (1 the range's air, 0 none)
@@ -149,7 +137,7 @@ namespace S47SlopePlantsLocal
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetGenerateOverlapEvents(false);
 		C->SetCanEverAffectNavigation(false);
-		C->SetCastShadow(K.bJuniper && CvShadow.GetValueOnGameThread() != 0);
+		C->SetCastShadow(false);
 		C->SetVisibleInRayTracing(false);
 		C->bAffectDistanceFieldLighting = false;
 		C->bAffectDynamicIndirectLighting = false;   // (small and many: Lumen gains nothing from them)
@@ -186,7 +174,7 @@ namespace S47SlopePlantsLocal
 
 	void Tone(FState& S, UMaterialInstanceDynamic* From)
 	{
-		const float Grow = FMath::Max(0.f, CvFarGrow.GetValueOnGameThread());
+		constexpr float Grow = .5f;
 		const bool bGrow = !FMath::IsNearlyEqual(Grow, S.GrowWas);
 		S.GrowWas = Grow;
 		// NATURE-20261201 (s47.look.Nature): the range's air, its light and how much it dims, as the range takes them
@@ -233,7 +221,7 @@ namespace S47SlopePlantsLocal
 	}
 }
 
-bool S47SlopePlants::On() { return S47SlopePlantsLocal::CvPlants.GetValueOnGameThread() != 0 && !S47SlopePlantsLocal::CommandLineOff(); }
+bool S47SlopePlants::On() { return !S47SlopePlantsLocal::CommandLineOff(); }
 
 void S47SlopePlants::Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMaterialInstanceDynamic* RangeMid)
 {
@@ -269,16 +257,12 @@ void S47SlopePlants::Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMateria
 	if (bShow != S.bShown) L::Show(S, bShow);
 	if (!bShow) return;
 	// the range's frame moves with the area (S47HighwayLandscape), and its parent may be rebuilt: so do these
-	const int32 Shadow = L::CvShadow.GetValueOnGameThread() != 0 ? 1 : 0;
-	const bool bShadowChanged = Shadow != S.ShadowWas;
-	S.ShadowWas = Shadow;
 	for (L::FKind& K : S.Kinds)
 	{
 		UHierarchicalInstancedStaticMeshComponent* C = K.C.Get();
 		if (!C) continue;
 		if (C->GetAttachParent() != Range->GetAttachParent()) C->AttachToComponent(Range->GetAttachParent(), FAttachmentTransformRules::KeepRelativeTransform);
 		if (!C->GetRelativeTransform().Equals(Range->GetRelativeTransform(), .01)) C->SetRelativeTransform(Range->GetRelativeTransform());
-		if (bShadowChanged) C->SetCastShadow(K.bJuniper && Shadow != 0);
 	}
 	// NATURE-20261201: the range's mesh swapped (s47.look.Nature turned, or the nature range missing or put back): the plants onto the
 	// range now drawn, kind by kind, so one built while the other range was on is moved as well
@@ -299,6 +283,6 @@ void S47SlopePlants::Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMateria
 void S47SlopePlants::Report(const AS47Web*, TArray<FString>& Lines)
 {
 	const S47SlopePlantsLocal::FState& S = S47SlopePlantsLocal::State();
-	Lines.Add(FString::Printf(TEXT("slope plants: %s, %s (s47.look.SlopePlants %d, shadow %d, far grow %.2f)"), *S.Note, S.bShown ? TEXT("shown") : TEXT("hidden"),
-		S47SlopePlantsLocal::CvPlants.GetValueOnGameThread(), S47SlopePlantsLocal::CvShadow.GetValueOnGameThread(), S47SlopePlantsLocal::CvFarGrow.GetValueOnGameThread()));
+	Lines.Add(FString::Printf(TEXT("slope plants: %s, %s (slope plants %d, shadow 0, far grow 0.50)"), *S.Note, S.bShown ? TEXT("shown") : TEXT("hidden"),
+		On() ? 1 : 0));
 }
