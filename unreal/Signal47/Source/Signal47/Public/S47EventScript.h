@@ -153,13 +153,11 @@ namespace S47EventScript
  SIGNAL47_API TArray<FString> LintStory(const FS47EventScript& S,TArray<FString>* Warnings=nullptr);
  SIGNAL47_API bool StoryOnlyBeat(ES47Beat B);
  // G2-20261119 (from FS47StoryDirector and FS47StoryScene, removed with Story mode): "HH:MM" to the night's hour (8 to 32; before 08:00
- // counts as after midnight), a story flag's id (1 to MaxFlagIdLen of a-z, 0-9 and _), the story text's own check (empty when fine),
- // and whether a scene id is one of the EveningShift pack's.
+ // counts as after midnight), a story flag's id (1 to MaxFlagIdLen of a-z, 0-9 and _), and the story text's own check (empty when fine).
  constexpr int32 MaxStoryText=600,MaxFlagIdLen=48;
  SIGNAL47_API bool ParseNightHour(const FString& Text,double& OutHour);
  SIGNAL47_API bool ValidFlagId(const FString& Id);
  SIGNAL47_API TArray<FString> LintStoryText(const FString& Text);
- SIGNAL47_API bool SceneKnown(const FString& Id);
  SIGNAL47_API bool StoryOnlyCond(const FString& If);
  // {word} by the words; unknown ones are left as written.
  SIGNAL47_API FString Fill(const FString& Text,const TMap<FString,FString>& Words);

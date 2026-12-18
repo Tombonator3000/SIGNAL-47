@@ -95,7 +95,7 @@ public:
 	void RequestNewNight(int32 InCaseId, bool bReplace = false);
 	void RequestNewFreeform(bool bStory = false);
 	void OpenSave(const FS47SaveMeta& Meta);
-	struct FStart { int32 CaseId = 0; double Playtime = 0; S47J::FObj State; FString Jump; bool bDev = false; bool bReplaceCase = false; bool bFreeform = false; bool bLethal = false; bool bMidnight = false; bool bCountyFloor = false; };
+	struct FStart { int32 CaseId = 0; double Playtime = 0; S47J::FObj State; bool bDev = false; bool bReplaceCase = false; bool bFreeform = false; bool bLethal = false; bool bMidnight = false; bool bCountyFloor = false; };
 	void StartGame(const FStart& O);
 	void StartMidnight(bool bCountyFloor=false);
 	void StartLastBroadcast();

@@ -329,7 +329,7 @@ static TArray<FString> LintAs(const FS47EventScript& S,TArray<FString>* Warnings
    Need(!B.bForce||!B.Happening.IsEmpty(),TEXT("force is for a happening only (a script is the story's own, an event is always started for the story)")); // STORY steg 6
    break;
   case ES47Beat::Clock:Need(B.AtLeast>=8,TEXT("needs at_least, \"HH:MM\""));break;
-  case ES47Beat::Scene:Need(S47EventScript::SceneKnown(B.Name),TEXT("needs scene (retired with EveningShift pack in D2)"));break; // STORY-ON-FREEFORM-01 (step 5)
+  case ES47Beat::Scene:Need(false,TEXT("needs scene (retired with EveningShift pack in D2)"));break; // STORY-ON-FREEFORM-01 (step 5)
   case ES47Beat::Telex: // STORY steg 6 (the morning act): the limits of FS47FreeformSession::QueueTelex
   {
    const FString Paper=B.Key.Replace(TEXT("-"),TEXT("_"));
@@ -1002,9 +1002,4 @@ TArray<FString> S47EventScript::LintStoryText(const FString& Text)
  const FString Low=Text.ToLower();
  for(const TCHAR* Word:Banned)if(Low.Contains(Word)){Out.Add(FString::Printf(TEXT("names \"%s\", which the game must not use"),Word));break;}
  return Out;
-}
-
-bool S47EventScript::SceneKnown(const FString& Id)
-{
- return false;
 }

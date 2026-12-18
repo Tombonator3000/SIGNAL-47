@@ -34,7 +34,6 @@
 #include "S47Station.h"
 #include "S47SaroNoRadio.h"
 #include "Misc/CommandLine.h"
-#include "HAL/IConsoleManager.h"
 #include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Story, Log, All);
