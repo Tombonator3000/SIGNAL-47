@@ -7,7 +7,6 @@
 #include "Components/SpotLightComponent.h"
 #include "NiagaraComponent.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "CoreGlobals.h"
 #include "UObject/GarbageCollection.h"
@@ -57,16 +56,6 @@ bool S47FxLift::SkyGlowKeepsSprite() { return true; }
 bool S47FxLift::SkyGlowOn() { return true; }
 bool S47FxLift::UfoLiftOn() { return true; }
 bool S47FxLift::BigNightLiftOn() { return true; }
-
-int32 S47FxLift::Flip(const TCHAR* Cvar)
-{
-	IConsoleVariable* V = Cvar ? IConsoleManager::Get().FindConsoleVariable(Cvar) : nullptr;
-	if (!V) return -1;
-	const int32 Now = V->GetInt() != 0 ? 0 : 1;
-	V->Set(Now, ECVF_SetByConsole);
-	UE_LOG(LogS47FxLift, Display, TEXT("S47: fx lift %s %d"), Cvar, Now);
-	return Now;
-}
 
 double S47FxLift::NearK(double DistM)
 {

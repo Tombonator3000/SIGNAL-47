@@ -6,10 +6,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47PlaylogFix, Log, All);
 
 namespace
 {
- TAutoConsoleVariable<int32> CVarStopHintOnce(TEXT("s47.ui.StopHintOnce"),1,
-  TEXT("PLAYLOG-20261124: the truck's \"Stopped. E: get out. K: turn the key\" hint is said again only after the truck has moved 5 m and 30 s have passed (1), or each time its speed reads over 2 m/s for a frame (0, as before)."));
- TAutoConsoleVariable<int32> CVarStopHintClears(TEXT("s47.ui.StopHintClears"),1,
-  TEXT("CRIT-D254: the \"Stopped. E: get out\" line is taken off the screen as soon as the truck is driven on or left (it was left over the wheel until its time ran out), and the cab's key prompt is cleared when the cab frame stops setting it. 1 on, 0 as before."));
  TAutoConsoleVariable<int32> CVarSiteFenceOpen(TEXT("s47.drive.SiteFenceOpen"),0,
   TEXT("CRIT-D254: in Freeform's open land SARO's ranch fence (the south line at site z 34.5 and the east line at x 46.5) holds neither the walker nor the truck. Fences must hold, so this is off (0, as before); 1 is an experiment."));
  TAutoConsoleVariable<int32> CVarSiteFenceWalk(TEXT("s47.drive.SiteFenceWalk"),1,
@@ -32,8 +28,8 @@ namespace
  } Probe;
 }
 
-bool S47PlaylogFix::StopHintOnce(){return CVarStopHintOnce.GetValueOnGameThread()!=0;}
-bool S47PlaylogFix::StopHintClears(){return CVarStopHintClears.GetValueOnGameThread()!=0;}
+bool S47PlaylogFix::StopHintOnce(){return true;}
+bool S47PlaylogFix::StopHintClears(){return true;}
 bool S47PlaylogFix::SiteFenceWalk(){return CVarSiteFenceWalk.GetValueOnGameThread()!=0;}
 bool S47PlaylogFix::SiteFenceOpen(){return CVarSiteFenceOpen.GetValueOnGameThread()!=0;}
 bool S47PlaylogFix::IsRanchFenceBox(double MinX,double MaxX,double MinZ,double MaxZ)

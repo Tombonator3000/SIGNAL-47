@@ -2,7 +2,6 @@
 
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
-#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Rendering/SlateRenderer.h"
 #include "S47Fatigue.h"
@@ -30,9 +29,6 @@
 
 namespace
 {
-	TAutoConsoleVariable<int32> CVarNpcPanelV2(TEXT("s47.ui.NpcPanelV2"), 1,
-		TEXT("NPC talks: 1 film subtitles without a box (the name small over the line, the line large at the foot with an outline, narration muted above it fading before the line, pages, the choices on one row: left/right, A picks, B closes); 2 the lower-third band (name left, narration apart from speech, numbered choices); 0 the old centred panel. Every talk is also written into the notebook (TALKS). Read when a talk opens."));
-
 	using namespace S47Game;
 
 	// Mockup pixels (S47Game: 1600 x 900, times U in Slate units) of the band's type.
@@ -935,8 +931,8 @@ bool S47NpcPanel::Fits(const FPanel& Panel, int32 ScreenW, int32 ScreenH, FStrin
 	return true;
 }
 
-bool S47NpcPanel::On() { return CVarNpcPanelV2.GetValueOnGameThread() != 0; }
-int32 S47NpcPanel::Mode() { return FMath::Clamp(CVarNpcPanelV2.GetValueOnGameThread(), 0, 2); }
+bool S47NpcPanel::On() { return true; }
+int32 S47NpcPanel::Mode() { return 1; }
 
 FString S47NpcPanel::SpeakerOf(const FString& Title)
 {

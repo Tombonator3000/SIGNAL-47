@@ -14,7 +14,7 @@
 #include "S47LoopLedger.h"
 #include "S47Townsfolk.h"
 #include "S47RoomDecor.h"
-#include "HAL/IConsoleManager.h"
+#include "S47CasesWard.h"
 #include "HAL/PlatformTime.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/SNullWidget.h"
@@ -22,8 +22,7 @@
 // SHOP-CLEAR-20261125: see S47ShopClear.h.
 namespace S47ShopClearLocal
 {
- TAutoConsoleVariable<int32> CvShopClear(TEXT("s47.ui.ShopClear"),1,TEXT("SHOP-CLEAR-20261125 (Tom, 25 November: the shop is far too messy, and you must see how much money you have): CALICHE / SHOP COUNTER as a plain price list with CASH $N in its heading, short tags (TO POUCH, need $N more, parcel out), what you own in one line per corner, the notices said once at the top and the item's words at the foot. 1 on, 0 the old panel exactly. Read live."));
- TAutoConsoleVariable<int32> CvTabCash(TEXT("s47.ui.TabCash"),1,TEXT("SHOP-CLEAR-20261125: the notebook (its key) shows CASH $N (and OWED $N) across its top, with the week so far (what the nights paid, the upkeep the next weekly sheet asks). 1 on, 0 as before. Read live."));
+ bool bShopClear = true;
 
  // the row pressed last, and when: the list is built again after each purchase, and the keys go back to that row
  FString FocusKey;
@@ -46,8 +45,9 @@ namespace S47ShopClearLocal
  FString Upper1(const FString& S){return S.IsEmpty()?S:S.Left(1).ToUpper()+S.Mid(1);}
 }
 
-bool S47ShopClear::On(){return S47ShopClearLocal::CvShopClear.GetValueOnGameThread()!=0;}
-bool S47ShopClear::TabCash(){return S47ShopClearLocal::CvTabCash.GetValueOnGameThread()!=0;}
+bool S47ShopClear::On(){return S47ShopClearLocal::bShopClear;}
+bool S47ShopClear::TabCash(){return true;}
+void S47LoopTest::SetShopClear(bool bOn){S47ShopClearLocal::bShopClear=bOn;}
 
 FString S47ShopClear::Tag(EBlock Block,const FString& Ready,int32 Short,const FString& Waits,int32& OutTone)
 {
@@ -323,9 +323,7 @@ bool S47ShopClear::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
  const auto Check=[&](bool B,const TCHAR* Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s shop clear: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
- IConsoleVariable* Cs=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ui.ShopClear"));
- IConsoleVariable* Ct=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ui.TabCash"));
- Check(Cs&&Ct&&(Cs->GetInt()!=0)==On()&&(Ct->GetInt()!=0)==TabCash(),TEXT("s47.ui.ShopClear and s47.ui.TabCash exist and are what On() and TabCash() read"));
+ Check(On()&&TabCash(),TEXT("S47ShopClear::On() and TabCash() default to true"));
  int32 T=9;
  Check(Tag(EBlock::Short,TEXT("TO POUCH"),1,FString(),T)==TEXT("need $1 more")&&T==-1,TEXT("$3 against a $4 dry cell says \"need $1 more\", in orange"));
  Check(Tag(EBlock::None,TEXT("TO POUCH"),0,FString(),T)==TEXT("TO POUCH")&&T==1,TEXT("a row that can be bought says where it goes, in green"));

@@ -1,15 +1,8 @@
 #include "S47KnowledgePic.h"
-#include "HAL/IConsoleManager.h"
-
-namespace
-{
-	TAutoConsoleVariable<int32> CvKnowledgePic(TEXT("s47.ui.KnowledgePic"), 1,
-		TEXT("KNOWLEDGE-PIC-20261201: a Knowledge sheet shows the best photograph of its subject, else the pencil sketch of its file, else none. 0: no picture, as before."), ECVF_Default);
-}
 
 namespace S47KnowledgePic
 {
-	bool On() { return CvKnowledgePic.GetValueOnAnyThread() != 0; }
+	bool On() { return true; }
 
 	FPick Pick(const TArray<FCand>& Prints, int32 SketchShape)
 	{

@@ -12,7 +12,6 @@
 #include "S47UI.h"
 
 #include "Engine/Texture2D.h"
-#include "HAL/IConsoleManager.h"
 #include "Rendering/DrawElements.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SCanvas.h"
@@ -23,17 +22,6 @@
 
 namespace S47NbUnease { namespace Local
 {
-	TAutoConsoleVariable<int32> CVarNbDoThis(TEXT("s47.notebook.DoThis"), 1,
-		TEXT("NOTEBOOK-NOW-20261122 (Tom 22 Nov, A16): NOW's next step written large at the top of the page as a note to self in the hand, from the row's own words, underlined twice in red pencil. 0: the row as before (the red arrow)."));
-	TAutoConsoleVariable<int32> CVarNbUnease(TEXT("s47.notebook.Unease"), 1,
-		TEXT("NOTEBOOK-NOW-20261122 (Tom 22 Nov, A16): the field notebook wears with the month (coffee rings, a less steady hand, false starts struck out; from week 2) and pencils the hour of a scare in the margin. 0: the clean book."));
-	TAutoConsoleVariable<int32> CVarNbVignette(TEXT("s47.notebook.Vignette"), 1,
-		TEXT("NOTEBOOK-2-20261123 (the TODO's larger suggestions, unease): from week 3 the pages' outer edges, top and foot darken like paper kept in a drawer, more in week 4 (needs s47.notebook.Unease 1). 0: no dark edge."));
-	TAutoConsoleVariable<int32> CVarNbUneaseWeek(TEXT("s47.notebook.UneaseWeek"), 0,
-		TEXT("NOTEBOOK-NOW-20261122, for pictures: draw the book's unease as in week 1 to 4 whatever the day. 0: the game's own week."));
-	TAutoConsoleVariable<int32> CVarNbUneaseScares(TEXT("s47.notebook.UneaseScares"), -1,
-		TEXT("NOTEBOOK-NOW-20261122, for pictures: draw this many made-up scares tonight (0 to 4) in the margin instead of the night log's. -1: the night log's."));
-
 	// N-73: where a night's drops fall (page, centre, half-widths): left margin low, the left foot, the right foot; the spread of a set is within twice the widest half-width
 	struct FBleedSpot { bool bLeft; float X, Y, Wx, Wy; };
 	constexpr FBleedSpot BleedSpots[3] = { { true, 16.f, 650.f, 10.f, 46.f }, { true, 250.f, 708.f, 150.f, 8.f }, { false, 300.f, 708.f, 170.f, 8.f } };
@@ -516,8 +504,8 @@ namespace S47NbUnease
 using namespace Local;
 
 
-bool DoThisOn() { return Local::CVarNbDoThis.GetValueOnGameThread() != 0; }
-bool UneaseOn() { return Local::CVarNbUnease.GetValueOnGameThread() != 0; }
+bool DoThisOn() { return true; }
+bool UneaseOn() { return true; }
 
 FString DoThisLine(const FS47NbNowLine& N)
 {
@@ -629,18 +617,9 @@ FLook Make(const FS47NbExtras& X)
 FLook MakeWorn(const FS47NbExtras& X)
 {
 	if (!X.bFreeform || !UneaseOn()) return FLook();
-	int32 Day = X.UneaseDay;
+	const int32 Day = X.UneaseDay;
 	const int32 Night = X.UneaseNight > 0 ? X.UneaseNight : FMath::Max(1, X.UneaseDay);
-	const int32 Week = CVarNbUneaseWeek.GetValueOnGameThread();
-	if (Week >= 1) Day = (FMath::Min(Week, 4) - 1) * 7 + 1;
-	const int32 Fake = CVarNbUneaseScares.GetValueOnGameThread();
-	if (Fake < 0) return Make(Day, Night, X.UneaseSeed, X.Scares, X.BleedNights);
-	// made-up scares for pictures: tonight at 02:14, 23:48, 03:31 and 01:05 (the shift's clock: 26.23 is 02:14 after midnight)
-	static const TCHAR* const Kinds[] = { TEXT("figure"), TEXT("lights"), TEXT("sounds"), TEXT("time") };
-	static const double Hours[] = { 26. + 14. / 60., 23. + 48. / 60., 27. + 31. / 60., 25. + 5. / 60. };
-	TArray<FS47NbScare> Made;
-	for (int32 I = 0; I < FMath::Min(Fake, 4); ++I) { FS47NbScare S; S.Night = Night; S.Clock = (Night - 1) * 86400. + Hours[I] * 3600.; S.Kind = Kinds[I]; Made.Add(S); }
-	return Make(Day, Night, X.UneaseSeed, Made, X.BleedNights);
+	return Make(Day, Night, X.UneaseSeed, X.Scares, X.BleedNights);
 }
 
 // HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 F): the book carries the Hive's mark by the week, never explained:
@@ -675,7 +654,7 @@ FLook Make(int32 ShiftDay, int32 NightNow, uint32 Seed, const TArray<FS47NbScare
 	L.Shake = Shakes[L.Stage];
 	L.Struck = L.Stage;
 	// NOTEBOOK-2-20261123: the dark edge from week 3 (stage 2), half then full
-	L.Vignette = (CVarNbVignette.GetValueOnGameThread() != 0 && L.Stage >= 2) ? (L.Stage >= 3 ? 1.f : .5f) : 0.f;
+	L.Vignette = (L.Stage >= 2) ? (L.Stage >= 3 ? 1.f : .5f) : 0.f;
 	// a ring a week from week 2, each where it fell: ring I is chosen from the seed and I alone, so last week's stays put. The spots lie
 	// towards the pages' edges and corners, the rings running off them, under the words.
 	static const FRing Spots[6] = {
@@ -867,8 +846,8 @@ bool SelfTest(TArray<FString>& Lines)
 		Check(TEXT("unease: week 1 clean, then one stage a week, three at most"), StageOf(0) == 0 && StageOf(1) == 0 && StageOf(7) == 0 && StageOf(8) == 1 && StageOf(14) == 1 && StageOf(15) == 2
 			&& StageOf(22) == 3 && StageOf(60) == 3);
 		const FLook W1 = Make(5, 5, 7u, {}), W2 = Make(9, 9, 7u, {}), W3 = Make(16, 16, 7u, {}), W4 = Make(26, 26, 7u, {});
-		Check(TEXT("unease: the dark edge comes in week 3 (s47.notebook.Vignette), darker in week 4, never before"), W1.Vignette == 0.f && W2.Vignette == 0.f
-			&& (CVarNbVignette.GetValueOnGameThread() == 0 || (W3.Vignette > 0.f && W4.Vignette > W3.Vignette && W4.Vignette <= 1.f)));
+		Check(TEXT("unease: the dark edge comes in week 3, darker in week 4, never before"), W1.Vignette == 0.f && W2.Vignette == 0.f
+			&& (W3.Vignette > 0.f && W4.Vignette > W3.Vignette && W4.Vignette <= 1.f));
 		Check(TEXT("unease: week 1 is the clean book"), W1.IsClean() && W1.Stage == 0, FString::FromInt(W1.Rings.Num()));
 		Check(TEXT("unease: a ring and a false start a week, the hand less steady each week"), W2.Rings.Num() == 1 && W3.Rings.Num() == 2 && W4.Rings.Num() == 3 && W2.Struck == 1 && W4.Struck == 3
 			&& W2.Shake > 0.f && W3.Shake > W2.Shake && W4.Shake > W3.Shake && W4.Shake <= 1.f);

@@ -1,5 +1,4 @@
 #include "S47Saves.h"
-#include "HAL/IConsoleManager.h"
 
 #include "Engine/TextureRenderTarget2D.h"
 #include "HAL/FileManager.h"
@@ -56,12 +55,6 @@ namespace
 		close(Fd);
 #endif
 	}
-	// PLAYLOG-FIX-20261125 (Tom's play of 0.9.198: a 176-264 ms hitch at each autosave; the picture's readback is off the frame since
-	// SAVE-THUMB-20261125, the write is still in it). The .bak of a save was made by reading the old file whole, parsing it to see that it
-	// is good, and writing its bytes again with an fsync. A file this store wrote itself, its bytes still those it wrote, is known
-	// good: its .bak is a clone of it (CloneFile: a reflink on Btrfs, no bytes copied). 0: read, check and copy every time, as before.
-	TAutoConsoleVariable<int32> CVarBakTrust(TEXT("s47.save.BakTrust"), 1,
-		TEXT("PLAYLOG-FIX-20261125: 1: a save file this store wrote itself, its bytes unchanged since (size and CRC), becomes the .bak as a clone without being parsed and checked again; 0: every .bak read, parsed, checked and copied byte for byte, as before."));
 	struct FWritten { int64 Size = -1; uint32 Crc = 0; };
 	TMap<FString, FWritten>& Written() { static TMap<FString, FWritten> W; return W; }
 	// D203-20261126: a background save (s47.save.AsyncWrite) writes while the game thread may write seen.json or a print
@@ -86,7 +79,7 @@ namespace
 			TOptional<FWritten> Was;
 			{ FScopeLock L(&WrittenLock()); if (const FWritten* W = Written().Find(Path)) Was = *W; }
 			bool bKnown = false;
-			if (Was && CVarBakTrust.GetValueOnAnyThread() != 0)
+			if (Was)
 			{
 				// (reading the bytes back is cheap, the parse is not: the CRC says they are the ones written)
 				TArray<uint8> Bytes;
@@ -837,14 +830,7 @@ TOptional<FS47SaveMeta> FS47SaveStore::ContinueSave() const
 	return M ? M : Latest();
 }
 
-// STORY-OUT-20261123: a NEW STORY night (a Freeform session with a storyDirector) has opened as plain Freeform since G2-20261119 (the
-// director's field is read as nothing; -S47SaveCompatTest proves it), so with 1 it is offered as the Freeform save it is.
-// TOM-ANSWERS-20261123 (Tom 23 Nov, question 1: «ja»): default 1. Such a save is listed in Continue, LOAD CASE and the pause menu's
-// load, opens as Freeform, and its case is no longer taken for a new Freeform game as a Story-only case (FreeFreeformCase). A legacy
-// chapter save (sessionMode not "freeform") stays hidden either way. 0: hidden with the Story saves, as before.
-static TAutoConsoleVariable<int32> CVarNewStoryAsFreeform(TEXT("s47.save.NewStoryAsFreeform"), 1,
-	TEXT("Saves: 1 (default, Tom 23 Nov) a NEW STORY night's save (Freeform with a storyDirector) is listed and continued as the Freeform save it opens as; 0 it is hidden with the Story saves, as before."), ECVF_Default);
-
+// STORY-OUT-20261123 (burned in): a NEW STORY night (a Freeform session with a storyDirector) is listed as Freeform
 bool FS47SaveStore::IsStorySave(const FString& Id) const
 {
 	FString Text;
@@ -852,7 +838,7 @@ bool FS47SaveStore::IsStorySave(const FString& Id) const
 	const S47J::FObj State = S47J::Obj(S47J::Read(Text), TEXT("state"));
 	if (!State.IsValid()) return false;
 	if (S47J::Str(State, TEXT("sessionMode"), TEXT("story")) != TEXT("freeform")) return true;
-	return CVarNewStoryAsFreeform.GetValueOnAnyThread() == 0 && S47J::Obj(State, TEXT("storyDirector")).IsValid();
+	return false;
 }
 
 TOptional<FString> FS47SaveStore::ReadPhoto(const FString& Key)
@@ -1716,15 +1702,12 @@ bool S47Saves::SelfTest(TArray<FString>& Out)
 		Again->RemoveCase(3, Gone);
 		Again->Save(3, TEXT("manual"), 0, Freeform(ORIGINAL), Card, Err);
 		Check(TEXT("new game: a case of only Story saves is free for Freeform"), Again->FreeCase() == 0 && Again->FreeFreeformCase() == 2);
-		// TOM-ANSWERS-20261123 (s47.save.NewStoryAsFreeform, default 1 since Tom's «ja»): a NEW STORY night's save (Freeform with a
-		// storyDirector) is the Freeform save it opens as, listed, unless the switch is 0; a legacy chapter save is a Story save either way
+		// TOM-ANSWERS-20261123 (burned in): a NEW STORY night's save (Freeform with a storyDirector) is the Freeform save it opens as
 		const S47J::FObj Night = Freeform(SECOND);
 		S47J::Set(Night, TEXT("storyDirector"), S47J::New());
 		Again->Save(3, TEXT("manual"), 1, Night, Card, Err);
-		const int32 Switch = CVarNewStoryAsFreeform.GetValueOnAnyThread();
-		Check(TEXT("a NEW STORY night's save is listed as Freeform with s47.save.NewStoryAsFreeform 1 (hidden with 0); a chapter save stays a Story save"),
-			Again->IsStorySave(TEXT("3:manual:1")) == (Switch == 0) && Again->IsStorySave(TEXT("2:manual:0")) && !Again->IsStorySave(TEXT("3:manual:0")),
-			FString::Printf(TEXT("(the switch is %d)"), Switch));
+		Check(TEXT("a NEW STORY night's save is listed as Freeform; a chapter save stays a Story save"),
+			!Again->IsStorySave(TEXT("3:manual:1")) && Again->IsStorySave(TEXT("2:manual:0")) && !Again->IsStorySave(TEXT("3:manual:0")));
 	}
 	{
 		// SAVE-SAFETY-20261117: a stop between putting the old case away and the new save's rename

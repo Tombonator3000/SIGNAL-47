@@ -30,8 +30,6 @@ namespace S47RumbleLocal
 		TEXT("FELT-0212 (Tom 2 Dec): 1 the pad rumbles where danger is felt (a hunt beginning, being found, something near the hidden player's heartbeat, a CROSSTALK circle reached, a bearing circle entered, attention earned on site). Nothing without a pad. 0: no rumble anywhere, as before."));
 	TAutoConsoleVariable<float> CvScale(TEXT("s47.input.RumbleScale"), 1.f,
 		TEXT("FELT-0212: the rumble's strength, times this (0 to 2). 1: as designed."));
-	TAutoConsoleVariable<int32> CvDanger(TEXT("s47.ui.DangerPriority"), 1,
-		TEXT("FELT-0212 (Tom 2 Dec): 1 a danger cue (a hunt beginning, being found, something withdrawing, the hidden player's near miss) is the player's thought sent first: shown at once before any line waiting, never let go for its age, never held by the pacing (FS47MessageQueue::EPri::Cue). 0: a plain thought, waiting its turn, as before."));
 	int32 PulseCount = 0;
 	TAutoConsoleVariable<int32> CvFeltTiers(TEXT("s47.attention.FeltTiers"), 1,
 		TEXT("HORROR-LADDER-20261202 (horror critique 3; Tom 17 Nov: near contact rare before 22:00 and before night 5): 1 the place's attention ladder stops at step 2 with no alien sound before 22:00 or before night 5. 0: all three steps any time, as before."));
@@ -105,7 +103,7 @@ void S47Rumble::Pulse(const UObject* WorldContext, float Strength01, float Secon
 
 // ---------------------------------------------------------------- the shared felt cues
 
-bool S47Felt::DangerPriorityOn() { return S47RumbleLocal::CvDanger.GetValueOnGameThread() != 0; }
+bool S47Felt::DangerPriorityOn() { return true; }
 
 void S47Felt::DangerThought(US47Main* M, const FString& Text, float Secs)
 {

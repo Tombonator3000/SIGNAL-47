@@ -1406,11 +1406,10 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
   if(M&&M->FieldRadio)M->FieldRadio->TestOwn();
   Tell(true,TEXT("You have the field radio. It breaks up when something comes near."));
  });
- // N-61: before and after on the running tape
- E.AddFreeform(G,TEXT("Tape: save while running on / off (s47.save.TapeLive)"),TEXT("1 a recording running at the save comes back as a tape as long as it was, 0 it is lost as before; start recording, leave the building, Continue"),[this]
+ // N-61: the running tape is burned in (always kept)
+ E.AddFreeform(G,TEXT("Tape: save while running (s47.save.TapeLive)"),TEXT("1 (burned in): a recording running at the save comes back as a tape as long as it was; start recording, leave the building, Continue"),[this]
  {
-  const int32 Now=S47FxLift::Flip(TEXT("s47.save.TapeLive"));
-  Tell(Now>=0,Now>0?FString(TEXT("Tape save ON: a recording running at the save is kept as a tape.")):FString(TEXT("Tape save OFF: only finished tapes are saved.")));
+  Tell(true,FString(TEXT("Tape save ON (permanent): a recording running at the save is kept as a tape.")));
  });
  // N-71: before and after on the gear the nights after a taking (permanently enabled)
  E.AddFreeform(G,TEXT("Body: the gear reads the player (s47.body.SelfSource)"),TEXT("1 (burned in): the two nights after a taking the lamp blinks on a sharp turn, the walkie hisses as it is raised, the AM set crackles on getting in, the watch hops, the control-room monitors roll within 2 m, the first tape has the player on it. Use Taken: waking in town, rest to the next evening"),[this]

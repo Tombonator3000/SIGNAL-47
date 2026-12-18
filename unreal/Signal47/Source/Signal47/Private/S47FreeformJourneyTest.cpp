@@ -76,7 +76,7 @@ void FS47FreeformJourneyTest::Step(double Dt)
   S47LoopTest::SetQuickRepair(false); // QUICK-REPAIR-20261124: this walks the stepwise cabinet (E opens, E fits, E tests); the one-go repair is tested in S47ServiceArrayTest and the array wear journey
   FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
   S47LoopTest::SetPartsAtHand(false); // PARTS-AT-HAND-20261124: this and its parcel checks walk the old supply steps (the parcel collected, carried, loaded, unpacked at GARAGE RECEIVING; parts from the pouch only); the new rule is in FS47FreeformWorld::PartsSelfTest
-  if(IConsoleVariable* Sc=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ui.ShopClear")))Sc->Set(0,ECVF_SetByCode); // SHOP-CLEAR-20261125: these journeys press the old counter's keys by their labels ("drive relay / $25"); the plain list is checked by S47ShopClear::SelfTest
+  S47LoopTest::SetShopClear(false); // SHOP-CLEAR-20261125: these journeys press the old counter's keys by their labels ("drive relay / $25"); the plain list is checked by S47ShopClear::SelfTest
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   if(!User.StartsWith(TEXT("/tmp/"))){Finish(false,TEXT("explicit temporary profile required"));return;}
   Root=FPaths::ProjectSavedDir()/TEXT("FreeformJourneyTest");IFileManager::Get().MakeDirectory(*Root,true);

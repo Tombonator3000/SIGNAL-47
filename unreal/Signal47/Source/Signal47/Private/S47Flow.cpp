@@ -187,49 +187,8 @@
 #include "S47NotebookUnease.h"
 #include "SS47SaveMenu.h"
 
-// SAVE-VHS2-20261122: s47.ui.TitleTape: the tape line under Continue on the title (1, default) or none (0)
-// MENU-V2-20261127 (Tom 27 Nov: «Gjør SARO til motivet»): the title camera's own grade, only while it is the view (main menu): the deep
-// blue of the night sky behind the dishes lifted (a gain on the shadows, so the black silhouettes stay black and read against it), the
-// lamps a little warmer, and the stars a touch dimmer (FS47Sky::MenuStarDim). Off with s47.ui.MenuV2 0; play never sees any of it.
-static TAutoConsoleVariable<float> CVarMenuSkyLift(TEXT("s47.ui.MenuSkyLift"), 1.f, TEXT("Main menu (s47.ui.MenuV2 1) only: how much the title camera lifts the blue night sky behind the dishes and warms the lamps, 0..2 (1 as made, 0 none)."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMenuStarDim(TEXT("s47.ui.MenuStarDim"), .25f, TEXT("Main menu (s47.ui.MenuV2 1) only: how much dimmer the stars are behind the title, 0..0.6 (the faint ones go first; 0 as in play)."), ECVF_Default);
-// MENU-SHOTS-20261202 (Tom 2 Dec: «start menyen alternerer mellom SARO Interior se ut mot array og mer nærbilde av arrays»): the title
-// camera cycles through held shots (inside the control room out of the window at the dishes, low on the road up at the array, one dish
-// close, the old wide view), each held ~14 s with a slow drift and a short fade between. 0: the single drifting camera, as before.
-static TAutoConsoleVariable<int32> CVarMenuShots(TEXT("s47.ui.MenuShots"), 1, TEXT("Title: 1 the camera cycles through SARO shots (window, road, dish, wide), 0 the single drifting camera as before."), ECVF_Default);
-static TAutoConsoleVariable<FString> CVarMenuShotsCams(TEXT("s47.ui.MenuShotsCams"), TEXT(""), TEXT("Title (s47.ui.MenuShots 1), for tuning: 'fx fy fz lx ly lz fov inside;...' replaces the built-in shots (three.js metres); empty: built in."), ECVF_Default);
-// MENU-SHOTS2-20261202 (Tom 2 Dec: «som konsept bildene viser»): menu-only light for the shots, all of it gone with s47.ui.MenuShots 0 and
-// before play: a warm desk lamp in the window shot, slow red lamps on the dishes' feeds, a cool fill from the side on the outdoor shots
-// MENU-SHOTS3-20261202: the window shot's lamp is the real banker's lamp (PI_DeskLamp, as in Dale's office and the records room) set on
-// the desk under the window, its warm light inside the shade; a cup and a file with a pen beside it. Only on the title, only in that shot.
-// MENU-SHOTS5-20261202: the lamp, cup and file stood 0.85-1.2 m from the eye, under the frame's bottom edge (the capture log's screen
-// positions: below the picture), so the lamp never showed and its light only lit the white computer behind the frame's edge; now they
-// stand further out on the desk, in the frame, and the shot turns left so the computer stays under the menu
-static TAutoConsoleVariable<FString> CVarMenuShotsDesk(TEXT("s47.ui.MenuShotsDesk"), TEXT("1.75 0.5 0.2 200"), TEXT("Title (s47.ui.MenuShots 1), the window shot: the desk lamp 'forward right bulb lumens' (metres from the eye along the floor; the bulb's height over the lamp's foot; lumens 0: no lamp, no props)."), ECVF_Default);
-static TAutoConsoleVariable<FString> CVarMenuShotsProps(TEXT("s47.ui.MenuShotsProps"), TEXT("1.3 -0.3 1.4 0.0 0.84"), TEXT("Title (s47.ui.MenuShots 1), the window shot: 'cupForward cupRight fileForward fileRight deskY' (metres from the eye; deskY the top used where no desk is found under them)."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMenuShotsFillRoad(TEXT("s47.ui.MenuShotsFillRoad"), .65f, TEXT("Title (s47.ui.MenuShots 1), the road shot and the wide shot: the cool fill from the camera's side, lux (0: the side fill from the west)."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMenuShotsInsideCool(TEXT("s47.ui.MenuShotsInsideCool"), 1.f, TEXT("Title (s47.ui.MenuShots 1), the window shot: how much cooler the dark outside reads while the lamp stays warm, 0..2 (0 none)."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMenuShotsRim(TEXT("s47.ui.MenuShotsRim"), .8f, TEXT("Title (s47.ui.MenuShots 1), outdoor shots: the cool fill from the side on the dishes, lux (0: none)."), ECVF_Default);
-// MENU-SHOTS3-20261202: the close dish shot (the third) has its cool fill from the camera's side, stronger, so the dish parts from the sky
-static TAutoConsoleVariable<float> CVarMenuShotsFillClose(TEXT("s47.ui.MenuShotsFillClose"), 1.2f, TEXT("Title (s47.ui.MenuShots 1), the close dish shot: the cool fill from the camera's side, lux (0: the side fill as the other shots)."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMenuShotsBeaconSize(TEXT("s47.ui.MenuShotsBeaconSize"), 1.5f, TEXT("Title (s47.ui.MenuShots 1): the red lamps' size, metres per dish scale."), ECVF_Default);
-static TAutoConsoleVariable<int32> CVarMenuShotsBeaconAt(TEXT("s47.ui.MenuShotsBeaconAt"), 1, TEXT("Title (s47.ui.MenuShots 1): where the red lamps sit, 1 on the top of the dish's rim (seen from behind too), 0 over the feed."), ECVF_Default);
-// (round 2 had them off: placed over the feed, in front of the bowl, and every shot sees the dishes from behind; MENU-SHOTS3 sets them on the rim)
-static TAutoConsoleVariable<float> CVarMenuShotsBeacons(TEXT("s47.ui.MenuShotsBeacons"), 1.f, TEXT("Title (s47.ui.MenuShots 1): the dishes' slow red lamps on their rims, brightness 0..3 (0: none)."), ECVF_Default);
-// MENU-TALL-20261203 (Tom 2 Dec, 23:40: «Legg til en tall one står der så man bare ser vagt omrisset og det hvite i øynene dens»)
-static TAutoConsoleVariable<int32> CVarMenuTallWatch(TEXT("s47.menu.TallWatch"), 1, TEXT("Title (s47.ui.MenuShots 1), the window shot: the Tall One stands out at the array's fence, only a vague outline and its eyes' glint. 1 lit by the sky alone (almost black), 2 lit by the yard's lights as in play, 0 none: the menu exactly as before."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMenuTallWatchGlint(TEXT("s47.menu.TallWatchGlint"), 3.f, TEXT("Title (s47.menu.TallWatch): the menu Tall One's eye glints, strength against the game's own (1), a cold white (MENU-TALL2: 3, was 1.2: lost in the window's haze)."), ECVF_Default);
-// MENU-TALL2-20261203 (capture of 0.9.238: black on black before the dark dish base, one eye): it stands in front of the fence before the lit
-// tower base, a faint cold light from behind on it alone, its eyes a fixed few pixels across
-static TAutoConsoleVariable<FString> CVarMenuTallWatchAt(TEXT("s47.menu.TallWatchAt"), TEXT("0.69 -0.06 0.55"), TEXT("Title (s47.menu.TallWatch): where it stands, 'chestX faceY front': its chest's and face's place on the picture (normalised device, -1..1, y up) and how many metres in front of the array's fence (the building's side) its feet are. Read when the title starts."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMenuTallWatchRim(TEXT("s47.menu.TallWatchRim"), 60.f, TEXT("Title (s47.menu.TallWatch 1): the faint cold light from behind and above it, on it alone (lumens, 0: none), so its head and shoulders' edge read barely; never its front."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMenuTallWatchEyePx(TEXT("s47.menu.TallWatchEyePx"), 3.5f, TEXT("Title (s47.menu.TallWatch): each eye glint's size on the picture, pixels at 1440 lines (scaled with the window's height; 0: the game's own size by distance)."), ECVF_Default);
-// MENU-TALL-SAVE-20261203 (horror critique 3, change 7: «Menyens høye leser lagringen»): the title's Tall One reads the newest save's header
-// (its card: the night, DAY n, and the night of a taking; never the world): none before the first save; then out beyond the array's fence,
-// one fence post (2.5 m, S47ArrayFence) nearer each week of the save's night (three posts out in week 1, one in week 3); from night 22
-// inside the fence where s47.menu.TallWatchAt puts it; gone after a taking in that save, until a new game's save. A -S47MenuShotsCapture
-// run shows it whatever the save says (week 1 without one). 0: as before (always at the fence, s47.menu.TallWatch alone).
-static TAutoConsoleVariable<int32> CVarMenuTallWatchSave(TEXT("s47.menu.TallWatchSave"), 1, TEXT("Title (s47.menu.TallWatch): 1 the Tall One reads the newest save's card: none before the first save, then one fence post nearer each week of its night (out beyond the fence in week 1, near it by week 3), inside the fence from night 22, gone after a taking in that save until a new game. 0: as before."), ECVF_Default);
+// MENU-SHOTS-20261202 (C6c UI/menu switches burned in; CVarMenuShotsCams kept for tuning)
+static TAutoConsoleVariable<FString> CVarMenuShotsCams(TEXT("s47.ui.MenuShotsCams"), TEXT(""), TEXT("Title, for tuning: 'fx fy fz lx ly lz fov inside;...' replaces the built-in shots (three.js metres); empty: built in."), ECVF_Default);
 namespace S47MenuTallSaveLocal
 {
 	constexpr double MtsPostM = 2.5; // a post every 2.5 m along the array's fence (S47ArrayFence)
@@ -241,7 +200,7 @@ namespace S47MenuTallSaveLocal
 		if (!bCapture && (!bSave || bTaken)) return W;
 		W.bShow = true;
 		const int32 N = FMath::Max(1, Night);
-		if (N >= 22) { W.bOwnFront = true; return W; } // inside the fence (s47.menu.TallWatchAt's front)
+		if (N >= 22) { W.bOwnFront = true; return W; } // inside the fence (MenuTallWatchAt front)
 		const int32 Week = FMath::Clamp((N - 1) / 7 + 1, 1, 3);
 		W.FrontM = -MtsPostM * double(4 - Week); // beyond the fence: -7.5 m, -5 m, -2.5 m
 		return W;
@@ -251,17 +210,13 @@ namespace S47MenuTallSaveLocal
 		const int32 At = Chapter.Find(TEXT("DAY "), ESearchCase::CaseSensitive);
 		return At == INDEX_NONE ? 0 : FMath::Max(0, FCString::Atoi(*Chapter.Mid(At + 4)));
 	}
-	// the place's depth the save wants (Max: the cvar's own front) and the one used (a post nearer when nowhere to stand)
+	// the place's depth the save wants (Max: the default front) and the one used (a post nearer when nowhere to stand)
 	double GMtsWant = TNumericLimits<double>::Max(), GMtsFront = TNumericLimits<double>::Max();
 	bool GMtsShow = true;
 	double GMtsReadAt = -1.;
 }
 static bool GMenuShotInside = false;
 bool S47MenuShots::Inside() { return GMenuShotInside; }
-static TAutoConsoleVariable<int32> CVarTitleTape(TEXT("s47.ui.TitleTape"), 1, TEXT("Title: 1 a small line under Continue with the newest save's tape label and synopsis, 0 as before."), ECVF_Default);
-// STORY-OUT-20261123: the pause menu's LOAD listed every save, so an old Story save (hidden on the title since 16 Nov) could still be opened
-// there into the old Story night at 23:41. Now it lists what the title's LOAD CASE lists; 1 lists every save again, as before.
-static TAutoConsoleVariable<int32> CVarPauseListsStory(TEXT("s47.save.PauseListsStory"), 0, TEXT("Pause menu LOAD: 0 lists the saves the title's LOAD CASE lists (no old Story saves), 1 every save, as before."), ECVF_Default);
 #include "SS47Screens.h"
 #include "SS47Settings.h"
 #include "SS47Widgets.h"
@@ -315,28 +270,9 @@ static bool RecoverMesaDoorway(AS47Web* Web, AS47Walker* Player, FVector& P)
 
 
 // LAG-AUTOSAVE-20261123 (Tom 23 Nov, 0.9.185: "a lot of lag"): 70 autosaves in 11 minutes of SARO, six of them in 1.4 s at the receiver,
-// each 26 ms (median) to 228 ms in the frame (fsync, the .bak, the folder). A routine autosave (a door, a drawer, a light) now waits, still
-// asked for, until s47.save.AutosaveSpacing seconds after the last save written; milestones, leaving the building, losing the focus,
-// quitting and a manual save are written at once as before. 0: every request at once (0.9.185). Automated runs keep 0 unless it is set
-// on their command line or console.
-static TAutoConsoleVariable<float> CVarAutosaveSpacing(TEXT("s47.save.AutosaveSpacing"), 10.f, TEXT("Routine autosaves: at most one every this many seconds after the last save written (the request waits, nothing is lost); milestones, departures, focus loss and quitting at once. 0: every request at once, as 0.9.185."), ECVF_Default);
-// AUTOSAVE-GAP-20261124 (Tom's play of 24 Nov: 0.9.203 autosaved every 10 real seconds at the receiver, each save a 70-290 ms hitch):
-// see AutosaveDue. 0: the old rule (s47.save.AutosaveSpacing alone). Automated runs keep 0 unless it is set on their command line.
-static TAutoConsoleVariable<float> CVarAutosaveMinGap(TEXT("s47.save.MinGap"), 45.f, TEXT("Routine autosaves: at most one every this many real seconds after the last save written (the request waits, nothing is lost); a milestone (checkpoint, pay or purchase, card registered, repair begun or done, a finding or case piece, a photo developed, a wall pin up or down, a telex torn off, new day or rest, back into SARO) is written about 4 s after it (one save for several), at least 15 s after the last; leaving SARO, focus loss, quitting, closing the window and the pause at once. 0: the old rule (s47.save.AutosaveSpacing). (REVIEW2-20261124: 45, was 90)"), ECVF_Default);
-static TAutoConsoleVariable<int32> CVarSaveThumbAsync(TEXT("s47.save.ThumbAsync"), 1, TEXT("1: an autosave never holds the frame for a new save picture while the player plays: it reuses the last one (the stored one for the first save after a load), and takes a new one at most every 5 minutes, only when nothing was touched for 2 s; a manual save takes a new one. 0: as 0.9.203 (a new picture for milestones and every save but a routine autosave within 120 s)."), ECVF_Default);
-// LAG-SAVETHUMB-20261123: the save on leaving the building took a new picture each time (a scene capture and a GPU readback: 109-529 ms
-// in the frame at the door). It now shares a picture taken in the last s47.save.DepartureThumbAge seconds (at most 120, as the routine
-// autosaves do); 0: a new picture every time, as 0.9.185.
-// SAVE-THUMB-20261125: the save picture's GPU readback (176-288 ms in the save's frame) no longer holds the frame for an autosave
-// D203-20261126 (Tom's play of 0.9.198: 106-191 ms at each autosave, "store 79 ms" of it the record's text, the .bak and the fsyncs):
-// a routine autosave's record is built in the frame as before, its JSON text and disk write done by a worker (FS47SaveStore::bAsyncNext)
+// SAVE-THUMB-20261125 / AUTOSAVE-GAP-20261124 (historical switches burned in; AsyncWrite and TimeLog kept)
 static TAutoConsoleVariable<int32> CVarSaveAsyncWrite(TEXT("s47.save.AsyncWrite"), 0, TEXT("D203: 1: a routine autosave's JSON text and disk write (the .bak, fsyncs, rename; the timed copy too) are done on a worker; the file written is the same; every other save, a load, a delete and quitting wait for it first. Manual saves, saves on the way out and NEW GAME's first save are written in the frame. 0: every save written in the frame, as before."), ECVF_Default);
-static TAutoConsoleVariable<int32> CVarSaveAsyncThumb(TEXT("s47.save.AsyncThumb"), 1, TEXT("1: an autosave that wants a new save picture keeps the last one and has a new one read back from the GPU over the next frames, without waiting (the picture for the saves after it; also when the last one is a minute old); a manual save, the first picture of a case and a save under a menu still capture in the frame. 0: as before (every new picture read back in the save's frame)."), ECVF_Default);
-static TAutoConsoleVariable<int32> CVarSaveThumbGuard(TEXT("s47.save.ThumbGuard"), 1, TEXT("REVIEW4-20261125: 1: a save picture read back late is dropped when a newer one was taken in the frame since it began, and a readback still on its way is let go on the render thread at the engine's exit (never freed after the RHI is down). 0: as before."), ECVF_Default);
-// PLAYLOG-FIX-20261125 (Tom's play of 0.9.198: a 176-264 ms hitch at each autosave): a save that holds the frame this long or more says
-// where its time went (the game state, the sleeve, the picture, the store's JSON, disk and sweep), so the next play log shows what is left
 static TAutoConsoleVariable<float> CVarSaveTimeLog(TEXT("s47.save.TimeLog"), 50.f, TEXT("PLAYLOG-FIX-20261125: a save that takes this many ms or more in its frame logs its parts (state, sleeve, picture, the store's JSON, disk and sweep). 0: no such line, as before. Logging only."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarDepartureThumbAge(TEXT("s47.save.DepartureThumbAge"), 120.f, TEXT("The save on leaving SARO reuses a save picture taken within this many seconds (at most 120) instead of capturing a new one in that frame. 0: always a new picture, as 0.9.185."), ECVF_Default);
 
 // UI-TV-20261115 (game-ui-ux): the text size and the HUD's screen edge from the store, into S47Style (every font, the HUD).
 // A store from before the text size reads Large text as 150 %.
@@ -465,8 +401,7 @@ namespace
 	}
 	double AutosaveSpacing()
 	{
-		const bool bSetForRun = (CVarAutosaveSpacing->GetFlags() & ECVF_SetByMask) >= ECVF_SetByCommandline;
-		return AutomatedRun() && !bSetForRun ? 0. : FMath::Max(0., double(CVarAutosaveSpacing.GetValueOnGameThread()));
+		return AutomatedRun() ? 0. : 10.;
 	}
 
 	// AUTOSAVE-GAP-20261124 (Tom's play of 24 Nov: an autosave every 10 real seconds at the receiver, each a hitch): routine requests come
@@ -489,9 +424,7 @@ namespace
 	}
 	double AutosaveMinGap()
 	{
-		// as AutosaveSpacing: an automated run keeps the old rule unless the gap is set on its command line or console
-		const bool bSetForRun = (CVarAutosaveMinGap->GetFlags() & ECVF_SetByMask) >= ECVF_SetByCommandline;
-		return AutomatedRun() && !bSetForRun ? 0. : FMath::Max(0., double(CVarAutosaveMinGap.GetValueOnGameThread()));
+		return AutomatedRun() ? 0. : 45.;
 	}
 	// AUTOSAVE-GAP-20261124 (s47.save.ThumbAsync): whether a save takes a new picture (CaptureThumb: a scene capture and a GPU readback that
 	// holds the frame, 176-288 ms) or uses the last one. Off: as before (a routine autosave reuses one under 120 s old, everything else
@@ -1212,17 +1145,17 @@ void US47Flow::TitleCam(double T)
 	FVector2D Size(16, 9);
 	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
 	TitleCamera->GetCameraComponent()->SetFieldOfView(S47Three::HorizontalFov(ShotFov, float(Size.X / FMath::Max(1.0, Size.Y))));
-	// MENU-V2-20261127: the menu's own grade on its own camera (see CVarMenuSkyLift), and its stars a touch dimmer
+	// MENU-V2-20261127: the menu's own grade on its own camera, and its stars a touch dimmer
 	const bool bV2 = SS47Title::V2();
-	const float Lift = bV2 ? FMath::Clamp(CVarMenuSkyLift.GetValueOnGameThread(), 0.f, 2.f) : 0.f;
+	const float Lift = bV2 ? 1.f : 0.f;
 	UCameraComponent* Cam = TitleCamera->GetCameraComponent();
 	FPostProcessSettings& PP = Cam->PostProcessSettings;
 	PP.bOverride_ColorGainShadows = Lift > 0.f;
 	PP.ColorGainShadows = FVector4(1.0 + .10 * Lift, 1.0 + .22 * Lift, 1.0 + .62 * Lift, 1.0 + .32 * Lift);
 	PP.bOverride_ColorGainHighlights = Lift > 0.f;
 	PP.ColorGainHighlights = FVector4(1.0 + .06 * Lift, 1.0 + .01 * Lift, 1.0 - .08 * Lift, 1.0);
-	// MENU-SHOTS3-20261202: the window shot (s47.ui.MenuShots) only: the dark outside through the glass reads cool blue, the lamp stays warm
-	const float Cool = GMenuShotInside ? FMath::Clamp(CVarMenuShotsInsideCool.GetValueOnGameThread(), 0.f, 2.f) : 0.f;
+	// MENU-SHOTS3-20261202: the window shot only: the dark outside through the glass reads cool blue, the lamp stays warm
+	const float Cool = GMenuShotInside ? 1.f : 0.f;
 	if (Cool > 0.f)
 	{
 		PP.bOverride_ColorGainShadows = true;
@@ -1237,21 +1170,16 @@ void US47Flow::TitleCam(double T)
 	}
 	else PP.bOverride_ColorSaturationShadows = PP.bOverride_ColorGainMidtones = false;
 	Cam->PostProcessBlendWeight = Lift > 0.f || Cool > 0.f ? 1.f : 0.f;
-	if (M && M->Life && M->Life->Sky.IsValid()) M->Life->Sky->MenuStarDim = bV2 ? FMath::Clamp(double(CVarMenuStarDim.GetValueOnGameThread()), 0.0, 0.6) : 0.0;
+	if (M && M->Life && M->Life->Sky.IsValid()) M->Life->Sky->MenuStarDim = bV2 ? 0.25 : 0.0;
 }
 
-// MENU-SHOTS-20261202: the shot for time T (false: s47.ui.MenuShots 0, the caller keeps the single drifting camera). Each shot drifts
+// MENU-SHOTS-20261202: the shot for time T. Each shot drifts
 // slowly from its first eye/aim to its second over the hold; the last .7 s fades to black and the next shot fades in from it.
 bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 {
 	struct FShot { FVector F0, F1, L0, L1; float ShotFov; bool bInside; };
 	APlayerController* PC = M && M->Hud ? M->Hud->GetOwningPlayerController() : nullptr;
 	APlayerCameraManager* PCM = PC ? PC->PlayerCameraManager.Get() : nullptr;
-	if (CVarMenuShots.GetValueOnGameThread() == 0)
-	{
-		MenuShotClear();
-		return false;
-	}
 	// MENU-SHOTS2-20261202 (review): the shots keep their own clock, held while the opening card or any panel is over the title, so
 	// no fade or cut runs behind the opening choice or the settings; the shot holds still and clear until they are gone
 	const bool bHeld = (Opening && Opening->Active()) || (M && M->UI && M->UI->Modal());
@@ -1357,18 +1285,14 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 	// the desk lamp (MENU-SHOTS3-20261202: the real banker's lamp on the desk under the window, the warm light inside its shade, a cup and
 	// a file with a pen beside it; placed once where the window shot first stands, seated on what is found under them)
 	{
-		TArray<FString> N; CVarMenuShotsDesk.GetValueOnGameThread().ParseIntoArrayWS(N);
-		const auto Num = [&N](int32 I, double Or) { return N.IsValidIndex(I) ? FCString::Atod(*N[I]) : Or; };
-		TArray<FString> P; CVarMenuShotsProps.GetValueOnGameThread().ParseIntoArrayWS(P);
-		const auto PNum = [&P](int32 I, double Or) { return P.IsValidIndex(I) ? FCString::Atod(*P[I]) : Or; };
-		const float Lumens = float(FMath::Max(0.0, Num(3, 90)));
-		const bool bDesk = bInside && Lumens > 0;
+		constexpr float Lumens = 200.f;
+		const bool bDesk = bInside;
 		UPointLightComponent* L = MenuDeskLight.Get();
 		if (bDesk && !L)
 		{
 			FVector Fwd = Aim - Eye; Fwd.Y = 0; Fwd = Fwd.GetSafeNormal();
 			const FVector Right = FVector::CrossProduct(Fwd, FVector(0, 1, 0)).GetSafeNormal();
-			const double DeskY = PNum(4, .8);
+			const double DeskY = .84;
 			// the desk's top under a point (three metres), or DeskY where nothing is found: the highest top of a piece of furniture (under
 			// 4 m across) whose bounds stand over the point, under the eye (the room's parts have no collision on the title, so no trace)
 			TInlineComponentArray<UStaticMeshComponent*> Parts(W);
@@ -1428,7 +1352,7 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 				return C;
 			};
 			FString What;
-			FVector LampAt = Eye + Fwd * Num(0, .95) + Right * Num(1, .42);
+			FVector LampAt = Eye + Fwd * 1.75 + Right * .5;
 			LampAt.Y = TopAt(LampAt, What);
 			// the shade turned to the eye: at yaw 0 the lamp's shade stands 11 cm towards -z of its foot (S47Office's OperationsDeskLight)
 			FVector ToEye = Eye - LampAt; ToEye.Y = 0; ToEye = ToEye.GetSafeNormal();
@@ -1438,8 +1362,8 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 			const bool bLamp = LampProp != nullptr;
 			if (LampProp) UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: the lamp's bounds %s .. %s (three)"), *S47Three::ToThree(LampProp->Bounds.GetBox().Min).ToString(), *S47Three::ToThree(LampProp->Bounds.GetBox().Max).ToString());
 			FString CupWhat, FileWhat;
-			FVector CupAt = Eye + Fwd * PNum(0, .9) + Right * PNum(1, -.32); CupAt.Y = TopAt(CupAt, CupWhat);
-			FVector FileAt = Eye + Fwd * PNum(2, .82) + Right * PNum(3, .02); FileAt.Y = TopAt(FileAt, FileWhat);
+			FVector CupAt = Eye + Fwd * 1.3 + Right * -.3; CupAt.Y = TopAt(CupAt, CupWhat);
+			FVector FileAt = Eye + Fwd * 1.4 + Right * 0.0; FileAt.Y = TopAt(FileAt, FileWhat);
 			Prop(TEXT("S47MenuDeskCup"), CupMesh, CupAt, LampYaw + 2.1, .12);
 			if (UStaticMeshComponent* File = Prop(TEXT("S47MenuDeskFile"), FileMesh, FileAt, LampYaw + .18, .34))
 				Prop(TEXT("S47MenuDeskPen"), PenMesh, FVector(FileAt.X, S47Three::ToThree(File->Bounds.GetBox().Max).Y, FileAt.Z) + Right * .05, LampYaw + 1.2, .15);
@@ -1450,7 +1374,7 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 			L->SetCastShadows(true); L->SetVolumetricScatteringIntensity(0); L->SetSpecularScale(.2f); // (MENU-SHOTS5: .2, was .6: its bright dot in the glass; reach 1.6 m, was 3.2: the pool on the desk, not the computer)
 			L->RegisterComponent();
 			// inside the shade, under its top: the shade's own shadow keeps the light on the desk, off the glass and the ceiling
-			const FVector Bulb = LampAt + FVector(-.11 * FMath::Sin(LampYaw), Num(2, .2), -.11 * FMath::Cos(LampYaw));
+			const FVector Bulb = LampAt + FVector(-.11 * FMath::Sin(LampYaw), .2, -.11 * FMath::Cos(LampYaw));
 			L->SetWorldLocation(S47Three::ToUE(bLamp ? Bulb : LampAt + FVector(0, .3, 0)));
 			MenuDeskLight = L;
 			UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: the desk lamp %s at %s on %s, the cup at %s on %s, the file at %s on %s (eye %s), %d props"),
@@ -1467,8 +1391,8 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 	// the dishes' red lamps
 	{
 		FS47DishArray* D = M->SaroNight && M->SaroNight->Dishes.IsValid() ? M->SaroNight->Dishes.Get() : nullptr;
-		const float Level = FMath::Clamp(CVarMenuShotsBeacons.GetValueOnGameThread(), 0.f, 3.f);
-		const int32 Count = D && Level > 0 ? D->Dishes.Num() : 0;
+		constexpr float Level = 1.f;
+		const int32 Count = D ? D->Dishes.Num() : 0;
 		if (Count > 0 && MenuBeaconBalls.Num() == 0)
 		{
 			UStaticMesh* Ball = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
@@ -1511,7 +1435,7 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 			C->SetWorldLocationAndRotation(S47Three::ToUE(At), FQuat::Identity);
 			// (MENU-SHOTS5-20261202: never wider than about .7 degrees from the eye, so the near dish in the window shot keeps a small lamp)
 			const double Far = FVector::Dist(At, Eye) * .012;
-			C->SetWorldScale3D(FVector(FMath::Min(double(FMath::Clamp(CVarMenuShotsBeaconSize.GetValueOnGameThread(), .05f, 8.f) * Sc), Far)));
+			C->SetWorldScale3D(FVector(FMath::Min(1.5 * Sc, Far)));
 			// a slow beacon: a soft rise and fall about every five seconds, dark for part of it
 			const double S = FMath::Max(0.0, FMath::Sin(T * 1.25 + D->Dishes[I].Phase));
 			const double B = .08 + .92 * S * S;
@@ -1546,8 +1470,8 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 	}
 	// the cool fill on the outdoor shots
 	{
-		const float Lux = FMath::Max(0.f, CVarMenuShotsRim.GetValueOnGameThread());
-		const bool bRim = !bInside && Lux > 0;
+		constexpr float Lux = .8f;
+		const bool bRim = !bInside;
 		UDirectionalLightComponent* R = MenuRimLight.Get();
 		if (bRim && !R)
 		{
@@ -1562,8 +1486,8 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 		if (R)
 		{
 			if (R->IsVisible() != bRim) R->SetVisibility(bRim);
-			const float Close = FMath::Max(0.f, CVarMenuShotsFillClose.GetValueOnGameThread());
-			const float Road = FMath::Max(0.f, CVarMenuShotsFillRoad.GetValueOnGameThread());
+			constexpr float Close = 1.2f;
+			constexpr float Road = .65f;
 			// MENU-SHOTS5-20261202: the road and the wide shot get the same fill from the camera's side, so the dishes are no black shapes
 			const float Side = Shot == 2 ? Close : (Shot == 1 || Shot == 3) ? Road : 0.f;
 			if (bRim && Side > 0)
@@ -1584,11 +1508,11 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 	}
 }
 
-// MENU-SHOTS3-20261202: where a dish's red lamp sits on the title: on the top of its rim (s47.ui.MenuShotsBeaconAt 1), else over the feed
+// MENU-SHOTS3-20261202: where a dish's red lamp sits on the title: on the top of its rim
 FVector US47Flow::MenuBeaconAt(const FS47DishArray& D, int32 I)
 {
 	const double Sc = D.Dishes.IsValidIndex(I) ? D.Dishes[I].Scale : 1.0;
-	return CVarMenuShotsBeaconAt.GetValueOnGameThread() != 0 ? D.RimTopAt(I) + FVector(0, .25 * Sc, 0) : D.BeaconAt(I) + FVector(0, 1.4 * Sc, 0);
+	return D.RimTopAt(I) + FVector(0, .25 * Sc, 0);
 }
 
 // MENU-TALL-20261203: where the Tall One stands in the window shot, from the shot's own view (EyeMid, AimMid: the middle of its drift; FovV
@@ -1603,11 +1527,9 @@ bool US47Flow::MenuTallPlace(const FVector& EyeMid, const FVector& AimMid, float
 	// MENU-TALL2-20261203: on the picture, its chest over the lit tower base right of the near tower (0.9.238's capture: about .845 of the
 	// width, .50 to .57 of the height down), its face a little under the horizon, its feet just in front of the fence so the lit chain-link
 	// and base stand behind its head and torso
-	TArray<FString> AtNums; CVarMenuTallWatchAt.GetValueOnGameThread().ParseIntoArrayWS(AtNums);
-	const auto AtNum = [&AtNums](int32 Ix, double Or) { return AtNums.IsValidIndex(Ix) ? FCString::Atod(*AtNums[Ix]) : Or; };
-	const double WantX = FMath::Clamp(AtNum(0, .69), -.95, .95), WantFaceY = FMath::Clamp(AtNum(1, -.06), -.95, .95);
-	// MENU-TALL-SAVE-20261203: beyond the fence by the newest save's week (s47.menu.TallWatchSave), else the cvar's own front
-	const double FrontM = S47MenuTallSaveLocal::GMtsFront < 1e6 ? S47MenuTallSaveLocal::GMtsFront : FMath::Clamp(AtNum(2, .55), -4.0, 6.0);
+	constexpr double WantX = .69, WantFaceY = -.06;
+	// MENU-TALL-SAVE-20261203: beyond the fence by the newest save's week, else default front .55
+	const double FrontM = S47MenuTallSaveLocal::GMtsFront < 1e6 ? S47MenuTallSaveLocal::GMtsFront : .55;
 	const FVector ViewFwd = (AimMid - EyeMid).GetSafeNormal();
 	const FVector ViewRight = FVector::CrossProduct(ViewFwd, FVector(0, 1, 0)).GetSafeNormal();
 	const FVector ViewUp = FVector::CrossProduct(ViewRight, ViewFwd).GetSafeNormal();
@@ -1670,8 +1592,7 @@ bool US47Flow::MenuTallPlace(const FVector& EyeMid, const FVector& AimMid, float
 void US47Flow::MenuTallWatch(bool bShot, const FVector& EyeMid, const FVector& AimMid, float FovV, const FVector& EyeNow, double T, int32 Cycle)
 {
 	AS47Web* W = M ? M->Web.Get() : nullptr;
-	const int32 Mode = CVarMenuTallWatch.GetValueOnGameThread();
-	if (Mode <= 0 || !W)
+	if (!W)
 	{
 		if (MenuTall || bMenuTallPlaced) MenuTallClear();
 		return;
@@ -1681,7 +1602,7 @@ void US47Flow::MenuTallWatch(bool bShot, const FVector& EyeMid, const FVector& A
 	static bool bCapRead = false, bCapture = false;
 	if (!bCapRead) { bCapRead = true; FString Dir; bCapture = FParse::Value(FCommandLine::Get(), TEXT("S47MenuShotsCapture="), Dir) && !Dir.IsEmpty(); }
 	const bool bThisCycle = bCapture || Cycle <= 0 || HashCombineFast(MenuTallSeed, uint32(Cycle)) % 3u != 0u;
-	// MENU-TALL-SAVE-20261203 (s47.menu.TallWatchSave): the newest save's card, read again every few seconds of the title (only its header)
+	// MENU-TALL-SAVE-20261203: the newest save's card, read again every few seconds of the title (only its header)
 	bool bFrontMoved = false;
 	{
 		using namespace S47MenuTallSaveLocal;
@@ -1690,7 +1611,6 @@ void US47Flow::MenuTallWatch(bool bShot, const FVector& EyeMid, const FVector& A
 			GMtsReadAt = FMath::Max(0.0, T);
 			double Front = TNumericLimits<double>::Max();
 			bool bShow = true;
-			if (CVarMenuTallWatchSave.GetValueOnGameThread() != 0)
 			{
 				const TOptional<FS47SaveMeta> Newest = Saves.ContinueSave();
 				const int32 SaveNight = Newest ? MtsNightOf(Newest->Chapter) : 0;
@@ -1750,17 +1670,16 @@ void US47Flow::MenuTallWatch(bool bShot, const FVector& EyeMid, const FVector& A
 			MenuTallScene = W; MenuTallEyeKey = EyeMid; MenuTallAimKey = AimMid; bMenuTallFailed = true;
 			return;
 		}
-		// almost black: outside the yard's lights (their channel 0) unless s47.menu.TallWatch 2, the sky's light only; no shadow to give it away
+		// almost black: outside the yard's lights (their channel 0), the sky's light only; no shadow to give it away
 		Skin->SetCastShadow(false);
-		if (Mode == 1) Skin->SetLightingChannels(false, true, false);
+		Skin->SetLightingChannels(false, true, false);
 		MenuTallSince = T;
-		UE_LOG(LogS47Flow, Display, TEXT("S47: menu tall: built (%s), %d eye glints"), Mode == 1 ? TEXT("the sky's light only") : TEXT("in the yard's lights"), MenuTall->Creature.Glints.Num());
+		UE_LOG(LogS47Flow, Display, TEXT("S47: menu tall: built (the sky's light only), %d eye glints"), MenuTall->Creature.Glints.Num());
 	}
 	if (!MenuTall || !MenuTall->bBuilt) return;
 	if (UPoseableMeshComponent* Skin = MenuTall->Creature.Mesh.Get())
 	{
-		const bool bSkyOnly = Mode == 1;
-		if (Skin->LightingChannels.bChannel0 == bSkyOnly) Skin->SetLightingChannels(!bSkyOnly, bSkyOnly, false);
+		if (Skin->LightingChannels.bChannel0) Skin->SetLightingChannels(false, true, false);
 	}
 	if (bWant)
 	{
@@ -1772,20 +1691,20 @@ void US47Flow::MenuTallWatch(bool bShot, const FVector& EyeMid, const FVector& A
 		if (!bMenuTallShown) { bMenuTallShown = true; UE_LOG(LogS47Flow, Display, TEXT("S47: menu tall: stands (cycle %d)"), Cycle); }
 		// its eyes measured from the title's camera, a slightly cold white
 		S47EyeGlint::SetViewer(S47Three::ToUE(EyeNow));
-		const float Gain = FMath::Clamp(CVarMenuTallWatchGlint.GetValueOnGameThread(), 0.f, 8.f);
+		constexpr float Gain = 3.f;
 		S47EyeGlint::SetTint(MenuTall->Creature.Glints, FLinearColor(.82f, .92f, 1.f) * Gain);
 		// MENU-TALL2-20261203: each glint a fixed few pixels across (both whole, set out of the head), from the title camera's own view
 		{
 			FVector2D EyeView(2560, 1440);
 			if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(EyeView);
-			const double EyePx = FMath::Clamp(double(CVarMenuTallWatchEyePx.GetValueOnGameThread()), 0.0, 20.0) * FMath::Max(1.0, EyeView.Y) / 1440.0;
+			const double EyePx = 3.5 * FMath::Max(1.0, EyeView.Y) / 1440.0;
 			const double EyeDist = FVector::Dist(EyeNow, MenuTallFeet + FVector(0, 2.15, 0));
 			const double PerPx = 2.0 * FMath::Tan(FMath::DegreesToRadians(double(FMath::Clamp(FovV, 5.f, 120.f))) * .5) / FMath::Max(1.0, EyeView.Y);
 			S47EyeGlint::SetSize(MenuTall->Creature.Glints, EyePx * PerPx * EyeDist);
 		}
-		// MENU-TALL2-20261203: a faint cold light from behind and above, on its own lighting channel (the body alone in s47.menu.TallWatch 1):
+		// MENU-TALL2-20261203: a faint cold light from behind and above, on its own lighting channel:
 		// it touches only what faces away from the window, so the head's and shoulders' edge read barely and its front stays dark
-		const float RimLm = Mode == 1 ? FMath::Max(0.f, CVarMenuTallWatchRim.GetValueOnGameThread()) : 0.f;
+		constexpr float RimLm = 60.f;
 		UPointLightComponent* Rim = MenuTallRim.Get();
 		if (RimLm > 0 && !Rim)
 		{
@@ -2904,8 +2823,8 @@ void US47Flow::ShowTitle()
  };
 	// Continue uses the story name, including legacy numbered save metadata.
 	O.Cont = Cont ? FString::Printf(TEXT("CASE %d \u00B7 %s \u00B7 %s \u00B7 %s"), Cont->CaseId, *(Cont->Chapter.StartsWith(TEXT("FREEFORM")) ? Cont->Chapter : S47Theme::ChapterLine(Cont->Chapter).Key), *Cont->Clock, *Cont->Place.ToUpper()) : FString();
-	// SAVE-VHS2-20261122: a tiny line under Continue: the tape's label and the first sentence of its synopsis (s47.ui.TitleTape 0: none)
-	if (Cont && CVarTitleTape.GetValueOnGameThread() != 0 && S47SaveMenu::Vhs() && !S47SaveMenu::Chewed(*Cont))
+	// SAVE-VHS2-20261122: a tiny line under Continue: the tape's label and the first sentence of its synopsis
+	if (Cont && S47SaveMenu::Vhs() && !S47SaveMenu::Chewed(*Cont))
 	{
 		FString Syn = S47SaveMenu::SynopsisOf(*Cont);
 		int32 End = INDEX_NONE;
@@ -3807,9 +3726,9 @@ void US47Flow::OpenPause()
 	O.OnLoad = [this, Resume]
 	{
 		FS47SaveMenuOpts S;
-		const bool bHideStory = CVarPauseListsStory.GetValueOnGameThread() == 0;
+		const bool bHideStory = true;
 		S.Mode = TEXT("load"); S.Metas = Saves.List(); S.ActiveCase = CaseId; S.bFallback = Saves.bFallback;
-		if (bHideStory) S.Metas.RemoveAll([this](const FS47SaveMeta& Mt) { return Saves.IsStorySave(Mt.Id); });
+		S.Metas.RemoveAll([this](const FS47SaveMeta& Mt) { return Saves.IsStorySave(Mt.Id); });
 		S.bConfirmLoad = true; // PT159-INPUT-20261121: a night is being played; the load asks first
 		AddArchive(S, bHideStory);
 		S.OnLoad = [this, Resume](const FS47SaveMeta& Mt) { Resume(); OpenSave(Mt); };
@@ -4404,8 +4323,8 @@ bool US47Flow::FileDeparture(bool bLastChance)
 	Saves.NewGeneration(CaseId);
 	ClearPendingAutosave(); // AUTOSAVE-GAP-20261124: it stands in for what waited
 	FString Err;
-	// LAG-SAVETHUMB-20261123: a save picture taken in the last s47.save.DepartureThumbAge seconds serves, not a new capture at the door
-	const float ThumbAge = FMath::Min(CVarDepartureThumbAge.GetValueOnGameThread(), 120.f);
+	// LAG-SAVETHUMB-20261123: a save picture taken in the last 120 seconds serves, not a new capture at the door
+	constexpr float ThumbAge = 120.f;
 	bReuseThumb = ThumbAge > 0.f && !LastThumb.IsEmpty() && LastThumbCase == CaseId && FPlatformTime::Seconds() - LastThumbAt < ThumbAge;
 	bThumbFlush = true; // REVIEW2-20261124 (ThumbCaptureNow: the place left, whatever the input)
 	const TOptional<FS47SaveMeta> Meta = WriteSave(TEXT("auto"), -1, Err);
@@ -4581,9 +4500,8 @@ void US47Flow::OnEnginePreExit()
 {
 	// REVIEW2-20261124: any other way out that still runs the engine's exit (a quit request, a signal), before modules shut down
 	ExitSave(TEXT("exit"));
-	// REVIEW4-20261125 (s47.save.ThumbGuard): a readback still on its way is let go now, on the render thread while it lives (later the
-	// last reference could be dropped on the game thread after the RHI is shut down), and no new one begins
-	if (CVarSaveThumbGuard.GetValueOnGameThread() != 0) { bThumbsClosed = true; DropThumbReadback(); }
+	// REVIEW4-20261125: a readback still on its way is let go now, on the render thread while it lives, and no new one begins
+	{ bThumbsClosed = true; DropThumbReadback(); }
 }
 
 void US47Flow::ExitSave(const TCHAR* Why)
@@ -4776,19 +4694,20 @@ TOptional<FS47SaveMeta> US47Flow::WriteSave(const FString& Kind, int32 Slot, FSt
 	// the picture without what stands over you on waking (story/abduction.ts)
 	const bool bOver = M->Away && M->Away->HideOver(true);
 	const double ThumbNow = FPlatformTime::Seconds();
-	// AUTOSAVE-GAP-20261124 (s47.save.ThumbAsync, ThumbCaptureNow): the first save after a load may use the picture stored with the last save
-	const bool bThumbAsync = CVarSaveThumbAsync.GetValueOnGameThread() != 0, bManualSave = Kind == TEXT("manual");
+	// AUTOSAVE-GAP-20261124: the first save after a load may use the picture stored with the last save
+	constexpr bool bThumbAsync = true;
+	const bool bManualSave = Kind == TEXT("manual");
 	bool bStored = false;
-	if ((bThumbAsync || bNoThumbCapture) && !bManualSave && (LastThumb.IsEmpty() || LastThumbCase != CaseId))
+	if (!bManualSave && (LastThumb.IsEmpty() || LastThumbCase != CaseId))
 		if (const TOptional<FS47SaveMeta> Had = Saves.Latest(CaseId); Had && !Had->Thumb.IsEmpty()) { LastThumb = Had->Thumb; LastThumbCase = CaseId; LastThumbAt = ThumbNow; bStored = true; }
 	const bool bHaveThumb = !LastThumb.IsEmpty() && LastThumbCase == CaseId;
 	const double SinceInput = FSlateApplication::IsInitialized() ? ThumbNow - FSlateApplication::Get().GetLastUserInteractionTime() : 1e9;
 	const bool bCovered = M->Hud && M->Hud->HasModal(); // REVIEW2-20261124
 	// REVIEW2-20261124: on the way out (ExitSave) never a capture: the last picture, or none
 	const bool bCaptureWanted = !bNoThumbCapture && ThumbCaptureNow(bThumbAsync, bManualSave, bReuseThumb, bHaveThumb, ThumbNow - LastThumbAt, SinceInput, bStored, bThumbFlush, bCovered);
-	// SAVE-THUMB-20261125 (s47.save.AsyncThumb, ThumbWay): a new picture for an autosave in play is read back over the next frames; 0: as before
+	// SAVE-THUMB-20261125: a new picture for an autosave in play is read back over the next frames
 	const EThumbWay Way = bNoThumbCapture ? EThumbWay::Reuse
-		: ThumbWay(CVarSaveAsyncThumb.GetValueOnGameThread() != 0, bCaptureWanted, bManualSave, bHaveThumb, bCovered, ThumbReadback.IsValid(), ThumbNow - LastThumbAt);
+		: ThumbWay(true, bCaptureWanted, bManualSave, bHaveThumb, bCovered, ThumbReadback.IsValid(), ThumbNow - LastThumbAt);
 	if (Way != EThumbWay::Now)
 	{
 		Card.Thumb = LastThumb; LastThumbHow = bStored ? TEXT("stored") : FString::Printf(TEXT("reused, %.0f s old"), ThumbNow - LastThumbAt);
@@ -4879,7 +4798,7 @@ struct US47Flow::FThumbReadback
 bool US47Flow::BeginThumbCapture()
 {
 	if (ThumbReadback.IsValid() || !FApp::CanEverRender()) return false;
-	if (bThumbsClosed && CVarSaveThumbGuard.GetValueOnGameThread() != 0) return false; // REVIEW4-20261125: the engine is going down
+	if (bThumbsClosed) return false; // REVIEW4-20261125: the engine is going down
 	if (!AimThumbCapture() || !ThumbTarget) return false;
 	FTextureRenderTargetResource* Res = ThumbTarget->GameThread_GetRenderTargetResource();
 	if (!Res) return false;
@@ -4913,8 +4832,8 @@ void US47Flow::StepThumbReadback()
 			return;
 		}
 		if (Rb->CaseId != CaseId || CaseId == 0) return; // another game by now: not its picture
-		// REVIEW4-20261125 (s47.save.ThumbGuard): a picture taken in the frame since this one began is newer: it stays
-		if (CVarSaveThumbGuard.GetValueOnGameThread() != 0 && LastThumbCase == Rb->CaseId && !LastThumb.IsEmpty() && Rb->StartedAt < LastThumbAt)
+		// REVIEW4-20261125: a picture taken in the frame since this one began is newer: it stays
+		if (LastThumbCase == Rb->CaseId && !LastThumb.IsEmpty() && Rb->StartedAt < LastThumbAt)
 		{
 			UE_LOG(LogS47Flow, Display, TEXT("S47: save picture: the readback (%.0f ms) is older than the picture taken since; dropped"), Took * 1000.);
 			return;
@@ -4962,8 +4881,8 @@ void US47Flow::DropThumbReadback()
 	ThumbReadback.Reset();
 	if (!GIsRHIInitialized)
 	{
-		// REVIEW4-20261125 (s47.save.ThumbGuard): the RHI is down: never free the GPU readback now (left to the process's end)
-		if (CVarSaveThumbGuard.GetValueOnGameThread() != 0) (void)Rb->Readback.Release();
+		// REVIEW4-20261125: the RHI is down: never free the GPU readback now (left to the process's end)
+		(void)Rb->Readback.Release();
 		return;
 	}
 	ENQUEUE_RENDER_COMMAND(S47ThumbReadbackDrop)([Rb](FRHICommandListImmediate&) { Rb->Readback.Reset(); Rb->bDone.store(true); });
@@ -6163,7 +6082,7 @@ bool US47Flow::SelfTest(TArray<FString>& Out)
 			!ThumbCaptureNow(true, false, false, true, 60., 10.) && !ThumbCaptureNow(true, false, true, true, 400., .5) && ThumbCaptureNow(true, false, true, true, 400., 3.)
 			&& ThumbCaptureNow(true, true, false, true, 1., 0.) && ThumbCaptureNow(true, false, true, false, 0., 0.));
 		// REVIEW2-20261124: the default gap, the first save after a load, a flush, a menu over the screen, the routine milestones
-		Check(TEXT("s47.save.MinGap defaults to 45 s"), FMath::IsNearlyEqual(CVarAutosaveMinGap->GetFloat(), 45.f) || (CVarAutosaveMinGap->GetFlags() & ECVF_SetByMask) > ECVF_SetByConstructor);
+		Check(TEXT("AutosaveMinGap defaults to 45 s"), FMath::IsNearlyEqual(AutosaveMinGap(), 45.) || AutomatedRun());
 		const TArray<double> R45 = Sim(45., 10., 300., {}, -1., 300.);
 		bool b45 = R45.Num() >= 6;
 		for (int32 I = 1; I < R45.Num(); ++I) b45 &= FMath::IsNearlyEqual(R45[I] - R45[I - 1], 50., .15) || FMath::IsNearlyEqual(R45[I] - R45[I - 1], 45., .15);

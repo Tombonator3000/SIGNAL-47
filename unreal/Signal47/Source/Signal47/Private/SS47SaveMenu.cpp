@@ -15,7 +15,6 @@
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/SlateRenderer.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Rendering/DrawElements.h"
@@ -45,15 +44,9 @@ FString S47SaveMenu::KindName(const FS47SaveMeta& M)
 	return M.Kind == TEXT("auto") ? FString::Printf(TEXT("AUTOSAVE %d"), M.Slot + 1) : FString::Printf(TEXT("SAVE %d"), M.Slot + 1);
 }
 
-// SAVE-VHS-20261122: s47.ui.SaveVhs: the tape rack (1, default) or the old three cards exactly (0)
-static TAutoConsoleVariable<int32> CVarSaveVhs(TEXT("s47.ui.SaveVhs"), 1, TEXT("Save and load menus: 1 the tape rack with a CRT preview and a synopsis on the sleeve, 0 the old case cards exactly."), ECVF_Default);
-
-bool S47SaveMenu::Vhs() { return CVarSaveVhs.GetValueOnGameThread() != 0; }
-
-// SAVE-VHS-POLISH-20261123 (Tom's pictures of d174: the spine labels hard to read and the cassettes weak at 1080p)
-static TAutoConsoleVariable<int32> CVarSaveVhsPolish(TEXT("s47.ui.SaveVhsPolish"), 1, TEXT("Tape rack look (with s47.ui.SaveVhs 1): 1 white spine labels in black marker, the chosen tape pulled out with a shadow, green VCR OSD and scan lines on the CRT, the synopsis in the notebook's pen, a red AUTO sticker and a chewed tape that spills its tape; 0 the rack exactly as in d174. Read when the menu is drawn."), ECVF_Default);
-
-bool S47SaveMenu::VhsPolish() { return CVarSaveVhsPolish.GetValueOnGameThread() != 0; }
+// SAVE-VHS-20261122 & SAVE-VHS-POLISH-20261123 (burned in)
+bool S47SaveMenu::Vhs() { return true; }
+bool S47SaveMenu::VhsPolish() { return true; }
 
 namespace S47SaveMenuLocal
 {

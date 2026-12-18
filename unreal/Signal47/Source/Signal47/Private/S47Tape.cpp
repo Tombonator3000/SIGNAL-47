@@ -31,7 +31,6 @@
 #include "SS47FieldMap.h"
 #include "SS47FieldInstruments.h"
 #include "Components/StaticMeshComponent.h"
-#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Tape, Log, All);
 
@@ -198,18 +197,16 @@ void FS47Tape::Stop()
 
 namespace S47TapeLocal
 {
-	TAutoConsoleVariable<int32> CvTapeLive(TEXT("s47.save.TapeLive"), 1, TEXT("N-61: a recording that is running when the game is saved (leaving a building, the autosave) is kept in the save as a finished take as long as it was; Continue finds it among the tapes. 0 = as before: only finished tapes are saved, the running one is lost."), ECVF_Default);
+	bool bForceTapeTake = true;
 }
-bool FS47Tape::LiveOn() { return S47TapeLocal::CvTapeLive.GetValueOnAnyThread() != 0; }
+bool FS47Tape::LiveOn() { return true; }
 
-static TAutoConsoleVariable<int32> CVarSaveTapeTake(TEXT("s47.save.TapeTake"), 1, TEXT("N-31: 1 a take still running when the game saves (autosave, leaving SARO) is written as a finished take of what is on the tape so far (same pay and evidence as any take, never more; the recorder keeps running); 0 only finished takes are saved, as before. Read at save."));
-
-// N-31 (s47.save.TapeTake) and N-61 (s47.save.TapeLive), one path: the running take is saved only with both on; either at 0 is as before
+// N-31 (TapeTake) and N-61 (TapeLive) burned in: the running take is saved (with test hold)
 TArray<FS47Tape::FTake> FS47Tape::TakesToSave(int32& NextOut) const
 {
 	TArray<FTake> Out = Kept;
 	NextOut = Next;
-	if (bRec && CVarSaveTapeTake.GetValueOnGameThread() != 0 && LiveOn())
+	if (bRec && S47TapeLocal::bForceTapeTake && LiveOn())
 	{
 		FTake Part = Rec;
 		Part.Seconds = float(FMath::Min(FMath::Max(RecT, double(HoleEnd)), double(SideSeconds)));
@@ -918,12 +915,11 @@ bool FS47Tape::SelfTest(TArray<FString>& Lines)
 			FS47Tape Short(nullptr); Short.Begin(nullptr); Short.bRec = true; Short.RecT = 1; Short.Rec.N = 3; Short.Next = 3;
 			FS47Tape Back2(nullptr); Back2.Begin(Run.Save());
 			const bool bKeep = Back2.Kept.Num() == 1 && Back2.Kept[0].N == 3 && FMath::IsNearlyEqual(Back2.Kept[0].Seconds, 40.f) && Back2.Next == 4 && Run.bRec && Run.Kept.IsEmpty() && Short.Save()->Values.Num() == 0;
-			IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.save.TapeTake"));
-			const int32 Was = Cv ? Cv->GetInt() : 1;
-			if (Cv) Cv->Set(0, ECVF_SetByCode);
+			const bool Was = S47TapeLocal::bForceTapeTake;
+			S47TapeLocal::bForceTapeTake = false;
 			const bool bOff = Run.Save()->Values.Num() == 0;
-			if (Cv) Cv->Set(Was, ECVF_SetByCode);
-			Check(bKeep && bOff, TEXT("N-31: a recording running at the save is kept as a take of what it holds (40 s, numbered, Next after it); under 2 s nothing; cvar 0 as before"));
+			S47TapeLocal::bForceTapeTake = Was;
+			Check(bKeep && bOff, TEXT("N-31: a recording running at the save is kept as a take of what it holds (40 s, numbered, Next after it); under 2 s nothing; internal hold off as before"));
 		}
 		FTake Old; Check(!Old.InBlank(0) && !Old.InBlank(50), TEXT("DREAD-HOLE: an older take has no blank span"));
 	}

@@ -798,7 +798,7 @@ void S47NormalJourney::Start(US47Main* M)
  if(!FParse::Param(FCommandLine::Get(),TEXT("S47NormalJourney")))return;static bool Started=false;if(Started)return;Started=true;
  FS47FreeformSession::JourneyLadder(); // LOOP-SIMPLE-20261124
  S47LoopTest::SetPartsAtHand(false); // PARTS-AT-HAND-20261124: the paid basket of fuses and a relay and its delivery walk the old supply steps (the parcel collected, carried, loaded, unpacked at GARAGE RECEIVING; parts from the pouch only); the new rule is in FS47FreeformWorld::PartsSelfTest
- if(IConsoleVariable* Sc=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ui.ShopClear")))Sc->Set(0,ECVF_SetByCode); // SHOP-CLEAR-20261125: these journeys press the old counter's keys by their labels ("drive relay / $25"); the plain list is checked by S47ShopClear::SelfTest
+ S47LoopTest::SetShopClear(false); // SHOP-CLEAR-20261125: these journeys press the old counter's keys by their labels ("drive relay / $25"); the plain list is checked by S47ShopClear::SelfTest
  S47LoopTest::SetNight1(false); // NIGHT1-PACE-20261120 / FIRSTHOUR-20261122: disables both Night1 chores ($3 side pay) and FirstHour burst hold so Phases 1-4 walk the exact baseline cash & 19:45 Alderete windmill chain
  auto R=MakeShared<FRun>();R->Main=M;FParse::Value(FCommandLine::Get(),TEXT("S47JourneyPhase="),R->Phase);FParse::Value(FCommandLine::Get(),TEXT("UserDir="),R->User);
  const FString Dir=FPaths::ConvertRelativePathToFull(R->User);const FString Saved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());

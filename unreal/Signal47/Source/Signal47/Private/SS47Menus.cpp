@@ -27,30 +27,12 @@
 #include "Widgets/SWindow.h"
 #include "Widgets/Text/STextBlock.h"
 #include "S47Unlocks.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
-// Tom 1 Dec 2026: «Behold bare nightshift at SARO»: the menus show SIGNAL / 47 and the tag line NIGHT SHIFT AT SARO only;
-// s47.ui.MenuSaroLine 1 brings back the SARO line under the logo (s47.ui.TitleSaro still names the window, opening and credits).
-static TAutoConsoleVariable<int32> CVarS47MenuSaroLine(TEXT("s47.ui.MenuSaroLine"), 0,
-	TEXT("1: the main menus show SARO as a line under the logo; 0 (Tom 1 Dec): only the tag line NIGHT SHIFT AT SARO."), ECVF_Default);
-static bool S47MenuSaroLine() { return CVarS47MenuSaroLine.GetValueOnAnyThread() != 0; }
-
-// MENU-V2-20261127 (Tom 27 Nov, TOM-1127-09, his mockup ~/scratch-bm/menu-v2-20261127/tom-mockup.png): a shorter main menu with a natural
-// start, INVASION on its own screen, a thin marker in the left column, quiet scanlines over the words, ESC BACK only where it goes back.
-static TAutoConsoleVariable<int32> CVarMenuV2(TEXT("s47.ui.MenuV2"), 1, TEXT("Main menu: 1 the shorter V2 menu (Tom 27 Nov: CONTINUE/LOAD CASE only with a save, INVASION on its own screen, DEVELOPER only in development builds, thin marker, the menu's own sky lift), 0 the menu exactly as before. Read as the title is built."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMenuLogoScale(TEXT("s47.ui.MenuLogoScale"), .85f, TEXT("Main menu V2: the size of SIGNAL / 47 against the old one (Tom 27 Nov: about 15 percent smaller), 0.6..1.3. Read as the title is built."), ECVF_Default);
-
-// LOGO-20261204 (Tom 4 Dec: his new logo on the main menu; white on dark backgrounds, black on light): the menu V2's title is the logo
-// picture (/Game/Signal47/UI/Logo, ArtSource/UI/Logo), SIGNAL over 47 with the Tall One in the A; s47.menu.Logo 0 (or the texture
-// missing) gives the old SIGNAL / 47 words. The title camera is always night, so the menu takes the white one.
-static TAutoConsoleVariable<int32> CVarMenuLogo(TEXT("s47.menu.Logo"), 1, TEXT("Main menu V2: 1 Tom's logo picture (4 Dec) as the title, 0 the old SIGNAL / 47 words. Read as the title is built."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMenuLogoWidth(TEXT("s47.menu.LogoWidth"), .4f, TEXT("Main menu V2 with s47.menu.Logo 1: the logo's width as a share of a 16:9 screen's width, 0.3..0.55 (its height follows the picture). Read as the title is built."), ECVF_Default);
-
 bool SS47Title::V2()
 {
-	return CVarMenuV2.GetValueOnGameThread() != 0;
+	return true;
 }
 
 bool SS47Title::PlayerBuild()
@@ -226,8 +208,8 @@ void SS47Title::Construct(const FArguments& InArgs)
 	auto FadeIn = [this] { return FLinearColor(1, 1, 1, 1.f - FMath::Square(1.f - FMath::Clamp(InT / 0.5f, 0.f, 1.f))); };
 	// (line-height .86: Oswald's own line is about 1.48 em, so the words sit higher than the box CSS gives them)
 	const float LogoTop = 128 - (150 * 1.482f - 150 * 0.86f) / 2.f;
-	// TOM-0112-20261201 (s47.ui.TitleSaro): SARO a line of its own under the logo, its letters 10 below the logo's, the tag line moved down for it
-	const FString SaroLine = S47MenuSaroLine() ? S47Theme::TitleSub() : FString();
+	// TOM-0112-20261201: tag line NIGHT SHIFT AT SARO only (MenuSaroLine burned in at 0)
+	const FString SaroLine;
 	const float SubPx = 39.f, SubLetters = 128.f + 129.f + 10.f;
 	const float SubTop = SubLetters - (SubPx * 1.482f - SubPx * 0.86f) / 2.f;
 	const float TagTopV1 = SaroLine.IsEmpty() ? 128.f + 129.f + 18.f : SubLetters + SubPx * 0.86f + 14.f;
@@ -367,8 +349,8 @@ void SS47Title::BuildV2()
 	const bool bTight = Items.Num() > 5;
 	const bool bFullMenu = Items.Num() > 7;
 	const float RowPx = bFullMenu ? 30.f : bTight ? 36.f : 40.f, MenuTopWords = bTight ? 318.f : 346.f;
-	// LOGO-20261204: Tom's logo picture (white: the title camera is night) when s47.menu.Logo is 1 and the import has made it
-	UTexture2D* const LogoTex = CVarMenuLogo.GetValueOnGameThread() != 0 ? S47MenusLocal::LogoTexture(false) : nullptr;
+	// LOGO-20261204: Tom's logo picture (white: the title camera is night) when available
+	UTexture2D* const LogoTex = S47MenusLocal::LogoTexture(false);
 	const FMargin RowPad(52, bFullMenu ? 3 : 5, 18, bFullMenu ? 3 : 5); // (the rule at 0, the triangle at 20..33, the words from 55)
 
 	FString ContMeta = O.Cont, ContTape;
@@ -425,12 +407,10 @@ void SS47Title::BuildV2()
 	auto RootVis = [this] { return bHeld || bInvPage ? EVisibility::Collapsed : EVisibility::Visible; };
 	auto PageVis = [this] { return !bHeld && bInvPage ? EVisibility::Visible : EVisibility::Collapsed; };
 	auto FadeIn = [this] { return FLinearColor(1, 1, 1, 1.f - FMath::Square(1.f - FMath::Clamp(InT / 0.5f, 0.f, 1.f))); };
-	// SIGNAL / 47 about 15 % smaller (s47.ui.MenuLogoScale), on the menu's left edge; its red slash kept, the tape's edges only a trace
-	const float LogoPx = 150.f * FMath::Clamp(CVarMenuLogoScale.GetValueOnGameThread(), 0.6f, 1.3f);
+	// SIGNAL / 47 about 15 % smaller, on the menu's left edge; its red slash kept, the tape's edges only a trace
+	const float LogoPx = 150.f * .85f;
 	const float LogoTop = 116.f - (LogoPx * 1.482f - LogoPx * 0.86f) / 2.f;
-	// TOM-0112-20261201 (s47.ui.TitleSaro): SARO a line of its own under the logo (its letters 10 below the logo's, the box set higher
-	// as the logo's is), and the tag line moved down for it; with the switch 0 the old places
-	const FString SaroLine = S47MenuSaroLine() ? S47Theme::TitleSub() : FString();
+	const FString SaroLine;
 	// Measure the actual rows, including the optional save metadata and developer entry.
 	// Keep the bottom 96 design units for hints and fit the artwork to the remaining header.
 	constexpr float FrameWidth = 1600.f, FrameHeight = 900.f, FooterSpace = 96.f, PicTop = 100.f;
@@ -442,7 +422,7 @@ void SS47Title::BuildV2()
 	const float TagGap = SaroLine.IsEmpty() ? 16.f : 24.f + SubPx * .86f;
 	const float MenuGap = bTight ? 50.f : 66.f;
 	const float PictureAspect = LogoTex ? LogoTex->GetSurfaceWidth() / FMath::Max(1.f, LogoTex->GetSurfaceHeight()) : 1.f;
-	const float DesiredWidth = FrameWidth * FMath::Clamp(CVarMenuLogoWidth.GetValueOnGameThread(), .3f, .55f);
+	const float DesiredWidth = FrameWidth * .4f;
 	const float PicH = FMath::Min(DesiredWidth / PictureAspect, FMath::Max(36.f, MenuLimit - PicTop - TagGap - MenuGap));
 	const float PicW = PicH * PictureAspect;
 	const float TitleBottom = LogoTex ? PicTop + PicH - 2.f : 116.f + LogoPx * .86f;

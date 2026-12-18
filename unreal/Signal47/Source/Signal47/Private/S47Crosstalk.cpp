@@ -60,9 +60,6 @@
 namespace S47CrosstalkLocal
 {
 	int32 ForceOn = -1; // the self-test's hold
-	// N-29 (S47Crosstalk.h ForgetEar)
-	TAutoConsoleVariable<int32> CvFreshEar(TEXT("s47.save.FreshEar"), 1,
-		TEXT("N-29 (RANKING-3): 1 a load in the same game session (Continue, a slot load) forgets the CROSSTALK ear, as a cold Continue does: tonight's lure is drawn again from what is saved, and reaching its circle is an arrival again. 0: as before (the ear kept while session, seed and night are the same)."));
 	int32 ForceRealPlaces = -1, ForceJobLeak = -1; // the self-test's holds
 	int32 ForceReadsMap = -1; // the self-test's hold
 	int32 ForceMapDot = -1; // the self-test's hold
@@ -179,7 +176,6 @@ namespace S47CrosstalkLocal
 	// N-48 (s47.save.NightCaps): tonight's out-there allowance as the save had it, until the ear of its night takes it
 	struct FCaps { bool bPending = false; int32 Seed = 0, Night = 0, Count = 0; TArray<FString> Acts; TArray<double> Starts; };
 	FCaps Caps;
-	TAutoConsoleVariable<int32> CvNightCaps(TEXT("s47.save.NightCaps"), 1, TEXT("N-48: 1 the night's allowances survive Continue (CROSSTALK's out-there bursts heard so far tonight, the gate light's nights given); 0 as before: a Continue gives them again."));
 	uint32 Bit(int32 Slot) { return Slot >= 0 && Slot < Slots ? 1u << uint32(Slot) : 0u; }
 
 	// TENSION-20261127 slice 2: a night happening the hive's catalog has out on the land or the road (S47HiveCore::FAct::Where), one
@@ -241,8 +237,8 @@ bool S47Crosstalk::On()
 	return ForceOn != 0 && S47Hive::On();
 }
 
-// N-48 (s47.save.NightCaps): see S47Crosstalk.h
-bool S47Crosstalk::NightCapsOn() { return S47CrosstalkLocal::CvNightCaps.GetValueOnAnyThread() != 0; }
+// N-48: see S47Crosstalk.h
+bool S47Crosstalk::NightCapsOn() { return true; }
 int32 S47Crosstalk::NightCapsKept(bool bOn, int32 SavedSeed, int32 SavedNight, int32 SavedCount, int32 Seed, int32 Night)
 {
 	return bOn && SavedSeed == Seed && SavedNight == Night ? FMath::Clamp(SavedCount, 0, OutPerNight) : 0;
@@ -278,8 +274,8 @@ void S47Crosstalk::NightCapsLoad(const S47J::FObj& O)
 	Ear = FEar(); // (the ear of the loaded game is built afresh, from this)
 }
 
-// N-29 (s47.save.FreshEar): see S47Crosstalk.h
-bool S47Crosstalk::FreshEarOn() { return S47CrosstalkLocal::CvFreshEar.GetValueOnGameThread() != 0; }
+// N-29: see S47Crosstalk.h
+bool S47Crosstalk::FreshEarOn() { return true; }
 void S47Crosstalk::ForgetEar()
 {
 	S47CrosstalkLocal::Ear = S47CrosstalkLocal::FEar(); // no session: the next Step takes it afresh (bRebuild: the lure from the save)
@@ -2530,8 +2526,7 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 		const bool bOld = !Caps.bPending && !NightCapsSave().IsValid();
 		Check(bRound && Again.IsValid() && S47J::Int(Again, TEXT("outCount")) == 2 && bOld, TEXT("night caps, b: a night's out-count 2 saves and loads as 2 (and again before the ear is built); a save without the key loads as none"));
 		Caps = CapsWas; Ear = EarWas;
-		IConsoleVariable* NcCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.save.NightCaps"));
-		Check(NcCv && NcCv->GetInt() == 1, TEXT("night caps, c: s47.save.NightCaps default 1"));
+		Check(NightCapsOn(), TEXT("night caps, c: NightCapsOn default true"));
 	}
 	// N-29 (s47.save.FreshEar): a load in the same session forgets the ear, every mask and per-slot state with it
 	{
@@ -2545,8 +2540,7 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 		for (const auto Mk : Masks) bClear &= Ear.*Mk == 0;
 		for (int32 S = 0; S < Slots; ++S) bClear &= Ear.ArriveAt[S] == 0 && Ear.Hold[S] == 0 && !Ear.bKey[S];
 		Ear = Was;
-		IConsoleVariable* FeCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.save.FreshEar"));
-		Check(bClear && FeCv && FeCv->GetInt() == 1 && FreshEarOn(), TEXT("N-29: ForgetEar empties every mask (Arrived, PromisePlayed and the rest) and the slots' state, the next Step rebuilds the lure; s47.save.FreshEar default 1"));
+		Check(bClear && FreshEarOn(), TEXT("N-29: ForgetEar empties every mask (Arrived, PromisePlayed and the rest) and the slots' state, the next Step rebuilds the lure; FreshEarOn default true"));
 	}
 	return bOk;
 }

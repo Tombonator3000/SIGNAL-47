@@ -1,5 +1,6 @@
 #include "S47FieldOutcome.h"
 #include "S47Audio.h"
+#include "S47CasesWard.h"
 #include "S47Dossier.h"
 #include "S47Drive.h"
 #include "S47EventPlaces.h"
@@ -839,12 +840,10 @@ bool S47FieldOutcome::SelfTest(TArray<FString>& Lines)
   FS47FieldSources Old;Old.Ensure(4,TEXT("landing"),TEXT("wash_north"),1,1);
   FS47FieldSources OldBack;OldBack.Begin(S47J::Read(S47J::Write(Old.Save())));
   FS47FieldSources Loaded;Loaded.Tells.Trust=5;Loaded.Tells.bTrustOwed=true;Loaded.Begin(S47J::Obj(S47J::Read(S47J::Write(Old.Save())),TEXT("x")));
-  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.save.TellsOwed"));
-  const int32 Was=Cv?Cv->GetInt():1;
-  if(Cv)Cv->Set(0,ECVF_SetByCode);
+  S47LoopTest::SetTellsKept(false);
   const bool bOffNone=!A.Save().IsValid();
-  if(Cv)Cv->Set(Was,ECVF_SetByCode);
-  Check(Cv&&bKept&&!Told.Save().IsValid()&&OldBack.Tells.Trust<0&&Loaded.Tells.Trust<0&&bOffNone,
+  S47LoopTest::SetTellsKept(true);
+  Check(bKept&&!Told.Save().IsValid()&&OldBack.Tells.Trust<0&&Loaded.Tells.Trust<0&&bOffNone,
    TEXT("s47.save.TellsOwed: town trust owed is kept over Continue; an older save, a told one and a new game keep nothing; 0 saves nothing"));
  }
  {

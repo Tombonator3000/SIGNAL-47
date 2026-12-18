@@ -1,11 +1,12 @@
 #include "S47FieldSources.h"
+#include "S47CasesWard.h"
 #include "S47Freeform.h" // (the self-test: the cause the game uses, FS47FreeformSession::PulseCauseRule)
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
-#include "HAL/IConsoleManager.h"
 
-static TAutoConsoleVariable<int32> CvTellsOwed(TEXT("s47.save.TellsOwed"),1,TEXT("N-26: the town's trust (and Dr. Ward's standing) that rose from field work and has not been felt yet is saved and comes back after Continue. 1 on, 0 as before (lost on a save). Read live."));
-bool FS47FieldSources::TellsKept(){return CvTellsOwed.GetValueOnAnyThread()!=0;}
+namespace { bool bTellsOwed = true; }
+bool FS47FieldSources::TellsKept(){return bTellsOwed;}
+void S47LoopTest::SetTellsKept(bool bOn){bTellsOwed=bOn;}
 
 // FIELD-SOURCES-20261114 trinn 1: the register, its save and its pure tests. See S47FieldSources.h. Trinn 2: the extra pulse's causes.
 

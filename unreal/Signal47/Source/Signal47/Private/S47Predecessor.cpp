@@ -80,9 +80,8 @@
 // TOMTEST-20261125 (Tom, 0.9.208: the control room phone rang, and said so, while he was at the Alderete barn, ~500 m off): a ring is
 // heard and toasted only within this many metres of the control room phone (positional); away from it, it rings unheard. 0 = old.
 static TAutoConsoleVariable<float> CVarS47PhoneRingEarshot(TEXT("s47.phone.RingEarshot"),40.f,TEXT("TOMTEST-20261125: metres from the control room phone within which its ring is heard and told (positional); away it rings unheard. 0 = old: heard anywhere in SARO's area, not placed"),ECVF_Default);
-static TAutoConsoleVariable<int32> CVarS47SaveDaleTask(TEXT("s47.save.DaleTask"),1,TEXT("N-29 (RANKING-3): 1 Dale's open task (where he sent the player, until when, said, reached, lapsed) is saved and kept over Continue, so his word still comes at the place, reaching it still counts and the next call-through still waits for it; a task past its noon is dropped at the load. No line is said again. 0: as before (not saved, gone after Continue)."),ECVF_Default);
-static int32 ForceDaleTask=-1; // N-29: the self-test's hold
-static bool DaleTaskOn(){return ForceDaleTask>=0?ForceDaleTask!=0:CVarS47SaveDaleTask.GetValueOnGameThread()!=0;}
+static int32 ForceDaleTask=1; // N-29: burned in (1 by default; held in SelfTest)
+static bool DaleTaskOn(){return ForceDaleTask!=0;}
 
 static_assert(FS47Predecessor::CarriedWarn==S47PredecessorText::CarriedWarn,"Ward names the carried line's limit from the same sum");
 static_assert(FS47Predecessor::TakenTooOften==3,"WeekNote's words for three stretches of lost time follow TakenTooOften");
@@ -2550,9 +2549,8 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
    FS47Predecessor::NoteAsk(nullptr,A);
    Mem.Begin(nullptr,false,1);
    Check(bFirst&&bLatest&&!Mem.Ask().IsSet(),TEXT("DALEHINT: the ask is remembered, the latest replaces the one before, and a game's start clears it"));
-   // N-29 (s47.save.DaleTask): the open task over a Save and a Begin (a Continue), its noon dropping it; an older save has none
+   // N-29 (s47.save.DaleTask burned in): the open task over a Save and a Begin (a Continue), its noon dropping it; an older save has none
    {
-    IConsoleVariable* DtCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.save.DaleTask"));
     const int32 WasForce=ForceDaleTask;ForceDaleTask=1;
     FS47Predecessor Out(nullptr);Out.Begin(nullptr,false,3);FDaleAsk Mill=A;Mill.Kind=TEXT("mill");Mill.Place=TEXT("windmill");Mill.Region=TEXT("alderete");Mill.Radius=40;Mill.DueBy=Said+5400;
     Mill.Title=TEXT("Baca windmill");Mill.bFieldLead=true;
@@ -2573,7 +2571,7 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
     ForceDaleTask=WasForce;
     Check(bRound,TEXT("N-29, a: Dale's open task survives a Save and a Begin (place, radius, noon, due-by, still open), nothing said again"));
     Check(bDrop,TEXT("N-29, b: a task past its noon at the load is dropped; an older save without the key, or none, starts with no task"));
-    Check(bOff&&DtCv&&DtCv->GetInt()==1,TEXT("N-29, c: s47.save.DaleTask default 1; 0 neither saves nor restores it, as before"));
+    Check(bOff&&ForceDaleTask==1,TEXT("N-29, c: DaleTask default on; internal hold off neither saves nor restores it"));
    }
    Check(!AskAt(nullptr,TEXT("lights"),TEXT("saucer_rock"),true,1,2).IsSet()&&!AskAt(nullptr,TEXT("lights"),TEXT("farm")).IsSet()
     &&AskAt(nullptr,TEXT("carcass"),TEXT("farm"),true,1,2).Radius==45&&AskAt(nullptr,TEXT("mill"),TEXT("windmill"),true,1,2,40).Radius==40

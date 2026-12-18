@@ -13,7 +13,6 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Internationalization/Regex.h"
 #include "Fonts/FontMeasure.h"
-#include "HAL/IConsoleManager.h"
 #include "Rendering/DrawElements.h"
 #include "Rendering/SlateRenderer.h"
 #include "S47GameStyle.h"
@@ -65,28 +64,10 @@ namespace S47NbNewFix { bool Pending(const FS47NbExtras& Ex); void MarkSeen(cons
 // once a session as textures (S47Image::FromFile, kept for the session) with their brushes made once here. Each picture that is not
 // there leaves the flat drawing it would replace; the book needs both halves in the staged proportions.
 // NOTEBOOK-2-20261123 (the TODO's larger suggestions, «skarpere bokoppslag for 1440p og 4K»): the book's pictures are drawn at up to
-// 2.4 times their pixels at 4K. Left at the engine's default filter and wrap they soften and bleed at the sheet's edges; set to a plain
-// bilinear filter, clamped, with the picture kept at full detail (never streamed down), they stay as clean as their pixels allow.
-// 0: the pictures as made (default filter and wrap).
-static TAutoConsoleVariable<int32> CVarNbSharpArt(TEXT("s47.notebook.SharpArt"), 1,
-	TEXT("NOTEBOOK-2-20261123: the notebook's pictures (book, paper, tabs, sheets, kit drawings) get a clamped bilinear filter and no down-streaming, so the spread reads clean at 1440p and 4K. 0: as before."));
-// NOTEBOOK-2-20261123 («samme fakta i NOW, Events og Knowledge ryddes»): an EVENTS line that KNOWLEDGE already holds in full is set small, in
-// one clipped line of the typed hand with the blue ALSO IN KNOWLEDGE under it, not written out a second time in the big hand. 0: the line in full.
-// NOTEBOOK-ICONS-20261123: the Kit drawings and the flashlight as graphite pencil sketches (pencil_<name>.png beside the old files in
-// WebData/art); 1 uses a sketch where one is staged and the old drawing otherwise, 0 is the old look
-static TAutoConsoleVariable<int32> CVarNbPencilIcons(TEXT("s47.notebook.PencilIcons"), 1,
-	TEXT("1 draws the notebook's Kit items and flashlight as pencil sketches where pencil_*.png is staged, 0 keeps the clean drawings."), ECVF_Default);
-static TAutoConsoleVariable<int32> CVarNbOneFact(TEXT("s47.notebook.OneFact"), 1,
-	TEXT("NOTEBOOK-2-20261123: an EVENTS line that KNOWLEDGE holds as well is shown as one short typed line plus ALSO IN KNOWLEDGE, not in full in the big hand. 0: in full as before."));
-// KNOWLEDGE-TIDY-20261127 (Tom, PLAY-1126-12): a Knowledge sheet said its stamp twice ("IN THE FIELD / DAY 6" in the red line and again as the
-// first typed line of the paper) and, when the title was only the record's first sentence cut short, said that again above the full text.
-// 1: the stamp and OBSERVATION lead-in are removed from the paper whatever its kind/mode, and a title that is the paper's own first words is not set
-// twice (also on the plain sheet). 0: as before.
-static TAutoConsoleVariable<int32> CVarKnowledgeTidy(TEXT("s47.ui.KnowledgeTidy"), 1,
-	TEXT("KNOWLEDGE-TIDY-20261127: a Knowledge sheet shows its stamp and its opening sentence once. 0: as before."), ECVF_Default);
+static bool bForcePencilIcons = true;
 static UTexture2D* NbSharpen(UTexture2D* T)
 {
-	if (!T || CVarNbSharpArt.GetValueOnGameThread() == 0) return T;
+	if (!T) return T;
 	T->Filter = TF_Bilinear;
 	T->AddressX = TA_Clamp;
 	T->AddressY = TA_Clamp;
@@ -120,13 +101,13 @@ struct FS47NbArt
 	UTexture2D* Icon(const FString& Id) const
 	{
 		if (Id.IsEmpty()) return nullptr;
-		// NOTEBOOK-ICONS-20261123: the pencil sketch first when the cvar is on (own cache, so a switch at runtime is honoured)
-		if (CVarNbPencilIcons.GetValueOnGameThread() != 0)
+		// NOTEBOOK-ICONS-20261123: the pencil sketch first (with internal test hold)
+		if (bForcePencilIcons)
 			if (UTexture2D* P = Cached(Id, true)) return P;
 		return Cached(Id, false);
 	}
-	// the flashlight drawn large: the pencil sketch when it is wanted and staged, else the old drawing
-	UTexture2D* Lamp() const { return FlashlightPencil && CVarNbPencilIcons.GetValueOnGameThread() != 0 ? FlashlightPencil : Flashlight; }
+	// the flashlight drawn large: the pencil sketch when staged, else the old drawing
+	UTexture2D* Lamp() const { return FlashlightPencil && bForcePencilIcons ? FlashlightPencil : Flashlight; }
 	static TSharedRef<const FS47NbArt> Load(const FString& InDir)
 	{
 		using S47Game::P;
@@ -759,7 +740,7 @@ namespace
 	const TCHAR* const FieldTail = TEXT("Interpretation remains separate from the retained observation. Compare independent sources before assigning an origin.");
 	FString ShownPage(const FS47Doc& D, bool bFreeform)
 	{
-		const bool bTidy = CVarKnowledgeTidy.GetValueOnGameThread() != 0 && D.Kind == TEXT("fieldnote") && !D.Stamp.IsEmpty();
+		const bool bTidy = D.Kind == TEXT("fieldnote") && !D.Stamp.IsEmpty();
 		if (!bFreeform && !bTidy) return D.Page;
 		FString T = D.Page;
 		if (bTidy)
@@ -1380,14 +1361,12 @@ void SS47Notebook::Construct(const FArguments& InArgs)
 
 namespace S47NbNewFix
 {
-	TAutoConsoleVariable<int32> CvOnFix(TEXT("s47.ui.NotebookOnFix"), 1,
-		TEXT("CRIT-D254: the notebook opens on MAP when a new bearing or fix (SARO LOG: \"the fix points on to ...\", a burst circle) has arrived and not yet been seen on the map; otherwise on the tab used last. 0 as before."));
 	TSet<FString>& Seen() { static TSet<FString> S; return S; }
 	bool Fresh(const S47FieldMap::FSlipCircle& C) { return !C.bChecked && !C.bEmpty && !C.bMissed && (C.Label.StartsWith(TEXT("Fix")) || S47FieldMap::IsBurstCircle(C)); }
 	FString Key(const S47FieldMap::FSlipCircle& C) { return FString::Printf(TEXT("%s@%.0f,%.0f"), *C.Label, C.X, C.Z); }
 	bool Pending(const FS47NbExtras& Ex)
 	{
-		if (CvOnFix.GetValueOnGameThread() == 0 || !Ex.Map.IsSet()) return false;
+		if (!Ex.Map.IsSet()) return false;
 		for (const S47FieldMap::FSlipCircle& C : S47FieldMap::SlipCircles(*Ex.Map)) if (Fresh(C) && !Seen().Contains(Key(C))) return true;
 		return false;
 	}
@@ -1889,7 +1868,7 @@ void SS47Notebook::Build()
 					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, P(8), 0)[NewStamp(bFresh ? EVisibility::Visible : EVisibility::Collapsed)]
 					+ SHorizontalBox::Slot().FillWidth(1.f)[Typed(E.When + TEXT(" · ") + E.Place + TEXT(" · ") + E.Kind + (E.bOwn ? TEXT(" · Yours") : TEXT("")), bLarge ? 18.f : 16.f, DarkInk(), 23.f)]
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, P(3), 0, 0)[bInKnowledge && CVarNbOneFact.GetValueOnGameThread() != 0 ? Typed(E.Text.Len() > 64 ? E.Text.Left(61).TrimEnd() + TEXT("...") : E.Text, bLarge ? 19.f : 17.f, DarkInk()) : Inked(E.Text, bLarge ? 30.f : 26.f)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, P(3), 0, 0)[bInKnowledge ? Typed(E.Text.Len() > 64 ? E.Text.Left(61).TrimEnd() + TEXT("...") : E.Text, bLarge ? 19.f : 17.f, DarkInk()) : Inked(E.Text, bLarge ? 30.f : 26.f)]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Visibility(bInKnowledge ? EVisibility::Visible : EVisibility::Collapsed).Text(FText::FromString(TEXT("ALSO IN KNOWLEDGE"))).Font(Term(17, 1)).ColorAndOpacity(InkBlue())]
 			];
 			Read.Add((bFresh ? TEXT("New. ") : TEXT("")) + E.When + TEXT(". ") + E.Place + TEXT(". ") + E.Kind + TEXT(". ") + E.Text);
@@ -2756,11 +2735,7 @@ void SS47Notebook::BuildRight()
 		{
 			// NOTEBOOK-FIX2-20261118: a title that is only the first line cut short ("...") is not said twice
 			const FString Shown = ShownTitle(D, X.bFreeform);
-			const bool bTidyT = CVarKnowledgeTidy.GetValueOnGameThread() != 0;
-			FString Stem = Shown.TrimStartAndEnd();
-			Stem.RemoveFromEnd(TEXT("...")); Stem.RemoveFromEnd(TEXT("\u2026")); Stem.TrimEndInline();
-			const bool bRepeat = bTidyT ? (PageLines.Num() && TitleRepeatsText(Shown, PageLines[0]))
-				: (Stem.Len() >= 12 && PageLines.Num() && PageLines[0].TrimStart().StartsWith(Stem));
+			const bool bRepeat = PageLines.Num() && TitleRepeatsText(Shown, PageLines[0]);
 			const TSharedRef<SWidget> Inside = SAssignNew(RightScroll, SScrollBox).Style(QuietScroll()).ScrollBarStyle(QuietBar(C(0x273653, 0.8f))).ScrollBarThickness(P2(6, 6))
 				+ SScrollBox::Slot().Padding(0, 0, P(10), P(8))
 				[
@@ -2787,7 +2762,7 @@ void SS47Notebook::BuildRight()
 		}
 		else
 		{
-			const bool PlainRepeat = CVarKnowledgeTidy.GetValueOnGameThread() != 0 && PageLines.Num() && TitleRepeatsText(ShownTitle(D, X.bFreeform), PageLines[0]);
+			const bool PlainRepeat = PageLines.Num() && TitleRepeatsText(ShownTitle(D, X.bFreeform), PageLines[0]);
 			const TSharedRef<SWidget> Sheet = Shadowed(SNew(SOverlay)
 				+ SOverlay::Slot()[SNew(SS47GameSheet).Color(bPrint ? C(0xeef0e4) : C(0xf3ecdb)).bTorn(bHand)]
 				+ SOverlay::Slot().Padding(FMargin(P(24), P(20), P(20), P(20)))[Lines],
@@ -3531,11 +3506,10 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 		{
 			// KNOWLEDGE-TIDY-20261127: a record whose paper carries its stamp (odd spacing/case, or read outside Freeform) shows it once
 			FS47Doc Dup = Tank; Dup.Page = TEXT("\n in the field / day 1 \n\n\nObservation\nA corrugated stock tank, a third full. Tracks round it.\n\n") + FString(FieldTail);
-			const bool bTidyOn = CVarKnowledgeTidy.GetValueOnGameThread() != 0;
 			Check(TEXT("Knowledge: a real title \"Tank\" over \"Tanker truck\" stays, a cut title over its own text is hidden"),
 				!TitleRepeatsText(TEXT("Tank"), TEXT("Tanker truck parked by the fence.")) && TitleRepeatsText(TEXT("Lights over the m..."), TEXT("Lights over the mesa")) && TitleRepeatsText(TEXT("Lights over the mesa"), TEXT("Lights over the mesa")));
-			Check(TEXT("Knowledge: the stamp and OBSERVATION are not repeated at the top of the paper (s47.ui.KnowledgeTidy)"),
-				!bTidyOn || (ShownPage(Dup, true) == TEXT("A corrugated stock tank, a third full. Tracks round it.") && ShownPage(Dup, false).StartsWith(TEXT("A corrugated stock tank"))), ShownPage(Dup, false));
+			Check(TEXT("Knowledge: the stamp and OBSERVATION are not repeated at the top of the paper"),
+				ShownPage(Dup, true) == TEXT("A corrugated stock tank, a third full. Tracks round it.") && ShownPage(Dup, false).StartsWith(TEXT("A corrugated stock tank")), ShownPage(Dup, false));
 		}
 		{
 			// KNOWLEDGE-PIC-20261201: the picture on a Knowledge sheet: the best print, else the sketch, else none
@@ -3859,16 +3833,15 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 		Check(TEXT("art: Kit drawings by stable id, kept, a miss is none"), Tires && Present->Icon(TEXT("kit:truck_tires")) == Tires && Present->Icon(TEXT("flashlight")) && !Present->Icon(TEXT("no_such_thing")) && !Present->Icon(FString()));
 
 		{
-			// NOTEBOOK-ICONS-20261123: PencilIcons 1 picks the pencil sketch where one is staged, falls back to the old drawing where not; 0 is the old look
-			IConsoleVariable* Pencil = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.notebook.PencilIcons"));
-			const int32 Was = Pencil ? Pencil->GetInt() : 1;
-			if (Pencil) Pencil->Set(1, ECVF_SetByCode);
+			// NOTEBOOK-ICONS-20261123: PencilIcons picks the pencil sketch where one is staged, falls back to the old drawing where not (internal hold tested)
+			const bool Was = bForcePencilIcons;
+			bForcePencilIcons = true;
 			UTexture2D* LampOn = Present->Lamp(); UTexture2D* LampSketch = Present->FlashlightPencil;
 			UTexture2D* IconOn = Present->Icon(TEXT("flashlight")); UTexture2D* IconTires = Present->Icon(TEXT("kit:truck_tires"));
-			if (Pencil) Pencil->Set(0, ECVF_SetByCode);
+			bForcePencilIcons = false;
 			UTexture2D* LampOff = Present->Lamp(); UTexture2D* IconOff = Present->Icon(TEXT("flashlight"));
-			if (Pencil) Pencil->Set(Was, ECVF_SetByCode);
-			Check(TEXT("art: PencilIcons 1 draws the sketch where staged, the old drawing where not, 0 is the old look"), Pencil && LampSketch && LampOn == LampSketch && LampOff == Present->Flashlight
+			bForcePencilIcons = Was;
+			Check(TEXT("art: PencilIcons on draws the sketch where staged, the old drawing where not; hold off is the old look"), LampSketch && LampOn == LampSketch && LampOff == Present->Flashlight
 				&& IconOn && IconOff && IconOn != IconOff && IconTires == Tires && Absent->Lamp() == nullptr);
 		}
 

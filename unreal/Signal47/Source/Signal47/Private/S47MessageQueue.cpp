@@ -4,9 +4,6 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
-static TAutoConsoleVariable<int32> CVarUiQuietRoute(TEXT("s47.ui.QuietRoute"), 1,
-	TEXT("ATMOS-01: 1 = quieter HUD route in Freeform (no unrelated-topic merging, drop stale advice on context change, stop extra narration/hints at source); 0 = legacy behaviour."),
-	ECVF_Default);
 static TAutoConsoleVariable<int32> CVarUiTextAudit(TEXT("s47.ui.TextAudit"), 0,
 	TEXT("ATMOS-01 diagnostic: 1 = log HUD text audit events and end-of-run summary (also enabled by -S47UiTextAudit)."),
 	ECVF_Default);
@@ -18,8 +15,7 @@ bool S47UiQuiet::Enabled()
 	{
 		return FCString::Atoi(*Arg) != 0;
 	}
-	if (FParse::Param(FCommandLine::Get(), TEXT("S47QuietRoute"))) return true;
-	return CVarUiQuietRoute.GetValueOnAnyThread() != 0;
+	return true;
 }
 
 bool S47UiQuiet::TextAuditEnabled()
@@ -177,14 +173,10 @@ void FS47MessageQueue::DropSaidByDale()
 	}
 }
 
-// FELT-0212: a danger line that is the player's thought is a danger cue while s47.ui.DangerPriority is 1 (the switch is S47Rumble.cpp's)
+// FELT-0212: a danger line that is the player's thought is a danger cue
 bool FS47MessageQueue::IsCue(const FString& Text, EPri Pri, int32 DangerOn)
 {
-	if (DangerOn < 0)
-	{
-		static IConsoleVariable* const Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ui.DangerPriority"));
-		DangerOn = Cv ? Cv->GetInt() : 0;
-	}
+	if (DangerOn < 0) DangerOn = 1;
 	return DangerOn != 0 && Pri == EPri::Danger && Text.StartsWith(TEXT("~ "));
 }
 

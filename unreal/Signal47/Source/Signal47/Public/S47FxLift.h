@@ -33,8 +33,6 @@ namespace S47FxLift
 	SIGNAL47_API bool SkyGlowOn();
 	SIGNAL47_API bool UfoLiftOn();
 	SIGNAL47_API bool BigNightLiftOn();
-	/** F10's before/after: flips one of the three switches (by its name) and returns the new value; -1 for an unknown name. */
-	SIGNAL47_API int32 Flip(const TCHAR* Cvar);
 
 	inline constexpr double NearM = 300., NearFullM = 150., MotesM = 400.;
 	/** NS_S47_Glow's User.Size kept under its fixed bounds (as FS47StrangeLights); the rest of a wanted size goes to the component's scale. */
